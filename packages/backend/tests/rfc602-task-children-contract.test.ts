@@ -6,8 +6,10 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { TaskChildrenPageSchema, type TaskChildrenPage } from '@agent-workflow/shared'
-import { ALL_TOOLS, McpCallError, type McpToolContext } from '@/platform/mcp/tools'
-import { MCP_OPERATIONS } from '@/platform/mcp/operationBindings'
+import { McpCallError, type McpToolContext } from '@/platform/mcp/tools'
+import { TASK_OPERATION_REFS } from '@/modules/task-execution/inbound/http/operationRefs'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import { toInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import { ENDPOINTS } from './contracts/registry'
 import { buildContractHarness, reqAsAdmin } from './contracts/harness'
@@ -118,7 +120,7 @@ describe('RFC-602 task children API and MCP contracts', () => {
     expect(result).toEqual(page)
     expect(calls).toEqual([
       {
-        operationId: MCP_OPERATIONS.taskChildrenList.id,
+        operationId: TASK_OPERATION_REFS.taskChildrenList.id,
         method: 'GET',
         path: '/api/tasks/parent/children',
         query: { limit: undefined, cursor: undefined },
@@ -141,7 +143,7 @@ describe('RFC-602 task children API and MCP contracts', () => {
     expect(result).toEqual(page)
     expect(calls).toEqual([
       {
-        operationId: MCP_OPERATIONS.taskChildrenList.id,
+        operationId: TASK_OPERATION_REFS.taskChildrenList.id,
         method: 'GET',
         path: '/api/tasks/parent%2Fid/children',
         query: { limit: '200', cursor: 'opaque_previous-page' },

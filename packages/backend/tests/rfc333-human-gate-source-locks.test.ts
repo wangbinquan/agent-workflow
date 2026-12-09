@@ -62,11 +62,12 @@ function countNamedCalls(relativePath: string, name: string, source?: string): n
 }
 
 function toolBlock(name: string): string {
-  const source = read('packages/backend/src/platform/mcp/tools.ts')
+  // RFC-672: the three human-gate tools are Collaboration's (they moved out of platform/mcp/tools.ts).
+  const source = read('packages/backend/src/modules/collaboration/inbound/mcp/gateTools.ts')
   const marker = `name: '${name}'`
   const start = source.indexOf(marker)
   if (start < 0) throw new Error(`MCP tool ${name} not found`)
-  const next = source.indexOf("\n  {\n    name: '", start + marker.length)
+  const next = source.indexOf("\n  defineMcpTool({\n    name: '", start + marker.length)
   return source.slice(start, next < 0 ? source.length : next)
 }
 

@@ -143,6 +143,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/daemonApplication.ts',
   // RFC-668: the daemon application's realtime topics (each built once by its owner's factory).
   'packages/backend/src/bootstrap/realtimeTopics.ts',
+  // RFC-672: the MCP tool surface, assembled from its owners' tools and resource kinds.
+  'packages/backend/src/bootstrap/mcpToolContributions.ts',
   'packages/backend/src/bootstrap/daemonHttpComposition.ts',
   'packages/backend/src/bootstrap/developmentPurposeRoot.ts',
   'packages/backend/src/bootstrap/daemonSession.ts',

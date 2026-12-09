@@ -23,13 +23,12 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import type { Config } from '@agent-workflow/shared'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
-import { bindingForTool } from '@/platform/mcp/operationBindings'
 import { createBoundMcpOperationHandles } from '@/platform/mcp/operationClient'
 import {
   McpCallError,
-  toolsFor,
   type McpPrincipal,
   type McpToolContext,
+  type McpToolSurface,
 } from '@/platform/mcp/tools'
 import type { OperationInvoker } from '@/platform/operations/contracts'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
@@ -72,15 +71,14 @@ export interface McpSurfaceSettings {
 }
 
 export function buildMcpServer(
+  surface: McpToolSurface,
   actor: McpPrincipal,
   operationInvoker: OperationInvoker,
   audit?: (record: McpToolCallAuditRecord) => void,
 ): McpServer {
   const server = new McpServer(SERVER_INFO)
 
-  for (const tool of toolsFor(actor)) {
-    const binding = bindingForTool(tool.name)
-    if (binding === undefined) throw new Error(`${tool.name}: missing operation binding`)
+  for (const tool of surface.toolsFor(actor)) {
     server.registerTool(
       tool.name,
       {
@@ -98,7 +96,8 @@ export function buildMcpServer(
         const ctx: McpToolContext = {
           actor,
           operations: createBoundMcpOperationHandles({
-            binding,
+            binding: tool.binding,
+            operations: tool.operations,
             invoke: operationInvoker,
             observe(result) {
               if (result.auditSnapshot !== undefined) {
@@ -196,6 +195,8 @@ function toolError(err: unknown): {
 }
 
 export interface McpTransportDeps<P extends McpPrincipal> {
+  /** RFC-672 — the assembled tool surface (the composition root's `composeMcpToolSurface`). */
+  readonly tools: McpToolSurface
   readonly tokenCallAudit: McpTokenCallAudit<P>
   readonly configuration: McpSurfaceSettings
   readonly operationInvokerFor: (actor: P) => OperationInvoker
@@ -235,7 +236,7 @@ export function mountMcpTransport<P extends McpPrincipal>(
       throw new UnauthorizedError('the MCP endpoint accepts personal access tokens only')
     }
 
-    const server = buildMcpServer(actor, deps.operationInvokerFor(actor), (record) => {
+    const server = buildMcpServer(deps.tools, actor, deps.operationInvokerFor(actor), (record) => {
       void deps.tokenCallAudit.record({ ...record, actor, channel: 'mcp' })
     })
     const transport = new WebStandardStreamableHTTPServerTransport({

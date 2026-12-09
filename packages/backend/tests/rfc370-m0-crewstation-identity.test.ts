@@ -11,6 +11,7 @@ import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { Hono } from 'hono'
 import { DEFAULT_CONFIG, resolveTokenPermissions } from '@agent-workflow/shared'
 import { mountMcpTransport } from '@/platform/mcp/server'
+import { MCP_TOOL_SURFACE } from './helpers/mcpToolSurface'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose'
@@ -186,6 +187,7 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
     const app = new Hono()
     app.use('/api/*', composeHttpAuthenticationMiddleware(http))
     mountMcpTransport(app, {
+      tools: MCP_TOOL_SURFACE,
       tokenCallAudit: createTokenCallAudit(harness.db),
       configuration: { read: () => ({ ...DEFAULT_CONFIG, mcpSurfaceEnabled: true }) },
       operationInvokerFor: () => async () => {

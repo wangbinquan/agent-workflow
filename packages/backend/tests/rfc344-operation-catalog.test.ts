@@ -1,7 +1,7 @@
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // RFC-344 — closed operation catalog and single inbound-root locks.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
@@ -9,8 +9,8 @@ import { Hono } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
 import { createBoundOperationInvoker } from '../src/platform/operations/boundOperationInvoker'
-import { ALL_TOOLS } from '../src/platform/mcp/tools'
-import { MCP_TOOL_BINDINGS } from '../src/platform/mcp/operationBindings'
+// RFC-672: the tools moved to their owners; the surface (and each tool's binding) is the composition root's assembly.
+import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import {
   captureOperationCatalogForTests,
   operationDependencies,
@@ -430,10 +430,10 @@ describe('RFC-344 closed operation catalog', () => {
 
   test('all 54 tools have one exact direct, parameterized, composite or local binding', () => {
     const toolNames = ALL_TOOLS.map((entry) => entry.name).sort()
-    const bindingNames = Object.keys(MCP_TOOL_BINDINGS).sort()
+    const bindingNames = ALL_TOOLS.map((entry) => entry.binding.toolName).sort()
     expect(toolNames).toHaveLength(54)
     expect(bindingNames).toEqual(toolNames)
-    for (const binding of Object.values(MCP_TOOL_BINDINGS)) {
+    for (const binding of ALL_TOOLS.map((entry) => entry.binding)) {
       expect(operationDependencies(binding).length).toBeGreaterThan(0)
       if (binding.kind !== 'mcp-parameterized') continue
       const selectors = binding.cases.map((entry) => entry.selector)
@@ -768,10 +768,34 @@ describe('RFC-344 single inbound root source locks', () => {
   })
 
   test('tool handlers cannot select HTTP methods or URL templates', () => {
-    const tools = readFileSync(join(ROOT, 'src/platform/mcp/tools.ts'), 'utf8')
-    expect(tools).not.toContain('ctx.dispatch')
-    expect(tools).not.toMatch(/path:\s*['"]\/api\//)
-    expect(tools).not.toMatch(/method:\s*['"](?:GET|POST|PUT|PATCH|DELETE)['"]/)
+    // RFC-672: the handlers live with their owners (`modules/<owner>/inbound/mcp/`, and development-automation's in
+    // `infrastructure/mcp/` beside its HTTP adapter); refs come from the owners' `operationRefs.ts`, so no tool file
+    // spells a method or a path.
+    const modules = join(ROOT, 'src/modules')
+    const files = [
+      'src/platform/mcp/tools.ts',
+      ...readdirSync(modules).flatMap((context) =>
+        ['inbound', 'infrastructure'].flatMap((layer) => {
+          const dir = join(modules, context, layer, 'mcp')
+          return existsSync(dir)
+            ? readdirSync(dir).map((name) => `src/modules/${context}/${layer}/mcp/${name}`)
+            : []
+        }),
+      ),
+    ]
+    expect(files).toContain(
+      'src/modules/development-automation/infrastructure/mcp/graphLimitationTools.ts',
+    )
+    expect(files.length).toBeGreaterThan(10)
+    for (const file of files) {
+      const tools = readFileSync(join(ROOT, file), 'utf8')
+      expect([file, tools.includes('ctx.dispatch')]).toEqual([file, false])
+      expect([file, /path:\s*['"]\/api\//.test(tools)]).toEqual([file, false])
+      expect([file, /method:\s*['"](?:GET|POST|PUT|PATCH|DELETE)['"]/.test(tools)]).toEqual([
+        file,
+        false,
+      ])
+    }
   })
 
   test('API docs read only the operation projections', () => {

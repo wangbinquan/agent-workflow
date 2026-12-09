@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os'
 
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
-import { ALL_TOOLS } from '../src/platform/mcp/tools'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import { allRouteMeta, resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
 import {
   composeDatabaseMigrationModule,

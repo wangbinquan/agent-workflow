@@ -15,7 +15,9 @@ import {
   ClarifyRoundSchema,
   clarifyQuestionSetKey,
 } from '@agent-workflow/shared'
-import { ALL_TOOLS, type McpToolContext } from '@/platform/mcp/tools'
+import type { McpToolContext } from '@/platform/mcp/tools'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import {
   forwardingOperationHandles,
   recordingOperationHandles,

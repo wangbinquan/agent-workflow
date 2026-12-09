@@ -38,9 +38,9 @@ import { freshestPriorRunWithOutput } from '@/modules/task-execution/application
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { resolveSchedulerRunRow } from '@/modules/task-execution/application/resolveSchedulerRunRow'
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
-import { ALL_TOOLS } from '@/platform/mcp/tools'
 import { createBoundMcpOperationHandles } from '@/platform/mcp/operationClient'
-import { MCP_TOOL_BINDINGS } from '@/platform/mcp/operationBindings'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS, toolNamed } from './helpers/mcpToolSurface'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
   composeDigitalEmployeeExecutionCore,
@@ -355,7 +355,8 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
       taskId,
     )
     const operations = createBoundMcpOperationHandles({
-      binding: MCP_TOOL_BINDINGS.list_node_runs,
+      binding: toolNamed('list_node_runs').binding,
+      operations: toolNamed('list_node_runs').operations,
       async invoke(_operation, input) {
         expect(input?.params).toEqual({ id: taskId })
         return { status: 200, body: payload }

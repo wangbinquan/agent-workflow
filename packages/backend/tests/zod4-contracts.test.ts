@@ -10,12 +10,13 @@ import { ResourceDisplayNameSchema } from '@agent-workflow/shared'
 import { errorHandler } from '../src/platform/http/errorResponse'
 import { parseOr422 } from '../src/modules/development-automation/application/commands/commandInput'
 import { parseEmployeeInput } from '../src/modules/digital-employee/application/inputValidation'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import {
+  ALL_TOOLS,
   bodySchemasFor,
   KINDS_WITH_BODY_SCHEMAS,
   querySchemaFor,
-} from '../src/platform/mcp/resourceSchemas'
-import { ALL_TOOLS } from '../src/platform/mcp/tools'
+} from './helpers/mcpToolSurface'
 import { toInputJsonSchema, withInputJsonSchema } from '../src/platform/operations/zodJsonSchema'
 import { graphOutputInstructions } from '../src/modules/development-automation/application/graph-development/builtinResources'
 import { GraphAssistOutputSchema } from '../src/modules/development-automation/application/graph-development/viewPlanning'

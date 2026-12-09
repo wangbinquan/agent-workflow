@@ -59,7 +59,7 @@
 - **用例助手**：新增 `tests/helpers/mcpToolSurface.ts`（`composeMcpToolSurface()` 一次，按旧名提供 `ALL_TOOLS`、`MCP_RESOURCE_KINDS`、`toolsFor`、
   `describeResource`、`describeCapabilities`、`KINDS_WITH_BODY_SCHEMAS`、按 kind 的 `bodySchemasFor` / `querySchemaFor`、`toolNamed`、`operationRefById`）；
   `tests/helpers/mcpOperationRecording.ts` 的句柄取自面上的工具，记录调用的方法 / 路径取自面上的引用（纯工具用例不挂路由，目录里没有声明）。
-- **随改的锁与用例（22 个用例文件 + `census.ts` + guard-manifest）**——只换取用处、不放宽判据：
+- **随改的锁与用例（23 个用例文件 + `census.ts` + guard-manifest；第 23 个是集中验证时补的 `routes-no-cast`，见 §6）**——只换取用处、不放宽判据：
   - 换 import：`architecture/rfc326-review-tool-route-guard`、`architecture/rfc329-mcp-surface-guard`、`rfc247-mcp-server`、`rfc305-architecture-lock`、
     `rfc326-mcp-review-tools`、`rfc327-memory-filter-and-facets`、`rfc329-mcp-gate-tools`、`rfc382-http-task-execution-injection`、`rfc396-limitation-review-mcp`、
     `rfc490-mindmap-followup-targets`、`rfc663-task-command-operation-context-boundary`、`zod4-contracts`；
@@ -159,3 +159,20 @@
   （`detail as object`、`detail as ClarifyRound`）落进了扫描范围（设计门的选集没含这个用例）。两处转型收窄的是路由已校验的响应而非客户端输入：
   展开原始响应、按存储原样哈希问题（`ClarifyRoundSchema` 会丢掉未声明的键，改用解析结果会改变 `questionSetKey` 与线上输出），没有不改行为的去转型写法；
   按该用例给出的做法登记进 `FILE_LINE_ALLOWLIST`，理由写在源码转型旁与登记处。复跑该用例与新守卫 22 例全过。
+- 双引擎（SQLite + PostgreSQL 17.12，一次性容器，已删）：改动与 MCP / 操作目录 / 文档相关的 28 个双引擎用例文件，635 例通过。
+
+## 7. 实现门（2026-12-09）
+
+派生只读 subagent（只审功能），结论：通过，无阻断；应修 1 条（集中验证时已改）、小项 3 条，均已处理。
+
+- **应修 1**：`routes-no-cast` 在实现门取的快照上红（`get_clarify_session` 的两处转型移进了它扫描的 `inbound/mcp/`）；工作树里已按 §6 登记并在源码旁写明理由，
+  实现门把两处改动拷进副本复跑，该用例与 rfc672 / rfc333 / rfc329 / rfc490 全过。
+- **小项**：§1 的用例文件数 22 → 23（已改）；`rfc344` 改写后的“处理函数不得写方法 / 路径”只扫 `inbound/mcp/`，漏了 development-automation 的
+  `infrastructure/mcp/graphLimitationTools.ts`（新守卫 ② 仍覆盖），已扩到两种目录并断言该文件在列；各 owner 的 `composition/mcp.ts` 没有锁成“只转出”
+  （变异：task-execution 的 `composition/mcp.ts` 取 resource-catalog 的工作流引用自己绑定，各守卫与架构报表都绿），已在新守卫 ③ 加一条：这 9 个文件只许
+  从本模块的 MCP 目录与操作引用文件转出，并加负对照，该变异现在红。
+- 其余结论：在 HEAD 与候选的新导出上，SQLite 与 PostgreSQL 17.12 各跑一遍设计门的 golden 探针，七份记录（桩传输 6 组权限、11 个 kind 的 `describe_resource`、
+  634 行桩分派、真实应用 5 个 PAT、`/api/docs/api`、`buildApiDocs`、4 个 PAT × 317 行真实分派）逐字节相同，守卫 fixture 可由 HEAD 录制原样重算；工具投影只有
+  `resource_read` / `resource_write` 的 case 次序不同（集合相同，不上线）；54 个工具对象字面量按 AST 比较只多 `binding` / `operations`；864 次调用都带
+  `operationTransport='mcp'`；`watch_task` 的终态与上限行为与 HEAD 相同；工具面每个应用汇总一次、登记在挂路由之后，新的启动检查不会拒绝合法配置；
+  共享应用池 994 个文件 0 失败；25 种变异 23 种被新守卫抓到（另一种按设计由 `rfc247-mcp-watch` 抓到，余下即上面的 `composition/mcp.ts`，已补）。

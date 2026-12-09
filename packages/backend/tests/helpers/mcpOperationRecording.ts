@@ -1,7 +1,6 @@
-import {
-  lookupDeclaredHttpOperationById,
-  OperationCatalogError,
-} from '@/platform/operations/catalog'
+// RFC-672: tools, bindings and operation refs come from the assembled surface (./mcpToolSurface), not from the
+// operation catalog — a pure tool test mounts no routes, so nothing has declared the operations it records.
+import { OperationCatalogError } from '@/platform/operations/catalog'
 import type {
   HttpOperationInput,
   HttpMethod,
@@ -9,12 +8,12 @@ import type {
   OperationInvoker,
   OperationResult,
 } from '@/platform/operations/contracts'
-import { bindingForTool } from '@/platform/mcp/operationBindings'
 import {
   createBoundMcpOperationHandles,
   type McpOperationHandles,
 } from '@/platform/mcp/operationClient'
 import type { Actor } from './auth/actor'
+import { operationRefById, toolNamed } from './mcpToolSurface'
 
 export interface RecordedOperationCall {
   readonly operationId: OperationId
@@ -42,7 +41,7 @@ export function recordingOperationInvoker(
   respond: (call: RecordedOperationCall) => unknown = () => ({}),
 ): OperationInvoker {
   return async (operationId, input = {}): Promise<OperationResult> => {
-    const operation = lookupDeclaredHttpOperationById(operationId)
+    const operation = operationRefById(operationId)
     if (operation === undefined)
       throw new OperationCatalogError(`unknown operation '${operationId}'`)
     const query =
@@ -87,10 +86,10 @@ export function recordingOperationHandles(
   calls: RecordedOperationCall[],
   respond: (call: RecordedOperationCall) => unknown = () => ({}),
 ): McpOperationHandles {
-  const binding = bindingForTool(toolName)
-  if (binding === undefined) throw new Error(`${toolName}: missing operation binding`)
+  const tool = toolNamed(toolName)
   return createBoundMcpOperationHandles({
-    binding,
+    binding: tool.binding,
+    operations: tool.operations,
     invoke: recordingOperationInvoker(calls, respond),
     observe: () => undefined,
   })
@@ -101,10 +100,10 @@ export function forwardingOperationHandles(
   calls: RecordedOperationCall[],
   forward: (call: RecordedOperationCall) => Promise<OperationResult> | OperationResult,
 ): McpOperationHandles {
-  const binding = bindingForTool(toolName)
-  if (binding === undefined) throw new Error(`${toolName}: missing operation binding`)
+  const tool = toolNamed(toolName)
   return createBoundMcpOperationHandles({
-    binding,
+    binding: tool.binding,
+    operations: tool.operations,
     invoke: forwardingOperationInvoker(calls, forward),
     observe: () => undefined,
   })
@@ -114,10 +113,10 @@ export function operationHandlesForInvoker(
   toolName: string,
   invoke: OperationInvoker,
 ): McpOperationHandles {
-  const binding = bindingForTool(toolName)
-  if (binding === undefined) throw new Error(`${toolName}: missing operation binding`)
+  const tool = toolNamed(toolName)
   return createBoundMcpOperationHandles({
-    binding,
+    binding: tool.binding,
+    operations: tool.operations,
     invoke,
     observe: () => undefined,
   })

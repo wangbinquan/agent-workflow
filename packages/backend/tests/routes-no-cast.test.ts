@@ -56,6 +56,12 @@ const FILE_LINE_ALLOWLIST = new Set<string>([
   // RFC-284 T5 改名同步：safeJson → safeJsonOrEmpty（拷贝收口，cast 本身原样待偿）。
   // RFC-639: the OIDC login routes moved into identity-access's inbound/http (inbound keys are src paths).
   'modules/identity-access/inbound/http/oidcAuthRoutes.ts:const body = (await safeJsonOrEmpty(c.req.raw)) as Record<string, unknown>',
+  // RFC-672: the MCP tools moved from platform/mcp into their owners' inbound/mcp, so this scan now reads them.
+  // `get_clarify_session` narrows the clarify route's already-validated response (not client input): the raw
+  // response is spread, and its questions are hashed as stored (the schema would drop undeclared keys). Moved
+  // verbatim from platform/mcp/tools.ts; the reason is beside the casts.
+  'modules/collaboration/inbound/mcp/gateTools.ts:...(detail as object),',
+  'modules/collaboration/inbound/mcp/gateTools.ts:questionSetKey: clarifyQuestionSetKey((detail as ClarifyRound).questions),',
   // (RFC-099: the tasks.ts assignments PATCH handler that carried the same
   // cast was removed along with the node-assignment mechanism.)
   // (RFC-218: the multipart FormData-entries cast moved out of routes/tasks.ts

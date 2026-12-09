@@ -21,15 +21,16 @@ import { type Permission, type WorkflowInput } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import {} from '@/modules/collaboration/composition/decisionCommands'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import {
   ALL_TOOLS,
   describeCapabilities,
   describeResource,
+  KINDS_WITH_BODY_SCHEMAS,
   MCP_RESOURCE_KINDS,
   toolsFor,
-} from '../src/platform/mcp/tools'
+} from './helpers/mcpToolSurface'
 import { MATRIX_RESOURCES } from '@agent-workflow/shared'
-import { KINDS_WITH_BODY_SCHEMAS } from '../src/platform/mcp/resourceSchemas'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -422,7 +423,6 @@ describeEachProviderHttpApplication(
       // 反向守卫：任何**不在** MATRIX_RESOURCES 里的 kind，它的写操作报出来的
       // 权限点必须落在一个真实存在的域上。漏掉映射会让 describe_resource 报出
       // `repo-groups:update` 这种不存在的点——调用方照着去申请，永远申请不到。
-      const { describeResource } = await import('@/platform/mcp/tools')
       const extras = MCP_RESOURCE_KINDS.filter(
         (k) => !(MATRIX_RESOURCES as readonly string[]).includes(k),
       )

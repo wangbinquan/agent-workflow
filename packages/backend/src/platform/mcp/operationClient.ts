@@ -1,38 +1,41 @@
-// RFC-344 — binding-scoped typed handles exposed to MCP tool adapters.
+// RFC-344 / RFC-672 — binding-scoped typed handles exposed to MCP tool adapters.
+//
+// A tool names the operations it calls (`McpToolSpec.operations`, refs from its owner); each name becomes a handle,
+// and `dependency` reaches any operation of the binding by its ref (the composite and parameterized tools). Every
+// call is checked against the binding before the invoker runs.
 
-import {
-  bindingAllows,
-  MCP_OPERATIONS,
-  type McpHttpOperation,
-} from '@/platform/mcp/operationBindings'
+import { bindingAllows } from '@/platform/mcp/operationBindings'
 import type {
   HttpOperationInput,
+  HttpOperationRef,
   McpOperationBinding,
   OperationInvoker,
   OperationResult,
 } from '@/platform/operations/contracts'
 
-type NamedHandles = {
-  readonly [K in keyof typeof MCP_OPERATIONS]: (
-    input?: HttpOperationInput,
-  ) => Promise<OperationResult>
-}
+/** The operations a tool names, keyed by the handle name its handler calls. */
+export type McpOperationRefs = Readonly<Record<string, HttpOperationRef>>
 
-export type McpOperationHandles = NamedHandles & {
-  /** Closed composite/parameterized dependency selected from the binding table. */
+export type McpOperationHandle = (input?: HttpOperationInput) => Promise<OperationResult>
+
+export type McpOperationHandles<R extends McpOperationRefs = McpOperationRefs> = {
+  readonly [K in keyof R]: McpOperationHandle
+} & {
+  /** Closed composite/parameterized dependency selected from the binding. */
   readonly dependency: (
-    operation: McpHttpOperation,
+    operation: HttpOperationRef,
     input?: HttpOperationInput,
   ) => Promise<OperationResult>
 }
 
-export function createBoundMcpOperationHandles(input: {
+export function createBoundMcpOperationHandles<R extends McpOperationRefs>(input: {
   readonly binding: McpOperationBinding
+  readonly operations: R
   readonly invoke: OperationInvoker
   readonly observe: (result: OperationResult) => void
-}): McpOperationHandles {
+}): McpOperationHandles<R> {
   const run = async (
-    operation: McpHttpOperation,
+    operation: HttpOperationRef,
     operationInput?: HttpOperationInput,
   ): Promise<OperationResult> => {
     if (!bindingAllows(input.binding, operation.id)) {
@@ -45,13 +48,13 @@ export function createBoundMcpOperationHandles(input: {
     return result
   }
   const named = Object.fromEntries(
-    Object.entries(MCP_OPERATIONS).map(([name, operation]) => [
+    Object.entries(input.operations).map(([name, operation]) => [
       name,
       (operationInput?: HttpOperationInput) => run(operation, operationInput),
     ]),
-  ) as NamedHandles
+  )
   return Object.freeze({
     ...named,
     dependency: run,
-  })
+  }) as McpOperationHandles<R>
 }

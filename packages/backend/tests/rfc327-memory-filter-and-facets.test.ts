@@ -19,7 +19,8 @@ import type { Hono } from 'hono'
 import { type Permission } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createSession } from './helpers/auth/sessionStore'
-import { ALL_TOOLS, describeResource } from '../src/platform/mcp/tools'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS, describeResource } from './helpers/mcpToolSurface'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,

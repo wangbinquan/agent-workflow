@@ -28,6 +28,8 @@ import { REQUEST_PRINCIPAL_KEY } from '@/platform/http/requestPrincipal'
 import { mountMcpTransport, type McpTokenCallRecord } from '@/platform/mcp/server'
 import type { McpPrincipal } from '@/platform/mcp/tools'
 import { RFC644_OLD, RFC644_RULE } from './helpers/rfc624MigrationReferenceRules'
+// RFC-672: the transport is mounted with the composition root's assembled surface.
+import { MCP_TOOL_SURFACE } from './helpers/mcpToolSurface'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -203,6 +205,7 @@ describe('RFC-644 ④ —— 行为', () => {
       await next()
     })
     mountMcpTransport(app, {
+      tools: MCP_TOOL_SURFACE,
       tokenCallAudit: {
         record: (record) => {
           records.push(record)

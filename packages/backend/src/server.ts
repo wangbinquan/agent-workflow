@@ -20,6 +20,7 @@ import { assertRouteMetaCoverage, registerRoute } from '@/platform/http/routeReg
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
 import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/embed'
 import { mountMcpTransport } from '@/platform/mcp/server'
+import { registerMcpToolSurface, type McpToolSurface } from '@/platform/mcp/tools'
 import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.
@@ -249,6 +250,8 @@ export interface ComposedAppDeps<TCore extends AppHttpProviderCore = AppHttpProv
   /** RFC-425: the deployment kind and the SPA marker come from the deployment profile. */
   readonly deploymentKind: ExecutionStatus['mode']
   readonly frontendMarker: string | null
+  /** RFC-672: the MCP tool surface, assembled by bootstrap from its owners (one per application). */
+  readonly mcpTools: McpToolSurface
 }
 
 export type ProviderComposedAppDeps<TCore extends AppHttpProviderCore = AppHttpProviderCore> =
@@ -441,6 +444,8 @@ export interface ProviderAppCompositionInput<
   /** RFC-425: the deployment kind and the SPA marker come from the deployment profile. */
   readonly deploymentKind: ExecutionStatus['mode']
   readonly frontendMarker: string | null
+  /** RFC-672: the MCP tool surface, assembled by bootstrap from its owners (one per application). */
+  readonly mcpTools: McpToolSurface
 }
 
 export type SqliteAppCompositionInput = ProviderAppCompositionInput<
@@ -465,6 +470,7 @@ function freezeComposedAppDeps<TCore extends AppHttpProviderCore>(
     executionAuthority: input.executionAuthority,
     deploymentKind: input.deploymentKind,
     frontendMarker: input.frontendMarker,
+    mcpTools: input.mcpTools,
   })
 }
 
@@ -636,6 +642,7 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
     executionAuthority: input.executionAuthority,
     deploymentKind: input.deploymentKind,
     frontendMarker: input.frontendMarker,
+    mcpTools: input.mcpTools,
     publicRoutes,
     apiRoutes,
   })
@@ -830,6 +837,8 @@ export function createComposedApp(deps: ComposedAppDeps): Hono {
     mountApi(app) {
       mountApiRoutes(app, deps)
       mountMcpTransport(app, {
+        // RFC-672: the tool surface bootstrap assembled from its owners for this application.
+        tools: deps.mcpTools,
         tokenCallAudit: deps.core.tokenCallAudit,
         configuration: deps.configuration,
         operationInvokerFor: (actor) =>
@@ -840,6 +849,8 @@ export function createComposedApp(deps: ComposedAppDeps): Hono {
             ),
           ),
       })
+      // RFC-672: its catalog projection, once the routes above have declared every operation it names.
+      registerMcpToolSurface(deps.mcpTools)
 
       assertRouteMetaCoverage(
         app.routes.map((route) => ({ method: route.method, path: route.path })),

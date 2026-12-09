@@ -15,6 +15,9 @@
   按模拟定稿：`src/server.ts` 不得取 `bootstrap/`，工具面由 `daemonHttpComposition` 每个应用汇总一次后经 `mcpTools` 交给 `createComposedApp`（挂路由 → 挂 MCP → 登记 → 闭包检查）；
   各 owner 经新的 `composition/mcp.ts` 转出；development-automation 的工具放 `infrastructure/mcp`；resource-catalog 补 30 个描述符引用；通用工具点名 kind 的 6 段文字由 bootstrap 交入；
   组合工具的他 owner 引用由 bootstrap 交入；登记时对照目录校验引用与 kind 权限（新的启动检查）。守卫以每工具 / 每 kind / 每组权限的哈希存 golden。
+- **集中验证**（design §6）：后端全量 3,329 个文件 28,051 例过、1 例红——`routes-no-cast` 扫到移进 `inbound/mcp/` 的两处转型（收窄已校验的路由响应，去转型会改线上输出），
+  登记并写明理由后全过；静态检查、promises lint 与 depcheck 通过；双引擎 28 个文件 635 例过。
+- **实现门**（design §7）：通过；线上 golden 两个引擎上逐字节相同；小项两条已补（`rfc344` 的扫描扩到 `infrastructure/mcp`；新守卫锁住各 owner 的 `composition/mcp.ts` 只转出）。等 exact SHA 的 CI。
 
 ## 2026-12-09 RFC-671 S18 第二步之二（Done；`124b9307`；`design/RFC-671-tasks-list-topic-websocket-exit/`）
 - **CI**：exact SHA 主 CI run 48266775717 第 2 次尝试全绿：第 1 次 macOS e2e 分片 1/2 没分到 runner（作业无步骤、无 runner 名，排队约 15 分钟后被取消，其余作业全绿），只重跑失败作业，第 2 次该分片 22 步跑完通过（21 个作业通过、4 个按范围跳过）。RFC-671 Done；S18 第二步完成，退出门的 WebSocket 部分达成。

@@ -1,0 +1,651 @@
+{
+  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named",
+  "tools": [
+    {
+      "name": "launch_task",
+      "owner": "task-execution",
+      "list": "8a0d9cfb765da40cf9d8d7d4a161ae84d164d6ed00096f0c79028c02944520ee",
+      "dispatch": "544680af3a50056969232805375825f662a7f4ae62e440622aa42636f28c4f89"
+    },
+    {
+      "name": "list_repo_refs",
+      "owner": "source-control",
+      "list": "57e52ea53a740ab212421051fa33eb033ee67eff5622ce4515671a3470066781",
+      "dispatch": "bc05a2b43abb49a2f80f3e939571a2eb1c369738baed1b4e8510eec404a49122"
+    },
+    {
+      "name": "get_task",
+      "owner": "task-execution",
+      "list": "08bfc09a52dafd67a199d3bc8374f568f61e9bc15eff0b2596b604738b05335c",
+      "dispatch": "14d8f690ee31c5f369c1086a850d2d0afda6e50a1d678b95a6d2dc80b3e78f94"
+    },
+    {
+      "name": "list_tasks",
+      "owner": "task-execution",
+      "list": "8386a0421811e839fb9b1f84a1210bb269540db57f9d2efe0983f9c16c9bb740",
+      "dispatch": "64ef72836e341e55ce123937db3d2da4e92b7f230719e237edf078008fc3c29d"
+    },
+    {
+      "name": "list_task_children",
+      "owner": "task-execution",
+      "list": "73d06f6b8a04d7d7adfa1f79a111b24c359d97323682abf5fd36898f38508561",
+      "dispatch": "0322e086d231a746b25e4ed8e07705a8165b7322cbeb12f62ffcf96802414caf"
+    },
+    {
+      "name": "watch_task",
+      "owner": "task-execution",
+      "list": "80b5b108f6580a0650620cb95370254bca7278b3f220ebf5c2afa700db3047df",
+      "dispatch": "ffd4d8a79bec25551fbfc5d7af07f112b25960337c2dd5352e5ad99999720dae"
+    },
+    {
+      "name": "get_task_diff",
+      "owner": "task-execution",
+      "list": "0db009bf264d01ee0a197784746d5c407567684fdf4a182e678748cc0838a3eb",
+      "dispatch": "071062b7729322e2566c8bc490af6ab881db80aba65ab4563fa9f4ac47ac12ac"
+    },
+    {
+      "name": "list_node_runs",
+      "owner": "task-execution",
+      "list": "053fa644ed74f86462e204be2e3c554da8530f8d2be86f33dcebbe7650ae48b8",
+      "dispatch": "7d7364c422b68a534be6f2083c15181de2d6c1db3168556e7151def677b1ba8f"
+    },
+    {
+      "name": "cancel_task",
+      "owner": "task-execution",
+      "list": "ba285cb11d6cbfc2c5db80673f1a6c2764975751aa24dcf4a4fec68d561ec6f9",
+      "dispatch": "0472f62458fe0e60d888d051cc5efb143d11a945cd3f9e572fd14f9d9775d7ae"
+    },
+    {
+      "name": "retry_node",
+      "owner": "task-execution",
+      "list": "cc71eab2f38bcffe6e576599404604e2e97b8632b6464f2413889fb06189d3d0",
+      "dispatch": "9d56ebd70c5e699f33c31f3cd3ca1027ae39c4705f32af3cf7b84b5c530807e7"
+    },
+    {
+      "name": "resume_task",
+      "owner": "task-execution",
+      "list": "048bc341f3bfea4eceab468992226e1bd93863c245bc07cdbe1eeae818549f57",
+      "dispatch": "d1792d6082038fbcc0e5faeeaef454befe0509da2f870e3124cff9dd9abca393"
+    },
+    {
+      "name": "diagnose_task",
+      "owner": "task-execution",
+      "list": "51ca469653b7c2c4d70c98e31d71c08d23f7753dc1a280bceb4099f0daf56377",
+      "dispatch": "ecded1f7fc0bc1d90abfb37a30c4e88bc1a37b58dac5b278b545851a2d4f3e17"
+    },
+    {
+      "name": "list_task_alerts",
+      "owner": "task-execution",
+      "list": "3d49e15039785d8cba6aca3ed1384fedb97f8ad3c6c1805047d53db3f6568ca7",
+      "dispatch": "0124c69b951158c37970064261f7d712e475696f042aa3fc40220189e6ddcd88"
+    },
+    {
+      "name": "repair_alert",
+      "owner": "task-execution",
+      "list": "7a05889079e92234c196e375bd120748978d12eda29118cfbf988f1568462ba3",
+      "dispatch": "59b3fd3912c57a563c550b4e03071efefd72066167badb60a49c7d83c5157bf9"
+    },
+    {
+      "name": "list_repair_options",
+      "owner": "task-execution",
+      "list": "70b50a22122a1114fadb5ebee8d6f8804228c30d081775cdbe792feb25172d0c",
+      "dispatch": "efa320ea5f3594ee6dd60fe57ecf484b6dc4d787d3fdf5abcd3afe61d97897ab"
+    },
+    {
+      "name": "delete_task",
+      "owner": "task-execution",
+      "list": "8bc9d206d7ad47b07f9ca3ac9ab12b5b6e383c2b6731ec0767a04d24901559fa",
+      "dispatch": "4636abdda442fe80b07cf2b80ff201d445adf097059a6868c5798071379ae236"
+    },
+    {
+      "name": "list_pending_gates",
+      "owner": "collaboration",
+      "list": "87e9544c641aa268f6524d008bd638e076d528cb99c8bc17a9034fb46bf42a1a",
+      "dispatch": "f778281f24ed2aa9a2416dc83e1bb1150cb47bd48fe01b6797a3186da6966730"
+    },
+    {
+      "name": "get_clarify_session",
+      "owner": "collaboration",
+      "list": "5079d22dde81ccc4cf207f136aacdf7dbaa385724278db360b70913e7e467e9f",
+      "dispatch": "5461aceb87544e3a96e1c82845f1ec8e2271bc256995d24404e9734bcff0e560"
+    },
+    {
+      "name": "answer_clarify",
+      "owner": "collaboration",
+      "list": "74bc766361101d5f9054acf486a7f5f410d9b059f30af09599818cfcaacf66b4",
+      "dispatch": "4244dc0881aed5bc70f656702c5303e6b7f35a079ac230535077e4fe593d34fa"
+    },
+    {
+      "name": "list_task_questions",
+      "owner": "collaboration",
+      "list": "4d8dee9c677e47cf452b746bb978ffeca79858d09ee913ab5135d05414913f09",
+      "dispatch": "6e31100edcd78ae20de5f2e8fd510a724e097b1f06fc57f3e339cf0daf12f290"
+    },
+    {
+      "name": "raise_task_question",
+      "owner": "collaboration",
+      "list": "c9d93ebc265f4bc8197f88e62ee60b2f762027da83e8dc266a78860fe2944590",
+      "dispatch": "82eb301d64fdd42a03555e4107c1387ef925d0ba1f68ca015f7aad7eeac9cfc9"
+    },
+    {
+      "name": "confirm_task_question",
+      "owner": "collaboration",
+      "list": "ca1c2cf5ad0035002ffdeabfe7d3a04b3db2f3db7c5860f04c5c3243b0914369",
+      "dispatch": "76ce99e0d046d49c4213adbd57ca95afd219897c2e5aaee49171cff09db6b486"
+    },
+    {
+      "name": "reassign_task_question",
+      "owner": "collaboration",
+      "list": "c86717b053182ab3c7e4ed1755e3434c73f22c6e3357950cd3ea4a8050401244",
+      "dispatch": "62d9d70e4f13eea5ef9a9a597343cc40d82516a5fe241e48d1aab45d762967c4"
+    },
+    {
+      "name": "stage_task_question",
+      "owner": "collaboration",
+      "list": "f6077e2efca987d3760e09085ca3909e7145faed3d1c61becdea08690ccb651d",
+      "dispatch": "defd0f2ca5752a83f19b429b30c383141c688bdc88a7f588fe4a1def7ae3b766"
+    },
+    {
+      "name": "dispatch_task_questions",
+      "owner": "collaboration",
+      "list": "d1286b0c910006da63536793a7eb5c0812bc8271c0b04a9c28ffd68684904f4e",
+      "dispatch": "defdb10b317b1d3e363a9a4e7304424e4860df1c09fecc57b1ffca72f4f4e834"
+    },
+    {
+      "name": "list_clarify_directives",
+      "owner": "collaboration",
+      "list": "6c30fe9d2932c94a31f339950413cb2e62d17871961aab44976c108a061607d5",
+      "dispatch": "956b8200adc087b296691de908e175fdb1ab7f7da0229cbce6a82d15733e8886"
+    },
+    {
+      "name": "set_clarify_directive",
+      "owner": "collaboration",
+      "list": "54b56ad2b7d6912614c57a659a595c7d01f8eca36833c51c0c45246cbc4fb43f",
+      "dispatch": "c8215c92be510c08a0400072a8ea6a886eca9ce04104f2d89ae00c44407eb4b3"
+    },
+    {
+      "name": "save_clarify_draft",
+      "owner": "collaboration",
+      "list": "e4960eddb38357b3bc505e47780f564a1b20c8708344daf7c68ec7274aaa77d1",
+      "dispatch": "313b6c7351817b56c9c7e90e88e8dd710e97971bd0aaa9c61ee2cb0bd4e6af28"
+    },
+    {
+      "name": "get_workgroup_room",
+      "owner": "resource-catalog",
+      "list": "47f5cd94e6d253cdead81b22ae1f62079b6e5ab5795de8536c3e3bfa6df9dfd6",
+      "dispatch": "5783346f802a6f5b904f928597d12c78f57b3d02bebe84f0c149aa7543408f6a"
+    },
+    {
+      "name": "post_workgroup_message",
+      "owner": "resource-catalog",
+      "list": "8786ff74ae5b81ecfb177ee1276e446d8a9f0001d383dfacf436db3ee82ee04b",
+      "dispatch": "0fd2d60e0915f6e98b43a79438233032a97825c47abc4eeeb663dc12f0c0582c"
+    },
+    {
+      "name": "confirm_workgroup_step",
+      "owner": "resource-catalog",
+      "list": "cbeded5c4b0cfc7e78998e25769a928089c49e4efd2d022a12355371809c1bc7",
+      "dispatch": "32bc6df7614975b35f20ce0ec1ddb1c7e7ee41249d5e607fd2cd681803b1df15"
+    },
+    {
+      "name": "confirm_workgroup_dynamic_workflow",
+      "owner": "resource-catalog",
+      "list": "f7169f720782dc8c2714aa6f88fbe8b3d40e3da322124f9fe751efd531646142",
+      "dispatch": "3e1d9a5092fd590f1637ea5fa8659861c06773be55b83ec14749f4a7d99096cb"
+    },
+    {
+      "name": "save_workgroup_dynamic_workflow",
+      "owner": "resource-catalog",
+      "list": "993f128ff84c5a4b34d8edd6e4fb4f25e3da792661cfa9369cb9af064839ef4a",
+      "dispatch": "4c157c4e85dc3f760cbe7f0f8ab4b44f4174ab2f0a87ffa0c57344d90027b6ae"
+    },
+    {
+      "name": "deliver_workgroup_assignment",
+      "owner": "resource-catalog",
+      "list": "7aa3313d834b4c892bf5564bdd054e4ebbdd71b000ac432e8910ae18ca449c3b",
+      "dispatch": "a988a81b43fd2ba89f716d50170064bc491ee934aee3be8a613ddf376314bf05"
+    },
+    {
+      "name": "cancel_workgroup_assignment",
+      "owner": "resource-catalog",
+      "list": "eadb1987f292b9d17881fd8e7438a84a4837cc07fafd1139ce7427f2a9f587be",
+      "dispatch": "b256891dbcb0deb5594859f3a49d3f24c4b272089b4b8a6170b39806773b55e4"
+    },
+    {
+      "name": "list_fusions",
+      "owner": "knowledge-evolution",
+      "list": "c1c1d9ab2b1dd7b8c66600d481ef8421cfbb29b2570844c5d68494a9af9fc0a2",
+      "dispatch": "1c07e8ff24bd34107f668072ddc3b2315ca767f89167139b8fabd4b3a74e3fb2"
+    },
+    {
+      "name": "get_fusion",
+      "owner": "knowledge-evolution",
+      "list": "2d30b0fe30b77bf61128a2529fc55d858d3eaa8fe8ff534e2a72273d52d60e11",
+      "dispatch": "444f52835980939b89944d4fa3a12f3f6fe63c738fa0eccfe462882997f876f0"
+    },
+    {
+      "name": "approve_fusion",
+      "owner": "knowledge-evolution",
+      "list": "47703732213815a61b797ca6c76650680c3758d6e822bf633cd87027dc49c1f8",
+      "dispatch": "6b9679e85852c0b1a695e4990cd9dbf88790416043a2694b17e1b18d5e773901"
+    },
+    {
+      "name": "reject_fusion",
+      "owner": "knowledge-evolution",
+      "list": "d4be439f7c6586ffee432fac0a570329398b5c84bb905d74642d65d05a8cec82",
+      "dispatch": "11074cff6ff90fd0f1cb78a43696385cc325cbabe9bd511497a6506ec52d46c2"
+    },
+    {
+      "name": "cancel_fusion",
+      "owner": "knowledge-evolution",
+      "list": "02b7bb770a6f1357765af7cf4f0ef62f0ba099cc950c99b81d1d6ac8b6fe3b66",
+      "dispatch": "42a955e06b0bf6609fdc2887225b4e56fcdb9bbf21fbfd6a76b65f34d392a0ef"
+    },
+    {
+      "name": "list_reviews",
+      "owner": "collaboration",
+      "list": "5e44bbd58ae086522c183e23d21a6d5f2f26591dd2942645b3a8ad581e072e8c",
+      "dispatch": "5b0bfb5e6e116c282b39fde72c79d0251e048e89554f009c3849611290f0528e"
+    },
+    {
+      "name": "get_review",
+      "owner": "collaboration",
+      "list": "3a32c3e7a43a92a4170fe1feb89d16913f4f9e7bc394d335ba3a7f2b13362921",
+      "dispatch": "6397d32b33dd5f5195edd415b89a15acdcff0d5a38d3e5a5116c425bc99bc8bc"
+    },
+    {
+      "name": "get_review_document",
+      "owner": "collaboration",
+      "list": "f0e4f859005ce4dd6f57d5dcdbe6b552a00820c3c2b8df24f79e100f659ea0e9",
+      "dispatch": "defeeeed7f2e2f00f643cdcd4388d0f5e2438d27ef447589d6b3e4b28065ba30"
+    },
+    {
+      "name": "list_review_history",
+      "owner": "collaboration",
+      "list": "238af27bc924bb4a5f3b03a3b4d98c09780e8121c0fb6342fe89213e1615fd28",
+      "dispatch": "9e10a9b82310d4f048e59787d63bc824f8d25fdce1bb28657df07b02d3a8b84a"
+    },
+    {
+      "name": "add_review_comment",
+      "owner": "collaboration",
+      "list": "a5e335185a82b49eaf130f797e10f5423d148d278536febd9b4bb07d9677a154",
+      "dispatch": "0714c249eed28a200a88b7233055438b8ecdf20e1688181869faba1713e8929a"
+    },
+    {
+      "name": "update_review_comment",
+      "owner": "collaboration",
+      "list": "fd731844d10cdb40f7451c8397732e549bc9a7c457a67e63a611252a6b85d2e6",
+      "dispatch": "46044c1b5005c2cf9ea40cf54dfd5a48f242deb0396532caba857e5fdd55ad19"
+    },
+    {
+      "name": "delete_review_comment",
+      "owner": "collaboration",
+      "list": "47e45a246951d5a919656b2e2482a39470d79d0455581120a088c40f97c31c8c",
+      "dispatch": "b95235a0b88d7235ebe980c729108ce60d23263313f808196f8108de7a840c1a"
+    },
+    {
+      "name": "set_review_document_selection",
+      "owner": "collaboration",
+      "list": "92da92613baf893267b1f45716f173e40d9dbff14587b537b7478e951fbf8281",
+      "dispatch": "df58b769d408f6ff3eaeccf5d72c5d27b724d80a4a359ff53f0151d1b8c0827a"
+    },
+    {
+      "name": "review_graph_limitations",
+      "owner": "development-automation",
+      "list": "6e6dd1a540a2c4c90b038d41982ca6eb3a1054e7b047df726238cb58e4d1d9a4",
+      "dispatch": "3c4355b50b825faf1e205a91d2af60f18ba7208d6919690b398b1f100aa5cc48"
+    },
+    {
+      "name": "submit_review",
+      "owner": "collaboration",
+      "list": "89d1dc25372fe61a2db6851fa8dd5d0048f01df15740a9a5b033bdb9f239acf9",
+      "dispatch": "45ed37458a0817bc8dedb60c11405c18a7c7a0268d64a903b706f1b447dad825"
+    },
+    {
+      "name": "resource_read",
+      "owner": "platform",
+      "list": "8c339ad328c9acf1d5cab507d0c66ecae3557b4e474a0ba542b52a2bed23e0a2",
+      "dispatch": "7500e82dfc52bef612f29bd5bcafbbf674f197844c060d0114457efb808642bc"
+    },
+    {
+      "name": "resource_write",
+      "owner": "platform",
+      "list": "2e4533c25876f46ce3349542686938458488f2d28a51773d883fe0e613c43129",
+      "dispatch": "6cbe5e5c5b0a7030c212d0f3c65b71450e297c1c829352b152024446f4aa8ea3"
+    },
+    {
+      "name": "describe_resource",
+      "owner": "platform",
+      "list": "e0947787a3a27d5e8ff240d703b0f0eb18f673be9052e264ce559b89ae2cf37d",
+      "dispatch": "330de4d271e4ce088941a112756887f75e85f437652b3e3c8b96f3a1e33d5405"
+    },
+    {
+      "name": "describe_capabilities",
+      "owner": "platform",
+      "list": "987d5a27509608a54891c8e5d8f35c671163e60beb477b16a26ccf7412586134",
+      "dispatch": "36fe6b1812c5992b3f12a330aa78be8b41eaab9fa8372dbd03e932f7b0ea4d5a"
+    }
+  ],
+  "kinds": [
+    {
+      "kind": "agents",
+      "owner": "resource-catalog",
+      "describe": "d9b3dcc7451ea45e22f2a9505aaf3331c2834ee69e3b0d97477180d479f63b32"
+    },
+    {
+      "kind": "skills",
+      "owner": "resource-catalog",
+      "describe": "8f26753f0759ad30b26d4ec85f25cb157645f4c7563f6cd0d9af9cb942c81d0b"
+    },
+    {
+      "kind": "mcps",
+      "owner": "resource-catalog",
+      "describe": "8a06d374905cd885047315224dd0b9bd430dc6be610dc6f91967ba8c3a41f574"
+    },
+    {
+      "kind": "plugins",
+      "owner": "resource-catalog",
+      "describe": "0ef52e848d49aae724318c823edfe55609727cf4dd7ed05c8b9b7227764d9f8b"
+    },
+    {
+      "kind": "workflows",
+      "owner": "resource-catalog",
+      "describe": "1905fc6679733e6df2b276dc840efb21db7a12fe5a73d3a1edaf7bd22e1471d5"
+    },
+    {
+      "kind": "workgroups",
+      "owner": "resource-catalog",
+      "describe": "c8e4daefb96e95af0706999703f6315e8da71fcabfaa6e0f9dedb70a18c18d26"
+    },
+    {
+      "kind": "scheduled-tasks",
+      "owner": "integration",
+      "describe": "091acbd4c3d490ec1c344ae36b469296bd418be7ee18e282f688b2edf95e0d67"
+    },
+    {
+      "kind": "repos",
+      "owner": "source-control",
+      "describe": "2afdd166c680a4b4d5b34d3d765778fdf7d1b48ef4a62db5dfeda7d75a869285"
+    },
+    {
+      "kind": "repo-groups",
+      "owner": "source-control",
+      "describe": "3985e1c86573251a825f41808dfc53150f68d49481be917a0f0e5df3481e0ffe"
+    },
+    {
+      "kind": "capability-templates",
+      "owner": "code-capability",
+      "describe": "4174a7d460d80627f1c6637ff75bcab403c0161b2e2d223b484b483e564739dd"
+    },
+    {
+      "kind": "memory",
+      "owner": "memory",
+      "describe": "952e9b22d6f3b98ba3bb26fb2044276c6433f65acd4d9152f353dbef44df995c"
+    }
+  ],
+  "permissionSets": {
+    "full": {
+      "tools": [
+        "launch_task",
+        "list_repo_refs",
+        "get_task",
+        "list_tasks",
+        "list_task_children",
+        "watch_task",
+        "get_task_diff",
+        "list_node_runs",
+        "cancel_task",
+        "retry_node",
+        "resume_task",
+        "diagnose_task",
+        "list_task_alerts",
+        "repair_alert",
+        "list_repair_options",
+        "delete_task",
+        "list_pending_gates",
+        "get_clarify_session",
+        "answer_clarify",
+        "list_task_questions",
+        "raise_task_question",
+        "confirm_task_question",
+        "reassign_task_question",
+        "stage_task_question",
+        "dispatch_task_questions",
+        "list_clarify_directives",
+        "set_clarify_directive",
+        "save_clarify_draft",
+        "get_workgroup_room",
+        "post_workgroup_message",
+        "confirm_workgroup_step",
+        "confirm_workgroup_dynamic_workflow",
+        "save_workgroup_dynamic_workflow",
+        "deliver_workgroup_assignment",
+        "cancel_workgroup_assignment",
+        "list_fusions",
+        "get_fusion",
+        "approve_fusion",
+        "reject_fusion",
+        "cancel_fusion",
+        "list_reviews",
+        "get_review",
+        "get_review_document",
+        "list_review_history",
+        "add_review_comment",
+        "update_review_comment",
+        "delete_review_comment",
+        "set_review_document_selection",
+        "review_graph_limitations",
+        "submit_review",
+        "resource_read",
+        "resource_write",
+        "describe_resource",
+        "describe_capabilities"
+      ],
+      "capabilities": "ab3882b209d69292c30915e64ad8c19e41cef1d2f67c83471c6966474ba83759"
+    },
+    "fullMcpOnly": {
+      "tools": [
+        "launch_task",
+        "list_repo_refs",
+        "get_task",
+        "list_tasks",
+        "list_task_children",
+        "watch_task",
+        "get_task_diff",
+        "list_node_runs",
+        "cancel_task",
+        "retry_node",
+        "resume_task",
+        "diagnose_task",
+        "list_task_alerts",
+        "repair_alert",
+        "list_repair_options",
+        "delete_task",
+        "list_pending_gates",
+        "get_clarify_session",
+        "answer_clarify",
+        "list_task_questions",
+        "raise_task_question",
+        "confirm_task_question",
+        "reassign_task_question",
+        "stage_task_question",
+        "dispatch_task_questions",
+        "list_clarify_directives",
+        "set_clarify_directive",
+        "save_clarify_draft",
+        "get_workgroup_room",
+        "post_workgroup_message",
+        "confirm_workgroup_step",
+        "confirm_workgroup_dynamic_workflow",
+        "save_workgroup_dynamic_workflow",
+        "deliver_workgroup_assignment",
+        "cancel_workgroup_assignment",
+        "list_fusions",
+        "get_fusion",
+        "approve_fusion",
+        "reject_fusion",
+        "cancel_fusion",
+        "list_reviews",
+        "get_review",
+        "get_review_document",
+        "list_review_history",
+        "add_review_comment",
+        "update_review_comment",
+        "delete_review_comment",
+        "set_review_document_selection",
+        "review_graph_limitations",
+        "submit_review",
+        "resource_read",
+        "resource_write",
+        "describe_resource",
+        "describe_capabilities"
+      ],
+      "capabilities": "ab3882b209d69292c30915e64ad8c19e41cef1d2f67c83471c6966474ba83759"
+    },
+    "readOnly": {
+      "tools": [
+        "list_repo_refs",
+        "get_task",
+        "list_tasks",
+        "list_task_children",
+        "watch_task",
+        "get_task_diff",
+        "list_node_runs",
+        "list_task_alerts",
+        "list_repair_options",
+        "list_pending_gates",
+        "get_clarify_session",
+        "list_task_questions",
+        "list_clarify_directives",
+        "get_workgroup_room",
+        "list_fusions",
+        "get_fusion",
+        "list_reviews",
+        "get_review",
+        "get_review_document",
+        "list_review_history",
+        "resource_read",
+        "resource_write",
+        "describe_resource",
+        "describe_capabilities"
+      ],
+      "capabilities": "2ce7159403b5bba59a36454d5df3611bd31e9b0fab0760961597c6109de61a59"
+    },
+    "narrowTasksExecute": {
+      "tools": [
+        "launch_task",
+        "list_repo_refs",
+        "get_task",
+        "list_tasks",
+        "list_task_children",
+        "watch_task",
+        "get_task_diff",
+        "list_node_runs",
+        "cancel_task",
+        "retry_node",
+        "resume_task",
+        "diagnose_task",
+        "list_task_alerts",
+        "repair_alert",
+        "list_repair_options",
+        "list_pending_gates",
+        "get_clarify_session",
+        "answer_clarify",
+        "list_task_questions",
+        "raise_task_question",
+        "confirm_task_question",
+        "stage_task_question",
+        "dispatch_task_questions",
+        "list_clarify_directives",
+        "save_clarify_draft",
+        "get_workgroup_room",
+        "post_workgroup_message",
+        "confirm_workgroup_step",
+        "confirm_workgroup_dynamic_workflow",
+        "deliver_workgroup_assignment",
+        "cancel_workgroup_assignment",
+        "list_fusions",
+        "get_fusion",
+        "reject_fusion",
+        "cancel_fusion",
+        "list_reviews",
+        "get_review",
+        "get_review_document",
+        "list_review_history",
+        "add_review_comment",
+        "update_review_comment",
+        "delete_review_comment",
+        "set_review_document_selection",
+        "submit_review",
+        "resource_read",
+        "resource_write",
+        "describe_resource",
+        "describe_capabilities"
+      ],
+      "capabilities": "4a3999a3310f082ced90677e5108b1754901707b220ca379eb3ba3916c3250cf"
+    },
+    "fusionApprover": {
+      "tools": [
+        "list_repo_refs",
+        "get_task",
+        "list_tasks",
+        "list_task_children",
+        "watch_task",
+        "get_task_diff",
+        "list_node_runs",
+        "list_task_alerts",
+        "list_repair_options",
+        "list_pending_gates",
+        "get_clarify_session",
+        "list_task_questions",
+        "list_clarify_directives",
+        "get_workgroup_room",
+        "list_fusions",
+        "get_fusion",
+        "approve_fusion",
+        "list_reviews",
+        "get_review",
+        "get_review_document",
+        "list_review_history",
+        "resource_read",
+        "resource_write",
+        "describe_resource",
+        "describe_capabilities"
+      ],
+      "capabilities": "fac156ec0659e44f74793b77fb0f75a1419cd25b05ce6465323ca1f3a9590f2c"
+    },
+    "workflowsCreateOnly": {
+      "tools": [
+        "list_repo_refs",
+        "get_task",
+        "list_tasks",
+        "list_task_children",
+        "watch_task",
+        "get_task_diff",
+        "list_node_runs",
+        "list_task_alerts",
+        "list_repair_options",
+        "list_pending_gates",
+        "get_clarify_session",
+        "list_task_questions",
+        "list_clarify_directives",
+        "get_workgroup_room",
+        "list_fusions",
+        "get_fusion",
+        "list_reviews",
+        "get_review",
+        "get_review_document",
+        "list_review_history",
+        "resource_read",
+        "resource_write",
+        "describe_resource",
+        "describe_capabilities"
+      ],
+      "capabilities": "ba10e9d38b1c836407a3098cf3a719247eededc43ae7d4bce40aacfc76048c9b"
+    }
+  },
+  "projection": {
+    "tools": "b00c59d9442029337f650d8a8a2dc54d50a49b176d45cfd26c07116a41ab18d5",
+    "resources": "78a7acede960b3f431fcf8e1277c7d97b388f3fcf6695ba0582ccb8175641687"
+  }
+}

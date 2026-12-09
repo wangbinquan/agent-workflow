@@ -16,19 +16,20 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { McpToolContext } from '../src/platform/mcp/tools'
-import {
-  watchTask,
-  WATCH_HEARTBEAT_MS,
-  WATCH_MAX_MS,
-  type WatchDeps,
-} from '../src/platform/mcp/watch'
+import { WATCH_HEARTBEAT_MS, WATCH_MAX_MS, type WatchDeps } from '../src/platform/mcp/watch'
+// RFC-672: the task half of the watch (what is read, which statuses settle it, the heartbeat text) is Task
+// Execution's; the poll, cadence and cap stay in platform/mcp/watch.
+import { watchTask } from '../src/modules/task-execution/inbound/mcp/watchTask'
+
+/** The context `watch_task` hands the watch: its own `taskGet` handle. */
+type WatchContext = Parameters<typeof watchTask>[1]
 import {
   forwardingOperationHandles,
   recordingOperationHandles,
 } from './helpers/mcpOperationRecording'
 
 interface Rig {
-  ctx: McpToolContext
+  ctx: WatchContext
   deps: WatchDeps
   progressMessages: string[]
   reads: number
@@ -59,7 +60,7 @@ function rig(statuses: string[], opts: { withProgress?: boolean } = {}): Rig {
       progressMessages.push(message)
     },
     signal: new AbortController().signal,
-  } as unknown as McpToolContext
+  } as unknown as WatchContext
   return {
     ctx,
     deps,
@@ -151,7 +152,7 @@ describe('RFC-247 watch_task — a read failure is a real error', () => {
       })),
       progress: async () => {},
       signal: new AbortController().signal,
-    } as unknown as McpToolContext
+    } as unknown as WatchContext
     await expect(
       watchTask('missing', ctx, { now: () => 0, sleep: async () => {} }),
     ).rejects.toThrow('gone')

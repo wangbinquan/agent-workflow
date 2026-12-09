@@ -1,4 +1,4 @@
-// RFC-247 §4.2 T17 — `watch_task`.
+// RFC-247 §4.2 T17 — the blocking watch behind `watch_task`.
 //
 // A model that launches a task has nothing useful to do until it finishes.
 // Polling `get_task` in a loop works but costs a turn each time and teaches the
@@ -16,33 +16,17 @@
 //   · **A timeout is not an error (F8).** Returning `stillRunning: true` with
 //     the latest snapshot lets the model decide whether to wait again; an error
 //     would tell it something went wrong when nothing did.
-
-import type { McpToolContext } from '@/platform/mcp/tools'
+//
+// RFC-672: this is the mechanism only. The tool's owner hands in how to read the
+// subject, when it has settled and what a heartbeat says (Task Execution's
+// `watch_task`, `modules/task-execution/inbound/mcp/watchTask.ts`).
 
 /** Hard cap on one watch call. */
 export const WATCH_MAX_MS = 240_000
 /** Upper bound between heartbeats. */
 export const WATCH_HEARTBEAT_MS = 10_000
-/** How often the task is re-read. */
+/** How often the subject is re-read. */
 export const WATCH_POLL_MS = 2_000
-
-/**
- * Statuses that mean "stop watching".
- *
- * `awaiting_review` and `awaiting_human` are in here deliberately. They are not
- * finished, but they are exactly the moment a watching model needs to hear
- * about: the run has stopped and will not move again until someone answers.
- * Treating them as "still running" would block for the full 240s while the
- * thing the caller could resolve sits waiting.
- */
-const SETTLED = new Set([
-  'done',
-  'failed',
-  'canceled',
-  'interrupted',
-  'awaiting_review',
-  'awaiting_human',
-])
 
 export interface WatchDeps {
   /** Injected so tests can drive a fake clock instead of waiting 240 seconds. */
@@ -66,57 +50,52 @@ const REAL: WatchDeps = {
     }),
 }
 
-export interface WatchResult {
-  readonly task: unknown
+export interface WatchOutcome<T> {
+  /** The latest read. */
+  readonly value: T
   readonly stillRunning: boolean
   readonly waitedMs: number
 }
 
-export async function watchTask(
-  taskId: string,
-  ctx: McpToolContext,
-  deps: WatchDeps = REAL,
-): Promise<WatchResult> {
+export interface WatchInput<T> {
+  /** One read of the subject; a read failure propagates (waiting longer will not help). */
+  readonly read: () => Promise<T>
+  /** Whether this read means "stop watching". */
+  readonly settled: (value: T) => boolean
+  /** The heartbeat text for this read, after `elapsedMs`. */
+  readonly heartbeat: (value: T, elapsedMs: number) => string
+  /** Progress notification; a no-op when the client sent no progressToken. */
+  readonly progress: (message: string) => Promise<void>
+  readonly signal: AbortSignal
+  readonly deps?: WatchDeps
+}
+
+export async function watchUntilSettled<T>(input: WatchInput<T>): Promise<WatchOutcome<T>> {
+  const deps = input.deps ?? REAL
   const started = deps.now()
   let lastBeat = started
-  let task: unknown = null
 
   for (;;) {
-    // The id is model-supplied. The operation adapter owns path-segment
-    // encoding, so `..` cannot retarget the poll at another operation;
-    // `taskId` stays raw only for the human-readable progress text.
-    const res = await ctx.operations.taskGet({
-      params: { id: taskId },
-    })
-    if (res.status >= 400) {
-      // A read failure is a real error — unlike a timeout, waiting longer will
-      // not help. Let it propagate so the tool reports the code.
-      const body = res.body as { code?: string; message?: string } | null
-      throw new Error(body?.message ?? `could not read task ${taskId}`)
-    }
-    task = res.body
-    const status = (task as { status?: string } | null)?.status
-    if (status !== undefined && SETTLED.has(status)) {
-      return { task, stillRunning: false, waitedMs: deps.now() - started }
+    const value = await input.read()
+    if (input.settled(value)) {
+      return { value, stillRunning: false, waitedMs: deps.now() - started }
     }
 
     const elapsed = deps.now() - started
     if (elapsed >= WATCH_MAX_MS) {
-      return { task, stillRunning: true, waitedMs: elapsed }
+      return { value, stillRunning: true, waitedMs: elapsed }
     }
 
     if (deps.now() - lastBeat >= WATCH_HEARTBEAT_MS) {
       lastBeat = deps.now()
-      // Progress carries the status so a heartbeat is informative rather than
-      // just proof of life.
-      await ctx.progress(
-        `task ${taskId} is ${status ?? 'running'} (${Math.round(elapsed / 1000)}s)`,
-      )
+      // Progress carries the subject's state so a heartbeat is informative rather
+      // than just proof of life.
+      await input.progress(input.heartbeat(value, elapsed))
     }
 
     // Never sleep past the cap — otherwise a 2s poll on a 239s-old watch would
     // return at 241s and the "≤240s" promise would be approximate.
     const remaining = WATCH_MAX_MS - (deps.now() - started)
-    await deps.sleep(Math.min(WATCH_POLL_MS, Math.max(remaining, 0)), ctx.signal)
+    await deps.sleep(Math.min(WATCH_POLL_MS, Math.max(remaining, 0)), input.signal)
   }
 }

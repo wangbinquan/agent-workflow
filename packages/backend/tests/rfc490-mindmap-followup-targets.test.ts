@@ -38,7 +38,8 @@ import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructu
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
 import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import type { ClarifyFollowupGenerator } from '@/modules/collaboration/application/ports/clarifyFollowup'
-import { ALL_TOOLS } from '@/platform/mcp/tools'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import { toInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 

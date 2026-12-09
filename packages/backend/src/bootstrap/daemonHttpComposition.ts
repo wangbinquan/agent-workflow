@@ -1,5 +1,6 @@
 import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/composition'
 import { composeTaskExecutionParticipantBindings } from './crossContextClosure'
+import { composeMcpToolSurface } from './mcpToolContributions'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import { createLogger } from '@/platform/logging/logger'
@@ -872,6 +873,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     executionAuthority: input.executionAuthority,
     deploymentKind: input.deploymentKind,
     frontendMarker: input.frontendMarker,
+    // RFC-672: the MCP tool surface, assembled from its owners once per application.
+    mcpTools: composeMcpToolSurface(),
   })
   return Object.freeze({
     composition,

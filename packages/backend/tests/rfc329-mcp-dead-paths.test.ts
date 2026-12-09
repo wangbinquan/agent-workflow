@@ -12,8 +12,11 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Hono } from 'hono'
-import { ALL_TOOLS, describeResource, type McpToolContext } from '@/platform/mcp/tools'
-import { MCP_OPERATIONS } from '@/platform/mcp/operationBindings'
+import type { McpToolContext } from '@/platform/mcp/tools'
+import { TASK_OPERATION_REFS } from '@/modules/task-execution/inbound/http/operationRefs'
+import { REPO_OPERATION_REFS } from '@/modules/source-control/inbound/http/operationRefs'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS, describeResource } from './helpers/mcpToolSurface'
 import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
 import { ConflictError } from '@/platform/errors/domainErrors'
@@ -94,7 +97,7 @@ describe('RFC-329 AC-2 — the alert loop is closed on this channel', () => {
     await toolNamed('list_task_alerts').handler({ id: 'T1' }, ctx)
     expect(calls).toEqual([
       {
-        operationId: MCP_OPERATIONS.taskAlertsList.id,
+        operationId: TASK_OPERATION_REFS.taskAlertsList.id,
         method: 'GET',
         path: '/api/tasks/T1/alerts',
       },
@@ -152,7 +155,7 @@ describe('RFC-329 AC-3 — list_repo_refs names the repo by id', () => {
     await toolNamed('list_repo_refs').handler({ cachedRepoId: 'R2' }, ctx)
     expect(calls).toEqual([
       {
-        operationId: MCP_OPERATIONS.repoRefsList.id,
+        operationId: REPO_OPERATION_REFS.repoRefsList.id,
         method: 'GET',
         path: '/api/repos/refs',
         query: { cachedRepoId: 'R2' },

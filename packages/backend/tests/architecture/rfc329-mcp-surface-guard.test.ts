@@ -37,7 +37,9 @@ import { join } from 'node:path'
 import { READ_POINTS, type Permission } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '@/db/client'
-import { ALL_TOOLS, MCP_RESOURCE_KINDS, type McpToolContext } from '@/platform/mcp/tools'
+import type { McpToolContext } from '@/platform/mcp/tools'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS, MCP_RESOURCE_KINDS } from '../helpers/mcpToolSurface'
 import { allRouteMeta } from '@/platform/http/routeRegistry'
 import { recordingOperationHandles } from '../helpers/mcpOperationRecording'
 import {

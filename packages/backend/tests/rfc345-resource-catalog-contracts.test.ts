@@ -1070,8 +1070,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
       'utf8',
     )
+    // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
     const mcpBindings = readFileSync(
-      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
     const routeDispatcher = readFileSync(
@@ -1178,8 +1179,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
       'utf8',
     )
+    // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
     const mcpBindings = readFileSync(
-      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
 
@@ -1288,8 +1290,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
+    // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
     const mcpBindings = readFileSync(
-      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
 
@@ -1410,8 +1413,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
+    // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
     const mcpBindings = readFileSync(
-      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
 
@@ -1571,8 +1575,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
+    // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
     const mcpBindings = readFileSync(
-      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
 
@@ -1710,8 +1715,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
+    // RFC-672: the MCP resource kinds bind the catalog's descriptor operations through refs declared next to the routes.
     const mcpBindings = readFileSync(
-      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
       'utf8',
     )
 
@@ -2104,7 +2110,11 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const packageCli = readFileSync(resolve(sourceRoot, 'cli/package.ts'), 'utf8')
-    const bindings = readFileSync(resolve(sourceRoot, 'platform/mcp/operationBindings.ts'), 'utf8')
+    // RFC-672: the MCP resource kinds' refs to these descriptor operations sit next to the routes.
+    const bindings = readFileSync(
+      resolve(sourceRoot, 'modules/resource-catalog/inbound/http/operationRefs.ts'),
+      'utf8',
+    )
     const aclApplication = readFileSync(
       resolve(sourceRoot, 'modules/resource-catalog/application/resourceAcl.ts'),
       'utf8',
@@ -2145,7 +2155,8 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(packageRoute.split('middleware: resourcePackageBodyLimit').length - 1).toBe(2)
     expect(packageRoute).not.toContain('registerRouteMiddleware')
     expect(packageCli).toContain('catalog.operations.exports[type]')
-    expect(bindings).toContain("implementation: 'descriptor'")
+    for (const catalog of ['agent', 'skill', 'mcp', 'plugin', 'workflow', 'workgroup'])
+      expect(bindings).toContain(`id: '${catalog}-catalog.`)
 
     const initialLoad = aclApplication.indexOf('const row = await loadVisible(authority, input.id)')
     const parseSubmission = aclApplication.indexOf(

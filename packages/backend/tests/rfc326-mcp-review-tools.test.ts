@@ -44,14 +44,9 @@ import { z } from 'zod'
 import { SubmitReviewDecisionSchema, type Permission } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createPat } from './helpers/auth/patStore'
-import {
-  ALL_TOOLS,
-  McpCallError,
-  describeCapabilities,
-  toolsFor,
-  type McpToolContext,
-  type McpToolDef,
-} from '../src/platform/mcp/tools'
+import { McpCallError, type McpToolContext, type McpToolDef } from '../src/platform/mcp/tools'
+// RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
+import { ALL_TOOLS, describeCapabilities, toolsFor } from './helpers/mcpToolSurface'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
