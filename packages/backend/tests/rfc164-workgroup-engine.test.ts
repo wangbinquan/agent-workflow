@@ -48,7 +48,7 @@ import {
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 import { createSession } from './helpers/auth/sessionStore'
 import type { Hono } from 'hono'
@@ -1680,7 +1680,8 @@ describeEachProviderHttpApplication(
       const config = cfg({ completionGate: false })
       const { taskId } = await seedEngineTask(db, config)
       const frames: TaskWsMessage[] = []
-      const unsub = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => frames.push(m))
+      const realtime = testTaskRealtimeTopic()
+      const unsub = realtime.subscribe(realtime.keyOf(taskId), (m) => frames.push(m))
       const { hooks } = scriptedHooks({
         leader: [
           doneLeader({
@@ -1691,7 +1692,7 @@ describeEachProviderHttpApplication(
         ],
         member: [doneMember('done x')],
       })
-      const result = await runWorkgroupEngine({ db, taskId, log, hooks })
+      const result = await runWorkgroupEngine({ db, taskId, log, hooks, realtime })
       unsub()
       expect(result.kind).toBe('ok')
       const pendings = frames.filter((f) => f.type === 'node.status' && f.status === 'pending')

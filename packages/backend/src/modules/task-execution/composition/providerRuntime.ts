@@ -64,6 +64,7 @@ import {
 import type { AutomaticTaskRepairOptions } from '../infrastructure/taskRouteRepairOperations'
 import { createTaskLifecycleAutoRepairCommand } from './taskLifecycleRepair'
 import { createDatabaseTaskLifecycleWsProjector } from '../infrastructure/taskLifecycleWsProjection'
+import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
 import { createTaskOverviewQuery } from './taskOverview'
 import { createFusionEngineTaskOperations } from '../infrastructure/fusionEngineTaskOperations'
 import {
@@ -188,6 +189,11 @@ function cancellationCommand(
 export interface TaskExecutionProviderRuntimeDependencies {
   readonly db: PersistenceDb
   /**
+   * RFC-669: the application's task topic (the composition root builds it once per application and gives the channel
+   * table the same instance): the lifecycle projector and the runtime participants publish on it.
+   */
+  readonly realtime: TaskRealtimeTopic
+  /**
    * RFC-567: Resource Catalog's same-statement workflow name fragment, for the task list route rows and the lifecycle WS
    * projection (bootstrap hands over the owner's implementation from resource-catalog's composition).
    */
@@ -233,6 +239,7 @@ export interface TaskExecutionProviderRuntimeDependencies {
     | 'taskRunBinding'
     | 'workspaceExcludeProfilesFor'
     | 'log'
+    | 'realtime'
   > &
     Required<
       Pick<TaskExecutionRuntimeParticipantsInput, 'codeHostConnections' | 'codeHostRequests'>
@@ -292,6 +299,7 @@ export function composeTaskExecutionProviderRuntime(
       coordinatorFactory: dependencies.coordinatorFactory,
       activity,
       stop: executionModule.runtimeRegistry,
+      realtime: dependencies.realtime,
     }),
   )
   const composedRuntime = composeTaskExecutionRuntime({
@@ -440,7 +448,11 @@ export function composeTaskExecutionProviderRuntime(
     autoResume,
     repositoryPreparationRetry,
     lifecycleRepair,
-    lifecycleProjector: createDatabaseTaskLifecycleWsProjector(db, dependencies.workflowName),
+    lifecycleProjector: createDatabaseTaskLifecycleWsProjector(
+      db,
+      dependencies.workflowName,
+      dependencies.realtime,
+    ),
     overview: createTaskOverviewQuery(db),
     fusion: createFusionEngineTaskOperations({
       db,

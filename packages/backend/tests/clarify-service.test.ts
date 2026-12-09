@@ -39,11 +39,7 @@ import {
   createClarifyRound,
   sealAnswersServerSide,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
-import {
-  resetBroadcastersForTests,
-  taskBroadcaster,
-  TASK_CHANNEL,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -139,18 +135,19 @@ function makeAnswer(overrides: Partial<ClarifyAnswer> = {}): ClarifyAnswer {
 let uninstallProjection = (): void => {}
 
 async function createProjectionDb(db: PersistenceDb): Promise<PersistenceDb> {
-  uninstallProjection = await installCommittedEventProjectionHarness(db)
+  uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
   return db
 }
+
+let taskTopic = testTaskRealtimeTopic()
 
 beforeEach(() => {
   uninstallProjection()
   uninstallProjection = (): void => {}
-  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
 })
 afterEach(() => {
   uninstallProjection()
-  resetBroadcastersForTests()
 })
 
 describeEachProvider('createClarifyRound', (harness) => {
@@ -172,7 +169,7 @@ describeEachProvider('createClarifyRound', (harness) => {
     })
 
     const received: TaskWsMessage[] = []
-    taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+    taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
 
     const { round: session, intermediaryNodeRunId: clarifyNodeRunId } = await createClarifyRound(
       withO2Closure({
@@ -234,7 +231,7 @@ describeEachProvider('createClarifyRound', (harness) => {
       iteration: 0,
     })
     const received: TaskWsMessage[] = []
-    taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (message) => received.push(message))
+    taskTopic.subscribe(taskTopic.keyOf(taskId), (message) => received.push(message))
     const request = {
       kind: 'self' as const,
       db,

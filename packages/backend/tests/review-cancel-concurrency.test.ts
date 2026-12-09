@@ -68,12 +68,9 @@ import {
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboration/infrastructure/humanGateTerminalSweep'
-import {
-  TASK_CHANNEL,
-  TASKS_LIST_CHANNEL,
-  taskBroadcaster,
-  tasksListBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '../src/platform/websocket/broadcaster'
+import type { TaskRealtimeTopic } from '../src/modules/task-execution/composition'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { drainCommittedEventDeliveriesForTests } from './helpers/committedEventHarness'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -92,6 +89,8 @@ interface Harness<Database extends PersistenceDb = PersistenceDb> {
   docVersionId: string
   commentId: string
   definition: WorkflowDefinition
+  /** RFC-669: the task topic the after-commit pump's projectors publish on. */
+  taskTopic: TaskRealtimeTopic
   cleanup(): void
 }
 
@@ -221,7 +220,9 @@ async function seedHarness<Database extends PersistenceDb>(
     createdAt: Date.now(),
   })
 
+  const taskTopic = testTaskRealtimeTopic()
   const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, {
+    realtime: taskTopic,
     onTerminalTask(hookDb, hookTaskId, to) {
       return createHumanGateTerminalSweepCommand(hookDb, taskExecutionParticipants).run({
         taskId: hookTaskId,
@@ -241,6 +242,7 @@ async function seedHarness<Database extends PersistenceDb>(
     docVersionId,
     commentId,
     definition,
+    taskTopic,
     cleanup: () => {
       uninstallAfterCommitPump()
       rmSync(root, { recursive: true, force: true })
@@ -622,7 +624,7 @@ describeEachProvider('评审写入与取消的线性化（双引擎）', (harnes
       content: '# fresh upstream body',
     })
     const created: unknown[] = []
-    const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(h.taskId), (event) => {
+    const unsubscribe = h.taskTopic.subscribe(h.taskTopic.keyOf(h.taskId), (event) => {
       if (event.type === 'review.created') created.push(event)
     })
     try {
@@ -831,7 +833,7 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
   test('decision WS is emitted only after outputs and the lifecycle transition are complete', async () => {
     const h = (current = await seedNativeHarness())
     let stateAtEvent: { runStatus: string | undefined; outputCount: number } | undefined
-    const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(h.taskId), (event) => {
+    const unsubscribe = h.taskTopic.subscribe(h.taskTopic.keyOf(h.taskId), (event) => {
       if (event.type !== 'review.decision_made') return
       const { nodeRuns, nodeRunOutputs } = tablesOf(h.db)
       stateAtEvent = {
@@ -862,7 +864,7 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
     const h = (current = await seedNativeHarness())
     rmSync(join(h.appHome, 'review', 'v1.md'))
     const decisions: unknown[] = []
-    const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(h.taskId), (event) => {
+    const unsubscribe = h.taskTopic.subscribe(h.taskTopic.keyOf(h.taskId), (event) => {
       if (event.type === 'review.decision_made') decisions.push(event)
     })
     try {

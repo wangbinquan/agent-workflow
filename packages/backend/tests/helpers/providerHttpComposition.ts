@@ -81,6 +81,8 @@ export async function createProviderHttpCompositionFixture(
         repositoryBatchImports: createRepositoryBatchImports(),
         // RFC-668: the application's own repo-import topic (its channel table subscribes on it).
         repoImportRealtime: application.realtimeTopics.repoImport,
+        // RFC-669: the application's own task topic (the collaboration routes and the room publish there).
+        taskRealtime: application.realtimeTopics.task,
         db: harness.db,
         token: input.token,
         appHome: application.appHome,

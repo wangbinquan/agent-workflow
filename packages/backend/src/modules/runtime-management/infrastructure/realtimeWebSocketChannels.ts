@@ -15,9 +15,7 @@ import type {
   WorkgroupsBroadcastContext,
 } from '@/modules/resource-catalog/public/types'
 import {
-  TASK_CHANNEL,
   TASKS_LIST_CHANNEL,
-  taskBroadcaster,
   tasksListBroadcaster,
   type TasksListBroadcastContext,
 } from '@/platform/websocket/broadcaster'
@@ -307,8 +305,8 @@ export function buildRealtimeWebSocketChannels(input: {
         }
         return p
       },
-      broadcaster: taskBroadcaster,
-      channelKeyOf: (p) => TASK_CHANNEL(p.taskId),
+      broadcaster: topics.task,
+      channelKeyOf: (p) => topics.task.keyOf(p.taskId),
       // RFC-054 W2-4 — the per-task channel is gated ONCE at upgrade time; every
       // subsequent frame flows ungated (no frameGate).
       upgradeGate: async (actor, p) =>

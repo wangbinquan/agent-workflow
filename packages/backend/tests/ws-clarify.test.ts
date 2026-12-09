@@ -24,11 +24,7 @@ import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/exec
 import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { autoDispatchClarifyRoundWithDecision } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import {
-  resetBroadcastersForTests,
-  TASK_CHANNEL,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type { TaskWsMessage, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 
@@ -94,12 +90,13 @@ async function seedTask(db: PersistenceDb): Promise<{ taskId: string; sourceRunI
   return { taskId, sourceRunId }
 }
 
+let taskTopic = testTaskRealtimeTopic()
+
 beforeEach(() => {
-  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
 })
 afterEach(() => {
   installCleanup()
-  resetBroadcastersForTests()
 })
 
 let installCleanup = (): void => {}
@@ -108,11 +105,11 @@ describeEachProvider('RFC-359 ws-clarify database behavior', (harness) => {
   describe('clarify.* events broadcast on TASK_CHANNEL (RFC-023 T14)', () => {
     test('createClarifyRound dispatches clarify.created with sourceShardKey + iterationIndex + session summary', async () => {
       const db = harness.db
-      installCleanup = await installCommittedEventProjectionHarness(db)
+      installCleanup = await installCommittedEventProjectionHarness(db, taskTopic)
       const { taskId, sourceRunId } = await seedTask(db)
 
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
 
       await createClarifyRound(
         withO2Closure({
@@ -140,7 +137,7 @@ describeEachProvider('RFC-359 ws-clarify database behavior', (harness) => {
 
     test('answering the round dispatches clarify.answered with rerunNodeRunId so subscribers can refocus', async () => {
       const db = harness.db
-      installCleanup = await installCommittedEventProjectionHarness(db)
+      installCleanup = await installCommittedEventProjectionHarness(db, taskTopic)
       const { taskId, sourceRunId } = await seedTask(db)
       const { intermediaryNodeRunId: clarifyNodeRunId } = await createClarifyRound(
         withO2Closure({
@@ -157,7 +154,7 @@ describeEachProvider('RFC-359 ws-clarify database behavior', (harness) => {
       )
 
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
 
       const res = await autoDispatchClarifyRoundWithDecision(
         withO2Closure({

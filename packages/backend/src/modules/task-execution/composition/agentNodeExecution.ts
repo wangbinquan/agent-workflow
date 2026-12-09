@@ -35,7 +35,6 @@ import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipa
 import { describeIsoFailure } from '../infrastructure/executionDiagnostics'
 import { workspaceRecord } from '../infrastructure/isolationWorkspaceView'
 import { bindIsolationCleanup } from '../infrastructure/executionKernelBinding'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { isolatedRunBinding, nodeRunLedger } from './executionMechanismBindings'
 import { completeInterruptedMerge } from '../engine/kernel/mergeRecovery'
 import { createIsolationMechanicsPorts } from './isolationMechanicsBinding'
@@ -295,7 +294,7 @@ export function createAgentNodeExecutionPorts(state: TaskMechanicsState): AgentN
     get observer() {
       return state.opts.agentRunSettled ?? NOOP_AGENT_RUN_SETTLED_OBSERVER
     },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
     diagnostics: { describeIsoFailure },
     conflicts: {
       resolveMergeConflicts: (input) => resolveMergeConflicts(bindMergeConflictPorts(state), input),

@@ -38,6 +38,7 @@ import {
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 
 type Dependencies = Parameters<typeof createTaskRouteRepairOperations>[0]
 
@@ -143,6 +144,7 @@ export function createRepairEngine(
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }),
     clarify: createClarifyRepairParticipant(db),
     review: createReviewRepairParticipant(db, taskExecutionParticipants),

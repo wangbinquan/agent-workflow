@@ -34,7 +34,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { TaskWsMessage, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import { createSession } from './helpers/auth/sessionStore'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
 import type { Hono } from 'hono'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -126,6 +126,8 @@ describeEachProviderHttpApplication(
   (scope) => {
     let db: PersistenceDb
     let app: Hono
+    /** RFC-669: the application's task topic (the room publishes its frames there). */
+    let taskTopic: TaskRealtimeTopic
     let owner: { id: string; token: string }
     let stranger: { id: string; token: string }
     let taskId: string
@@ -150,7 +152,9 @@ describeEachProviderHttpApplication(
 
     beforeEach(async () => {
       db = scope.harness.db
-      app = (await scope.open()).app
+      const opened = await scope.open()
+      app = opened.app
+      taskTopic = opened.realtimeTopics.task
       owner = await mkUser('owner')
       stranger = await mkUser('stranger')
 
@@ -433,7 +437,7 @@ describeEachProviderHttpApplication(
       // assignment flip + the system note (not merely write them to the DB) —
       // else the other viewer stays stale until the 15s poll / F5.
       const frames: TaskWsMessage[] = []
-      const unsub = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => frames.push(m))
+      const unsub = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => frames.push(m))
       const ok = await req(
         owner.token,
         `/api/workgroup-tasks/${taskId}/assignments/${a?.id ?? ''}/cancel`,

@@ -8,7 +8,8 @@ import { LoopStrategy } from '../engine/wrapper/loopStrategy'
 import { createWrapperRunLedger } from '../engine/wrapper/wrapperRunLedger'
 import { WrapperRuntime } from '../engine/wrapper/wrapperRuntime'
 import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
+import { publishNodeStatus } from '../infrastructure/nodeStatusEvents'
+import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
 import { createLogger } from '@/platform/logging/logger'
 
 /** RFC-413 — the wrapper run ledger's ports over one execution state; every value is read on use. */
@@ -44,10 +45,13 @@ export function createWrapperRunLedgerPorts(state: TaskMechanicsState): WrapperR
   }
 }
 
-export function createWrapperStatusPublisher(): WrapperStatusPublisherPort {
+/** RFC-669: publishes on the drive's task topic (`opts.realtime`, the application's). */
+export function createWrapperStatusPublisher(
+  realtime: TaskRealtimeTopic,
+): WrapperStatusPublisherPort {
   return {
     publish(receipt) {
-      broadcastNodeStatus(receipt.taskId, receipt.nodeRunId, receipt.nodeId, receipt.status)
+      publishNodeStatus(realtime, receipt.taskId, receipt.nodeRunId, receipt.nodeId, receipt.status)
     },
   }
 }
@@ -62,6 +66,6 @@ export function composeWrapperRuntime(state: TaskMechanicsState): WrapperRuntime
       'wrapper-fanout': new FanoutStrategy(ports.data, ports.fanoutAttempts),
     },
     createWrapperRunLedger(createWrapperRunLedgerPorts(state)),
-    createWrapperStatusPublisher(),
+    createWrapperStatusPublisher(state.opts.realtime),
   )
 }

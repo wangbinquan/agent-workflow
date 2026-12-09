@@ -85,6 +85,9 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import type { TaskRealtimeTopic } from '../../src/modules/task-execution/composition'
+import { createNodeStatusEvents } from '../../src/modules/task-execution/infrastructure/nodeStatusEvents'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 
 export function createTestRepositoryPublicationTransport(runNetwork: typeof runGit = runGit) {
@@ -192,8 +195,11 @@ export function composeTaskExecutionTestRuntime(
     codeHostConnections?: CodeHostConnectionsService
     /** RFC-534: the session's terminal workspace prune policy (never, unless a case exercises reclamation). */
     terminalWorkspacePrune?: TerminalWorkspacePrunePolicy
+    /** RFC-669: the task topic the drives publish on (a case that reads the frames passes its own). */
+    realtime?: TaskRealtimeTopic
   }> = {},
 ) {
+  const realtime = options.realtime ?? testTaskRealtimeTopic()
   const identity = createTaskExecutionTestIdentity(db)
   const terminalWorkspacePrune = options.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces
   const persistence = createTaskExecutionPersistence(db, {
@@ -241,6 +247,7 @@ export function composeTaskExecutionTestRuntime(
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime,
       }),
       persistence,
       workgroupTurns: composeWorkgroupTurnsOperations(
@@ -265,6 +272,7 @@ export function composeTaskExecutionTestRuntime(
       // RFC-449 / RFC-450: the production request implementation, injected the way the daemon does.
       codeHostRequests: codeHostNodeRequests,
       repositoryPublicationTransport: createTestRepositoryPublicationTransport(),
+      realtime,
     }),
   })
 }
@@ -387,6 +395,9 @@ export function runTaskWithRealTestTopology(
   requirePortArtifactOperations(portArtifacts)
   const nodeRunRuntime = options.nodeRunRuntime ?? composeNodeRunRuntimePersistence(options.db)
   const runtimeRegistry = options.runtimeRegistry ?? composeRuntimeRegistryOperations(options.db)
+  // RFC-669: the drive's task topic and the node status port over it (a case that reads frames passes `realtime`).
+  const realtime = options.realtime ?? testTaskRealtimeTopic()
+  const nodeStatus = options.nodeStatus ?? createNodeStatusEvents(realtime)
   const taskAgentRuns =
     options.taskAgentRuns ??
     composeLocalTaskAgentRunFamilyFor(
@@ -396,6 +407,7 @@ export function runTaskWithRealTestTopology(
         runtimeRegistry,
         nodeRunPrompts,
         portArtifacts,
+        nodeStatus,
       },
       localTaskAgentRunProviders,
     )
@@ -455,6 +467,7 @@ export function runTaskWithRealTestTopology(
             portArtifactReaderFor: () => portArtifacts,
           },
         },
+        realtime,
       }),
       persistence,
       workgroupTurns: composeWorkgroupTurnsOperations(
@@ -473,12 +486,15 @@ export function runTaskWithRealTestTopology(
       repositoryPublicationTransport,
       isolationWorkspaces,
       repositoryGitWorkspaces,
+      realtime,
     }),
   })
   return driveTaskEngineApplication(
     {
       memorySnapshots: composeTaskMemorySnapshotPort(),
       ...options,
+      realtime,
+      nodeStatus,
       nodeRunPrompts,
       portArtifacts,
       taskAgentRuns,
@@ -507,6 +523,7 @@ export function runTaskWithRealTestTopology(
               portArtifactReaderFor: () => portArtifacts,
             },
           },
+          realtime,
         }),
       workgroupTurns:
         options.workgroupTurns ??

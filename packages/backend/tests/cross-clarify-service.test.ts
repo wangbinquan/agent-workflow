@@ -60,11 +60,7 @@ import {
   evaluateDesignerRerunReadiness,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
-import {
-  resetBroadcastersForTests,
-  taskBroadcaster,
-  TASK_CHANNEL,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -234,25 +230,26 @@ async function seedDesignerRun(
 
 let uninstallProjection = (): void => {}
 
+let taskTopic = testTaskRealtimeTopic()
+
 beforeEach(() => {
   uninstallProjection()
   uninstallProjection = (): void => {}
-  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
 })
 afterEach(() => {
   uninstallProjection()
-  resetBroadcastersForTests()
 })
 
 describeEachProvider('RFC-056 createClarifyRound', (harness) => {
   test('mints row + parks cross-clarify node_run awaiting_human + broadcasts cross-clarify.created', async () => {
     const db = harness.db
-    uninstallProjection = await installCommittedEventProjectionHarness(db)
+    uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
     const { taskId } = await seedTask(db)
     const qRunId = await seedQuestionerRun(db, taskId)
 
     const received: TaskWsMessage[] = []
-    taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+    taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
 
     const { round: session, intermediaryNodeRunId: crossClarifyNodeRunId } =
       await createClarifyRound({

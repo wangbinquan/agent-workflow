@@ -47,6 +47,7 @@ import { createProviderHttpApplication } from './helpers/providerHttpApplication
 import { DESIGNER, freshTaskId, seedTask } from './helpers/questionDispatchFixture'
 import { held, callablePromise, MemoryPortArtifactContent } from './helpers/portArtifactContent'
 import { runNode } from './helpers/runner'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 async function fixture(db: PersistenceDb) {
   const taskId = freshTaskId(),
@@ -338,6 +339,7 @@ describeEachProvider('RFC-370 real port artifact consumers', (harness) => {
           },
         },
       },
+      realtime: testTaskRealtimeTopic(),
     })
     let settled = false
     const pending = collaboration

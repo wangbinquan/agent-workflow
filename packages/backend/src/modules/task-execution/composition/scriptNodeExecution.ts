@@ -6,7 +6,6 @@ import { resolveSchedulerRunRow } from '../application/resolveSchedulerRunRow'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { createProcessEffectAttemptObserver } from '../application/processEffectObserver'
 import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { describeIsoFailure } from '../infrastructure/executionDiagnostics'
 import { bindIsolationCleanup } from '../infrastructure/executionKernelBinding'
 import { createIsoUnderLock, persistIsoBase } from '../engine/kernel/isolation'
@@ -163,7 +162,7 @@ export function createScriptNodeExecutionPorts(
       },
     },
     output: { extractScriptPorts },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
     diagnostics: { describeIsoFailure },
     conflicts: {
       resolveMergeConflicts: (input) => resolveMergeConflicts(bindMergeConflictPorts(state), input),

@@ -38,6 +38,8 @@ import type { TaskScriptRunFamily } from '../application/ports/taskScriptRunFami
 import type { ChildTaskBudgetRuntime } from '../infrastructure/childBudget'
 import type { TaskTerminalWatch } from '../infrastructure/executionWatch'
 import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
+import type { NodeStatusEvents } from '../application/ports/nodeExecutionSupport'
+import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
 
 export interface RunTaskOptions {
   taskId: string
@@ -76,6 +78,13 @@ export interface RunTaskOptions {
   workgroupTurns?: WorkgroupTurnsOperations
   /** Provider-selected durable child creation used by call nodes. */
   childLaunch?: ChildExecutionLaunchOperations
+  /**
+   * RFC-669: the application's task topic (`/ws/tasks/:id`, the one its channel table subscribes on). The wrapper status
+   * publisher and the workgroup engine hooks publish `node.status` on it.
+   */
+  realtime?: TaskRealtimeTopic
+  /** RFC-669: the node status port over `realtime`; the runtime participants build it once per application. */
+  nodeStatus?: NodeStatusEvents
   /** RFC-349 provider-selected dynamic-workflow state and Resource Catalog
    * validation projection. Required only when the durable task selects the
    * dynamic-workflow generation engine; that engine fails closed if absent. */
@@ -257,6 +266,8 @@ export type BoundRunTaskOptions = RunTaskOptions & {
   readonly collaborationRuntime: CollaborationRuntimeMechanics
   readonly workgroupTurns: WorkgroupTurnsOperations
   readonly childLaunch: ChildExecutionLaunchOperations
+  readonly realtime: TaskRealtimeTopic
+  readonly nodeStatus: NodeStatusEvents
   readonly executionPermits: TaskExecutionPermitRegistry
   /** RFC-533: the session's child-task budget (active child cap and call depth, with their live values). */
   readonly childTaskBudget: ChildTaskBudgetRuntime

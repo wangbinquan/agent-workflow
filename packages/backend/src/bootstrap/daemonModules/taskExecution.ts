@@ -117,6 +117,11 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
   readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
   /** RFC-649: the application's WebSocket revalidation after a committed task membership change. */
   readonly taskMembershipRealtime: TaskMembershipRealtimeRevalidation
+  /**
+   * RFC-669: the application's task topic (`realtimeTopics.task`): the lifecycle projector, the drives' node status and
+   * the autonomous clarify dismissal publish on it.
+   */
+  readonly realtime: ProviderDependencies['realtime']
   readonly historyRestrictions: HistoryRestrictionPort
   readonly db: PersistenceDb
   readonly appHome: string
@@ -367,6 +372,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   })
   const coordinator = coordinatorFactory.session
   const provider = composeTaskExecutionProviderRuntime({
+    realtime: input.realtime,
     collaborationRepair: composeCollaborationRepairPorts(db, closure.taskExecutionParticipants),
     // RFC-658: the launches' active-user read and member rows, from their owners.
     memberAdmission: closure.memberAdmission,
@@ -420,6 +426,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
         upstreamAgents: closure.upstreamAgents,
         reviewArtifacts: selection.reviewArtifacts,
         portArtifactReaderFor: () => selection.portArtifacts,
+        realtime: input.realtime,
       }),
       workgroupTurns: composeWorkgroupTurnsOperations(
         db,

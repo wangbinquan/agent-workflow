@@ -32,11 +32,7 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import {
-  resetBroadcastersForTests,
-  TASK_CHANNEL,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -180,17 +176,18 @@ let uninstallProjection = (): void => {}
 
 /** Deterministic in-process frame delivery for the cases that read WS events. */
 async function installProjection(db: PersistenceDb): Promise<void> {
-  uninstallProjection = await installCommittedEventProjectionHarness(db)
+  uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
 }
+
+let taskTopic = testTaskRealtimeTopic()
 
 beforeEach(() => {
   uninstallProjection()
   uninstallProjection = (): void => {}
-  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
 })
 afterAll(() => {
   uninstallProjection()
-  resetBroadcastersForTests()
 })
 
 describeEachProvider('RFC-058 baseline T6 —— REST / WS 线形（双引擎）', (harness) => {
@@ -427,7 +424,7 @@ describeEachProvider('RFC-058 baseline T6 —— REST / WS 线形（双引擎）
         iteration: 0,
       })
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
       await createClarifyRound({
         ...withO2Closure({
           kind: 'self',
@@ -460,7 +457,7 @@ describeEachProvider('RFC-058 baseline T6 —— REST / WS 线形（双引擎）
         iteration: 0,
       })
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
       await createClarifyRound({
         ...withO2Closure({
           kind: 'cross',
@@ -516,7 +513,7 @@ describeEachProvider('RFC-058 baseline T6 —— REST / WS 线形（双引擎）
         taskExecutionParticipants,
       })
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
       await autoDispatchClarifyRoundWithDecision(
         withO2Closure({
           db,
@@ -575,7 +572,7 @@ describeEachProvider('RFC-058 baseline T6 —— REST / WS 线形（双引擎）
         taskExecutionParticipants,
       })
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
       await autoDispatchClarifyRoundWithDecision(
         withO2Closure({
           db,
@@ -618,7 +615,7 @@ describeEachProvider('RFC-058 baseline T6 —— REST / WS 线形（双引擎）
         taskExecutionParticipants,
       })
       const received: TaskWsMessage[] = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m))
       await autoDispatchClarifyRoundWithDecision(
         withO2Closure({
           db,

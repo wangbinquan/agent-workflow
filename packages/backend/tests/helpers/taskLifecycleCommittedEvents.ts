@@ -22,6 +22,8 @@ import { combineCommittedEventCodecRegistries } from '@/platform/events/committe
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 
 export interface TaskLifecycleAfterCommitTestCallbacks {
   readonly onTerminalTask?: (
@@ -39,6 +41,8 @@ export interface TaskLifecycleAfterCommitTestCallbacks {
     taskId: string,
     to: 'done' | 'canceled',
   ) => void | Promise<unknown>
+  /** RFC-669: the task topic both projectors publish on (a case that reads frames passes its own; default: fresh). */
+  readonly realtime?: TaskRealtimeTopic
 }
 
 /**
@@ -59,6 +63,7 @@ export function installTaskLifecycleAfterCommitTestPump(
       void effect.catch(() => undefined)
     }
   }
+  const realtime = callbacks.realtime ?? testTaskRealtimeTopic()
   const pump = createAfterCommitEventPump({
     persistence: createCommittedEventDeliveryPersistence(db),
     codecs: combineCommittedEventCodecRegistries(
@@ -66,9 +71,10 @@ export function installTaskLifecycleAfterCommitTestPump(
       collaborationCommittedEventCodec,
     ),
     projectors: [
-      createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression),
+      createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime),
       createCollaborationWsProjector(
         createCollaborationCommittedEventProjection(db, taskExecutionParticipants),
+        realtime,
       ),
       {
         id: 'task-lifecycle-test-effect-projector',

@@ -60,6 +60,7 @@ import {
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const ulid = monotonicFactory()
 
@@ -141,8 +142,12 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
     }),
   )
   return harness.capabilities.isolation === 'exclusive'
-    ? composeCollaborationRouteOperations(withO2Closure({ db, context }))
-    : composeCollaborationRouteOperations(withO2Closure({ db, context }))
+    ? composeCollaborationRouteOperations(
+        withO2Closure({ db, context, realtime: testTaskRealtimeTopic() }),
+      )
+    : composeCollaborationRouteOperations(
+        withO2Closure({ db, context, realtime: testTaskRealtimeTopic() }),
+      )
 }
 
 function reviewDefinition(): WorkflowDefinition {

@@ -75,6 +75,10 @@ function canTransitionAssignment(
 // （`CollaborationRuntimeMechanics`）的 SQLite 实现——合一前 legacy workgroup 里另有一份同名副本，
 // 本文件是它最后的引用方。下面两个薄壳只把端口的入参对象翻回旧的位置参数形状，断言逐条原样保留。
 import { createCollaborationRuntimeMechanics } from '../src/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+
+/** RFC-669: the task topic the mechanics publish the dismissal frames on. */
+const taskTopic = testTaskRealtimeTopic()
 
 const isTaskClarifySuppressed = (
   db: PersistenceDb,
@@ -90,6 +94,7 @@ const isTaskClarifySuppressed = (
     ...epoch2RuntimeTestPorts(db),
     taskLock: o2Ports(db).taskLock,
     ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+    realtime: taskTopic,
   }).isTaskClarifySuppressed({
     taskId,
     ...(nodeId === undefined ? {} : { nodeId }),
@@ -111,11 +116,11 @@ const dismissOpenClarifyParksForAutonomous = (
     ...epoch2RuntimeTestPorts(db),
     taskLock: o2Ports(db).taskLock,
     ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+    realtime: taskTopic,
   }).dismissOpenClarifyParksForAutonomous({
     taskId,
     mode,
   })
-import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
 import {
   composePortArtifactOperations,
@@ -475,7 +480,7 @@ describeEachProvider(
     test('lw：session 双状态 canceled + 中介 run canceled + 卡 awaiting_human→dispatched（保 assignee、清 nodeRunId）+ 双帧广播', async () => {
       const park = await seedClarifyPark({ shard: ulid(), withAssignment: true })
       const frames: TaskWsMessage[] = []
-      const unsub = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => frames.push(m))
+      const unsub = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => frames.push(m))
       const res = await dismissOpenClarifyParksForAutonomous(db, taskId, 'leader_worker')
       unsub()
       expect(res.dismissedSessions).toBe(1)

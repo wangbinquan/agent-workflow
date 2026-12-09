@@ -23,11 +23,7 @@ import {
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import {
-  resetBroadcastersForTests,
-  TASK_CHANNEL,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
@@ -66,13 +62,16 @@ const makeAns = (qid: string) => ({
 interface Harness {
   db: PersistenceDb
   app: Hono
+  /** RFC-669: the application's task topic (its channel table subscribes on it; the projection harness publishes there). */
+  taskTopic: TaskRealtimeTopic
   alice: { id: string; token: string }
 }
 
 async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harness> {
   process.env.AGENT_WORKFLOW_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc161-'))
   const db = scope.harness.db
-  const app = (await scope.open()).app
+  const opened = await scope.open()
+  const app = opened.app
   const u = await createUser(db, {
     username: 'alice',
     displayName: 'alice',
@@ -80,7 +79,7 @@ async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harnes
     password: 'longEnoughPassword',
   })
   const { token } = await createSession({ db, userId: u.id })
-  return { db, app, alice: { id: u.id, token } }
+  return { db, app, taskTopic: opened.realtimeTopics.task, alice: { id: u.id, token } }
 }
 
 async function req(app: Hono, token: string, path: string, body: unknown): Promise<Response> {
@@ -156,9 +155,12 @@ async function seedSelfRound(
   return { taskId, nodeRunId: clarifyNodeRunId }
 }
 
-function captureTaskEvents(taskId: string): { events: TaskWsMessage[]; stop: () => void } {
+function captureTaskEvents(
+  taskTopic: TaskRealtimeTopic,
+  taskId: string,
+): { events: TaskWsMessage[]; stop: () => void } {
   const events: TaskWsMessage[] = []
-  const stop = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => events.push(m))
+  const stop = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => events.push(m))
   return { events, stop }
 }
 
@@ -175,18 +177,17 @@ describeEachProviderHttpApplication(
     let h: Harness
     let uninstallProjection = (): void => {}
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
-      uninstallProjection = await installCommittedEventProjectionHarness(h.db)
+      // RFC-669: the harness projects onto the application's task topic (the frames the HTTP seal commits).
+      uninstallProjection = await installCommittedEventProjectionHarness(h.db, h.taskTopic)
     })
     afterEach(() => {
       uninstallProjection()
-      resetBroadcastersForTests()
     })
 
     test('defer=true FULL seal → node.status(done) for the intermediary run', async () => {
       const { taskId, nodeRunId } = await seedSelfRound(h.db, h.alice.id, [makeQ('q1')])
-      const cap = captureTaskEvents(taskId)
+      const cap = captureTaskEvents(h.taskTopic, taskId)
       const res = await req(h.app, h.alice.token, `/api/clarify/${nodeRunId}/answers`, {
         answers: [makeAns('q1')],
         defer: true,
@@ -205,7 +206,7 @@ describeEachProviderHttpApplication(
         makeQ('q1'),
         makeQ('q2'),
       ])
-      const cap = captureTaskEvents(taskId)
+      const cap = captureTaskEvents(h.taskTopic, taskId)
       // Seal only q1 (questionIds cap) → round is not fully sealed.
       const res = await req(h.app, h.alice.token, `/api/clarify/${nodeRunId}/answers`, {
         answers: [makeAns('q1')],

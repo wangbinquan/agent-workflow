@@ -87,8 +87,9 @@ describe('RFC-349 collaboration route operations', () => {
     expect(composition).toContain('composeCollaborationRouteOperations')
     expect(composition).toContain('context: CollaborationRouteContext')
     expect(composition).toContain('bindCollaborationRouteContext')
-    expect(composition).toContain('createCollaborationClarifyDraftEventPublisher()')
-    expect(publisher).toContain('taskBroadcaster.broadcast(TASK_CHANNEL(input.taskId)')
+    // RFC-669: on the application's task topic the composition is handed.
+    expect(composition).toContain('createCollaborationClarifyDraftEventPublisher(input.realtime)')
+    expect(publisher).toContain('realtime.publish(input.taskId')
     expect(publisher).toContain("type: 'clarify.draft.updated'")
     // 持久化实现不再直接够全局广播器：草稿事件走注入的 publisher。
     const factory = source(

@@ -24,6 +24,8 @@ import {
 } from './helpers/model'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const definition: WorkflowDefinition = { $schema_version: 6, inputs: [], nodes: [], edges: [] }
 async function seed(db: PersistenceDb) {
@@ -63,7 +65,12 @@ function wrapperPorts(db: PersistenceDb, def = definition) {
     taskId: 'task',
     task: {},
     definition: def,
-    opts: { persistence, defaultNodeRetries: 0 },
+    // RFC-669: the drive's node status port (the fan-out shard pings `pending` through it).
+    opts: {
+      persistence,
+      defaultNodeRetries: 0,
+      nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
+    },
     taskExecutionResources: {
       injection: async () => ({
         kind: 'failed',

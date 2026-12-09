@@ -52,6 +52,7 @@ import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 test('object pin replay is idempotent for one owner lifetime and release is idempotent', async () => {
   const f = objectFixture()
@@ -299,6 +300,7 @@ describeEachProvider('RFC-370 CS review journal content', (harness) => {
           },
         },
       },
+      realtime: testTaskRealtimeTopic(),
     })
     expect(
       (

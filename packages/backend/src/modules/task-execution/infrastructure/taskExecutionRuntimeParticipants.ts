@@ -38,6 +38,8 @@ import type { TaskExecutionPersistence } from '../application/ports/taskExecutio
 import type { TaskOperationConfigurationQueries } from '../application/ports/taskOperationConfiguration'
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import type { WorkgroupTurnsOperations } from '../application/ports/workgroupTurnsOperations'
+import type { TaskRealtimeTopic } from './realtimeTopics'
+import { createNodeStatusEvents } from './nodeStatusEvents'
 import { composeExecutionMergeRecovery } from '../composition/isolationMechanicsBinding'
 import { driveTaskEngineApplication } from '../composition/taskEngineApplication'
 import { composeWrapperRuntime } from '../composition/wrapperRuntime'
@@ -127,6 +129,11 @@ export interface TaskExecutionRuntimeParticipantsInput {
   readonly terminalWatch: TaskTerminalWatch
   readonly processConcurrencyScope: object
   readonly log: TaskExecutionTopologyLogger
+  /**
+   * RFC-669: the application's task topic. The node status port over it is built here once; every drive carries both
+   * (drive options) and hands the port to its run families (owners).
+   */
+  readonly realtime: TaskRealtimeTopic
 }
 
 /**
@@ -142,6 +149,7 @@ export function createTaskExecutionRuntimeParticipants(
     wrapperRuntimeFactory: composeWrapperRuntime,
     mergeRecoveryFactory: composeExecutionMergeRecovery,
   })
+  const nodeStatus = createNodeStatusEvents(input.realtime)
   const childLaunch = createChildExecutionLaunchOperations({
     db: input.db,
     createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
@@ -175,6 +183,8 @@ export function createTaskExecutionRuntimeParticipants(
         collaborationRuntime: input.collaborationRuntime,
         workgroupTurns: input.workgroupTurns,
         childLaunch,
+        realtime: input.realtime,
+        nodeStatus,
         executionPermits: input.executionPermits,
         childTaskBudget: input.childTaskBudget,
         terminalWatch: input.terminalWatch,
@@ -192,6 +202,7 @@ export function createTaskExecutionRuntimeParticipants(
       const pendingRuns = input.taskRunBinding.bind(request, {
         nodeRunRuntime: driveOptions.nodeRunRuntime,
         runtimeRegistry: driveOptions.runtimeRegistry,
+        nodeStatus: driveOptions.nodeStatus,
         ...(driveOptions.operationConfiguration === undefined
           ? {}
           : { operationConfiguration: driveOptions.operationConfiguration }),

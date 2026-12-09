@@ -71,11 +71,7 @@ import {
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { getNodeClarifyDirectiveRow } from './helpers/clarifyDirectives'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import {
-  resetBroadcastersForTests,
-  taskBroadcaster,
-  TASK_CHANNEL,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
@@ -687,18 +683,19 @@ let uninstallProjection = (): void => {}
 
 /** 在 harness 交出的那个库上装同步投影半区（RFC-359：库由 harness 给，这里只负责装 / 卸）。 */
 async function withProjection(db: PersistenceDb): Promise<PersistenceDb> {
-  uninstallProjection = await installCommittedEventProjectionHarness(db)
+  uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
   return db
 }
+
+let taskTopic = testTaskRealtimeTopic()
 
 beforeEach(() => {
   uninstallProjection()
   uninstallProjection = (): void => {}
-  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
 })
 afterAll(() => {
   uninstallProjection()
-  resetBroadcastersForTests()
 })
 
 // ===========================================================================
@@ -1063,7 +1060,7 @@ describeEachProvider(
         mkQ('q1', 't'),
       ])
       const received: Array<{ type: string }> = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (message) =>
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (message) =>
         received.push(message as { type: string }),
       )
       // Control channel: FULLY seal the round (defer=true equivalent), leaving it staged for MANUAL
@@ -1628,7 +1625,7 @@ describeEachProvider('RFC-128 P5-D answered WS broadcast (Codex round-6 finding 
       mkQ('q1', 't'),
     ])
     const received: Array<{ type: string }> = []
-    taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m as { type: string }))
+    taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m as { type: string }))
     await autoDispatchClarifyRoundWithDecision(
       withO2Closure({
         db,
@@ -1648,7 +1645,7 @@ describeEachProvider('RFC-128 P5-D answered WS broadcast (Codex round-6 finding 
     const { crossNodeRunId } = await seedSealableCrossRound(db, taskId, [mkQ('q1', 't')])
     await patchTaskFixture(db, { id: taskId }, { status: 'awaiting_human' })
     const received: Array<{ type: string }> = []
-    taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m as { type: string }))
+    taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m as { type: string }))
     await autoDispatchClarifyRoundWithDecision(
       withO2Closure({
         db,
@@ -1670,7 +1667,7 @@ describeEachProvider('RFC-128 P5-D answered WS broadcast (Codex round-6 finding 
     await seedSealableSelfRound(db, taskId, [mkQ('q1', 't')])
     // NOT answered (no autodispatch / seal).
     const received: Array<{ type: string }> = []
-    taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m as { type: string }))
+    taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m as { type: string }))
     expect(received.find((m) => m.type === 'clarify.answered')).toBeUndefined()
   })
 
@@ -1698,7 +1695,7 @@ describeEachProvider(
       // only dispatchTaskQuestions' parseDefinition hits it → task-question-snapshot-unparseable).
       await patchTaskFixture(db, { id: taskId }, { workflowSnapshot: 'not json{' })
       const received: Array<{ type: string }> = []
-      taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.push(m as { type: string }))
+      taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.push(m as { type: string }))
       let caught: unknown
       try {
         await autoDispatchClarifyRoundWithDecision(

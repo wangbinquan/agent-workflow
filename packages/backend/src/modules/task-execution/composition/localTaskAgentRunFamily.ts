@@ -4,6 +4,7 @@ import type { NodeRunRuntimePersistence } from '../application/ports/nodeRunRunt
 import type { TaskOperationConfigurationQueries } from '../application/ports/taskOperationConfiguration'
 import type { NodeRunPromptOperations } from '../application/ports/nodeRunPromptContent'
 import type { PortArtifactOperations } from '../application/ports/portArtifactContent'
+import type { NodeStatusEvents } from '../application/ports/nodeExecutionSupport'
 import { createLocalTaskAgentRunFamily } from '../infrastructure/local/taskAgentRunFamily'
 import { composePortOutputContentValidation } from './portOutputValidation'
 import { freezeBinaryConfig } from './runtimeConfigFreeze'
@@ -39,6 +40,8 @@ export interface LocalTaskAgentRunFamilyBinding {
   readonly nodeRunPrompts: NodeRunPromptOperations
   readonly portArtifacts: PortArtifactOperations
   readonly operationConfiguration?: TaskOperationConfigurationQueries
+  /** RFC-669: the driving application's node status port (the drive's owners). */
+  readonly nodeStatus: NodeStatusEvents
 }
 
 /** Explicit local family selection shared by production and fixture roots. */
@@ -60,6 +63,7 @@ export function composeLocalTaskAgentRunFamilyFor(
       runtimeRegistry: binding.runtimeRegistry,
       nodeRunPrompts: binding.nodeRunPrompts,
       portArtifacts: binding.portArtifacts,
+      nodeStatus: binding.nodeStatus,
       ...(operationConfiguration === undefined ? {} : { operationConfiguration }),
     },
     providers,
@@ -77,6 +81,7 @@ export function composeLocalTaskAgentRunFamily(
     readonly runtimeRegistry: RuntimeExecutionQueries
     readonly nodeRunPrompts: NodeRunPromptOperations
     readonly portArtifacts: PortArtifactOperations
+    readonly nodeStatus: NodeStatusEvents
     readonly binaryOverride?: readonly string[]
     readonly operationConfiguration?: TaskOperationConfigurationQueries
   },

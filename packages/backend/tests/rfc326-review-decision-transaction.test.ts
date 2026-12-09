@@ -76,7 +76,6 @@ import {
 } from '@/modules/collaboration/infrastructure/taskCollab'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { recordStatements } from './helpers/statementRecorder'
 import {
   installCommittedEventDeliveryHarness,
@@ -84,6 +83,10 @@ import {
 } from './helpers/committedEventHarness'
 import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+
+/** RFC-669: the task topic the projection harness publishes on (the module singleton's role before). */
+const taskTopic = testTaskRealtimeTopic()
 
 const NOW = 1_700_000_000_000
 const BODY =
@@ -144,7 +147,7 @@ function assertSingleDecisionWriteTransaction(sqls: readonly string[]) {
 
 function taskEvents(taskId: string): { types: string[]; stop: () => void } {
   const types: string[] = []
-  const stop = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (msg) => {
+  const stop = taskTopic.subscribe(taskTopic.keyOf(taskId), (msg) => {
     types.push((msg as { type: string }).type)
   })
   return { types, stop }
@@ -238,7 +241,7 @@ async function buildFixture(opts: FixtureOpts = {}): Promise<Fixture> {
   writeFileSync(join(repo, 'stray.txt'), 'stray\n')
 
   const db = createInMemoryDb()
-  const committedEvents = await installCommittedEventDeliveryHarness(db)
+  const committedEvents = await installCommittedEventDeliveryHarness(db, taskTopic)
   const [owner, member, stranger, extraUser] = [ulid(), ulid(), ulid(), ulid()]
   const { users, taskCollaborators } = tablesOf(db)
   const { docVersions } = tablesOf(db)

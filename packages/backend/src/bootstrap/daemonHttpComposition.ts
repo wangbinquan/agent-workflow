@@ -114,7 +114,6 @@ import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/module
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/composition'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { listDigitalEmployeeAgentTemplates } from '@/modules/development-automation/public/participants'
-import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import { composeTaskCatalog } from '@/modules/task-catalog/composition'
 import type {
   IntegrationTriggerIdentityAccess,
@@ -135,6 +134,11 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
   readonly repositoryBatchImports: RepositoryBatchImports
   /** RFC-668: the application's repo-import topic (batch progress frames). */
   readonly repoImportRealtime: Parameters<typeof composeCachedRepositoryOperations>[0]['realtime']
+  /**
+   * RFC-669: the application's task topic — the collaboration route operations (draft and follow-up frames) and the
+   * workgroup room publish on it.
+   */
+  readonly taskRealtime: Parameters<typeof composeCollaborationRouteOperations>[0]['realtime']
   readonly dbVersion: number
   readonly opencodeVersion: string | null
   readonly applicationConfiguration: ApplicationConfigurationBinding
@@ -389,6 +393,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     }),
     db: input.db,
     context: boundCollaborationContext,
+    realtime: input.taskRealtime,
   })
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
     db: input.db,
@@ -403,7 +408,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     systemUserId: SYSTEM_USER_ID,
     continuation: taskExecutionProvider.roomContinuation,
     broadcast(taskId, event) {
-      taskBroadcaster.broadcast(TASK_CHANNEL(taskId), { id: -1, ...event })
+      input.taskRealtime.publish(taskId, { id: -1, ...event })
     },
     ...(input.processFactChanges === undefined
       ? {}

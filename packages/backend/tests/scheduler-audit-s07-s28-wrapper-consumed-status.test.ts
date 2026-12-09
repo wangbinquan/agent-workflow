@@ -21,9 +21,9 @@ let fixtureRunSequence = 0
 // 规则）；markWrapperTerminal 的 allowedFrom 同步去掉了 'pending'。
 // 任何 refactor 让 running 广播瞬间 DB 仍是 'pending' = S-28 回归。
 //
-// 观测方式（确定性，无轮询）：taskBroadcaster.subscribe 的 listener 在
-// broadcast() 内同步执行（ws/broadcaster.ts:33-46），此刻 scheduler 协程停在
-// broadcastNodeStatus 的栈帧上、wrapper 行刚插完；listener 里用 drizzle
+// 观测方式（确定性，无轮询）：task 主题（RFC-669：驱动选项里交入的那一个）的 subscribe listener 在
+// publish() 内同步执行（platform/websocket/broadcaster.ts 的 TypedBroadcaster.broadcast），此刻 scheduler 协程停在
+// wrapper 状态发布的栈帧上、wrapper 行刚插完；listener 里用 drizzle
 // bun:sqlite 的同步 .all() 读行状态，零竞态。
 //
 // 集成 harness 仿 scheduler-clarify-dispatch.test.ts（createInMemoryDb +
@@ -53,11 +53,8 @@ import { isDispatchable } from '../src/modules/task-execution/engine/scope/front
 import { isNodeRunFresh } from '../src/modules/task-execution/application/runProvenance'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import {
-  resetBroadcastersForTests,
-  TASK_CHANNEL,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import type { TaskRealtimeTopic } from '../src/modules/task-execution/composition'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
 
 // 同毫秒多行 id 排序确定化（先例：scheduler-clarify-dispatch.test.ts:33-40）。
@@ -132,6 +129,8 @@ interface Harness {
   appHome: string
   worktreePath: string
   repoPath: string
+  /** RFC-669: the drive's task topic (handed to runTask; the wrapper publishes node.status there). */
+  taskTopic: TaskRealtimeTopic
   cleanup: () => void
 }
 
@@ -161,6 +160,7 @@ async function buildHarness(): Promise<Harness> {
     appHome,
     worktreePath,
     repoPath,
+    taskTopic: testTaskRealtimeTopic(),
     cleanup: () => rmSync(appHome, { recursive: true, force: true }),
   }
 }
@@ -236,7 +236,7 @@ function captureWsDbPairs(
   nodeId: string,
 ): { pairs: Array<{ ws: string; db: string }>; unsub: () => void } {
   const pairs: Array<{ ws: string; db: string }> = []
-  const unsub = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (msg) => {
+  const unsub = h.taskTopic.subscribe(h.taskTopic.keyOf(taskId), (msg) => {
     if (msg.type !== 'node.status' || msg.nodeId !== nodeId) return
     const { nodeRuns } = tablesOf(h.db)
     const row = queryRows(h.db.select().from(nodeRuns).where(eq(nodeRuns.id, msg.nodeRunId)))[0]
@@ -252,7 +252,6 @@ describe('S-7 / S-28 集成层 — loop/git wrapper 行 consumed 恒写；DB 与
   })
   afterEach(() => {
     h.cleanup()
-    resetBroadcastersForTests()
   })
 
   test('wrapper-loop：跑完后 wrapper 行 consumed 已写（agent 行写 {} 作对照）；running 广播瞬间 DB 已是 running', async () => {
@@ -280,6 +279,7 @@ describe('S-7 / S-28 集成层 — loop/git wrapper 行 consumed 恒写；DB 与
       runTask({
         taskId,
         db: h.db,
+        realtime: h.taskTopic,
         appHome: h.appHome,
         binaryOverride: ['bun', 'run', MOCK_OPENCODE],
       }),
@@ -329,6 +329,7 @@ describe('S-7 / S-28 集成层 — loop/git wrapper 行 consumed 恒写；DB 与
       runTask({
         taskId,
         db: h.db,
+        realtime: h.taskTopic,
         appHome: h.appHome,
         binaryOverride: ['bun', 'run', MOCK_OPENCODE],
       }),
@@ -383,6 +384,7 @@ describe('S-7 / S-28 集成层 — loop/git wrapper 行 consumed 恒写；DB 与
     await runTask({
       taskId,
       db: h.db,
+      realtime: h.taskTopic,
       appHome: h.appHome,
       binaryOverride: ['bun', 'run', MOCK_OPENCODE],
     })

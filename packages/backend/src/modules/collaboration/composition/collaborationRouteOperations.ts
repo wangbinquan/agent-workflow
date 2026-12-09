@@ -13,7 +13,7 @@ import type {
   CollaborationRoutePersistenceOperations,
 } from '../application/ports/collaborationRouteOperations'
 import {
-  clarifyFollowupEvents,
+  createClarifyFollowupEvents,
   createCollaborationClarifyDraftEventPublisher,
 } from '../infrastructure/collaborationClarifyDraftEventPublisher'
 import { createCollaborationRouteOperations } from '../infrastructure/collaborationRouteOperations'
@@ -34,6 +34,8 @@ import {
   resolveReviewAccess,
 } from '../application/reviewNodeReviewerEntries'
 import type { CollaborationRouteContext } from '../public/types'
+import type { TaskWsMessage } from '@agent-workflow/shared'
+import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
 
 function bindCollaborationRouteContext(
   context: CollaborationRouteContext,
@@ -75,8 +77,10 @@ export function composeCollaborationRouteOperations(input: {
   readonly db: PersistenceDb
   readonly context: CollaborationRouteContext
   readonly followupGenerator?: ClarifyFollowupGenerator
+  /** RFC-669: the application's task topic — draft and follow-up frames go there. */
+  readonly realtime: RealtimeTopicFamily<TaskWsMessage>
 }): CollaborationRouteOperations {
-  const events = createCollaborationClarifyDraftEventPublisher()
+  const events = createCollaborationClarifyDraftEventPublisher(input.realtime)
   const persistence = createCollaborationRouteOperations({
     taskExecutionParticipants: input.taskExecutionParticipants,
     taskRolePolicy: input.taskRolePolicy,
@@ -96,7 +100,7 @@ export function composeCollaborationRouteOperations(input: {
       createClarifyFollowupStore(input.db, input.taskExecutionParticipants, events),
       input.followupGenerator,
       clarifyFollowupActivity,
-      { events: clarifyFollowupEvents },
+      { events: createClarifyFollowupEvents(input.realtime) },
     )
   return bindCollaborationRouteContext(input.context, {
     ...persistence,

@@ -12,6 +12,8 @@ import { createTaskExecutionPersistence } from '../../src/modules/task-execution
 import { composeRuntimeRegistryOperations } from './runtimeRegistryComposition'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 
 /**
  * Provider-selected test composition for the production-required memory read participant.
@@ -25,7 +27,11 @@ export type RunNodeOptions = Omit<
   | 'runtimeRegistry'
   | 'observationInvocations'
 > &
-  Readonly<{ db: PersistenceDb }> &
+  Readonly<{
+    db: PersistenceDb
+    /** RFC-669: the task topic the run's `node.status` pings go to (a case that reads them passes its own). */
+    realtime?: TaskRealtimeTopic
+  }> &
   Partial<
     Pick<
       ProviderRunNodeOptions,
@@ -38,7 +44,7 @@ export type RunNodeOptions = Omit<
   >
 
 export async function runNode(options: RunNodeOptions) {
-  const { db, ...providerOptions } = options
+  const { db, realtime, ...providerOptions } = options
   return await runNodeWithProvider(
     {
       ...providerOptions,
@@ -58,6 +64,9 @@ export async function runNode(options: RunNodeOptions) {
         }),
       runtimeRegistry: options.runtimeRegistry ?? composeRuntimeRegistryOperations(db),
     },
-    { materialDefinitions: selectLocalAgentMaterialDefinition },
+    {
+      materialDefinitions: selectLocalAgentMaterialDefinition,
+      ...(realtime === undefined ? {} : { status: createNodeStatusEvents(realtime) }),
+    },
   )
 }

@@ -40,6 +40,7 @@ import {
 } from '@/modules/task-execution/composition/portArtifacts'
 import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-control/composition'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const TOKEN = 'w'.repeat(64)
 const MAX_DIFF = 1_048_576
@@ -575,6 +576,7 @@ describeEachProvider('RFC-370 S1 repair selected isolation reader handoff', (pro
       ...epoch2RuntimeTestPorts(provider.db),
       taskLock: o2Ports(provider.db).taskLock,
       ...{ upstreamAgents: o2Ports(provider.db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     const collaborationRuntime: CollaborationRuntimeMechanics = {
       ...native,

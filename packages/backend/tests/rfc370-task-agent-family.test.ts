@@ -19,7 +19,8 @@ import type { NodeRunRuntimePersistence } from '../src/modules/task-execution/ap
 import type { RuntimeExecutionQueries } from '../src/modules/runtime-management/public/queries'
 import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
 import { createLogger } from '../src/platform/logging/logger'
-import { broadcastNodeStatus } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
+import { createNodeStatusEvents } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 function noRead(): never {
   throw new Error('unselected family operation')
@@ -126,7 +127,7 @@ test('normal family entry selects one whole purpose, waits for the original nonc
       expect(received).toBe(workspace)
       throw selectedError
     },
-    status: { broadcastNodeStatus },
+    status: createNodeStatusEvents(testTaskRealtimeTopic()),
     bindExecutionParticipants: noRead,
   }
   const family: TaskAgentRunFamily = {
@@ -202,6 +203,7 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
           nodeRunPrompts: { store: noRead, read: noRead },
           portArtifacts: { archive: noRead, read: noRead },
           binaryOverride: [process.execPath, '-e', 'process.exit(0)'],
+          nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
         },
         localTaskAgentRunProviders,
       )

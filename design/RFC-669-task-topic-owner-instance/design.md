@@ -124,8 +124,8 @@ RFC-653：见 §0 第 7 条；真实语料上 `rfc629-shared-program-guards` 的
 
 - **本步承担**：S18 第二步之一——`platform/websocket` 不再声明 task 频道的键与实例；节点状态不再是模块级函数，部署选择层的运行族按次拿驱动应用的端口。
 - **架构报告**：59 个门计数与 HEAD 逐项相同；生产文件 4525 → 4526（后端 3598 → 3599）；跨 context 引用清单里 collaboration / runtime-management /
-  task-execution 对 `@/platform/websocket/broadcaster` 的 14 条值边换成 7 条类型边与 owner 文件 1 条值边，另多 `bootstrap/realtimeTopics.ts` → task-execution
-  `composition` 1 条（与 RFC-668 其余 owner 同形）；`depcheck` 4924 个模块、0 违规。
+  task-execution 对 `@/platform/websocket/broadcaster` 的 14 条值边删去，新增 7 条：5 条类型边、owner 文件 1 条值边、`bootstrap/realtimeTopics.ts` → task-execution
+  `composition` 1 条值边（与 RFC-668 其余 owner 同形；实现门按报表核对后订正）；`depcheck` 4924 个模块、0 违规。
 
 ## 5. 设计门记录
 
@@ -144,3 +144,22 @@ HEAD 8/9、模拟 9/9、第二端口变体 7/9、去掉 `satisfies` 7/9；对新
   `status.broadcastNodeStatus` 的事务内调用全部失明（HEAD 的 `{ broadcastNodeStatus }` 引用绑定门看得见）。采纳：§0 第 7 条要求 `satisfies`，守卫锚定。
 - **小项**：计数措辞（7 个文件 8 处端口包 + 包装器 + 钩子 + 两族 = 11 个文件 12 处）；追问事件顺手补 `satisfies`（HEAD 的盲区）；`commons-manifest` 文字；
   守卫的房间锚点认接收者、构造计数认别名导入（`rfc668` 守卫同样只认字面名 `RealtimeTopicFamily`，可一并补）。
+
+## 6. 集中验证（2026-12-08）
+
+- 候选 = 设计门的模拟补丁原样套用在 `f47a2d09`（RFC-670 之后，无冲突），只另刷新了 guard-manifest 的行数。
+- 静态：tsgo 0 错；改动文件 eslint `--max-warnings 0`、prettier 通过；`bun run lint:promises` 通过；`bun run depcheck` 4,933 个模块、0 条违规。
+- 后端全量（SQLite，`--isolate`，四块加两个重文件）：3,327 个用例文件、28,026 例通过、0 失败。
+- 双引擎（SQLite + PostgreSQL 17.12，一次性容器，已删）：改动的 36 个双引擎用例文件，746 例通过。
+
+## 7. 实现门（2026-12-08）
+
+派生只读 subagent（只审功能），结论：通过，无阻断；应修 1 条（守卫强度）、小项 3 条，均已处理。
+
+- **应修 1**：守卫的运行族用例只把每个部署选择绑定一次，选择若缓存首次驱动的端口（例如 `crewstationTaskRunSelection.ts` 里 `nodeStatus: (first ??= …)`）守卫照样绿，
+  而换 provider 后托管运行会发到退场应用的主题（§0 第 5 条说的正是这一危险）。已改：同一个选择由两个应用（两套主题）各绑一次、各驱动一次，断言每次运行的 `status`
+  就是该次驱动的端口，并核对经第二个应用的运行发的帧只到它自己的主题。本地与托管两族的缓存变异现在都红。生产代码本就按次读取 `binding.nodeStatus`，无需改。
+- **小项**：守卫头注释“nine node-execution ports”订正为 7 个文件 8 处；§4 的边计数按报表订正；`rfc668` 守卫只认字面类名（非本步引入，§5 已列为可选，留待下一步）。
+- 其余结论：帧（直接对拍、广播器层录制 45 个用例文件、真实守护进程一次工作组任务）与 HEAD 逐字节相同、顺序相同；每个工厂只在一处调用、无回落，两个应用互不相通；
+  RFC-653 真实语料计数与 HEAD 相同，事务内九处调用探针候选全部可见（HEAD 8 个），去掉 `satisfies` 即降到 7 个且守卫红；tasks-list 单例与 reset 行为不变，
+  `rfc668` 守卫更严；23 种变异 21 种变红（余下两种即应修 1，已补）。

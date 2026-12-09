@@ -37,9 +37,10 @@ import type { RuntimeKind } from '../src/modules/runtime-management/public/types
 import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
 import { createLogger } from '../src/platform/logging/logger'
-import { broadcastNodeStatus } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
+import { createNodeStatusEvents } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 function agent(): Agent {
   return {
@@ -151,7 +152,7 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
         selectMaterial() {
           return material
         },
-        status: { broadcastNodeStatus },
+        status: createNodeStatusEvents(testTaskRealtimeTopic()),
         bindExecutionParticipants: noRead,
       }
       const policy: TaskAgentRunPolicy = {
@@ -412,7 +413,7 @@ describeEachProvider('RFC-370 selected complete Task core', (harness) => {
           calls.push('select-material')
           return material
         },
-        status: { broadcastNodeStatus },
+        status: createNodeStatusEvents(testTaskRealtimeTopic()),
         bindExecutionParticipants(input) {
           expect(input.persistence).toBe(policy.persistence.effects)
           expect(input.nodeExecution()).toBe(policy.persistence.nodeExecution)

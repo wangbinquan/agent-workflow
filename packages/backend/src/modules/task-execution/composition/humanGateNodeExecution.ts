@@ -8,7 +8,6 @@ import type {
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { recordSkippedRun } from '../application/nodeBranchActivation'
 import { settleIdleClarify } from '../engine/node/clarify/settleIdleClarify'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { nodeRunLedger } from './executionMechanismBindings'
 import { createNodeBranchActivationPorts } from './nodeBranchActivation'
 
@@ -86,7 +85,7 @@ export function createCrossClarifyNodeExecutionPorts(
       mintNodeRun: (input) => nodeRunLedger(state).mintNodeRun(input),
       setNodeRunStatus: (input) => nodeRunLedger(state).setNodeRunStatus(input),
     },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
     get clarifyDirectives() {
       return state.opts.persistence.clarifyDirectives
     },

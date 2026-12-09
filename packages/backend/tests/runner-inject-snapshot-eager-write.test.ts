@@ -43,11 +43,7 @@ const ulid = monotonicFactory() // RFC-074 PR-C: monotonic ids for synchronous t
 import { runNode } from './helpers/runner'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import type { TaskExecutionPersistence } from '../src/modules/task-execution/application/ports/taskExecutionPersistence'
-import {
-  TASK_CHANNEL,
-  resetBroadcastersForTests,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence' // RFC-074 PR-C: monotonic ids for synchronous test seeding (pure-id freshness)
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
@@ -156,12 +152,14 @@ describeEachProvider(
     let h: Harness
     let received: TaskWsMessage[]
     let unsub: (() => void) | null = null
+    // RFC-669: the task topic the runs' node.status pings go to (each case hands it to runNode).
+    let taskTopic = testTaskRealtimeTopic()
 
     beforeEach(async () => {
-      resetBroadcastersForTests()
+      taskTopic = testTaskRealtimeTopic()
       h = await buildHarness(harness.db)
       received = []
-      unsub = taskBroadcaster.subscribe(TASK_CHANNEL(h.taskId), (m) => received.push(m))
+      unsub = taskTopic.subscribe(taskTopic.keyOf(h.taskId), (m) => received.push(m))
     })
     afterEach(() => {
       unsub?.()
@@ -193,6 +191,7 @@ describeEachProvider(
         },
         () =>
           runNode({
+            realtime: taskTopic,
             memorySnapshots: composeTaskMemorySnapshotPort(),
             taskId: h.taskId,
             nodeRunId,
@@ -237,6 +236,7 @@ describeEachProvider(
         },
         () =>
           runNode({
+            realtime: taskTopic,
             memorySnapshots: composeTaskMemorySnapshotPort(),
             taskId: h.taskId,
             nodeRunId,
@@ -301,6 +301,7 @@ describeEachProvider(
         },
         () =>
           runNode({
+            realtime: taskTopic,
             memorySnapshots: composeTaskMemorySnapshotPort(),
             taskId: h.taskId,
             nodeRunId: followupId,
@@ -402,6 +403,7 @@ describeEachProvider(
         },
         () =>
           runNode({
+            realtime: taskTopic,
             memorySnapshots: composeTaskMemorySnapshotPort(),
             taskId: h.taskId,
             nodeRunId,

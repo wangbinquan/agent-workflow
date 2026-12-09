@@ -38,7 +38,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
 import { listCommittedEventPayloadsSince } from '@/platform/events/committed/committedEventReads'
-import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
+import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
 import {
   COLLABORATION_COMMITTED_EVENT_TYPES,
   decodeCollaborationCommittedEvent,
@@ -321,8 +321,10 @@ export function createCollaborationCommittedEventProjection(
   })
 }
 
+/** RFC-669: the frames go to the application's task topic (`realtime`, the one its channel table subscribes on). */
 export function createCollaborationWsProjector(
   projection: CollaborationCommittedEventProjection,
+  realtime: RealtimeTopicFamily<TaskWsMessage>,
 ): CommittedEventConsumerDefinition {
   return {
     id: 'collaboration-ws-projector',
@@ -332,7 +334,7 @@ export function createCollaborationWsProjector(
     async handle(value) {
       const event = decodeCollaborationCommittedEvent(value)
       for (const frame of await projection.frames(event)) {
-        taskBroadcaster.broadcast(TASK_CHANNEL(event.payload.gate.taskId), frame as TaskWsMessage)
+        realtime.publish(event.payload.gate.taskId, frame as TaskWsMessage)
       }
     },
   }

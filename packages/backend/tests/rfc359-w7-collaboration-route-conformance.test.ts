@@ -40,6 +40,7 @@ import { createCollaborationClarifyDraftEventPublisher } from '@/modules/collabo
 import { encodeLineageSlotPath } from '@/modules/task-execution/domain/executionIntent'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const ulid = monotonicFactory()
 
@@ -76,7 +77,7 @@ function operations(db: PersistenceDb): CollaborationRoutePersistenceOperations 
   return createCollaborationRouteOperations(
     withO2Closure({
       db,
-      clarifyDraftEvents: createCollaborationClarifyDraftEventPublisher(),
+      clarifyDraftEvents: createCollaborationClarifyDraftEventPublisher(testTaskRealtimeTopic()),
     }),
   )
 }

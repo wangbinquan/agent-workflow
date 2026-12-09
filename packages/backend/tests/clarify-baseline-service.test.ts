@@ -41,11 +41,7 @@ import {
   resolveCrossNodeStopped,
   sealAnswersServerSide,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
-import {
-  resetBroadcastersForTests,
-  TASK_CHANNEL,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -231,14 +227,15 @@ function makeAnswer(overrides: Partial<ClarifyAnswer> = {}): ClarifyAnswer {
 
 let uninstallProjection = (): void => {}
 
+let taskTopic = testTaskRealtimeTopic()
+
 beforeEach(() => {
   uninstallProjection()
   uninstallProjection = (): void => {}
-  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
 })
 afterEach(() => {
   uninstallProjection()
-  resetBroadcastersForTests()
 })
 
 // ---------------------------------------------------------------------------
@@ -267,7 +264,7 @@ for (const kind of ['self', 'cross'] as const) {
             retryIndex: 0,
             iteration: 0,
           })
-          taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => events.push(m as { type: string }))
+          taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => events.push(m as { type: string }))
           const { round, intermediaryNodeRunId } = await createClarifyRound(
             withO2Closure({
               kind: 'self',
@@ -292,7 +289,7 @@ for (const kind of ['self', 'cross'] as const) {
           retryIndex: 0,
           iteration: 0,
         })
-        taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => events.push(m as { type: string }))
+        taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => events.push(m as { type: string }))
         const { round, intermediaryNodeRunId } = await createClarifyRound(
           withO2Closure({
             kind: 'cross',
@@ -331,7 +328,7 @@ for (const kind of ['self', 'cross'] as const) {
 
       test('created WS event fires with the kind-correct FROZEN type string', async () => {
         const db = harness.db
-        uninstallProjection = await installCommittedEventProjectionHarness(db)
+        uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
         const { events } = await seedAndCreate(db)
         const expected = kind === 'self' ? 'clarify.created' : 'cross-clarify.created'
         expect(events.map((e) => e.type)).toContain(expected)

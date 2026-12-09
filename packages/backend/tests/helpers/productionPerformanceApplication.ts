@@ -91,6 +91,7 @@ import { createTestAuthRuntime } from './auth/authRuntime'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -108,6 +109,8 @@ export async function createProductionPerformanceApplication(
 ): Promise<Hono> {
   const { db, appHome, configPath } = input
   const session = databaseSessionFor(db)
+  // RFC-669: this application's task topic (draft / follow-up frames; nothing subscribes in the performance runs).
+  const taskRealtime = testTaskRealtimeTopic()
   const sourceWriteWindow = ALWAYS_WRITABLE_DATABASE_SOURCE
   const authRuntime = createTestAuthRuntime({ db, sourceWriteWindow })
   const identityAccess = createIdentityAccessRuntime({
@@ -214,8 +217,12 @@ export async function createProductionPerformanceApplication(
   )
   const collaboration =
     session.engine.isolation === 'exclusive'
-      ? composeCollaborationRouteOperations(withO2Closure({ db, context: collaborationContext }))
-      : composeCollaborationRouteOperations(withO2Closure({ db, context: collaborationContext }))
+      ? composeCollaborationRouteOperations(
+          withO2Closure({ db, context: collaborationContext, realtime: taskRealtime }),
+        )
+      : composeCollaborationRouteOperations(
+          withO2Closure({ db, context: collaborationContext, realtime: taskRealtime }),
+        )
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({

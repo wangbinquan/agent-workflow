@@ -7,7 +7,6 @@ import type {
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { readPortRowAtFrame } from '../application/nodeInputs'
 import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { nodeRunLedger } from './executionMechanismBindings'
 
 export function createInputNodeExecutionPorts(state: TaskMechanicsState): InputNodeExecutionPorts {
@@ -22,7 +21,7 @@ export function createInputNodeExecutionPorts(state: TaskMechanicsState): InputN
       nodeRunMintIdentityForSlot,
       mintNodeRun: (input) => nodeRunLedger(state).mintNodeRun(input),
     },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
   }
 }
 export function createOutputNodeExecutionPorts(
@@ -50,6 +49,6 @@ export function createOutputNodeExecutionPorts(
       nodeRunMintIdentityForSlot,
       mintNodeRun: (input) => nodeRunLedger(state).mintNodeRun(input),
     },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
   }
 }

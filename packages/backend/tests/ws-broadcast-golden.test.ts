@@ -21,9 +21,9 @@
 // to reviewers.
 //
 // This test does NOT mock the broadcaster. It uses the real
-// `tasksListBroadcaster` + `taskBroadcaster` singletons (via the
-// `subscribe` callback) and drives them through the committed-event projector
-// service function. That's the contract surface — anything below that is
+// `tasksListBroadcaster` singleton and a real task topic (RFC-669: the projector publishes task frames on the topic
+// it is given — the application's in production; a fresh one per case here) via the `subscribe` callback and drives
+// them through the committed-event projector service function. That's the contract surface — anything below that is
 // implementation detail.
 
 import { taskFixture, workflowFixture } from './helpers/model'
@@ -35,11 +35,10 @@ import { ulid } from 'ulid'
 import { createDatabaseTaskLifecycleWsProjector } from '../src/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import {
   resetBroadcastersForTests,
-  TASK_CHANNEL,
   TASKS_LIST_CHANNEL,
-  taskBroadcaster,
   tasksListBroadcaster,
 } from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 import type { TaskStatus, TaskWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -159,7 +158,7 @@ async function seedTask(db: PersistenceDb, status: 'pending' | 'running' = 'pend
 function subscribeBoth(taskId: string): { received: Recorded; unsubscribe: () => void } {
   const received: Recorded = { list: [], task: [] }
   const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) => received.list.push(m))
-  const offTask = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) => received.task.push(m))
+  const offTask = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.task.push(m))
   return {
     received,
     unsubscribe: () => {
@@ -193,7 +192,7 @@ function subscribeInterleaved(taskId: string): {
   const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) =>
     timeline.push({ channel: 'list', type: m.type }),
   )
-  const offTask = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (m) =>
+  const offTask = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) =>
     timeline.push({ channel: 'task', type: m.type }),
   )
   return { timeline, unsubscribe: () => (offList(), offTask()) }
@@ -210,7 +209,7 @@ async function projectStatus(
     canceledNodeRuns?: readonly { id: string; nodeId: string }[]
   },
 ): Promise<void> {
-  await createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression).handle({
+  await createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, taskTopic).handle({
     eventId: `task-lifecycle:${input.taskId}:${input.revision}`,
     eventGroupId: `task-lifecycle:${input.taskId}:${input.revision}`,
     eventGroupOrdinal: 0,
@@ -242,7 +241,12 @@ async function projectStatus(
   })
 }
 
-beforeEach(() => resetBroadcastersForTests())
+let taskTopic = testTaskRealtimeTopic()
+
+beforeEach(() => {
+  resetBroadcastersForTests()
+  taskTopic = testTaskRealtimeTopic()
+})
 afterEach(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-054 W2-2 — WS broadcast golden sequences', (harness) => {

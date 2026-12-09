@@ -23,7 +23,6 @@ import {
   type HostedAgentProfile,
 } from './agentInvocationPreparation'
 import type { HostedExecution } from './execution'
-import { broadcastNodeStatus } from '../nodeStatusEvents'
 
 /** The hosted task-run selection's inputs (declared with the adapter that interprets them). */
 export interface HostedTaskRunSelectionInput {
@@ -59,7 +58,7 @@ export interface HostedTaskRunSelectionInput {
 export function openHostedTaskAgentRun(
   input: HostedTaskRunSelectionInput,
   run: {
-    readonly binding: Pick<TaskRunFamilyBinding, 'nodeRunPrompts' | 'portArtifacts'>
+    readonly binding: Pick<TaskRunFamilyBinding, 'nodeRunPrompts' | 'portArtifacts' | 'nodeStatus'>
     readonly physical: { readonly businessTaskId: string }
     readonly participants: HostedAgentParticipants
   },
@@ -154,7 +153,8 @@ export function openHostedTaskAgentRun(
         },
       })
     },
-    status: { broadcastNodeStatus },
+    // RFC-669: the driving application's node status port (this drive's owners).
+    status: run.binding.nodeStatus,
     bindExecutionParticipants: run.participants.bind,
   }
 }

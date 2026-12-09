@@ -18,7 +18,7 @@ import {
 } from './helpers/model'
 
 import { first } from '@/platform/persistence/queryHelpers'
-import { afterEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, type Dirent } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,11 +35,7 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
-import {
-  resetBroadcastersForTests,
-  TASK_CHANNEL,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
@@ -283,7 +279,11 @@ async function seedClarify(db: PersistenceDb): Promise<{
   return { taskId, sourceRunId }
 }
 
-afterEach(() => resetBroadcastersForTests())
+let taskTopic = testTaskRealtimeTopic()
+
+beforeEach(() => {
+  taskTopic = testTaskRealtimeTopic()
+})
 
 describeEachProvider('RFC-333 open fault witnesses', (harness) => {
   test('review member 2 failure leaves only a retryable prepared operation and private staging', async () => {
@@ -293,13 +293,13 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
     mkdirSync(appHome, { recursive: true })
     mkdirSync(worktree, { recursive: true })
     const db = harness.db
-    const uninstallProjection = await installCommittedEventProjectionHarness(db)
+    const uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
     const frames: TaskWsMessage[] = []
     let unsubscribe = (): void => {}
     let removeFault = async (): Promise<void> => {}
     try {
       const { taskId, definition, reviewNode } = await seedReview(db, worktree)
-      unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (frame) => frames.push(frame))
+      unsubscribe = taskTopic.subscribe(taskTopic.keyOf(taskId), (frame) => frames.push(frame))
       removeFault = await installFaultTrigger(
         harness,
         {
@@ -451,13 +451,13 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
     mkdirSync(appHome, { recursive: true })
     mkdirSync(worktree, { recursive: true })
     const db = harness.db
-    const uninstallProjection = await installCommittedEventProjectionHarness(db)
+    const uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
     const frames: TaskWsMessage[] = []
     let unsubscribe = (): void => {}
     let removeFault = async (): Promise<void> => {}
     try {
       const { taskId, definition, reviewNode } = await seedReview(db, worktree)
-      unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (frame) => frames.push(frame))
+      unsubscribe = taskTopic.subscribe(taskTopic.keyOf(taskId), (frame) => frames.push(frame))
       removeFault = await installFaultTrigger(
         harness,
         {
@@ -534,13 +534,13 @@ describeEachProvider('RFC-333 open fault witnesses', (harness) => {
 
   test('clarify round failure leaves only a retryable prepared manifest, then retries atomically', async () => {
     const db = harness.db
-    const uninstallProjection = await installCommittedEventProjectionHarness(db)
+    const uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
     const frames: TaskWsMessage[] = []
     let unsubscribe = (): void => {}
     let removeFault = async (): Promise<void> => {}
     try {
       const { taskId, sourceRunId } = await seedClarify(db)
-      unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (frame) => frames.push(frame))
+      unsubscribe = taskTopic.subscribe(taskTopic.keyOf(taskId), (frame) => frames.push(frame))
       removeFault = await installFaultTrigger(
         harness,
         {

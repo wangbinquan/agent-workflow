@@ -8,7 +8,6 @@ import { createCodeHostEffectAttemptObserver } from '../application/codeHostEffe
 import { resolveSchedulerRunRow } from '../application/resolveSchedulerRunRow'
 import { resolveUpstreamInputs } from '../application/nodeInputs'
 import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { nodeRunLedger } from './executionMechanismBindings'
 
 type CodeHostNodeExecutionBinding = Pick<
@@ -27,6 +26,7 @@ type CodeHostNodeExecutionBinding = Pick<
     | 'codeHostRequestTimeoutMs'
     | 'codeHostResponseMaxBytes'
     | 'codeHostFetch'
+    | 'nodeStatus'
   > & {
     readonly persistence: Pick<
       TaskMechanicsState['opts']['persistence'],
@@ -148,6 +148,6 @@ export function createCodeHostNodeExecutionPorts(
     get requests() {
       return state.opts.codeHostRequests ?? UNCONFIGURED_CODE_HOST_REQUESTS
     },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
   }
 }

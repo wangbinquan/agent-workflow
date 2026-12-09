@@ -70,6 +70,9 @@ const DISPOSITION = {
   collaborationRuntime: 'dropped-registered',
   workgroupTurns: 'dropped-registered',
   childLaunch: 'dropped-registered',
+  // RFC-669: the application's task topic and its node status port are re-supplied to every drive.
+  realtime: 'dropped-registered',
+  nodeStatus: 'dropped-registered',
   dynamicWorkflow: 'dropped-registered',
   executionPermits: 'dropped-registered',
   processConcurrencyScope: 'dropped-registered',
@@ -152,6 +155,8 @@ describe('RFC-284 T20 — 子任务继承面双向锁', () => {
         'collaborationRuntime',
         'workgroupTurns',
         'childLaunch',
+        'realtime',
+        'nodeStatus',
         'dynamicWorkflow',
         'executionPermits',
         'processConcurrencyScope',

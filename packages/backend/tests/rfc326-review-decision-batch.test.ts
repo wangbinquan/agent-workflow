@@ -68,11 +68,14 @@ import {
   type SubmitReviewDecisionArgs,
 } from '@/modules/collaboration/infrastructure/review'
 import { DomainError } from '../src/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+
+/** RFC-669: the task topic the projection harness publishes on (the module singleton's role before). */
+const taskTopic = testTaskRealtimeTopic()
 
 const NOW = 1_700_000_000_000
 const HEADERS = { Authorization: 'Bearer tok', 'content-type': 'application/json' }
@@ -117,7 +120,7 @@ function countTaskEvents(taskId: string): {
   stop: () => void
 } {
   const types: string[] = []
-  const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(taskId), (msg) => {
+  const unsubscribe = taskTopic.subscribe(taskTopic.keyOf(taskId), (msg) => {
     types.push((msg as { type: string }).type)
   })
   return { count: () => types.length, types, stop: unsubscribe }
@@ -197,7 +200,7 @@ async function buildSingle(
   const tmp = mkdtempSync(join(tmpdir(), 'aw-rfc326-batch-'))
   const appHome = homeOverride ?? join(tmp, 'appHome')
   mkdirSync(join(appHome, 'doc_versions'), { recursive: true })
-  const uninstallProjection = await installCommittedEventProjectionHarness(db)
+  const uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
 
   const [ownerId, memberId, strangerId] = ['owner', 'member', 'stranger'].map(() => ulid())
   const { users, taskCollaborators } = tablesOf(db)
@@ -353,7 +356,7 @@ async function buildMulti(
   const worktree = join(tmp, 'worktree')
   mkdirSync(appHome, { recursive: true })
   mkdirSync(worktree, { recursive: true })
-  const uninstallProjection = await installCommittedEventProjectionHarness(db)
+  const uninstallProjection = await installCommittedEventProjectionHarness(db, taskTopic)
   const caseGenId = ulid()
   const { docVersions } = tablesOf(db)
   await agentFixture(db, {

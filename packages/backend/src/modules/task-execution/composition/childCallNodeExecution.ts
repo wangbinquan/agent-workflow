@@ -19,7 +19,6 @@ import {
   frozenWorkflowFromClosure,
   frozenWorkgroupFromClosure,
 } from '@/modules/resource-catalog/public/queries'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { isolatedRunBinding, nodeRunLedger } from './executionMechanismBindings'
 import { createIsolationMechanicsPorts } from './isolationMechanicsBinding'
 import { bindMergeConflictPorts } from './mergeConflictResolution'
@@ -210,6 +209,6 @@ export function createChildCallNodeExecutionPorts(
     conflicts: {
       resolveMergeConflicts: (input) => resolveMergeConflicts(bindMergeConflictPorts(state), input),
     },
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
   }
 }

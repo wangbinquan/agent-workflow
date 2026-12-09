@@ -41,7 +41,6 @@ import {
   updateReviewCommentText,
 } from '@/modules/collaboration/infrastructure/review'
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -49,6 +48,10 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { mkdtempSync as createFixtureDirectory, rmSync as removeFixtureDirectory } from 'node:fs'
 import { tmpdir as fixtureTmpDirectory } from 'node:os'
 import { join as joinFixturePath } from 'node:path'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+
+/** RFC-669: the task topic the projection harness publishes on (the module singleton's role before). */
+const taskTopic = testTaskRealtimeTopic()
 
 interface Seed {
   db: PersistenceDb
@@ -274,10 +277,10 @@ describeEachProvider('RFC-009-T1 updateReviewCommentText service', (harness) => 
 
   test('200 happy path — updates commentText, returns new row, fires ws event', async () => {
     const s = await seed(harness.db)
-    const uninstallProjection = await installCommittedEventProjectionHarness(s.db)
+    const uninstallProjection = await installCommittedEventProjectionHarness(s.db, taskTopic)
 
     let captured: unknown = null
-    const unsub = taskBroadcaster.subscribe(TASK_CHANNEL(s.taskId), (evt) => {
+    const unsub = taskTopic.subscribe(taskTopic.keyOf(s.taskId), (evt) => {
       captured = evt
     })
 

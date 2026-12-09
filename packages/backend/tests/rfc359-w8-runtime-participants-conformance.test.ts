@@ -127,6 +127,7 @@ import {
 import { DW_ORCHESTRATOR_NODE_ID } from '@/modules/task-execution/domain/dynamicWorkflowOrchestrator'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const INFRASTRUCTURE = resolve(
   import.meta.dir,
@@ -181,6 +182,8 @@ function sharedInput(
   'taskDagCollaboration' | 'processConcurrencyScope' | 'log'
 > {
   return {
+    // RFC-669: the participants' task topic (node status for every drive); nothing reads it here.
+    realtime: testTaskRealtimeTopic(),
     memberAdmission: TEST_MEMBER_ADMISSION,
     executionPermits: testExecutionPermits,
     createWorkflowExecutionQueries,
@@ -227,6 +230,7 @@ function sharedInput(
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }),
     childLaunchWorkgroup: composeTestChildLaunchWorkgroup(db as unknown as DbClient),
     workgroupTurns: passthrough('workgroupTurns'),

@@ -63,6 +63,7 @@ import { QUIET_ACL_CHANGE_NOTICE, QUIET_MEMBERSHIP_REALTIME } from './webSocketR
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 function unused<T>(name: string): T {
   return new Proxy(
     {},
@@ -131,6 +132,8 @@ export function taskBundleInput(
   const distillRequests: Parameters<typeof distill.enqueue>[0][] = []
   const input: DaemonTaskExecutionInput = {
     taskMembershipRealtime: QUIET_MEMBERSHIP_REALTIME,
+    // RFC-669: the bundle's task topic (the application's role; nothing reads it here).
+    realtime: testTaskRealtimeTopic(),
     ...epoch2RuntimeTestPorts(db),
     db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,

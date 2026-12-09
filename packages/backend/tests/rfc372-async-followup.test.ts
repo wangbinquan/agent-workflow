@@ -21,7 +21,7 @@ import { buildActor } from './helpers/auth/actor'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
 import { errorHandler } from '@/platform/http/errorResponse'
-import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import {
   CLARIFY_FOLLOWUP_FAILURE_TTL_MS,
   createClarifyFollowupOperations,
@@ -36,7 +36,7 @@ import {
   assertClarifyFollowupIdle,
   clarifyFollowupActivity,
 } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
-import { clarifyFollowupEvents } from '@/modules/collaboration/infrastructure/collaborationClarifyDraftEventPublisher'
+import { createClarifyFollowupEvents } from '@/modules/collaboration/infrastructure/collaborationClarifyDraftEventPublisher'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import type { CollaborationRouteOperations } from '@/modules/collaboration/application/ports/collaborationRouteOperations'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
@@ -328,15 +328,18 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
   test('the round detail carries the follow-up state and the task channel announces it', async () => {
     const fixture = await seed(h)
     const model = controlledGenerator()
+    // RFC-669: the route operations publish draft / follow-up frames on the task topic they are given.
+    const realtime = testTaskRealtimeTopic()
     const composed = composeCollaborationRouteOperations(
       withO2Closure({
         db: h.db,
         context: {} as never,
         followupGenerator: model.generator,
+        realtime,
       }),
     )
     const frames: unknown[] = []
-    const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL(fixture.taskId), (frame) =>
+    const unsubscribe = realtime.subscribe(realtime.keyOf(fixture.taskId), (frame) =>
       frames.push(frame),
     )
     try {
@@ -418,11 +421,14 @@ describe('RFC-372 O8: follow-up route and events', () => {
 
   test('the infrastructure publisher emits a synthetic task-channel frame', () => {
     const frames: unknown[] = []
-    const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL('task-o8'), (frame) =>
-      frames.push(frame),
-    )
+    const realtime = testTaskRealtimeTopic()
+    const unsubscribe = realtime.subscribe(realtime.keyOf('task-o8'), (frame) => frames.push(frame))
     try {
-      clarifyFollowupEvents.changed({ taskId: 'task-o8', nodeRunId: 'gate-run', roundId: 'round' })
+      createClarifyFollowupEvents(realtime).changed({
+        taskId: 'task-o8',
+        nodeRunId: 'gate-run',
+        roundId: 'round',
+      })
     } finally {
       unsubscribe()
     }

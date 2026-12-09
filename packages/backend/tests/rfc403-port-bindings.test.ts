@@ -25,6 +25,8 @@ import type {
 import type { CodeHostRecoveryDescriptor } from '@/modules/task-execution/domain/codeHostRecovery'
 import { Semaphore } from '@/platform/contracts/semaphore'
 import { createLogger } from '@/platform/logging/logger'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 /** Missing capabilities fail at the point of use; no permissive no-op fallback. */
 function strictPort<T extends object>(members: Partial<T> = {}): T {
@@ -76,6 +78,7 @@ test('code-host binding feeds the real observer the exact policy, current persis
   type Binding = Parameters<typeof createCodeHostNodeExecutionPorts>[0]
   let selectedEffects = strictPort<TaskExecutionEffectPersistence>()
   const opts: Binding['opts'] & { executionContext?: TaskExecutionContext } = {
+    nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
     persistence: {
       nodeRuns: strictPort(),
       nodeExecution: strictPort(),
@@ -214,6 +217,7 @@ test('code-host connection and transport policy remain lazy binding reads', () =
     triggerContext: null,
     task: { workflowVersion: 1, executionLineageId: taskId, repoUrl: null, repoCount: 1 },
     opts: {
+      nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
       persistence: strictPort(),
       get codeHostConnections() {
         reads += 1

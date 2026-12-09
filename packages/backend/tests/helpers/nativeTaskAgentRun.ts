@@ -10,7 +10,9 @@ import type {
 } from '@/modules/task-execution/application/ports/taskAgentMaterial'
 import type { RunNodeOptions } from './nativeTaskAgentRunOptions'
 import { bindLocalAgentExecutionParticipants } from '@/modules/task-execution/infrastructure/local/agentExecutionEffect'
-import { broadcastNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import type { NodeStatusEvents } from '@/modules/task-execution/application/ports/nodeExecutionSupport'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 import { detectPluginLoadFailure } from '@/modules/runtime-management/infrastructure/local/pluginLoadDiagnostics'
 import {
   composeNodeRunPromptOperations,
@@ -37,6 +39,11 @@ import { resolveBoundaryMounts } from '@/modules/source-control/domain/taskAgent
 export interface NativeTaskAgentRunProviders {
   /** The runtime's protocol, the run's evidence and the plan's material reference. */
   readonly materialDefinitions: NativeMaterialDefinitions
+  /**
+   * RFC-669: the node status port (production: the drive's, over its application's task topic). A case that reads the
+   * `node.status` frames passes one over the topic it subscribes on; the default publishes on a fresh topic.
+   */
+  readonly status?: NodeStatusEvents
 }
 
 /** Explicit compatibility binding. Getters retain the original options reads
@@ -48,6 +55,7 @@ export function bindNativeTaskAgentRunPurpose(
 ): TaskAgentRunPurpose {
   let materialWorkspace: ReturnType<typeof bindNativeAgentMaterialWorkspace>
   let runRoot: string
+  const status = providers.status ?? createNodeStatusEvents(testTaskRealtimeTopic())
   return {
     // RFC-526: the case's operations, or the local ones the removed `select*` helpers built (same roots, same check).
     get nodeRunPrompts() {
@@ -181,7 +189,7 @@ export function bindNativeTaskAgentRunPurpose(
         },
       }
     },
-    status: { broadcastNodeStatus },
+    status,
     bindExecutionParticipants(input) {
       return bindLocalAgentExecutionParticipants(input)
     },

@@ -11,7 +11,9 @@ import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/col
 import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
 import { composeWorkgroupTurnsOperations } from '@/modules/task-execution/composition/workgroupTurns'
 import { composeWorkgroupHostLedgerParticipantFactory } from '@/modules/task-execution/composition/workgroupHostLedger'
-import { broadcastNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { publishNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
+import { testTaskRealtimeTopic } from './realtimeTopics'
 import type { NodeRunStatus } from '@agent-workflow/shared'
 import type {
   WorkgroupTurnHostRequest,
@@ -46,20 +48,24 @@ export async function runWorkgroupTurns(args: {
   log: WorkgroupTurnLogger
   signal?: AbortSignal
   hooks: WorkgroupTurnsTestHooks
+  /** RFC-669: the task topic the default broadcast publishes on (a case that reads the frames passes its own). */
+  realtime?: TaskRealtimeTopic
 }): Promise<WorkgroupTurnsOutcome> {
+  const realtime = args.realtime ?? testTaskRealtimeTopic()
   return await composeTestWorkgroupTurns(args.db).drive({
     taskId: args.taskId,
     log: args.log,
     ...(args.signal === undefined ? {} : { signal: args.signal }),
     host: {
       runHost: (request) => args.hooks.runHostNode(request),
-      // 默认接的是**生产**那一条广播（`buildWorkgroupEngineSupport` 用的同一个函数）：
+      // 默认接的是**生产**那一条广播（`buildNodeExecutionWorkgroupHooks` 用的同一个函数）：
       // 合一前 legacy 引擎自己直连 `taskBroadcaster`，套件不给这个 hook 也能收到帧；中立驱动把
       // 广播收成了宿主的可选能力，测试要照生产形态接上，断言才还锁得住「每次真 mint 一帧 pending」。
+      // RFC-669：发到交入的 task 主题（生产上是驱动选项里应用的那一个）。
       broadcastNodeStatus:
         args.hooks.broadcastNodeStatus ??
         ((nodeRunId, nodeId, status) =>
-          broadcastNodeStatus(args.taskId, nodeRunId, nodeId, status as NodeRunStatus)),
+          publishNodeStatus(realtime, args.taskId, nodeRunId, nodeId, status as NodeRunStatus)),
       ...(args.hooks.getCanonicalFilesChanged === undefined
         ? {}
         : { getCanonicalFilesChanged: args.hooks.getCanonicalFilesChanged }),

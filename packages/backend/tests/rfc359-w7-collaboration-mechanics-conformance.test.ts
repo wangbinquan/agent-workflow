@@ -46,6 +46,7 @@ import {
   composePortArtifactOperations,
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const ulid = monotonicFactory()
 
@@ -201,6 +202,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     const orphanDefinition = JSON.parse(JSON.stringify(definition())) as WorkflowDefinition
     ;(orphanDefinition as unknown as { edges: unknown[] }).edges = []
@@ -230,6 +232,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     expect(
       await mechanics.inspectCrossClarify({
@@ -265,6 +268,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     expect(
       await mechanics.inspectCrossClarify({
@@ -302,6 +306,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).inspectCrossClarify({
         taskId,
         crossClarifyNodeId: CROSS,
@@ -347,6 +352,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).isTaskClarifySuppressed({ taskId }),
     ).toBe(false)
   })
@@ -364,6 +370,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     expect(await mechanics.isTaskClarifySuppressed({ taskId: agentsOnly })).toBe(true)
 
@@ -404,6 +411,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     const askingRun = await seedRun(db, taskId, WG_LEADER)
     const parkRun = await seedRun(db, taskId, WG_CLARIFY, { status: 'awaiting_human' })
@@ -458,6 +466,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     expect(
       await mechanics.isTaskClarifySuppressed({ taskId, nodeId: WG_LEADER, shardKey: null }),
@@ -543,6 +552,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }).dismissOpenClarifyParksForAutonomous({ taskId })
     expect(result).toEqual({
       dismissedSessions: 1,
@@ -610,6 +620,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }).dismissOpenClarifyParksForAutonomous({ taskId })
     expect(result.requeuedAssignments).toEqual([{ id: assignmentId, to: 'open' }])
     const assignment = await db
@@ -652,6 +663,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     const { databaseSessionFor } = await import('@/platform/persistence/databaseTransaction')
     await expect(
@@ -682,6 +694,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }).openAgentClarify({
       kind: 'self',
       taskId,
@@ -726,6 +739,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }).openAgentClarify({
       kind: 'cross',
       taskId,
@@ -763,6 +777,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).resolveBorrowForNode({
         taskId,
         nodeId: DESIGNER,
@@ -832,6 +847,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).resolveBorrowForNode({
         taskId,
         nodeId: DESIGNER,
@@ -849,6 +865,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).resolveBorrowForNode({
         taskId,
         nodeId: ASKER,
@@ -875,6 +892,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).buildClarifyQueueContext({
         definition: definition(),
         taskId,
@@ -943,6 +961,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }).buildClarifyQueueContext({
       definition: definition(),
       taskId,
@@ -969,6 +988,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     const base = {
       appHome: APP_HOME,
@@ -1007,6 +1027,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     })
     const request = {
       taskId,
@@ -1073,6 +1094,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).buildReviewPromptContext({
         appHome: APP_HOME,
         upstreamNodeId: WRITER,
@@ -1116,6 +1138,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
       ...epoch2RuntimeTestPorts(db),
       taskLock: o2Ports(db).taskLock,
       ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+      realtime: testTaskRealtimeTopic(),
     }).buildReviewPromptContext({
       appHome: APP_HOME,
       upstreamNodeId: WRITER,
@@ -1138,6 +1161,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).buildReviewPromptContext({
         appHome: APP_HOME,
         upstreamNodeId: WRITER,
@@ -1157,6 +1181,7 @@ describeEachProvider('RFC-359 W7 —— 协作运行期机制（CollaborationRun
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       }).buildReviewPromptContext({
         appHome: APP_HOME,
         upstreamNodeId: WRITER,

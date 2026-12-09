@@ -80,6 +80,14 @@ const FIXTURE: Readonly<Record<string, string>> = {
         this.#broadcaster.broadcast(this.key, message)
       }
     }
+    // RFC-669: the per-member family (the task channel's) reaches the same row through its concrete publish().
+    export class RealtimeTopicFamily<M> {
+      readonly #broadcaster = new TypedBroadcaster<M>()
+      constructor(readonly keyOf: (member: string) => string) {}
+      publish(member: string, message: M): void {
+        this.#broadcaster.broadcast(this.keyOf(member), message)
+      }
+    }
   `,
   [`${ROOT}/platform/events/committed/runtime.ts`]: `
     export async function publishCommittedEventsAfterCommit(handle: object, refs: readonly string[]): Promise<boolean> {
@@ -445,6 +453,40 @@ const FIXTURE: Readonly<Record<string, string>> = {
       }
     }
   `,
+  // RFC-669: the task channel's family — published directly, and through the node status port the drives carry (a
+  // method bound to the port that calls the concrete publish helper with the topic).
+  [`${ROOT}/fixture/p26-family-publish.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    import type { RealtimeTopicFamily } from '../platform/websocket/broadcaster'
+    export async function familyInside(db: object, task: RealtimeTopicFamily<{ readonly type: string }>): Promise<void> {
+      await databaseSessionFor(db).transaction(async () => {
+        task.publish('t1', { type: 'changed' })
+      })
+    }
+  `,
+  [`${ROOT}/fixture/p27-family-port.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    import type { RealtimeTopicFamily } from '../platform/websocket/broadcaster'
+    type TaskTopic = RealtimeTopicFamily<{ readonly type: string }>
+    export interface NodeStatusEvents {
+      broadcastNodeStatus(taskId: string, status: string): void
+    }
+    export function publishNodeStatus(task: TaskTopic, taskId: string, status: string): void {
+      task.publish(taskId, { type: status })
+    }
+    export function createNodeStatusEvents(task: TaskTopic): NodeStatusEvents {
+      return {
+        broadcastNodeStatus(taskId, status) {
+          publishNodeStatus(task, taskId, status)
+        },
+      } satisfies NodeStatusEvents
+    }
+    export async function statusInside(db: object, ports: { readonly status: NodeStatusEvents }): Promise<void> {
+      await databaseSessionFor(db).transaction(async () => {
+        ports.status.broadcastNodeStatus('t1', 'running')
+      })
+    }
+  `,
   // ---------- negative controls ----------
   [`${ROOT}/fixture/n01-after-await.ts`]: `
     import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
@@ -578,6 +620,8 @@ const POSITIVE: readonly (readonly [string, string])[] = [
   ['p23-topic-publish', 'ws-broadcast'],
   ['p24-topic-port', 'ws-broadcast'],
   ['p25-topic-closure', 'ws-broadcast'],
+  ['p26-family-publish', 'ws-broadcast'],
+  ['p27-family-port', 'ws-broadcast'],
 ]
 const NEGATIVE: readonly string[] = [
   'n01-after-await',
@@ -667,6 +711,16 @@ describe('RFC-653 transaction effects: the judgement bites', () => {
     ])
   })
 
+  test('RFC-669: a family publish reaches the broadcaster row, directly and behind the node status port', () => {
+    const chains = scanFixture(FIXTURE)
+      .findings.filter((item) => /^fixture\/p2[6-7]-/.test(item.file))
+      .map((item) => `${item.site} :: ${item.chain.join(' -> ')}`)
+    expect(chains).toEqual([
+      'fixture/p26-family-publish.ts#familyInside :: platform/websocket/broadcaster.ts#RealtimeTopicFamily.publish -> platform/websocket/broadcaster.ts#TypedBroadcaster.broadcast',
+      'fixture/p27-family-port.ts#statusInside :: fixture/p27-family-port.ts#NodeStatusEvents.broadcastNodeStatus -> fixture/p27-family-port.ts#publishNodeStatus -> platform/websocket/broadcaster.ts#RealtimeTopicFamily.publish -> platform/websocket/broadcaster.ts#TypedBroadcaster.broadcast',
+    ])
+  })
+
   test('destructured members and references passed as arguments are followed at every site', () => {
     const sites = scanFixture(FIXTURE)
       .findings.filter((item) => /^fixture\/p(?:18|22)-/.test(item.file))
@@ -705,8 +759,8 @@ describe('RFC-653 transaction effects: the judgement bites', () => {
     expect(
       Object.fromEntries(Object.entries(scan.resolvedTargets).filter(([, count]) => count > 0)),
     ).toEqual({
-      // RFC-668: + the call inside the fixture topic's publish().
-      'TypedBroadcaster.broadcast': 13,
+      // RFC-668: + the call inside the fixture topic's publish(); RFC-669: + the one inside the family's.
+      'TypedBroadcaster.broadcast': 14,
       publishCommittedEventsAfterCommit: 1,
       'ProcessFactChangeSink.changed': 1,
       'node:child_process': 1,

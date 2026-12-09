@@ -109,8 +109,11 @@ const RETIRED_PLATFORM_NAMES = [
   'ObservationBroadcastContext',
   'ChannelBroadcastContextByKind',
 ]
-/** S18 step 2 removes these; until then they are the only module-level instances platform may hold. */
-const STEP_TWO_SINGLETONS = ['taskBroadcaster', 'tasksListBroadcaster']
+/**
+ * S18 step 2 removes these; until then they are the only module-level instances platform may hold (a ratchet: RFC-669
+ * moved the task channel out, so only the tasks-list singleton is left).
+ */
+const STEP_TWO_SINGLETONS = ['tasksListBroadcaster']
 
 /** owner factory → the one owner file that defines it. */
 const FACTORIES: Readonly<Record<string, string>> = {
@@ -125,6 +128,8 @@ const FACTORIES: Readonly<Record<string, string>> = {
   createScheduledTasksRealtimeTopic: 'modules/integration/infrastructure/realtimeTopics.ts',
   createIntentSessionsRealtimeTopic: 'modules/intent/infrastructure/intentSessionWsProjector.ts',
   createRepoImportRealtimeTopic: 'modules/source-control/infrastructure/realtimeTopics.ts',
+  // RFC-669 (S18 step 2, part one): the task channel joins the same shape; its own locks are rfc669's guard.
+  createTaskRealtimeTopic: 'modules/task-execution/infrastructure/realtimeTopics.ts',
 }
 const ROOT = 'bootstrap/daemonApplication.ts'
 const TOPICS_ROOT = 'bootstrap/realtimeTopics.ts'
@@ -138,6 +143,8 @@ const WIRED = [
   'presence',
   'repoImport',
   'scheduledTasks',
+  // RFC-669: the task-execution module bundle and the HTTP composition.
+  'task',
   'workflows',
   'workgroups',
 ]
@@ -285,7 +292,9 @@ export function wiringFindings(units: readonly Unit[]): string[] {
         .replace(/^./, (first) => first.toLowerCase())
       return key === 'repoImport'
         ? `${file}:RealtimeTopicFamily(${REPO_IMPORT_PREFIX}*)`
-        : `${file}:RealtimeTopic(${KEYS[key as keyof typeof KEYS]})`
+        : key === 'task'
+          ? `${file}:RealtimeTopicFamily(task:*)`
+          : `${file}:RealtimeTopic(${KEYS[key as keyof typeof KEYS]})`
     }),
   ].sort()
   if (JSON.stringify([...constructions].sort()) !== JSON.stringify(expected))
@@ -354,7 +363,7 @@ const platformUnits = () =>
 const sourceUnits = () => walk(SRC).map((path) => unit(rel(path), readFileSync(path, 'utf8')))
 
 describe('RFC-668 ① platform/websocket keeps only the mechanism', () => {
-  test('no key, context type or instance of the eleven channels; two step-2 singletons at most', () => {
+  test('no key, context type or instance of the eleven channels; one step-2 singleton at most', () => {
     const units = platformUnits()
     // Corpus witness: an empty walk would make the findings vacuously empty.
     expect(units.map((u) => u.path).sort()).toEqual(
@@ -758,7 +767,7 @@ describe('RFC-668 ④ negative controls', () => {
       "import type { X } from './broadcaster'\nexport interface P { kind: 'workflows' }\n",
     )
     expect(platformVocabularyFindings([forged, registry])).toEqual([
-      'module-level instances: observationBroadcaster',
+      'module-level instances: observationBroadcaster, taskBroadcaster',
       'platform/websocket/broadcaster.ts: declares WORKFLOWS_CHANNEL',
       'platform/websocket/broadcaster.ts: declares WorkflowsBroadcastContext',
       'platform/websocket/broadcaster.ts: declares observationBroadcaster',

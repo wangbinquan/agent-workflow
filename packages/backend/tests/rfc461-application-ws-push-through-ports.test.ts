@@ -4,17 +4,16 @@ import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execu
 // 锁四件事：
 // ① task-execution `taskAgentRun`、memory 蒸馏与调度不再取 `@/ws/broadcaster`；三个类型文件不再经 `services/` 转手；memory 的
 //    application 层零取 `@/services/` 与 `@/ws/`（census AST）。
-// ② `taskAgentRun` 的三处 `node.status: running` 都经端口包的 `status`；生产的三个端口包构造处接的就是 infrastructure 的
-//    `broadcastNodeStatus`，它发出的消息与原来的字面量相同（同频道、`id: -1`）。
+// ② `taskAgentRun` 的三处 `node.status: running` 都经端口包的 `status`；RFC-669：端口包接的是交入的节点状态端口（生产上
+//    是驱动经 owners 交给运行族的那一个，在应用的 task 主题上），它发出的消息与原来的字面量相同（同键、`id: -1`）。
 // ③ memory 工作存储的 `events` 把两类消息原样发到原来的两个频道（RFC-668：应用交给它的那两个主题，键不变）。
 // ④ 端口包构造仍不读任何选项（native 兼容路径的「构造不做 IO」不变）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { MemoryDistillJobWsMessage, MemoryWsMessage } from '@agent-workflow/shared'
-import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
-import { memoryRealtimeOf } from './helpers/realtimeTopics'
-import { broadcastNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { memoryRealtimeOf, testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 import { bindNativeTaskAgentRunPurpose } from './helpers/nativeTaskAgentRun'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
 import type { RunNodeOptions } from './helpers/nativeTaskAgentRunOptions'
@@ -111,24 +110,31 @@ describe('RFC-461 —— agent 运行的 node.status 经端口包', () => {
     expect(text).not.toContain('taskBroadcaster')
   })
 
-  test('生产的端口包接 infrastructure 的 broadcastNodeStatus，构造仍不读任何选项', () => {
+  test('端口包接交入的节点状态端口（RFC-669），构造仍不读任何选项', () => {
     const noRead = (): never => {
       throw new Error('premature native options read')
     }
+    const status = createNodeStatusEvents(testTaskRealtimeTopic())
     const purpose = bindNativeTaskAgentRunPurpose(
       new Proxy({} as RunNodeOptions, { get: noRead }),
-      { materialDefinitions: selectLocalAgentMaterialDefinition },
+      { materialDefinitions: selectLocalAgentMaterialDefinition, status },
     )
-    expect(purpose.status.broadcastNodeStatus).toBe(broadcastNodeStatus)
+    expect(purpose.status).toBe(status)
   })
 
-  test('broadcastNodeStatus 发出的就是原来的 node.status 字面量', () => {
+  test('节点状态端口在交入的 task 主题上发出原来的 node.status 字面量', () => {
+    const realtime = testTaskRealtimeTopic()
     const received: unknown[] = []
-    const unsubscribe = taskBroadcaster.subscribe(TASK_CHANNEL('rfc461-task'), (msg) =>
+    const unsubscribe = realtime.subscribe(realtime.keyOf('rfc461-task'), (msg) =>
       received.push(msg),
     )
     try {
-      broadcastNodeStatus('rfc461-task', 'run-1', 'node-1', 'running')
+      createNodeStatusEvents(realtime).broadcastNodeStatus(
+        'rfc461-task',
+        'run-1',
+        'node-1',
+        'running',
+      )
     } finally {
       unsubscribe()
     }

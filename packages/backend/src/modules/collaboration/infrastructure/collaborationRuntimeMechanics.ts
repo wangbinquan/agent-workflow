@@ -23,6 +23,8 @@ import type { PortArtifactReader } from '@/modules/task-execution/public/queries
 // 保留惰性 import：评审 / 澄清实现仍在原运行期调用点才载入。
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
+import type { TaskWsMessage } from '@agent-workflow/shared'
 import type { CollaborationRuntimeMechanics } from '@/modules/task-execution/public/types'
 import {
   dismissOpenClarifyParksForAutonomous,
@@ -41,6 +43,8 @@ export function createCollaborationRuntimeMechanics(
     /** RFC-526: the deployment's port artifact reader per app home (required; the daemon always gives it). */
     portArtifactReaderFor: (appHome: string) => PortArtifactReader
     reviewArtifacts?: ReviewArtifactSelection
+    /** RFC-669: the application's task topic — the autonomous dismissal publishes its frames on it. */
+    realtime: RealtimeTopicFamily<TaskWsMessage>
   }>,
 ): CollaborationRuntimeMechanics {
   return Object.freeze({
@@ -145,6 +149,11 @@ export function createCollaborationRuntimeMechanics(
     isTaskClarifySuppressed: (input) =>
       isTaskClarifySuppressed(db, dependencies.taskExecutionParticipants, input),
     dismissOpenClarifyParksForAutonomous: (input) =>
-      dismissOpenClarifyParksForAutonomous(db, dependencies.taskExecutionParticipants, input),
+      dismissOpenClarifyParksForAutonomous(
+        db,
+        dependencies.taskExecutionParticipants,
+        input,
+        dependencies.realtime,
+      ),
   } satisfies CollaborationRuntimeMechanics)
 }

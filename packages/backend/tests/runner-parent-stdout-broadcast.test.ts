@@ -23,11 +23,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { runNode } from './helpers/runner'
-import {
-  TASK_CHANNEL,
-  resetBroadcastersForTests,
-  taskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -117,13 +113,14 @@ function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promis
 
 describeEachProvider('runner parent-stdout live broadcast', (harness) => {
   let h: Harness
+  // RFC-669: the task topic the run's node.status pings go to (handed to runNode below).
+  let taskTopic = testTaskRealtimeTopic()
   beforeEach(async () => {
     h = await buildHarness(harness.db)
-    resetBroadcastersForTests()
+    taskTopic = testTaskRealtimeTopic()
   })
   afterEach(() => {
     h.cleanup()
-    resetBroadcastersForTests()
   })
 
   test('stdoutPump emits at least one node.status:running ping per parent event burst', async () => {
@@ -136,7 +133,7 @@ describeEachProvider('runner parent-stdout live broadcast', (harness) => {
     })
 
     const captured: Array<{ type: string; nodeRunId?: string; status?: string }> = []
-    const unsub = taskBroadcaster.subscribe(TASK_CHANNEL(h.taskId), (msg) => {
+    const unsub = taskTopic.subscribe(taskTopic.keyOf(h.taskId), (msg) => {
       captured.push(msg as { type: string; nodeRunId?: string; status?: string })
     })
 
@@ -155,6 +152,7 @@ describeEachProvider('runner parent-stdout live broadcast', (harness) => {
         },
         () =>
           runNode({
+            realtime: taskTopic,
             memorySnapshots: composeTaskMemorySnapshotPort(),
             taskId: h.taskId,
             nodeRunId,

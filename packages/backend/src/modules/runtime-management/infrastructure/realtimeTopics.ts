@@ -13,6 +13,7 @@ import type {
   PresenceWsMessage,
   RepoImportWsMessage,
   ScheduledTaskWsMessage,
+  TaskWsMessage,
   WorkflowsWsMessage,
   WorkgroupsWsMessage,
   WsControlMessage,
@@ -57,7 +58,7 @@ export function createObservationRealtimeTopic(): ObservationRealtimeTopic {
   return new RealtimeTopic('observation')
 }
 
-/** The eleven topics the channel table subscribes on (task and tasks-list are S18 step 2's). */
+/** The twelve topics the channel table subscribes on (tasks-list is the rest of S18 step 2). */
 export interface RealtimeWebSocketTopics {
   readonly authority: AuthorityRealtimeTopic
   readonly workflows: RealtimeTopic<WorkflowsWsMessage, WorkflowsBroadcastContext>
@@ -70,4 +71,6 @@ export interface RealtimeWebSocketTopics {
   readonly mcpRuntimeTests: RealtimeTopic<McpRuntimeTestWsMessage, McpRuntimeTestBroadcastContext>
   readonly presence: PresenceRealtimeTopic
   readonly observation: ObservationRealtimeTopic
+  /** RFC-669 — Task Execution's per-task channel (`task:<taskId>`); its factory is that module's. */
+  readonly task: RealtimeTopicFamily<TaskWsMessage>
 }

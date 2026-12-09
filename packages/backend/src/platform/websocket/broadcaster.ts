@@ -4,7 +4,8 @@
 // RFC-668 (RFC-294 S18 step 1) — platform keeps the mechanism only: the keyed fan-out and the two topic shapes. A channel's
 // key, its message and delivery-context types and its instance belong to the channel's owner; the composition root
 // builds one topic per channel per daemon application (`bootstrap/realtimeTopics.ts`) and hands the same instance to the
-// owner's publishers and to the channel table. The task and tasks-list singletons below are S18 step 2's.
+// owner's publishers and to the channel table. RFC-669 moved the task channel to Task Execution the same way; the
+// tasks-list singleton below is the rest of S18 step 2.
 
 import { createLogger } from '@/platform/logging/logger'
 
@@ -103,13 +104,12 @@ export class RealtimeTopicFamily<M, C = never> {
 }
 
 // -----------------------------------------------------------------------------
-// S18 step 2 — the task and tasks-list channels are still module-level singletons.
+// S18 step 2 — the tasks-list channel is still a module-level singleton (RFC-669 moved the task channel out).
 // -----------------------------------------------------------------------------
 
-export const TASK_CHANNEL = (taskId: string): ChannelKey => `task:${taskId}`
 export const TASKS_LIST_CHANNEL: ChannelKey = 'tasks-list'
 
-import type { TaskWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
+import type { TasksListWsMessage } from '@agent-workflow/shared'
 
 export interface TaskMembersChangedAudienceContext {
   kind: 'task.members-changed-audience'
@@ -137,14 +137,12 @@ export type TasksListBroadcastContext =
   | TaskDeletedAudienceContext
   | EmployeeCaseMembersChangedAudienceContext
 
-export const taskBroadcaster = new TypedBroadcaster<TaskWsMessage>()
 export const tasksListBroadcaster = new TypedBroadcaster<
   TasksListWsMessage,
   TasksListBroadcastContext
 >()
 
-/** Reset the two remaining module-level broadcasters — only used in tests between cases (S18 step 2 removes it). */
+/** Reset the remaining module-level broadcaster — only used in tests between cases (S18 step 2 removes it). */
 export function resetBroadcastersForTests(): void {
-  taskBroadcaster.reset()
   tasksListBroadcaster.reset()
 }

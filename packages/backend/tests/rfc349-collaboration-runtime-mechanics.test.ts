@@ -50,6 +50,7 @@ import {
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const SRC = (path: string): string =>
   readFileSync(resolve(import.meta.dir, '..', 'src', path), 'utf8')
@@ -159,6 +160,7 @@ describe('RFC-349 collaboration runtime mechanics', () => {
         ...epoch2RuntimeTestPorts(db),
         taskLock: o2Ports(db).taskLock,
         ...{ upstreamAgents: o2Ports(db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       })
 
       await expect(runtime.isTaskClarifySuppressed({ taskId })).resolves.toBe(true)

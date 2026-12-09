@@ -17,6 +17,8 @@ import { openHostedTaskAgentRun } from '@/modules/task-execution/infrastructure/
 import { createHostedAgentParticipants } from '@/modules/task-execution/infrastructure/crewstation/agentInvocationPreparation'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const capabilitiesOf = (marker: string) =>
   ({
@@ -201,7 +203,11 @@ function runScope(skills: readonly Record<string, unknown>[]) {
   const purpose = openHostedTaskAgentRun(
     input,
     {
-      binding: { nodeRunPrompts, portArtifacts },
+      binding: {
+        nodeRunPrompts,
+        portArtifacts,
+        nodeStatus: createNodeStatusEvents(testTaskRealtimeTopic()),
+      },
       physical: { businessTaskId: 'biz-1' },
       participants,
     },

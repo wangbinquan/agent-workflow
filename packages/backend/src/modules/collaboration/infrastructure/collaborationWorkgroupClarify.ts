@@ -10,13 +10,14 @@ import {
   wgClarifyAskerKey,
   workgroupHasHumanMember,
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
+  type TaskWsMessage,
 } from '@agent-workflow/shared'
 
 import { and, eq, inArray } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
+import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
 import type {
   CollaborationAutonomousDismissalInput,
   CollaborationAutonomousDismissalResult,
@@ -87,12 +88,13 @@ export async function isTaskClarifySuppressed(
 
 /**
  * Atomically closes every open self-clarify park and requeues its workgroup
- * assignment. Broadcasts are emitted only after the transaction lands.
+ * assignment. Broadcasts are emitted only after the transaction lands (RFC-669: on the application's task topic).
  */
 export async function dismissOpenClarifyParksForAutonomous(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
   input: CollaborationAutonomousDismissalInput,
+  realtime: RealtimeTopicFamily<TaskWsMessage>,
 ): Promise<CollaborationAutonomousDismissalResult> {
   const resolvedMode =
     input.mode ??
@@ -195,7 +197,7 @@ export async function dismissOpenClarifyParksForAutonomous(
   })
 
   for (const run of result.canceledParkRuns) {
-    taskBroadcaster.broadcast(TASK_CHANNEL(input.taskId), {
+    realtime.publish(input.taskId, {
       id: -1,
       type: 'node.status',
       nodeRunId: run.nodeRunId,
@@ -204,7 +206,7 @@ export async function dismissOpenClarifyParksForAutonomous(
     })
   }
   for (const assignment of result.requeuedAssignments) {
-    taskBroadcaster.broadcast(TASK_CHANNEL(input.taskId), {
+    realtime.publish(input.taskId, {
       id: -1,
       type: 'wg.assignment.updated',
       assignmentId: assignment.id,

@@ -48,6 +48,7 @@ export function createLocalTaskRunConfigurationBridge(input: LocalTaskRunFamilyF
         runtimeRegistry: binding.runtimeRegistry,
         nodeRunPrompts: binding.nodeRunPrompts,
         portArtifacts: binding.portArtifacts,
+        nodeStatus: binding.nodeStatus,
         ...(binding.operationConfiguration === undefined
           ? {}
           : { operationConfiguration: binding.operationConfiguration }),

@@ -102,10 +102,8 @@ import {
   type TerminalWatchResult,
 } from '@/modules/task-execution/infrastructure/executionWatch'
 import {
-  TASK_CHANNEL,
   TASKS_LIST_CHANNEL,
   resetBroadcastersForTests,
-  taskBroadcaster,
   tasksListBroadcaster,
 } from '@/platform/websocket/broadcaster'
 import { runGit } from '@/platform/execution/local/gitProcess'
@@ -124,6 +122,7 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const ulid = monotonicFactory()
 const log = createLogger('test.rfc359-w8')
@@ -533,7 +532,9 @@ async function deliverLifecycleEvents(
 ): Promise<LifecycleDelivery> {
   const taskFrames: string[] = []
   const listStatuses: string[] = []
-  const offTask = taskBroadcaster.subscribe(TASK_CHANNEL(input.watchedTaskId), (message) => {
+  // RFC-669: the projector below publishes task frames on this topic (the tasks-list frames still on the singleton).
+  const taskTopic = testTaskRealtimeTopic()
+  const offTask = taskTopic.subscribe(taskTopic.keyOf(input.watchedTaskId), (message) => {
     taskFrames.push(message.type)
   })
   const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (message) => {
@@ -560,7 +561,7 @@ async function deliverLifecycleEvents(
     })
     await dispatcher.drain()
 
-    const projector = createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression)
+    const projector = createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, taskTopic)
     const { committedEvents } = tablesOf(db)
     const rows = await db
       .select()

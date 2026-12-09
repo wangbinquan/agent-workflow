@@ -18,6 +18,8 @@ export { redactEventPayload } from './domain/tokenReadRedaction'
 export { mountAgentTaskLaunchRoutes } from './inbound/http/agentTaskLaunchRoutes'
 export { mountWorkgroupTaskLaunchRoutes } from './inbound/http/workgroupTaskLaunchRoutes'
 export { mountWorktreeFilesRoutes } from './inbound/http/worktreeFilesRoutes'
+// RFC-669: the task channel's topic (`task:<taskId>`); only `bootstrap/realtimeTopics.ts` builds it, once per application.
+export { createTaskRealtimeTopic, type TaskRealtimeTopic } from './infrastructure/realtimeTopics'
 import {
   bindTaskWorkspaceReadScope,
   type TaskWorkspaceReadDependencies,

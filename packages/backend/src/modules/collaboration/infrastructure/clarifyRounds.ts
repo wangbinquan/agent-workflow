@@ -50,7 +50,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
 
 import { NotFoundError } from '@/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import { readClarifyAnswerProjection } from './clarifyAnswerQueries'
 import { createClarifyAnswerWritePort } from './clarifyAnswerWrite'
 
@@ -501,9 +500,9 @@ export interface SaveClarifyDraftArgs {
   editor: { userId: string; displayName: string; role: TaskActorRole }
   /**
    * RFC-359 W7 —— 草稿提交后的实时投影由装配点注入（`CollaborationClarifyDraftEventPublisher`），
-   * 持久化实现不再直接够全局广播器。省略时退回内联广播，保住既有 service 层调用方。
+   * 持久化实现不再直接够全局广播器。RFC-669：必填——没有进程级的 task 频道可以退回了。
    */
-  draftEvents?: {
+  draftEvents: {
     publish(input: {
       readonly taskId: string
       readonly nodeRunId: string
@@ -537,25 +536,13 @@ export async function saveClarifyDraft(
     value: withoutStaleClarifySkip(args.value),
   })
   // Live-sync other members' open forms ("X just edited question N").
-  if (args.draftEvents !== undefined) {
-    await args.draftEvents.publish({
-      taskId,
-      nodeRunId: args.intermediaryNodeRunId,
-      roundId: args.roundId,
-      questionId: args.questionId,
-      editor: args.editor,
-      occurredAt: now,
-    })
-  } else {
-    taskBroadcaster.broadcast(TASK_CHANNEL(taskId), {
-      id: -1,
-      type: 'clarify.draft.updated',
-      nodeRunId: args.intermediaryNodeRunId,
-      roundId: args.roundId,
-      questionId: args.questionId,
-      editor: args.editor,
-      ts: now,
-    })
-  }
+  await args.draftEvents.publish({
+    taskId,
+    nodeRunId: args.intermediaryNodeRunId,
+    roundId: args.roundId,
+    questionId: args.questionId,
+    editor: args.editor,
+    occurredAt: now,
+  })
   return { roundId: args.roundId, questionId: args.questionId, updatedAt: now }
 }

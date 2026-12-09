@@ -1,4 +1,5 @@
 import type { RuntimeExecutionQueries } from '@/modules/runtime-management/public/queries'
+import type { NodeStatusEvents } from './nodeExecutionSupport'
 import type { NodeRunRuntimePersistence } from './nodeRunRuntimePersistence'
 import type { NodeRunPromptOperations } from './nodeRunPromptContent'
 import type { PortArtifactOperations } from './portArtifactContent'
@@ -22,6 +23,11 @@ export interface TaskRunOwnerDependencies {
   readonly nodeRunRuntime: NodeRunRuntimePersistence
   readonly runtimeRegistry: RuntimeExecutionQueries
   readonly operationConfiguration?: TaskOperationConfigurationQueries
+  /**
+   * RFC-669: the application's node status port (its task topic). A selection is built outside the application
+   * (standalone / CrewStation), so each drive hands its families the port of the application that drives it.
+   */
+  readonly nodeStatus: NodeStatusEvents
 }
 
 /** One effective drive's logical inputs. Native configuration stays in its bridge. */

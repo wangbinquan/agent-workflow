@@ -5,8 +5,18 @@
 import { createRealtimeTopics } from '../../src/bootstrap/realtimeTopics'
 import type { RealtimeWebSocketTopics } from '../../src/modules/runtime-management/composition'
 import type { MemoryRealtimeTopics } from '../../src/modules/memory/composition'
+import {
+  createTaskRealtimeTopic,
+  type TaskRealtimeTopic,
+} from '../../src/modules/task-execution/composition'
+import type { TaskWsMessage } from '@agent-workflow/shared'
 
 export { createRealtimeTopics as testRealtimeTopics }
+/**
+ * RFC-669: a fresh task topic, for a case that composes task-channel publishers (a projector harness, the collaboration
+ * mechanics, a test topology) without a whole application; the case subscribes on the one it hands them.
+ */
+export { createTaskRealtimeTopic as testTaskRealtimeTopic }
 
 /** Memory's two topics out of an application's set (the catalog and the distill work store publish on them). */
 export function memoryRealtimeOf(
@@ -27,4 +37,14 @@ export function captureTopic<M, C>(topic: {
     contexts.push(context)
   })
   return { messages, contexts, stop }
+}
+
+/** RFC-669: collects what a task topic delivers for one task, until `stop()`. */
+export function captureTaskFrames(
+  topic: TaskRealtimeTopic,
+  taskId: string,
+): { readonly messages: TaskWsMessage[]; stop(): void } {
+  const messages: TaskWsMessage[] = []
+  const stop = topic.subscribe(topic.keyOf(taskId), (msg) => messages.push(msg))
+  return { messages, stop }
 }

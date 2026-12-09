@@ -8,6 +8,7 @@ import type { TaskAgentRunFamily } from '../../application/ports/taskAgentRunFam
 import type { TaskAgentRunPurpose } from '../../application/ports/taskAgentMaterial'
 import type { NodeRunPromptOperations } from '../../application/ports/nodeRunPromptContent'
 import type { PortArtifactOperations } from '../../application/ports/portArtifactContent'
+import type { NodeStatusEvents } from '../../application/ports/nodeExecutionSupport'
 import type {
   PortOutputContentValidation,
   PortOutputValidationContent,
@@ -15,7 +16,6 @@ import type {
 import { createTaskAgentMaterialPreparation } from '../../application/taskAgentMaterialPreparation'
 import { createLocalAgentInvocationPreparation } from './agentInvocationPreparation'
 import { bindLocalAgentExecutionParticipants } from './agentExecutionEffect'
-import { broadcastNodeStatus } from '../nodeStatusEvents'
 import { createFilePortOutputValidationContent } from './filePortOutputValidation'
 import type {
   NativeGitControlObservation,
@@ -33,6 +33,8 @@ export interface LocalTaskAgentRunFamilyInput {
   readonly appHome: string
   readonly nodeRunPrompts: NodeRunPromptOperations
   readonly portArtifacts: PortArtifactOperations
+  /** RFC-669: the driving application's node status port (bound per drive through the owners). */
+  readonly nodeStatus: NodeStatusEvents
   readonly binaryOverride?: readonly string[]
 }
 
@@ -198,7 +200,7 @@ export function createLocalTaskAgentRunFamily(
             },
           }
         },
-        status: { broadcastNodeStatus },
+        status: input.nodeStatus,
         bindExecutionParticipants: (participant) =>
           bindLocalAgentExecutionParticipants(participant),
       }

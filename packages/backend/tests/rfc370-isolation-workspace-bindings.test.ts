@@ -76,6 +76,8 @@ import {
   unprintableErrors,
 } from './helpers/isolationWorkspace'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { createNodeStatusEvents } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 
 const EMPTY = { $schema_version: 6 as const, inputs: [], nodes: [], edges: [] }
 const TIMEOUT = 30_000
@@ -187,8 +189,11 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
   const store = new MemoryIsolationStore(),
     factory = Object.freeze(new MemoryIsolationFactory(store))
   const agent = { ...buildMergeAgent(), id: 'scope-worker' }
+  // RFC-669: the drive's node status port (the agent node ports read it from the drive options).
+  const nodeStatus = createNodeStatusEvents(testTaskRealtimeTopic())
   const runOptions = {
     appHome: `memory:home:${taskId}`,
+    nodeStatus,
     persistence,
     executionContext: context,
     isolationWorkspaces: factory,
@@ -223,6 +228,7 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
       runtimeRegistry: composeRuntimeRegistryOperations(db),
       nodeRunPrompts: { store: unselectedContent, read: unselectedContent },
       portArtifacts: { archive: unselectedContent, read: unselectedContent },
+      nodeStatus,
     },
     localTaskAgentRunProviders,
   )

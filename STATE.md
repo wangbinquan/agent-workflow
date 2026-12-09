@@ -28,6 +28,8 @@
   （`publishNodeStatus(state.opts.realtime, …)`）；端口字面量必须有上下文类型（`satisfies NodeStatusEvents` / `ClarifyFollowupEvents`，后者 HEAD 上本就看不见）。
   部署选择层的两个运行族不持有主题、每次驱动从 owners 取端口；`saveClarifyDraft` 的缺省回落本无调用方，直接删。真实程序探针 9 个发布端口模拟上全部可见（HEAD 8 个）。
   设计门晚于 RFC-670 完成，RFC-670 推送后在其上套用（无冲突）。
+- **集中验证**（design §6）：后端全量 3,327 个文件 28,026 例全过；静态检查、promises lint 与 depcheck 通过；双引擎 36 个文件 746 例过。
+- **实现门**（design §7）：通过；应修一条（守卫的运行族用例改为同一选择由两个应用各绑一次，缓存首个端口的变异现在红）与小项已改。等 exact SHA 的 CI。
 
 ## 2026-12-08 RFC-668 S18 第一步（Done；`7993f137`；`design/RFC-668-realtime-topics-owner-instances/`）
 - **CI**：exact SHA 主 CI run 48227966991 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-668 Done；S18 第一步完成。

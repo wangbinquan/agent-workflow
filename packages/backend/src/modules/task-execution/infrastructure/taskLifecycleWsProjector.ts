@@ -1,18 +1,20 @@
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
-import {
-  TASK_CHANNEL,
-  TASKS_LIST_CHANNEL,
-  taskBroadcaster,
-  tasksListBroadcaster,
-} from '@/platform/websocket/broadcaster'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   decodeTaskLifecycleCommittedEvent,
   TASK_LIFECYCLE_COMMITTED_EVENT_TYPES,
 } from '../domain/taskLifecycleCommittedEvent'
 import type { TaskLifecycleWsProjection } from '../application/ports/taskLifecycleWsProjection'
+import type { TaskRealtimeTopic } from './realtimeTopics'
 
+/**
+ * RFC-669: the task frames go to the application's task topic (`realtime`, the one its channel table subscribes on); the
+ * tasks-list frames still go to the module singleton (S18 step 2's rest). Each tasks-list frame is still published
+ * before the task frames of the same event.
+ */
 export function createTaskLifecycleWsProjector(
   projection: TaskLifecycleWsProjection,
+  realtime: TaskRealtimeTopic,
 ): CommittedEventConsumerDefinition {
   return {
     id: 'task-ws-projector',
@@ -37,7 +39,7 @@ export function createTaskLifecycleWsProjector(
           taskId: payload.taskId,
           status: payload.status,
         })
-        taskBroadcaster.broadcast(TASK_CHANNEL(payload.taskId), {
+        realtime.publish(payload.taskId, {
           id: -1,
           type: 'task.status',
           status: payload.status,
@@ -57,14 +59,14 @@ export function createTaskLifecycleWsProjector(
             payload.status === 'canceled' ||
             payload.status === 'interrupted')
         ) {
-          taskBroadcaster.broadcast(TASK_CHANNEL(payload.taskId), {
+          realtime.publish(payload.taskId, {
             id: -1,
             type: 'task.done',
             status: payload.status,
           })
         }
         for (const node of payload.nodeChanges) {
-          taskBroadcaster.broadcast(TASK_CHANNEL(payload.taskId), {
+          realtime.publish(payload.taskId, {
             id: -1,
             type: 'node.status',
             nodeRunId: node.nodeRunId,
@@ -75,7 +77,7 @@ export function createTaskLifecycleWsProjector(
         return
       }
       for (const node of event.payload.nodeChanges) {
-        taskBroadcaster.broadcast(TASK_CHANNEL(event.payload.taskId), {
+        realtime.publish(event.payload.taskId, {
           id: -1,
           type: 'node.status',
           nodeRunId: node.nodeRunId,

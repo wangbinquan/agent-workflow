@@ -575,6 +575,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     taskMembershipRealtime: {
       membersChanged: () => realtimeRevalidation.revokedAndWait('task-members-changed'),
     },
+    realtime: realtimeTopics.task,
     appHome: input.appHome,
     configPath: input.configPath,
     secretBox: input.secretBox,
@@ -803,6 +804,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     codeHistory,
     repositoryBatchImports,
     repoImportRealtime: realtimeTopics.repoImport,
+    taskRealtime: realtimeTopics.task,
     db: input.db,
     token: input.token,
     appHome: input.appHome,

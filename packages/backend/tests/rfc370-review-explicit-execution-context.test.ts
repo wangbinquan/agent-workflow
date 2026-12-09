@@ -59,6 +59,7 @@ import {
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
 const APP_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc370-review-context-'))
 afterAll(() => rmSync(APP_HOME, { recursive: true, force: true }))
@@ -193,6 +194,7 @@ describeEachProvider(
         ...epoch2RuntimeTestPorts(harness.db),
         taskLock: o2Ports(harness.db).taskLock,
         ...{ upstreamAgents: o2Ports(harness.db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       })
       const input = request(seeded.taskId)
       const executor = new ReviewNodeExecutor(
@@ -247,6 +249,7 @@ describeEachProvider(
         ...epoch2RuntimeTestPorts(harness.db),
         taskLock: o2Ports(harness.db).taskLock,
         ...{ upstreamAgents: o2Ports(harness.db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       })
       await expect(
         runWithTaskExecutionContext(seeded.context, () =>
@@ -279,6 +282,7 @@ describeEachProvider(
         ...epoch2RuntimeTestPorts(harness.db),
         taskLock: o2Ports(harness.db).taskLock,
         ...{ upstreamAgents: o2Ports(harness.db).upstreamAgents },
+        realtime: testTaskRealtimeTopic(),
       })
       await expect(mechanics.dispatchReviewNode(request(seeded.taskId))).rejects.toThrow(
         'ownerless task mutation refused durable owner',

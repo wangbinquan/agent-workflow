@@ -20,7 +20,7 @@ import type { Logger } from '@/platform/logging/logger'
 import type { WrapperRuntimeFactory } from './taskExecutionComponents'
 import type { WorkgroupTurnHostOperations } from '../application/ports/workgroupTurnsOperations'
 import type { WorkgroupHostExecutionRequest } from '../application/ports/workgroupHostExecution'
-import { broadcastNodeStatus, type NodeStatus } from '../infrastructure/nodeStatusEvents'
+import { publishNodeStatus, type NodeStatus } from '../infrastructure/nodeStatusEvents'
 import { AgentSingleNodeExecutor } from '../engine/node/agent-single/agentSingleNodeExecutor'
 import { CallWorkflowNodeExecutor } from '../engine/node/call-workflow/callWorkflowNodeExecutor'
 import { CallWorkgroupNodeExecutor } from '../engine/node/call-workgroup/callWorkgroupNodeExecutor'
@@ -134,8 +134,9 @@ function workgroupEngineSupport(
 ): Omit<WorkgroupTurnHostOperations, 'runHost'> {
   const { taskId } = state
   return {
+    // RFC-669: the drive's task topic (the application's), through the concrete publish.
     broadcastNodeStatus: (nodeRunId, nodeId, status) =>
-      broadcastNodeStatus(taskId, nodeRunId, nodeId, status as NodeStatus),
+      publishNodeStatus(state.opts.realtime, taskId, nodeRunId, nodeId, status as NodeStatus),
     // RFC-187 §4 — canonical delta for the zero-delta-done warn, summed over every canonical repo at its own
     // worktree/base (RFC-414: the git reads are infrastructure/local/canonicalDelta.ts).
     getCanonicalFilesChanged: () => countCanonicalFilesChanged(state.repos),

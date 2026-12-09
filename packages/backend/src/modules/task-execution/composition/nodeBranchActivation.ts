@@ -2,7 +2,6 @@ import type { TaskMechanicsState } from './taskMechanicsState'
 import type { NodeBranchActivationPorts } from '../application/nodeBranchActivation'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { prepareConsumedInputs } from '../infrastructure/consumedInputsParticipant'
-import { broadcastNodeStatus } from '../infrastructure/nodeStatusEvents'
 import { nodeRunLedger } from './executionMechanismBindings'
 
 export function createNodeBranchActivationPorts(
@@ -38,6 +37,6 @@ export function createNodeBranchActivationPorts(
         ...input,
         ...nodeRunLedger(state).executionContextInput(),
       }),
-    status: { broadcastNodeStatus },
+    status: state.opts.nodeStatus,
   }
 }

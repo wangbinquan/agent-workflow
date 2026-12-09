@@ -21,7 +21,7 @@ import type { ServerWebSocket } from 'bun'
 import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
-import { TASK_CHANNEL, TASKS_LIST_CHANNEL } from '../src/platform/websocket/broadcaster'
+import { TASKS_LIST_CHANNEL } from '../src/platform/websocket/broadcaster'
 import { testRealtimeTopics } from './helpers/realtimeTopics'
 import {
   checkUpgradeGate,
@@ -141,7 +141,10 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     // task
     expect(WS_CHANNELS.task.helloName({ kind: 'task', taskId: 'T1' })).toBe('tasks/T1')
     expect(WS_CHANNELS.task.channelKeyOf({ kind: 'task', taskId: 'T1' })).toBe('task:T1')
-    expect(WS_CHANNELS.task.channelKeyOf({ kind: 'task', taskId: 'T1' })).toBe(TASK_CHANNEL('T1'))
+    // RFC-669: the key is the task topic's own (Task Execution's factory), still the pre-registry string.
+    expect(WS_CHANNELS.task.channelKeyOf({ kind: 'task', taskId: 'T1' })).toBe(
+      testRealtimeTopics().task.keyOf('T1'),
+    )
     // tasks-list
     expect(WS_CHANNELS['tasks-list'].helloName({ kind: 'tasks-list' })).toBe('tasks')
     expect(WS_CHANNELS['tasks-list'].channelKeyOf({ kind: 'tasks-list' })).toBe(TASKS_LIST_CHANNEL)
