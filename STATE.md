@@ -7,6 +7,16 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
+## 2026-12-08 RFC-672 S18 第三步之二（Draft；`design/RFC-672-mcp-tools-owner-contributions/`）
+
+- MCP 50 个具名工具与 11 个资源 kind 归 owner 的 `inbound/mcp/`（按路由 owner；组合工具归主 owner），bootstrap 按 HEAD 顺序汇总，platform/mcp 只留机制，S18 退出门的
+  MCP 部分；先在 HEAD 录 golden 对拍线上输出。设计门进行中（与 RFC-671 并行，判定是否再拆）。
+
+## 2026-12-08 RFC-671 S18 第二步之二（Draft；`design/RFC-671-tasks-list-topic-websocket-exit/`）
+
+- tasks-list 频道九处发布方（投影器列表帧、删除与删除恢复、三处告警、collaboration 成员变更、员工案例两类帧）接到组合根构造的主题；platform 删最后的单例与
+  `resetBroadcastersForTests`（约 91 个用例文件机械删除）、`registry.ts` 泛型化；S18 退出门的 WebSocket 部分。设计门进行中（在 RFC-669 之上模拟）。
+
 ## 2026-12-08 RFC-670 S18 第三步之一（Done；`f47a2d09`；`design/RFC-670-route-declared-operation-ids/`）
 - **CI**：exact SHA 主 CI run 48245864369 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-670 Done；S18 第三步之一完成。
 
@@ -19,7 +29,8 @@
 - **集中验证**（design §6）：后端全量 3,326 个文件 28,012 例全过；静态检查与 depcheck 通过；双引擎 23 个文件 503 例过。
 - **实现门**（design §7）：通过，无阻断、无应修；两种加载次序的目录与 MCP 线上输出（含 117 次真实调用）与 HEAD 逐字节相同，共享应用池全量 0 失败；一条可选注释措辞已改。等 exact SHA 的 CI。
 
-## 2026-12-08 RFC-669 S18 第二步之一（In Progress；`design/RFC-669-task-topic-owner-instance/`）
+## 2026-12-08 RFC-669 S18 第二步之一（Done；`71c91498`；`design/RFC-669-task-topic-owner-instance/`）
+- **CI**：exact SHA 主 CI run 48253674198 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-669 Done；S18 第二步之一完成。
 
 - **调研**（只读 subagent）：RFC-668 之后 platform 只剩 task 与 tasks-list 两个单例。task 频道八处发布方：生命周期投影器（每应用）、协作投影器（每会话）、
   节点状态（模块级函数，11 个文件 12 处接线，其中两个智能体运行族在部署选择层、按次绑定）、协作草稿 / 追问 / 缺省回落 / 运行机制、工作组房间（bootstrap 闭包）。
