@@ -24,6 +24,7 @@ import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/delete
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { parseBoolQuery } from '@/platform/http/requestParsing'
+import { CACHED_REPO_OPERATION_REFS } from './operationRefs'
 
 /** RFC-451: the operations, the selected mirrors and their settings come composed from source-control. */
 export function mountCachedRepoRoutes(app: Hono, operations: CachedRepositoryOperations): void {
@@ -32,6 +33,7 @@ export function mountCachedRepoRoutes(app: Hono, operations: CachedRepositoryOpe
     {
       method: 'GET',
       path: '/api/cached-repos',
+      operation: CACHED_REPO_OPERATION_REFS.list,
       permissions: ['repos:read'],
       tokenAccess: 'allow',
       summary: 'List cached repo mirrors',
@@ -90,6 +92,7 @@ export function mountCachedRepoRoutes(app: Hono, operations: CachedRepositoryOpe
     {
       method: 'DELETE',
       path: '/api/cached-repos/:id',
+      operation: CACHED_REPO_OPERATION_REFS.delete,
       permissions: ['repos:delete'],
       tokenAccess: 'allow',
       summary: 'Delete a cached mirror',
@@ -132,6 +135,7 @@ export function mountCachedRepoRoutes(app: Hono, operations: CachedRepositoryOpe
     {
       method: 'POST',
       path: '/api/cached-repos/batch-import',
+      operation: CACHED_REPO_OPERATION_REFS.create,
       permissions: ['repos:create'],
       tokenAccess: 'allow',
       summary: 'Batch-import repo mirrors',

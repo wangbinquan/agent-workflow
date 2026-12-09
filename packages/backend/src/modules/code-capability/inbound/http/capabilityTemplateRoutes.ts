@@ -38,6 +38,7 @@ import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TemplateUpstreamOperations } from '../../application/templateUpstreamStatus'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
+import { CAPABILITY_TEMPLATE_OPERATION_REFS } from './operationRefs'
 
 export interface CapabilityTemplateRouteDeps {
   readonly codeHistoryQueries: {
@@ -110,6 +111,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
     {
       method: 'GET',
       path: '/api/capability-templates',
+      operation: CAPABILITY_TEMPLATE_OPERATION_REFS.list,
       permissions: ['capability-templates:read'],
       tokenAccess: 'allow',
       summary: 'List capability templates visible to the caller (scripts redacted)',
@@ -125,6 +127,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
     {
       method: 'GET',
       path: '/api/capability-templates/:id',
+      operation: CAPABILITY_TEMPLATE_OPERATION_REFS.get,
       permissions: ['capability-templates:read'],
       tokenAccess: 'allow',
       summary: 'Get one capability template (scripts redacted without scripts:author)',
@@ -140,6 +143,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
     {
       method: 'POST',
       path: '/api/capability-templates',
+      operation: CAPABILITY_TEMPLATE_OPERATION_REFS.create,
       permissions: ['capability-templates:create'],
       // Ordinary matrix point after RFC-309: creating a template is not the
       // same act as authoring a script, and the script fields carry their own
@@ -158,6 +162,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
     {
       method: 'PUT',
       path: '/api/capability-templates/:id',
+      operation: CAPABILITY_TEMPLATE_OPERATION_REFS.update,
       permissions: ['capability-templates:update'],
       tokenAccess: 'allow',
       summary: 'Replace a capability template',
@@ -193,6 +198,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
     {
       method: 'DELETE',
       path: '/api/capability-templates/:id',
+      operation: CAPABILITY_TEMPLATE_OPERATION_REFS.delete,
       permissions: ['capability-templates:delete'],
       tokenAccess: 'allow',
       summary: 'Delete a capability template',

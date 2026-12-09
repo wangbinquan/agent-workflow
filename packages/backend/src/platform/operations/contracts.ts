@@ -145,6 +145,18 @@ export type OperationDescriptor<I = unknown, O = unknown, C = unknown> =
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export type TokenAccess = 'allow' | 'never'
 
+/**
+ * RFC-670 — the compatibility operation a plain route terminates, as its owner names it. A pure
+ * value: the owner builds it in its inbound layer and puts it on the route's metadata, and route
+ * registration declares it. `P` keeps the path literal so a ref with another route's path does not
+ * compile; a ref with the same path but another method compiles and is rejected at registration.
+ */
+export interface HttpOperationRef<P extends string = string> {
+  readonly id: OperationId
+  readonly method: HttpMethod
+  readonly path: P
+}
+
 export interface HttpOperationBinding {
   readonly kind: 'http'
   readonly operationId: OperationId

@@ -46,9 +46,11 @@ import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import { createLogger } from '@/platform/logging/logger'
 import { requestTransportOf, tryRequestPrincipalOf } from './requestPrincipal'
 import {
+  declareHttpOperation,
   registerHttpOperationProjection,
   resetOperationRouteProjections,
 } from '@/platform/operations/catalog'
+import type { HttpOperationRef } from '@/platform/operations/contracts'
 import {
   registerBoundOperationHandler,
   registerBoundOperationMiddleware,
@@ -169,6 +171,14 @@ export interface RouteMeta<P extends string = string> {
   readonly summary: string
   /** RFC-616: a successful call is a human operation process metrics record. */
   readonly observe?: RouteObservation
+  /**
+   * RFC-670: the compatibility operation this route terminates, named by its owner. Registration
+   * declares it before projecting the route, so an id a tool binds is declared by the route that
+   * serves it, whatever loads first. Its method and path must be this route's (`NoInfer`: the path
+   * is inferred from `path` alone, so a ref with another path does not compile). A route no tool
+   * binds leaves it out and keeps the derived `legacy-http.*` id.
+   */
+  readonly operation?: HttpOperationRef<NoInfer<P>>
 }
 
 const REGISTRY = new Map<string, RouteMeta>()
@@ -207,6 +217,11 @@ function sameObservation(
   )
 }
 
+function sameOperation(a: HttpOperationRef | undefined, b: HttpOperationRef | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b
+  return a.id === b.id && a.method === b.method && a.path === b.path
+}
+
 /** Two declarations describe the same contract. */
 function sameMeta(a: RouteMeta, b: RouteMeta): boolean {
   return (
@@ -215,6 +230,7 @@ function sameMeta(a: RouteMeta, b: RouteMeta): boolean {
     a.summary === b.summary &&
     a.executionGroup === b.executionGroup &&
     sameObservation(a.observe, b.observe) &&
+    sameOperation(a.operation, b.operation) &&
     a.permissions.length === b.permissions.length &&
     a.permissions.every((p, i) => p === b.permissions[i])
   )
@@ -247,6 +263,14 @@ function validate(meta: RouteMeta): void {
   ) {
     throw new RouteMetaError(
       `${key(meta.method, meta.path)}: observe.subject.param '${meta.observe.subject.param}' is not a parameter of the path`,
+    )
+  }
+  if (
+    meta.operation !== undefined &&
+    (meta.operation.method !== meta.method || meta.operation.path !== meta.path)
+  ) {
+    throw new RouteMetaError(
+      `${key(meta.method, meta.path)}: operation ${meta.operation.id} names ${key(meta.operation.method, meta.operation.path)}`,
     )
   }
 }
@@ -346,6 +370,17 @@ export function registerRoute<P extends string>(
   // the registry unusable in exactly the place its guarantees matter most.
   // A CONFLICTING re-declaration is still an error — that is the real mistake
   // this check exists to catch.
+  // RFC-670: an owner-named operation is declared before the projection, as
+  // `registerOperationRoute` does for descriptors; an identical earlier
+  // declaration (the MCP binding table, another app) is a no-op.
+  if (meta.operation !== undefined) {
+    declareHttpOperation({
+      id: meta.operation.id,
+      method: meta.method,
+      path: meta.path,
+      implementation: 'compatibility',
+    })
+  }
   REGISTRY.set(k, meta)
   const operation = registerHttpOperationProjection(meta)
   const authorize = routeMetaGate(meta)

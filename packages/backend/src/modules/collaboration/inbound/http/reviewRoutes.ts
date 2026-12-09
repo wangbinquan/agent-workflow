@@ -34,6 +34,7 @@ import { verifiedBodyLimit } from '@/platform/http/verifiedBodyLimit'
 import type { ReviewAccessDecision } from '../../domain/reviewAccess'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { REVIEW_OPERATION_REFS } from './operationRefs'
 
 /**
  * RFC-326 P10 — the two write routes accept batched comments (≤ 200 × 50 000
@@ -165,6 +166,7 @@ export function mountReviewRoutes(
     {
       method: 'GET',
       path: '/api/reviews',
+      operation: REVIEW_OPERATION_REFS.reviewsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List review gates the caller can act on',
@@ -216,6 +218,7 @@ export function mountReviewRoutes(
     {
       method: 'GET',
       path: '/api/reviews/:nodeRunId',
+      operation: REVIEW_OPERATION_REFS.reviewGet,
       observe: {
         action: 'review.view',
         subject: { kind: 'node-run', param: 'nodeRunId' },
@@ -245,6 +248,7 @@ export function mountReviewRoutes(
     {
       method: 'GET',
       path: '/api/reviews/:nodeRunId/versions',
+      operation: REVIEW_OPERATION_REFS.reviewVersionsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List review document versions',
@@ -268,6 +272,7 @@ export function mountReviewRoutes(
     {
       method: 'GET',
       path: '/api/reviews/:nodeRunId/versions/:versionId',
+      operation: REVIEW_OPERATION_REFS.reviewDocumentGet,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'Get one review document version',
@@ -298,6 +303,7 @@ export function mountReviewRoutes(
     {
       method: 'GET',
       path: '/api/reviews/:nodeRunId/rounds',
+      operation: REVIEW_OPERATION_REFS.reviewRoundsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List review rounds',
@@ -319,6 +325,7 @@ export function mountReviewRoutes(
     {
       method: 'POST',
       path: '/api/reviews/:nodeRunId/decision',
+      operation: REVIEW_OPERATION_REFS.reviewSubmit,
       executionGroup: 'task',
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
@@ -376,6 +383,7 @@ export function mountReviewRoutes(
     {
       method: 'PATCH',
       path: '/api/reviews/:nodeRunId/documents/:docVersionId/selection',
+      operation: REVIEW_OPERATION_REFS.reviewSelectionSet,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Update a review document selection',
@@ -406,6 +414,7 @@ export function mountReviewRoutes(
     {
       method: 'POST',
       path: '/api/reviews/:nodeRunId/comments',
+      operation: REVIEW_OPERATION_REFS.reviewCommentAdd,
       observe: {
         action: 'review.comment',
         subject: { kind: 'node-run', param: 'nodeRunId' },
@@ -447,6 +456,7 @@ export function mountReviewRoutes(
     {
       method: 'PATCH',
       path: '/api/reviews/:nodeRunId/comments/:commentId',
+      operation: REVIEW_OPERATION_REFS.reviewCommentUpdate,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Edit a review comment',
@@ -483,6 +493,7 @@ export function mountReviewRoutes(
     {
       method: 'DELETE',
       path: '/api/reviews/:nodeRunId/comments/:commentId',
+      operation: REVIEW_OPERATION_REFS.reviewCommentDelete,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Delete a review comment',

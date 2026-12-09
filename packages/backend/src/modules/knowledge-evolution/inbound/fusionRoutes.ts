@@ -44,6 +44,7 @@ import type { DirectAuthorityBinding } from '@/modules/identity-access/public/pa
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 
 import type { FusionOperations } from '../application/ports/fusionOperations'
+import { FUSION_OPERATION_REFS } from './operationRefs'
 
 export interface FusionRouteDependencies {
   readonly operations: FusionOperations
@@ -102,6 +103,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
     {
       method: 'GET',
       path: '/api/fusions',
+      operation: FUSION_OPERATION_REFS.fusionsList,
       permissions: ['skills:read'],
       tokenAccess: 'allow',
       summary: 'List fusions',
@@ -150,6 +152,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
     {
       method: 'GET',
       path: '/api/fusions/:id',
+      operation: FUSION_OPERATION_REFS.fusionGet,
       permissions: ['skills:read'],
       tokenAccess: 'allow',
       summary: 'Get one fusion',
@@ -169,6 +172,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
     {
       method: 'POST',
       path: '/api/fusions/:id/approve',
+      operation: FUSION_OPERATION_REFS.fusionApprove,
       permissions: ['skills:update', 'memory:update'],
       tokenAccess: 'allow',
       summary: 'Approve a fusion (bumps the skill version and fuses memory)',
@@ -185,6 +189,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
     {
       method: 'POST',
       path: '/api/fusions/:id/reject',
+      operation: FUSION_OPERATION_REFS.fusionReject,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Reject a fusion and re-run it',
@@ -214,6 +219,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
     {
       method: 'POST',
       path: '/api/fusions/:id/cancel',
+      operation: FUSION_OPERATION_REFS.fusionCancel,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Cancel a fusion',

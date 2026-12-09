@@ -183,6 +183,8 @@ describe('RFC-447 —— 位置与引用', () => {
     expect(targets.filter((target) => target.startsWith(`${SC}/`))).toEqual([
       `${SC}/application/ports/actor`,
       `${SC}/application/ports/repositoryGroups`,
+      // RFC-670: the operation ids this binding declares.
+      `${SC}/inbound/http/operationRefs`,
     ])
     expect(targets.filter((target) => target.startsWith('modules/system-operations/'))).toEqual([])
     expect(mountRepoGroupRoutes.length).toBe(2)

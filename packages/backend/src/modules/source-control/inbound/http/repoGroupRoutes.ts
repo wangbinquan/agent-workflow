@@ -27,6 +27,7 @@ import { registerRoute } from '@/platform/http/routeRegistry'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { parseBoolQuery } from '@/platform/http/requestParsing'
+import { REPO_GROUP_OPERATION_REFS } from './operationRefs'
 
 function assertNoRetiredMembers(raw: unknown): void {
   if (
@@ -48,6 +49,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
     {
       method: 'GET',
       path: '/api/repo-groups',
+      operation: REPO_GROUP_OPERATION_REFS.list,
       permissions: ['repos:read'],
       tokenAccess: 'allow',
       summary: 'List repo groups',
@@ -60,6 +62,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
     {
       method: 'POST',
       path: '/api/repo-groups',
+      operation: REPO_GROUP_OPERATION_REFS.create,
       permissions: ['repos:create'],
       tokenAccess: 'allow',
       summary: 'Create a repo group',
@@ -84,6 +87,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
     {
       method: 'GET',
       path: '/api/repo-groups/:id',
+      operation: REPO_GROUP_OPERATION_REFS.get,
       permissions: ['repos:read'],
       tokenAccess: 'allow',
       summary: 'Get a repo group',
@@ -135,6 +139,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
     {
       method: 'PUT',
       path: '/api/repo-groups/:id',
+      operation: REPO_GROUP_OPERATION_REFS.update,
       // RFC-248: `repos:update` 是本 RFC 新加的点——在此之前 repos 域没有任何
       // PUT/PATCH 路由，所以权限目录里没有它。它同时进了 MANAGER_EXTRA，否则
       // manager 能建组却改不了组（设计门 G4）。
@@ -164,6 +169,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
     {
       method: 'DELETE',
       path: '/api/repo-groups/:id',
+      operation: REPO_GROUP_OPERATION_REFS.delete,
       permissions: ['repos:delete'],
       tokenAccess: 'allow',
       summary: 'Delete a repo group',

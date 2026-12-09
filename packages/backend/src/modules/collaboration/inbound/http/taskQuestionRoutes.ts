@@ -20,6 +20,7 @@ import { registerRoute } from '@/platform/http/routeRegistry'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
+import { TASK_QUESTION_OPERATION_REFS } from './operationRefs'
 
 function requireQuestionOperations(
   operations: CollaborationRouteOperations | undefined,
@@ -72,6 +73,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     {
       method: 'GET',
       path: '/api/tasks/:id/questions',
+      operation: TASK_QUESTION_OPERATION_REFS.taskQuestionsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List task question entries',
@@ -115,6 +117,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     {
       method: 'POST',
       path: '/api/tasks/:id/questions/manual',
+      operation: TASK_QUESTION_OPERATION_REFS.taskQuestionRaise,
       observe: { action: 'question.manual', subject: { kind: 'task', param: 'id' }, mode: 'each' },
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
@@ -149,6 +152,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     {
       method: 'POST',
       path: '/api/tasks/:id/questions/:entryId/confirm',
+      operation: TASK_QUESTION_OPERATION_REFS.taskQuestionConfirm,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Confirm a question entry',
@@ -168,6 +172,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     {
       method: 'POST',
       path: '/api/tasks/:id/questions/:entryId/reassign',
+      operation: TASK_QUESTION_OPERATION_REFS.taskQuestionReassign,
       permissions: ['tasks:update'],
       // RFC-329 —— was `never`, with no comment saying why. It was the only route
       // in this file closed to tokens (list / manual / confirm / stage / dispatch
@@ -203,6 +208,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     {
       method: 'POST',
       path: '/api/tasks/:id/questions/:entryId/stage',
+      operation: TASK_QUESTION_OPERATION_REFS.taskQuestionStage,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Stage a question entry',
@@ -229,6 +235,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     {
       method: 'POST',
       path: '/api/tasks/:id/questions/dispatch',
+      operation: TASK_QUESTION_OPERATION_REFS.taskQuestionsDispatch,
       observe: {
         action: 'question.dispatch',
         subject: { kind: 'task', param: 'id' },

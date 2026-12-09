@@ -44,6 +44,7 @@ import type {
 import type { TaskDiagnostics } from '../../application/ports/taskDiagnostics'
 import type { TaskChildrenQuery } from '../../application/ports/taskChildren'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
+import { TASK_OPERATION_REFS } from './operationRefs'
 
 function broadcastLifecycleAlert(
   row: TaskRouteLifecycleAlertNotice,
@@ -104,6 +105,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks',
+      operation: TASK_OPERATION_REFS.taskList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List tasks (legacy shape)',
@@ -202,6 +204,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks/:id/children',
+      operation: TASK_OPERATION_REFS.taskChildrenList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'Page direct child task identities and statuses',
@@ -226,6 +229,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks/:id',
+      operation: TASK_OPERATION_REFS.taskGet,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'Get one task',
@@ -292,6 +296,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'POST',
       path: '/api/tasks',
+      operation: TASK_OPERATION_REFS.taskLaunch,
       executionGroup: 'task',
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
@@ -413,6 +418,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'POST',
       path: '/api/tasks/:id/cancel',
+      operation: TASK_OPERATION_REFS.taskCancel,
       observe: { action: 'task.cancel', subject: { kind: 'task', param: 'id' }, mode: 'each' },
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
@@ -434,6 +440,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'DELETE',
       path: '/api/tasks/:id',
+      operation: TASK_OPERATION_REFS.taskDelete,
       permissions: ['tasks:delete'],
       tokenAccess: 'allow',
       summary: 'Delete a task',
@@ -456,6 +463,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks/:id/node-runs',
+      operation: TASK_OPERATION_REFS.taskNodeRunsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List node runs',
@@ -470,6 +478,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks/:id/diff',
+      operation: TASK_OPERATION_REFS.taskDiffGet,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'Task worktree diff',
@@ -488,6 +497,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks/:id/alerts',
+      operation: TASK_OPERATION_REFS.taskAlertsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List task alerts',
@@ -549,6 +559,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'POST',
       path: '/api/tasks/:id/diagnose',
+      operation: TASK_OPERATION_REFS.taskDiagnose,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Run diagnosis',
@@ -565,6 +576,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'POST',
       path: '/api/tasks/:id/resume',
+      operation: TASK_OPERATION_REFS.taskResume,
       observe: { action: 'task.resume', subject: { kind: 'task', param: 'id' }, mode: 'each' },
       executionGroup: 'task',
       permissions: ['tasks:execute'],
@@ -647,6 +659,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'GET',
       path: '/api/tasks/:id/alerts/:alertId/repair-options',
+      operation: TASK_OPERATION_REFS.taskAlertRepairOptionsList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'Repair options for an alert',
@@ -667,6 +680,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'POST',
       path: '/api/tasks/:id/alerts/:alertId/repair',
+      operation: TASK_OPERATION_REFS.taskAlertRepair,
       observe: { action: 'task.repair', subject: { kind: 'task', param: 'id' }, mode: 'each' },
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
@@ -702,6 +716,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     {
       method: 'POST',
       path: '/api/tasks/:id/nodes/:nodeRunId/retry',
+      operation: TASK_OPERATION_REFS.taskRetryNode,
       observe: { action: 'task.retry-node', subject: { kind: 'task', param: 'id' }, mode: 'each' },
       executionGroup: 'task',
       permissions: ['tasks:execute'],

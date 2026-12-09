@@ -20,6 +20,7 @@ import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TaskClarifyDirectiveRouteOperations } from '@/modules/task-execution/public/types'
 import { isAskingNodeInSnapshot } from '../../domain/clarifyAskingNode'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { CLARIFY_DIRECTIVE_OPERATION_REFS } from './operationRefs'
 
 const SetDirectiveBodySchema = z.object({
   directive: ClarifyDirectiveSchema,
@@ -57,6 +58,7 @@ export function mountTaskClarifyDirectiveRoutes(
     {
       method: 'GET',
       path: '/api/tasks/:id/clarify-directives',
+      operation: CLARIFY_DIRECTIVE_OPERATION_REFS.clarifyDirectivesList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List clarify directives',
@@ -74,6 +76,7 @@ export function mountTaskClarifyDirectiveRoutes(
     {
       method: 'POST',
       path: '/api/tasks/:id/nodes/:nodeId/clarify-directive',
+      operation: CLARIFY_DIRECTIVE_OPERATION_REFS.clarifyDirectiveSet,
       permissions: ['tasks:update'],
       tokenAccess: 'allow',
       summary: 'Set a node clarify directive',

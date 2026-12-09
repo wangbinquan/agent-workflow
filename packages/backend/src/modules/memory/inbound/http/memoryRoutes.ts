@@ -42,6 +42,7 @@ import type {
   DirectCommandContextFactory,
 } from '@/modules/identity-access/public/participants'
 import type { MemoryCatalogOperations } from '@/modules/memory/public/operations'
+import { MEMORY_OPERATION_REFS } from './operationRefs'
 
 interface MemoryRouteIdentityAccess {
   readonly contexts: DirectCommandContextFactory
@@ -117,6 +118,7 @@ export function mountMemoryRoutes(
     {
       method: 'GET',
       path: '/api/memories',
+      operation: MEMORY_OPERATION_REFS.list,
       permissions: ['memory:read'],
       tokenAccess: 'allow',
       summary: 'List memories',
@@ -237,6 +239,7 @@ export function mountMemoryRoutes(
     {
       method: 'GET',
       path: '/api/memories/facets',
+      operation: MEMORY_OPERATION_REFS.facets,
       permissions: ['memory:read'],
       tokenAccess: 'allow',
       summary: 'List memory tag facets',
@@ -293,6 +296,7 @@ export function mountMemoryRoutes(
     {
       method: 'GET',
       path: '/api/memories/:id',
+      operation: MEMORY_OPERATION_REFS.get,
       permissions: ['memory:read'],
       tokenAccess: 'allow',
       summary: 'Get one memory',
@@ -332,6 +336,7 @@ export function mountMemoryRoutes(
     {
       method: 'POST',
       path: '/api/memories',
+      operation: MEMORY_OPERATION_REFS.create,
       permissions: ['memory:create'],
       tokenAccess: 'allow',
       summary: 'Create a memory row by hand',
@@ -368,6 +373,7 @@ export function mountMemoryRoutes(
     {
       method: 'PATCH',
       path: '/api/memories/:id',
+      operation: MEMORY_OPERATION_REFS.update,
       permissions: ['memory:update'],
       tokenAccess: 'allow',
       summary: 'Edit a memory',
@@ -474,6 +480,7 @@ export function mountMemoryRoutes(
     {
       method: 'DELETE',
       path: '/api/memories/:id',
+      operation: MEMORY_OPERATION_REFS.delete,
       permissions: ['memory:delete'],
       tokenAccess: 'allow',
       summary: 'Delete a memory',

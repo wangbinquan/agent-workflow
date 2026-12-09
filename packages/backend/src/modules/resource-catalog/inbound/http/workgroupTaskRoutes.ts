@@ -24,6 +24,7 @@ import type { WorkgroupTaskRoomQueries } from '../../application/workgroups/task
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import { jsonDocumentResponse } from '@/platform/http/jsonDocument'
+import { WORKGROUP_TASK_OPERATION_REFS } from './operationRefs'
 
 /** A room write may re-drive only a parked or interrupted task. */
 export function isWorkgroupKickResumable(status: string | undefined): boolean {
@@ -108,6 +109,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'GET',
       path: '/api/workgroup-tasks/pending',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupPendingList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List workgroup tasks awaiting input',
@@ -123,6 +125,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'GET',
       path: '/api/workgroup-tasks/:taskId/room',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupRoomGet,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'Workgroup task room state',
@@ -142,6 +145,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/dw-confirm',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupDynamicWorkflowConfirm,
       observe: {
         action: 'workgroup.plan-confirm',
         subject: { kind: 'task', param: 'taskId' },
@@ -169,6 +173,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/dw-save-as-workflow',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupDynamicWorkflowSave,
       permissions: ['tasks:execute', 'workflows:create'],
       tokenAccess: 'allow',
       summary: 'Persist a dynamic workflow as a real workflow resource',
@@ -191,6 +196,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/messages',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupMessagePost,
       observe: {
         action: 'workgroup.message',
         subject: { kind: 'task', param: 'taskId' },
@@ -216,6 +222,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupAssignmentDeliver,
       observe: {
         action: 'workgroup.deliver',
         subject: { kind: 'task', param: 'taskId' },
@@ -241,6 +248,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/confirm',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupStepConfirm,
       observe: {
         action: 'workgroup.confirm',
         subject: { kind: 'task', param: 'taskId' },
@@ -288,6 +296,7 @@ export function mountWorkgroupTaskRoutes(
     {
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
+      operation: WORKGROUP_TASK_OPERATION_REFS.workgroupAssignmentCancel,
       observe: {
         action: 'workgroup.cancel-assignment',
         subject: { kind: 'task', param: 'taskId' },

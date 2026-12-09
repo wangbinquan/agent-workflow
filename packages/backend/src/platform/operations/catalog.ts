@@ -9,6 +9,7 @@ import { PUBLIC_ERROR_DEFINITIONS } from '@/platform/errors/publicError'
 import {
   type HttpMethod,
   type HttpOperationBinding,
+  type HttpOperationRef,
   type McpOperationBinding,
   type OperationAlias,
   type OperationDescriptor,
@@ -106,6 +107,19 @@ function assertOperationId(id: string): asserts id is OperationId {
 export function operationId(id: string): OperationId {
   assertOperationId(id)
   return id
+}
+
+/**
+ * RFC-670 — a route-declared compatibility operation. Pure: it checks the id's shape and freezes
+ * the value, and writes nothing to the catalog. `registerRoute` declares it when the route is
+ * mounted, so the declaration does not depend on which module happens to load first.
+ */
+export function httpOperationRef<P extends string>(input: {
+  readonly id: string
+  readonly method: HttpMethod
+  readonly path: P
+}): HttpOperationRef<P> {
+  return Object.freeze({ id: operationId(input.id), method: input.method, path: input.path })
 }
 
 export class OperationCatalogError extends Error {}

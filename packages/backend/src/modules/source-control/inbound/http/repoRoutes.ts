@@ -19,6 +19,7 @@ import type { Hono } from 'hono'
 import type { RepositoryMirrors } from '../../application/ports/repositoryMirrors'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
+import { REPO_OPERATION_REFS } from './operationRefs'
 
 export function mountRepoRoutes(app: Hono, mirrors: RepositoryMirrors): void {
   async function read<T>(
@@ -49,6 +50,7 @@ export function mountRepoRoutes(app: Hono, mirrors: RepositoryMirrors): void {
     {
       method: 'GET',
       path: '/api/repos/refs',
+      operation: REPO_OPERATION_REFS.repoRefsList,
       permissions: ['repos:read'],
       tokenAccess: 'allow',
       summary: 'List refs for a repo URL',

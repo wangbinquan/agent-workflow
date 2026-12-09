@@ -13,6 +13,7 @@ import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { GraphDevelopment } from '../../composition/graphDevelopment'
+import { GRAPH_DESIGN_OPERATION_REFS } from './operationRefs'
 
 const id = z.string().min(1).check(utf16MaxLength(200)),
   revision = z.number().int().positive()
@@ -339,6 +340,7 @@ export function mountGraphDesignRoutes(
     {
       method: 'POST',
       path: '/api/development-designs/:id/proposals/:proposalId/limitation-review',
+      operation: GRAPH_DESIGN_OPERATION_REFS.graphLimitationReview,
       permissions: ['development-missions:interact'],
       tokenAccess: 'allow',
       summary: 'Record a human judgment that implementation limitations are not gaps',

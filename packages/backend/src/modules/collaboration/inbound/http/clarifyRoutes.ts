@@ -31,6 +31,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
+import { CLARIFY_OPERATION_REFS } from './operationRefs'
 
 function requireClarifyOperations(
   operations: CollaborationRouteOperations | undefined,
@@ -180,6 +181,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     {
       method: 'GET',
       path: '/api/clarify',
+      operation: CLARIFY_OPERATION_REFS.clarifyList,
       permissions: ['tasks:read'],
       tokenAccess: 'allow',
       summary: 'List clarify gates the caller can act on',
@@ -241,6 +243,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     {
       method: 'GET',
       path: '/api/clarify/:nodeRunId',
+      operation: CLARIFY_OPERATION_REFS.clarifyGet,
       observe: {
         action: 'clarify.view',
         subject: { kind: 'node-run', param: 'nodeRunId' },
@@ -267,6 +270,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     {
       method: 'POST',
       path: '/api/clarify/:nodeRunId/answers',
+      operation: CLARIFY_OPERATION_REFS.clarifyAnswer,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Submit clarify answers (advances the task)',
@@ -410,6 +414,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     {
       method: 'PUT',
       path: '/api/clarify/:nodeRunId/draft',
+      operation: CLARIFY_OPERATION_REFS.clarifyDraftSave,
       permissions: ['tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Save a collaborative clarify draft',

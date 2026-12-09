@@ -41,6 +41,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/error
 import { safeJsonOrThrowInvalid } from '@/platform/http/requestParsing'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type { BuildScheduleLaunch } from '../../application/ports/scheduledLaunch'
+import { SCHEDULED_TASK_OPERATION_REFS } from './operationRefs'
 
 /**
  * RFC-324 —— 排期写权：owner / `write` 授权 / ACL bypass。
@@ -137,6 +138,7 @@ export function mountScheduledTaskRoutes(
     {
       method: 'GET',
       path: '/api/scheduled-tasks',
+      operation: SCHEDULED_TASK_OPERATION_REFS.list,
       permissions: ['scheduled-tasks:read'],
       tokenAccess: 'allow',
       summary: 'List scheduled tasks visible to the caller',
@@ -156,6 +158,7 @@ export function mountScheduledTaskRoutes(
     {
       method: 'GET',
       path: '/api/scheduled-tasks/:id',
+      operation: SCHEDULED_TASK_OPERATION_REFS.get,
       permissions: ['scheduled-tasks:read'],
       tokenAccess: 'allow',
       summary: 'Get one scheduled task',
@@ -176,6 +179,7 @@ export function mountScheduledTaskRoutes(
     {
       method: 'POST',
       path: '/api/scheduled-tasks',
+      operation: SCHEDULED_TASK_OPERATION_REFS.create,
       permissions: ['scheduled-tasks:create', 'tasks:execute'],
       tokenAccess: 'allow',
       summary: 'Create a scheduled task (arms a future launch)',
@@ -222,6 +226,7 @@ export function mountScheduledTaskRoutes(
     {
       method: 'PUT',
       path: '/api/scheduled-tasks/:id',
+      operation: SCHEDULED_TASK_OPERATION_REFS.update,
       // RFC-247 note: deliberately NOT `+ tasks:execute`, unlike POST and
       // run-now. RFC-165 N1-r3 makes this gate PAYLOAD-CONDITIONAL — renaming a
       // schedule or editing a disabled one's spec stays open, only an edit that
@@ -291,6 +296,7 @@ export function mountScheduledTaskRoutes(
     {
       method: 'DELETE',
       path: '/api/scheduled-tasks/:id',
+      operation: SCHEDULED_TASK_OPERATION_REFS.delete,
       permissions: ['scheduled-tasks:delete'],
       tokenAccess: 'allow',
       summary: 'Delete a scheduled task',

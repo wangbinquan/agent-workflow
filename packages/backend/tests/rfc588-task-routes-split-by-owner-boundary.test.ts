@@ -101,7 +101,9 @@ function bindingLeaks(
     }
     if (specifier.startsWith('.')) {
       const target = slash(relative(SRC, resolve(dirname(join(SRC, path)), specifier)))
+      // RFC-670: the binding's sibling `operationRefs` (its owner's operation ids) is part of the binding.
       if (
+        target !== slash(join(dirname(path), 'operationRefs')) &&
         !target.startsWith(`modules/${owner}/application/`) &&
         !target.startsWith(`modules/${owner}/domain/`) &&
         !target.startsWith(`modules/${owner}/public/`)
