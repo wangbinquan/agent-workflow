@@ -7,7 +7,13 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-674 S15 第一批（In Progress；`design/RFC-674-task-membership-use-cases-application/`）
+## 2026-12-09 RFC-675 S15 第二批（Draft；`design/RFC-675-task-repair-use-cases-application/`）
+
+- task-execution 的 `taskRouteRepairOperations.ts`（1,765 行，无自己的事务；写已经经端口）：修复选项、应用修复、自动修复的编排进 application，选项定义与判定进 domain，
+  本域表的读、审计写与告警消解留在存储端口的实现。与任务成员一批无共享文件。设计门进行中。
+
+## 2026-12-09 RFC-674 S15 第一批（Done；`7a78ecec`；`design/RFC-674-task-membership-use-cases-application/`）
+- **CI**：exact SHA 主 CI run 48299308874 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-674 Done；S15 第一批完成，S17 模块账本 18 → 17。
 
 - **调研**（只读 subagent）：S15 清单 8 个文件 16,057 行，按 owner 族拆六批（评审、提问、澄清、任务成员、任务路由操作、修复）；另认出清单漏掉的同类用例（`clarify/seal.ts`、
   `clarifyDecision.ts`、`childTaskLifecycleParticipant.ts`、`taskDelete.ts` 等）。S17 模块账本余 18 条：第 12 批 10、W4-E8 4、S15 3、收门 1（读模型登记须在第 12 批前设计）。

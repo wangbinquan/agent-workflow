@@ -257,6 +257,7 @@
 | S18 第二步之二 | [RFC-671](../RFC-671-tasks-list-topic-websocket-exit/proposal.md) | tasks-list 主题归 task-execution、实例由组合根每个应用构造一次，交给频道表与九处发布方；三个受众上下文类型归 runtime-management（频道表读）；告警帧只由两个写法函数发（通知对象每应用一个，会话的维护增量直接调写法函数）；collaboration 成员端口多 `announceMembersChanged`；platform 删最后的单例、`resetBroadcastersForTests` 与 `TypedBroadcaster.reset`，`registry.ts` 对频道目录泛型（`server.ts` 不动）；`rfc629` 两份清单删 `broadcaster.ts`；S18 退出门的 WebSocket 部分达成 | `rfc671-tasks-list-topic-websocket-exit-boundary`（退出门判据、30 处锚定接线、经真实装配对拍 HEAD 的帧含投递上下文、组合好的应用经 HTTP / 启动恢复 / 自动修复 / 成员变更发到它交出的主题、负对照，已登记 guard-manifest）；`rfc668` / `rfc669` 守卫的单例棘轮归零 |
 | S18 第三步之二 | [RFC-672](../RFC-672-mcp-tools-owner-contributions/proposal.md) | MCP 50 个具名工具与 11 个资源 kind 归 owner（`inbound/mcp/`，development-automation 为 `infrastructure/mcp/`），各经 `composition/mcp.ts` 转出；`bootstrap/mcpToolContributions.ts` 按 HEAD 顺序汇总（通用工具点名 kind 的文字与组合工具的他 owner 引用由 bootstrap 交入），`daemonHttpComposition` 每个应用汇总一次、`createComposedApp` 挂路由后登记并对照目录校验；platform/mcp 只留机制，绑定表静态表与加载期登记删除；resource-catalog 补 30 个描述符引用；S18 退出门的 MCP 部分达成 | `rfc672-mcp-tools-owner-contributions-boundary`（退出门判据、owner 独占定义与导入规则、汇总调用点与顺序、对拍 HEAD 的每工具 / 每 kind / 每组权限哈希、登记与汇总的负对照，已登记 guard-manifest）；`rfc670` 守卫随绑定表删除改写 |
 | S18 第四步 | [RFC-673](../RFC-673-singleton-census-const-instances/proposal.md) | 单例普查改用新判据（任意名字的导出改写函数、经别名 / 循环变量 / 回调 / 元素读的写、容器与生命周期动词、运行期被写或按值导入的有状态实例），实测 28 → 235 条（例外 203、待迁 32）；待迁 7 族归新立的 S20；platform 的 reset 钩子只在注册表或例外里；`rfc629` 的有效集合不变；S14 补注、`rfc652` 收窄；S18 退出门全部达成 | `rfc673-singleton-census-boundary`（platform 钩子规则、注册表清单、普查各形状与“不算写”的夹具、负对照，已登记 guard-manifest）；`rfc546`（类别、族、封闭的 `OPEN_SUCCESSORS`、上限）；`rfc629`（`POOL_SAFE_SINGLETON_FILES`） |
+| S15 第一批 | [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md) | collaboration 的任务成员用例与闸门进 `application/taskMembership.ts`、规则进 `domain/membersReplacement.ts`；成员存储端口（事务体逐字留在 `infrastructure/taskMembershipStore.ts`）、评审 FIFO 锁端口；账户读复用 RFC-659 的端口，`composeTaskMembershipOperations` 五参数；`taskCollab.ts` 与三个死导出删除；清偿 S17 的 `users` | `taskCollab.ts`（模块账本 18 → 17） | `rfc674-task-membership-use-cases-application-boundary`（迁移与退出门、分层、用例与事务顺序、跨越关闭、两个引擎上账户读对拍与 `added_by`，已登记 guard-manifest）；`rfc317-table-ownership`（模块 JSON 账本 18 → 17） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -910,6 +911,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F25、D19；回应 review-2026-11-09 §9 第 1 问；proposal D19。
 
+> 进度：第一批 [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md)（Done，2026-12-09，`7a78ecec`）——任务成员用例进 application，`taskCollab.ts` 删除；余下评审、提问、澄清、任务路由操作、修复各批（拆分见 RFC-674 调研，记在 `STATE.md`）。
+
 - **目标**：collaboration 与 task-execution 里整段停在 infrastructure 的用例迁到 application，规则进 domain，infrastructure 只留端口实现
   （design §2“infrastructure 的含义”、§3 常驻规则 10）。
 - **范围**：后继 design 给出精确清单，持久化写入协议（CAS、转移表、同事务事件）留在 infrastructure。清单至少包括：
@@ -953,6 +956,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第九批 [RFC-665](../RFC-665-recovery-events-maintenance-stores-batch9/proposal.md)（Done，2026-12-06，`3ca99af9`）——恢复事件与维护状态 / 运行记录 7 条清偿，门的集合 40 → 33（模块 38 → 33、横向 2 → 0）。
 > 第十批 [RFC-666](../RFC-666-single-crossings-batch10/proposal.md)（Done，2026-12-08，`1b90d456`）——六对 context 之间 8 条单条跨越清偿，门的集合 33 → 25。
 > 第十一批 [RFC-667](../RFC-667-acl-roster-owner-contributions-batch11/proposal.md)（Done，2026-12-08，`f878be7b`）——ACL 名册的他域表改由 owner 贡献，7 条清偿，门的集合 25 → 18；S17 退出门的名册一项达成。
+> S15 第一批 [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md)（Done，2026-12-09，`7a78ecec`）清偿 `users` | `taskCollab.ts`，门的集合 18 → 17。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
 > 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门所需的读模型登记机制在
