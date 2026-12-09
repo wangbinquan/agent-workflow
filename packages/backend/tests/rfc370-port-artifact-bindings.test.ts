@@ -620,7 +620,7 @@ test('PG and HTTP roots share one selected service between runtime, review and t
 
 test('ordinary scheduler and repair dispatch use the selected factory; body read stays inside the original lock', () => {
   const scheduler = source('modules/task-execution/composition/humanGateNodeExecution.ts'),
-    repair = source('modules/task-execution/infrastructure/taskRouteRepairOperations.ts'),
+    repair = source('modules/task-execution/application/taskRepair.ts'),
     factory = source('modules/collaboration/infrastructure/collaborationRuntimeMechanics.ts'),
     review = source('modules/collaboration/infrastructure/review.ts')
   expect(

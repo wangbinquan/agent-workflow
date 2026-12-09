@@ -61,7 +61,7 @@ import {
   type TaskArchiveContentBinding,
   type TaskArchiveObservationPort,
 } from './taskArchiveMaintenance'
-import type { AutomaticTaskRepairOptions } from '../infrastructure/taskRouteRepairOperations'
+import type { AutomaticTaskRepairOptions } from '../application/taskRepair'
 import { createTaskLifecycleAutoRepairCommand } from './taskLifecycleRepair'
 import { createDatabaseTaskLifecycleWsProjector } from '../infrastructure/taskLifecycleWsProjection'
 import type { TaskRealtimeTopic, TasksListRealtimeTopic } from '../infrastructure/realtimeTopics'

@@ -37,7 +37,8 @@ import {
 import { createDaemonLockProof } from '@/modules/task-execution/composition/bootRecovery'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskLifecycleAutoRepairCommand } from '@/modules/task-execution/composition/taskLifecycleRepair'
-import { createTaskRouteRepairOperations } from '@/modules/task-execution/infrastructure/taskRouteRepairOperations'
+import { createTaskRepairOperations } from '@/modules/task-execution/application/taskRepair'
+import { createTaskRepairStore } from '@/modules/task-execution/infrastructure/taskRepairStore'
 import { canonicalJson } from '@/modules/task-execution/domain/executionIntent'
 import { listOpenLifecycleAlertsForTask } from '@/modules/task-execution/application/lifecycleAlerts/openLifecycleAlerts'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
@@ -121,9 +122,9 @@ function repairEngineFor(
     isActive: options.isActive ?? (() => false),
     awaitReleasedSettled: async () => {},
   }
-  const repairs = createTaskRouteRepairOperations({
+  const repairs = createTaskRepairOperations({
     workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-    db: harness.db,
+    store: createTaskRepairStore(harness.db),
     persistence,
     activity,
     resumeTaskAs: async (actor, taskId) => {

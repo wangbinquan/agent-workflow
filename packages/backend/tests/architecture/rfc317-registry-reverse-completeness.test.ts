@@ -30,8 +30,9 @@
 // 消费也有两种**合法**形态，混为一谈会两头出错：
 //
 //  · `'direct'`   —— 声明文件之外直接引用。
-//  · `{ via: X }` —— 只经由同文件的一个访问器 `X` 出去。本仓有真实例子：
-//                    `OPTION_DEFINITIONS` → `repairOptions` → routes/tasks.ts。
+//  · `{ via: X }` —— 只经由同文件的一个访问器 `X` 出去。本仓曾有真实例子：
+//                    `OPTION_DEFINITIONS` → `repairOptions` → routes/tasks.ts（RFC-675 把选项表移进
+//                    `domain/repairOptions.ts` 后改为 `'direct'`；负对照仍用合成的 via 形态）。
 //                    这形态**必须两半都验**：X 真的读了这张表，**且** X 自己在
 //                    声明文件之外有消费者。只验前半，一张死表配一个恰好活着的
 //                    同文件函数就能蒙混；只验后半，`isProcess` 那种「访问器自己
@@ -50,7 +51,7 @@ import {
 import { NODE_KIND_BEHAVIORS } from '@agent-workflow/shared'
 import { DISABLED_RESOURCE_POLICY } from '@/modules/resource-catalog/domain/disabledResourcePolicy'
 import { SKILL_OP_RECOVERY_REGISTRY } from '@/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
-import { OPTION_DEFINITIONS } from '@/modules/task-execution/infrastructure/taskRouteRepairOperations'
+import { OPTION_DEFINITIONS } from '@/modules/task-execution/domain/repairOptions'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import {
   INVARIANT_RULES,
@@ -132,11 +133,10 @@ const REGISTRIES: readonly RegistryUnderGuard[] = [
   },
   {
     symbol: 'OPTION_DEFINITIONS',
-    declaringFile:
-      'packages/backend/src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
+    declaringFile: 'packages/backend/src/modules/task-execution/domain/repairOptions.ts',
     keys: Object.keys(OPTION_DEFINITIONS),
-    consumption: { via: 'repairOptions' },
-    why: '每个修复选项的元数据；路由经 repairOptions 取，不直接读表。RFC-359 第 8 刀合并两份修复实现后，这是唯一的一张。',
+    consumption: 'direct',
+    why: '每个修复选项的元数据；RFC-359 第 8 刀合并两份修复实现后，这是唯一的一张。RFC-675 起表在 domain，用例（application/taskRepair.ts 的 repairOptions / applyRepair）直接读它，所以是 direct。',
   },
   {
     symbol: 'DAEMON_CADENCE',

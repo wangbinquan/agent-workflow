@@ -26,12 +26,14 @@ describe('终态集合单源化（flag-audit W0）', () => {
   // RFC-359 AC-1（第 8 刀）：原清单里的两条指向修复的第二份实现
   // （`platform/persistence/sqlite/taskLifecycleRepair/options-R{1,2}.ts`），
   // 那份实现已随两份合一退役；它们的 R1 / R2 判据现在落在留下的那一份里，所以锚点换成它。
+  // RFC-675：留下的那一份拆成用例（application，preflight 的 R1 / R2 分支）与规则（domain），两份都钉。
   test('曾手抄终态数组的文件已全部改引 shared', () => {
     for (const rel of [
       'modules/source-control/application/workspaceMaintenance.ts',
       'modules/task-execution/application/lifecycleAlerts/stuckTaskDetector.ts',
       'modules/knowledge-evolution/application/fusionOrchestration.ts',
-      'modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
+      'modules/task-execution/application/taskRepair.ts',
+      'modules/task-execution/domain/repairOptions.ts',
     ]) {
       expect(HAND_COPIED_TERMINAL.test(SRC(rel)), `${rel} still hand-copies the terminal set`).toBe(
         false,

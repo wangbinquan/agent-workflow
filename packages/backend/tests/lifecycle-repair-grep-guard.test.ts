@@ -25,20 +25,19 @@ import {
   type LifecycleAlertRule,
 } from '@agent-workflow/shared'
 
-import { OPTION_DEFINITIONS } from '../src/modules/task-execution/infrastructure/taskRouteRepairOperations'
+import { OPTION_DEFINITIONS } from '../src/modules/task-execution/domain/repairOptions'
 
-const ENGINE_FILE = resolve(
-  import.meta.dir,
-  '..',
-  'src',
-  'modules',
-  'task-execution',
-  'infrastructure',
-  'taskRouteRepairOperations.ts',
+// RFC-675：修复用例拆成 application 的用例、domain 的规则与 infrastructure 的存储，三份一起扫。
+const ENGINE_FILES = [
+  ['application', 'taskRepair.ts'],
+  ['domain', 'repairOptions.ts'],
+  ['infrastructure', 'taskRepairStore.ts'],
+].map(([layer, file]) =>
+  resolve(import.meta.dir, '..', 'src', 'modules', 'task-execution', layer!, file!),
 )
 
 function loadEngineSources(): { path: string; content: string }[] {
-  return [{ path: ENGINE_FILE, content: readFileSync(ENGINE_FILE, 'utf8') }]
+  return ENGINE_FILES.map((path) => ({ path, content: readFileSync(path, 'utf8') }))
 }
 
 // RFC-317 T14 —— 两条判据提到模块顶层：扫描与「matcher 自证」必须走**同一份**

@@ -234,8 +234,8 @@
       "whyFrameless": "调用者传入帧边界，适配器只交集可见 runIds，不制造隐式跨帧选择。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts#latestCandidate:1",
-      "path": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts",
+      "site": "src/modules/task-execution/application/taskRepair.ts#latestCandidate:1",
+      "path": "src/modules/task-execution/application/taskRepair.ts",
       "symbol": "latestCandidate",
       "ordinal": 1,
       "source": "selection.familyHistory(taskId, { runIds: group.map((run) => run.id) })",
@@ -244,8 +244,8 @@
       "whyFrameless": "修复策略原先针对候选组，而非固定的 frame 槽。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts#latestCandidate:2",
-      "path": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts",
+      "site": "src/modules/task-execution/application/taskRepair.ts#latestCandidate:2",
+      "path": "src/modules/task-execution/application/taskRepair.ts",
       "symbol": "latestCandidate",
       "ordinal": 2,
       "source": "selection.familyHistory(taskId, { runIds: candidates.map((run) => run.id) })",
@@ -254,8 +254,8 @@
       "whyFrameless": "修复策略原先针对候选组，而非固定的 frame 槽。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts#preflight:1",
-      "path": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts",
+      "site": "src/modules/task-execution/application/taskRepair.ts#preflight:1",
+      "path": "src/modules/task-execution/application/taskRepair.ts",
       "symbol": "preflight",
       "ordinal": 1,
       "source": "createRunHistorySnapshot(ctx.task.id, rows).familyHistory( ctx.task.id, {}, { statusIn: ['awaiting_review', 'awaiting_human'] }, )",
@@ -264,8 +264,8 @@
       "whyFrameless": "HEAD 的诊断修复针对整个任务，不按 container frame 或 parent 限制。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts#preflight:2",
-      "path": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts",
+      "site": "src/modules/task-execution/application/taskRepair.ts#preflight:2",
+      "path": "src/modules/task-execution/application/taskRepair.ts",
       "symbol": "preflight",
       "ordinal": 2,
       "source": "createRunHistorySnapshot(ctx.task.id, reviewRows).familyHistory( ctx.task.id, {}, { direction: 'desc' }, )",
@@ -274,8 +274,8 @@
       "whyFrameless": "HEAD 的诊断修复针对整个任务，不按 container frame 或 parent 限制。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts#preflight:3",
-      "path": "src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts",
+      "site": "src/modules/task-execution/application/taskRepair.ts#preflight:3",
+      "path": "src/modules/task-execution/application/taskRepair.ts",
       "symbol": "preflight",
       "ordinal": 3,
       "source": "createRunHistorySnapshot(ctx.task.id, rows).familyHistory( ctx.task.id, {}, { statusIn: ['awaiting_human'], direction: 'desc' }, )",

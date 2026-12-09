@@ -395,10 +395,7 @@ test(
       ],
       ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.goal'],
       ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.mode'],
-      [
-        'modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
-        'ctx.task.workgroupConfig?.launch.mode',
-      ],
+      ['modules/task-execution/application/taskRepair.ts', 'ctx.task.workgroupConfig?.launch.mode'],
       [
         'modules/task-execution/infrastructure/taskListPage/filters.ts',
         'taskWorkgroupNameExpression(db, alias)',

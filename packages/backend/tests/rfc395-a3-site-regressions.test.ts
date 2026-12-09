@@ -389,22 +389,16 @@ test('A3 item 9 repair sites keep HEAD task-wide seq ordering, hinted review pre
     },
     { id: 'later-failed', nodeId: 'review', seq: 3, status: 'failed', iteration: 3 },
   ]
-  const path = 'modules/task-execution/infrastructure/taskRouteRepairOperations.ts'
+  // RFC-675: the use case moved to application; its node-run reads come through the repair store.
+  const path = 'modules/task-execution/application/taskRepair.ts'
   const preflight = rfc395SourceFunction<
     (deps: object, option: string, ctx: object) => Promise<{ action: Record<string, unknown> }>
   >(path, 'preflight', {
     ACTIVITY_GATED_OPTIONS: new Set(),
-    tablesOf: () => ({ nodeRuns: {} }),
-    and: () => undefined,
-    eq: () => undefined,
-    inArray: () => undefined,
     createRunHistorySnapshot,
     detailStrings: (detail: Record<string, unknown>, key: string) => detail[key],
     repairHintNodeRunId: (detail: { hint?: string }) => detail.hint ?? null,
     isReviewNode: () => true,
-    loadNodeRuns: async () => rows,
-    loadNodeRun: async (_db: unknown, _task: string, id: string) =>
-      rows.find((row) => row.id === id) ?? null,
     deriveScopeRoot: async () => null,
     available: (action: object) => ({ action }),
     unavailable: (reason: string) => {
@@ -412,7 +406,11 @@ test('A3 item 9 repair sites keep HEAD task-wide seq ordering, hinted review pre
     },
   })
   const deps = {
-    db: { select: () => ({ from: () => ({ where: () => rows }) }) },
+    store: {
+      listNodeRunStates: async () => rows,
+      listNodeRuns: async () => rows,
+      findNodeRun: async (_task: string, id: string) => rows.find((row) => row.id === id) ?? null,
+    },
     clarify: { latestClosedForNodeRun: async () => ({ roundId: 'round', status: 'answered' }) },
   }
   const ctx = {

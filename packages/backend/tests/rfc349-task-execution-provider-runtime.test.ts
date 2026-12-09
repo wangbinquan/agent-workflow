@@ -9,12 +9,19 @@ const read = (path: string): string => readFileSync(resolve(backend, path), 'utf
 
 describe('RFC-349 TaskExecution selected-provider runtime', () => {
   test('PostgreSQL repair owns the complete option matrix without SQLite or Collaboration rows', () => {
-    const source = read('modules/task-execution/infrastructure/taskRouteRepairOperations.ts')
+    // RFC-675: the use case (application), its rules (domain) and its statements (the store), read together.
+    const source = [
+      'modules/task-execution/application/taskRepair.ts',
+      'modules/task-execution/domain/repairOptions.ts',
+      'modules/task-execution/infrastructure/taskRepairStore.ts',
+    ]
+      .map(read)
+      .join('\n')
 
     for (const ids of Object.values(REPAIR_OPTION_IDS)) {
       for (const id of ids) expect(source).toContain(`'${id}'`)
     }
-    expect(source).toContain('createTaskRouteRepairOperations')
+    expect(source).toContain('createTaskRepairOperations')
     expect(source).toContain('TaskClarifyRepairPort')
     expect(source).toContain('TaskReviewRepairPort')
     expect(source).toContain('CollaborationRuntimeMechanics')
@@ -28,7 +35,8 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
     // RFC-359 AC-1（第 13 刀）改锚：本条钉的是**装配**（工厂自己造修复面，而不是收一个进来）。
     // 两个 provider 绑定合成一个中立工厂之后，装配就住在共用实现里——两个引擎共用这一条。
     const source = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
-    expect(source).toContain('createTaskRouteRepairOperations({')
+    expect(source).toContain('createTaskRepairOperations({')
+    expect(source).toContain('store: createTaskRepairStore(dependencies.db),')
     expect(source).toContain('repairOptions: (input) => repairs.repairOptions(input)')
     expect(source).toContain('applyRepair: (input) => repairs.applyRepair(input)')
     expect(source).not.toContain('dependencies.repairs')

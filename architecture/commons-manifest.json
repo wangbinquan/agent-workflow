@@ -864,7 +864,7 @@
       "core": false,
       "files": [
         "packages/shared/src/lifecycle-alerts.ts",
-        "packages/backend/src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts"
+        "packages/backend/src/modules/task-execution/domain/repairOptions.ts"
       ],
       "guards": [],
       "id": "lifecycle-alert-rules-repair-options-taxonomy",

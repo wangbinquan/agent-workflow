@@ -6,7 +6,7 @@ import { o2Ports } from './o2Closure'
 // RFC-359 AC-1（第 8 刀）—— 修复引擎的**唯一**测试装配点。
 //
 // 为什么存在：修复这件事曾经有两份实现（`platform/persistence/sqlite/taskLifecycleRepair.ts`
-// 与 `taskRouteRepairOperations.ts`），各自有测试、各自都绿，谁也不知道它们同不同
+// 与 `taskRouteRepairOperations.ts`，RFC-675 起拆成 `application/taskRepair.ts` 与其存储端口），各自有测试、各自都绿，谁也不知道它们同不同
 // 答案。第 8 刀把它们合成一份之后，行为套件也只该有一个装配点——否则下一次分叉会从测试侧长出来。
 //
 // 它把合并后那份实现包成**既有行为套件熟悉的两个入口**（`listRepairOptionsForAlert` /
@@ -27,9 +27,10 @@ import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/inf
 import type { ActiveTaskExecutionParticipant } from '@/modules/task-execution/application/ports/taskExecutionRuntimeParticipants'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import {
-  createTaskRouteRepairOperations,
+  createTaskRepairOperations,
   type TaskRepairOperations,
-} from '@/modules/task-execution/infrastructure/taskRouteRepairOperations'
+} from '@/modules/task-execution/application/taskRepair'
+import { createTaskRepairStore } from '@/modules/task-execution/infrastructure/taskRepairStore'
 import type { TaskRouteLifecycleAlertNotice } from '@/modules/task-execution/public/types'
 import {
   composePortArtifactOperations,
@@ -40,7 +41,7 @@ import { createFileRepositoryWorkspaceReadQueries } from '@/modules/source-contr
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 
-type Dependencies = Parameters<typeof createTaskRouteRepairOperations>[0]
+type Dependencies = Parameters<typeof createTaskRepairOperations>[0]
 
 /** 没被这条用例驱动到的依赖一律炸——「悄悄用了个空实现」是假绿的常见来源。 */
 export function unusedDependency<T extends object>(methods: Partial<T> = {}): T {
@@ -124,10 +125,11 @@ export function createRepairEngine(
     isActive: options.isActive ?? (() => false),
     awaitReleasedSettled: async () => {},
   }
-  const repairs = createTaskRouteRepairOperations({
+  const repairs = createTaskRepairOperations({
     // RFC-527: the repair operations' workspace reads are required — a test's own, else the local ones they used to build.
     workspaceReads: options.workspaceReads ?? createFileRepositoryWorkspaceReadQueries(),
-    db,
+    // RFC-675: the alert / task / node-run / audit rows come through the store, as in `taskRouteOperations.ts`.
+    store: createTaskRepairStore(db),
     persistence,
     activity,
     resumeTaskAs: async (_actor: Actor, taskId: string) => {

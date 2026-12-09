@@ -57,7 +57,7 @@ import { join } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { OPTION_DEFINITIONS } from '../src/modules/task-execution/infrastructure/taskRouteRepairOperations'
+import { OPTION_DEFINITIONS } from '../src/modules/task-execution/domain/repairOptions'
 import {
   StartAgentTaskSchema,
   WorkflowDefinitionSchema,
@@ -841,8 +841,8 @@ describe('RFC-165 — workgroup exclusions (A7)', () => {
         'src',
         'modules',
         'task-execution',
-        'infrastructure',
-        'taskRouteRepairOperations.ts',
+        'application',
+        'taskRepair.ts',
       ),
       'utf8',
     )

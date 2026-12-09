@@ -85,8 +85,9 @@ const CLOSED = [
   ['lifecycleAlerts', 'task-execution/infrastructure/taskListPage/query.ts'],
   ['lifecycleAlerts', 'task-execution/infrastructure/taskRecoveryOperations.ts'],
   ['lifecycleAlerts', 'task-execution/infrastructure/taskRouteOperations.ts'],
-  ['lifecycleAlerts', 'task-execution/infrastructure/taskRouteRepairOperations.ts'],
-  ['lifecycleRepairAudit', 'task-execution/infrastructure/taskRouteRepairOperations.ts'],
+  // RFC-675: the repair statements moved from `taskRouteRepairOperations.ts` to the repair store, keys and all.
+  ['lifecycleAlerts', 'task-execution/infrastructure/taskRepairStore.ts'],
+  ['lifecycleRepairAudit', 'task-execution/infrastructure/taskRepairStore.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/aclReadRepository.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/agentImportQueries.ts'],
   [

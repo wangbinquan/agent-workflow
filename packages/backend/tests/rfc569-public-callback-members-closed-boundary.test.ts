@@ -176,7 +176,7 @@ describe('RFC-569 —— 修复路径与诊断路径用同一个通知对象', (
     )
     expect(route).not.toContain('LIFECYCLE_ALERT_NOTICES')
     expect(route).not.toMatch(/\bonAlert\s*:|\bonResolved\s*:/)
-    const repairs = read('modules/task-execution/infrastructure/taskRouteRepairOperations.ts')
+    const repairs = read('modules/task-execution/application/taskRepair.ts')
     expect(repairs).toContain('const notices = input.notices')
     expect(repairs).toContain(
       'notices.alert({ taskId: row.taskId, rule: row.rule, severity: row.severity }, transition),',

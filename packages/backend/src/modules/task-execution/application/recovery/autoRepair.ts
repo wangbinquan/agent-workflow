@@ -27,7 +27,11 @@ import {
   type OpenLifecycleAlert,
 } from '../lifecycleAlerts/openLifecycleAlerts'
 import { createLogger } from '@/platform/logging/logger'
-import type { TaskLifecycleAutoRepairResult } from '../ports/taskLifecycleAutoRepairCommand'
+import type {
+  TaskLifecycleAutoRepairCommand,
+  TaskLifecycleAutoRepairPolicy,
+  TaskLifecycleAutoRepairResult,
+} from '../ports/taskLifecycleAutoRepairCommand'
 
 const log = createLogger('auto-repair')
 
@@ -113,4 +117,26 @@ export async function runAutoRepairOnce(deps: AutoRepairDeps): Promise<AutoRepai
     }
   }
   return out
+}
+
+/**
+ * The automatic loop uses the selected provider's existing repair engine (`application/taskRepair.ts` hands this pair
+ * out as `automaticRepair`). RFC-675: moved with `createTaskLifecycleAutoRepairCommand` from
+ * `infrastructure/taskLifecycleAutoRepairCommand.ts` — the command binds the policy to this loop, a use case.
+ */
+export type TaskLifecycleAutoRepairBinding = Pick<AutoRepairDeps, 'resolveOptions' | 'applyOption'>
+
+export function createTaskLifecycleAutoRepairCommand(
+  input: TaskLifecycleAutoRepairBinding & Pick<AutoRepairDeps, 'operations' | 'now'>,
+): TaskLifecycleAutoRepairCommand {
+  return Object.freeze({
+    async run(policy: TaskLifecycleAutoRepairPolicy) {
+      const enabledRules = new Set(policy.enabledRules)
+      return await runAutoRepairOnce({
+        ...input,
+        breaker: { maxPerWindow: policy.maxPerWindow, windowMs: policy.windowMs },
+        isRuleEnabled: (rule) => enabledRules.has(rule),
+      })
+    },
+  })
 }

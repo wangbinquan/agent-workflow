@@ -234,7 +234,7 @@ describe('RFC-633 event-less write methods announce their unit (source)', () => 
       'modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',
       'modules/task-execution/infrastructure/workgroupTurnsPersistence.ts',
       'modules/task-execution/infrastructure/taskRecoveryOperations.ts',
-      'modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
+      'modules/task-execution/infrastructure/taskRepairStore.ts',
     ])
       expect(read(path), path).toContain('taskFactsChangedAfterCommit(')
     for (const path of [

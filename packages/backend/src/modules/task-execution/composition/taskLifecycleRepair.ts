@@ -3,4 +3,4 @@ export type {
   TaskLifecycleAutoRepairPolicy,
   TaskLifecycleAutoRepairResult,
 } from '../application/ports/taskLifecycleAutoRepairCommand'
-export { createTaskLifecycleAutoRepairCommand } from '../infrastructure/taskLifecycleAutoRepairCommand'
+export { createTaskLifecycleAutoRepairCommand } from '../application/recovery/autoRepair'

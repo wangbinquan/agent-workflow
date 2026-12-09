@@ -86,7 +86,9 @@ const ALLOW_TERMINAL_LEDGER: readonly AllowTerminalLedgerEntry[] = [
   },
   // RFC-424：`services/task.ts` 的最后一处（测试专用的动态工作流续跑准入）随该入口删除，整条销账（1 → 0）。
   {
-    file: 'packages/backend/src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
+    // RFC-675 把修复用例从 infrastructure/taskRouteRepairOperations.ts 原样迁到 application（11 处随 preflight 与
+    // applyAction / setTask 一起搬，domain 与存储里没有），全仓总数不变。
+    file: 'packages/backend/src/modules/task-execution/application/taskRepair.ts',
     count: 11,
     rewrites:
       'PostgreSQL C1/R1/R2/S1/S2/T2/U1 等生命周期修复分支，与 SQLite repair options 等价地显式越过终态保护；只允许在 provider-owned repair command 内持有。',

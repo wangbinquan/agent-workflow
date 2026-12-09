@@ -194,10 +194,8 @@ import { requireNodeRunPromptOperations } from '../application/nodeRunPrompt'
 
 import { assertFrozenTaskTriggerPreflight } from './frozenTaskTriggerPreflight'
 import { createRunSelectionReader } from './runSelection/table/reader'
-import {
-  createTaskRouteRepairOperations,
-  type TaskRepairOperations,
-} from './taskRouteRepairOperations'
+import { createTaskRepairOperations, type TaskRepairOperations } from '../application/taskRepair'
+import { createTaskRepairStore } from './taskRepairStore'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
 
 const log = createLogger('task-execution.postgresql-task-routes')
@@ -2577,9 +2575,9 @@ export function createTaskRouteOperations(
     run: () => Promise<T>,
     taskIdOf?: (result: T) => string,
   ): Promise<T> => loggedTaskCommand(taskCommandLog, command, context, taskId, run, taskIdOf)
-  const repairs = createTaskRouteRepairOperations({
+  const repairs = createTaskRepairOperations({
     workspaceReads,
-    db: dependencies.db,
+    store: createTaskRepairStore(dependencies.db),
     persistence: dependencies.persistence,
     activity: dependencies.activity,
     resumeTaskAs,

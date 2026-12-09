@@ -80,7 +80,7 @@ const MIRRORS_PORT = SC('application', 'ports', 'repositoryMirrors.ts')
 const COMMIT_PUSH = TE('infrastructure', 'commitPushAttempt.ts')
 const PARTICIPANTS = TE('infrastructure', 'taskExecutionRuntimeParticipants.ts')
 const ROUTES = TE('infrastructure', 'taskRouteOperations.ts')
-const REPAIR = TE('infrastructure', 'taskRouteRepairOperations.ts')
+const REPAIR = TE('application', 'taskRepair.ts')
 const TASK_UPLOADS = TE('infrastructure', 'taskWorkspaceUploads.ts')
 const UPLOAD_APP = TE('application', 'workspaceUploads.ts')
 const UPLOAD_C = TE('composition', 'workspaceUploads.ts')
@@ -315,9 +315,9 @@ describe('RFC-527 ① 选项的形状', () => {
       members(ROUTES, text(ROUTES), 'TaskRouteOperationsDependencies').get('workspaceReads'),
     ).toBe(false)
     expect(members(ROUTES, text(ROUTES), 'taskDiffProjection').get('workspaceReads')).toBe(false)
-    expect(
-      members(REPAIR, text(REPAIR), 'TaskRouteRepairOperationsDependencies').get('workspaceReads'),
-    ).toBe(false)
+    expect(members(REPAIR, text(REPAIR), 'TaskRepairDependencies').get('workspaceReads')).toBe(
+      false,
+    )
     expect(parameters(UPLOAD_APP, text(UPLOAD_APP), 'workspaceUploadPolicy')).toEqual([
       ['plan', 'selected'],
     ])

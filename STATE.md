@@ -7,10 +7,15 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-675 S15 第二批（Draft；`design/RFC-675-task-repair-use-cases-application/`）
+## 2026-12-09 RFC-675 S15 第二批（In Progress；`design/RFC-675-task-repair-use-cases-application/`）
 
 - task-execution 的 `taskRouteRepairOperations.ts`（1,765 行，无自己的事务；写已经经端口）：修复选项、应用修复、自动修复的编排进 application，选项定义与判定进 domain，
-  本域表的读、审计写与告警消解留在存储端口的实现。与任务成员一批无共享文件。设计门进行中。
+  本域表的读、审计写与告警消解留在存储端口的实现。与任务成员一批无共享文件。
+- **设计门**（design §5）：通过、无阻断（35 个文件）；按模拟定稿：用例进 `application/taskRepair.ts`（`createTaskRepairOperations`，一个文件保住各账本的单条目），规则进
+  `domain/repairOptions.ts`，存储端口 9 个方法（语句逐字留在 `infrastructure/taskRepairStore.ts`，不开事务），审计 id 与时间由用例铸造（自动修复按次覆盖时钟）；
+  自动修复命令随用例移进 application（旧文件反向取它的绑定类型）。216 次修复调用的差分追踪在两个引擎上与 HEAD 相同，RFC-359 P0 变异两个引擎都过。
+- **集中验证**（design §6）：后端全量 3,332 个文件 28,094 例全过（每块独立 home）；静态检查、promises lint 与 depcheck 通过；双引擎 32 个文件 511 例过。
+- **实现门**（design §7）：通过、无功能缺陷；新守卫的两处缺口（规则里的其他时钟读法、存储的另两种事务方法）已补并加负对照，一处过时注释已改。等 exact SHA 的 CI。
 
 ## 2026-12-09 RFC-674 S15 第一批（Done；`7a78ecec`；`design/RFC-674-task-membership-use-cases-application/`）
 - **CI**：exact SHA 主 CI run 48299308874 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-674 Done；S15 第一批完成，S17 模块账本 18 → 17。

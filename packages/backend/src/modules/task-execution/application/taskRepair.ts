@@ -1,63 +1,70 @@
-import { first } from '@/platform/persistence/queryHelpers'
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { insertOne } from '@/platform/persistence/singleInsert'
+// RFC-675 (RFC-294 S15 batch 2) — lifecycle repair's use cases: the options of an open alert (`repairOptions`), applying one
+// (`applyRepair`: context → rule checks → preflight → apply → audit → resume → resolve → re-scan) and the automatic loop's
+// binding (`automaticRepair`). Moved from `infrastructure/taskRouteRepairOperations.ts` with the order of every read,
+// write and notice unchanged. The rules are in `domain/repairOptions.ts`; the alert / task / node-run / audit rows come
+// through `TaskRepairStore`; status writes through `TaskExecutionPersistence`, review and clarify facts through
+// Collaboration's repair ports, the review dispatch through `CollaborationRuntimeMechanics`.
 import {
-  CANCELABLE_TASK_STATUSES,
   REPAIR_OPTION_IDS,
-  WorkflowDefinitionSchema,
+  buildWorkflowScopeParentMap,
   isLifecycleAlertRule,
   isTerminalTaskStatus,
-  migrateWorkflowDefinitionToLatest,
   ruleForOptionId,
   type LifecycleAlertRule,
-  type NodeRunStatus,
   type RepairOption,
   type RepairOptionId,
-  type RepairOptionMeta,
   type RepairOptionsResponse,
   type RepairResponse,
   type TaskStatus,
   type WorkflowDefinition,
-  type WorkflowNode,
 } from '@agent-workflow/shared'
-import {
-  isTurnEngineTaskSubject,
-  taskSubjectFromDefinition,
-  type TaskDefinitionSubject,
-} from '../domain/taskSubject'
-import type { TaskWorkgroupConfig } from '../domain/taskWorkgroupConfig'
-import { createNodeRunQueries } from './nodeRunQueries'
-import { createRunHistorySnapshot } from '../application/runHistory'
-import { taskReadColumns } from './taskRepositorySql'
-import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
-import { taskFactsChangedAfterCommit } from './taskFactChanges'
-
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import type { Actor } from '../application/ports/actor'
-import type { CollaborationRuntimeMechanics } from '../application/ports/collaborationRuntimeMechanics'
-import type {
-  TaskClarifyRepairPort,
-  TaskReviewRepairPort,
-} from '../application/ports/collaborationRepair'
+import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import {
   selectRepositoryWorkspaceReadQueries,
   type RepositoryWorkspaceReadQueries,
 } from '@/modules/source-control/public/queries'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import {
+  ACTIVITY_GATED_OPTIONS,
+  NON_TERMINAL_TASKS,
+  OPTION_DEFINITIONS,
+  TERMINAL_NON_DONE,
+  TERMINAL_NON_DONE_SET,
+  available,
+  detailString,
+  detailStrings,
+  isClarifyNode,
+  isReviewNode,
+  optionForPreflight,
+  parseAlertDetail,
+  parseDefinition,
+  repairHintNodeRunId,
+  unavailable,
+  type Preflight,
+  type RepairAction,
+} from '../domain/repairOptions'
+import { isTurnEngineTaskSubject, taskSubjectFromDefinition } from '../domain/taskSubject'
 import {
   runLifecycleInvariants,
   type LifecycleAlertRow,
-} from '../application/lifecycleAlerts/lifecycleInvariants'
-import { buildWorkflowScopeParentMap } from '@agent-workflow/shared'
-import { runStuckTaskDetector } from '../application/lifecycleAlerts/stuckTaskDetector'
-import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
-import type { ActiveTaskExecutionParticipant } from '../application/ports/taskExecutionRuntimeParticipants'
+} from './lifecycleAlerts/lifecycleInvariants'
+import { runStuckTaskDetector } from './lifecycleAlerts/stuckTaskDetector'
+import type { Actor } from './ports/actor'
+import type { CollaborationRuntimeMechanics } from './ports/collaborationRuntimeMechanics'
+import type { TaskClarifyRepairPort, TaskReviewRepairPort } from './ports/collaborationRepair'
+import type { TaskLifecycleAlertNotices } from './ports/taskDiagnostics'
+import type { TaskExecutionPersistence } from './ports/taskExecutionPersistence'
+import type { ActiveTaskExecutionParticipant } from './ports/taskExecutionRuntimeParticipants'
+import type {
+  RepairAuditRecord,
+  RepairNodeRun,
+  RepairTask,
+  TaskRepairStore,
+} from './ports/taskRepairStore'
+import type { TaskLifecycleAutoRepairBinding } from './recovery/autoRepair'
+import { createRunHistorySnapshot } from './runHistory'
 import type { TaskRouteOperations } from '../public/commands'
-import type { TaskLifecycleAlertNotices } from '../application/ports/taskDiagnostics'
-import type { TaskLifecycleAutoRepairBinding } from './taskLifecycleAutoRepairCommand'
 
 type RepairOperations = Pick<TaskRouteOperations, 'repairOptions' | 'applyRepair'>
 
@@ -102,99 +109,11 @@ interface ParsedAlert {
   readonly resolvedAt: number | null
 }
 
-interface RepairTask extends TaskDefinitionSubject {
-  readonly workflowId: string
-  readonly sourceAgentName?: string | null
-  readonly sourceAgentId?: string | null
-  readonly codeRoundId?: string | null
-  readonly id: string
-  readonly status: TaskStatus
-  readonly workflowSnapshot: string
-  readonly worktreePath: string
-  readonly workgroupId: string | null
-  readonly workgroupConfig: TaskWorkgroupConfig | null
-}
-
-interface RepairNodeRun {
-  readonly seq: number
-  readonly id: string
-  readonly taskId: string
-  readonly nodeId: string
-  readonly status: NodeRunStatus
-  readonly iteration: number
-  readonly reviewIteration: number
-  readonly shardKey: string | null
-}
-
 interface RepairContext {
   readonly alert: ParsedAlert
   readonly task: RepairTask
   readonly definition: WorkflowDefinition | null
 }
-
-type RepairAction =
-  | Readonly<{ kind: 'acknowledge' }>
-  | Readonly<{
-      kind: 'task-transition'
-      from: readonly TaskStatus[]
-      to: TaskStatus
-      allowTerminal?: boolean
-      resume: boolean
-      finishedAt: 'now' | 'clear'
-    }>
-  | Readonly<{
-      kind: 'node-transition'
-      nodeRunId: string
-      from: readonly NodeRunStatus[]
-      to: NodeRunStatus
-      allowTerminal?: boolean
-    }>
-  | Readonly<{
-      kind: 'node-and-task-resume'
-      nodeRunId: string
-      nodeFrom: readonly NodeRunStatus[]
-      nodeTo: NodeRunStatus
-      taskFrom: readonly TaskStatus[]
-    }>
-  | Readonly<{
-      kind: 'review-complete'
-      docVersionId: string
-      nodeRunId: string
-      nodeFrom: readonly NodeRunStatus[]
-      resume: boolean
-    }>
-  | Readonly<{ kind: 'review-unapprove'; docVersionId: string; nodeRunId: string }>
-  | Readonly<{
-      kind: 'clarify-reopen'
-      roundId: string
-      nodeRunId: string
-      expectedStatus: 'answered' | 'canceled' | 'abandoned'
-    }>
-  | Readonly<{
-      kind: 'cancel-superseded-runs'
-      keep: string
-      cancel: readonly string[]
-      reason: string
-    }>
-  | Readonly<{
-      kind: 'review-dispatch'
-      definition: WorkflowDefinition
-      node: WorkflowNode
-      iteration: number
-      scopeRoot: string
-    }>
-
-type Preflight =
-  | Readonly<{
-      available: false
-      unavailableReasonKey: string
-      previewSteps: readonly string[]
-    }>
-  | Readonly<{
-      available: true
-      previewSteps: readonly string[]
-      action: RepairAction
-    }>
 
 interface AppliedRepair {
   readonly before: Readonly<Record<string, unknown>>
@@ -202,171 +121,16 @@ interface AppliedRepair {
   readonly resume: boolean
 }
 
-interface OptionDefinition extends RepairOptionMeta {
-  readonly id: RepairOptionId
-}
-
-/**
- * RFC-359 AC-1（plan §5hn 之后的盘点，第 8 刀）：导出供注册表对拍使用。
- *
- * 这张表与 classic 侧 `taskLifecycleRepair.ts` 的 `REPAIR_OPTIONS`
- * 是**两份各自手写的元数据**（这边用模板工厂派生 i18n key，那边逐个写字面量）。选项 **id 集合**
- * 早就锚在 shared 的 `REPAIR_OPTION_IDS` 上，但 `labelKey` / `descriptionKey` / `risk` /
- * `destructive` / `revivesExecution` / `autoApplyEligible` 这几格**此前没有任何东西在比**
- * ——同一条告警在两个部署上可以给出风险等级不同、甚至按钮文案不同的修复选项。
- * `rfc359-w8b-repair-option-registry-parity` 逐格钉住它。
- */
-export const OPTION_DEFINITIONS = {
-  'R1.approve-run': option('R1.approve-run', 'R1', 'approveRun', 'low', false, true),
-  'R1.unapprove-doc': option('R1.unapprove-doc', 'R1', 'unapproveDoc', 'medium', false),
-  'R1.mark-task-failed': option('R1.mark-task-failed', 'R1', 'markTaskFailed', 'high', true),
-  'R2.demote-run-to-awaiting': option(
-    'R2.demote-run-to-awaiting',
-    'R2',
-    'demoteRunToAwaiting',
-    'medium',
-    false,
-  ),
-  'R2.mark-task-failed': option('R2.mark-task-failed', 'R2', 'markTaskFailed', 'high', true),
-  'C1.resume-run': option('C1.resume-run', 'C1', 'resumeRun', 'low', false),
-  'C1.reopen-session': option('C1.reopen-session', 'C1', 'reopenSession', 'medium', false),
-  'T1.demote-task': option('T1.demote-task', 'T1', 'demoteTask', 'low', false, true),
-  'T1.resurrect-review-run': option(
-    'T1.resurrect-review-run',
-    'T1',
-    'resurrectReviewRun',
-    'medium',
-    false,
-    true,
-  ),
-  'T2.demote-task': option('T2.demote-task', 'T2', 'demoteTask', 'low', false, true),
-  'T2.resurrect-clarify-run': option(
-    'T2.resurrect-clarify-run',
-    'T2',
-    'resurrectClarifyRun',
-    'medium',
-    false,
-    true,
-  ),
-  'T3.demote-task': option('T3.demote-task', 'T3', 'demoteTask', 'medium', false, true),
-  'T3.mark-task-failed': option('T3.mark-task-failed', 'T3', 'markTaskFailed', 'high', true),
-  'U1.cancel-older-keep-newest': option(
-    'U1.cancel-older-keep-newest',
-    'U1',
-    'cancelOlderKeepNewest',
-    'low',
-    false,
-  ),
-  'U1.cancel-newer-keep-oldest': option(
-    'U1.cancel-newer-keep-oldest',
-    'U1',
-    'cancelNewerKeepOldest',
-    'medium',
-    false,
-  ),
-  'CR-1.acknowledge': option('CR-1.acknowledge', 'CR-1', 'acknowledge', 'low', false),
-  'CR-1.retry-designer-rerun': option(
-    'CR-1.retry-designer-rerun',
-    'CR-1',
-    'retryDesignerRerun',
-    'medium',
-    false,
-    true,
-  ),
-  'S1.recreate-doc-version': option(
-    'S1.recreate-doc-version',
-    'S1',
-    'recreateDocVersion',
-    'low',
-    false,
-  ),
-  'S1.demote-task': option('S1.demote-task', 'S1', 'demoteTask', 'medium', false, true),
-  'S2.demote-task': option('S2.demote-task', 'S2', 'demoteTask', 'medium', false, true),
-  'S2.reopen-session': option('S2.reopen-session', 'S2', 'reopenSession', 'medium', false),
-  'S3.resurrect-review-run': option(
-    'S3.resurrect-review-run',
-    'S3',
-    'resurrectReviewRun',
-    'low',
-    false,
-    true,
-  ),
-  'S3.resurrect-clarify-run': option(
-    'S3.resurrect-clarify-run',
-    'S3',
-    'resurrectClarifyRun',
-    'low',
-    false,
-    true,
-  ),
-  'S3.demote-task': option('S3.demote-task', 'S3', 'demoteTask', 'medium', false, true),
-  'S3.mark-task-failed': option('S3.mark-task-failed', 'S3', 'markTaskFailed', 'high', true),
-  'S4.kick-task': {
-    ...option('S4.kick-task', 'S4', 'kickTask', 'low', false, true),
-    autoApplyEligible: true,
-  },
-  'S4.cancel-task': option('S4.cancel-task', 'S4', 'cancelTask', 'high', true),
-  'S5.acknowledge': option('S5.acknowledge', 'S5', 'acknowledge', 'low', false),
-  'S6.acknowledge': option('S6.acknowledge', 'S6', 'acknowledge', 'low', false),
-} as const satisfies Record<RepairOptionId, OptionDefinition>
-
-function option(
-  id: RepairOptionId,
-  rule: LifecycleAlertRule,
-  key: string,
-  risk: RepairOptionMeta['risk'],
-  destructive: boolean,
-  revivesExecution = false,
-): OptionDefinition {
-  const namespace = rule === 'CR-1' ? 'CR1' : rule
-  return {
-    id,
-    rule,
-    labelKey: `diagnose.repair.${namespace}.${key}.label`,
-    descriptionKey: `diagnose.repair.${namespace}.${key}.desc`,
-    risk,
-    destructive,
-    ...(revivesExecution ? { revivesExecution: true } : {}),
-  }
-}
-
-const TERMINAL_NON_DONE = [
-  'failed',
-  'canceled',
-  'interrupted',
-  'exhausted',
-] as const satisfies readonly NodeRunStatus[]
-const TERMINAL_NON_DONE_SET: ReadonlySet<NodeRunStatus> = new Set(TERMINAL_NON_DONE)
-const NON_TERMINAL_TASKS: readonly TaskStatus[] = CANCELABLE_TASK_STATUSES
-const ACTIVITY_GATED_OPTIONS = new Set<RepairOptionId>([
-  'R1.mark-task-failed',
-  'R2.mark-task-failed',
-  'T1.demote-task',
-  'T2.demote-task',
-  'T3.demote-task',
-  'T3.mark-task-failed',
-  'CR-1.retry-designer-rerun',
-  'S1.demote-task',
-  'S2.demote-task',
-  'S3.resurrect-review-run',
-  'S3.resurrect-clarify-run',
-  'S3.demote-task',
-  'S3.mark-task-failed',
-  'S4.kick-task',
-  'S4.cancel-task',
-])
-
-export interface TaskRouteRepairOperationsDependencies {
+export interface TaskRepairDependencies {
   /** RFC-527: the deployment's workspace reads (required). */
   readonly workspaceReads: RepositoryWorkspaceReadQueries
-  /**
-   * RFC-359 AC-1（第 8 刀）：句柄是**中立**的。这份实现合并前就已经在两个引擎上被驱动
-   *（`rfc359-w8-auto-repair-conformance` 的两条 lane），合并后更是两个部署共用的唯一一份，
-   * 再标 `PostgresqlDatabaseClient` 只会逼调用方写 `as unknown as`，凭空长出一条跨上下文债边。
-   * 文件名与符号名里的 `postgresql` 仍是历史（naming debt §5hj），与句柄类型无关。
-   */
-  readonly db: PersistenceDb
-  readonly persistence: TaskExecutionPersistence
+  /** RFC-675: the alert, task, node-run and audit rows (the statements are in `infrastructure/taskRepairStore.ts`). */
+  readonly store: TaskRepairStore
+  /** The status CAS (`runtimeLifecycle.trySet`, `nodeRuns.set / transition`) and the re-scan's recovery operations. */
+  readonly persistence: Pick<
+    TaskExecutionPersistence,
+    'runtimeLifecycle' | 'nodeRuns' | 'recoveryAdministration'
+  >
   readonly activity: ActiveTaskExecutionParticipant
   /**
    * RFC-359 AC-1（第 8 刀）：复活类修复需要的**全部**就是这一句「以这个 actor 把这个任务拉起来」。
@@ -380,59 +144,6 @@ export interface TaskRouteRepairOperationsDependencies {
   readonly appHome: string
   readonly now?: () => number
   readonly id?: () => string
-}
-
-function recordValue(value: unknown, key: string): unknown {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
-  return Reflect.get(value, key)
-}
-
-function detailString(detail: Readonly<Record<string, unknown>>, key: string): string | null {
-  const value = detail[key]
-  return typeof value === 'string' && value.length > 0 ? value : null
-}
-
-function detailStrings(
-  detail: Readonly<Record<string, unknown>>,
-  key: string,
-): readonly string[] | null {
-  const value = detail[key]
-  if (!Array.isArray(value)) return null
-  const strings = value.filter((item): item is string => typeof item === 'string')
-  return strings.length === value.length ? strings : null
-}
-
-function repairHintNodeRunId(detail: Readonly<Record<string, unknown>>): string | null {
-  const hint = detail['repairHint']
-  const value = recordValue(hint, 'nodeRunId')
-  return typeof value === 'string' && value.length > 0 ? value : null
-}
-
-function unavailable(reason: string): Preflight {
-  return { available: false, unavailableReasonKey: reason, previewSteps: [] }
-}
-
-function available(action: RepairAction, ...previewSteps: readonly string[]): Preflight {
-  return { available: true, action, previewSteps }
-}
-
-function parseDefinition(raw: string): WorkflowDefinition | null {
-  let value: unknown
-  try {
-    value = JSON.parse(raw)
-  } catch {
-    return null
-  }
-  const parsed = WorkflowDefinitionSchema.safeParse(value)
-  return parsed.success ? migrateWorkflowDefinitionToLatest(parsed.data) : null
-}
-
-function isReviewNode(node: WorkflowNode): boolean {
-  return node.kind === 'review'
-}
-
-function isClarifyNode(node: WorkflowNode): boolean {
-  return node.kind === 'clarify' || node.kind === 'clarify-cross-agent'
 }
 
 /**
@@ -480,11 +191,12 @@ async function latestCandidate(
   return candidates.find((run) => run.id === selected?.id) ?? null
 }
 
-async function loadAlert(db: PersistenceDb, taskId: string, alertId: string): Promise<ParsedAlert> {
-  const { lifecycleAlerts } = tablesOf(db)
-  const row = await first(
-    db.select().from(lifecycleAlerts).where(eq(lifecycleAlerts.id, alertId)).limit(1),
-  )
+async function loadAlert(
+  store: TaskRepairStore,
+  taskId: string,
+  alertId: string,
+): Promise<ParsedAlert> {
+  const row = await store.findAlert(alertId)
   if (row === undefined) {
     throw new NotFoundError('alert-not-found', `lifecycle_alerts row ${alertId} not found`)
   }
@@ -497,93 +209,21 @@ async function loadAlert(db: PersistenceDb, taskId: string, alertId: string): Pr
   if (!isLifecycleAlertRule(row.rule)) {
     throw new ValidationError('unknown-lifecycle-alert-rule', `unknown alert rule '${row.rule}'`)
   }
-  let detail: unknown
-  try {
-    detail = JSON.parse(row.detail)
-  } catch {
-    detail = { raw: row.detail }
-  }
-  const normalizedDetail =
-    detail !== null && typeof detail === 'object' && !Array.isArray(detail)
-      ? Object.fromEntries(Object.entries(detail))
-      : { raw: row.detail }
   return {
     id: row.id,
     taskId: row.taskId,
     rule: row.rule,
     severity: row.severity === 'error' ? 'error' : 'warning',
-    detail: normalizedDetail,
+    detail: parseAlertDetail(row.detail),
     detectedAt: row.detectedAt,
     resolvedAt: row.resolvedAt,
   }
 }
 
-async function loadTask(db: PersistenceDb, taskId: string): Promise<RepairTask> {
-  const { tasks } = tablesOf(db)
-  const row = await first(
-    db
-      .select({
-        id: tasks.id,
-        status: tasks.status,
-        workflowSnapshot: taskReadColumns(db).workflowSnapshot,
-        worktreePath: taskReadColumns(db).worktreePath,
-        workflowId: taskReadColumns(db).workflowId,
-        subjectKind: taskReadColumns(db).subjectKind,
-        sourceId: taskReadColumns(db).sourceId,
-        sourceName: taskReadColumns(db).sourceName,
-        codeRoundId: taskReadColumns(db).codeRoundId,
-        sourceAgentName: taskReadColumns(db).sourceAgentName,
-        workgroupId: taskReadColumns(db).workgroupId,
-        workgroupConfig: taskWorkgroupConfigSelection(db),
-      })
-      .from(tasks)
-      .where(eq(tasks.id, taskId))
-      .limit(1),
-  )
+async function loadTask(store: TaskRepairStore, taskId: string): Promise<RepairTask> {
+  const row = await store.findTask(taskId)
   if (row === undefined) throw new NotFoundError('task-not-found', `task ${taskId} not found`)
   return row
-}
-
-async function loadNodeRun(
-  db: PersistenceDb,
-  taskId: string,
-  nodeRunId: string,
-): Promise<RepairNodeRun | null> {
-  const { nodeRuns } = tablesOf(db)
-  const row = await first(
-    db
-      .select({
-        id: nodeRuns.id,
-        seq: nodeRuns.seq,
-        taskId: nodeRuns.taskId,
-        nodeId: nodeRuns.nodeId,
-        status: nodeRuns.status,
-        iteration: nodeRuns.iteration,
-        reviewIteration: nodeRuns.reviewIteration,
-        shardKey: nodeRuns.shardKey,
-      })
-      .from(nodeRuns)
-      .where(and(eq(nodeRuns.id, nodeRunId), eq(nodeRuns.taskId, taskId)))
-      .limit(1),
-  )
-  return row ?? null
-}
-
-async function loadNodeRuns(db: PersistenceDb, taskId: string): Promise<readonly RepairNodeRun[]> {
-  const { nodeRuns } = tablesOf(db)
-  return await db
-    .select({
-      id: nodeRuns.id,
-      seq: nodeRuns.seq,
-      taskId: nodeRuns.taskId,
-      nodeId: nodeRuns.nodeId,
-      status: nodeRuns.status,
-      iteration: nodeRuns.iteration,
-      reviewIteration: nodeRuns.reviewIteration,
-      shardKey: nodeRuns.shardKey,
-    })
-    .from(nodeRuns)
-    .where(eq(nodeRuns.taskId, taskId))
 }
 
 function taskStatusPreflight(
@@ -597,12 +237,12 @@ function taskStatusPreflight(
 }
 
 async function reviewCandidate(
-  dependencies: TaskRouteRepairOperationsDependencies,
+  dependencies: TaskRepairDependencies,
   ctx: RepairContext,
 ): Promise<RepairNodeRun | null> {
   if (ctx.definition === null) return null
   const ids = new Set(ctx.definition.nodes.filter(isReviewNode).map((node) => node.id))
-  return latestCandidate(await loadNodeRuns(dependencies.db, ctx.task.id), ids, 'review')
+  return latestCandidate(await dependencies.store.listNodeRuns(ctx.task.id), ids, 'review')
 }
 
 /**
@@ -622,7 +262,7 @@ async function reviewCandidate(
  * 这一份直接传 `ctx.task.worktreePath`，正是 `rfc193-wrapper-review` case 8d 钉死禁止的写法。
  */
 async function deriveScopeRoot(
-  dependencies: TaskRouteRepairOperationsDependencies,
+  dependencies: TaskRepairDependencies,
   ctx: RepairContext,
   reviewNodeId: string,
 ): Promise<string> {
@@ -630,15 +270,7 @@ async function deriveScopeRoot(
   if (ctx.definition === null) return taskWorktreePath
   const wrapperId = buildWorkflowScopeParentMap(ctx.definition).get(reviewNodeId)
   if (wrapperId === undefined) return taskWorktreePath
-  const [wrapperRun] = await createNodeRunQueries(dependencies.db).listFields(
-    {
-      taskId: ctx.task.id,
-      nodeId: wrapperId,
-      order: 'seq-desc',
-      limit: 1,
-    },
-    ['id', 'seq', 'isoWorktreePath'],
-  )
+  const wrapperRun = await dependencies.store.latestRunWorkspace(ctx.task.id, wrapperId)
   if (wrapperRun === undefined) return taskWorktreePath
   const workspaceReads = selectRepositoryWorkspaceReadQueries(dependencies.workspaceReads)
   const isoRoot = await workspaceReads.isolationRoot({
@@ -653,16 +285,16 @@ async function deriveScopeRoot(
 }
 
 async function clarifyCandidate(
-  dependencies: TaskRouteRepairOperationsDependencies,
+  dependencies: TaskRepairDependencies,
   ctx: RepairContext,
 ): Promise<RepairNodeRun | null> {
   if (ctx.definition === null) return null
   const ids = new Set(ctx.definition.nodes.filter(isClarifyNode).map((node) => node.id))
-  return latestCandidate(await loadNodeRuns(dependencies.db, ctx.task.id), ids, 'clarify')
+  return latestCandidate(await dependencies.store.listNodeRuns(ctx.task.id), ids, 'clarify')
 }
 
 async function preflight(
-  dependencies: TaskRouteRepairOperationsDependencies,
+  dependencies: TaskRepairDependencies,
   optionId: RepairOptionId,
   ctx: RepairContext,
 ): Promise<Preflight> {
@@ -683,7 +315,7 @@ async function preflight(
       }
       const [inspection, run] = await Promise.all([
         dependencies.review.inspect({ taskId: ctx.task.id, docVersionId, nodeRunId }),
-        loadNodeRun(dependencies.db, ctx.task.id, nodeRunId),
+        dependencies.store.findNodeRun(ctx.task.id, nodeRunId),
       ])
       if (inspection === null || run === null) {
         return unavailable('diagnose.repair.R1.unavailable.detailDrift')
@@ -741,7 +373,7 @@ async function preflight(
     case 'R2.demote-run-to-awaiting': {
       const nodeRunId = detailString(ctx.alert.detail, 'reviewNodeRunId')
       if (nodeRunId === null) return unavailable('diagnose.repair.R2.unavailable.detailDrift')
-      const run = await loadNodeRun(dependencies.db, ctx.task.id, nodeRunId)
+      const run = await dependencies.store.findNodeRun(ctx.task.id, nodeRunId)
       if (run === null) return unavailable('diagnose.repair.R2.unavailable.detailDrift')
       if (run.status !== 'done') return unavailable('diagnose.repair.R2.unavailable.runNotDone')
       return available(
@@ -763,7 +395,7 @@ async function preflight(
         return unavailable('diagnose.repair.C1.unavailable.detailDrift')
       }
       const [run, round] = await Promise.all([
-        loadNodeRun(dependencies.db, ctx.task.id, nodeRunId),
+        dependencies.store.findNodeRun(ctx.task.id, nodeRunId),
         dependencies.clarify.latestClosedForNodeRun({ taskId: ctx.task.id, nodeRunId }),
       ])
       if (run === null || round === null || round.roundId !== roundId) {
@@ -903,16 +535,7 @@ async function preflight(
       if (ids === null || ids.length < 2) {
         return unavailable('diagnose.repair.U1.unavailable.detailMissingIds')
       }
-      const { nodeRuns } = tablesOf(dependencies.db)
-      const rows = await dependencies.db
-        .select({
-          id: nodeRuns.id,
-          nodeId: nodeRuns.nodeId,
-          seq: nodeRuns.seq,
-          status: nodeRuns.status,
-        })
-        .from(nodeRuns)
-        .where(and(eq(nodeRuns.taskId, ctx.task.id), inArray(nodeRuns.id, [...ids])))
+      const rows = await dependencies.store.listNodeRunStates(ctx.task.id, ids)
       const active = await createRunHistorySnapshot(ctx.task.id, rows).familyHistory(
         ctx.task.id,
         {},
@@ -989,7 +612,7 @@ async function preflight(
       // 于是零评审节点的工作流被报成 `noAwaitingReviewRun`（`lifecycle-repair-S1` 的
       // 「workflow has no review nodes」用例照出了这处）。
       if (reviewIds.size === 0) return unavailable('diagnose.repair.S1.unavailable.noReviewNode')
-      const reviewRows = (await loadNodeRuns(dependencies.db, ctx.task.id)).filter(
+      const reviewRows = (await dependencies.store.listNodeRuns(ctx.task.id)).filter(
         (run) => run.status === 'awaiting_review' && reviewIds.has(run.nodeId),
       )
       const reviewHistory = await createRunHistorySnapshot(ctx.task.id, reviewRows).familyHistory(
@@ -1054,9 +677,9 @@ async function preflight(
       }
       const hinted = repairHintNodeRunId(ctx.alert.detail)
       let run: RepairNodeRun | null =
-        hinted === null ? null : await loadNodeRun(dependencies.db, ctx.task.id, hinted)
+        hinted === null ? null : await dependencies.store.findNodeRun(ctx.task.id, hinted)
       if (run === null) {
-        const rows = await loadNodeRuns(dependencies.db, ctx.task.id)
+        const rows = await dependencies.store.listNodeRuns(ctx.task.id)
         const history = await createRunHistorySnapshot(ctx.task.id, rows).familyHistory(
           ctx.task.id,
           {},
@@ -1181,7 +804,7 @@ async function preflight(
 }
 
 async function setTask(
-  dependencies: TaskRouteRepairOperationsDependencies,
+  dependencies: TaskRepairDependencies,
   input: Readonly<{
     taskId: string
     optionId: RepairOptionId
@@ -1217,7 +840,7 @@ async function setTask(
 }
 
 async function applyAction(
-  dependencies: TaskRouteRepairOperationsDependencies,
+  dependencies: TaskRepairDependencies,
   ctx: RepairContext,
   optionId: RepairOptionId,
   action: RepairAction,
@@ -1440,89 +1063,32 @@ async function applyAction(
 }
 
 async function writeAudit(
-  dependencies: TaskRouteRepairOperationsDependencies,
-  input: Readonly<{
-    alert: ParsedAlert
-    optionId: string
-    actorUserId: string | null
-    before: Readonly<Record<string, unknown>>
-    after: Readonly<Record<string, unknown>>
-    outcome: 'success' | 'preflight-stale' | 'apply-failed'
-    outcomeMessage?: string
-  }>,
+  dependencies: TaskRepairDependencies,
+  input: Omit<RepairAuditRecord, 'id' | 'alert' | 'appliedAt'> & Readonly<{ alert: ParsedAlert }>,
 ): Promise<string> {
   const auditId = dependencies.id?.() ?? ulid()
-  // Automatic S4 history predates the route's task-id snapshots. Preserve its
-  // persisted JSON format while both callers use this same audit writer.
-  const automaticKick = input.actorUserId === null && input.optionId === 'S4.kick-task'
-  const staleAutomaticTask =
-    automaticKick &&
-    input.outcome === 'preflight-stale' &&
-    (input.outcomeMessage === 'diagnose.repair.S4.unavailable.taskNotPending' ||
-      input.outcomeMessage === 'task is no longer pending')
-  const snapshot = (value: Readonly<Record<string, unknown>>) =>
-    automaticKick && input.outcome === 'success'
-      ? { task: { status: recordValue(value['task'], 'status') } }
-      : value
-  const { lifecycleRepairAudit } = tablesOf(dependencies.db)
-  await insertOne(dependencies.db, lifecycleRepairAudit, {
+  await dependencies.store.writeAudit({
+    ...input,
     id: auditId,
-    taskId: input.alert.taskId,
-    alertId: input.alert.id,
-    alertRule: input.alert.rule,
-    alertDetailJson: JSON.stringify(input.alert.detail),
-    optionId: input.optionId,
-    actorUserId: input.actorUserId,
-    beforeSnapshotJson: JSON.stringify(
-      staleAutomaticTask ? { task: { status: 'pending' } } : snapshot(input.before),
-    ),
-    afterSnapshotJson: JSON.stringify(staleAutomaticTask ? {} : snapshot(input.after)),
-    outcome: input.outcome,
-    outcomeMessage: staleAutomaticTask
-      ? 'task is no longer pending'
-      : (input.outcomeMessage ?? null),
     appliedAt: dependencies.now?.() ?? Date.now(),
   })
   return auditId
 }
 
-async function openAlerts(
-  db: PersistenceDb,
-  taskId: string,
-): Promise<readonly Readonly<{ id: string; rule: string }>[]> {
-  const { lifecycleAlerts } = tablesOf(db)
-  return await db
-    .select({ id: lifecycleAlerts.id, rule: lifecycleAlerts.rule })
-    .from(lifecycleAlerts)
-    .where(and(eq(lifecycleAlerts.taskId, taskId), isNull(lifecycleAlerts.resolvedAt)))
-    .orderBy(asc(lifecycleAlerts.detectedAt))
-}
-
-function optionForPreflight(definition: OptionDefinition, result: Preflight): RepairOption {
-  return {
-    ...definition,
-    available: result.available,
-    previewSteps: result.previewSteps,
-    ...(!result.available ? { unavailableReasonKey: result.unavailableReasonKey } : {}),
-  }
-}
-
 /**
- * Complete PostgreSQL Diagnose-panel adapter.  It owns TaskExecution task,
- * node-run, alert and audit rows while delegating review/clarify facts through
- * Collaboration's selected-provider participants.
+ * Lifecycle repair for both deployments: the Diagnose panel's options and repairs, and the automatic loop's binding.
+ * Task Execution's rows come through `store`, its status writes through `persistence`; Collaboration's review and
+ * clarify facts through its repair ports.
  */
-export function createTaskRouteRepairOperations(
-  input: TaskRouteRepairOperationsDependencies,
-): TaskRepairOperations {
+export function createTaskRepairOperations(input: TaskRepairDependencies): TaskRepairOperations {
   const dependencies = {
     ...input,
     workspaceReads: selectRepositoryWorkspaceReadQueries(input.workspaceReads),
   }
   async function context(taskId: string, alertId: string): Promise<RepairContext> {
     const [alert, task] = await Promise.all([
-      loadAlert(dependencies.db, taskId, alertId),
-      loadTask(dependencies.db, taskId),
+      loadAlert(dependencies.store, taskId, alertId),
+      loadTask(dependencies.store, taskId),
     ])
     if (alert.resolvedAt !== null) {
       throw new ConflictError(
@@ -1669,14 +1235,13 @@ export function createTaskRouteRepairOperations(
       }
     }
 
-    const before = await openAlerts(dependencies.db, ctx.task.id)
-    const { lifecycleAlerts } = tablesOf(dependencies.db)
-    await dependencies.db
-      .update(lifecycleAlerts)
-      .set({ resolvedAt: now() })
-      .where(and(eq(lifecycleAlerts.id, ctx.alert.id), isNull(lifecycleAlerts.resolvedAt)))
-    // RFC-633 §2.3: the repaired alert is resolved; its task's facts changed.
-    taskFactsChangedAfterCommit(dependencies.db, [ctx.task.id])
+    const before = await dependencies.store.openAlerts(ctx.task.id)
+    // RFC-633 §2.3: the store resolves the repaired alert and tells the task's fact sink.
+    await dependencies.store.resolveAlert({
+      taskId: ctx.task.id,
+      alertId: ctx.alert.id,
+      resolvedAt: now(),
+    })
     input.onResolved?.(ctx.task.id)
     const onAlert = input.onAlert
     await runLifecycleInvariants({
@@ -1693,7 +1258,7 @@ export function createTaskRouteRepairOperations(
       ...(onAlert === undefined ? {} : { onAlert }),
       ...(input.onResolved === undefined ? {} : { onResolved: input.onResolved }),
     })
-    const after = await openAlerts(dependencies.db, ctx.task.id)
+    const after = await dependencies.store.openAlerts(ctx.task.id)
     const afterIds = new Set(after.map((row) => row.id))
     const beforeIds = new Set(before.map((row) => row.id))
     const newAlerts: Array<{ id: string; rule: LifecycleAlertRule }> = []

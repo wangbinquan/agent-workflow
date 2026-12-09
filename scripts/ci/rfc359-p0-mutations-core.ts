@@ -732,8 +732,12 @@ export const sourceFiles = [
   'packages/backend/src/modules/task-execution/infrastructure/ownedTaskExecution.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRecovery.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskRecoveryOperations.ts',
-  'packages/backend/src/modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
-  'packages/backend/src/modules/task-execution/infrastructure/taskLifecycleAutoRepairCommand.ts',
+  // RFC-675: the repair use case, its rules, store port and store replace `taskRouteRepairOperations.ts`; the automatic
+  // command moved into `application/recovery/autoRepair.ts` (listed below).
+  'packages/backend/src/modules/task-execution/application/taskRepair.ts',
+  'packages/backend/src/modules/task-execution/domain/repairOptions.ts',
+  'packages/backend/src/modules/task-execution/application/ports/taskRepairStore.ts',
+  'packages/backend/src/modules/task-execution/infrastructure/taskRepairStore.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskRuntimeLifecyclePersistence.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskLifecycleWriteSequence.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskLifecycleCommittedEvents.ts',

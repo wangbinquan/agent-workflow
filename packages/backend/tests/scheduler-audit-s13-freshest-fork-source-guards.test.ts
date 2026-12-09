@@ -59,10 +59,13 @@ const RETRY_SRC = readFileSync(
 )
 // RFC-359 AC-1（第 8 刀）：修复原来有两份实现，这条 fork 探针盯的是退役那一份的
 // `helpers.ts`。锚点换到留下的那一份——「这个 fork 不得回来」的对象随实现走。
-const REPAIR_SRC = readFileSync(
-  join(SRC_ROOT, 'modules', 'task-execution', 'infrastructure', 'taskRouteRepairOperations.ts'),
-  'utf-8',
-)
+// RFC-675：留下的那一份拆成 application 的用例与 infrastructure 的存储（语句在那里），两份一起读。
+const REPAIR_SRC = [
+  'modules/task-execution/application/taskRepair.ts',
+  'modules/task-execution/infrastructure/taskRepairStore.ts',
+]
+  .map((path) => readFileSync(join(SRC_ROOT, path), 'utf-8'))
+  .join('\n')
 const FRESHNESS_SRC = readFileSync(
   join(SRC_ROOT, 'modules/task-execution/infrastructure/migration/oracle/legacyPickers.ts'),
   'utf-8',

@@ -292,17 +292,17 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
     why: 'RFC-402 具名 ledger 方法恢复了原包装器遮住的 call-adoption 站点：接管仍在执行的子任务时把 canceled/interrupted 的父 call 行恢复 running，保留原 allowedFrom、allowTerminal 与接管顺序；本次不修改这条既有恢复策略。RFC-404 只把它随调用节点主体从 nodeMechanics.ts 迁到 engine/node/shared/child-call/。',
   },
   {
-    site: 'modules/task-execution/infrastructure/taskRouteRepairOperations.ts:interrupted',
+    site: 'modules/task-execution/application/taskRepair.ts:interrupted',
     offTable: ['done', 'failed'],
-    why: '修复动作把已经走到终态的任务打回 interrupted 续跑：CR-1 从 failed（误判失败）、T3 / S3 从 done（误判完成）。表里 `interrupt` 只允许从 pending|running 出发——修复动作的存在前提正是「行已经走到了表说不该到的地方」。RFC-359 第 8 刀把两份修复实现合成一份，同一批边此前记在退役那一份的逐选项站点上。',
+    why: '修复动作把已经走到终态的任务打回 interrupted 续跑：CR-1 从 failed（误判失败）、T3 / S3 从 done（误判完成）。表里 `interrupt` 只允许从 pending|running 出发——修复动作的存在前提正是「行已经走到了表说不该到的地方」。RFC-359 第 8 刀把两份修复实现合成一份，同一批边此前记在退役那一份的逐选项站点上；RFC-675 只把站点随 preflight 从 infrastructure 迁到 application。',
   },
   {
-    site: 'modules/task-execution/infrastructure/taskRouteRepairOperations.ts:awaiting_review',
+    site: 'modules/task-execution/application/taskRepair.ts:awaiting_review',
     offTable: ['done'],
     why: 'R2 修复：评审行丢失时把 done 的任务退回 awaiting_review 重新评审。同上，来源是合并前记在 options-R2.ts 上的那条。',
   },
   {
-    site: 'modules/task-execution/infrastructure/taskRouteRepairOperations.ts:failed',
+    site: 'modules/task-execution/application/taskRepair.ts:failed',
     offTable: ['done'],
     why: 'T3 / S3 的 mark-task-failed：把误判为完成的任务改判失败。表里 `fail` 不允许从 done 出发；这条边只由人工修复产生。',
   },
