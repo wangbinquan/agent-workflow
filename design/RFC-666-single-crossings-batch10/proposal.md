@@ -1,6 +1,6 @@
 # RFC-666 单条跨越改经 owner（RFC-294 S17 第十批）
 
-- **状态**：In Progress（2026-12-08：设计门已过、按其定稿；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-08，`1b90d456`）。exact SHA 的主 CI run 48199722573 第 2 次尝试全绿：第 1 次 `system-mocks` 的孤儿服务用例超时（20.8 s，即 `docs/audit-backlog.md` 登记的环境性红格；本 RFC 不碰 `system-mocks`），只重跑该作业。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17；分批见 [RFC-654](../RFC-654-te-collab-table-access-batch1/design.md) 附录 A 第 10 批
   （“第 3 批之后”）；账本条目的 `removeWhen` 已由 RFC-661 改指“S17 第 10 批”。
