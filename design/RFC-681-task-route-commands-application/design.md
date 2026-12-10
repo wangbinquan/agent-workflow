@@ -129,3 +129,15 @@ S15 第四批之一：任务路由的命令进 application；`module-layer-viola
 - **突变**（22 种，都能过类型检查）：守卫全抓、SQLite 黄金抓 16 种，每种至少被一个推送 CI 的 SQLite 用例抓住；既有行为套件只抓得住其中 4 种。
 
 模拟补丁（`rfc681-gate-sim.patch`）基于 `68a8a1b0`，待 RFC-680 提交后落到主树（guard-manifest、RFC-624 规则与 RFC-653 下限要与 RFC-680 的改动合并）。
+
+## 6. 集中验证（2026-12-09）
+
+模拟补丁基于 `68a8a1b0`；RFC-680 先提交（`7569ce15`），本批的补丁落到其后的主树：除 guard-manifest 与 RFC-624 迁移规则的两个文件外原样应用，这三处手工合并（本批的规则因此是第 42 条，
+manifest 的新守卫一行排在 RFC-680 那行之后，各改动守卫的行数按实测同步）。候选 = HEAD `d0fc000d` + 工作树改动：
+
+- **静态**：tsgo 0 错；eslint `--max-warnings 0`（改动的 41 个 TS 文件）、prettier、depcheck（4,976 个模块，0 违规）、`lint:promises` 干净；`architecture:report --gates` 在
+  “HEAD + 候选”提交后的副本里退出 0，`module-layer-violations` 实测 0、门清单为空（在主树里它读已提交的源码，仍是 HEAD 的 1）。
+- **后端全量**（SQLite，`--randomize`；四块并行、两个重文件单跑，每块独立 home 与临时目录；在提交后的副本里跑）：3,341 个文件 28,413 例，28,268 过、144 跳过、1 红——`rfc321`
+  要可达的仓库历史，副本没有；同一用例在主树里 10 / 10 过。真实的 `~/.agent-workflow` 没有残留。
+- **两个引擎**（临时 PostgreSQL 17.12，tmpfs）：设计门的 29 个行为文件、入库黄金与新守卫共 31 个文件 693 例全过，其中 283 例是 PostgreSQL 半边。
+- **完整对拍**（AC-3）与突变：由实现门在最终候选上重做（§7）。

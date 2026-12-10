@@ -1,3 +1,10 @@
+## 2026-12-09 RFC-682 S15 第四批之二（Draft；`design/RFC-682-task-route-queries-application/`）
+
+- **本 RFC**：RFC-681 之后 `taskRouteOperations.ts` 余下的读投影（列表 / 摘要含单飞合并、详情、节点运行、事件、stdout、diff）、访问门、multipart、工厂与 RFC-681 的临时导出：
+  工厂与用例进 application（工厂调 `requireNodeRunPromptOperations`，进 composition 会让 `rfc510` 红），读投影进 infrastructure 的读适配经端口取用，composition 只装配；
+  节点运行投影里直读 collaboration 的 `doc_versions` 改经 collaboration 实现的澄清导航 SPI 新方法（非 async、保住 `Promise.all` 的开始次序），S17 账本 2 → 1；旧文件删除。
+- **计数**：12-09 对账分隔行之后第 3 个后继（RFC-680、681 之后）。调研与 RFC-681 同一份；设计门排在 RFC-681 的实现门之后，实现排在 RFC-681 提交之后（同一个文件）。
+
 ## 2026-12-09 RFC-681 S15 第四批之一（In Progress；`design/RFC-681-task-route-commands-application/`）
 
 - **本 RFC**：`task-execution/infrastructure/taskRouteOperations.ts`（2,838 行）按调研拆两批——本 RFC 迁命令（重试节点、同步工作流连同七道门与预览、续跑安全、人工执行门，约 1,125 行）
@@ -9,6 +16,8 @@
 - **设计门**（design §5）：通过、无阻断；整批模拟（47 个文件，含入库黄金）两个引擎上对 HEAD 0 差异（SQLite 66 次调用 / PostgreSQL 67 次），行为套件 598 / 598，RFC-653
   601 / 162 / 67 / 25 → 604 / 171 / 70 / 25，`module-layer-violations` 1 → 0；22 种突变守卫全抓。应修七条折入 design：读端口补全、`requireTaskRow` 随迁（命令 30 个错误构造点）、
   避开值环的注入、行类型用别名、人工执行门的解码器、锁清单订正、RFC-653 下限收紧；推送 CI 上继承读与快照读两条只靠守卫，明确接受。
+- **集中验证**（design §6）：补丁落到 RFC-680 之后的主树（guard-manifest 与 RFC-624 规则手工合并，本批规则为第 42 条）；静态检查通过，提交后的副本里架构报表门 0、
+  `module-layer-violations` 0；后端全量（`--randomize`）3,341 个文件 28,413 例只红缺仓库历史的 `rfc321`（主树 10 / 10）；两个引擎 31 个文件 693 例全过。实现门进行中。
 
 ## 2026-12-09 RFC-680 S17 第十三批（Done；`7569ce15`；`design/RFC-680-development-adapter-definition-rows-batch13/`）
 - **CI**：exact SHA `7569ce15` 的主 CI run 48487456676 第 1 次尝试全绿（30 成功、3 跳过）。RFC-680 Done；S17 模块账本 6 → 2（余 S15 名下 2 条），`RFC-294 W4-E8` 出开放后继词表。
