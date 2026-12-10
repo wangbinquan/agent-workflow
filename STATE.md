@@ -7,7 +7,8 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-679 S15 第三批（In Progress；`design/RFC-679-workgroup-room-use-cases-application/`）
+## 2026-12-09 RFC-679 S15 第三批（Done；`30dc70f3`；`design/RFC-679-workgroup-room-use-cases-application/`）
+- **CI**：exact SHA `30dc70f3` 的主 CI run 48446300967 一次全绿（29 成功、3 跳过）。RFC-679 Done；S15 第三批完成、RFC-678 偏离 1 了结；§1.2 12-06 分隔行之后第 20 个后继，RFC-294 对账到期（plan §0 第 10 条），开工下一个后继前先做。
 
 - **本 RFC**：工作组任务房的七个命令与三个查询（RFC-678 逐字迁入 task-execution 的 `infrastructure/`，偏离 1）进 `application/workgroup/`，纯规则进
   `domain/workgroup/`；基础设施只留事务运行器与事务内房间会话（每个方法是 HEAD 的一条语句，逐字）。形状取事务内会话：房间的事务先读后判、外部端口夹在语句之间，

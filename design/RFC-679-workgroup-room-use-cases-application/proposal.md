@@ -1,6 +1,6 @@
 # RFC-679 工作组任务房的用例归位 application（RFC-294 S15 第三批）
 
-- **状态**：In Progress（2026-12-09：设计门通过、无阻断，应修四条已折入 design；实现中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-09，`30dc70f3`）。exact SHA `30dc70f3` 的主 CI run 48446300967 一次全绿（29 成功、3 跳过）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第三批；承接
   [RFC-678](../RFC-678-workgroup-task-room-into-task-execution/proposal.md) design §3 偏离 1（C10），RFC-678 收口时已把这一项写进 S15 的范围清单。
