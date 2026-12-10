@@ -276,6 +276,7 @@
 | — | **2026-12-09 对账**（[review-2026-12-09](./review-2026-12-09.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 | S17 第十三批 | [RFC-680](../RFC-680-development-adapter-definition-rows-batch13/proposal.md) | integration 的开发适配器定义存储（两张表的全部语句、撞名分类与两个 409、发布事务、ACL identity）逐字迁入 development-automation 的 `infrastructure/developmentAdapterDefinitionRows.ts`，结构化实现 integration 的 `DevelopmentAdapterStore`；integration 声明工厂端口（`application/ports/developmentAdapterDefinitions.ts`），八个组合函数以必填入参取工厂，bootstrap 五处生产装配点交入 owner 工厂；工具连接读取改为经端口的适配；`integration/infrastructure/developmentAdapterStore.ts` 删除、不留转出；清偿 W4-E8 名下 4 条（模块账本 6 → 2） | `rfc680-development-adapter-definition-rows-boundary`（覆盖：指定文件——账本与开放后继、只读改动文件的跨越与负对照、编译期必填、锚定的 bootstrap 接线、两个引擎上对内联的 HEAD 语句对拍：SQL / 绑定值 / 次序 / 返回值 / 错误 / 行与句柄、撞库分类与 ACL 句柄的探针；已登记 guard-manifest，加入推送 PostgreSQL 门）；全仓：`rfc317-table-ownership`（模块 JSON 账本 6 → 2，`RFC-294 W4-E8` 出开放后继词表）、`rfc624`（登记 RFC-680 规则） |
 | S15 第四批之一 | [RFC-681](../RFC-681-task-route-commands-application/proposal.md) | task-execution `infrastructure/taskRouteOperations.ts` 的命令用例（重试节点与续跑安全、同步工作流连同七道门与预览、人工执行门、可见工作流读取）进 `application/taskRoutes/`（`retryNode.ts`、`syncWorkflow.ts`、`taskRouteGates.ts`），纯规则进 `domain/taskRetry.ts`；端口 `application/ports/taskRouteCommands.ts`（事务内会话九个成员、运行器三处内联转交 HEAD 的原语、事务外的读、回滚效应、提交后发布）由 `infrastructure/taskRouteCommandSession.ts` 实现，四笔事务的回调仍内联在用例里、每个 404 / 409 仍在回调里抛；`application/ports/taskSplit.ts` 删除（行类型进 `domain/taskCreationRows.ts`），`module-layer-violations` 1 → 0；读投影、工厂与 `doc_versions` 跨越留给 RFC-682 | `rfc681-task-route-commands-application-boundary`（落位、分层、语句只在会话、事务形状、逐用例的次序锚点、时钟与 id、错误构造点、提交后次序，负对照，已登记 guard-manifest）、`rfc681-task-route-command-goldens`（两个引擎的入库黄金：HEAD 录、候选重放）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异；覆盖：全仓——`rfc376`（`module-layer-violations` 上限 0）、`rfc629`（RFC-653 下限收紧到 604 / 171 / 70 / 25）、`rfc624`（登记 RFC-681 规则）；指定文件——新守卫与入库黄金 |
+| S15 第四批之二 | [RFC-682](../RFC-682-task-route-queries-application/proposal.md) | task-execution `infrastructure/taskRouteOperations.ts` 余下的读用例（访问门与成员面板、multipart 启动、节点运行投影、事件与 stdout 的运行归属门、diff、内建候选工作流读）与工厂进 `application/taskRoutes/`（`taskRouteQueries.ts`、`taskRouteOperations.ts`）；读端口 `application/ports/taskRouteReads.ts`（13 个成员：整段投影交回，其余各为 HEAD 的一条语句、交回查询本身）由 `infrastructure/taskRouteReads.ts` 实现，composition 的 `composeTaskRouteOperations` 只装配；节点运行投影对 `doc_versions` 的直读改经 collaboration 实现的澄清导航 SPI（`reviewDocumentVersions`，非 async、保住 `Promise.all` 的开始次序），清偿 S17 一条（模块账本 2 → 1）；旧文件删除、不留转出 | `rfc682-task-route-queries-application-boundary`（落位、分层、语句只在读适配、装配只装配、错误构造点、门的次序、单飞，负对照，已登记 guard-manifest）、`rfc682-task-route-read-goldens`（两个引擎的入库黄金：HEAD 录、候选重放，遮蔽工具链文案）、`task-diff-budget-branches`（多仓 diff 的 1 MiB 预算分支，实现门补）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异；覆盖：全仓——`rfc317-table-ownership`（模块 JSON 账本 2 → 1）、`rfc624`（登记 RFC-682 规则）；指定文件——新守卫与入库黄金 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -934,7 +935,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 进度：第一批 [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md)（Done，2026-12-09，`7a78ecec`）——任务成员用例进 application，`taskCollab.ts` 删除；余下评审、提问、澄清、任务路由操作、修复各批（拆分见 RFC-674 调研，记在 `STATE.md`）。
 > 第二批 [RFC-675](../RFC-675-task-repair-use-cases-application/proposal.md)（Done，2026-12-09，`75bbbf09`）——任务修复用例进 application，`taskRouteRepairOperations.ts` 与 `taskLifecycleAutoRepairCommand.ts` 删除。
 > 第三批 [RFC-679](../RFC-679-workgroup-room-use-cases-application/proposal.md)（Done，2026-12-09，`30dc70f3`）——工作组任务房的七个命令与三个查询进 application、纯规则进 domain，infrastructure 只留事务运行器与事务内房间会话；RFC-678 偏离 1 了结。余下评审、提问、澄清（含 `clarify/autoDispatch.ts`，S17 账本一条）与任务路由操作（`taskRouteOperations.ts`，S17 账本一条）。
-> 第四批之一 [RFC-681](../RFC-681-task-route-commands-application/proposal.md)（Done，2026-12-10，`48971783`）——任务路由的命令用例进 application（事务内会话的形状），`taskSplit.ts` 删除、`module-layer-violations` 1 → 0。第四批之二 [RFC-682](../RFC-682-task-route-queries-application/proposal.md)（读投影、工厂、`doc_versions`，删 `taskRouteOperations.ts`）随后。
+> 第四批之一 [RFC-681](../RFC-681-task-route-commands-application/proposal.md)（Done，2026-12-10，`48971783`）——任务路由的命令用例进 application（事务内会话的形状），`taskSplit.ts` 删除、`module-layer-violations` 1 → 0。第四批之二 [RFC-682](../RFC-682-task-route-queries-application/proposal.md)（Done，2026-12-10，`da32c89e`）——读用例与工厂进 application（读端口：整段投影交回、单条语句交回查询本身），`doc_versions` 跨越经澄清导航 SPI 清偿（S17 账本 2 → 1），`taskRouteOperations.ts` 删除。
 
 - **目标**：collaboration 与 task-execution 里整段停在 infrastructure 的用例迁到 application，规则进 domain，infrastructure 只留端口实现
   （design §2“infrastructure 的含义”、§3 常驻规则 10）。
@@ -942,7 +943,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - collaboration：`infrastructure/review.ts`、`taskQuestionDispatch.ts`、`taskQuestions.ts`、`clarify/autoDispatch.ts`、
     `clarify/service.ts`、`taskCollab.ts`；（2026-12-10，[RFC-683](../RFC-683-clarify-answer-chain-application/proposal.md) 调研补入）与自动派发同链的 `clarify/seal.ts`（作答落定，
     整笔事务的判定在 infrastructure）与 `clarify/rerunLedger.ts`（重跑账本规则）；
-  - task-execution：`infrastructure/taskRouteOperations.ts`、`taskRouteRepairOperations.ts`；`application/ports/taskSplit.ts` 以类型取持久化面
+  - task-execution：`infrastructure/taskRouteOperations.ts`（RFC-681 / 682 迁出、删除）、`taskRouteRepairOperations.ts`；`application/ports/taskSplit.ts` 以类型取持久化面
     （RFC-661 登记给 S15，`module-layer-violations` 的唯一一条；2026-12-09 对账 R33 补入清单；RFC-681 清偿：行类型进 domain、端口文件删除，1 → 0）。
   - （RFC-678 偏离 1；[RFC-679](../RFC-679-workgroup-room-use-cases-application/proposal.md) 了结）工作组任务房的七个命令 / 三个查询（task-execution `infrastructure/workgroupTaskRoomCommands.ts`、`…Queries.ts`）进 `application/workgroup/`，房间的语句逐条留在事务内房间会话的 infrastructure 实现（RFC-679 design §0：房间的事务先读后判、外部端口夹在语句之间，整段事务体下沉等于编排仍在 infrastructure）；以 RFC-678 的 HEAD 黄金与两个引擎上的完整对拍验证。
 - **退出门**：清单内的用例入口迁出，原位置不留转出（同 S13：清单即退出门）。“规则拒绝所在层”的分布只在 dated review 里跟踪。
@@ -993,6 +994,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 可与 S15 并行；清偿时同批从 `OPEN_SUCCESSORS` 删去 `RFC-294 W4-E8`。
 > 第十三批 [RFC-680](../RFC-680-development-adapter-definition-rows-batch13/proposal.md)（Done，2026-12-09，`7569ce15`）——开发适配器定义与修订的存储迁入 development-automation（结构化实现 integration
 > 的 `DevelopmentAdapterStore`，integration 声明工厂端口、组合函数必填、bootstrap 交入），4 条清偿，门的集合 6 → 2；`RFC-294 W4-E8` 出开放后继词表。S17 余 S15 名下 2 条。
+> S15 第四批之二 [RFC-682](../RFC-682-task-route-queries-application/proposal.md)（Done，2026-12-10，`da32c89e`）——节点运行投影读评审文档版本改经 collaboration 实现的澄清导航 SPI，`doc_versions` 一条清偿，门的集合 2 → 1。S17 余 RFC-683 的一条（`clarify/autoDispatch.ts` 按操作读已提交事件）。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
 > 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门不设读模型登记
@@ -1652,7 +1654,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - [x] S1～S8 Done（2026-11-03：全部 Done——S6 由 RFC-402～424 落地，退出门核对见 §3 S6；S7 由 RFC-401 落地；S2 由 S2a / S2b / S2c 落地，
       S2c 余项为 RFC-425～433，退出门核对见 §3 S2）；
 - [x] S9～S13 Done（2026-11-09 新增，见 §3；S11（11-10）、S13（11-13）、S10（11-19）关闭，S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭）；
-- [ ] S14～S17 Done（2026-12-04 新增，见 §3；S14、S16 已于 2026-12-05 完成；S15 进行中（4 批）；S17 进行中，余 S15 名下 2 条；第十三批由 RFC-680 清偿）；S18、S19 Done（2026-12-06 新增；
+- [ ] S14～S17 Done（2026-12-04 新增，见 §3；S14、S16 已于 2026-12-05 完成；S15 进行中（5 批）；S17 进行中，余 S15 名下 1 条（RFC-683）；第十三批由 RFC-680 清偿）；S18、S19 Done（2026-12-06 新增；
       S19 于 2026-12-06、S18 于 2026-12-09 完成）；S20、S21 Done（2026-12-09 新增）；
 - [ ] W4 余项（E5、E8；E9、E10 于 2026-12-04 核销）、W5 余项、W7 余项（2026-10-31 核销）、W9-C（2026-12-09 对账记 Done）、W9-C2、W9-E、W9-D Done；W8 仅在新能力 RFC 获批时要求；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；

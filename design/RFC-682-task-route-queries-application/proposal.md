@@ -1,6 +1,6 @@
 # RFC-682 任务路由的读投影、工厂与 `doc_versions` 跨越（RFC-294 S15 第四批之二）
 
-- **状态**：In Progress（2026-12-09：调研完成〔与 RFC-681 同一份调研〕；2026-12-10：设计门通过，见 design §5；集中验证见 §6；实现门通过、无阻断与应修，细项已处理，见 §7）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，
+- **状态**：Done（2026-12-10，`da32c89e`）。exact SHA `da32c89e` 的主 CI run 48562226060（`mode=full`）第 1 次尝试一格红：迁移分片 5/8 的 `rfc395-v2-integration-research`〔postgresql〕超时（26.9 s，上限 25 s），属 `docs/audit-backlog.md` 已登记的环境性红格（归属待用户指定），与本提交无关（依据见 `STATE.md`），其余作业成功；只重跑失败作业的第 2 次全绿（30 成功、3 跳过；该用例 7.1 s）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，
   不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15 第四批之二（第四批之一为
   [RFC-681](../RFC-681-task-route-commands-application/proposal.md)）；S17 表归属账本的一条（`doc_versions`）。

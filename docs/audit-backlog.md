@@ -30,6 +30,9 @@
 第 4 次尝试分片 1/2 仍无 runner（15:20:36 → 15:35:37 取消）；第 5 次尝试分到 runner 并通过，run 转绿（29 成功、3 跳过）。其后 RFC-662 时限修复提交 `8e7ceabf` 的 run 48340409969（两次尝试；其余 17 个作业含后端四分片全绿）、文档提交 `5b58ce67` 的 run 48343493156 的 macOS 构建作业同样无 runner（0 步，排队 15 分钟后取消），未再重跑，等后继提交的 CI 作后继证据；其后 `cfcbdeb6` 的 run 48366106937 第 1、2 次尝试 macOS 构建同样无 runner，第 3 次分到 runner、全绿（21 成功）；后者另有
 `system-mocks` 的“孤儿服务退出而不是一直占着端口”超时（20.8 s，同上文 12-08 一条；该提交只改 `design/`、`docs/` 与 `STATE.md`）。macOS e2e 作业自身的时限是 20 分钟（`.github/workflows/ci-work.yml` 的 `e2e-macos`），
 取消发生在排队 15 分钟处，不是作业时限。
+2026-12-10：RFC-682 提交 `da32c89e` 的 run 48562226060 迁移分片 5/8 `rfc395-v2-integration-research`〔postgresql〕超时（26.9 s，上限 25 s）；同一用例〔sqlite〕4.9 → 17.3 s，
+同分片 193 个 ≥1 s 的用例对 RFC-681 的 run 48508062779 中位慢 1.5 倍——runner 整体变慢；该用例的导入闭包（775 个文件）不含该提交改动的源文件。只重跑失败作业，
+第 2 次〔postgresql〕7.1 s 通过。
 **夜跑（`backend-full-nightly`，全量双引擎 + 覆盖率插桩，CI 默认用例时限 15 s）连续三晚红**，两类：
 - RFC-662 守卫 `packages/backend/tests/rfc662-transport-neutral-error-categories-boundary.test.ts` 的 AC-3 负对照（整树普查跑两遍）：10.1 s（12-07 过）、15.9 s（12-08 超时，
   run 48062054195）、15.5 s（12-09 超时，run 48318582180）。属本会话（RFC-662 的作者会话），已自行修复：两个整树普查用例给显式 60 s 时限（同其他整树扫描守卫）。
