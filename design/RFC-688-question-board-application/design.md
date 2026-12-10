@@ -40,8 +40,8 @@
    - 时钟与 id 的位置（对账事务内一次 `Date.now` 与每行一次 `ulid`；确认两次；手动换目标事务内两次；加设计者事务前一次、插入路径事务内一次 `ulid`；移入两次、移出一次，都在锁 B 里；
      打开写入事务前 `at` 与三个 `ulid(at)`、回调内一次 `ulid(at)`——PostgreSQL 40001 重放时再取）；
    - 错误构造点原样（看板 22、打开写入 2 个 409 与 1 个裸 `Error`；RFC-662 按码计），手动输入的 422 不合并成助手；
-   - 延迟 `import`：路由适配的看板载入（`collaborationRouteOperations.ts:37`）照旧延迟，用例与依赖工厂两个都延迟（RFC-683 §0.4，守载入时机）；命令上下文对打开写入存储的构造照旧静态；
-   - 行类型：application 不取 `PersistenceTables`——轮次复用 RFC-683 的 28 列 `ClarifySealRound`，条目新立 28 列的 `task_questions` 结构化别名，infrastructure 做逐键、双向的类型相等检查；
+   - 延迟 `import`：路由适配的看板载入（`collaborationRouteOperations.ts:37`）照旧延迟，用例与依赖工厂两个都延迟（RFC-683 §0.4 的形状）。看板经问题派发早已由组合根静态载入，延迟不改变载入时机，保留的是 HEAD 的写法（RFC-689 调研更正，见其 design §0.4）；命令上下文对打开写入存储的构造照旧静态；
+   - 行类型：application 不取 `PersistenceTables`——轮次复用 RFC-683 的 28 列 `ClarifySealRound`，条目新立 29 列的 `task_questions` 结构化别名，infrastructure 做逐键、双向的类型相等检查；
      作答摘要的入参取 `Pick<ReturnType<typeof projectClarifyAnswers>, 'firstAnswer'>`；不加模块级状态（RFC-673）。
 5. **文件布局**（设计门定稿）：
 

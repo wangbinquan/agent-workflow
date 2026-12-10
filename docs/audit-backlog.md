@@ -34,6 +34,7 @@
 同分片 193 个 ≥1 s 的用例对 RFC-681 的 run 48508062779 中位慢 1.5 倍——runner 整体变慢；该用例的导入闭包（775 个文件）不含该提交改动的源文件。只重跑失败作业，
 第 2 次〔postgresql〕7.1 s 通过。
 同日：RFC-683 提交 `91f9053c` 的 run 48625235633 `system-mocks` 的“孤儿服务退出而不是一直占着端口”超时（20.9 s，`state=Sl`；该提交不碰 `packages/system-mocks`，system-mocks 也不取 backend 代码）；同一 run 的 macOS Playwright e2e 分片 2/2 没分到 runner（0 步、空 runner 名，19:13:48 排队、19:40:08 取消），`full-ci` 记为 abandoned。未重跑，以修复提交的 CI 作后继证据（该 run 另有一格红属 RFC-683 本身：删 `clarify/seal.ts` 后 RFC-395 research 的 Markdown 链接失效，已修）。
+同日修复提交 `0189a0ac` 的 run 48631540072：macOS“构建生产二进制 + e2e 产物”没分到 runner（0 步、空 runner 名，19:44:02 排队、19:59:05 取消，整 15 分钟），依赖它的 macOS e2e 都没跑；同一 run 后端 4/4 分片的 `rfc363` 一例见下文该用例的条目。
 **夜跑（`backend-full-nightly`，全量双引擎 + 覆盖率插桩，CI 默认用例时限 15 s）连续三晚红**，两类：
 - RFC-662 守卫 `packages/backend/tests/rfc662-transport-neutral-error-categories-boundary.test.ts` 的 AC-3 负对照（整树普查跑两遍）：10.1 s（12-07 过）、15.9 s（12-08 超时，
   run 48062054195）、15.5 s（12-09 超时，run 48318582180）。属本会话（RFC-662 的作者会话），已自行修复：两个整树普查用例给显式 60 s 时限（同其他整树扫描守卫）。
@@ -49,6 +50,12 @@
 2026-12-09（RFC-294 对账 [review-2026-12-09](../design/RFC-294-backend-layered-target-architecture/review-2026-12-09.md) F43、R31）：RFC-660～679 二十个后继里 7 个的 exact-SHA 证据落在重跑或
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
+
+## MCP `dispatch_task_questions` 的 `entryIds` 描述与行为不一致（2026-12-10，RFC-689 调研，未修）
+
+- 现象：工具把 `entryIds` 描述成 “Restrict to these entries; omit to send everything staged”（`packages/backend/src/modules/collaboration/inbound/mcp/gateTools.ts:452-455`），处理器把 `args.entryIds` 原样交给路由操作（`:460-465`）；省略时路由得到空列表，以 422 `entry-ids-required` 拒绝（`inbound/http/taskQuestionRoutes.ts:256-265`），决定入口也拒空列表（`infrastructure/taskQuestionDispatch.ts:578-582`）。按描述省略参数的 MCP 调用方得到 422。
+- 归属：功能问题，HEAD 行为；RFC-689 是保持行为的迁移，原样保留。
+- 待办（待用户定）：改描述（必填、非空）还是改行为（省略时发送全部待下发；RFC-132 PR-D' 起路由要求显式列表，改行为是产品取舍）。
 
 ## PostgreSQL 15：预检接受，但应用查询用到 16 起才有的 `pg_input_is_valid`（2026-12-05 观察，未修）
 
@@ -5944,3 +5951,4 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
   追绿，如实记录。
 - 待办：先让这次失败带出驱动的原始错误（现在只看得到包装后的一句），再判断是任务启动事务的回滚时序问题还是夹具的问题。它每出现一次
   就让一轮主 CI 少一格，值得单独查。
+- 2026-12-10 另一条用例、另一种症状：`multipart uploads land before Task admission and consume the same prepared receipt`〔sqlite〕在 `0189a0ac`（RFC-683 的链接修复，只改文档）的 run 48631540072 后端 4/4 分片失败——夹具的 `inspect` 在 `admit` 里读 `join(path, 'inputs', 'attachment.txt')` 报 ENOENT，路径是相对的 `inputs/attachment.txt`，即 `prepared.worktreePath` 为空串（`tests/rfc363-task-preparation-admission.test.ts:620`，经 `rootTaskAdmission.ts:205`）。同一用例在 `91f9053c` 的 run 48625235633 后端 4/4 分片通过（2,156 ms），两个提交之间只有文档改动，不属于这两次提交。带上传时内核从不延后准备（`application/launch/rootTaskLaunch.ts:298`），所以空路径不是 `deferralApplies` 那一支（`infrastructure/taskRouteWorkspaceParticipant.ts:120-125`）。复现线索：该分片的随机种子 61764（`GITHUB_RUN_NUMBER * 10 + 4`）。未重跑。待办（归属待定）：用这个种子单跑该文件，找出空 `worktreePath` 来自哪一支（疑与 `--randomize` 下同文件的用例次序有关）。

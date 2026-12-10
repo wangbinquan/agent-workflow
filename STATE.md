@@ -1,3 +1,9 @@
+## 2026-12-10 RFC-689 S15 第七批之二（Draft；`design/RFC-689-question-dispatch-application/`）
+
+- **本 RFC**：collaboration 的问题派发（`taskQuestionDispatch.ts` 2,530 行：决定、自动、延后三个入口，锁 B 里的管线、规划与一笔大事务的提交，借壳）进 application，纯助手进 domain；读端口（约 19 个成员）、事务内会话（约 21 个成员，决定日志经会话成员）、存储（一条根句柄写）；RFC-683 的两个派发依赖成员保留、改调用例；文件删除、不留转出。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-688 之后、RFC-686 之前）。
+- **调研**（只读 subagent，HEAD `752ef5de`）：19 个错误构造点（借壳以外 17）、一个内联事务作用域；取它的测试 24 个、文本锁约 17 个测试文件与选择语义账本；借壳只读、并入本批（单拆要让 6 处锁与账本各改两次）；打桩实测 CI 今天走不到的分支 14 条（空 id 422、任务 404、旧门修订、事务内重放、认领输、事务内在途阻塞、同一个门上的第二次决定等），由新黄金补；RFC-683 的黄金已逐语句录着无决定的派发。更正两处既有记载：`task_questions` 是 29 列（RFC-688 §0.4 写成 28）；澄清、看板与派发的延迟 import 不改变载入时机（目标早已由组合根经收敛适配静态载入）：RFC-688 的随本次订正，RFC-683 的在其 Done 记录里订正，RFC-684 的文档与 RFC-683 的两处代码注释随 RFC-684 订正。另记一条功能问题：MCP `dispatch_task_questions` 的 `entryIds` 描述与行为不一致（`docs/audit-backlog.md`）。
+
 ## 2026-12-10 RFC-688 S15 第七批之一（Draft；`design/RFC-688-question-board-application/`）
 
 - **本 RFC**：collaboration 的提问看板（`taskQuestions.ts` 1,482 行：列表——每次 GET 逐轮懒对账写、确认、改派、移入 / 移出待下发、新建手动提问）与手动提问的打开写入（`manualQuestionOpenWriter.ts` 178 行，可串行化事务里判定，补入 S15 清单）进 application，任务是否接受提问的规则进 domain；读端口（12 个成员）、看板的事务内会话（四笔事务）与存储（三条根句柄写）、打开写入的可串行化会话；对账 upsert 与已落定问题读留作写入协议（落定与自动派发共用）；`taskQuestions.ts` 删除。
