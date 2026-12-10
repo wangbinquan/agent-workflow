@@ -42,6 +42,10 @@
 **待办（owner：用户指定）**：按“不走 RFC：测试稳定性修复”一次处理——例如在用例环境里关掉 git 自动维护（`GIT_CONFIG_COUNT` 注入 `maintenance.auto=false`、`gc.auto=0`），
 按实测放宽或拆分两个 PostgreSQL 用例，查明孤儿服务为何不退出。
 
+2026-12-09（RFC-294 对账 [review-2026-12-09](../design/RFC-294-backend-layered-target-architecture/review-2026-12-09.md) F43、R31）：RFC-660～679 二十个后继里 7 个的 exact-SHA 证据落在重跑或
+后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
+macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
+
 ## PostgreSQL 15：预检接受，但应用查询用到 16 起才有的 `pg_input_is_valid`（2026-12-05 观察，未修）
 
 **现象**：RFC-656 实现门在 PostgreSQL 15.20 上跑升级矩阵分片与 `rfc395-o3-owner-facts`：4 例与两个矩阵分片因 `function pg_input_is_valid(text, unknown) does not exist` 失败，HEAD 上同样如此；

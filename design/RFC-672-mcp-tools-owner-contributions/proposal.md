@@ -1,6 +1,7 @@
 # RFC-672 MCP 工具与资源 kind 改由 owner 贡献、platform/mcp 只留机制（RFC-294 S18 第三步之二）
 
-- **状态**：Done（2026-12-09，`07d980e1`）。exact SHA 的主 CI run 48275328145 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。
+- **状态**：Done（2026-12-09，`07d980e1`）。exact SHA 的主 CI run 48275328145 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。Done 之后：工具表改在组合时登记，
+  使 `tests/rfc247-api-docs.test.ts` 两例依赖随机顺序，RFC-677 的后继 run 48361725096（种子 61522）暴露、`cfcbdeb6` 修复（design §8；RFC-294 review-2026-12-09 F42）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S18；前一步 [RFC-670](../RFC-670-route-declared-operation-ids/proposal.md)。
 

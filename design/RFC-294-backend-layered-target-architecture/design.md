@@ -126,7 +126,8 @@ packages/backend/src/
 4. 跨业务模块只 import provider 的 `public/{commands,queries,participants,events,types,operations}` 精确入口；
    consumer-owned required SPI 只能由 bootstrap 与指定 adapter import `composition/required-ports`；
 5. bootstrap 之外不得有生产态的模块级可变单例 setter（`set*` / `register*Provider` / `bind*` 侧表 / reset hook）；
-   路由与操作描述的注册不属于此类；
+   路由与操作描述的注册不属于此类；platform 里允许的 reset 钩子只有登记的注册表与已入账例外上的测试接缝
+   （`architecture/module-singleton-exceptions.json`，RFC-673；2026-12-09 对账 R29 补句，与 plan S18 的退出门对齐）；
 6. 事务回调内不广播 WebSocket、不发布已提交事件、不发事实信号、不起进程、不访问网络、不写文件、不跑 git（门：RFC-653 的
    `tests/architecture/transactionEffects.ts`，全仓扫描在 `rfc629-shared-program-guards`，例外清单为空）；
 7. `platform/**` 禁 import `modules/**`；
@@ -386,6 +387,8 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
 
 - domain / application 错误不携带 HTTP status；唯一的 public 映射是 `platform/errors/publicError.ts` 的
   `toPublicError` / `PublicErrorDTO`，由 HTTP / MCP / WS 映射转换 transport status。
+- 错误带传输无关的类别（`platform/errors/errorCategory.ts`，RFC-662）；“类别 → HTTP 状态”只有 `platform/http/errorStatus.ts` 一张表，
+  入站适配器与跨进程格式经它换算（2026-12-09 对账 R29 补句）。
 - 现有错误码保持兼容；迁移不是重命名错误码的授权。两套实现对同一输入给出不同错误码属于缺陷（review F7）。
 
 ## 5. Task Execution 模块
@@ -728,7 +731,7 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 
 ## 14. 架构不变量与终局判据
 
-当前值见最近一次 dated review（最近为 [2026-12-06](./review-2026-12-06.md) §3）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
+当前值见最近一次 dated review（最近为 [2026-12-09](./review-2026-12-09.md) §3）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
 
 | 不变量                                                               | 终局                                            |
 | -------------------------------------------------------------------- | ----------------------------------------------- |
