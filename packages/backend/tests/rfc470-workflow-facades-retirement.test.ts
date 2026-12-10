@@ -181,12 +181,20 @@ describe('RFC-470 —— 启动资源适配器归 resource-catalog', () => {
 
 describe('RFC-470 —— 同步预览与同步门经端口读、经注入的校验判', () => {
   test('taskRouteOperations 不再取 getWorkflow，两处经 dependencies.readWorkflow 读行', () => {
-    const routes = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
+    // RFC-681: the sync gate and the preview moved to task-execution's application; the preview's reads come through
+    // the commands' read port (a new set per preview, `createWorkflowSyncPreviewReads(db)` behind it).
+    const routes = read('modules/task-execution/application/taskRoutes/syncWorkflow.ts')
+    expect(read('modules/task-execution/infrastructure/taskRouteOperations.ts')).not.toMatch(
+      /\bgetWorkflow\(/,
+    )
     expect(routes).not.toMatch(/\bgetWorkflow\(/)
     expect(routes.split('await dependencies.readWorkflow(task.workflowId)').length - 1).toBe(2)
     // RFC-478: the query takes its four reads through task-execution's own port instead of the db handle.
     expect(routes).toMatch(
-      /computeWorkflowSyncPreview\(\s*createWorkflowSyncPreviewReads\(dependencies\.db\),\s*task,\s*workflow,\s*dependencies\.resourceAuthorityFor\(actor\),\s*dependencies\.validateHostWorkflow,\s*\)/,
+      /computeWorkflowSyncPreview\(\s*dependencies\.reads\.syncPreviewReads\(\),\s*task,\s*workflow,\s*dependencies\.resourceAuthorityFor\(actor\),\s*dependencies\.validateHostWorkflow,\s*\)/,
+    )
+    expect(read('modules/task-execution/infrastructure/taskRouteCommandSession.ts')).toContain(
+      'syncPreviewReads: () => createWorkflowSyncPreviewReads(db),',
     )
     expect(read('modules/task-execution/composition/providerRuntime.ts')).toMatch(
       /readWorkflow: \(workflowId\) =>\s+taskRouteLaunchDependencies\.agent\.resources\.readWorkflow\(workflowId\),/,

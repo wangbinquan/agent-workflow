@@ -155,8 +155,9 @@ describe('RFC-349 single-aggregate task transaction', () => {
       'withSerializableTaskExecution',
     )
     // 跨聚合不变量仍然必须留在 SERIALIZABLE 上；别把这次替换扩大成全面降级。
+    // RFC-681: the retry / sync admissions open through the commands' runner, which forwards to it.
     const routes = readFileSync(
-      resolve(backendRoot, 'src/modules/task-execution/infrastructure/taskRouteOperations.ts'),
+      resolve(backendRoot, 'src/modules/task-execution/infrastructure/taskRouteCommandSession.ts'),
       'utf8',
     )
     expect(routes).toContain('withSerializableTaskExecution(')

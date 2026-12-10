@@ -157,8 +157,9 @@ describe('RFC-108 T9 — refuse-on-survivor wiring (source-text)', () => {
     ),
     'utf8',
   )
+  // RFC-681: retry / sync's continuation safety moved to task-execution's application.
   const routeOperationsSrc = readFileSync(
-    join(import.meta.dir, '../src/modules/task-execution/infrastructure/taskRouteOperations.ts'),
+    join(import.meta.dir, '../src/modules/task-execution/application/taskRoutes/retryNode.ts'),
     'utf8',
   )
   const runnerSrc = readTaskAgentSources()
@@ -166,7 +167,7 @@ describe('RFC-108 T9 — refuse-on-survivor wiring (source-text)', () => {
   test('resume and retry escalate (409 refuse) on kill-failed', () => {
     // RFC-424: services/task.ts's `escalateLiveChildSurvived` went with the test-only resume entry.
     // Production resume refuses through `markUnsafeResume` (the resume participant), retry / sync
-    // through `escalateUnsafeContinuation` (taskRouteOperations); both record the code as errorSummary.
+    // through `escalateUnsafeContinuation` (RFC-681: application/taskRoutes/retryNode); both record the code as errorSummary.
     expect((resumeSrc.match(/code: 'live-child-survived'/g) ?? []).length).toBeGreaterThanOrEqual(2)
     expect(resumeSrc).toContain('errorSummary: input.code')
     expect(routeOperationsSrc).toContain("code: 'live-child-survived'")

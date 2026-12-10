@@ -68,12 +68,22 @@ const RESUME_PARTICIPANT = resolve(
   'infrastructure',
   'childTaskLifecycleParticipant.ts',
 )
+// RFC-681: retry / sync's continuation safety moved to task-execution's application; the kill and the reset are the
+// commands' continuation port (implemented in `infrastructure/taskRouteCommandSession.ts`).
 const RETRY_OPERATIONS = resolve(
   BACKEND_SRC,
   'modules',
   'task-execution',
+  'application',
+  'taskRoutes',
+  'retryNode.ts',
+)
+const RETRY_EFFECTS = resolve(
+  BACKEND_SRC,
+  'modules',
+  'task-execution',
   'infrastructure',
-  'taskRouteOperations.ts',
+  'taskRouteCommandSession.ts',
 )
 // RFC-572: the process helpers and the daemon lock moved from util/ into platform/execution/local.
 const PROCESS_UTIL = resolve(BACKEND_SRC, 'platform', 'execution', 'local', 'process.ts')
@@ -223,11 +233,22 @@ describe('S-15 guard: nodeRuns.pid is consumed by process governance', () => {
     )
 
     const retry = readFileSync(RETRY_OPERATIONS, 'utf8')
-    expect(countNonCommentMatches(retry, /await killStaleRunProcessTree\(run\)/g)).toBe(1)
-    const retryKill = retry.indexOf('await killStaleRunProcessTree(run)')
     expect(
-      retry.indexOf('await rollbackNodeRunWorktrees(target, run.rollback, {}, log)', retryKill),
+      countNonCommentMatches(
+        retry,
+        /await dependencies\.store\.continuation\.killRunProcessTree\(run\)/g,
+      ),
+    ).toBe(1)
+    const retryKill = retry.indexOf('await dependencies.store.continuation.killRunProcessTree(run)')
+    expect(
+      retry.indexOf(
+        'await dependencies.store.continuation.rollbackRunWorktrees(target, run)',
+        retryKill,
+      ),
     ).toBeGreaterThan(retryKill)
+    const effects = readFileSync(RETRY_EFFECTS, 'utf8')
+    expect(countNonCommentMatches(effects, /killStaleRunProcessTree\(run\)/g)).toBe(1)
+    expect(effects).toContain('rollbackNodeRunWorktrees(target, run.rollback, {}, log)')
   })
 
   test('stuck detector grew the S5 rule and surfaces pid in its detail', () => {

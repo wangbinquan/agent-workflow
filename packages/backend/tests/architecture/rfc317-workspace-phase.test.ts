@@ -88,7 +88,8 @@ const PHASE_OWNERS: readonly PhaseOwner[] = [
     why: 'RFC-395 II-a replaced the existing empty-path check with the shared predicate; GC checks filesystem presence and resumes pruning claims, never derives preparing or a workspace phase.',
   },
   {
-    file: 'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts',
+    // RFC-681：同步的七道门随命令用例迁入 task-execution 的 application。
+    file: 'packages/backend/src/modules/task-execution/application/taskRoutes/syncWorkflow.ts',
     functionName: 'assertTaskWorkflowSyncable',
     why: '同步工作流的既有前置条件拒绝空路径或已回收任务；它不推导 preparing，也不把缺少准备行的存量任务归为准备中。只豁免这个函数，不放行同文件的其他函数。',
   },

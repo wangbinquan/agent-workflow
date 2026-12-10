@@ -53,8 +53,9 @@ const DEFERRED_PREPARATION_SRC = readFileSync(
   'utf-8',
 )
 // RFC-359 AC-1（第 9 刀）：`retry` 合并后**唯一**的那一份实现（两个 provider 共用）。
+// RFC-681：它迁入 task-execution 的 application（`application/taskRoutes/retryNode.ts`）。
 const RETRY_SRC = readFileSync(
-  join(SRC_ROOT, 'modules', 'task-execution', 'infrastructure', 'taskRouteOperations.ts'),
+  join(SRC_ROOT, 'modules', 'task-execution', 'application', 'taskRoutes', 'retryNode.ts'),
   'utf-8',
 )
 // RFC-359 AC-1（第 8 刀）：修复原来有两份实现，这条 fork 探针盯的是退役那一份的

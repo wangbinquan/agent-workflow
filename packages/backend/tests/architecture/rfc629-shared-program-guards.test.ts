@@ -87,10 +87,13 @@ const BACKEND_FILES = walkSources(BACKEND_SRC, /\.ts$/)
 const SHARED_FILES = walkSources(SHARED_SRC, /\.[cm]?tsx?$/)
 const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 
-// RFC-653 live-scan floors (measured 2026-12-05).
-const SCOPES_FLOOR = 601
-const ENTRY_DECLARATIONS_FLOOR = 162
-const FORWARDERS_FLOOR = 67
+// RFC-653 live-scan floors (measured 2026-12-05). RFC-681 (measured 2026-12-09): the task route commands' four
+// transactions became inline callbacks of the commands' runner port (still four scopes) and the runner's three members
+// forward inline to the primitives (three more scopes, three forwarders, nine entry declarations: 601 -> 604, 162 ->
+// 171, 67 -> 70; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 604
+const ENTRY_DECLARATIONS_FLOOR = 171
+const FORWARDERS_FLOOR = 70
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

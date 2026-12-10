@@ -108,10 +108,11 @@ describe('RFC-319 TASK-27 —— 演员发起的仓库准备重试必须带着�
   })
 
   test('路由把请求的 actor 交进去（不交就等于把发起人丢在门口）', () => {
+    // RFC-681: the retry use case moved to task-execution's application.
     const route = readFileSync(
       resolve(
         ROOT,
-        'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts',
+        'packages/backend/src/modules/task-execution/application/taskRoutes/retryNode.ts',
       ),
       'utf-8',
     )

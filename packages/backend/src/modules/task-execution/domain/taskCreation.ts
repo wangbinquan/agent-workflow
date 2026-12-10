@@ -1,9 +1,9 @@
 import { isTaskWorkspaceUnbound, type TaskLaunchOrigin } from '@agent-workflow/shared'
 import type { TaskCreationInput } from '../application/ports/taskCreation'
 import { initialTaskExecutionGeneration } from '../application/ports/taskExecutionGenerations'
-import type { TaskCreationSplit } from '../application/ports/taskSplit'
 import { encodeRequestedSource, requestedSourceAtCreation } from './requestedSourceCodec'
 import { taskBranch, type TaskRepositoryMount } from './taskRepository'
+import type { TaskCreationSplit } from './taskCreationRows'
 import { taskSubjectFromDefinition } from './taskSubject'
 import { encodeWorkgroupLaunchConfig } from './workgroupLaunchConfigCodec'
 

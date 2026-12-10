@@ -62,8 +62,13 @@ const RESUME_SRC = readFileSync(
   ),
   'utf-8',
 )
+// RFC-681: the retry / sync rollback moved to `application/taskRoutes/retryNode.ts`; its worktree effects are the
+// commands' continuation port, implemented in `infrastructure/taskRouteCommandSession.ts`.
 const ROUTE_OPERATIONS_SRC = readFileSync(
-  resolve(import.meta.dir, '../src/modules/task-execution/infrastructure/taskRouteOperations.ts'),
+  resolve(
+    import.meta.dir,
+    '../src/modules/task-execution/infrastructure/taskRouteCommandSession.ts',
+  ),
   'utf-8',
 )
 // RFC-359 AC-1：PB-G5 盯的那段搬了家——纯读三件两个引擎合一之后，任务 diff 的拼装是
@@ -147,11 +152,19 @@ describe('RFC-066 PR-B — source guards', () => {
   test('PB-G4 resume + retry rollback funnels through the shared rollback authority', () => {
     // RFC-424: the legacy `rollbackNodeRunForResume` shell in services/task.ts went with the test-only
     // resume entry. Production resume (the resume participant's `rollbackForResume`) and retry / sync
-    // (taskRouteOperations) both call the shared `rollbackNodeRunWorktrees` (task-execution infrastructure/nodeRollback.ts; services/ before RFC-477).
+    // (taskRouteOperations; RFC-681: the commands' continuation port in taskRouteCommandSession) both call the shared
+    // `rollbackNodeRunWorktrees` (task-execution infrastructure/nodeRollback.ts; services/ before RFC-477).
     expect(RESUME_SRC.includes('async function rollbackForResume(')).toBe(true)
     const calls = RESUME_SRC.match(/await rollbackNodeRunWorktrees\(/g) ?? []
     expect(calls.length).toBeGreaterThanOrEqual(2)
-    expect(ROUTE_OPERATIONS_SRC.includes('await rollbackNodeRunWorktrees(')).toBe(true)
+    expect(
+      ROUTE_OPERATIONS_SRC.includes(
+        'rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log)',
+      ),
+    ).toBe(true)
+    expect(
+      ROUTE_OPERATIONS_SRC.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log)'),
+    ).toBe(true)
     expect(TASK_SRC.includes('rollbackNodeRunForResume')).toBe(false)
   })
 

@@ -304,8 +304,8 @@
       "whyFrameless": "任务恢复资格检查需要覆盖全任务，不能只检查当前 frame。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteOperations.ts#syncRunSummary:1",
-      "path": "src/modules/task-execution/infrastructure/taskRouteOperations.ts",
+      "site": "src/modules/task-execution/application/taskRoutes/syncWorkflow.ts#syncRunSummary:1",
+      "path": "src/modules/task-execution/application/taskRoutes/syncWorkflow.ts",
       "symbol": "syncRunSummary",
       "ordinal": 1,
       "source": "selection.familyHistory(taskId, { nodeId }, { topLevelOnly: true, statusIn: ['done'] })",
@@ -314,8 +314,8 @@
       "whyFrameless": "旧同步摘要不限定 container。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRouteOperations.ts#inheritanceSourceInFrame:1",
-      "path": "src/modules/task-execution/infrastructure/taskRouteOperations.ts",
+      "site": "src/modules/task-execution/application/taskRoutes/retryNode.ts#inheritanceSourceInFrame:1",
+      "path": "src/modules/task-execution/application/taskRoutes/retryNode.ts",
       "symbol": "inheritanceSourceInFrame",
       "ordinal": 1,
       "source": "selection.familyHistory( candidates[0]?.taskId ?? '', { nodeId, runIds: candidates.map((row) => row.id) }, { topLevelOnly: true }, )",

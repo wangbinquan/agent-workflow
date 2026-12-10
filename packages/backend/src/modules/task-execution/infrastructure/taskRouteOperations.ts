@@ -1,15 +1,8 @@
 import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecutionPermits'
 import { projectTaskMountReadRow } from './taskRepositorySql'
-import {
-  taskAggregateWrite,
-  createTaskDefinitionWriteParticipantInTx,
-} from './taskDefinitionWriteParticipant'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { databaseContentText } from '@/platform/content/infrastructure/contentStore'
-import type { NodeRunCheckpointSnapshot } from '../application/ports/nodeRunQueries'
 import { createNodeRunQueries } from './nodeRunQueries'
-import { assertTaskHistoryExecutableInTx } from './taskRecoveryOperations'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { TaskNodeRunClarifyNavPort } from '../composition/required-ports'
 import type { WorkflowExecutionQueriesFactory, WorkflowReadSource } from './executionResourceReads'
@@ -42,54 +35,33 @@ import {
   TaskListItemSchema,
   TaskSchema,
   TaskSummarySchema,
-  WorkflowDefinitionSchema,
-  allowedFromForTaskEvent,
   clarifyNavKindForRoundStatus,
-  diffWorkflowForSync,
   isHumanReviewConclusion,
   isSingleRootRepository,
-  isTaskWorkspaceUnbound,
-  isTerminalNodeRunStatus,
-  isWrapperKind,
-  migrateWorkflowDefinitionToLatest,
-  nodeKindParticipatesInRetryCascade,
   parseTriggerContextJson,
   rejectRetiredStartTaskKeys,
   selectCurrentReviewRound,
   taskListOriginMatches,
   webhookTaskSourceLinkOf,
   type NodeRun,
-  type NodeRunStatus,
   type Task,
   type TaskDiff,
   type TaskListItem,
   type TaskMembers,
-  type TaskStatus,
   type TaskSummary,
-  type WorkflowDefinition,
-  type WorkflowSyncPreview,
 } from '@agent-workflow/shared'
-import { and, asc, count, desc, eq, gt, inArray, isNull, sql, type SQL } from 'drizzle-orm'
-import { ulid } from 'ulid'
+import { and, asc, count, desc, eq, gt, inArray, isNull, type SQL } from 'drizzle-orm'
 import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
-import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { cancelAndReadTask } from '../application/digitalEmployeeExecution'
-import { hasTaskRollbackCheckpoint } from '../domain/taskCheckpointRollback'
 import {
   definitionHost,
-  isTurnEngineTaskSubject,
   projectTaskSubject,
-  taskSubjectFromDefinition,
   taskReadSubjectFromDefinition,
   taskSubjectWorkflowVersion,
 } from '../domain/taskSubject'
 import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
-import {
-  builtinWorkflowSyncPreview,
-  notSyncableWorkflowPreview,
-} from '../domain/workflowSyncPreview'
 import type { TaskArchivedEventsReader, TaskRouteListFilters } from '../public/types'
 import type { TaskRouteOperations } from '../public/commands'
 
@@ -112,14 +84,7 @@ import type {
   TaskReviewRepairPort,
 } from '../application/ports/collaborationRepair'
 
-import type {
-  FrozenTaskExecutionResourceSnapshot,
-  WorkflowCatalogDetail,
-} from '@/modules/resource-catalog/public/types'
-import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-
 import { branchTraceForTask } from '../application/branchTrace'
-import { nextRetryIndex } from '../application/nextRetryIndex'
 import type { RepositoryPreparationRetryCommand } from '../application/ports/taskAutoResumeCommand'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import type {
@@ -127,31 +92,18 @@ import type {
   ChildTaskLifecycleParticipant,
 } from '../application/ports/taskExecutionRuntimeParticipants'
 import type { ChildResumeRuntime } from '../application/ports/taskExecutionTopology'
-import { sourceTerminationRevivalError } from '../domain/sourceTermination'
 import type { SchedulerRuntimeTopology } from '../application/ports/taskExecutionTopology'
 import { DrizzleBranchTraceSnapshotReader } from './branchTraceSnapshotReader'
-import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'
 import { createTaskAuthorizationQueries, type TaskMembershipSubquery } from './taskAuthorization'
 import {
   defaultTaskListRowRef,
   taskListOwnershipScopeCondition,
 } from './taskListPage/authorization'
-import { DrizzleTaskRollbackQueries } from './taskRollbackQueries'
 import type { TaskExecutionLaunchParticipant } from '../application/launch/taskExecutionLaunchParticipant'
 import type { TaskCommandContext } from '../application/ports/taskCommandContext'
-import {
-  loggedTaskCommand,
-  taskCommandEventIdentity,
-  taskCommandLog,
-} from '../application/taskCommandContext'
+import { loggedTaskCommand, taskCommandLog } from '../application/taskCommandContext'
 
 import { readArchivedEvents } from '@/platform/background/eventsArchiveReader'
-import {
-  appendTaskLifecycleTransitionCommittedEvent,
-  appendTaskNodeStatusesCommittedEvent,
-} from './taskLifecycleCommittedEvents'
-import { withSerializableTaskExecution } from './taskLifecycleTransaction'
-import { withTaskExecutionAggregateWrite } from './ownedTaskExecution'
 
 import { parsePortValidationFailuresJson } from '../application/portOutputValidation'
 import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
@@ -163,42 +115,34 @@ import {
   selectRepositoryWorkspaceReadQueries,
   type RepositoryWorkspaceReadQueries,
 } from '@/modules/source-control/public/queries'
-import { assertTriggerPreflight } from '@/modules/resource-catalog/public/queries'
-import { loadRollbackTargetFrom, rollbackNodeRunWorktrees } from './nodeRollback'
-import { snapshotMissingDetail } from '../domain/nodeRunRollbackOutcome'
 import {
   compareNodeRunsForTimeline,
   deriveReviewRoundTiming,
 } from '../application/reviewRoundTiming'
-import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
-import { computeWorkflowSyncPreview } from '../application/workflowSyncPreviewQuery'
-import { selectSyncRollbackTargets } from '../application/resumeRollbackTargets'
 import { projectWorkflowSnapshotForRead } from '../domain/builtinWorkflowLayout'
 import { loadTaskFailureCodes } from './taskDetailRead'
-import { createWorkflowSyncPreviewReads } from './workflowSyncPreviewReads'
 
 import { deleteTask } from './taskDelete'
 import type { TasksListRealtimeTopic } from './realtimeTopics'
-import {
-  ConflictError,
-  DomainError,
-  NotFoundError,
-  ValidationError,
-} from '@/platform/errors/domainErrors'
+import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createInFlightCoalescer, type InFlightCoalescer } from '@/platform/contracts/inFlight'
-import { createLogger } from '@/platform/logging/logger'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { killStaleRunProcessTree } from '@/platform/execution/local/process'
 import type { NodeRunPromptOperations } from '../application/ports/nodeRunPromptContent'
 import { requireNodeRunPromptOperations } from '../application/nodeRunPrompt'
-
-import { assertFrozenTaskTriggerPreflight } from './frozenTaskTriggerPreflight'
-import { createRunSelectionReader } from './runSelection/table/reader'
 import { createTaskRepairOperations, type TaskRepairOperations } from '../application/taskRepair'
+import type {
+  TaskRouteCommandReads,
+  TaskRouteCommandStore,
+} from '../application/ports/taskRouteCommands'
+import { retryNodeProjection } from '../application/taskRoutes/retryNode'
+import {
+  syncWorkflow,
+  taskWorkflowSyncPreviewProjection,
+} from '../application/taskRoutes/syncWorkflow'
+import { assertManualExecutionAllowedProjection } from '../application/taskRoutes/taskRouteGates'
+import { createTaskRouteCommandReads, createTaskRouteCommandStore } from './taskRouteCommandSession'
 import { createTaskRepairStore } from './taskRepairStore'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
-
-const log = createLogger('task-execution.postgresql-task-routes')
 
 const TASK_DIFF_MAX_BYTES = 1024 * 1024
 /**
@@ -210,14 +154,6 @@ export const STDOUT_TAIL_ROW_CAP = 50_000
 /** 截断必须**说出来**——静默丢日志会让人以为节点没输出过那段。 */
 export const STDOUT_OMITTED_MARKER =
   '[… earlier output omitted: this view shows the most recent 1 MiB …]'
-const RETRYABLE_TASK_STATUSES = [
-  'done',
-  'failed',
-  'canceled',
-  'interrupted',
-  'awaiting_review',
-  'awaiting_human',
-] as const satisfies readonly TaskStatus[]
 
 /**
  * RFC-359 AC-1（命名债收尾 §5hj）—— 路由面依赖的**中立**形状。
@@ -226,6 +162,8 @@ const RETRYABLE_TASK_STATUSES = [
  * `rollbackRunsForContinuation`）收整个依赖对象。它们此前收的是 PG 那个具名类型，
  * 而它们一行 PG 私有面都不碰——句柄只当 `PersistenceDb` 用。
  * PG 绑定的依赖面现在 `extends` 它、只把 `db` 收窄成 PG 客户端。
+ * RFC-681：这三个函数已随任务路由的命令迁入 `application/taskRoutes/`，经命令端口
+ *（`TaskRouteCommandStore`）取持久化；本接口只剩工厂用它装配命令端口（`taskRouteCommandStore`）。
  */
 export interface TaskRouteOperationsDependencies {
   readonly executionPermits: TaskExecutionPermitRegistry
@@ -304,7 +242,6 @@ export interface TaskRouteOperationsDependencies {
 }
 
 type TaskRow = TaskReadRow
-type NodeRunRow = NodeRunCheckpointSnapshot
 
 function parseJson(raw: string | null | undefined, fallback: unknown): unknown {
   if (raw === null || raw === undefined || raw === '') return fallback
@@ -494,14 +431,6 @@ export async function loadTask(source: WorkflowReadSource, taskId: string): Prom
   const { tasks } = tablesOf(db)
   const rows = await db.select(taskReadColumns(db)).from(tasks).where(eq(tasks.id, taskId)).limit(1)
   return rows[0] === undefined ? null : await taskProjection(source, rows[0])
-}
-
-export async function requireTaskRow(db: PersistenceDb, taskId: string): Promise<TaskRow> {
-  const { tasks } = tablesOf(db)
-  const rows = await db.select(taskReadColumns(db)).from(tasks).where(eq(tasks.id, taskId)).limit(1)
-  const row = rows[0]
-  if (row === undefined) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
-  return row
 }
 
 function summaryProjection(
@@ -895,14 +824,6 @@ export async function replaceTaskMembersProjection(
   body: Parameters<TaskRouteOperations['replaceMembers']>[2],
 ): Promise<TaskMembers> {
   return await membership.updateTaskMembers(actor, await taskAccessRow(db, taskId), body)
-}
-
-function workflowLaunchSnapshot(snapshots: readonly FrozenTaskExecutionResourceSnapshot[]) {
-  const snapshot = snapshots[0]
-  if (snapshot?.kind !== 'workflow-launch') {
-    throw new Error('task-execution-resource-kind-mismatch:workflow-launch')
-  }
-  return snapshot.workflow
 }
 
 /**
@@ -1416,1136 +1337,28 @@ export async function taskDiffProjection(
   return { diff, baseCommit: null, truncated }
 }
 
-function definitionOf(value: unknown): WorkflowDefinition {
-  return migrateWorkflowDefinitionToLatest(WorkflowDefinitionSchema.parse(value))
-}
-
-async function syncRunSummary(db: PersistenceDb, taskId: string) {
-  const { nodeRunOutputs } = tablesOf(db)
-  const runs = await createNodeRunQueries(db).listWithCheckpoints({ taskId })
-  const byNode = new Map<string, NodeRunRow[]>()
-  for (const run of runs) {
-    const existing = byNode.get(run.nodeId)
-    if (existing === undefined) byNode.set(run.nodeId, [run])
-    else existing.push(run)
-  }
-  const freshestDone = new Map<string, NodeRunRow>()
-  const selection = createRunSelectionReader(db)
-  for (const nodeId of byNode.keys()) {
-    const selected = (
-      await selection.familyHistory(taskId, { nodeId }, { topLevelOnly: true, statusIn: ['done'] })
-    ).at(-1)
-    const row = runs.find((run) => run.id === selected?.id)
-    if (row !== undefined) freshestDone.set(nodeId, row)
-  }
-  const outputRows =
-    freshestDone.size === 0
-      ? []
-      : await db
-          .select({ nodeRunId: nodeRunOutputs.nodeRunId, portName: nodeRunOutputs.portName })
-          .from(nodeRunOutputs)
-          .where(
-            inArray(
-              nodeRunOutputs.nodeRunId,
-              [...freshestDone.values()].map((row) => row.id),
-            ),
-          )
-  const ports = new Map<string, Set<string>>()
-  for (const output of outputRows) {
-    const existing = ports.get(output.nodeRunId)
-    if (existing === undefined) ports.set(output.nodeRunId, new Set([output.portName]))
-    else existing.add(output.portName)
-  }
-  const summary = new Map<
-    string,
-    {
-      hasCompletedRun: boolean
-      producedPorts: ReadonlySet<string>
-      hasLiveWrapperState: boolean
-    }
-  >()
-  for (const [nodeId, rows] of byNode) {
-    const done = freshestDone.get(nodeId)
-    const ids = new Set(rows.map((row) => row.id))
-    summary.set(nodeId, {
-      hasCompletedRun: done !== undefined,
-      producedPorts: done === undefined ? new Set() : (ports.get(done.id) ?? new Set()),
-      hasLiveWrapperState: rows.some(
-        (row) =>
-          (row.parentNodeRunId === null &&
-            row.wrapperProgressJson !== null &&
-            !['done', 'failed', 'exhausted'].includes(row.status)) ||
-          (row.parentNodeRunId !== null &&
-            ids.has(row.parentNodeRunId) &&
-            !['done', 'failed', 'canceled', 'interrupted', 'skipped', 'exhausted'].includes(
-              row.status,
-            )),
-      ),
-    })
-  }
-  return summary
-}
-
 /**
- * RFC-359 AC-1（第 13 刀）—— `assertManualExecutionAllowed` 的**唯一**实现，两个引擎共用。
- *
- * 合并之前这是 `TaskRouteOperations` 这一对里三处真分叉之一：SQLite 那半是本地 27 行
- *（`getTask` + bun:sqlite 的同步读 `.all()[0]` 取 `workgroup_config_json` + `getWorkflow`
- * 判内置），PostgreSQL 那半多一道**工作流当前可见 / 仍在**的判据（`rfc359-w7` 的 B3 当年
- * 就是为这条差异开的账）。
- *
- * **取强的那一半**：内置判据两侧本来就有，多出来的那道门回答的是「这个工作流现在还在不在、
- * 我还看不看得见」——手动执行要按当前定义跑，工作流已被删 / 已不可见时放行只会在更靠后的
- * 地方炸，而且两个引擎给出的答案不一样，正是本 RFC 要消灭的形状。
- *
- * 依赖面刻意只收两样（库句柄 + 授权工厂），好让两条组合根都交得起——PG 那侧在
- * `dependencies.launch.resourceAuthorityFor`，SQLite 那侧在 `dependencies.resourceAuthorityFor`，
- * 同一个东西、两个位置。
+ * RFC-681 —— the task route commands' reads on the root handle, with the task detail projection and the workflow
+ * identity that stay here with the read projections (RFC-682 moves them). The factory below and the commands' tests
+ * build the commands' ports with these two.
  */
-export async function assertManualExecutionAllowedProjection(
-  dependencies: Readonly<{
-    readonly db: PersistenceDb
-    /** RFC-568: Resource Catalog's workflow read factory (the task detail read names the task's workflow). */
-    readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-    readonly resourceAuthorityFor: (actor: Actor) => TaskExecutionResourceAuthority
-  }>,
-  actor: Actor,
-  taskId: string,
-): Promise<void> {
-  const task = await loadTask(dependencies, taskId)
-  if (task === null) return
-  const frozenTask = await requireTaskRow(dependencies.db, taskId)
-  const subject = taskSubjectFromDefinition(frozenTask)
-  const kind = subject.kind
-  if (kind === 'agent' || kind === 'code-round') return
-  if (
-    kind === 'workgroup' &&
-    !isTurnEngineTaskSubject(subject, taskWorkgroupConfigFromRow(frozenTask).launch.mode)
-  ) {
-    return
-  }
-  // 合成定义沿用宿主存在时的只读错误；不再读取 catalog 占位行。
-  if (kind !== 'workflow') assertNotBuiltin('workflow', { builtin: true })
-  // 判据缺口账本 01a —— 内置工作流不可被手动执行（403 `builtin-readonly`）。
-  const candidate = await builtinCandidateWorkflow(dependencies, task.workflowId)
-  if (candidate !== null) assertNotBuiltin('workflow', candidate)
-  const authority = dependencies.resourceAuthorityFor(actor)
-  workflowLaunchSnapshot(
-    await authority.resources.loadAuthorized(authority, [
-      { kind: 'workflow-launch', workflowId: task.workflowId },
-    ]),
-  )
-}
-
-export async function loadVisibleWorkflow(
-  dependencies: Readonly<{
-    readonly resourceAuthorityFor: (actor: Actor) => TaskExecutionResourceAuthority
-  }>,
-  actor: Actor,
-  workflowId: string,
-) {
-  const authority = dependencies.resourceAuthorityFor(actor)
-  return {
-    authority,
-    workflow: workflowLaunchSnapshot(
-      await authority.resources.loadAuthorized(authority, [
-        { kind: 'workflow-launch', workflowId },
-      ]),
-    ),
-  }
-}
-
-/**
- * RFC-359 AC-1（plan §5hn 之后的盘点，第 6 刀）—— `GET /api/tasks/:id/workflow-sync` 的预览，
- * 两个引擎共用一份。
- *
- * 域判据早就是共用的（`workflowSyncGateReason` / `diffWorkflowForSync` / 两个横幅构造器，W58 收的），
- * 分叉在**外层这几行**：合并前 SQLite 走可见性（`getWorkflow` + `canViewResource`），
- * PostgreSQL 走可启动性（`loadAuthorized({kind:'workflow-launch'})`）。
- *
- * **取可见性**——理由是 PG 那份自己的注释给的：它不得不在装载**之前**插一道内置工作流预检，
- * 因为「内置工作流在那里就被挡住，异常被下面的 catch 兜成 `workflow-deleted`——横幅内容
- * 直接是错的」。一个**预览**回答的是「同步会发生什么」，不是「我现在能不能启动它」；
- * 用可启动性去问这个问题，答案对内置工作流就是错的，只能再补一道前置门去绕。换成可见性之后
- * 那道门自然不需要——`computeWorkflowSyncPreview` 第一件事就是判 `workflow.builtin`。
- *
- * 另外两条门是 PostgreSQL 更强、合并时抬进来的：非工作流任务不给同步横幅，
- * 以及**进程内仍在跑**时报 `task-active`（此前 SQLite 的预览只看状态 + 工作树，
- * 一个刚重启守护进程、库里状态还没落定的任务会预览成可同步，点下去 409）。
- */
-export async function taskWorkflowSyncPreviewProjection(
-  dependencies: Readonly<{
-    readonly db: PersistenceDb
-    /** RFC-568: Resource Catalog's workflow read factory (the task detail read names the task's workflow). */
-    readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-    readonly activity: ActiveTaskExecutionParticipant
-    readonly resourceAuthorityFor: (actor: Actor) => TaskExecutionResourceAuthority
-    readonly canViewWorkflow: AgentLaunchResourceOperations['canViewWorkflow']
-    readonly readWorkflow: AgentLaunchResourceOperations['readWorkflow']
-    readonly validateHostWorkflow: AgentLaunchResourceOperations['validateHostWorkflow']
-  }>,
-  actor: Actor,
-  taskId: string,
-): Promise<WorkflowSyncPreview> {
-  const task = await loadTask(dependencies, taskId)
-  if (task === null) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
-  const subject = taskSubjectFromDefinition(await requireTaskRow(dependencies.db, taskId))
-  // 非工作流任务（agent / workgroup / code-round）没有可同步的工作流定义。
-  if (subject.kind !== 'workflow' && subject.kind !== 'digital-employee') {
-    return notSyncableWorkflowPreview(task, 'workflow-deleted')
-  }
-  await dependencies.activity.awaitReleasedSettled(taskId)
-  if (dependencies.activity.isActive(taskId)) {
-    return notSyncableWorkflowPreview(task, 'task-active')
-  }
-  if (subject.kind === 'digital-employee') return builtinWorkflowSyncPreview(task, 1)
-  const workflow = await dependencies.readWorkflow(task.workflowId)
-  if (workflow === null) return notSyncableWorkflowPreview(task, 'workflow-deleted')
-  if (!(await dependencies.canViewWorkflow(actor, workflow))) {
-    return notSyncableWorkflowPreview(task, 'workflow-not-visible')
-  }
-  return await computeWorkflowSyncPreview(
-    createWorkflowSyncPreviewReads(dependencies.db),
-    task,
-    workflow,
-    dependencies.resourceAuthorityFor(actor),
-    dependencies.validateHostWorkflow,
-  )
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RFC-359 W8 —— retry / syncWorkflow 共用的三件事：冻结溯源预检、快照基线判据、
-// 被取消写节点的工作树回滚。其中**冻结溯源预检已经合一**：两个 provider 都调
-// 触发预检（RFC-477 起在 resource-catalog `domain/triggerPreflight.ts`）之上的 `assertFrozenTaskTriggerPreflight`
-// （RFC-359 W8 收掉了那对逐字相同的私有副本）。另外两件里，`selectSyncRollbackTargets` 仍在
-// `services/task.ts`；快照基线丢失与存活子进程的升级，`services/task.ts` 那份随测试专用的 resume
-// 入口在 RFC-424 删除，下面这份是 retry / sync 唯一的实现（resume 的在
-// `childTaskLifecycleParticipant.ts` 的 `markUnsafeResume`）。
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** RFC-359 W8 —— MR/PR 终结栅栏的透传（SQLite 侧由准入 CAS 抛出同名码）。 */
-function assertNotSourceTerminated(task: Pick<TaskRow, 'id' | 'sourceTerminationFence'>): void {
-  const code = sourceTerminationRevivalError(task.sourceTerminationFence)
-  if (code === null) return
-  throw new ConflictError(
-    code,
-    `task '${task.id}' is fenced by an MR/PR ${task.sourceTerminationFence} event`,
-  )
-}
-
-/**
- * RFC-098 WP-9 —— 承诺要恢复的基线已被 gc prune：失败关闭。任务落 `failed`
- * （`errorSummary='snapshot-lost'` / `'live-child-survived'`），调用方拿 409。返回 `never`。
- */
-async function escalateUnsafeContinuation(
-  dependencies: Pick<TaskRetryDependencies, 'db' | 'persistence' | 'now' | 'id'>,
-  input: Readonly<{
-    taskId: string
-    run: Pick<NodeRunRow, 'id' | 'nodeId'>
-    allowedFrom: readonly TaskStatus[]
-    code: 'snapshot-lost' | 'live-child-survived'
-    detail: string
-    reason: string
-  }>,
-): Promise<never> {
-  const now = dependencies.now?.() ?? Date.now()
-  await dependencies.persistence.runtimeLifecycle.trySet({
-    taskId: input.taskId,
-    to: 'failed',
-    allowedFrom: [...input.allowedFrom],
-    // 来源可能已经是终态（retry 的准入门放行 done/failed/canceled/… 六档），所以这条
-    // 「终态→failed」的升级必须显式允许覆写终态，否则升级会被生命周期内核静默丢掉。
-    allowTerminal: true,
-    extra: {
-      finishedAt: now,
-      errorSummary: input.code,
-      errorMessage: input.detail,
-      failedNodeId: input.run.nodeId,
-    },
-    now,
-    reason: `${input.reason}:${input.code}`,
+export function taskRouteCommandReads(source: WorkflowReadSource): TaskRouteCommandReads {
+  return createTaskRouteCommandReads({
+    ...source,
+    loadTask: (taskId) => loadTask(source, taskId),
+    workflowIdentity: (workflowId) => builtinCandidateWorkflow(source, workflowId),
   })
-  await dependencies.persistence.recoveryAdministration.recordEvent({
-    id: dependencies.id?.() ?? ulid(),
-    taskId: input.taskId,
-    nodeRunId: input.run.id,
-    actor: 'system',
-    kind: input.code,
-    reason: input.detail,
-    beforeJson: JSON.stringify({ status: 'pending' }),
-    afterJson: JSON.stringify({ status: 'failed' }),
-    createdAt: now,
-  })
-  throw new ConflictError(input.code, input.detail)
 }
 
-/**
- * 副作用为零的**跨行**快照存在性预检（RFC-108 T7 AR-17 的同口径实现）：每一条要回滚的行的
- * `pre_snapshot` 都必须还能解析成一个 commit，否则失败关闭。`checkOnly` 只跑
- * `git cat-file`，不碰任何工作树，所以它可以安全地放在准入 CAS **之前**。
- */
-async function assertRollbackBaselinesPresent(
-  dependencies: Pick<TaskRetryDependencies, 'db' | 'persistence' | 'now' | 'id'>,
-  input: Readonly<{
-    taskId: string
-    runs: readonly NodeRunRow[]
-    allowedFrom: readonly TaskStatus[]
-    reason: string
-  }>,
-): Promise<void> {
-  // 没记过任何快照的行在 resume 口径下本来就是「什么都不动」，连 git 都不会跑到——
-  // 提前滤掉，别为最常见的那条路径多发一次 rollback-target 查询。
-  const candidates = input.runs.filter((run) => hasTaskRollbackCheckpoint(run.rollback, false))
-  if (candidates.length === 0) return
-  const target = await loadRollbackTargetFrom(
-    new DrizzleTaskRollbackQueries(dependencies.db),
-    input.taskId,
-  )
-  if (target === null) return
-  for (const run of candidates) {
-    const outcome = await rollbackNodeRunWorktrees(target, run.rollback, { checkOnly: true }, log)
-    const detail = snapshotMissingDetail(outcome)
-    if (detail !== null) {
-      await escalateUnsafeContinuation(dependencies, {
-        taskId: input.taskId,
-        run,
-        allowedFrom: input.allowedFrom,
-        code: 'snapshot-lost',
-        detail: `node_run ${run.id} (node ${run.nodeId}) pre-snapshot is missing from the object database (pruned by gc?): ${detail}`,
-        reason: input.reason,
-      })
-    }
-  }
-}
-
-/**
- * 真回滚：先把该行可能还活着的运行时子进程组杀掉，再把工作树重置回它开跑前的快照。
- *
- * 与 SQLite 的 `reapRunBeforeWorktreeReset` 的差别只有一处，且是**刻意**的：held native
- * session 租约的围栏与修复留在紧随其后的 `children.resume`
- * （`childTaskLifecycleParticipant.rollbackForResume` 对整棵任务做同一件事，
- * 且它持有 `RuntimeSessionLeaseOperations`）。本处只做 SQLite 在**没有**租约那一支的判据：
- * 杀不掉就失败关闭。
- */
-async function rollbackRunsForContinuation(
-  dependencies: Pick<TaskRetryDependencies, 'db' | 'persistence' | 'now' | 'id'>,
-  input: Readonly<{
-    taskId: string
-    runs: readonly NodeRunRow[]
-    allowedFrom: readonly TaskStatus[]
-    reason: string
-  }>,
-): Promise<void> {
-  if (input.runs.length === 0) return
-  const target = await loadRollbackTargetFrom(
-    new DrizzleTaskRollbackQueries(dependencies.db),
-    input.taskId,
-  )
-  if (target === null) return
-  for (const run of input.runs) {
-    const killed = await killStaleRunProcessTree(run)
-    if (killed === 'killed') {
-      log.warn('stale runtime child group-killed before workspace rollback', {
-        taskId: input.taskId,
-        nodeRunId: run.id,
-        pid: run.pid,
-      })
-    }
-    if (killed === 'kill-failed') {
-      await escalateUnsafeContinuation(dependencies, {
-        taskId: input.taskId,
-        run,
-        allowedFrom: input.allowedFrom,
-        code: 'live-child-survived',
-        detail: `node_run ${run.id} child reap could not be proven (kill-failed, pid ${run.pid ?? '?'}); refusing to reset the worktree while a writer may still be alive`,
-        reason: input.reason,
-      })
-    }
-  }
-  for (const run of input.runs) {
-    const outcome = await rollbackNodeRunWorktrees(target, run.rollback, {}, log)
-    const detail = snapshotMissingDetail(outcome)
-    if (detail !== null) {
-      await escalateUnsafeContinuation(dependencies, {
-        taskId: input.taskId,
-        run,
-        allowedFrom: input.allowedFrom,
-        code: 'snapshot-lost',
-        detail: `node_run ${run.id} (node ${run.nodeId}) pre-snapshot is missing from the object database (pruned by gc?): ${detail}`,
-        reason: input.reason,
-      })
-    }
-  }
-}
-
-/**
- * RFC-359 AC-1（plan §5hn 之后的盘点，第 7 刀）—— `POST /api/tasks/:id/sync-workflow` 的
- * **前置门**，两个引擎共用一份。主体（快照改写 / 节点回滚 / 续跑）仍各自一份，
- * 它与 `resume` / `retry` 是同一套准入机制，归那一刀（见 plan「第 7 刀的勘察」）。
- *
- * 七道门按这个次序（合并前两侧各缺几道）：
- *   1. 任务存在 → 404；
- *   2. 非工作流任务（agent / workgroup / code-round）→ `task-host-sync-unsupported`；
- *   3. 内置工作流 → `builtin-readonly`（RFC-104：永远不可被手动 sync，**先于**状态 / 工作树，
- *      否则一个内置工作流的任务会因为「正在跑」而拿到 `task-not-syncable`，文案是错的）；
- *   4. 进程内仍在跑 → `task-not-syncable`（合并前只有 PostgreSQL 有）；
- *   5. 状态转移表 → `task-not-syncable`（合并前只有 PostgreSQL 在这一层有；
- *      SQLite 靠 `syncTaskWorkflow` 内部再判一次，门提前了、码不变）；
- *   6. 工作树 → `worktree-missing`，**含 `workspace_pruned_at`**（原 B4）：
- *      取 PostgreSQL 那一档，判据与 `delete` 那一刀一致——工作区已回收是确定的
- *      「这条路走不通」，让它穿过去到 resumeKick 才报，错误来得更晚、现场更难读；
- *   7. 工作流存在 → `workflow-deleted` 404、可见 → `workflow-not-visible` 404。
- *      **授权用可见性**，与第 6 刀的预览同一条判据（预览与写侧对「看不看得见」必须同口径，
- *      否则横幅说能同步、按钮回 404）。
- */
-export async function assertTaskWorkflowSyncable(
-  dependencies: Readonly<{
-    readonly db: PersistenceDb
-    /** RFC-568: Resource Catalog's workflow read factory (the task detail read names the task's workflow). */
-    readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-    readonly activity: ActiveTaskExecutionParticipant
-    readonly canViewWorkflow: AgentLaunchResourceOperations['canViewWorkflow']
-    readonly readWorkflow: AgentLaunchResourceOperations['readWorkflow']
-  }>,
-  actor: Actor,
-  taskId: string,
-): Promise<Readonly<{ task: Task; workflow: WorkflowCatalogDetail }>> {
-  const task = await loadTask(dependencies, taskId)
-  if (task === null) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
-  const subject = taskSubjectFromDefinition(await requireTaskRow(dependencies.db, taskId))
-  if (subject.kind === 'digital-employee') assertNotBuiltin('workflow', { builtin: true })
-  if (subject.kind !== 'workflow') {
-    throw new ValidationError(
-      'task-host-sync-unsupported',
-      'agent/workgroup host tasks run a synthesized snapshot — there is no workflow to sync from',
-    )
-  }
-  const workflow = await dependencies.readWorkflow(task.workflowId)
-  if (workflow !== null) assertNotBuiltin('workflow', workflow)
-  await dependencies.activity.awaitReleasedSettled(taskId)
-  if (dependencies.activity.isActive(taskId)) {
-    throw new ConflictError('task-not-syncable', `task '${taskId}' is actively running`)
-  }
-  if (!allowedFromForTaskEvent({ kind: 'sync-workflow' }).includes(task.status)) {
-    throw new ConflictError('task-not-syncable', `task '${taskId}' is ${task.status}; cannot sync`)
-  }
-  if (isTaskWorkspaceUnbound(task.worktreePath) || task.workspaceState === 'pruned') {
-    throw new ConflictError('worktree-missing', `task '${taskId}' has no live worktree`)
-  }
-  if (workflow === null) {
-    throw new NotFoundError('workflow-deleted', `workflow '${task.workflowId}' no longer exists`)
-  }
-  if (!(await dependencies.canViewWorkflow(actor, workflow))) {
-    throw new NotFoundError('workflow-not-visible', `workflow '${task.workflowId}' not found`)
-  }
-  return { task, workflow }
-}
-
-/**
- * RFC-359 AC-1（第 13 刀下）—— `syncWorkflow` 这条路**唯一**需要的依赖面。
- *
- * 比整个路由依赖窄得多，而且窄得有道理：合并之前 SQLite 那一侧走的是 `services/task.ts` 的
- * `syncTaskWorkflow`（160 行的第二份实现），换成共用这一份的前提就是它的依赖面得小到
- * **两条组合根都交得起**——尤其是 `server.ts` 那条**不装配完整 runtime** 的路
- *（与第 9 刀给 `retry`、第 10 刀给 `resume` 做的收窄同形）。
- *
- * 三格收窄：
- *   · `launch.resourceAuthorityFor` → `resourceAuthorityFor`（同一个东西，两个位置）；
- *   · `launch.agent.resources.validateHostWorkflow` → `validateHostWorkflow`（只用到这一个方法）；
- *   · `children` + `topology` + `resumeRuntimeFor` 三格 → 一个 `resumeTaskAs`
- *     （`retryNodeProjection` 早就是这个形状）。
- */
-export interface TaskWorkflowSyncDependencies {
-  readonly db: PersistenceDb
-  /** RFC-568: Resource Catalog's workflow read factory (the task detail read, and the live version a sync re-checks). */
-  readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-  readonly persistence: TaskExecutionPersistence
-  readonly activity: ActiveTaskExecutionParticipant
-  readonly resourceAuthorityFor: (actor: Actor) => TaskExecutionResourceAuthority
-  readonly validateHostWorkflow: AgentLaunchResourceOperations['validateHostWorkflow']
-  readonly canViewWorkflow: AgentLaunchResourceOperations['canViewWorkflow']
-  readonly readWorkflow: AgentLaunchResourceOperations['readWorkflow']
-  /** RFC-663: the sync's context reaches the resume admission it hands over to. */
-  readonly resumeTaskAs: (
-    actor: Actor,
-    taskId: string,
-    context?: TaskCommandContext | null,
-  ) => Promise<void>
-  readonly now?: () => number
-  readonly id?: () => string
-}
-
-export async function syncWorkflow(
-  dependencies: TaskWorkflowSyncDependencies,
-  input: Parameters<TaskRouteOperations['syncWorkflow']>[0],
-): Promise<Task> {
-  // RFC-359 AC-1（plan §5hn 之后的盘点，第 7 刀）：七道前置门与 SQLite 共用**同一份**
-  //（`assertTaskWorkflowSyncable`）。主体仍是这一侧自己的——它与 `resume` / `retry` 是同一套
-  // 准入机制，归那一刀。
-  await assertTaskWorkflowSyncable(
-    {
-      db: dependencies.db,
-      createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
-      activity: dependencies.activity,
-      canViewWorkflow: dependencies.canViewWorkflow,
-      readWorkflow: dependencies.readWorkflow,
-    },
-    input.actor,
-    input.taskId,
-  )
-  const row = await requireTaskRow(dependencies.db, input.taskId)
-  const { authority, workflow } = await loadVisibleWorkflow(
-    { resourceAuthorityFor: dependencies.resourceAuthorityFor },
-    input.actor,
-    row.workflowId,
-  )
-  if (workflow.version !== input.expectedVersion) {
-    throw new ConflictError(
-      'workflow-sync-preview-stale',
-      `workflow advanced to v${workflow.version} since the preview (v${input.expectedVersion})`,
-    )
-  }
-  const closureJson = await authority.resources.freezeCallClosure(authority, {
-    id: workflow.id,
-    definition: workflow.definition,
+/** RFC-681 —— the task route commands' whole store (transactions, reads, workspace effects, publication). */
+export function taskRouteCommandStore(
+  source: WorkflowReadSource & Readonly<{ historyRestrictions: HistoryRestrictionPort }>,
+): TaskRouteCommandStore {
+  return createTaskRouteCommandStore({
+    ...source,
+    loadTask: (taskId) => loadTask(source, taskId),
+    workflowIdentity: (workflowId) => builtinCandidateWorkflow(source, workflowId),
   })
-  assertTriggerPreflight({
-    root: workflow.definition,
-    closureJson,
-    source: parseTriggerContextJson(row.triggerContextJson),
-  })
-  const validation = await dependencies.validateHostWorkflow(workflow.definition)
-  const validationErrors = validation.issues.filter(
-    (issue) => (issue.severity ?? 'error') === 'error',
-  )
-  if (!validation.ok && validationErrors.length > 0) {
-    throw new ValidationError('workflow-invalid', `workflow '${workflow.id}' is invalid`, {
-      issues: validation.issues,
-    })
-  }
-  const frozenDefinition = definitionOf(parseJson(row.workflowSnapshot, null))
-  const diff = diffWorkflowForSync(
-    frozenDefinition,
-    workflow.definition,
-    await syncRunSummary(dependencies.db, input.taskId),
-  )
-  if (!diff.differs) {
-    throw new ConflictError(
-      'workflow-sync-noop',
-      `task '${input.taskId}' already uses that workflow definition`,
-    )
-  }
-  if (diff.blockers.length > 0) {
-    throw new ConflictError(
-      'wrapper-structure-changed-with-live-state',
-      diff.blockers.map((blocker) => blocker.detail).join('; '),
-    )
-  }
-
-  // RFC-359 W8（判据缺口账本 —— ② sync 回滚）:被取消的**写**节点在 RFC-095 下是可再派发的,
-  // 新定义会在同一棵工作树上从它继续跑,所以它上次被取消时写了一半的东西必须先回滚到
-  // `pre_snapshot`。这一档 `children.resume` 永远够不着——`rollbackForResume` 用的是 **resume**
-  // 选择器(只收 failed / interrupted),canceled 从不进它的集合。failed / interrupted 两档
-  // 反过来由紧随其后的 `children.resume` 连同 native-session 租约围栏一并处理,本处不重复,
-  // 免得在租约围栏之前就动工作树。判据本身复用 SQLite 的权威选择器
-  // `selectSyncRollbackTargets`(每个节点最新的顶层行 + 状态过滤 + wrapper 豁免)。
-  //
-  // wrapper 豁免按 **旧** 定义判(RFC-109 impl-gate F2):一条 canceled 行要不要回滚取决于它
-  // 跑的时候**是什么**——旧图里是 agent 写节点就回滚,是 wrapper 就放过(RFC-095 原地复活,
-  // 回滚会把已完成的内层工作抹掉)。
-  const frozenWrapperNodeIds = new Set(
-    frozenDefinition.nodes.filter((node) => isWrapperKind(node.kind)).map((node) => node.id),
-  )
-
-  const syncRuns = await createNodeRunQueries(dependencies.db).listWithCheckpoints({
-    taskId: input.taskId,
-  })
-  const syncRollbackRuns = await selectSyncRollbackTargets(syncRuns, ['canceled'], (nodeId) =>
-    frozenWrapperNodeIds.has(nodeId),
-  )
-  // 跨行 all-or-nothing 预检(零副作用)先于准入 CAS:任一行的基线已被 gc prune 时,任务
-  // 失败关闭而不是被推进 interrupted 之后才在半截回滚里发现。
-  await assertRollbackBaselinesPresent(dependencies, {
-    taskId: input.taskId,
-    runs: syncRollbackRuns,
-    allowedFrom: allowedFromForTaskEvent({ kind: 'sync-workflow' }),
-    reason: 'syncTaskWorkflow',
-  })
-
-  // RFC-109 F5 TOCTOU 复检:上面的校验 / diff 全是本地读,并发的 workflow PUT 可能在这个
-  // 窗口里把版本推走。紧挨着准入 CAS 再断言一次,保证写进任务的永远是用户确认过的那一版。
-  const liveVersion = (
-    await dependencies
-      .createWorkflowExecutionQueries(dependencies.db)
-      .summaries([row.workflowId])
-      .then((rows) => rows.map((row) => ({ version: row.version })))
-  )[0]
-  if (liveVersion?.version !== input.expectedVersion) {
-    throw new ConflictError(
-      'workflow-sync-preview-stale',
-      `workflow advanced since validation; refresh and re-confirm`,
-    )
-  }
-
-  const now = dependencies.now?.() ?? Date.now()
-  const eventRef = await withSerializableTaskExecution(dependencies.db, async (tx) => {
-    const revision = await createTaskDefinitionWriteParticipantInTx(tx).syncWorkflow({
-      taskId: input.taskId,
-      expectedStatus: row.status,
-      expectedLifecycleRevision: row.lifecycleEventRevision,
-      snapshot: JSON.stringify(workflow.definition),
-      sourceRevision: workflow.version,
-      resourceClosure: closureJson,
-      occurredAt: now,
-    })
-    if (revision === null) {
-      throw new ConflictError(
-        'task-not-syncable',
-        `task '${input.taskId}' changed during workflow sync`,
-      )
-    }
-    const identity = taskCommandEventIdentity(input.context)
-    return await appendTaskLifecycleTransitionCommittedEvent(tx, {
-      taskId: input.taskId,
-      lifecycleRevision: revision,
-      previousStatus: row.status as TaskStatus,
-      status: 'interrupted',
-      errorSummary: row.errorSummary,
-      occurredAt: now,
-      ...(identity === undefined ? {} : { identity }),
-      // RFC-359 W8：这是两段式准入的**内部交棒**，不是任务真的中断了——第二段
-      // `children.resume` 的 `admitResume` 马上把它 CAS 回 pending。不打这个标记，
-      // 三个只看「状态值是不是终态」的消费者会在 PG 上把「同步进行中」谎报成
-      // 「任务已结束」（唤醒会话终态看门上的等待者 / 放掉子任务预算名额 / 发 task.done），
-      // 而 SQLite 的一段式直接落 pending，一条都不会发生。
-      continuationHandoff: true,
-    })
-  })
-  await publishCommittedEventsAfterCommit(dependencies.db, eventRef === null ? [] : [eventRef])
-  // 准入拿下之后才动工作树(与 SQLite 的 `resumeKick` 同序:CAS 是命令准入的胜者,
-  // 输的一方零副作用)。此时任务已在 `interrupted`,升级的 allowedFrom 随之收敛到它。
-  await rollbackRunsForContinuation(dependencies, {
-    taskId: input.taskId,
-    runs: syncRollbackRuns,
-    allowedFrom: ['interrupted'],
-    reason: 'syncTaskWorkflow',
-  })
-  await dependencies.resumeTaskAs(input.actor, input.taskId, input.context)
-  const updated = await loadTask(dependencies, input.taskId)
-  if (updated === null)
-    throw new NotFoundError('task-not-found', `task '${input.taskId}' not found`)
-  return updated
-}
-
-function retryNodeIds(
-  definition: WorkflowDefinition,
-  targetNodeId: string,
-  cascade: boolean,
-): ReadonlySet<string> {
-  const affected = new Set([targetNodeId])
-  if (!cascade) return affected
-  const adjacency = new Map<string, string[]>()
-  for (const edge of definition.edges) {
-    // RFC-359 AC-1（第 9 刀）：**wrapper 边界边不是数据流边，不参与重试级联**。
-    //
-    // `wrapper-output` 边由 `migrateWorkflowDefinitionToLatest` 从 wrapper 的
-    // `outputBindings` 合成（`inner → wrapper`），`wrapper-input` 同理。它表达的是
-    // 「这个内层端口喂 wrapper 的输出」，**不是**「wrapper 是要重跑的下游节点」。
-    // 顺着它级联会给**容器自己**铸一条 failed 占位行，而那条占位行会盖住 wrapper
-    // 那条可复活的 canceled / interrupted 行 ⇒ wrapper 从第 0 轮重来，而不是从中断处续跑
-    // （正是 RFC-095 / RFC-098 B3 要防的形态）。
-    //
-    // 实撞：`rfc095-wrapper-canceled-revival` 在 retry 合一之后当场红——退役那份读的是
-    // **未迁移**的原始快照（`edges: []`）所以撞不到，而边界边一旦落进快照（当前版本的定义
-    // 都带），同一个坑对两个引擎都成立。
-    if (edge.boundary !== undefined) continue
-    const existing = adjacency.get(edge.source.nodeId)
-    if (existing === undefined) adjacency.set(edge.source.nodeId, [edge.target.nodeId])
-    else if (!existing.includes(edge.target.nodeId)) existing.push(edge.target.nodeId)
-  }
-  const pending = [targetNodeId]
-  while (pending.length > 0) {
-    const current = pending.pop()!
-    for (const next of adjacency.get(current) ?? []) {
-      if (affected.has(next)) continue
-      affected.add(next)
-      pending.push(next)
-    }
-  }
-  return affected
-}
-
-/**
- * RFC-354 —— 级联占位行的继承源：**被点行所在帧**里该节点最新的顶层行。
- *
- * 帧 = `(container_run_id, iteration)`：wrapper 的那一代行 + 代内的轮次。级联要重新武装的
- * 是「用户正在重试的那一代」，所以先按帧过滤，再在帧内取 id 序最新的顶层行。
- *
- * 为什么不能只按纯 id 序取（这是 RFC-359 W8 修掉的实测缺口）：嵌套 wrapper 下同一个节点在
- * **不同代**里各有一条顶层行，而 id 序只反映铸造先后。loop 套 loop 时重试外层第 0 轮里的
- * 节点，纯 id 序会选中第 1 轮那一代的行，占位行于是继承了**别的 generation** 的
- * `container_run_id` —— 调度器在用户正在重试的那一帧里根本看不到这条新行，级联对当前帧
- * 静默失效，反倒把另一代无端重开。
- *
- * 帧内无行时回落到全行集（与 SQLite 的 `retryNode` 逐字同形）：下游节点可能住在外层作用域、
- * 或住在某个嵌套 wrapper 里由该 wrapper 自己的占位行重开，那时按老口径取最新顶层行即可。
- */
-async function inheritanceSourceInFrame(
-  db: PersistenceDb,
-  rows: readonly NodeRunRow[],
-  nodeId: string,
-  frame: Readonly<{ containerRunId: string | null; iteration: number }>,
-): Promise<NodeRunRow | undefined> {
-  const existing = rows.filter((row) => row.nodeId === nodeId)
-  const sameFrame = existing.filter(
-    (row) => row.containerRunId === frame.containerRunId && row.iteration === frame.iteration,
-  )
-  const candidates = sameFrame.length > 0 ? sameFrame : existing
-  const selection = createRunSelectionReader(db)
-  const selected = (
-    await selection.familyHistory(
-      candidates[0]?.taskId ?? '',
-      { nodeId, runIds: candidates.map((row) => row.id) },
-      { topLevelOnly: true },
-    )
-  ).at(-1)
-  return candidates.find((row) => row.id === selected?.id)
-}
-
-/**
- * RFC-243 §4.2 —— 子任务的父调用行**已经收场**时它的状态；否则 null。判据与 SQLite 的
- * `assertChildTaskDrivable` 逐字相同：不是子任务、没有父调用行、父调用行已不存在
- * （被删 / 老数据）都算可驱动。
- */
-async function finalizedParentCallRowStatus(
-  db: PersistenceDb,
-  task: Pick<TaskRow, 'parentTaskId' | 'parentNodeRunId'>,
-): Promise<string | null> {
-  const callRowId = task.parentNodeRunId ?? null
-  if ((task.parentTaskId ?? null) === null || callRowId === null) return null
-  const { nodeRuns } = tablesOf(db)
-  const rows = await db
-    .select({ status: nodeRuns.status })
-    .from(nodeRuns)
-    .where(eq(nodeRuns.id, callRowId))
-    .limit(1)
-  const row = rows[0]
-  if (row === undefined) return null
-  return isTerminalNodeRunStatus(row.status as NodeRunStatus) ? row.status : null
-}
-
-/**
- * RFC-359 AC-1（第 9 刀）—— `retry` 这个动词**真正需要的**依赖面。
- *
- * 它是 `PostgresqlTaskRouteOperationsDependencies` 的一个子集，加上两处**收窄**：
- * 原来的 `children.resume` + `resumeRuntimeFor` + `topology` 三样只组合成一句
- * 「以这个 actor 把这个任务拉起来」，`children.cancel` 只用来「按父级联取消一个子任务」。
- * 收成两个端口之后，**没有装配完整 runtime 的组合根**（`server.ts` 那条）也接得上同一份实现
- * ——否则这一刀在那条路上根本落不了地。与第 8 刀给修复做的收窄同形。
- */
-export interface TaskRetryDependencies {
-  readonly historyRestrictions: HistoryRestrictionPort
-  readonly db: PersistenceDb
-  /** RFC-568: Resource Catalog's workflow read factory (the task detail read names the task's workflow). */
-  readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-  readonly persistence: TaskExecutionPersistence
-  readonly activity: ActiveTaskExecutionParticipant
-  readonly repositoryPreparationRetry: RepositoryPreparationRetryCommand
-  /** RFC-663: the retry's context reaches the resume admission it hands over to. */
-  readonly resumeTaskAs: (
-    actor: Actor,
-    taskId: string,
-    context?: TaskCommandContext | null,
-  ) => Promise<void>
-  /** 终态子任务是幂等空操作——实现方按各自的参与者处理，抛 `task-not-cancelable` 即可。 */
-  readonly cancelChildTaskForCascade: (
-    childTaskId: string,
-    parentTaskId: string,
-    context?: TaskCommandContext | null,
-  ) => Promise<void>
-  readonly now?: () => number
-  readonly id?: () => string
-}
-
-export async function retryNodeProjection(
-  dependencies: TaskRetryDependencies,
-  input: Parameters<TaskRouteOperations['retry']>[0],
-): Promise<Task> {
-  const task = await requireTaskRow(dependencies.db, input.taskId)
-  await dependencies.activity.awaitReleasedSettled(input.taskId)
-  if (dependencies.activity.isActive(input.taskId)) {
-    throw new ConflictError(
-      'task-still-running',
-      `task '${input.taskId}' has an active scheduler attached`,
-    )
-  }
-  if (!RETRYABLE_TASK_STATUSES.includes(task.status as (typeof RETRYABLE_TASK_STATUSES)[number])) {
-    throw new ConflictError(
-      'task-still-running',
-      `task '${input.taskId}' is ${task.status}; cancel it before retrying`,
-    )
-  }
-  // 判据缺口账本 02（RFC-243 §4.2 子侧门）—— 父任务的调用行已经收场时，重跑这个子任务
-  // 的产物没有任何人会去消费（父的 outputs / merge 源已经结算完）。SQLite 侧 `retryNode`
-  // 走 `assertChildTaskDrivable`，PG 侧的 **resume** 有这道门（`assertResumeAdmission`）而
-  // retry 没有——同一个子任务在 PG 上 resume 被拒、retry 却放行。
-  const finalizedCallRow = await finalizedParentCallRowStatus(dependencies.db, task)
-  if (finalizedCallRow !== null) {
-    throw new ConflictError(
-      'call-row-finalized',
-      `task '${input.taskId}' is a child execution whose call node run already settled ` +
-        `('${finalizedCallRow}'); retry the parent's call node instead`,
-    )
-  }
-
-  const runs = await databaseSessionFor(dependencies.db).snapshotRead(async (tx) => {
-    // Existence includes converted history. Only after the requested row belongs to this task
-    // may the restriction provider decide whether it can participate in a retry.
-    const { nodeRuns } = tablesOf(tx)
-    const [requested] = await tx
-      .select({ id: nodeRuns.id })
-      .from(nodeRuns)
-      .where(and(eq(nodeRuns.taskId, input.taskId), eq(nodeRuns.id, input.nodeRunId)))
-      .limit(1)
-    if (requested === undefined)
-      throw new NotFoundError(
-        'node-run-not-found',
-        `node_run '${input.nodeRunId}' not found under task '${input.taskId}'`,
-      )
-    await assertTaskHistoryExecutableInTx(
-      tx,
-      dependencies.historyRestrictions,
-      'retry',
-      input.taskId,
-      [input.nodeRunId],
-    )
-    return createNodeRunQueries(tx).listWithCheckpoints({ taskId: input.taskId })
-  })
-  const target = runs.find((row) => row.id === input.nodeRunId)
-  if (target === undefined) {
-    throw new NotFoundError(
-      'node-run-not-found',
-      `node_run '${input.nodeRunId}' not found under task '${input.taskId}'`,
-    )
-  }
-  if (target.nodeId === '__repo_prep__') {
-    // RFC-359 AC-1（第 9 刀）：**三道门随合并从退役那份移植过来**。合并前这条路只有一句
-    // 「整条转交给 `RepositoryPreparationRetryCommand`」（它自己只认最新那一行），
-    // 于是三种情形在 PostgreSQL 上都会**对一个已经准备好的任务重做准备**：
-    //
-    //   ① 被点的准备行已经 `done`（AC-16：对已有工作树的任务再物化一次）；
-    //   ② 被点的是一条**过期**的准备行——自然序列 `r1 failed → r2 done → n1 failed` 下，
-    //      r1 自身确实是 failed，只看状态的门会放行；
-    //   ③ 任务已经有工作树。
-    //
-    // 判据用 `retryIndex` 而不是全仓的 id 序比较器，理由见退役那份的原注：`__repo_prep__`
-    // 没有 clarify / parent / iteration 任何一种分叉，`nextRetryIndex` 严格递增分配的
-    // `retryIndex` **就是**因果尝试序；而 `nodeRunMint` 用的是普通 `ulid()`，同毫秒内近半数
-    // 逆序，按 id 序判会把真正过期的那一行当成最新。
-    const RETRYABLE_PREP_STATUSES = ['failed', 'interrupted'] as const
-    if (!(RETRYABLE_PREP_STATUSES as readonly string[]).includes(target.status)) {
-      throw new ConflictError(
-        'repo-prep-not-retryable',
-        `repository preparation for task '${input.taskId}' is '${target.status}'; ` +
-          `only ${RETRYABLE_PREP_STATUSES.join(' / ')} preparation can be retried`,
-      )
-    }
-    // RFC-395 II-a: runs contains every row of this task, including synthetic attempts.
-    const newer = await createRunSelectionReader(dependencies.db).slotHistory(
-      input.taskId,
-      {
-        kind: 'synthetic',
-        owner: { kind: 'task', id: input.taskId },
-        syntheticKind: 'repo-prep',
-        discriminator: '__repo_prep__',
-      },
-      { attemptIndexGreaterThan: target.retryIndex },
-    )
-    if (newer.length > 0) {
-      throw new ConflictError(
-        'repo-prep-superseded',
-        `node_run '${target.id}' is a superseded repository-preparation attempt ` +
-          `(${newer.length} newer attempt(s) exist); retry the latest one instead`,
-      )
-    }
-    if (!isTaskWorkspaceUnbound(task.worktreePath)) {
-      throw new ConflictError(
-        'repo-prep-already-complete',
-        `task '${input.taskId}' already has a worktree at '${task.worktreePath}'; ` +
-          'repository preparation cannot be re-run over a prepared task',
-      )
-    }
-    // 这是**演员发起**的重试，授权必须交进去：`taskContinuationAdmission` 对留着
-    // `requires-actor` 重放决定的血缘只接受演员命令（`mayAuthorizeReplay`）。不交的话这次重试
-    // 会被判成 `task-execution-outcome-unknown`，提示「use a manual resume/retry/sync command」
-    // ——而用户刚刚用的**就是**那条命令，于是卡在仓库准备的任务从界面上永远重试不了（e2e TASK-27）。
-    await dependencies.repositoryPreparationRetry.retry(input.taskId, {
-      actorUserId: input.actor.user.id,
-      context: input.context,
-    })
-    const prepared = await loadTask(dependencies, input.taskId)
-    if (prepared === null) {
-      throw new NotFoundError('task-not-found', `task '${input.taskId}' not found`)
-    }
-    return prepared
-  }
-  // RFC-359 W8（判据缺口账本 —— ① retry 的三道前置门）。三条都必须落在准入 CAS **之前**：
-  // 一个注定要被拒绝的重试不得先把任务状态推走、铸出「queued for retry」的假尝试、再拒绝。
-  // SQLite 的同位实现在 `services/task.ts` 的 `retryNode`（RFC-292 预检 → CAS → 回滚）。
-  //
-  // ① RFC-292：重试复用任务不可变的 webhook 溯源。
-  await assertFrozenTaskTriggerPreflight(dependencies.db, input.taskId)
-  // ② MR/PR 终结栅栏透传：SQLite 侧由准入 CAS（`setTaskStatus`）抛出这两个码并原样上抛；
-  //    PG 的 CAS 是裸条件 UPDATE，栅栏既不在谓词里也没人判，于是被栅栏的任务照样被推进
-  //    `interrupted`，直到 `children.resume` 才发现——那时任务已经改坏了。
-  assertNotSourceTerminated(task)
-
-  // 快照要在 ③ 之前解出来：③ 是否适用取决于被点行是不是「被取消的 wrapper」，而那要查
-  // 节点 kind。解不出快照同样是「什么都还没动」的拒绝，提前发生不改变任何已落库的状态。
-  const definition = definitionOf(parseJson(task.workflowSnapshot, null))
-  const kinds = new Map(definition.nodes.map((node) => [node.id, node.kind]))
-
-  // RFC-095 design.md:43-48 —— 被点的行是**被取消的 wrapper** 时，它自己就是复活信号：
-  // wrapper ledger 原地复用这一行（`createWrapperRunLedger.openGeneration` 的 allowedFrom
-  // 含 'canceled'），按持久化 progress **续跑**，git baseline 保持 pre-inner。它的
-  // `pre_snapshot` 因此永远不会被恢复——`selectSyncRollbackTargets` 早已为 sync 那一侧写死
-  // 同一条豁免（services/task.ts：「rolling it back would undo completed inner work」）。
-  // 基线既然不会被用，它在不在就与本次重试的安全性无关；拿它去拒绝只会让一条早被 gc 掉的
-  // 存量快照把一次合法的复活永久封死。
-  const canceledWrapperRevival =
-    isWrapperKind(kinds.get(target.nodeId)) && target.status === 'canceled'
-
-  // ③ RFC-098 WP-9：被点行承诺要恢复的基线还在不在。`checkOnly` 只跑 `git cat-file`、
-  //    不碰工作树，所以可以放在 CAS 之前——基线没了就失败关闭，一条占位行都不铸。
-  //    真正的（破坏性）回滚仍由紧随其后的 `children.resume` 执行：被点行的 `pre_snapshot`
-  //    随占位行继承下去，`rollbackForResume` 会连同 native-session 租约围栏一并处理它。
-  if (!canceledWrapperRevival) {
-    await assertRollbackBaselinesPresent(dependencies, {
-      taskId: input.taskId,
-      runs: [target],
-      allowedFrom: RETRYABLE_TASK_STATUSES,
-      reason: 'retryNode',
-    })
-  }
-
-  const affected = retryNodeIds(definition, target.nodeId, input.cascade)
-  const childTaskIds = [
-    ...new Set(
-      runs.flatMap((row) =>
-        affected.has(row.nodeId) && row.childTaskId !== null ? [row.childTaskId] : [],
-      ),
-    ),
-  ]
-  const now = dependencies.now?.() ?? Date.now()
-  // RFC-663: the request's operation id names the retry — the generation row and the event group point back at it.
-  const operationRef = `task-retry:${input.taskId}:${input.context.operation.operationId}`
-  const identity = taskCommandEventIdentity(input.context)
-  // RFC-359 AC-1（第 9 刀）：准入 CAS / 取消旧世代子任务 / 铸占位行是**三段**，顺序承重。
-  //
-  // 合并前 PostgreSQL 这条路把「准入 + 铸行」放在同一笔事务里、取消排在其后，于是
-  // 「子任务取消失败」时占位行**已经落库**了。退役那份实现的原注把这条不变量写得很明白：
-  // 「never reset/mint after a partially failed cancellation set」——道理是占位行会成为该
-  // 调用节点的**最新一代**，而上一代的子任务还活着；任务之后一旦被 resume，调度器按最新行
-  // 重新派发这个调用节点，就会在旧子任务仍在 `awaiting_human` 时**再开一个子任务**。
-  // `retry-cascade-kind-matrix` 的两条注入用例（写失败 / CAS 被持续挤掉）照出了这处。
-  //
-  // 取消放在准入 CAS **之后**同样承重：反过来会在一次最终被拒的重试里白杀一批子任务。
-  // 事务因此拆成两笔——事件组 id 不变、ordinal 仍是 0 / 1（`appendProgram` 按
-  // `(eventGroupId, eventGroupOrdinal)` 幂等，投递按同一对排序），跨两次提交不影响消费端。
-  const admitted = await withSerializableTaskExecution(dependencies.db, async (tx) => {
-    await assertTaskHistoryExecutableInTx(
-      tx,
-      dependencies.historyRestrictions,
-      'retry',
-      input.taskId,
-      [input.nodeRunId],
-    )
-    const { tasks } = tablesOf(tx)
-    const changed = await tx
-      .update(tasks)
-      .set({
-        status: 'interrupted',
-        finishedAt: now,
-        lifecycleEventRevision: sql`${tasks.lifecycleEventRevision} + 1`,
-      })
-      .where(
-        and(
-          eq(tasks.id, input.taskId),
-          eq(tasks.status, task.status),
-          eq(tasks.lifecycleEventRevision, task.lifecycleEventRevision),
-          // 上面的 `assertNotSourceTerminated` 是快失败门（给得出对的错误码）；栅栏进谓词
-          // 才是真判据——否则栅栏在读到写之间落下时重试仍会得手。
-          isNull(tasks.sourceTerminationFence),
-        ),
-      )
-      .returning({ revision: tasks.lifecycleEventRevision })
-    const changedTask = changed[0]
-    if (changedTask === undefined) {
-      throw new ConflictError(
-        'task-still-running',
-        `task '${input.taskId}' changed while retry was admitted`,
-      )
-    }
-    const lifecycle = await appendTaskLifecycleTransitionCommittedEvent(tx, {
-      taskId: input.taskId,
-      lifecycleRevision: changedTask.revision,
-      previousStatus: task.status as TaskStatus,
-      status: 'interrupted',
-      errorSummary: task.errorSummary,
-      occurredAt: now,
-      identity: { operationRef, eventGroupId: operationRef, eventGroupOrdinal: 0, ...identity },
-      // RFC-359 W8：同上——重试的第一段只是把任务推到一个**可 resume 的终态**交给
-      // `children.resume`，任务并没有结束。`pending` 不能当这个中转态（不在
-      // `RESUMABLE_TASK_STATUSES` 里，会被 `assertResumeAdmission` 当场拒掉），所以
-      // 分家只能落在事件的语义上，而不是状态值上。
-      continuationHandoff: true,
-    })
-    return [lifecycle].filter((ref) => ref !== null)
-  })
-  await publishCommittedEventsAfterCommit(dependencies.db, admitted)
-  for (const childTaskId of childTaskIds) {
-    try {
-      await dependencies.cancelChildTaskForCascade(childTaskId, input.taskId, input.context)
-    } catch (error) {
-      // RFC-359 AC-1（第 9 刀）：**已经收场的子任务是幂等空操作，不是失败**。
-      // 参与者对终态子任务抛 `task-not-cancelable`（`childTaskLifecycleParticipant`
-      // 的 `cancel`），而它自己的级联 helper 早就把这个码与 NotFound 一并 continue；
-      // SQLite 的 `retryNode` 也是两个都 continue。只有这条路是例外，后果是用户可见的：
-      // 重试一个子任务已完成的调用节点，PostgreSQL 上会报 `retry-child-cancel-failed`
-      // 并把任务**卡在 `interrupted`**，SQLite 上正常继续（`rfc359-w9` 的对拍照出了这处）。
-      if (
-        error instanceof NotFoundError ||
-        (error instanceof ConflictError && error.code === 'task-not-cancelable')
-      ) {
-        continue
-      }
-      const detail = error instanceof Error ? error.message : String(error)
-      // RFC-359 AC-1（第 9 刀）：`interrupted` **是终态**（`TERMINAL_TASK_STATUSES` 含它），
-      // 所以这笔收场 CAS 不带 `allowTerminal` 会**静默返回 false**（`trySet` 不抛）——
-      // 任务卡在 `interrupted`、`errorSummary` 空着，前端据此当「daemon 重启，可恢复」渲染，
-      // 而调用方拿到的却是 `retry-child-cancel-failed`。退役那份实现此处是从 `pending` 收场的
-      // （它把中转态放在 `pending`），换成 `interrupted` 中转就必须补上这个逃生口。
-      //
-      // 这里**不**因为 `trySet` 返回 false 就改抛别的：并发的终态赢家同样算 fail-closed，
-      // 判据只有一个——调用方必须看到 `retry-child-cancel-failed`（同退役实现的 `closeErr` 分支）。
-      await dependencies.persistence.runtimeLifecycle.trySet({
-        taskId: input.taskId,
-        to: 'failed',
-        allowedFrom: ['interrupted'],
-        allowTerminal: true,
-        now: dependencies.now?.() ?? Date.now(),
-        extra: {
-          finishedAt: dependencies.now?.() ?? Date.now(),
-          errorSummary: 'retry-child-cancel-failed',
-          // 退役实现把「是哪个子任务」写进了任务行的 errorMessage——那是用户唯一能看到
-          // 这个 id 的地方（抛出的 ConflictError 只进 HTTP 响应，不落库），跟着留下。
-          errorMessage: `failed to cancel superseded child task '${childTaskId}': ${detail}`,
-          failedNodeId: target.nodeId,
-        },
-        reason: 'retry-child-cancel-failed',
-      })
-      throw new ConflictError(
-        'retry-child-cancel-failed',
-        `cannot retry node '${target.nodeId}': superseded child task '${childTaskId}' could not be canceled (${detail})`,
-      )
-    }
-  }
-  const minted = await withTaskExecutionAggregateWrite(dependencies.db, async (tx) => {
-    await taskAggregateWrite.lockTaskAggregateRoot(tx, input.taskId)
-    const mint = createNodeRunMintParticipantInTx(tx)
-    const nodeChanges: Array<{
-      nodeRunId: string
-      nodeId: string
-      status: NodeRunStatus
-      cause: string
-    }> = []
-    for (const nodeId of affected) {
-      const kind = kinds.get(nodeId)
-      const selected =
-        nodeId === target.nodeId
-          ? target
-          : await inheritanceSourceInFrame(dependencies.db, runs, nodeId, {
-              containerRunId: target.containerRunId,
-              iteration: target.iteration,
-            })
-      const wrapperRevival =
-        nodeId === target.nodeId &&
-        isWrapperKind(kind) &&
-        (target.status === 'canceled' || target.status === 'interrupted')
-      if (
-        wrapperRevival ||
-        (nodeId !== target.nodeId &&
-          kind !== undefined &&
-          !nodeKindParticipatesInRetryCascade(kind))
-      ) {
-        continue
-      }
-      const nodeRows = runs.filter((row) => row.nodeId === nodeId)
-      const nodeRunId = await mint.mint({
-        ...nodeRunMintIdentityForSlot(
-          selected?.slot ?? { kind: 'node', nodeId, frame: { containerRunId: null, iteration: 0 } },
-          { kind: 'operation', cause: 'retry', operationRef },
-        ),
-        taskId: input.taskId,
-        nodeId,
-        status: 'failed',
-        cause: nodeId === target.nodeId ? 'retry-node' : 'retry-node-cascade',
-        retryIndex: nextRetryIndex(nodeRows),
-        iteration: selected?.iteration ?? 0,
-        inheritFrom:
-          selected === undefined
-            ? null
-            : {
-                reviewIteration: selected.reviewIteration,
-                shardKey: selected.shardKey,
-                parentNodeRunId: selected.parentNodeRunId,
-                containerRunId: selected.containerRunId,
-                checkpointInheritance: selected.checkpointInheritance,
-                continuationSlotKey: selected.continuationSlotKey,
-                lineageSlotPathJson: selected.lineageSlotPathJson,
-                operationGeneration: selected.operationGeneration,
-              },
-        overrides: {
-          identity: {
-            finishedAt: now,
-            errorMessage: 'queued for retry',
-            ...(nodeId === target.nodeId && target.status === 'skipped'
-              ? { forceActivated: true }
-              : {}),
-          },
-        },
-      })
-      nodeChanges.push({
-        nodeRunId,
-        nodeId,
-        status: 'failed',
-        cause: nodeId === target.nodeId ? 'retry-node' : 'retry-node-cascade',
-      })
-    }
-    const nodeStatuses =
-      nodeChanges.length === 0
-        ? null
-        : await appendTaskNodeStatusesCommittedEvent(tx, {
-            taskId: input.taskId,
-            reason: 'scheduler',
-            nodeChanges,
-            occurredAt: now,
-            identity: {
-              operationRef: `${operationRef}:nodes`,
-              eventGroupId: operationRef,
-              eventGroupOrdinal: 1,
-              correlationRef: null,
-              ...identity,
-            },
-          })
-    return [nodeStatuses].filter((ref) => ref !== null)
-  })
-  await publishCommittedEventsAfterCommit(dependencies.db, minted)
-  await dependencies.resumeTaskAs(input.actor, input.taskId, input.context)
-  const updated = await loadTask(dependencies, input.taskId)
-  if (updated === null)
-    throw new NotFoundError('task-not-found', `task '${input.taskId}' not found`)
-  return updated
 }
 
 /**
@@ -2568,6 +1381,8 @@ export function createTaskRouteOperations(
   const workspaceReads = selectRepositoryWorkspaceReadQueries(dependencies.workspaceReads)
   const nodeRunPrompts = dependencies.nodeRunPrompts
   requireNodeRunPromptOperations(nodeRunPrompts)
+  // RFC-681: the commands' ports, bound to the route's root handle once.
+  const store = taskRouteCommandStore(dependencies)
   const resumeTaskAs = async (
     actor: Actor,
     taskId: string,
@@ -2739,12 +1554,10 @@ export function createTaskRouteOperations(
       return logged('task.retry-node', input.context, input.taskId, () =>
         retryNodeProjection(
           {
-            db: dependencies.db,
-            createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+            store,
             persistence: dependencies.persistence,
             activity: dependencies.activity,
             repositoryPreparationRetry: dependencies.repositoryPreparationRetry,
-            historyRestrictions: dependencies.historyRestrictions,
             resumeTaskAs,
             cancelChildTaskForCascade,
             ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
@@ -2790,8 +1603,7 @@ export function createTaskRouteOperations(
     assertManualExecutionAllowed: (actor, taskId) =>
       assertManualExecutionAllowedProjection(
         {
-          db: dependencies.db,
-          createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+          reads: store.reads,
           resourceAuthorityFor: dependencies.resourceAuthorityFor,
         },
         actor,
@@ -2800,8 +1612,7 @@ export function createTaskRouteOperations(
     workflowSyncPreview: (actor, taskId) =>
       taskWorkflowSyncPreviewProjection(
         {
-          db: dependencies.db,
-          createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+          reads: store.reads,
           activity: dependencies.activity,
           resourceAuthorityFor: dependencies.resourceAuthorityFor,
           canViewWorkflow: dependencies.canViewWorkflow,
@@ -2815,8 +1626,7 @@ export function createTaskRouteOperations(
       return logged('task.sync-workflow', input.context, input.taskId, () =>
         syncWorkflow(
           {
-            db: dependencies.db,
-            createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+            store,
             persistence: dependencies.persistence,
             activity: dependencies.activity,
             resourceAuthorityFor: dependencies.resourceAuthorityFor,

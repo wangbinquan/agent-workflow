@@ -1001,6 +1001,33 @@ export const RFC680_RULE: MigrationReferenceRule = {
   oldPaths: RFC680_OLD,
 }
 
+// RFC-681 (RFC-294 S15 batch 4a): the task route commands left task-execution's infrastructure for its application, and the
+// creation split's persistence-typed port is deleted (its rows are domain types).
+export const RFC681_MOVED_NAMES = [
+  'retryNodeProjection',
+  'syncWorkflow',
+  'assertTaskWorkflowSyncable',
+  'taskWorkflowSyncPreviewProjection',
+  'assertManualExecutionAllowedProjection',
+  'loadVisibleWorkflow',
+  'requireTaskRow',
+  'TaskRetryDependencies',
+  'TaskWorkflowSyncDependencies',
+] as const
+
+export const RFC681_RULE: MigrationReferenceRule = {
+  id: 'RFC-681',
+  sourceFile: 'packages/backend/tests/rfc681-task-route-commands-application-boundary.test.ts',
+  title: '没有文件再经任何写法取任务路由命令在 infrastructure 的旧位置或已删除的创建拆分端口',
+  oldPaths: ['modules/task-execution/application/ports/taskSplit'],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/task-execution/infrastructure/taskRouteOperations',
+      names: RFC681_MOVED_NAMES,
+    },
+  ],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1043,6 +1070,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC678_RULE,
   RFC679_RULE,
   RFC680_RULE,
+  RFC681_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

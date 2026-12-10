@@ -10,6 +10,7 @@ import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
 //
 // 为什么存在：`retry` 曾经有两份实现（`services/task.ts` 的 `retryNode` 与
 // `taskRouteOperations.ts` 的那份），各自有测试、各自都绿，谁也没跟谁比过。
+// RFC-681：用例迁到 `application/taskRoutes/retryNode.ts`，端口由 `taskRouteCommandStore` 绑在同一个库句柄上。
 // 合成一份之后行为套件也只该有一个装配点——否则下一次分叉会从测试侧长出来（同修复那一刀）。
 //
 // 它把共用实现包成既有套件熟悉的调用形状，并把两个端口（复活 / 级联取消）暴露成可注入项：
@@ -24,7 +25,8 @@ import { buildActor, type Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { retryNodeProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { retryNodeProjection } from '@/modules/task-execution/application/taskRoutes/retryNode'
+import { taskRouteCommandStore } from '@/modules/task-execution/infrastructure/taskRouteOperations'
 import type { TaskContinuationDependencies } from './taskContinuationDependencies'
 import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/infrastructure/repositoryPreparationRetryCommand'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
@@ -177,9 +179,11 @@ export function createRetryEngine(
     async retry(input) {
       return await retryNodeProjection(
         {
-          historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          db,
-          createWorkflowExecutionQueries,
+          store: taskRouteCommandStore({
+            historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+            db,
+            createWorkflowExecutionQueries,
+          }),
           persistence,
           activity:
             options.isActive === undefined

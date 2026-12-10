@@ -2280,6 +2280,7 @@ describe('RFC-287 五轮门 —— 第四轮修复的收尾', () => {
     // （`taskRouteOperations.ts` 的 `retryNodeProjection`，两个 provider 共用）。
     // 判据一个字没改，锚跟着实现走——不改锚的后果是**假绿**：`indexOf` 取不到就是 -1，
     // 上面那条 `toBeGreaterThan(-1)` 会红（这次红了），但下面那条 `not.toContain` 会永远绿。
+    // RFC-681 改锚：retry 迁入 task-execution 的 application（`application/taskRoutes/retryNode.ts`）。
     const src = readSrc(
       resolve(
         import.meta.dir,
@@ -2287,8 +2288,9 @@ describe('RFC-287 五轮门 —— 第四轮修复的收尾', () => {
         'src',
         'modules',
         'task-execution',
-        'infrastructure',
-        'taskRouteOperations.ts',
+        'application',
+        'taskRoutes',
+        'retryNode.ts',
       ),
       'utf8',
     )

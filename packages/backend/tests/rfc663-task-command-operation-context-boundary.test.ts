@@ -205,7 +205,8 @@ describe('RFC-663 — the repo-prep branch of node retry', () => {
     expect(command).toMatch(
       /eventGroupOrdinal: 0,\s*\.\.\.taskCommandEventIdentity\(authorization\?\.context\),/,
     )
-    expect(read('modules/task-execution/infrastructure/taskRouteOperations.ts')).toMatch(
+    // RFC-681: the node retry use case moved to task-execution's application.
+    expect(read('modules/task-execution/application/taskRoutes/retryNode.ts')).toMatch(
       /repositoryPreparationRetry\.retry\(input\.taskId, \{\s*actorUserId: input\.actor\.user\.id,\s*context: input\.context,/,
     )
   })

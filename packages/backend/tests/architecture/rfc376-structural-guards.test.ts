@@ -130,9 +130,9 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
   ],
   'module-layer-violations': [
     // RFC-553: the last one (the fusion routes took task-execution's inbound projection) is settled.
-    // RFC-661 (RFC-294 S19): the persistence surface rules register today's one application type use — the task creation
-    // split types its rows by `PersistenceTables[...]['$inferInsert']`.
-    'application-persistence-type-import|packages/backend/src/modules/task-execution/application/ports/taskSplit.ts|@/platform/persistence/sessionTables',
+    // RFC-661 (RFC-294 S19): the persistence surface rules registered one application type use — the task creation
+    // split typed its rows by `PersistenceTables[...]['$inferInsert']`. RFC-681: the rows are structural domain types
+    // (`domain/taskCreationRows.ts`) and `application/ports/taskSplit.ts` is deleted — the last one is settled.
   ],
   'composition-forbidden-import-files': [
     // RFC-518: the last twelve (RFC-370 task-image and hosted adapters) moved to infrastructure/crewstation.

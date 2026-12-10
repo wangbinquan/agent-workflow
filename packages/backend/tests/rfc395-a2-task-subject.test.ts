@@ -29,10 +29,13 @@ import type { TaskSubject } from '@/modules/task-execution/public/types'
 import {
   loadTaskProjection,
   taskListSummariesProjection,
-  assertManualExecutionAllowedProjection,
+  taskRouteCommandReads,
+} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { assertManualExecutionAllowedProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteGates'
+import {
   assertTaskWorkflowSyncable,
   taskWorkflowSyncPreviewProjection,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/application/taskRoutes/syncWorkflow'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { getTask } from './helpers/taskDetailRead'
 import { layoutBuiltinWorkflowSnapshot } from '@/modules/task-execution/domain/builtinWorkflowLayout'
@@ -427,8 +430,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       }
       const validateHostWorkflow = seam.validateHostWorkflow
       const dependencies = {
-        db,
-        createWorkflowExecutionQueries,
+        reads: taskRouteCommandReads({ db, createWorkflowExecutionQueries }),
         activity,
         resourceAuthorityFor,
         canViewWorkflow,
@@ -455,7 +457,10 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       workgroupConfigJson: JSON.stringify({ mode: 'dynamic_workflow' }),
     })
     await assertManualExecutionAllowedProjection(
-      { db, createWorkflowExecutionQueries, resourceAuthorityFor },
+      {
+        reads: taskRouteCommandReads({ db, createWorkflowExecutionQueries }),
+        resourceAuthorityFor,
+      },
       actor,
       dynamic.id!,
     )

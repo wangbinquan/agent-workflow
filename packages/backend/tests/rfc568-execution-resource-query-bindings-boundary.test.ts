@@ -243,10 +243,12 @@ describe('RFC-568 —— 工厂经入参到达消费方，调用点传的还是�
     const expected: ReadonlyArray<readonly [string, readonly string[]]> = [
       [
         `${TE}infrastructure/taskRouteOperations.ts`,
-        [
-          '    .createWorkflowExecutionQueries(source.db)',
-          '      .createWorkflowExecutionQueries(dependencies.db)',
-        ],
+        ['    .createWorkflowExecutionQueries(source.db)'],
+      ],
+      // RFC-681: the sync's live-version re-read is the commands' read port (`workflowVersions`), on the route's handle.
+      [
+        `${TE}infrastructure/taskRouteCommandSession.ts`,
+        ['        .createWorkflowExecutionQueries(db)'],
       ],
       [
         `${TE}infrastructure/fusionEngineTaskOperations.ts`,

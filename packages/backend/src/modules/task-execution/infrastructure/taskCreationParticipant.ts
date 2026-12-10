@@ -1,5 +1,5 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { tablesOf } from '@/platform/persistence/sessionTables'
+import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { and, desc, eq } from 'drizzle-orm'
 import type { TaskCreationParticipantInTx } from '../application/ports/taskCreation'
@@ -9,6 +9,7 @@ import {
 } from '../application/ports/taskExecutionGenerations'
 
 import { splitTaskCreation } from '../domain/taskCreation'
+import type { TaskCreationSplit } from '../domain/taskCreationRows'
 import { writeTaskWorkspaceDirectoriesInTx } from './taskWorkspaceDirectoryParticipant'
 
 /** Caller owns the transaction; root, child and fusion share this one task writer. */
@@ -75,3 +76,26 @@ export const taskExecutionGenerationsParticipant: TaskExecutionGenerationsPartic
     return row
   },
 }
+
+/**
+ * RFC-681: the creation rows are structural domain types (`domain/taskCreationRows.ts`). Each one must still name only
+ * columns of its table and be assignable to its insert type — the excess-key protection the explicit
+ * `PersistenceTables[...]['$inferInsert']` annotations of the retired `application/ports/taskSplit.ts` gave. A row
+ * with a key its table lacks, or a value its column refuses, turns its slot into `never` and the `true` below into a
+ * compile error (the idiom of `application/lifecycleAlerts/lifecycleInvariants.ts`).
+ */
+type _InsertRow<Row, Table extends keyof PersistenceTables> =
+  Exclude<keyof Row, keyof PersistenceTables[Table]['$inferInsert']> extends never
+    ? Row extends PersistenceTables[Table]['$inferInsert']
+      ? true
+      : never
+    : never
+const _CREATION_ROWS_ARE_INSERTS: [
+  _InsertRow<TaskCreationSplit['task'], 'tasks'>,
+  _InsertRow<TaskCreationSplit['definition'], 'taskDefinitions'>,
+  _InsertRow<TaskCreationSplit['launchContext'], 'taskLaunchContexts'>,
+  _InsertRow<TaskCreationSplit['workspace'], 'taskWorkspaces'>,
+  _InsertRow<TaskCreationSplit['mounts'][number], 'taskRepositoryMounts'>,
+  _InsertRow<TaskCreationSplit['generation'], 'taskExecutionGenerations'>,
+  _InsertRow<NonNullable<TaskCreationSplit['workgroupState']>, 'workgroupTaskState'>,
+] = [true, true, true, true, true, true, true]

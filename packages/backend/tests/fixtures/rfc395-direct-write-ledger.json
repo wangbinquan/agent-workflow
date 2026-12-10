@@ -16,6 +16,7 @@
     "helpers/legacyWorkgroupState.ts": "target-runtime-state",
     "helpers/rfc349PostgresqlHostedEvidence.ts": "legacy-sql-dataset",
     "helpers/rfc374LegacyBackfill.ts": "historical-schema",
+    "helpers/taskRouteCommandGoldens.ts": "native-persistence-protocol",
     "migration-0002.test.ts": "historical-schema",
     "migration-0008-cached-repos.test.ts": "historical-schema",
     "migration-0010-opencode-session-id.test.ts": "historical-schema",

@@ -131,8 +131,8 @@
       "reason": "max=0: RFC-479 (RFC-294 S11) tightens every max to the measured census (42 -> 0); a lower count now fails until this max is lowered in the same change; no growth authorized."
     },
     "module-layer-violations": {
-      "max": 1,
-      "reason": "max=1: RFC-661 (RFC-294 S19; review-2026-12-06 F32) keys the layer rules to the persistence surface; the one application type use (task-execution application/ports/taskSplit.ts types the creation split by PersistenceTables insert rows) is registered with successor RFC-294 S15 (0 -> 1, measured); every other surface edge from domain / application / engine / inbound fails. max=0: RFC-553 (RFC-294 S9 ninth step) settles the last one (the fusion routes took task-execution's inbound projection); a module file reaching another context's internal layer fails here. max=1: RFC-395 II-b T18 source census decreases 2 -> 1; no growth authorized."
+      "max": 0,
+      "reason": "max=0: RFC-681 (RFC-294 S15 batch 4a) types the task creation split's seven rows as structural domain types (domain/taskCreationRows.ts) and deletes task-execution application/ports/taskSplit.ts, the one registered application persistence type use (1 -> 0, measured). max=1: RFC-661 (RFC-294 S19; review-2026-12-06 F32) keys the layer rules to the persistence surface; the one application type use (task-execution application/ports/taskSplit.ts types the creation split by PersistenceTables insert rows) is registered with successor RFC-294 S15 (0 -> 1, measured); every other surface edge from domain / application / engine / inbound fails. max=0: RFC-553 (RFC-294 S9 ninth step) settles the last one (the fusion routes took task-execution's inbound projection); a module file reaching another context's internal layer fails here. max=1: RFC-395 II-b T18 source census decreases 2 -> 1; no growth authorized."
     },
     "node-runs-insert-sites": {
       "max": 1,

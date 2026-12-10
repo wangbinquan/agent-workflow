@@ -126,8 +126,12 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
   })
 
   test('工作流同步两处经 AgentLaunchResourceOperations.canViewWorkflow，实现转交 resource-catalog 的可见性判定', () => {
-    const routes = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
+    // RFC-681: the sync gate and the preview moved to task-execution's application, in one file.
+    const routes = read('modules/task-execution/application/taskRoutes/syncWorkflow.ts')
     expect(routes.split('await dependencies.canViewWorkflow(actor, workflow)').length - 1).toBe(2)
+    expect(read('modules/task-execution/infrastructure/taskRouteOperations.ts')).not.toMatch(
+      /\bcanViewResource\(/,
+    )
     expect(routes).not.toMatch(/\bcanViewResource\(/)
     expect(
       read('modules/task-execution/application/ports/agentLaunchResourceOperations.ts'),

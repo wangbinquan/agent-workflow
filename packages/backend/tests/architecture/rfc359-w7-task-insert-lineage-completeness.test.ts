@@ -51,7 +51,8 @@ const SRC = resolve(import.meta.dir, '..', '..', 'src')
 const REQUIRED_COLUMNS = ['executionLineageId', 'lineageSlotPathJson', 'launchOrigin'] as const
 
 const TASK_INSERT_SITES: readonly string[] = [
-  'modules/task-execution/infrastructure/taskCreationParticipant.ts:20 executionLineageId+ lineageSlotPathJson+ launchOrigin+',
+  // RFC-681: one import line above it (the creation rows' domain type for the participant's insert-type check).
+  'modules/task-execution/infrastructure/taskCreationParticipant.ts:21 executionLineageId+ lineageSlotPathJson+ launchOrigin+',
 ]
 
 function sourceFiles(dir: string): string[] {

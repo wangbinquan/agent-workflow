@@ -732,10 +732,25 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     //（`getWorkflow` + `assertNotBuiltin('workflow', workflow)`）删除。同一条判据现在住在
     // 共用实现的 `assertManualExecutionAllowedProjection` 里，问的是 `builtinCandidateWorkflow`
     // 那一行——**两个引擎共用它**，所以锚点改读共用文件。
-    expect(sharedMultipart).toContain(
-      'export async function assertManualExecutionAllowedProjection(',
+    // RFC-681: the gate moved to task-execution's application (`application/taskRoutes/taskRouteGates.ts`); the
+    // candidate row comes through the commands' read port (`workflowIdentity`, still `builtinCandidateWorkflow` here).
+    const manualGate = readFileSync(
+      resolve(SRC, 'modules', 'task-execution', 'application', 'taskRoutes', 'taskRouteGates.ts'),
+      'utf-8',
     )
-    expect(sharedMultipart).toContain("assertNotBuiltin('workflow', candidate)")
+    expect(manualGate).toContain('export async function assertManualExecutionAllowedProjection(')
+    expect(manualGate).toContain("assertNotBuiltin('workflow', candidate)")
+    // The binding the factory's store hands the gate (the commands' tests' read binding has the same text).
+    const storeStart = sharedMultipart.indexOf('export function taskRouteCommandStore(')
+    expect(storeStart).toBeGreaterThan(-1)
+    const storeBody = sharedMultipart.slice(
+      storeStart,
+      sharedMultipart.indexOf('\n}\n', storeStart),
+    )
+    expect(storeBody).toContain(
+      'workflowIdentity: (workflowId) => builtinCandidateWorkflow(source, workflowId)',
+    )
+    expect(sharedMultipart).toContain('const store = taskRouteCommandStore(dependencies)')
     expect(tasksSrc).toContain(
       "operations.resume({\n        actor,\n        taskId: c.req.param('id'),",
     )

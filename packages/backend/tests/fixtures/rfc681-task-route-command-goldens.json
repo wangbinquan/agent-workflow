@@ -1,0 +1,4582 @@
+{
+  "postgresql": {
+    "R08 PostgreSQL 40001 replay of the admission": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [24, "history.decision"],
+          [33, "history.check"],
+          [34, "history.decision"],
+          [49, "publish"],
+          [133, "publish"],
+          [133, "resumeRuntimeFor"],
+          [133, "children.resume"],
+          [153, "publish"],
+          [153, "children.resume.moved"],
+          [155, "workflowQueries.create"]
+        ],
+        "stepDetails": "f2d707e3ad2e8a6d890ffff6",
+        "statementCount": 157,
+        "statements": "b3da22c7e376c40e74c8e0e0",
+        "rows": "5cf332a64c6d6bfc3bec4ddf",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "157 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R03 history-only in snapshot read": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task T has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "Ra",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [7, "history.decision"]
+        ],
+        "stepDetails": "9642803e6598610ff2c4ac7b",
+        "statementCount": 8,
+        "statements": "ec40cdb3245c03c73759e11e",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "8 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S14 wrapper structure changed with live state": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "wrapper-structure-changed-with-live-state",
+            "category": "conflict",
+            "message": "wrapper \"L\" changed structure while it holds in-progress state; sync would corrupt its resume — start a new task instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"]
+        ],
+        "stepDetails": "cea2bc22376fa7428cbbf718",
+        "statementCount": 15,
+        "statements": "2e9ddcc2e429e1a59787764c",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "15 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=wrapper-structure-changed-with-live-state taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R16 baseline missing escalates snapshot-lost": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Ra (node a) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Ra not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "rollback.loadTarget"],
+          [16, "rollback.loadTarget.result"],
+          [16, "git.checkBaseline"],
+          [16, "clock"],
+          [16, "runtimeLifecycle.trySet"],
+          [36, "publish"],
+          [36, "runtimeLifecycle.trySet.result"],
+          [36, "id"],
+          [36, "recoveryAdministration.recordEvent"],
+          [37, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "5068432c0e9c3f589755d856",
+        "statementCount": 37,
+        "statements": "ba3d02fb486dc6b6d0d5e474",
+        "rows": "a72e47d066f1a5a7b7951805",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "37 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R20 trigger preflight and source fence": [
+      {
+        "label": "trigger-invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"]
+        ],
+        "stepDetails": "2a22ce285f03744b8a708a16",
+        "statementCount": 14,
+        "statements": "8c428d93da2368e30317e0f0",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "14 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=trigger-context-invalid taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "fenced",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task 'T2' is fenced by an MR/PR merged event",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"]
+        ],
+        "stepDetails": "2f97705770701e5f4d73c276",
+        "statementCount": 14,
+        "statements": "0e28f10139198421052c2f1e",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "14 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-source-terminal-merged taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "P01 preview": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'MISSING' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "6ef7f7f7a73ea38a4e1857ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "agent",
+        "outcome": {
+          "ok": "cee7d3ab84890a430c7adb3c"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "2b8f3ea00a2ad0553bc74f62",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "digital-active",
+        "outcome": {
+          "ok": "a51447ee467a6d51784e251d"
+        },
+        "steps": [
+          [4, "activity.awaitReleasedSettled"],
+          [4, "activity.isActive"]
+        ],
+        "stepDetails": "d9345c8d74c1a893b5cff461",
+        "statementCount": 4,
+        "statements": "3e90a17b50e14b6e9f17f697",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "digital",
+        "outcome": {
+          "ok": "bfa43406304c8bc0d49756bf"
+        },
+        "steps": [
+          [4, "activity.awaitReleasedSettled"],
+          [4, "activity.isActive"]
+        ],
+        "stepDetails": "d00e3c5610a7b80f43c4a9cb",
+        "statementCount": 4,
+        "statements": "3e90a17b50e14b6e9f17f697",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "deleted",
+        "outcome": {
+          "ok": "bc7b658f59172e6ab69aa9bd"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"]
+        ],
+        "stepDetails": "31bab1b6c1320f13822c0d59",
+        "statementCount": 6,
+        "statements": "c39c86628f7ffffa21b172c9",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "invisible",
+        "outcome": {
+          "ok": "6874e40ae35df494504e8e77"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"],
+          [6, "canViewWorkflow"]
+        ],
+        "stepDetails": "f0943dc231f290e8d5945b21",
+        "statementCount": 6,
+        "statements": "2934f4cecd0b14e8b48f1ff7",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "computed",
+        "outcome": {
+          "ok": "b2edc7afb31cbcca2a4af998"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"],
+          [6, "canViewWorkflow"],
+          [6, "resourceAuthorityFor"],
+          [16, "validateHostWorkflow"]
+        ],
+        "stepDetails": "96e85382b744eb95e11d305c",
+        "statementCount": 17,
+        "statements": "a02ce96e600b8e1f65f46b20",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "builtin",
+        "outcome": {
+          "ok": "a9b2cc855282215a41d8f4d8"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"],
+          [6, "canViewWorkflow"],
+          [6, "resourceAuthorityFor"]
+        ],
+        "stepDetails": "16f359339b243b8bbbafafcf",
+        "statementCount": 6,
+        "statements": "15b4757e21cc008224b298fc",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "S02 sync rollback kill succeeded (log)": [
+      {
+        "label": "sync",
+        "outcome": {
+          "ok": "80fad606dceba449f8eec178"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [24, "rollback.loadTarget"],
+          [26, "rollback.loadTarget.result"],
+          [26, "git.checkBaseline"],
+          [26, "workflowQueries.create"],
+          [27, "clock"],
+          [53, "publish"],
+          [53, "rollback.loadTarget"],
+          [55, "rollback.loadTarget.result"],
+          [55, "process.kill"],
+          [55, "git.reset"],
+          [55, "resumeRuntimeFor"],
+          [55, "children.resume"],
+          [75, "publish"],
+          [75, "children.resume.moved"],
+          [77, "workflowQueries.create"]
+        ],
+        "stepDetails": "34ab1b9c1530f315889838db",
+        "statementCount": 79,
+        "statements": "1fa1d0a74c55688438b657fa",
+        "rows": "d96f5a35d42c27b76b43a5eb",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "55 WARN  [task-execution.postgresql-task-routes] stale runtime child group-killed before workspace rollback taskId=T nodeRunId=Rb pid=4242",
+          "79 INFO  [task-command] task command command=task.sync-workflow outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "M01 manual execution gate": [
+      {
+        "label": "missing",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "6ef7f7f7a73ea38a4e1857ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "agent",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "2b8f3ea00a2ad0553bc74f62",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "workgroup-free",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "fe0a9cea41218c3e3133e128",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "workgroup-dynamic",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "e9e0ff67de94d2fed0b3762f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "digital",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "3e90a17b50e14b6e9f17f697",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "builtin",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "workflowQueries.create"]
+        ],
+        "stepDetails": "ae7a26bea1300021ed9cff06",
+        "statementCount": 6,
+        "statements": "8bb706c301ac4238df346ef6",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "ok",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "workflowQueries.create"],
+          [6, "resourceAuthorityFor"],
+          [6, "resources.loadAuthorized"]
+        ],
+        "stepDetails": "780ddef19299c45736f3d8d2",
+        "statementCount": 7,
+        "statements": "57bcddb8d94204c05c6e1341",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "workflow-gone",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-found",
+            "category": "not-found",
+            "message": "workflow gone not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "workflowQueries.create"],
+          [6, "resourceAuthorityFor"],
+          [6, "resources.loadAuthorized"]
+        ],
+        "stepDetails": "732757b9cf2b52417cb6eb2e",
+        "statementCount": 7,
+        "statements": "16d79a60d2ff17f7134c1740",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "R17 baseline present passes": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "rollback.loadTarget"],
+          [16, "rollback.loadTarget.result"],
+          [16, "git.checkBaseline"],
+          [16, "clock"],
+          [21, "history.check"],
+          [22, "history.decision"],
+          [37, "publish"],
+          [123, "publish"],
+          [123, "resumeRuntimeFor"],
+          [123, "children.resume"],
+          [143, "publish"],
+          [143, "children.resume.moved"],
+          [145, "workflowQueries.create"]
+        ],
+        "stepDetails": "3f47a02943bb9fca3753a704",
+        "statementCount": 147,
+        "statements": "2e4ca902f27b72820e61fdcd",
+        "rows": "248d0b2547c1732dbd357a37",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "147 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S03 sync rollback kill failed": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run Rb child reap could not be proven (kill-failed, pid 4242); refusing to reset the worktree while a writer may still be alive",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [24, "rollback.loadTarget"],
+          [26, "rollback.loadTarget.result"],
+          [26, "git.checkBaseline"],
+          [26, "workflowQueries.create"],
+          [27, "clock"],
+          [53, "publish"],
+          [53, "rollback.loadTarget"],
+          [55, "rollback.loadTarget.result"],
+          [55, "process.kill"],
+          [55, "clock"],
+          [55, "runtimeLifecycle.trySet"],
+          [75, "publish"],
+          [75, "runtimeLifecycle.trySet.result"],
+          [75, "id"],
+          [75, "recoveryAdministration.recordEvent"],
+          [76, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "674d8728d948cd5a3c7e3da8",
+        "statementCount": 76,
+        "statements": "35791cf31eb269da40b5397b",
+        "rows": "94b0af6a02301891348548f1",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "76 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=live-child-survived taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R06 running status 409": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'T' is running; cancel it before retrying",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "8fe19396261f7bf693ec0df4",
+        "statementCount": 1,
+        "statements": "b102d14e77cb0b7b3394defe",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-still-running taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S13 invalid / noop / blockers": [
+      {
+        "label": "invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-invalid",
+            "category": "validation",
+            "message": "workflow 'wf' is invalid",
+            "details": {
+              "issues": [
+                {
+                  "code": "x",
+                  "message": "bad",
+                  "severity": "error"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"]
+        ],
+        "stepDetails": "fc1ee332408326609ae590b3",
+        "statementCount": 8,
+        "statements": "3e3ff7c2561204b0a6b10c26",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "8 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-invalid taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "warning-only",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Rb (node b) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Rb not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [24, "rollback.loadTarget"],
+          [26, "rollback.loadTarget.result"],
+          [26, "git.checkBaseline"],
+          [26, "clock"],
+          [26, "runtimeLifecycle.trySet"],
+          [46, "publish"],
+          [46, "runtimeLifecycle.trySet.result"],
+          [46, "id"],
+          [46, "recoveryAdministration.recordEvent"],
+          [47, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "bced9e8cd630b8491ba110eb",
+        "statementCount": 47,
+        "statements": "ac7aef709ad4133b80832ed1",
+        "rows": "9acb34ae231858f1f88231de",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "47 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "noop",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workflow-sync-noop",
+            "category": "conflict",
+            "message": "task 'T' already uses that workflow definition",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [7, "readWorkflow"],
+          [7, "activity.awaitReleasedSettled"],
+          [7, "activity.isActive"],
+          [7, "canViewWorkflow"],
+          [8, "resourceAuthorityFor"],
+          [8, "resources.loadAuthorized"],
+          [9, "resources.freezeCallClosure"],
+          [9, "validateHostWorkflow"]
+        ],
+        "stepDetails": "6512adadddfa6e90543da33e",
+        "statementCount": 19,
+        "statements": "7bde081536e0ca20a2613b9f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "19 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-sync-noop taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R01 retry linear cascade": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [97, "publish"],
+          [97, "resumeRuntimeFor"],
+          [97, "children.resume"],
+          [117, "publish"],
+          [117, "children.resume.moved"],
+          [119, "workflowQueries.create"]
+        ],
+        "stepDetails": "98789d24296d3056d2ae23bd",
+        "statementCount": 121,
+        "statements": "2e223cca91717af025feef41",
+        "rows": "2a1abafc0147794a372ace51",
+        "committed": [
+          [
+            "committed-event:<sha3>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "121 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S01 sync with rollback and resume": [
+      {
+        "label": "sync",
+        "outcome": {
+          "ok": "80fad606dceba449f8eec178"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [24, "rollback.loadTarget"],
+          [26, "rollback.loadTarget.result"],
+          [26, "git.checkBaseline"],
+          [26, "workflowQueries.create"],
+          [27, "clock"],
+          [53, "publish"],
+          [53, "rollback.loadTarget"],
+          [55, "rollback.loadTarget.result"],
+          [55, "process.kill"],
+          [55, "git.reset"],
+          [55, "resumeRuntimeFor"],
+          [55, "children.resume"],
+          [75, "publish"],
+          [75, "children.resume.moved"],
+          [77, "workflowQueries.create"]
+        ],
+        "stepDetails": "b2e54b718fca13181c23bede",
+        "statementCount": 79,
+        "statements": "1fa1d0a74c55688438b657fa",
+        "rows": "d96f5a35d42c27b76b43a5eb",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "79 INFO  [task-command] task command command=task.sync-workflow outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S06 gate 1 task missing": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'MISSING' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "6ef7f7f7a73ea38a4e1857ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-found taskId=MISSING operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S15 sync CAS miss in the admission": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-syncable",
+            "category": "conflict",
+            "message": "task 'T' changed during workflow sync",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [30, "rollback.loadTarget"],
+          [32, "rollback.loadTarget.result"],
+          [32, "git.checkBaseline"],
+          [32, "workflowQueries.create"],
+          [33, "clock"]
+        ],
+        "stepDetails": "fb830f2baa7e30fc088bdb2a",
+        "statementCount": 38,
+        "statements": "9ff89b1b9f5d808d76fb8d45",
+        "rows": "70d404cdd152f44e4dfa5623",
+        "committed": [],
+        "logs": [
+          "38 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-syncable taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R19 repository preparation branch": [
+      {
+        "label": "prep-ok",
+        "outcome": {
+          "ok": "55dac6b1b689e3f2cb6141c3"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [14, "repositoryPreparationRetry.retry"],
+          [16, "workflowQueries.create"]
+        ],
+        "stepDetails": "3696dd1405ef6b6261d3c6d3",
+        "statementCount": 18,
+        "statements": "10877cd6debe88cf004740fe",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "18 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "prep-done",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-not-retryable",
+            "category": "conflict",
+            "message": "repository preparation for task 'T2' is 'done'; only failed / interrupted preparation can be retried",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"]
+        ],
+        "stepDetails": "01f5f16c562f3e01d9ecf0f9",
+        "statementCount": 13,
+        "statements": "c880d1e98716bff1488bccaa",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=repo-prep-not-retryable taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "prep-superseded",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-superseded",
+            "category": "conflict",
+            "message": "node_run 'P3a' is a superseded repository-preparation attempt (1 newer attempt(s) exist); retry the latest one instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"]
+        ],
+        "stepDetails": "df2e1916c19c22ba9da083ae",
+        "statementCount": 14,
+        "statements": "b57cbe8a1fcd674d3f7a7a09",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "14 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=repo-prep-superseded taskId=T3 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "prep-complete",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-already-complete",
+            "category": "conflict",
+            "message": "task 'T4' already has a worktree at '<repo>'; repository preparation cannot be re-run over a prepared task",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"]
+        ],
+        "stepDetails": "d933c51ff7f9c41cd8b2e521",
+        "statementCount": 14,
+        "statements": "f8d5d0826eca43dd55468cae",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "14 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=repo-prep-already-complete taskId=T4 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R22 resume hand-over fails after commit": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "gate resume refused",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [119, "publish"],
+          [119, "resumeRuntimeFor"],
+          [119, "children.resume"]
+        ],
+        "stepDetails": "22462d6d9a1b9bcaaf5099fa",
+        "statementCount": 119,
+        "statements": "aaffd1d4beae6c0d302d5a1b",
+        "rows": "f75bd880df973dc222991a1f",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ]
+        ],
+        "logs": [
+          "119 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-not-resumable taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R13 skipped target is force-activated": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [119, "publish"],
+          [119, "resumeRuntimeFor"],
+          [119, "children.resume"],
+          [139, "publish"],
+          [139, "children.resume.moved"],
+          [141, "workflowQueries.create"]
+        ],
+        "stepDetails": "be324c4edc2366752919007e",
+        "statementCount": 143,
+        "statements": "48d4cb7103ff7a1c0ed01389",
+        "rows": "e26fb0699bc96670bd312c8b",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "143 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S09 gate 4 active / gate 5 status": [
+      {
+        "label": "active",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-syncable",
+            "category": "conflict",
+            "message": "task 'T1' is actively running",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "a358344df386781ea98bfe31",
+        "statementCount": 6,
+        "statements": "9882ff3a0150e33784664785",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-syncable taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "running",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-syncable",
+            "category": "conflict",
+            "message": "task 'T2' is running; cannot sync",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "a486b4ba95f55c40610a1771",
+        "statementCount": 6,
+        "statements": "5e06f0b9e4259d116bfe3c84",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-syncable taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S10 gate 6 worktree missing / pruned": [
+      {
+        "label": "unbound",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "worktree-missing",
+            "category": "conflict",
+            "message": "task 'T1' has no live worktree",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "8eb14eb7b20e61a5d4f01bc8",
+        "statementCount": 6,
+        "statements": "9882ff3a0150e33784664785",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=worktree-missing taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "pruned",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "worktree-missing",
+            "category": "conflict",
+            "message": "task 'T2' has no live worktree",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "a486b4ba95f55c40610a1771",
+        "statementCount": 6,
+        "statements": "5e06f0b9e4259d116bfe3c84",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=worktree-missing taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R14 canceled wrapper revival skips baseline and target mint": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "4f57e3677380ccb6e3046d43"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [38, "publish"],
+          [38, "resumeRuntimeFor"],
+          [38, "children.resume"],
+          [58, "publish"],
+          [58, "children.resume.moved"],
+          [60, "workflowQueries.create"]
+        ],
+        "stepDetails": "2070c6ccd54cd8863250eb4f",
+        "statementCount": 62,
+        "statements": "3ba9beb128fed7191b24140b",
+        "rows": "b4c8584879f0923f6cedfc7f",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "62 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R09 node run not found 404 and task not found 404": [
+      {
+        "label": "retry-missing-run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'NOPE' not found under task 'T'",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "8fe19396261f7bf693ec0df4",
+        "statementCount": 5,
+        "statements": "df93e2911a50321ae6b3b54e",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "5 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=node-run-not-found taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "retry-missing-task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'MISSING' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "6ef7f7f7a73ea38a4e1857ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-not-found taskId=MISSING operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R11 child cancel failure closes the task": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "retry-child-cancel-failed",
+            "category": "conflict",
+            "message": "cannot retry node 'a': superseded child task 'C2' could not be canceled (child cancel exploded)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [35, "children.cancel"],
+          [35, "children.cancel"],
+          [35, "clock"],
+          [35, "clock"],
+          [35, "runtimeLifecycle.trySet"],
+          [55, "publish"],
+          [55, "runtimeLifecycle.trySet.result"]
+        ],
+        "stepDetails": "b34b1676b5abe091001902e1",
+        "statementCount": 55,
+        "statements": "ef29722be9082d224cb1e49f",
+        "rows": "b4e238f178048a01dd8bf7b6",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "55 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=retry-child-cancel-failed taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R18 call row finalized / running / missing": [
+      {
+        "label": "retry-finalized",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "call-row-finalized",
+            "category": "conflict",
+            "message": "task 'K1' is a child execution whose call node run already settled ('done'); retry the parent's call node instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "727e384b2d80f23e879c6574",
+        "statementCount": 2,
+        "statements": "c677508e44e84b4c2a596781",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "2 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=call-row-finalized taskId=K1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "retry-running-call",
+        "outcome": {
+          "ok": "57f62b2fcc3bbf5d8fcf1f39"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [14, "triggerPreflight"],
+          [15, "clock"],
+          [20, "history.check"],
+          [21, "history.decision"],
+          [36, "publish"],
+          [120, "publish"],
+          [120, "resumeRuntimeFor"],
+          [120, "children.resume"],
+          [140, "publish"],
+          [140, "children.resume.moved"],
+          [142, "workflowQueries.create"]
+        ],
+        "stepDetails": "bd95b03fd06f970a0289b6f9",
+        "statementCount": 144,
+        "statements": "8468efbb029c2ed8224bde2f",
+        "rows": "bff490b2dfbd784ec702e07c",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:K2:<ulid0>",
+            "1",
+            "task-retry:K2:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:K2:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:K2:<ulid0>",
+            "0",
+            "task-retry:K2:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:K2:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:K2:3",
+            "0",
+            "task-lifecycle:K2:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "144 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=K2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R15 interrupted wrapper target (not canceled) checks baseline, skips mint": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "4f57e3677380ccb6e3046d43"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "rollback.loadTarget"],
+          [16, "rollback.loadTarget.result"],
+          [16, "git.checkBaseline"],
+          [16, "clock"],
+          [21, "history.check"],
+          [22, "history.decision"],
+          [37, "publish"],
+          [40, "publish"],
+          [40, "resumeRuntimeFor"],
+          [40, "children.resume"],
+          [60, "publish"],
+          [60, "children.resume.moved"],
+          [62, "workflowQueries.create"]
+        ],
+        "stepDetails": "96d212c4b8f9967d74cc23e3",
+        "statementCount": 64,
+        "statements": "9db1901b90801c31e430d303",
+        "rows": "13560d56ea2a027bd5f3a0e2",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "64 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R10 child cancel cascade ok / not found / not cancelable": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [35, "children.cancel"],
+          [35, "children.cancel"],
+          [35, "children.cancel"],
+          [119, "publish"],
+          [119, "resumeRuntimeFor"],
+          [119, "children.resume"],
+          [139, "publish"],
+          [139, "children.resume.moved"],
+          [141, "workflowQueries.create"]
+        ],
+        "stepDetails": "b267a5773af42cebd7f09b4f",
+        "statementCount": 143,
+        "statements": "041a6a032356eb334c69adf5",
+        "rows": "81a6e9b3f7873078b02035c2",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "143 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R21 frozen snapshot unparsable": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ZodError",
+            "code": null,
+            "category": null,
+            "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"edges\",\n      0,\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"]
+        ],
+        "stepDetails": "019ef03eaff36d2a1294a522",
+        "statementCount": 14,
+        "statements": "eb2051855a2a73717b08aed9",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "14 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=ZodError taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R04 history-only in admission": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task T has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "Ra",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [19, "history.decision"]
+        ],
+        "stepDetails": "5608603da78e8d7c77f0f169",
+        "statementCount": 20,
+        "statements": "f72fd0969b4ce704aba9462f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "20 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R12 mint loop: frames, inheritance, skips, review and clarify": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "4f57e3677380ccb6e3046d43"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [145, "publish"],
+          [145, "resumeRuntimeFor"],
+          [145, "children.resume"],
+          [165, "publish"],
+          [165, "children.resume.moved"],
+          [167, "workflowQueries.create"]
+        ],
+        "stepDetails": "0ebbe2640a89630869e383b8",
+        "statementCount": 169,
+        "statements": "35d8a3e473027a6a709108fa",
+        "rows": "247a33d9c4cea6c1bffd5725",
+        "committed": [
+          [
+            "committed-event:<sha5>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "169 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S07 gate 2 host task unsupported / digital employee builtin": [
+      {
+        "label": "agent",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-host-sync-unsupported",
+            "category": "validation",
+            "message": "agent/workgroup host tasks run a synthesized snapshot — there is no workflow to sync from",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "2b8f3ea00a2ad0553bc74f62",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-host-sync-unsupported taskId=TA operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "digital",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "3e90a17b50e14b6e9f17f697",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=builtin-readonly taskId=TD operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "workgroup",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-host-sync-unsupported",
+            "category": "validation",
+            "message": "agent/workgroup host tasks run a synthesized snapshot — there is no workflow to sync from",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "fe0a9cea41218c3e3133e128",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-host-sync-unsupported taskId=TW operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S04 sync rollback reset missing": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Rb (node b) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Rb not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [24, "rollback.loadTarget"],
+          [26, "rollback.loadTarget.result"],
+          [26, "git.checkBaseline"],
+          [26, "workflowQueries.create"],
+          [27, "clock"],
+          [53, "publish"],
+          [53, "rollback.loadTarget"],
+          [55, "rollback.loadTarget.result"],
+          [55, "process.kill"],
+          [55, "git.reset"],
+          [55, "clock"],
+          [55, "runtimeLifecycle.trySet"],
+          [75, "publish"],
+          [75, "runtimeLifecycle.trySet.result"],
+          [75, "id"],
+          [75, "recoveryAdministration.recordEvent"],
+          [76, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "e1ca18d53730b732b4b66372",
+        "statementCount": 76,
+        "statements": "0fabbcef6da920c8e7d441bb",
+        "rows": "cc0042d9bbf9ee111ea6d421",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "76 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R07 admission CAS miss 409": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'T' changed while retry was admitted",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [22, "history.decision"]
+        ],
+        "stepDetails": "894dbe638f861122bd3885ce",
+        "statementCount": 26,
+        "statements": "889e4e72ae692a5fa938b588",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "26 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-still-running taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R05 active scheduler 409": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'T' has an active scheduler attached",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "aff43808eba06f20f258e861",
+        "statementCount": 1,
+        "statements": "b102d14e77cb0b7b3394defe",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-still-running taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R02 retry no cascade": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [35, "publish"],
+          [75, "publish"],
+          [75, "resumeRuntimeFor"],
+          [75, "children.resume"],
+          [95, "publish"],
+          [95, "children.resume.moved"],
+          [97, "workflowQueries.create"]
+        ],
+        "stepDetails": "2b9feac3dcf64a4331a1d381",
+        "statementCount": 99,
+        "statements": "74789ce082861b9002b09a8b",
+        "rows": "c984d7f631049b0b14a1aed2",
+        "committed": [
+          [
+            "committed-event:<sha2>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "99 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S05 sync baseline missing before admission": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Rb (node b) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Rb not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [24, "rollback.loadTarget"],
+          [26, "rollback.loadTarget.result"],
+          [26, "git.checkBaseline"],
+          [26, "clock"],
+          [26, "runtimeLifecycle.trySet"],
+          [46, "publish"],
+          [46, "runtimeLifecycle.trySet.result"],
+          [46, "id"],
+          [46, "recoveryAdministration.recordEvent"],
+          [47, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "bced9e8cd630b8491ba110eb",
+        "statementCount": 47,
+        "statements": "ac7aef709ad4133b80832ed1",
+        "rows": "9acb34ae231858f1f88231de",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "47 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S12 stale preview / TOCTOU stale": [
+      {
+        "label": "stale",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workflow-sync-preview-stale",
+            "category": "conflict",
+            "message": "workflow advanced to v2 since the preview (v1)",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"]
+        ],
+        "stepDetails": "12558e060a4e9fe43cafbd61",
+        "statementCount": 8,
+        "statements": "3e3ff7c2561204b0a6b10c26",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "8 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-sync-preview-stale taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "toctou",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workflow-sync-preview-stale",
+            "category": "conflict",
+            "message": "workflow advanced since validation; refresh and re-confirm",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [32, "rollback.loadTarget"],
+          [34, "rollback.loadTarget.result"],
+          [34, "git.checkBaseline"],
+          [34, "workflowQueries.create"]
+        ],
+        "stepDetails": "f956b7e3da8df1d0b6edc32e",
+        "statementCount": 35,
+        "statements": "55101d50b537ad4d2a78c29d",
+        "rows": "f1991a50870950bf5be5737a",
+        "committed": [],
+        "logs": [
+          "35 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-sync-preview-stale taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S08 gate 3 builtin workflow": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"]
+        ],
+        "stepDetails": "57c01fb8f2824d5de6a7efea",
+        "statementCount": 6,
+        "statements": "2934f4cecd0b14e8b48f1ff7",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=builtin-readonly taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S11 gate 7 workflow deleted / not visible": [
+      {
+        "label": "deleted",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-deleted",
+            "category": "not-found",
+            "message": "workflow 'gone' no longer exists",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "639201ea13addca8d8310c83",
+        "statementCount": 6,
+        "statements": "4f67691fc500f27a49563ee9",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-deleted taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "invisible",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-visible",
+            "category": "not-found",
+            "message": "workflow 'wf' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"]
+        ],
+        "stepDetails": "55cf87c2887a354a022d15c7",
+        "statementCount": 6,
+        "statements": "5e06f0b9e4259d116bfe3c84",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-not-visible taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ]
+  },
+  "sqlite": {
+    "S03 sync rollback kill failed": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run Rb child reap could not be proven (kill-failed, pid 4242); refusing to reset the worktree while a writer may still be alive",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [22, "rollback.loadTarget"],
+          [24, "rollback.loadTarget.result"],
+          [24, "git.checkBaseline"],
+          [24, "workflowQueries.create"],
+          [25, "clock"],
+          [42, "publish"],
+          [42, "rollback.loadTarget"],
+          [44, "rollback.loadTarget.result"],
+          [44, "process.kill"],
+          [44, "clock"],
+          [44, "runtimeLifecycle.trySet"],
+          [57, "publish"],
+          [57, "runtimeLifecycle.trySet.result"],
+          [57, "id"],
+          [57, "recoveryAdministration.recordEvent"],
+          [58, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "674d8728d948cd5a3c7e3da8",
+        "statementCount": 58,
+        "statements": "f17b7c18a0881535163ebc1e",
+        "rows": "70d45df9c1616b4bbed74e6f",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "58 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=live-child-survived taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R11 child cancel failure closes the task": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "retry-child-cancel-failed",
+            "category": "conflict",
+            "message": "cannot retry node 'a': superseded child task 'C2' could not be canceled (child cancel exploded)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [28, "children.cancel"],
+          [28, "children.cancel"],
+          [28, "clock"],
+          [28, "clock"],
+          [28, "runtimeLifecycle.trySet"],
+          [41, "publish"],
+          [41, "runtimeLifecycle.trySet.result"]
+        ],
+        "stepDetails": "c978645ce272040bdd500620",
+        "statementCount": 41,
+        "statements": "e254391346d62416bf360761",
+        "rows": "86dde0a7ebb14e1206c3566b",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "41 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=retry-child-cancel-failed taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R20 trigger preflight and source fence": [
+      {
+        "label": "trigger-invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"]
+        ],
+        "stepDetails": "67fe941613ee23a2398f03c0",
+        "statementCount": 13,
+        "statements": "ebe10530062d59a511cc8995",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=trigger-context-invalid taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "fenced",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task 'T2' is fenced by an MR/PR merged event",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"]
+        ],
+        "stepDetails": "7323025caf654680c735f5ec",
+        "statementCount": 13,
+        "statements": "f85674c23578fe2c00bb666c",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-source-terminal-merged taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R01 retry linear cascade": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [70, "publish"],
+          [70, "resumeRuntimeFor"],
+          [70, "children.resume"],
+          [83, "publish"],
+          [83, "children.resume.moved"],
+          [85, "workflowQueries.create"]
+        ],
+        "stepDetails": "7f54eaa9eaeddea9366732b5",
+        "statementCount": 87,
+        "statements": "7d3e16cdbc5d6eede28d3092",
+        "rows": "9a6144866c3ae4ad7fe4ff48",
+        "committed": [
+          [
+            "committed-event:<sha3>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "87 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S14 wrapper structure changed with live state": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "wrapper-structure-changed-with-live-state",
+            "category": "conflict",
+            "message": "wrapper \"L\" changed structure while it holds in-progress state; sync would corrupt its resume — start a new task instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"]
+        ],
+        "stepDetails": "cea2bc22376fa7428cbbf718",
+        "statementCount": 14,
+        "statements": "e95b77b582cdf07088af9048",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "14 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=wrapper-structure-changed-with-live-state taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "M01 manual execution gate": [
+      {
+        "label": "missing",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "14c4d19a8a18bf1e9bf997f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "agent",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "08c0abc383e9410f90f63399",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "workgroup-free",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "dd3fb4d2968ccb4dc236ca48",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "workgroup-dynamic",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "c2cdc311041d6c6657efa5d5",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "digital",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "a879aef297bbe8158fcec6bf",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "builtin",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "workflowQueries.create"]
+        ],
+        "stepDetails": "ae7a26bea1300021ed9cff06",
+        "statementCount": 6,
+        "statements": "d25f194f7ad9f9abf10ebe08",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "ok",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "workflowQueries.create"],
+          [6, "resourceAuthorityFor"],
+          [6, "resources.loadAuthorized"]
+        ],
+        "stepDetails": "780ddef19299c45736f3d8d2",
+        "statementCount": 7,
+        "statements": "c721b71fc8dadfd269ac530f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "workflow-gone",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-found",
+            "category": "not-found",
+            "message": "workflow gone not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "workflowQueries.create"],
+          [6, "resourceAuthorityFor"],
+          [6, "resources.loadAuthorized"]
+        ],
+        "stepDetails": "732757b9cf2b52417cb6eb2e",
+        "statementCount": 7,
+        "statements": "bd92bee8f83f163adc501a3a",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "R06 running status 409": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'T' is running; cancel it before retrying",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "8fe19396261f7bf693ec0df4",
+        "statementCount": 1,
+        "statements": "9aac309cc09b1ea8c6b30387",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-still-running taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R03 history-only in snapshot read": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task T has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "Ra",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [6, "history.decision"]
+        ],
+        "stepDetails": "e88bba14d868fe2e5e373e3a",
+        "statementCount": 7,
+        "statements": "74e3dba65c2a97582e68e4e0",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "7 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S07 gate 2 host task unsupported / digital employee builtin": [
+      {
+        "label": "agent",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-host-sync-unsupported",
+            "category": "validation",
+            "message": "agent/workgroup host tasks run a synthesized snapshot — there is no workflow to sync from",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "08c0abc383e9410f90f63399",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-host-sync-unsupported taskId=TA operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "digital",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "a879aef297bbe8158fcec6bf",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=builtin-readonly taskId=TD operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "workgroup",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-host-sync-unsupported",
+            "category": "validation",
+            "message": "agent/workgroup host tasks run a synthesized snapshot — there is no workflow to sync from",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "dd3fb4d2968ccb4dc236ca48",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-host-sync-unsupported taskId=TW operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R04 history-only in admission": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task T has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "Ra",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [17, "history.decision"]
+        ],
+        "stepDetails": "02fb26fc581e0a15f6f66e8f",
+        "statementCount": 18,
+        "statements": "b89ab2934717f10354183144",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "18 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S05 sync baseline missing before admission": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Rb (node b) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Rb not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [22, "rollback.loadTarget"],
+          [24, "rollback.loadTarget.result"],
+          [24, "git.checkBaseline"],
+          [24, "clock"],
+          [24, "runtimeLifecycle.trySet"],
+          [37, "publish"],
+          [37, "runtimeLifecycle.trySet.result"],
+          [37, "id"],
+          [37, "recoveryAdministration.recordEvent"],
+          [38, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "bced9e8cd630b8491ba110eb",
+        "statementCount": 38,
+        "statements": "7c1f7e86b3c99f99258d2294",
+        "rows": "a5c3e8938b665f3e88728ee6",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "38 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R10 child cancel cascade ok / not found / not cancelable": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [28, "children.cancel"],
+          [28, "children.cancel"],
+          [28, "children.cancel"],
+          [85, "publish"],
+          [85, "resumeRuntimeFor"],
+          [85, "children.resume"],
+          [98, "publish"],
+          [98, "children.resume.moved"],
+          [100, "workflowQueries.create"]
+        ],
+        "stepDetails": "c351466df797b6f40afb1960",
+        "statementCount": 102,
+        "statements": "b74234877aea24c578150f1e",
+        "rows": "d0f6577d3e4cafb32d92817b",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "102 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R21 frozen snapshot unparsable": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ZodError",
+            "code": null,
+            "category": null,
+            "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"edges\",\n      0,\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"]
+        ],
+        "stepDetails": "e7807efbf672a580443cc042",
+        "statementCount": 13,
+        "statements": "88f4d95bd289b03445a5c350",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=ZodError taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R02 retry no cascade": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [55, "publish"],
+          [55, "resumeRuntimeFor"],
+          [55, "children.resume"],
+          [68, "publish"],
+          [68, "children.resume.moved"],
+          [70, "workflowQueries.create"]
+        ],
+        "stepDetails": "2edec4be910ace5d49451438",
+        "statementCount": 72,
+        "statements": "c420b0bc4b4255efa66e7c17",
+        "rows": "613c44d1872490e4a95425d5",
+        "committed": [
+          [
+            "committed-event:<sha2>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "72 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S08 gate 3 builtin workflow": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"]
+        ],
+        "stepDetails": "57c01fb8f2824d5de6a7efea",
+        "statementCount": 6,
+        "statements": "56424628e4394ca294e3c3f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=builtin-readonly taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S09 gate 4 active / gate 5 status": [
+      {
+        "label": "active",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-syncable",
+            "category": "conflict",
+            "message": "task 'T1' is actively running",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "a358344df386781ea98bfe31",
+        "statementCount": 6,
+        "statements": "aa78a0edc9430ad7ef9711a2",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-syncable taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "running",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-syncable",
+            "category": "conflict",
+            "message": "task 'T2' is running; cannot sync",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "a486b4ba95f55c40610a1771",
+        "statementCount": 6,
+        "statements": "4d5890db6a55041b8d89c67d",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-syncable taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R12 mint loop: frames, inheritance, skips, review and clarify": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "4f57e3677380ccb6e3046d43"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [104, "publish"],
+          [104, "resumeRuntimeFor"],
+          [104, "children.resume"],
+          [117, "publish"],
+          [117, "children.resume.moved"],
+          [119, "workflowQueries.create"]
+        ],
+        "stepDetails": "76be4d3a3e6ab051ca865495",
+        "statementCount": 121,
+        "statements": "c7c3cd0540535f4d7e01ea5b",
+        "rows": "b02486af2caa5f2cf24e2675",
+        "committed": [
+          [
+            "committed-event:<sha5>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "121 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S10 gate 6 worktree missing / pruned": [
+      {
+        "label": "unbound",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "worktree-missing",
+            "category": "conflict",
+            "message": "task 'T1' has no live worktree",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "8eb14eb7b20e61a5d4f01bc8",
+        "statementCount": 6,
+        "statements": "aa78a0edc9430ad7ef9711a2",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=worktree-missing taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "pruned",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "worktree-missing",
+            "category": "conflict",
+            "message": "task 'T2' has no live worktree",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "a486b4ba95f55c40610a1771",
+        "statementCount": 6,
+        "statements": "4d5890db6a55041b8d89c67d",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=worktree-missing taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R15 interrupted wrapper target (not canceled) checks baseline, skips mint": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "4f57e3677380ccb6e3046d43"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "rollback.loadTarget"],
+          [15, "rollback.loadTarget.result"],
+          [15, "git.checkBaseline"],
+          [15, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [30, "publish"],
+          [32, "publish"],
+          [32, "resumeRuntimeFor"],
+          [32, "children.resume"],
+          [45, "publish"],
+          [45, "children.resume.moved"],
+          [47, "workflowQueries.create"]
+        ],
+        "stepDetails": "5d93bd578c543f6c8f2386f9",
+        "statementCount": 49,
+        "statements": "c144ba7865b0e9080eed291e",
+        "rows": "4e9c6895910f23589e037728",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "49 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R16 baseline missing escalates snapshot-lost": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Ra (node a) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Ra not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "rollback.loadTarget"],
+          [15, "rollback.loadTarget.result"],
+          [15, "git.checkBaseline"],
+          [15, "clock"],
+          [15, "runtimeLifecycle.trySet"],
+          [28, "publish"],
+          [28, "runtimeLifecycle.trySet.result"],
+          [28, "id"],
+          [28, "recoveryAdministration.recordEvent"],
+          [29, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "fed96298c1b828bef4f49e20",
+        "statementCount": 29,
+        "statements": "f19b6360153cef838ef40428",
+        "rows": "665ebd3c3974e3b2467dd048",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "29 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S01 sync with rollback and resume": [
+      {
+        "label": "sync",
+        "outcome": {
+          "ok": "80fad606dceba449f8eec178"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [22, "rollback.loadTarget"],
+          [24, "rollback.loadTarget.result"],
+          [24, "git.checkBaseline"],
+          [24, "workflowQueries.create"],
+          [25, "clock"],
+          [42, "publish"],
+          [42, "rollback.loadTarget"],
+          [44, "rollback.loadTarget.result"],
+          [44, "process.kill"],
+          [44, "git.reset"],
+          [44, "resumeRuntimeFor"],
+          [44, "children.resume"],
+          [57, "publish"],
+          [57, "children.resume.moved"],
+          [59, "workflowQueries.create"]
+        ],
+        "stepDetails": "b2e54b718fca13181c23bede",
+        "statementCount": 61,
+        "statements": "fd96bfb16f8f7c0c7a3a174e",
+        "rows": "8b3bd1bc9e02f6263667ffcb",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "61 INFO  [task-command] task command command=task.sync-workflow outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R13 skipped target is force-activated": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [85, "publish"],
+          [85, "resumeRuntimeFor"],
+          [85, "children.resume"],
+          [98, "publish"],
+          [98, "children.resume.moved"],
+          [100, "workflowQueries.create"]
+        ],
+        "stepDetails": "9707e31d8f10091a32725ab3",
+        "statementCount": 102,
+        "statements": "a875bdf9dbdebd2b2623f158",
+        "rows": "30adbeaf69f052f3dec45bba",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "102 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "P01 preview": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'MISSING' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "14c4d19a8a18bf1e9bf997f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "agent",
+        "outcome": {
+          "ok": "cee7d3ab84890a430c7adb3c"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "08c0abc383e9410f90f63399",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "digital-active",
+        "outcome": {
+          "ok": "a51447ee467a6d51784e251d"
+        },
+        "steps": [
+          [4, "activity.awaitReleasedSettled"],
+          [4, "activity.isActive"]
+        ],
+        "stepDetails": "d9345c8d74c1a893b5cff461",
+        "statementCount": 4,
+        "statements": "a879aef297bbe8158fcec6bf",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "digital",
+        "outcome": {
+          "ok": "bfa43406304c8bc0d49756bf"
+        },
+        "steps": [
+          [4, "activity.awaitReleasedSettled"],
+          [4, "activity.isActive"]
+        ],
+        "stepDetails": "d00e3c5610a7b80f43c4a9cb",
+        "statementCount": 4,
+        "statements": "a879aef297bbe8158fcec6bf",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "deleted",
+        "outcome": {
+          "ok": "bc7b658f59172e6ab69aa9bd"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"]
+        ],
+        "stepDetails": "31bab1b6c1320f13822c0d59",
+        "statementCount": 6,
+        "statements": "b40c355b554200cc10000596",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "invisible",
+        "outcome": {
+          "ok": "6874e40ae35df494504e8e77"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"],
+          [6, "canViewWorkflow"]
+        ],
+        "stepDetails": "f0943dc231f290e8d5945b21",
+        "statementCount": 6,
+        "statements": "56424628e4394ca294e3c3f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "computed",
+        "outcome": {
+          "ok": "b2edc7afb31cbcca2a4af998"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"],
+          [6, "canViewWorkflow"],
+          [6, "resourceAuthorityFor"],
+          [15, "validateHostWorkflow"]
+        ],
+        "stepDetails": "96e85382b744eb95e11d305c",
+        "statementCount": 16,
+        "statements": "50cce91e6cb6dc89655152a1",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "builtin",
+        "outcome": {
+          "ok": "a9b2cc855282215a41d8f4d8"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [5, "activity.awaitReleasedSettled"],
+          [5, "activity.isActive"],
+          [6, "readWorkflow"],
+          [6, "canViewWorkflow"],
+          [6, "resourceAuthorityFor"]
+        ],
+        "stepDetails": "16f359339b243b8bbbafafcf",
+        "statementCount": 6,
+        "statements": "9e7ec6e82075c2fc9f66a4de",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "S12 stale preview / TOCTOU stale": [
+      {
+        "label": "stale",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workflow-sync-preview-stale",
+            "category": "conflict",
+            "message": "workflow advanced to v2 since the preview (v1)",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"]
+        ],
+        "stepDetails": "12558e060a4e9fe43cafbd61",
+        "statementCount": 8,
+        "statements": "971650e97003bbd98665243a",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "8 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-sync-preview-stale taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "toctou",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workflow-sync-preview-stale",
+            "category": "conflict",
+            "message": "workflow advanced since validation; refresh and re-confirm",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [28, "rollback.loadTarget"],
+          [30, "rollback.loadTarget.result"],
+          [30, "git.checkBaseline"],
+          [30, "workflowQueries.create"]
+        ],
+        "stepDetails": "f956b7e3da8df1d0b6edc32e",
+        "statementCount": 31,
+        "statements": "3f15f2be035f328f6766af66",
+        "rows": "1c783254a575c6cd0c990c4a",
+        "committed": [],
+        "logs": [
+          "31 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-sync-preview-stale taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R17 baseline present passes": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "1b2cd621f72470fc7a02d7ad"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "rollback.loadTarget"],
+          [15, "rollback.loadTarget.result"],
+          [15, "git.checkBaseline"],
+          [15, "clock"],
+          [19, "history.check"],
+          [20, "history.decision"],
+          [30, "publish"],
+          [88, "publish"],
+          [88, "resumeRuntimeFor"],
+          [88, "children.resume"],
+          [101, "publish"],
+          [101, "children.resume.moved"],
+          [103, "workflowQueries.create"]
+        ],
+        "stepDetails": "48171e710be11faa0458094e",
+        "statementCount": 105,
+        "statements": "80f34de93b527d44ec34606e",
+        "rows": "37951ffc0dd823b1c1de7678",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "105 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R19 repository preparation branch": [
+      {
+        "label": "prep-ok",
+        "outcome": {
+          "ok": "55dac6b1b689e3f2cb6141c3"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [13, "repositoryPreparationRetry.retry"],
+          [15, "workflowQueries.create"]
+        ],
+        "stepDetails": "75ace1c85397fcda20afd974",
+        "statementCount": 17,
+        "statements": "da7563398a81040c98d93469",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "17 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "prep-done",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-not-retryable",
+            "category": "conflict",
+            "message": "repository preparation for task 'T2' is 'done'; only failed / interrupted preparation can be retried",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"]
+        ],
+        "stepDetails": "93acd2a8fc5ff4d771286341",
+        "statementCount": 12,
+        "statements": "1f3248d3b272cd3d8ec0b4b1",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "12 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=repo-prep-not-retryable taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "prep-superseded",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-superseded",
+            "category": "conflict",
+            "message": "node_run 'P3a' is a superseded repository-preparation attempt (1 newer attempt(s) exist); retry the latest one instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"]
+        ],
+        "stepDetails": "5443453e43184795fbe63dc8",
+        "statementCount": 13,
+        "statements": "7047672342ba3449dbd6054d",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=repo-prep-superseded taskId=T3 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "prep-complete",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-already-complete",
+            "category": "conflict",
+            "message": "task 'T4' already has a worktree at '<repo>'; repository preparation cannot be re-run over a prepared task",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"]
+        ],
+        "stepDetails": "46af359ff10cac623aa0a18b",
+        "statementCount": 13,
+        "statements": "5c7e71ffdfa402c7cb0363a0",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=repo-prep-already-complete taskId=T4 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R08 PostgreSQL 40001 replay of the admission": "not-on-this-engine",
+    "R07 admission CAS miss 409": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'T' changed while retry was admitted",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [19, "history.decision"]
+        ],
+        "stepDetails": "6f4865f3ce79b3bb5ebd05b6",
+        "statementCount": 22,
+        "statements": "93b5cabf485f222311af8a59",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "22 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-still-running taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R22 resume hand-over fails after commit": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "gate resume refused",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [85, "publish"],
+          [85, "resumeRuntimeFor"],
+          [85, "children.resume"]
+        ],
+        "stepDetails": "bebdfedad5ae877fae358db6",
+        "statementCount": 85,
+        "statements": "6116623b18d44e5da0d517e8",
+        "rows": "9bc2dd4f36bc9fcf6094769f",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "1",
+            "task-retry:T:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ]
+        ],
+        "logs": [
+          "85 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-not-resumable taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S02 sync rollback kill succeeded (log)": [
+      {
+        "label": "sync",
+        "outcome": {
+          "ok": "80fad606dceba449f8eec178"
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [22, "rollback.loadTarget"],
+          [24, "rollback.loadTarget.result"],
+          [24, "git.checkBaseline"],
+          [24, "workflowQueries.create"],
+          [25, "clock"],
+          [42, "publish"],
+          [42, "rollback.loadTarget"],
+          [44, "rollback.loadTarget.result"],
+          [44, "process.kill"],
+          [44, "git.reset"],
+          [44, "resumeRuntimeFor"],
+          [44, "children.resume"],
+          [57, "publish"],
+          [57, "children.resume.moved"],
+          [59, "workflowQueries.create"]
+        ],
+        "stepDetails": "34ab1b9c1530f315889838db",
+        "statementCount": 61,
+        "statements": "fd96bfb16f8f7c0c7a3a174e",
+        "rows": "8b3bd1bc9e02f6263667ffcb",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "44 WARN  [task-execution.postgresql-task-routes] stale runtime child group-killed before workspace rollback taskId=T nodeRunId=Rb pid=4242",
+          "61 INFO  [task-command] task command command=task.sync-workflow outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S04 sync rollback reset missing": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Rb (node b) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Rb not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [22, "rollback.loadTarget"],
+          [24, "rollback.loadTarget.result"],
+          [24, "git.checkBaseline"],
+          [24, "workflowQueries.create"],
+          [25, "clock"],
+          [42, "publish"],
+          [42, "rollback.loadTarget"],
+          [44, "rollback.loadTarget.result"],
+          [44, "process.kill"],
+          [44, "git.reset"],
+          [44, "clock"],
+          [44, "runtimeLifecycle.trySet"],
+          [57, "publish"],
+          [57, "runtimeLifecycle.trySet.result"],
+          [57, "id"],
+          [57, "recoveryAdministration.recordEvent"],
+          [58, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "e1ca18d53730b732b4b66372",
+        "statementCount": 58,
+        "statements": "f67bc5febd31d0804f73a96d",
+        "rows": "09c3edbf80ed390fba51746c",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "58 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S06 gate 1 task missing": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'MISSING' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "14c4d19a8a18bf1e9bf997f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-found taskId=MISSING operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S15 sync CAS miss in the admission": [
+      {
+        "label": "sync",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-syncable",
+            "category": "conflict",
+            "message": "task 'T' changed during workflow sync",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [27, "rollback.loadTarget"],
+          [29, "rollback.loadTarget.result"],
+          [29, "git.checkBaseline"],
+          [29, "workflowQueries.create"],
+          [30, "clock"]
+        ],
+        "stepDetails": "fb830f2baa7e30fc088bdb2a",
+        "statementCount": 33,
+        "statements": "63403b2711e3c25447e5b732",
+        "rows": "c66e8bd46381a77ca9064288",
+        "committed": [],
+        "logs": [
+          "33 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=task-not-syncable taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R05 active scheduler 409": [
+      {
+        "label": "retry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'T' has an active scheduler attached",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "aff43808eba06f20f258e861",
+        "statementCount": 1,
+        "statements": "9aac309cc09b1ea8c6b30387",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-still-running taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R09 node run not found 404 and task not found 404": [
+      {
+        "label": "retry-missing-run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'NOPE' not found under task 'T'",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "8fe19396261f7bf693ec0df4",
+        "statementCount": 4,
+        "statements": "5db215a3b182dc24baeb51cc",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "4 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=node-run-not-found taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "retry-missing-task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'MISSING' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "14c4d19a8a18bf1e9bf997f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "1 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=task-not-found taskId=MISSING operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R14 canceled wrapper revival skips baseline and target mint": [
+      {
+        "label": "retry",
+        "outcome": {
+          "ok": "4f57e3677380ccb6e3046d43"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [12, "triggerPreflight"],
+          [13, "clock"],
+          [17, "history.check"],
+          [18, "history.decision"],
+          [28, "publish"],
+          [30, "publish"],
+          [30, "resumeRuntimeFor"],
+          [30, "children.resume"],
+          [43, "publish"],
+          [43, "children.resume.moved"],
+          [45, "workflowQueries.create"]
+        ],
+        "stepDetails": "3aadf1b6068b36db80bff478",
+        "statementCount": 47,
+        "statements": "cd3153487167c6643ee9127a",
+        "rows": "09ff520c2f5e7ce97f1b4cdb",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:T:<ulid0>",
+            "0",
+            "task-retry:T:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:T:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:3",
+            "0",
+            "task-lifecycle:T:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "47 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S13 invalid / noop / blockers": [
+      {
+        "label": "invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-invalid",
+            "category": "validation",
+            "message": "workflow 'wf' is invalid",
+            "details": {
+              "issues": [
+                {
+                  "code": "x",
+                  "message": "bad",
+                  "severity": "error"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"]
+        ],
+        "stepDetails": "fc1ee332408326609ae590b3",
+        "statementCount": 8,
+        "statements": "971650e97003bbd98665243a",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "8 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-invalid taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "warning-only",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run Rb (node b) pre-snapshot is missing from the object database (pruned by gc?): snapshot of Rb not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"],
+          [7, "resourceAuthorityFor"],
+          [7, "resources.loadAuthorized"],
+          [8, "resources.freezeCallClosure"],
+          [8, "validateHostWorkflow"],
+          [22, "rollback.loadTarget"],
+          [24, "rollback.loadTarget.result"],
+          [24, "git.checkBaseline"],
+          [24, "clock"],
+          [24, "runtimeLifecycle.trySet"],
+          [37, "publish"],
+          [37, "runtimeLifecycle.trySet.result"],
+          [37, "id"],
+          [37, "recoveryAdministration.recordEvent"],
+          [38, "recoveryAdministration.recordEvent.result"]
+        ],
+        "stepDetails": "bced9e8cd630b8491ba110eb",
+        "statementCount": 38,
+        "statements": "7c1f7e86b3c99f99258d2294",
+        "rows": "a5c3e8938b665f3e88728ee6",
+        "committed": [
+          [
+            "task-lifecycle:T:2",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:T:2",
+            "0",
+            "task-lifecycle:T:2",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "38 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=snapshot-lost taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "noop",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workflow-sync-noop",
+            "category": "conflict",
+            "message": "task 'T' already uses that workflow definition",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [7, "readWorkflow"],
+          [7, "activity.awaitReleasedSettled"],
+          [7, "activity.isActive"],
+          [7, "canViewWorkflow"],
+          [8, "resourceAuthorityFor"],
+          [8, "resources.loadAuthorized"],
+          [9, "resources.freezeCallClosure"],
+          [9, "validateHostWorkflow"]
+        ],
+        "stepDetails": "6512adadddfa6e90543da33e",
+        "statementCount": 18,
+        "statements": "e85e42b5beea7c4fa3a6cf82",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "18 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-sync-noop taskId=T operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "S11 gate 7 workflow deleted / not visible": [
+      {
+        "label": "deleted",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-deleted",
+            "category": "not-found",
+            "message": "workflow 'gone' no longer exists",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"]
+        ],
+        "stepDetails": "639201ea13addca8d8310c83",
+        "statementCount": 6,
+        "statements": "2dd1d4ede1d4d16bf9c4851c",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-deleted taskId=T1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "invisible",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-visible",
+            "category": "not-found",
+            "message": "workflow 'wf' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "workflowQueries.create"],
+          [6, "readWorkflow"],
+          [6, "activity.awaitReleasedSettled"],
+          [6, "activity.isActive"],
+          [6, "canViewWorkflow"]
+        ],
+        "stepDetails": "55cf87c2887a354a022d15c7",
+        "statementCount": 6,
+        "statements": "4d5890db6a55041b8d89c67d",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "6 WARN  [task-command] task command command=task.sync-workflow outcome=failed errorCode=workflow-not-visible taskId=T2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R18 call row finalized / running / missing": [
+      {
+        "label": "retry-finalized",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "call-row-finalized",
+            "category": "conflict",
+            "message": "task 'K1' is a child execution whose call node run already settled ('done'); retry the parent's call node instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "727e384b2d80f23e879c6574",
+        "statementCount": 2,
+        "statements": "93533755c53e91b3abd82192",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": [
+          "2 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=call-row-finalized taskId=K1 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "retry-running-call",
+        "outcome": {
+          "ok": "57f62b2fcc3bbf5d8fcf1f39"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [13, "triggerPreflight"],
+          [14, "clock"],
+          [18, "history.check"],
+          [19, "history.decision"],
+          [29, "publish"],
+          [86, "publish"],
+          [86, "resumeRuntimeFor"],
+          [86, "children.resume"],
+          [99, "publish"],
+          [99, "children.resume.moved"],
+          [101, "workflowQueries.create"]
+        ],
+        "stepDetails": "c92e64189abd0caffd3ec1d5",
+        "statementCount": 103,
+        "statements": "ffb94b0bef9af9b7b618b253",
+        "rows": "9ac626a8d27b343493be2f9d",
+        "committed": [
+          [
+            "committed-event:<sha4>",
+            "task.node-statuses-transitioned.v1",
+            "task-retry:K2:<ulid0>",
+            "1",
+            "task-retry:K2:<ulid0>:nodes",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:K2:2",
+            "task.lifecycle-transitioned.v1",
+            "task-retry:K2:<ulid0>",
+            "0",
+            "task-retry:K2:<ulid0>",
+            "<ulid0>",
+            "<ulid0>"
+          ],
+          [
+            "task-lifecycle:K2:3",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:task-execution:task-lifecycle:K2:3",
+            "0",
+            "task-lifecycle:K2:3",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "103 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=K2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ]
+  }
+}

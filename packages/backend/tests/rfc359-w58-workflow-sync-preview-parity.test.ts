@@ -79,7 +79,8 @@ describe('RFC-359 W58 —— 内置工作流的预览投影（纯函数）', () 
 describe('RFC-359 W58 —— 预览只有一份，且它从共用判据取（源代码层兜底）', () => {
   const read = (relative: string): string =>
     readFileSync(resolve(import.meta.dir, '..', 'src', relative), 'utf8')
-  const routes = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
+  // RFC-681: the preview use case moved to task-execution's application with the sync.
+  const routes = read('modules/task-execution/application/taskRoutes/syncWorkflow.ts')
   // RFC-478: the one shared preview implementation left services/task.ts for task-execution application.
   const sqlite = read('modules/task-execution/application/workflowSyncPreviewQuery.ts')
 

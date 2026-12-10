@@ -350,9 +350,14 @@ test(
   'the three existing command sites and legacy lifecycle companion use the one writer',
   () => {
     const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
-    const sync = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
-    expect(sync).toContain('createTaskDefinitionWriteParticipantInTx(tx).syncWorkflow(')
+    // RFC-681: the sync use case moved to task-execution's application; its definition write is the commands' session
+    // member `syncDefinition`, which hands the input to the one writer.
+    const sync = read('modules/task-execution/application/taskRoutes/syncWorkflow.ts')
+    expect(sync).toContain('await session.syncDefinition({')
     expect(sync).toContain("'task-not-syncable'")
+    expect(read('modules/task-execution/infrastructure/taskRouteCommandSession.ts')).toContain(
+      'createTaskDefinitionWriteParticipantInTx(tx).syncWorkflow(input)',
+    )
     const room = read('modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts')
     expect(room).toContain('.replaceWorkgroupRuntimeConfig(')
     expect(room).toContain('.continueWorkgroupTask(')
@@ -394,7 +399,12 @@ test(
         'taskWorkgroupConfigFromRow(row).launch.workgroupName',
       ],
       ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.goal'],
-      ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.mode'],
+      // RFC-681: the manual-execution gate moved to task-execution's application; it decodes the launch side of the
+      // row with the domain decoder (what `taskWorkgroupConfigFromRow(row).launch` is).
+      [
+        'modules/task-execution/application/taskRoutes/taskRouteGates.ts',
+        'decodeTaskWorkgroupLaunchConfig(frozenTask.workgroupLaunchConfigJson).mode',
+      ],
       ['modules/task-execution/application/taskRepair.ts', 'ctx.task.workgroupConfig?.launch.mode'],
       [
         'modules/task-execution/infrastructure/taskListPage/filters.ts',

@@ -43,7 +43,8 @@ const BACKEND_SRC = resolve(import.meta.dir, '..', 'src')
  */
 const STATUS_WRITE_ALLOWLIST: Record<string, number> = {
   'modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts': 3,
-  'modules/task-execution/infrastructure/taskRouteOperations.ts': 1,
+  // RFC-681：retry 准入的 interrupted CAS 随命令用例的语句迁入命令会话（会话成员 `interruptForRetry`）。
+  'modules/task-execution/infrastructure/taskRouteCommandSession.ts': 1,
   'modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts': 1,
   'modules/task-execution/infrastructure/taskExecutionShutdownOperations.ts': 1,
   'modules/task-execution/infrastructure/postgresqlSourceTerminationParticipant.ts': 1,

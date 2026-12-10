@@ -25,10 +25,10 @@ import { DrizzleDynamicWorkflowPersistence } from '@/modules/task-execution/infr
 import { createTaskDefinitionWriteParticipantInTx } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-execution/infrastructure/taskEngineApplicationPersistence'
 import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
-import {
-  syncWorkflow,
-  type TaskWorkflowSyncDependencies,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { syncWorkflow } from '@/modules/task-execution/application/taskRoutes/syncWorkflow'
+import type { TaskWorkflowSyncDependencies } from '@/modules/task-execution/application/ports/taskRouteCommands'
+import { taskRouteCommandStore } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import {
   taskWorkgroupConfigSelection,
   taskWorkgroupLaunchSelection,
@@ -261,8 +261,11 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         },
       })
       const dependencies: TaskWorkflowSyncDependencies = {
-        db: harness.db,
-        createWorkflowExecutionQueries,
+        store: taskRouteCommandStore({
+          db: harness.db,
+          createWorkflowExecutionQueries,
+          historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        }),
         persistence: {} as TaskWorkflowSyncDependencies['persistence'],
         activity: {
           async awaitReleasedSettled() {},
