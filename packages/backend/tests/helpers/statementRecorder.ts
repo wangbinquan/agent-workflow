@@ -37,6 +37,24 @@ export interface DispatchedStatement {
   failedWith?: string
 }
 
+/**
+ * RFC-684: the PostgreSQL connection a dispatched statement ran on — the pool (`root`), a reserved connection outside a
+ * transaction (`reserved`) or a transaction's (`transaction`). Kept beside the entry, not on it, so an entry still equals
+ * `{ sql, values, failedWith? }` (`rfc397-owner-fenced-writes-read-committed` asserts that shape). SQLite runs everything
+ * on its one connection and records none (its transaction handle is the root object).
+ */
+export type DispatchedConnection = 'root' | 'reserved' | 'transaction'
+const dispatchedConnections = new WeakMap<DispatchedStatement, DispatchedConnection>()
+export function tagDispatchedConnection(
+  entry: DispatchedStatement,
+  connection: DispatchedConnection,
+): void {
+  dispatchedConnections.set(entry, connection)
+}
+export function dispatchedConnection(entry: DispatchedStatement): DispatchedConnection | undefined {
+  return dispatchedConnections.get(entry)
+}
+
 /** Bun.SQL 的 SQLSTATE 在 errno，另一些驱动在 code；Drizzle 把原错误放在 cause。 */
 export function statementFailureCode(error: unknown): string | undefined {
   const seen = new Set<unknown>()

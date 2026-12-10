@@ -32,10 +32,7 @@ import { withO2Closure } from './helpers/o2Closure'
 
 import { nodeRunFixture, readNodeRunFixtures, taskFixture, workflowFixture } from './helpers/model'
 
-import {
-  createClarifyRound,
-  resolveCrossNodeStopped,
-} from '../src/modules/collaboration/infrastructure/clarify/service'
+import { createClarifyRound, resolveCrossNodeStopped } from './helpers/clarifyUseCases'
 import { expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

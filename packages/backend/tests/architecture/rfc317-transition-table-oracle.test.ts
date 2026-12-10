@@ -307,9 +307,9 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
     why: 'T3 / S3 的 mark-task-failed：把误判为完成的任务改判失败。表里 `fail` 不允许从 done 出发；这条边只由人工修复产生。',
   },
   {
-    site: 'modules/collaboration/infrastructure/clarify/service.ts:done',
+    site: 'modules/collaboration/application/clarify/crossClarifyShortCircuit.ts:done',
     offTable: ['pending'],
-    why: 'clarify run 在**还没开跑**时就收到答案：直接从 pending 收成 done，不经过 running。表里 `resume-clarify` 只允许从 awaiting_human 出发。',
+    why: 'clarify run 在**还没开跑**时就收到答案：直接从 pending 收成 done，不经过 running。表里 `resume-clarify` 只允许从 awaiting_human 出发。RFC-684 只把站点随交叉澄清短路的用例从 infrastructure 的 `clarify/service.ts` 迁到 application。',
   },
   {
     site: 'modules/collaboration/infrastructure/review.ts:canceled',

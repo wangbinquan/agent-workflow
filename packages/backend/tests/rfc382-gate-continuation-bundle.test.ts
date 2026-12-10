@@ -26,10 +26,10 @@ import {
   skipRepositoryPreparation,
 } from '@/modules/task-execution/composition/taskDriveLegacy'
 import { createGateContinuationDriver } from '@/modules/task-execution/public/participants'
-import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
 import { prepareClarifyDecision } from '@/modules/collaboration/infrastructure/clarifyDecision'
 import {
   autoDispatchClarifyRound,
+  createClarifyRound,
   finishCommittedClarifyAutoDispatch,
 } from './helpers/clarifyUseCases'
 import { acceptHumanGateDecisionTx } from '@/modules/task-execution/infrastructure/taskDecisionParticipant'

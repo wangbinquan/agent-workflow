@@ -22,7 +22,7 @@ import {
 } from './helpers/providerHttpApplicationScope'
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { createClarifyRound } from './helpers/clarifyUseCases'
 import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 

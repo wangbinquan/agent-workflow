@@ -1066,6 +1066,22 @@ export const RFC683_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-684 (RFC-294 S15 batch 5b): the rest of the clarify service (the round open with its same-round gate run lookup, the
+// designer rerun readiness, the cross-clarify short circuit) and the workgroup clarify mechanics (the live permit, the
+// autonomous dismissal) left collaboration's infrastructure for its application; both files are deleted (no forwarding
+// module) and the statements are in `infrastructure/clarify/roundStore.ts`.
+export const RFC684_OLD = [
+  'modules/collaboration/infrastructure/clarify/service',
+  'modules/collaboration/infrastructure/collaborationWorkgroupClarify',
+] as const
+
+export const RFC684_RULE: MigrationReferenceRule = {
+  id: 'RFC-684',
+  sourceFile: 'packages/backend/tests/rfc684-clarify-round-open-application-boundary.test.ts',
+  title: '没有文件再经任何写法取澄清开轮与工作组澄清机制在 collaboration infrastructure 的旧位置',
+  oldPaths: RFC684_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1111,6 +1127,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC681_RULE,
   RFC682_RULE,
   RFC683_RULE,
+  RFC684_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

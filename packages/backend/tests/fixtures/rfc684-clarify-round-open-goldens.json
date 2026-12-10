@@ -1,0 +1,2361 @@
+{
+  "sqlite": {
+    "S12 autonomous dismissal without a configuration: leader mode": [
+      {
+        "label": "no configuration: leader mode",
+        "outcome": {
+          "ok": "7f22b36088e4bf3def0a7a44"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.readFields"],
+          [4, "clock"],
+          [4, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [8, "answerWrite.transition"],
+          [8, "clock"],
+          [9, "clock"],
+          [9, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [10, "participant.createNodeRunQueries.readFields"],
+          [11, "answerWrite.transition"],
+          [11, "clock"],
+          [12, "clock"],
+          [12, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [13, "participant.createNodeRunQueries.readFields"],
+          [14, "clock"],
+          [14, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [18, "answerWrite.transition"],
+          [18, "clock"],
+          [19, "participant.createNodeRunQueries.readFields"],
+          [20, "clock"],
+          [20, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [24, "answerWrite.transition"],
+          [24, "clock"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"]
+        ],
+        "stepDetails": "907ce908d1a9574a8dc76851",
+        "statementCount": 26,
+        "statements": "42517c2f049f19a41133f516",
+        "rows": "d652eada897b437861fcc90a",
+        "logs": []
+      }
+    ],
+    "S11 autonomous dismissal: free collaboration given by the caller": [
+      {
+        "label": "free collaboration given by the caller",
+        "outcome": {
+          "ok": "8ebef65036c44ffe36670885"
+        },
+        "steps": [
+          [2, "participant.createNodeRunQueries.readFields"],
+          [3, "clock"],
+          [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [7, "answerWrite.transition"],
+          [7, "clock"],
+          [8, "clock"],
+          [8, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [9, "participant.createNodeRunQueries.readFields"],
+          [10, "answerWrite.transition"],
+          [10, "clock"],
+          [11, "clock"],
+          [11, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [12, "participant.createNodeRunQueries.readFields"],
+          [13, "clock"],
+          [13, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [17, "answerWrite.transition"],
+          [17, "clock"],
+          [18, "participant.createNodeRunQueries.readFields"],
+          [19, "clock"],
+          [19, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [23, "answerWrite.transition"],
+          [23, "clock"],
+          [25, "frame"],
+          [25, "frame"],
+          [25, "frame"],
+          [25, "frame"],
+          [25, "frame"],
+          [25, "frame"]
+        ],
+        "stepDetails": "e467aa23586bba5b8bde01fe",
+        "statementCount": 25,
+        "statements": "5231c719af539f122dd1db3d",
+        "rows": "82207b95306468277d81fa48",
+        "logs": []
+      }
+    ],
+    "S16 designer readiness through the question dispatch: the source frame": [
+      {
+        "label": "only the source frame rounds count",
+        "outcome": {
+          "ok": "b0d75205409d82ed774b1c99"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [16, "participant.createNodeRunQueries.listFields"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [25, "id"],
+          [25, "clock"],
+          [26, "participant.createTaskGateQueries.listContexts"],
+          [28, "participant.createNodeRunQueries.listDispatchFacts"],
+          [32, "clock"],
+          [34, "clock"],
+          [37, "clock"],
+          [48, "clock"],
+          [50, "id"]
+        ],
+        "stepDetails": "1edc9acea621ccb8c283b824",
+        "statementCount": 58,
+        "statements": "12b91fabf638b8e894a38657",
+        "rows": "d25cba64d7631d3d158605d7",
+        "logs": [
+          "58 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "S13 designer readiness through the question dispatch: every sibling resolved": [
+      {
+        "label": "every sibling resolved: the designer is dispatched",
+        "outcome": {
+          "ok": "a9aa6c1d2dbc540ea9af003e"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [16, "participant.createNodeRunQueries.listFields"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [25, "id"],
+          [25, "clock"],
+          [26, "participant.createTaskGateQueries.listContexts"],
+          [28, "participant.createNodeRunQueries.listDispatchFacts"],
+          [32, "clock"],
+          [34, "clock"],
+          [37, "clock"],
+          [48, "clock"],
+          [50, "id"]
+        ],
+        "stepDetails": "1edc9acea621ccb8c283b824",
+        "statementCount": 58,
+        "statements": "b80f06d56bd8050983f8dec9",
+        "rows": "cf114718101ec3c1c9052868",
+        "logs": [
+          "58 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "S02 self reuse by gate run status; a settled gate run refuses": [
+      {
+        "label": "a round whose gate run is pending",
+        "outcome": {
+          "ok": "2c82232e2ed7e00d4d1bc672"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "commandContext"],
+          [7, "prepare"],
+          [10, "id"],
+          [24, "prepared"],
+          [24, "ambientContext"],
+          [24, "park"]
+        ],
+        "stepDetails": "4c7f2a531cfbf4b440f327e0",
+        "statementCount": 66,
+        "statements": "78f14c9bb10b852fc0fce753",
+        "rows": "266bbd2a357ba52c9a50cb12",
+        "logs": []
+      },
+      {
+        "label": "a round whose gate run is running",
+        "outcome": {
+          "ok": "2c82232e2ed7e00d4d1bc672"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "commandContext"],
+          [7, "prepare"],
+          [10, "id"],
+          [24, "prepared"],
+          [24, "ambientContext"],
+          [24, "park"]
+        ],
+        "stepDetails": "3355dc8c84aef300b992664e",
+        "statementCount": 66,
+        "statements": "80301d07d00ef5fdd0c4c2d6",
+        "rows": "94ba6f69f8a2cd7339cf0679",
+        "logs": []
+      },
+      {
+        "label": "a round whose gate run is awaiting_human",
+        "outcome": {
+          "ok": "2c82232e2ed7e00d4d1bc672"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "commandContext"],
+          [7, "prepare"],
+          [10, "id"],
+          [24, "prepared"],
+          [24, "ambientContext"],
+          [24, "park"]
+        ],
+        "stepDetails": "e6eb47d43df043a6373abeb9",
+        "statementCount": 62,
+        "statements": "a8ccc27cba1518a4d9525dc9",
+        "rows": "f184524696e00c130df4d353",
+        "logs": []
+      },
+      {
+        "label": "a round whose gate run is done",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-node-run-not-parkable",
+            "category": "validation",
+            "message": "clarify node run nr_<ulid1> cannot reopen from 'done'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"]
+        ],
+        "stepDetails": "79a5346e881035232baf9e71",
+        "statementCount": 6,
+        "statements": "1552261f6d101277d43ad8b7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S04 cross open: derived iteration, frame and loop isolation, truncation log": [
+      {
+        "label": "first cross round of the node",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [19, "prepared"],
+          [19, "ambientContext"],
+          [19, "park"],
+          [25, "clock"],
+          [27, "clock"],
+          [38, "clock"]
+        ],
+        "stepDetails": "03f153eb6467df1392250782",
+        "statementCount": 71,
+        "statements": "fa70b28121c7f41bacabc28d",
+        "rows": "d566a526ed4625a86510a703",
+        "logs": []
+      },
+      {
+        "label": "the next round after iteration 2 (other loop and frame rounds ignored), truncated",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [24, "prepared"],
+          [24, "ambientContext"],
+          [24, "park"],
+          [30, "clock"],
+          [32, "clock"],
+          [43, "clock"]
+        ],
+        "stepDetails": "566df8e9b2b6a0b58426b594",
+        "statementCount": 78,
+        "statements": "f80bd64cd22fea2cd5de3d67",
+        "rows": "dd07ca4533455366cfb1bc02",
+        "logs": [
+          "78 WARN  [clarify] cross-clarify envelope truncated to limits sessionId=<ulid2>:round warnings=[\"question-truncated\"]"
+        ]
+      },
+      {
+        "label": "loop iteration 1 continues after its own iteration 7",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [19, "prepared"],
+          [19, "ambientContext"],
+          [19, "park"],
+          [25, "clock"],
+          [27, "clock"],
+          [38, "clock"]
+        ],
+        "stepDetails": "476e1600b15f91bd3df92515",
+        "statementCount": 63,
+        "statements": "c2ed0a07d9c6c1b969804f7b",
+        "rows": "4c3ac3b3af382cc7026eddc1",
+        "logs": []
+      },
+      {
+        "label": "the wrapper frame continues after its own iteration 9",
+        "outcome": {
+          "ok": "3f824c4c6c96c1bc97898d0e"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [19, "prepared"],
+          [19, "ambientContext"],
+          [19, "park"],
+          [25, "clock"],
+          [28, "clock"],
+          [39, "clock"]
+        ],
+        "stepDetails": "1d600be33dc3a24bb184058b",
+        "statementCount": 64,
+        "statements": "640bfb3b71b04dca4625607e",
+        "rows": "d8083359b7062f740f34df6f",
+        "logs": []
+      }
+    ],
+    "S10 autonomous dismissal: leader mode read from the configuration, then nothing open": [
+      {
+        "label": "leader mode read from the configuration",
+        "outcome": {
+          "ok": "7f22b36088e4bf3def0a7a44"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.readFields"],
+          [4, "clock"],
+          [4, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [8, "answerWrite.transition"],
+          [8, "clock"],
+          [9, "clock"],
+          [9, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [10, "participant.createNodeRunQueries.readFields"],
+          [11, "answerWrite.transition"],
+          [11, "clock"],
+          [12, "clock"],
+          [12, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [13, "participant.createNodeRunQueries.readFields"],
+          [14, "clock"],
+          [14, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [18, "answerWrite.transition"],
+          [18, "clock"],
+          [19, "participant.createNodeRunQueries.readFields"],
+          [20, "clock"],
+          [20, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [24, "answerWrite.transition"],
+          [24, "clock"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"]
+        ],
+        "stepDetails": "907ce908d1a9574a8dc76851",
+        "statementCount": 26,
+        "statements": "42517c2f049f19a41133f516",
+        "rows": "d652eada897b437861fcc90a",
+        "logs": []
+      },
+      {
+        "label": "nothing open any more",
+        "outcome": {
+          "ok": "b540f041c164ff6af0bb1fb0"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 4,
+        "statements": "d7c42a613072b94f4098defb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S09 live clarify permit": [
+      {
+        "label": "no workgroup configuration",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a missing task",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "eaee5f06bbcd0cb8d7bb0080",
+        "statementCount": 1,
+        "statements": "28f939769a550340169717f1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no human member",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a human member and no asking node",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "under the budget",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "449c164201b02c0314ddfb32",
+        "statementCount": 3,
+        "statements": "4aba7c1ac54801e15f10142a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a zero budget",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stop directive on the asker",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "449c164201b02c0314ddfb32",
+        "statementCount": 2,
+        "statements": "1bf9f48686e0f7e644e12fbb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the budget spent by this asker",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "449c164201b02c0314ddfb32",
+        "statementCount": 3,
+        "statements": "4aba7c1ac54801e15f10142a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "another asker under the budget",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "d7045faf7db44821190b8872",
+        "statementCount": 3,
+        "statements": "a6e612d08c63c749d7672984",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a broken configuration is not suppressed",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a configuration without members",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S15 designer readiness through the question dispatch: a handler without siblings": [
+      {
+        "label": "a handler without siblings is ready",
+        "outcome": {
+          "ok": "ed38d11e7fdb4adceb134386"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [13, "id"],
+          [13, "clock"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [20, "clock"],
+          [22, "clock"],
+          [25, "clock"],
+          [36, "clock"],
+          [38, "id"]
+        ],
+        "stepDetails": "757235dce5bd3fbd1220570a",
+        "statementCount": 46,
+        "statements": "ee12886b4a4db396afcadbc8",
+        "rows": "5644cf1f4213e718c5380584",
+        "logs": [
+          "46 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "S01 self open: fresh round, replay, reshaped re-emit, parent passthrough": [
+      {
+        "label": "fresh self round with truncation warnings",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [19, "prepared"],
+          [19, "ambientContext"],
+          [19, "park"],
+          [25, "clock"],
+          [27, "clock"],
+          [38, "clock"]
+        ],
+        "stepDetails": "da194bd13a78ade2c4f20816",
+        "statementCount": 71,
+        "statements": "164ca95f44c8a4fbdf0fa994",
+        "rows": "00a1f10cc3145879f8daf3e0",
+        "logs": []
+      },
+      {
+        "label": "the same envelope again (already committed)",
+        "outcome": {
+          "ok": "b19cb4fb3d02f265e1b8deb4"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "commandContext"],
+          [7, "prepare"],
+          [11, "prepared"]
+        ],
+        "stepDetails": "3a2370c6bf150b6f31bc1584",
+        "statementCount": 12,
+        "statements": "7b915a13190dae6161eee2bf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reshaped envelope in the same round (reuses the parked gate run)",
+        "outcome": {
+          "ok": "b19cb4fb3d02f265e1b8deb4"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "commandContext"],
+          [7, "prepare"],
+          [10, "id"],
+          [25, "prepared"],
+          [25, "ambientContext"],
+          [25, "park"]
+        ],
+        "stepDetails": "4a28d4eb3bf45221204e7494",
+        "statementCount": 57,
+        "statements": "242e08e3ad3bf45466cc3a8c",
+        "rows": "e721f609daf72454c42760c7",
+        "logs": []
+      }
+    ],
+    "S14 designer readiness through the question dispatch: missing and awaiting siblings": [
+      {
+        "label": "missing and awaiting siblings block the dispatch",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-designer-not-ready",
+            "category": "conflict",
+            "message": "cannot dispatch designer 'designer' (loop 0): sibling cross-clarify node(s) still awaiting an answer (cc2, cc4, cc5). Answer all of the designer's cross-clarify rounds before dispatching so it reruns with the full feedback in one batch.",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "b306dd21410a6c626a5908a8",
+        "statementCount": 15,
+        "statements": "8df0256ab1d17c7dc7a6bf28",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S07 execution context: an explicit foreign context refuses the park and the fence": [
+      {
+        "label": "self round with an explicit foreign context",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "untrusted-task-execution-context",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [19, "prepared"],
+          [19, "park"]
+        ],
+        "stepDetails": "65eb1a6ac90e218c991a3534",
+        "statementCount": 19,
+        "statements": "cd63957f7f5e2342099de29b",
+        "rows": "2739b569fbd23bfade86da17",
+        "logs": []
+      },
+      {
+        "label": "short circuit with an explicit foreign context",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "untrusted-task-execution-context",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
+          [1, "clock"],
+          [1, "write.open"],
+          [2, "write.body"],
+          [2, "fence"]
+        ],
+        "stepDetails": "a7c0ec821a32758c1a051e89",
+        "statementCount": 3,
+        "statements": "23c209922117ec378b29d55c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S05 mindmap gate: a valid map passes, a broken one refuses; plain gates drop the map": [
+      {
+        "label": "a mindmap round with a parent link",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [20, "prepared"],
+          [20, "ambientContext"],
+          [20, "park"],
+          [26, "clock"],
+          [28, "clock"],
+          [39, "clock"]
+        ],
+        "stepDetails": "53f82b859af7022bad642a55",
+        "statementCount": 74,
+        "statements": "9eb787af151d885d80bc0ef3",
+        "rows": "ad22b5814a560a49adb32d40",
+        "logs": []
+      },
+      {
+        "label": "a mindmap round without categories refuses",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-questions-malformed",
+            "category": "validation",
+            "message": "missing mindmap category: m3",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8e50f20f2d24297981f0262d",
+        "statementCount": 2,
+        "statements": "cf7c0fe87151a1a3bde13dfa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a plain gate drops the map",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [20, "prepared"],
+          [20, "ambientContext"],
+          [20, "park"],
+          [26, "clock"],
+          [28, "clock"],
+          [39, "clock"]
+        ],
+        "stepDetails": "92cc4d3cc4b7394a469e3acc",
+        "statementCount": 66,
+        "statements": "39842a09944d0b2ac77b189e",
+        "rows": "8ea46d8a82b45620df96a536",
+        "logs": []
+      }
+    ],
+    "S08 cross short circuit: no questioner, awaiting, continue, stop, a run already moved on": [
+      {
+        "label": "no questioner edge",
+        "outcome": {
+          "ok": "74dbafb5327a55ee941aa5a6"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no directive: awaiting",
+        "outcome": {
+          "ok": "75029b4b6120cc6754b092b3"
+        },
+        "steps": [[0, "participant.createTaskClarifyDirectivePersistence.getRow"]],
+        "stepDetails": "739768cbf74e686ffa5ad731",
+        "statementCount": 1,
+        "statements": "fa2efa7a5c33da9f6632c775",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a continue directive: awaiting",
+        "outcome": {
+          "ok": "75029b4b6120cc6754b092b3"
+        },
+        "steps": [[0, "participant.createTaskClarifyDirectivePersistence.getRow"]],
+        "stepDetails": "739768cbf74e686ffa5ad731",
+        "statementCount": 1,
+        "statements": "fa2efa7a5c33da9f6632c775",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stop directive closes the pending run",
+        "outcome": {
+          "ok": "af20d6cbeba3502a6069cd8e"
+        },
+        "steps": [
+          [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
+          [1, "clock"],
+          [1, "write.open"],
+          [2, "write.body"],
+          [2, "fence"],
+          [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
+        ],
+        "stepDetails": "28733b874414106ee5591174",
+        "statementCount": 8,
+        "statements": "e71a4aad88389a9b559ba493",
+        "rows": "a8850434d90fe822b0f4cce7",
+        "logs": []
+      },
+      {
+        "label": "a stop directive on a running run refuses and rolls back",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "illegal-node-run-transition",
+            "category": "conflict",
+            "message": "node_run nr_<ulid1> status='running' not in allowedFrom=[pending] (cross-clarify-persistent-stop)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
+          [1, "clock"],
+          [1, "write.open"],
+          [2, "write.body"],
+          [2, "fence"],
+          [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
+        ],
+        "stepDetails": "28733b874414106ee5591174",
+        "statementCount": 5,
+        "statements": "c0fdb3dc95584c9439938811",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S06 refusals: a missing task, malformed envelopes": [
+      {
+        "label": "self round of a missing task",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-task-not-found",
+            "category": "validation",
+            "message": "task t_missing_rfc684 not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "96d31fc1cb83bcab3f6d523f",
+        "statementCount": 2,
+        "statements": "60dbf8851ade00a1a7b43fae",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "cross round of a missing task",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-task-not-found",
+            "category": "validation",
+            "message": "task t_missing_rfc684 not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "96d31fc1cb83bcab3f6d523f",
+        "statementCount": 2,
+        "statements": "337aaee758c8b1edcc640199",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a self envelope over the question cap",
+        "outcome": {
+          "error": {
+            "class": "ZodError",
+            "code": null,
+            "category": null,
+            "message": "<ZOD>",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a cross question without options",
+        "outcome": {
+          "error": {
+            "class": "ZodError",
+            "code": null,
+            "category": null,
+            "message": "<ZOD>",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S03 self frames: another frame, another round index, a frame-round mismatch": [
+      {
+        "label": "the wrapper round 2 gate run is reused",
+        "outcome": {
+          "ok": "c3f9ea89c004ac9070ad8d1e"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createNodeRunQueries.list"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [12, "commandContext"],
+          [12, "prepare"],
+          [15, "id"],
+          [29, "prepared"],
+          [29, "ambientContext"],
+          [29, "park"]
+        ],
+        "stepDetails": "19b06e791029e796a95cf6f4",
+        "statementCount": 71,
+        "statements": "ea2049332a54344deca91792",
+        "rows": "43be8d6ed99499d55011f003",
+        "logs": []
+      },
+      {
+        "label": "round 4 in the wrapper mints a fresh gate run",
+        "outcome": {
+          "ok": "3f824c4c6c96c1bc97898d0e"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [5, "id"],
+          [19, "prepared"],
+          [19, "ambientContext"],
+          [19, "park"],
+          [25, "clock"],
+          [28, "clock"],
+          [39, "clock"]
+        ],
+        "stepDetails": "cdd394e32ea7392a04eb35b2",
+        "statementCount": 64,
+        "statements": "512fd67f2722552d477e090a",
+        "rows": "5c2d06820c1811e45d7a121b",
+        "logs": []
+      },
+      {
+        "label": "a sharded asker in round 0 of the wrapper (frame round 5) mints fresh",
+        "outcome": {
+          "ok": "d82d18bb436468a3d9a19056"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "commandContext"],
+          [7, "prepare"],
+          [10, "id"],
+          [24, "prepared"],
+          [24, "ambientContext"],
+          [24, "park"],
+          [30, "clock"],
+          [33, "clock"],
+          [44, "clock"]
+        ],
+        "stepDetails": "0cbe1ed0c1c474b18f770668",
+        "statementCount": 69,
+        "statements": "100c3e84c7584a5b2c6cecd5",
+        "rows": "56f5e8687323b9e43058294a",
+        "logs": []
+      }
+    ],
+    "S17 designer readiness entry: sources, pending and frames": [
+      {
+        "label": "the awaiting source pends without the dispatched origins",
+        "outcome": {
+          "ok": "9887c4d56c7f23c8f94fe1f9"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 12,
+        "statements": "333208bdbf80e74ae681b23f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the dispatched origin, not frame-scoped: the wrapper round of cc2 pends",
+        "outcome": {
+          "ok": "13393bd82d9bd8444d8fedb6"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 12,
+        "statements": "333208bdbf80e74ae681b23f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "top-scope frame: the wrapper round is not read",
+        "outcome": {
+          "ok": "e2cf47968393a825171ed606"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 12,
+        "statements": "d1e560a96e4af1605b749ab7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the wrapper frame: siblings without a round there pend",
+        "outcome": {
+          "ok": "9f878b74b4dc353552b785ba"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 7,
+        "statements": "1a439d23628aac31392b5887",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "loop iteration 1: only cc6 has a round",
+        "outcome": {
+          "ok": "28851adbe79f64098b58764a"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 7,
+        "statements": "cc7c17836921acb9b677b938",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no siblings: ready without a read",
+        "outcome": {
+          "ok": "5ff49dd99bf40e15626a5886"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S18 autonomous dismissal: free collaboration read from the configuration": [
+      {
+        "label": "free collaboration read from the configuration",
+        "outcome": {
+          "ok": "8ebef65036c44ffe36670885"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.readFields"],
+          [4, "clock"],
+          [4, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [8, "answerWrite.transition"],
+          [8, "clock"],
+          [9, "clock"],
+          [9, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [10, "participant.createNodeRunQueries.readFields"],
+          [11, "answerWrite.transition"],
+          [11, "clock"],
+          [12, "clock"],
+          [12, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [13, "participant.createNodeRunQueries.readFields"],
+          [14, "clock"],
+          [14, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [18, "answerWrite.transition"],
+          [18, "clock"],
+          [19, "participant.createNodeRunQueries.readFields"],
+          [20, "clock"],
+          [20, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [24, "answerWrite.transition"],
+          [24, "clock"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"],
+          [26, "frame"]
+        ],
+        "stepDetails": "0a5b7cc7d43b326ac4230e86",
+        "statementCount": 26,
+        "statements": "189ee8b2607553fed761e6d5",
+        "rows": "82207b95306468277d81fa48",
+        "logs": []
+      }
+    ]
+  },
+  "postgresql": {
+    "S09 live clarify permit": [
+      {
+        "label": "no workgroup configuration",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a missing task",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "eaee5f06bbcd0cb8d7bb0080",
+        "statementCount": 1,
+        "statements": "f7fbff44814da4ca09a82ec3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no human member",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a human member and no asking node",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "under the budget",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "449c164201b02c0314ddfb32",
+        "statementCount": 3,
+        "statements": "d4bcd52be6538f3346953570",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a zero budget",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stop directive on the asker",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "449c164201b02c0314ddfb32",
+        "statementCount": 2,
+        "statements": "9d2e00bb588d6f6d556c72b0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the budget spent by this asker",
+        "outcome": {
+          "ok": "b5bea41b6c623f7c09f1bf24"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "449c164201b02c0314ddfb32",
+        "statementCount": 3,
+        "statements": "d4bcd52be6538f3346953570",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "another asker under the budget",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "participant.createTaskClarifyDirectivePersistence.getRow"]
+        ],
+        "stepDetails": "d7045faf7db44821190b8872",
+        "statementCount": 3,
+        "statements": "fb1842796c1f2e076dc051ea",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a broken configuration is not suppressed",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a configuration without members",
+        "outcome": {
+          "ok": "fcbcf165908dd18a9e49f7ff"
+        },
+        "steps": [[0, "participant.createTaskGateQueries.listDispatchContexts"]],
+        "stepDetails": "352043242f1b0a9026e752e7",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S08 cross short circuit: no questioner, awaiting, continue, stop, a run already moved on": [
+      {
+        "label": "no questioner edge",
+        "outcome": {
+          "ok": "74dbafb5327a55ee941aa5a6"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no directive: awaiting",
+        "outcome": {
+          "ok": "75029b4b6120cc6754b092b3"
+        },
+        "steps": [[0, "participant.createTaskClarifyDirectivePersistence.getRow"]],
+        "stepDetails": "739768cbf74e686ffa5ad731",
+        "statementCount": 1,
+        "statements": "34e3cbc85049a4ef2fa7ee2f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a continue directive: awaiting",
+        "outcome": {
+          "ok": "75029b4b6120cc6754b092b3"
+        },
+        "steps": [[0, "participant.createTaskClarifyDirectivePersistence.getRow"]],
+        "stepDetails": "739768cbf74e686ffa5ad731",
+        "statementCount": 1,
+        "statements": "34e3cbc85049a4ef2fa7ee2f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stop directive closes the pending run",
+        "outcome": {
+          "ok": "af20d6cbeba3502a6069cd8e"
+        },
+        "steps": [
+          [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
+          [1, "clock"],
+          [1, "write.open"],
+          [1, "clock"],
+          [2, "write.body"],
+          [2, "fence"],
+          [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
+        ],
+        "stepDetails": "ea493f0c76b142c92ef81e9f",
+        "statementCount": 10,
+        "statements": "f030c956ec16c4a7a5a53b3d",
+        "rows": "8251cfe464e85646a16472f1",
+        "logs": []
+      },
+      {
+        "label": "a stop directive on a running run refuses and rolls back",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "illegal-node-run-transition",
+            "category": "conflict",
+            "message": "node_run nr_<ulid1> status='running' not in allowedFrom=[pending] (cross-clarify-persistent-stop)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
+          [1, "clock"],
+          [1, "write.open"],
+          [1, "clock"],
+          [2, "write.body"],
+          [2, "fence"],
+          [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"]
+        ],
+        "stepDetails": "ea493f0c76b142c92ef81e9f",
+        "statementCount": 5,
+        "statements": "8685e29d99fb3f19bb5642e2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S02 self reuse by gate run status; a settled gate run refuses": [
+      {
+        "label": "a round whose gate run is pending",
+        "outcome": {
+          "ok": "2c82232e2ed7e00d4d1bc672"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "commandContext"],
+          [8, "prepare"],
+          [8, "clock"],
+          [11, "id"],
+          [11, "clock"],
+          [15, "clock"],
+          [28, "prepared"],
+          [28, "ambientContext"],
+          [28, "park"],
+          [28, "clock"]
+        ],
+        "stepDetails": "a141afce01ffe3e97011f118",
+        "statementCount": 88,
+        "statements": "00345b52d4e07d67905334c5",
+        "rows": "f4432ccd7ff6ebaf8c552c76",
+        "logs": []
+      },
+      {
+        "label": "a round whose gate run is running",
+        "outcome": {
+          "ok": "2c82232e2ed7e00d4d1bc672"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "commandContext"],
+          [8, "prepare"],
+          [8, "clock"],
+          [11, "id"],
+          [11, "clock"],
+          [15, "clock"],
+          [28, "prepared"],
+          [28, "ambientContext"],
+          [28, "park"],
+          [28, "clock"]
+        ],
+        "stepDetails": "4a448078f4ab760ed662b9f8",
+        "statementCount": 88,
+        "statements": "0b995769225b4e78d3c1c2b7",
+        "rows": "c9d8ac609276418450824201",
+        "logs": []
+      },
+      {
+        "label": "a round whose gate run is awaiting_human",
+        "outcome": {
+          "ok": "2c82232e2ed7e00d4d1bc672"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "commandContext"],
+          [8, "prepare"],
+          [8, "clock"],
+          [11, "id"],
+          [11, "clock"],
+          [15, "clock"],
+          [28, "prepared"],
+          [28, "ambientContext"],
+          [28, "park"],
+          [28, "clock"]
+        ],
+        "stepDetails": "f80499b1cd9e9109bf7af15c",
+        "statementCount": 82,
+        "statements": "f47813ed387ad43adcca90aa",
+        "rows": "bf6b29ec38ac37a277f75eff",
+        "logs": []
+      },
+      {
+        "label": "a round whose gate run is done",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-node-run-not-parkable",
+            "category": "validation",
+            "message": "clarify node run nr_<ulid1> cannot reopen from 'done'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"]
+        ],
+        "stepDetails": "20550881122674c20c4ff494",
+        "statementCount": 7,
+        "statements": "f8ef5bfdb2a140f36f20ec23",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S06 refusals: a missing task, malformed envelopes": [
+      {
+        "label": "self round of a missing task",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-task-not-found",
+            "category": "validation",
+            "message": "task t_missing_rfc684 not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "96d31fc1cb83bcab3f6d523f",
+        "statementCount": 2,
+        "statements": "61d82358125a29d334765afa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "cross round of a missing task",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-task-not-found",
+            "category": "validation",
+            "message": "task t_missing_rfc684 not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "96d31fc1cb83bcab3f6d523f",
+        "statementCount": 2,
+        "statements": "71147e625ed24f74d7702e0d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a self envelope over the question cap",
+        "outcome": {
+          "error": {
+            "class": "ZodError",
+            "code": null,
+            "category": null,
+            "message": "<ZOD>",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a cross question without options",
+        "outcome": {
+          "error": {
+            "class": "ZodError",
+            "code": null,
+            "category": null,
+            "message": "<ZOD>",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S16 designer readiness through the question dispatch: the source frame": [
+      {
+        "label": "only the source frame rounds count",
+        "outcome": {
+          "ok": "b0d75205409d82ed774b1c99"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [16, "participant.createNodeRunQueries.listFields"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [19, "clock"],
+          [26, "id"],
+          [26, "clock"],
+          [26, "clock"],
+          [28, "participant.createTaskGateQueries.listContexts"],
+          [30, "participant.createNodeRunQueries.listDispatchFacts"],
+          [35, "clock"],
+          [37, "clock"],
+          [41, "clock"],
+          [58, "clock"],
+          [62, "id"]
+        ],
+        "stepDetails": "1758fa8f81b1b902d2e0c487",
+        "statementCount": 74,
+        "statements": "65404a901abe29ad429cc402",
+        "rows": "8d39421f43f3d4910cf8327c",
+        "logs": [
+          "74 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "S10 autonomous dismissal: leader mode read from the configuration, then nothing open": [
+      {
+        "label": "leader mode read from the configuration",
+        "outcome": {
+          "ok": "7f22b36088e4bf3def0a7a44"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "clock"],
+          [3, "participant.createNodeRunQueries.readFields"],
+          [4, "clock"],
+          [4, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [10, "answerWrite.transition"],
+          [11, "clock"],
+          [13, "clock"],
+          [13, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [15, "participant.createNodeRunQueries.readFields"],
+          [16, "answerWrite.transition"],
+          [17, "clock"],
+          [19, "clock"],
+          [19, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [21, "participant.createNodeRunQueries.readFields"],
+          [22, "clock"],
+          [22, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [28, "answerWrite.transition"],
+          [29, "clock"],
+          [31, "participant.createNodeRunQueries.readFields"],
+          [32, "clock"],
+          [32, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [38, "answerWrite.transition"],
+          [39, "clock"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"]
+        ],
+        "stepDetails": "75e3a0a0be07e09f4c99f8f2",
+        "statementCount": 42,
+        "statements": "da446f6e9da607a4bfe4fd83",
+        "rows": "49cd920f61936c40d8b6f7d2",
+        "logs": []
+      },
+      {
+        "label": "nothing open any more",
+        "outcome": {
+          "ok": "b540f041c164ff6af0bb1fb0"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "clock"]
+        ],
+        "stepDetails": "797628e27177db5524945dfe",
+        "statementCount": 4,
+        "statements": "49bf943b48030610e5fef977",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S04 cross open: derived iteration, frame and loop isolation, truncation log": [
+      {
+        "label": "first cross round of the node",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "clock"],
+          [22, "prepared"],
+          [22, "ambientContext"],
+          [22, "park"],
+          [22, "clock"],
+          [29, "clock"],
+          [31, "clock"],
+          [48, "clock"]
+        ],
+        "stepDetails": "b5835dc669d35ec294270f63",
+        "statementCount": 97,
+        "statements": "4d2bc38faeff356f665a1d64",
+        "rows": "397ed39b6969b73707c3bc9b",
+        "logs": []
+      },
+      {
+        "label": "the next round after iteration 2 (other loop and frame rounds ignored), truncated",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [14, "clock"],
+          [27, "prepared"],
+          [27, "ambientContext"],
+          [27, "park"],
+          [27, "clock"],
+          [34, "clock"],
+          [36, "clock"],
+          [53, "clock"]
+        ],
+        "stepDetails": "736fb9ca715aab61d5a2bd5a",
+        "statementCount": 104,
+        "statements": "221721fc0c31456d613152e2",
+        "rows": "f166f8cdae0f7c610079527a",
+        "logs": [
+          "104 WARN  [clarify] cross-clarify envelope truncated to limits sessionId=<ulid2>:round warnings=[\"question-truncated\"]"
+        ]
+      },
+      {
+        "label": "loop iteration 1 continues after its own iteration 7",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "clock"],
+          [22, "prepared"],
+          [22, "ambientContext"],
+          [22, "park"],
+          [22, "clock"],
+          [29, "clock"],
+          [31, "clock"],
+          [48, "clock"]
+        ],
+        "stepDetails": "9f8547df1dc3e0e04851393e",
+        "statementCount": 84,
+        "statements": "9fdccf22705542b1635db602",
+        "rows": "b5363694c03722495831f8e2",
+        "logs": []
+      },
+      {
+        "label": "the wrapper frame continues after its own iteration 9",
+        "outcome": {
+          "ok": "3f824c4c6c96c1bc97898d0e"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "clock"],
+          [22, "prepared"],
+          [22, "ambientContext"],
+          [22, "park"],
+          [22, "clock"],
+          [29, "clock"],
+          [32, "clock"],
+          [49, "clock"]
+        ],
+        "stepDetails": "4009d3d4f38b18b91cc73c15",
+        "statementCount": 85,
+        "statements": "6245186d4923bcb1ec326ebd",
+        "rows": "6ea57643abe0f928caa7cea4",
+        "logs": []
+      }
+    ],
+    "S11 autonomous dismissal: free collaboration given by the caller": [
+      {
+        "label": "free collaboration given by the caller",
+        "outcome": {
+          "ok": "8ebef65036c44ffe36670885"
+        },
+        "steps": [
+          [0, "clock"],
+          [2, "participant.createNodeRunQueries.readFields"],
+          [3, "clock"],
+          [3, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [9, "answerWrite.transition"],
+          [10, "clock"],
+          [12, "clock"],
+          [12, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [14, "participant.createNodeRunQueries.readFields"],
+          [15, "answerWrite.transition"],
+          [16, "clock"],
+          [18, "clock"],
+          [18, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [20, "participant.createNodeRunQueries.readFields"],
+          [21, "clock"],
+          [21, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [27, "answerWrite.transition"],
+          [28, "clock"],
+          [30, "participant.createNodeRunQueries.readFields"],
+          [31, "clock"],
+          [31, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [37, "answerWrite.transition"],
+          [38, "clock"],
+          [41, "frame"],
+          [41, "frame"],
+          [41, "frame"],
+          [41, "frame"],
+          [41, "frame"],
+          [41, "frame"]
+        ],
+        "stepDetails": "a00963a63657f50a3682629b",
+        "statementCount": 41,
+        "statements": "2cbd8ebd6d3016926f436741",
+        "rows": "54fffe2142033d5dd5347131",
+        "logs": []
+      }
+    ],
+    "S07 execution context: an explicit foreign context refuses the park and the fence": [
+      {
+        "label": "self round with an explicit foreign context",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "untrusted-task-execution-context",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "clock"],
+          [22, "prepared"],
+          [22, "park"]
+        ],
+        "stepDetails": "16f330f546b6b47fa9b0911d",
+        "statementCount": 22,
+        "statements": "527178b04b1dd343cb38194f",
+        "rows": "24868815edb3b4f5e6e7b2b5",
+        "logs": []
+      },
+      {
+        "label": "short circuit with an explicit foreign context",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "untrusted-task-execution-context",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createTaskClarifyDirectivePersistence.getRow"],
+          [1, "clock"],
+          [1, "write.open"],
+          [1, "clock"],
+          [2, "write.body"],
+          [2, "fence"]
+        ],
+        "stepDetails": "a45fb9e94ea7f39e78f63e72",
+        "statementCount": 3,
+        "statements": "d630d2069e9ec07445f90216",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S17 designer readiness entry: sources, pending and frames": [
+      {
+        "label": "the awaiting source pends without the dispatched origins",
+        "outcome": {
+          "ok": "9887c4d56c7f23c8f94fe1f9"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 12,
+        "statements": "174d9786198d1db6c0717e31",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the dispatched origin, not frame-scoped: the wrapper round of cc2 pends",
+        "outcome": {
+          "ok": "13393bd82d9bd8444d8fedb6"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 12,
+        "statements": "174d9786198d1db6c0717e31",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "top-scope frame: the wrapper round is not read",
+        "outcome": {
+          "ok": "e2cf47968393a825171ed606"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 12,
+        "statements": "0147894321b73609dc72bf86",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the wrapper frame: siblings without a round there pend",
+        "outcome": {
+          "ok": "9f878b74b4dc353552b785ba"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 7,
+        "statements": "71e8e2e6c0f53257b4aba6c3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "loop iteration 1: only cc6 has a round",
+        "outcome": {
+          "ok": "28851adbe79f64098b58764a"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 7,
+        "statements": "8b745a7800af0deda5f89f95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no siblings: ready without a read",
+        "outcome": {
+          "ok": "5ff49dd99bf40e15626a5886"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S12 autonomous dismissal without a configuration: leader mode": [
+      {
+        "label": "no configuration: leader mode",
+        "outcome": {
+          "ok": "7f22b36088e4bf3def0a7a44"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "clock"],
+          [3, "participant.createNodeRunQueries.readFields"],
+          [4, "clock"],
+          [4, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [10, "answerWrite.transition"],
+          [11, "clock"],
+          [13, "clock"],
+          [13, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [15, "participant.createNodeRunQueries.readFields"],
+          [16, "answerWrite.transition"],
+          [17, "clock"],
+          [19, "clock"],
+          [19, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [21, "participant.createNodeRunQueries.readFields"],
+          [22, "clock"],
+          [22, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [28, "answerWrite.transition"],
+          [29, "clock"],
+          [31, "participant.createNodeRunQueries.readFields"],
+          [32, "clock"],
+          [32, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [38, "answerWrite.transition"],
+          [39, "clock"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"]
+        ],
+        "stepDetails": "75e3a0a0be07e09f4c99f8f2",
+        "statementCount": 42,
+        "statements": "da446f6e9da607a4bfe4fd83",
+        "rows": "49cd920f61936c40d8b6f7d2",
+        "logs": []
+      }
+    ],
+    "S15 designer readiness through the question dispatch: a handler without siblings": [
+      {
+        "label": "a handler without siblings is ready",
+        "outcome": {
+          "ok": "ed38d11e7fdb4adceb134386"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [7, "clock"],
+          [14, "id"],
+          [14, "clock"],
+          [14, "clock"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [18, "participant.createNodeRunQueries.listDispatchFacts"],
+          [23, "clock"],
+          [25, "clock"],
+          [29, "clock"],
+          [46, "clock"],
+          [50, "id"]
+        ],
+        "stepDetails": "8084a5539c35b974a4ced4d9",
+        "statementCount": 62,
+        "statements": "6ebf665478db7643502c0784",
+        "rows": "399403dcbbf82be5b6e1878b",
+        "logs": [
+          "62 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "S14 designer readiness through the question dispatch: missing and awaiting siblings": [
+      {
+        "label": "missing and awaiting siblings block the dispatch",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-designer-not-ready",
+            "category": "conflict",
+            "message": "cannot dispatch designer 'designer' (loop 0): sibling cross-clarify node(s) still awaiting an answer (cc2, cc4, cc5). Answer all of the designer's cross-clarify rounds before dispatching so it reruns with the full feedback in one batch.",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "b306dd21410a6c626a5908a8",
+        "statementCount": 15,
+        "statements": "f5d701d7283b83ca2b757f16",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S03 self frames: another frame, another round index, a frame-round mismatch": [
+      {
+        "label": "the wrapper round 2 gate run is reused",
+        "outcome": {
+          "ok": "c3f9ea89c004ac9070ad8d1e"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createNodeRunQueries.list"],
+          [7, "clock"],
+          [13, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [14, "commandContext"],
+          [14, "prepare"],
+          [14, "clock"],
+          [17, "id"],
+          [17, "clock"],
+          [21, "clock"],
+          [34, "prepared"],
+          [34, "ambientContext"],
+          [34, "park"],
+          [34, "clock"]
+        ],
+        "stepDetails": "d800da6a6f305ed405f4b188",
+        "statementCount": 94,
+        "statements": "8c86bfb479c283fbbb1363d8",
+        "rows": "3996ed9d10cab465b6d409b1",
+        "logs": []
+      },
+      {
+        "label": "round 4 in the wrapper mints a fresh gate run",
+        "outcome": {
+          "ok": "3f824c4c6c96c1bc97898d0e"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "clock"],
+          [22, "prepared"],
+          [22, "ambientContext"],
+          [22, "park"],
+          [22, "clock"],
+          [29, "clock"],
+          [32, "clock"],
+          [49, "clock"]
+        ],
+        "stepDetails": "122bedebae607ed424e6cdd3",
+        "statementCount": 85,
+        "statements": "5ab63bd154c274aa80c9de17",
+        "rows": "8185d86475f8dc60c923422b",
+        "logs": []
+      },
+      {
+        "label": "a sharded asker in round 0 of the wrapper (frame round 5) mints fresh",
+        "outcome": {
+          "ok": "d82d18bb436468a3d9a19056"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "commandContext"],
+          [8, "prepare"],
+          [8, "clock"],
+          [11, "id"],
+          [11, "clock"],
+          [15, "clock"],
+          [28, "prepared"],
+          [28, "ambientContext"],
+          [28, "park"],
+          [28, "clock"],
+          [35, "clock"],
+          [38, "clock"],
+          [55, "clock"]
+        ],
+        "stepDetails": "a96b3dd57d45ff9900c8de7b",
+        "statementCount": 91,
+        "statements": "4d85a671ea456c5b3a265665",
+        "rows": "8c8c6066ea8ccebdb8f15c60",
+        "logs": []
+      }
+    ],
+    "S13 designer readiness through the question dispatch: every sibling resolved": [
+      {
+        "label": "every sibling resolved: the designer is dispatched",
+        "outcome": {
+          "ok": "a9aa6c1d2dbc540ea9af003e"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [16, "participant.createNodeRunQueries.listFields"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [19, "clock"],
+          [26, "id"],
+          [26, "clock"],
+          [26, "clock"],
+          [28, "participant.createTaskGateQueries.listContexts"],
+          [30, "participant.createNodeRunQueries.listDispatchFacts"],
+          [35, "clock"],
+          [37, "clock"],
+          [41, "clock"],
+          [58, "clock"],
+          [62, "id"]
+        ],
+        "stepDetails": "1758fa8f81b1b902d2e0c487",
+        "statementCount": 74,
+        "statements": "027a802e54bbd811bf0f5659",
+        "rows": "c27f346e44c8eee7900b4342",
+        "logs": [
+          "74 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "S05 mindmap gate: a valid map passes, a broken one refuses; plain gates drop the map": [
+      {
+        "label": "a mindmap round with a parent link",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [10, "clock"],
+          [23, "prepared"],
+          [23, "ambientContext"],
+          [23, "park"],
+          [23, "clock"],
+          [30, "clock"],
+          [32, "clock"],
+          [49, "clock"]
+        ],
+        "stepDetails": "109983b356133fa24a9e528b",
+        "statementCount": 101,
+        "statements": "d904bc6dede4458149c38aa6",
+        "rows": "9f700f638e7496aa7391232c",
+        "logs": []
+      },
+      {
+        "label": "a mindmap round without categories refuses",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "clarify-questions-malformed",
+            "category": "validation",
+            "message": "missing mindmap category: m3",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8e50f20f2d24297981f0262d",
+        "statementCount": 2,
+        "statements": "429045194882ddcd1e20721d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a plain gate drops the map",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [10, "clock"],
+          [23, "prepared"],
+          [23, "ambientContext"],
+          [23, "park"],
+          [23, "clock"],
+          [30, "clock"],
+          [32, "clock"],
+          [49, "clock"]
+        ],
+        "stepDetails": "5d39a269a348e01cd18e5f89",
+        "statementCount": 88,
+        "statements": "e933cd80ca9c5b3486abaaf4",
+        "rows": "d4015164839e167e5c95c88f",
+        "logs": []
+      }
+    ],
+    "S01 self open: fresh round, replay, reshaped re-emit, parent passthrough": [
+      {
+        "label": "fresh self round with truncation warnings",
+        "outcome": {
+          "ok": "649cd5c7ab7b362cffc722c8"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "commandContext"],
+          [2, "prepare"],
+          [2, "clock"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "clock"],
+          [22, "prepared"],
+          [22, "ambientContext"],
+          [22, "park"],
+          [22, "clock"],
+          [29, "clock"],
+          [31, "clock"],
+          [48, "clock"]
+        ],
+        "stepDetails": "d04025ed84799c773c393e4d",
+        "statementCount": 97,
+        "statements": "ab495636b765125c37123a0d",
+        "rows": "914162c7d6a6f20a191bfa6d",
+        "logs": []
+      },
+      {
+        "label": "the same envelope again (already committed)",
+        "outcome": {
+          "ok": "b19cb4fb3d02f265e1b8deb4"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "commandContext"],
+          [8, "prepare"],
+          [8, "clock"],
+          [12, "prepared"]
+        ],
+        "stepDetails": "7227f253f5c14ff2ce39cc42",
+        "statementCount": 13,
+        "statements": "f86b178bb1013234b279808a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reshaped envelope in the same round (reuses the parked gate run)",
+        "outcome": {
+          "ok": "b19cb4fb3d02f265e1b8deb4"
+        },
+        "steps": [
+          [0, "clock"],
+          [1, "participant.createNodeRunQueries.list"],
+          [1, "clock"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "commandContext"],
+          [8, "prepare"],
+          [8, "clock"],
+          [11, "id"],
+          [11, "clock"],
+          [16, "clock"],
+          [29, "prepared"],
+          [29, "ambientContext"],
+          [29, "park"],
+          [29, "clock"]
+        ],
+        "stepDetails": "680ce9e6670dafca1bb498fd",
+        "statementCount": 73,
+        "statements": "d9eca1a62f5bc7d2677b3199",
+        "rows": "c7279d1af322fb12d5bd6173",
+        "logs": []
+      }
+    ],
+    "S18 autonomous dismissal: free collaboration read from the configuration": [
+      {
+        "label": "free collaboration read from the configuration",
+        "outcome": {
+          "ok": "8ebef65036c44ffe36670885"
+        },
+        "steps": [
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "clock"],
+          [3, "participant.createNodeRunQueries.readFields"],
+          [4, "clock"],
+          [4, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [10, "answerWrite.transition"],
+          [11, "clock"],
+          [13, "clock"],
+          [13, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [15, "participant.createNodeRunQueries.readFields"],
+          [16, "answerWrite.transition"],
+          [17, "clock"],
+          [19, "clock"],
+          [19, "participant.createWorkgroupAssignmentRequeueParticipantInTx.requeueAwaitingHuman"],
+          [21, "participant.createNodeRunQueries.readFields"],
+          [22, "clock"],
+          [22, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [28, "answerWrite.transition"],
+          [29, "clock"],
+          [31, "participant.createNodeRunQueries.readFields"],
+          [32, "clock"],
+          [32, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [38, "answerWrite.transition"],
+          [39, "clock"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"],
+          [42, "frame"]
+        ],
+        "stepDetails": "22e2ec8d963746ea3e881879",
+        "statementCount": 42,
+        "statements": "637b406983503de2301f28e6",
+        "rows": "54fffe2142033d5dd5347131",
+        "logs": []
+      }
+    ]
+  }
+}

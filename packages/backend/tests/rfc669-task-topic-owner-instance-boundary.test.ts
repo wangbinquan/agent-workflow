@@ -413,15 +413,18 @@ export const ANCHORS: readonly Anchor[] = [
     match: call('createClarifyFollowupEvents', ['input.realtime']),
   },
   {
+    // RFC-684: the dismissal moved to collaboration's application; its frames go through the broadcast dependency the
+    // round store builds over the mechanics' topic.
     id: 'collaboration mechanics → dismissal',
     file: `${COLLABORATION}infrastructure/collaborationRuntimeMechanics.ts`,
     count: 1,
-    match: call('dismissOpenClarifyParksForAutonomous', [
-      'db',
-      'dependencies.taskExecutionParticipants',
-      'input',
-      'dependencies.realtime',
-    ]),
+    match: prop('realtime', 'dependencies.realtime', 'createWorkgroupClarifyDependencies'),
+  },
+  {
+    id: 'collaboration round store → dismissal broadcast',
+    file: `${COLLABORATION}infrastructure/clarify/roundStore.ts`,
+    count: 1,
+    match: callOn('input.realtime.publish', ['taskId', 'frame']),
   },
 ]
 

@@ -182,7 +182,12 @@ describe('RFC-341 collaboration owner source locks', () => {
   test('covered collaboration writers have no legacy direct broadcaster', () => {
     for (const path of [
       'modules/collaboration/infrastructure/review.ts',
-      'modules/collaboration/infrastructure/clarify/service.ts',
+      // RFC-684: the round open, the readiness, the short circuit and the workgroup clarify use cases left
+      // `clarify/service.ts` / `collaborationWorkgroupClarify.ts` for application.
+      'modules/collaboration/application/clarify/openRound.ts',
+      'modules/collaboration/application/clarify/designerReadiness.ts',
+      'modules/collaboration/application/clarify/crossClarifyShortCircuit.ts',
+      'modules/collaboration/application/clarify/workgroupClarify.ts',
       // RFC-683: the seal and the automatic dispatch moved into application, their adapters stay here.
       'modules/collaboration/application/clarify/sealRound.ts',
       'modules/collaboration/infrastructure/clarify/sealStore.ts',

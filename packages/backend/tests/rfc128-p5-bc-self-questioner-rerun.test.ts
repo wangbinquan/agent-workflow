@@ -45,8 +45,11 @@ import {
   loadUndispatchedSelfQuestionerTargets,
   reconcileTaskQuestionsForRound,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { autoDispatchClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
+import {
+  autoDispatchClarifyRound,
+  createClarifyRound,
+  sealRoundQuestions,
+} from './helpers/clarifyUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 

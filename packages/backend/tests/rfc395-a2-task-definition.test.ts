@@ -11,7 +11,7 @@ import {
   createClarifyAnswerQueries,
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
-import { isTaskClarifySuppressed } from '@/modules/collaboration/infrastructure/collaborationWorkgroupClarify'
+import { isTaskClarifySuppressed } from './helpers/clarifyUseCases'
 import { extractAgentIdsFromWorkgroupConfig } from '@/modules/memory/application/distill/schedule'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { parseConfig } from '@/modules/task-execution/domain/workgroup/roomRules'

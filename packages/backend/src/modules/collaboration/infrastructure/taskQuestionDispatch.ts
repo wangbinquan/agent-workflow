@@ -79,7 +79,8 @@ import {
   causeClassForEntry,
   isDispatchedEntryConsumed,
 } from '../application/clarify/rerunLedger'
-import { evaluateDesignerRerunReadiness } from './clarify/service'
+import { evaluateDesignerRerunReadiness } from '../application/clarify/designerReadiness'
+import { createClarifyRoundReads } from './clarify/roundStore'
 import {
   assertTaskAcceptsQuestions,
   taskNodeHasRun,
@@ -2397,15 +2398,17 @@ async function assertDesignerReady(
     frames.set(`${e.loopIter}|${containerRunId ?? ''}`, { loopIter: e.loopIter, containerRunId })
   }
   for (const { loopIter, containerRunId } of frames.values()) {
-    const readiness = await evaluateDesignerRerunReadiness({
-      db,
-      taskId,
-      designerNodeId: targetNodeId,
-      definition,
-      loopIter,
-      containerRunId,
-      dispatchedOrigins,
-    })
+    const readiness = await evaluateDesignerRerunReadiness(
+      createClarifyRoundReads({ db, taskExecutionParticipants }),
+      {
+        taskId,
+        designerNodeId: targetNodeId,
+        definition,
+        loopIter,
+        containerRunId,
+        dispatchedOrigins,
+      },
+    )
     if (!readiness.ready) {
       throw new ConflictError(
         TASK_QUESTION_CONFLICT.designerNotReady,

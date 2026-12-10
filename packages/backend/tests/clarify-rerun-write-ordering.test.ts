@@ -32,8 +32,7 @@ import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
+import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 
 function makeQ(id: string): ClarifyQuestion {
   return {

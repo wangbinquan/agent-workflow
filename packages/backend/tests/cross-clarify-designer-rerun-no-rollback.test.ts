@@ -35,8 +35,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import {
   listTaskQuestions,
   reassignTaskQuestion,
@@ -261,19 +260,21 @@ describe('RFC-056 patch 2026-06-22: cross-clarify designer rerun does not roll b
     // merged crossClarify.ts into it) must stay rollback-free …
     // RFC-454: read the implementations in collaboration — the services/ paths this guard used to read were one-hop
     // re-exports (deleted), so the absence checks below only saw the re-export lines.
-    const crossSrc = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'collaboration',
-        'infrastructure',
-        'clarify',
-        'service.ts',
-      ),
-      'utf8',
-    )
+    // RFC-684: the readiness / stop / round logic moved to collaboration's application (`clarify/openRound.ts`,
+    // `designerReadiness.ts`, `crossClarifyShortCircuit.ts`), its statements to `infrastructure/clarify/roundStore.ts`.
+    const crossSrc = [
+      ['application', 'clarify', 'openRound.ts'],
+      ['application', 'clarify', 'designerReadiness.ts'],
+      ['application', 'clarify', 'crossClarifyShortCircuit.ts'],
+      ['infrastructure', 'clarify', 'roundStore.ts'],
+    ]
+      .map((path) =>
+        readFileSync(
+          resolve(import.meta.dir, '..', 'src', 'modules', 'collaboration', ...path),
+          'utf8',
+        ),
+      )
+      .join('\n')
     expect(crossSrc).not.toContain('rollbackNodeRunWorktrees')
     expect(crossSrc).not.toContain('loadRollbackTarget')
     // RFC-477: collaboration reaches the rollback through its own port now; that entry is just as forbidden here.

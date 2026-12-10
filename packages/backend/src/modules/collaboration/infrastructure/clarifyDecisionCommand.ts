@@ -9,9 +9,10 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // （seal → clarify decision participant → autoDispatch）现在跑在 `DatabaseSession` 上，
 // 这里对两个 provider 是同一段代码。
 //
-// 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。
-// RFC-683：用例在 application（`application/clarify/autoDispatch.ts`），读端口与依赖由
-// `clarify/autoDispatchStore.ts` 在根句柄上构造——两者都在调用时才载入（守的是载入时机，不是 `backend-value-scc`）。
+// 保留动态 import：命令端口在 bootstrap 装配。RFC-683：用例在 application（`application/clarify/autoDispatch.ts`），
+// 读端口与依赖由 `clarify/autoDispatchStore.ts` 在根句柄上构造，两处沿用 HEAD 的动态 import。RFC-684 订正 RFC-683 的
+// 原注：这并不推迟载入——两个模块经 `composition.ts` → `clarifyContinuationConvergence.ts` 早在启动的静态闭包里
+// （HEAD 的 `clarify/autoDispatch.ts` 亦然）；RFC-294 S15 各批只沿用每个调用点的 import 方式，也不是为了 `backend-value-scc`。
 
 import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'

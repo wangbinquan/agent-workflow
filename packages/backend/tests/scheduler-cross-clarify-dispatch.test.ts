@@ -47,8 +47,7 @@ import {
   type ProviderTaskExecutionTestTopology,
 } from './helpers/providerTaskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import {
   listTaskQuestions,
   reassignTaskQuestion,
@@ -564,8 +563,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     // node_run row directly and dispatching it through the scheduler again.
     // The dispatchCrossClarifyNode helper (called inside scheduler) should
     // short-circuit it to done.
-    const { dispatchCrossClarifyNode } =
-      await import('../src/modules/collaboration/infrastructure/clarify/service')
+    const { dispatchCrossClarifyNode } = await import('./helpers/clarifyUseCases')
     const nrId = ulid()
     await nodeRunFixture(h.db, {
       id: nrId,

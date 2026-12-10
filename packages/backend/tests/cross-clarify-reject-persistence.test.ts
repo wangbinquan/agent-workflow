@@ -34,12 +34,12 @@ import { insertLegacySelfClarify } from './clarify-fixtures'
 import { eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
+  autoDispatchClarifyRound,
   createClarifyRound,
   dispatchCrossClarifyNode,
   resolveCrossNodeStopped,
-} from '../src/modules/collaboration/infrastructure/clarify/service'
+} from './helpers/clarifyUseCases'
 
 const actor = { userId: 'u1', role: 'owner' as const }
 

@@ -52,8 +52,10 @@ import {
 import {
   recordStatements as recordSqliteStatements,
   type RecordedStatement,
+  type DispatchedConnection,
   type DispatchedStatement,
   statementFailureCode,
+  tagDispatchedConnection,
   type StatementRecording,
 } from './statementRecorder'
 
@@ -1262,8 +1264,14 @@ function recordingRuntime(
   sinks: ReadonlySet<StatementSink>,
 ): InstrumentedPostgresqlDatabaseRuntime {
   const pool = runtime.providerPool()
-  const dispatch = (sql: string, values: readonly unknown[] = []) => {
+  type Connection = DispatchedConnection
+  const dispatch = (
+    sql: string,
+    values: readonly unknown[] = [],
+    connection: Connection = 'transaction',
+  ) => {
     const entry: DispatchedStatement = { sql, values }
+    tagDispatchedConnection(entry, connection)
     for (const sink of sinks) sink.dispatched.push(entry)
     return entry
   }
@@ -1271,10 +1279,10 @@ function recordingRuntime(
     entry.failedWith = statementFailureCode(error) ?? 'unknown'
   }
   const wrap =
-    (original: (query: string, parameters?: readonly unknown[]) => never) =>
+    (original: (query: string, parameters?: readonly unknown[]) => never, connection: Connection) =>
     (query: string, parameters?: readonly unknown[]) => {
       if (sinks.size === 0) return original(query, parameters)
-      const entry = dispatch(query, parameters)
+      const entry = dispatch(query, parameters, connection)
       let pending: PromiseLike<unknown> & { values(): Promise<readonly unknown[]> }
       try {
         pending = original(query, parameters)
@@ -1324,7 +1332,7 @@ function recordingRuntime(
   const wrapTransaction = (
     connection: PostgresqlTransactionConnection,
   ): PostgresqlTransactionConnection => ({
-    unsafe: wrap(connection.unsafe.bind(connection) as never),
+    unsafe: wrap(connection.unsafe.bind(connection) as never, 'transaction'),
     async savepoint(body) {
       const savepoint = dispatch('SAVEPOINT')
       let entered = false
@@ -1358,7 +1366,7 @@ function recordingRuntime(
   const wrapReserved = (
     connection: PostgresqlReservedConnection,
   ): PostgresqlReservedConnection => ({
-    unsafe: wrap(connection.unsafe.bind(connection) as never),
+    unsafe: wrap(connection.unsafe.bind(connection) as never, 'reserved'),
     release: () => connection.release(),
     close: connection.close?.bind(connection),
     async begin(body) {
@@ -1393,7 +1401,7 @@ function recordingRuntime(
     },
   })
   const recordingPool = {
-    unsafe: wrap(pool.unsafe.bind(pool) as never),
+    unsafe: wrap(pool.unsafe.bind(pool) as never, 'root'),
     reserve: async (poolOptions?: { readonly signal?: AbortSignal }) =>
       wrapReserved(await pool.reserve(poolOptions)),
     close: (closeOptions?: { readonly timeout?: number }) => pool.close(closeOptions),

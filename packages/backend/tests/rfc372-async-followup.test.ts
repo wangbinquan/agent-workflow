@@ -19,7 +19,7 @@ import {
 } from '@agent-workflow/shared'
 import { buildActor } from './helpers/auth/actor'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
-import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
+import { createClarifyRound } from './helpers/clarifyUseCases'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import {

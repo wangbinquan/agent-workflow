@@ -41,13 +41,13 @@ import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
+  autoDispatchClarifyRound,
   createClarifyRound,
   dispatchCrossClarifyNode,
   evaluateDesignerRerunReadiness,
   resolveCrossNodeStopped,
-} from '../src/modules/collaboration/infrastructure/clarify/service'
+} from './helpers/clarifyUseCases'
 
 const actor = { userId: 'u1', role: 'owner' as const }
 

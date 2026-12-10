@@ -224,10 +224,8 @@ describe('RFC-481 —— 人工门端口归 task-execution（design §2）', () 
     for (const [path, name] of [
       [`${CO}infrastructure/collaborationRuntimeMechanics.ts`, 'CollaborationRuntimeMechanics'],
       [`${CO}infrastructure/taskDagCollaborationOperations.ts`, 'TaskDagCollaborationOperations'],
-      [
-        `${CO}infrastructure/collaborationWorkgroupClarify.ts`,
-        'CollaborationClarifySuppressionInput',
-      ],
+      // RFC-684: the live clarify permit moved to collaboration's application.
+      [`${CO}application/clarify/workgroupClarify.ts`, 'CollaborationClarifySuppressionInput'],
       [`${CO}domain/humanGateOperation.ts`, 'PreparedHumanGateRef'],
       [`${CO}application/prepareReviewGateOpen.ts`, 'PreparedHumanGateRef'],
       [`${CO}application/prepareClarifyGateOpen.ts`, 'PreparedHumanGateRef'],

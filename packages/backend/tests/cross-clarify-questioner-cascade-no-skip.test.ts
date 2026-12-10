@@ -65,13 +65,12 @@ import {
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { expect, test } from 'bun:test'
 import { insertLegacyCrossClarify } from './clarify-fixtures'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
+import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import {
   listTaskQuestions,
   reassignTaskQuestion,

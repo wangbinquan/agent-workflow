@@ -8,7 +8,8 @@ const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
 const co = 'modules/collaboration/'
 const readers = [
   'infrastructure/clarifyRounds.ts',
-  'infrastructure/clarify/service.ts',
+  // RFC-684: the round projection (`rowToRound`) left `clarify/service.ts` for the round store.
+  'infrastructure/clarify/roundStore.ts',
   'infrastructure/clarify/queue.ts',
   'infrastructure/taskQuestions.ts',
   'infrastructure/collaborationCommittedEventWsProjector.ts',

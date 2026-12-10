@@ -41,8 +41,7 @@ import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import { expect, test } from 'bun:test'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import {
   listTaskQuestions,
   reassignTaskQuestion,

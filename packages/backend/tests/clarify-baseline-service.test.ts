@@ -34,12 +34,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
+  autoDispatchClarifyRound,
   createClarifyRound,
   evaluateDesignerRerunReadiness,
   resolveCrossNodeStopped,
-} from '../src/modules/collaboration/infrastructure/clarify/service'
+} from './helpers/clarifyUseCases'
 import { sealAnswersServerSide } from '@/modules/collaboration/application/clarify/sealRound'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {

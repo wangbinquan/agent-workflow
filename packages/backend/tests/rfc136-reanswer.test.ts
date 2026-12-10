@@ -21,12 +21,11 @@ import {
   readClarifyRoundFixtures,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { sealRoundQuestions } from './helpers/clarifyUseCases'
+import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
 import {
   listTaskQuestions,
   reassignTaskQuestion,

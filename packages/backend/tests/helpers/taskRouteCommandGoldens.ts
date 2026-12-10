@@ -29,7 +29,7 @@ import * as nodeRollback from '@/modules/task-execution/infrastructure/nodeRollb
 import * as processModule from '@/platform/execution/local/process'
 import * as committedRuntime from '@/platform/events/committed/runtime'
 import * as triggerModule from '@/modules/task-execution/infrastructure/frozenTaskTriggerPreflight'
-import { setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
+import { configureLogger, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
 import { testTaskCommandContext } from './taskCommandContext'
 import { testExecutionPermits } from './executionPermits'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
@@ -134,6 +134,8 @@ function clone(value: unknown): unknown {
 setLoggerStdoutWriterForTest((line: string) => {
   if (state.active) state.logs.push(`${at()} ${line.replace(/^\S+\s+/, '').trim()}`)
 })
+// RFC-684 implementation gate: the recorded log lines must not depend on a `LOG_LEVEL` in the environment.
+configureLogger({ level: 'info' })
 
 const ORIGINAL = {
   loadRollbackTargetFrom: nodeRollback.loadRollbackTargetFrom,
@@ -648,14 +650,16 @@ function normalize(record: unknown): unknown {
           : (ulids.get(m) ?? (ulids.set(m, `<ulid${ulids.size}>`), ulids.get(m)!)),
       )
       .replace(/\b[0-9a-f]{16}\b/g, '<hex16>')
-      .replace(/\b1[78]\d{11}\b/g, '<wall>')
-      .replace(/20(2[5-9])-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<wallIso>')
+      // RFC-684 implementation gate: wall-clock values are epoch milliseconds from 2023-11 to 2099-11 and ISO times
+      // from 2025 to 2099 (the earlier ceilings, 1.9e12 and 2029, would have broken the golden in 2030).
+      .replace(/\b(?:1[7-9]|[23]\d|40)\d{11}\b/g, '<wall>')
+      .replace(/20(2[5-9]|[3-9]\d)-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<wallIso>')
       .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<uuid>')
       .split(REPO)
       .join('<repo>')
   const walk = (value: unknown): unknown => {
     if (typeof value === 'string') return text(value)
-    if (typeof value === 'number') return value >= 1.7e12 && value < 1.9e12 ? '<wall>' : value
+    if (typeof value === 'number') return value >= 1.7e12 && value < 4.1e12 ? '<wall>' : value
     if (Array.isArray(value)) return value.map(walk)
     if (value !== null && typeof value === 'object') {
       const out: Record<string, unknown> = {}

@@ -17,7 +17,10 @@
 //    factory and no public file does, collaboration takes only the type, bootstrap and the test bindings bind it at the
 //    anchored places (compile time and source);
 // ④ the order: per round, node-run cancel → round cancel → requeue, all on the transaction callback's handle, the clock
-//    read at the call, the frames published after the transaction;
+//    read at the call, the frames published after the transaction (RFC-684: the dismissal is collaboration's application
+//    use case over the round store's transaction-scoped session — the callback's steps are session members in
+//    `application/clarify/workgroupClarify.ts`, each member builds its participant on the transaction in
+//    `infrastructure/clarify/roundStore.ts`);
 // ⑤ behaviour on both providers: the participant runs the same SQL with the same values and changes the same rows as the
 //    frozen statement; the dismissal's rows, result, frames and statement order; `updated_at` is the call's clock; an
 //    enclosing transaction's rollback takes the requeue with it.
@@ -78,7 +81,9 @@ const MODULE_DEBT: readonly Readonly<{
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
-const CONSUMER = 'collaboration/infrastructure/collaborationWorkgroupClarify.ts'
+// RFC-684: the dismissal moved to collaboration's application (`CONSUMER`), its statements to the round store (`STORE`).
+const CONSUMER = 'collaboration/application/clarify/workgroupClarify.ts'
+const STORE = 'collaboration/infrastructure/clarify/roundStore.ts'
 const BINDINGS = 'collaboration/infrastructure/taskExecutionParticipantBindings.ts'
 const OWNER = 'task-execution/infrastructure/humanGateTaskParticipants.ts'
 const PUBLIC_PARTICIPANTS = 'task-execution/public/participants.ts'
@@ -86,8 +91,11 @@ const TE_COMPOSITION = 'task-execution/composition.ts'
 const CLOSURE = 'bootstrap/crossContextClosure.ts'
 const HELPER = 'packages/backend/tests/helpers/taskExecutionParticipantBindings.ts'
 const TE_PUBLIC = ['commands', 'events', 'participants', 'queries', 'types'] as const
-/** The cleared ledger key (RFC-654 appendix A, row F). */
-const CLEARED = { table: 'workgroupAssignments', file: CONSUMER }
+/** The cleared ledger key (RFC-654 appendix A, row F: HEAD dfcc4d73's consumer file, deleted by RFC-684). */
+const CLEARED = {
+  table: 'workgroupAssignments',
+  file: 'collaboration/infrastructure/collaborationWorkgroupClarify.ts',
+}
 const FACTORY = 'createWorkgroupAssignmentRequeueParticipantInTx'
 const ASSIGNMENT_TABLES = ['workgroupAssignments', 'workgroupMessages', 'workgroupMemberCursors']
 const T = 1_788_200_000_000
@@ -161,8 +169,9 @@ const FROZEN_STATEMENT = `requeueAwaitingHumanAssignments: ${compact(`tx
   .returning({ id: workgroupAssignments.id })`)}`
 
 /**
- * ④ The dismissal's per-round steps, in source order, each with the handle it is given, plus where the clock is read
- * and whether the frames are published inside the transaction callback. `null` when the shape is not found.
+ * ④ The dismissal's per-round steps (RFC-684: the session members the use case calls in the runner's callback), in source
+ * order, each with the receiver it is called on, plus where the clock is read and whether the frames are broadcast inside
+ * the transaction callback. `null` when the shape is not found.
  */
 export function dismissalShape(path: string, text: string) {
   const source = parse(path, text)
@@ -180,7 +189,7 @@ export function dismissalShape(path: string, text: string) {
     if (
       callback === undefined &&
       ts.isCallExpression(node) &&
-      calleeName(node) === 'transaction' &&
+      calleeName(node) === 'dismissal' &&
       node.arguments[0] !== undefined &&
       (ts.isArrowFunction(node.arguments[0]) || ts.isFunctionExpression(node.arguments[0]))
     )
@@ -193,27 +202,17 @@ export function dismissalShape(path: string, text: string) {
       if (loop === undefined && ts.isForOfStatement(node)) loop = node
     })
   if (callback === undefined || handle === undefined || loop === undefined) return null
-  const factoryArg = (call: ts.CallExpression, factory: string): string | null => {
-    // `<x>.<factory>(h).<method>(…)`: the handle given to the factory.
-    const target = call.expression
-    if (!ts.isPropertyAccessExpression(target) || !ts.isCallExpression(target.expression))
-      return null
-    const inner = target.expression
-    return calleeName(inner) === factory ? (inner.arguments[0]?.getText() ?? '') : null
-  }
+  const receiver = (call: ts.CallExpression): string =>
+    ts.isPropertyAccessExpression(call.expression) ? call.expression.expression.getText() : ''
   const steps: string[] = []
   let clock = ''
   each(loop.statement, (node) => {
     if (!ts.isCallExpression(node)) return
     const method = calleeName(node)
-    const nodeRun = factoryArg(node, 'createHumanGateNodeRunStateParticipantInTx')
-    if (method === 'setNodeRunStatus' && nodeRun !== null) steps.push(`node-run-cancel:${nodeRun}`)
-    const round = factoryArg(node, 'createClarifyAnswerWritePort')
-    if (method === 'transition' && round !== null)
-      steps.push(`round-cancel:${node.arguments.at(-1)?.getText() ?? ''}`)
-    const requeue = factoryArg(node, FACTORY)
-    if (method === 'requeueAwaitingHuman' && requeue !== null) {
-      steps.push(`requeue:${requeue}`)
+    if (method === 'setNodeRunStatus') steps.push(`node-run-cancel:${receiver(node)}`)
+    if (method === 'cancelRound') steps.push(`round-cancel:${receiver(node)}`)
+    if (method === 'requeueAssignments') {
+      steps.push(`requeue:${receiver(node)}`)
       const argument = node.arguments[0]
       if (argument !== undefined && ts.isObjectLiteralExpression(argument))
         for (const property of argument.properties)
@@ -225,12 +224,50 @@ export function dismissalShape(path: string, text: string) {
   let publishesAfter = 0
   const inCallback = (node: ts.Node) => node.pos >= callback!.pos && node.end <= callback!.end
   each(fn.body, (node) => {
-    if (ts.isCallExpression(node) && calleeName(node) === 'publish') {
+    if (ts.isCallExpression(node) && calleeName(node) === 'broadcast') {
       if (inCallback(node)) publishesInside++
       else if (node.pos > callback!.end) publishesAfter++
     }
   })
   return { handle, steps, clock, publishesInside, publishesAfter }
+}
+
+/**
+ * ④ RFC-684: the handle each dismissal session member gives task-execution's participant (or the answer write port's
+ * transition), and the handle the runner opens the session on. `null` when the session factory is not found.
+ */
+export function dismissalSessionHandles(path: string, text: string) {
+  const source = parse(path, text)
+  let factory: ts.FunctionDeclaration | undefined
+  let runner = null as string | null
+  each(source, (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'createAutonomousDismissalSession')
+      factory = node
+    if (
+      ts.isCallExpression(node) &&
+      calleeName(node) === 'createAutonomousDismissalSession' &&
+      node.arguments[1] !== undefined
+    )
+      runner = node.arguments[1].getText()
+  })
+  if (factory?.body === undefined) return null
+  const members: Record<string, string> = {}
+  each(factory.body, (node) => {
+    if (!ts.isMethodDeclaration(node) || node.body === undefined) return
+    const member = node.name.getText()
+    each(node.body, (inner) => {
+      if (!ts.isCallExpression(inner)) return
+      const name = calleeName(inner)
+      if (
+        name === 'createHumanGateNodeRunStateParticipantInTx' ||
+        name === FACTORY ||
+        name === 'createNodeRunQueries'
+      )
+        members[member] = inner.arguments[0]?.getText() ?? ''
+      if (name === 'transition') members[member] = inner.arguments.at(-1)?.getText() ?? ''
+    })
+  })
+  return { members, runner }
 }
 
 /** ③ Shorthand members of the object a named function returns (`composeTaskExecutionParticipantBindings`). */
@@ -328,7 +365,7 @@ describe('RFC-677 ① the batch 12 entry F crossing stays closed', () => {
         (entry) => entry.module === 'collaboration' && ASSIGNMENT_TABLES.includes(entry.table),
       ),
     ).toEqual([])
-    for (const file of [CONSUMER, BINDINGS]) {
+    for (const file of [CONSUMER, STORE, BINDINGS]) {
       const unit = moduleUnit(file)
       expect([file, referencedTables(unit).filter((t) => ASSIGNMENT_TABLES.includes(t))]).toEqual([
         file,
@@ -343,12 +380,12 @@ describe('RFC-677 ① the batch 12 entry F crossing stays closed', () => {
   })
 
   test('negative control on the changed files: the statement put back, the owner copied into collaboration', () => {
-    const consumer = moduleUnit(CONSUMER)
+    const store = moduleUnit(STORE)
     const probes = [
-      // HEAD's own shape: the table taken from the session tables.
+      // HEAD's own shape: the table taken from the session tables (RFC-684: in the round store, where the statements are).
       sourceUnit(
-        consumer.path,
-        `${consumer.text}\nexport const rfc677Probe = (tx: never) => tablesOf(tx).workgroupAssignments`,
+        store.path,
+        `${store.text}\nexport const rfc677Probe = (tx: never) => tablesOf(tx).workgroupAssignments`,
       ),
       // SQL text.
       sourceUnit(
@@ -360,7 +397,7 @@ describe('RFC-677 ① the batch 12 entry F crossing stays closed', () => {
     ]
     const reported = new Set(crossings(probes))
     const expected = [
-      key(CLEARED),
+      key({ table: 'workgroupAssignments', file: STORE }),
       key({ table: 'workgroupAssignments', file: BINDINGS }),
       'workgroupAssignments|collaboration/infrastructure/rfc677Copy.ts',
     ]
@@ -372,7 +409,7 @@ describe('RFC-677 ① the batch 12 entry F crossing stays closed', () => {
 describe('RFC-677 ② the statement lives in the participant only', () => {
   test('one assignment UPDATE in the owner file, the frozen statement; none in the changed collaboration files', () => {
     expect(assignmentUpdates(OWNER, read(`modules/${OWNER}`))).toEqual([FROZEN_STATEMENT])
-    for (const file of [CONSUMER, BINDINGS])
+    for (const file of [CONSUMER, STORE, BINDINGS])
       expect([file, assignmentUpdates(file, read(`modules/${file}`))]).toEqual([file, []])
   })
 
@@ -475,7 +512,7 @@ describe('RFC-677 ③ wiring', () => {
     expect(
       interfaceShape(BINDINGS, read(`modules/${BINDINGS}`), 'TaskExecutionParticipantBindings'),
     ).toContain(`${FACTORY}: (tx:PersistenceTx,)=>WorkgroupAssignmentRequeueParticipantInTx`)
-    for (const file of [CONSUMER, BINDINGS])
+    for (const file of [CONSUMER, STORE, BINDINGS])
       expect([
         file,
         namesFrom(file, read(`modules/${file}`), '@/modules/task-execution/composition'),
@@ -522,11 +559,21 @@ describe('RFC-677 ③ wiring', () => {
 describe('RFC-677 ④ per-round order, one handle, the clock at the call, frames after commit', () => {
   test('node-run cancel → round cancel → requeue, on the transaction callback handle', () => {
     expect(dismissalShape(CONSUMER, read(`modules/${CONSUMER}`))).toEqual({
-      handle: 'tx',
-      steps: ['node-run-cancel:tx', 'round-cancel:tx', 'requeue:tx'],
+      handle: 'session',
+      steps: ['node-run-cancel:session', 'round-cancel:session', 'requeue:session'],
       clock: 'Date.now()',
       publishesInside: 0,
       publishesAfter: 2,
+    })
+    // RFC-684: each member builds its participant (or runs the transition) on the transaction the runner opened.
+    expect(dismissalSessionHandles(STORE, read(`modules/${STORE}`))).toEqual({
+      members: {
+        parkRunStatus: 'tx',
+        setNodeRunStatus: 'tx',
+        cancelRound: 'tx',
+        requeueAssignments: 'tx',
+      },
+      runner: 'tx',
     })
   })
 
@@ -534,22 +581,26 @@ describe('RFC-677 ④ per-round order, one handle, the clock at the call, frames
     const text = read(`modules/${CONSUMER}`)
     const requeueAt = text.indexOf('      // RFC-677: task-execution owns the assignments')
     const requeueEnd = text.indexOf('      for (const id of requeued)', requeueAt)
-    const roundAt = text.indexOf('      await createClarifyAnswerWritePort(db).transition(')
+    const roundAt = text.indexOf('      await session.cancelRound(round.id)')
     expect([requeueAt, requeueEnd, roundAt].every((at) => at > 0)).toBe(true)
     const block = text.slice(requeueAt, requeueEnd)
     const moved = text.slice(0, roundAt) + block + text.slice(roundAt).replace(block, '')
     expect(dismissalShape(CONSUMER, moved)?.steps).toEqual([
-      'node-run-cancel:tx',
-      'requeue:tx',
-      'round-cancel:tx',
+      'node-run-cancel:session',
+      'requeue:session',
+      'round-cancel:session',
     ])
-    const rootHandle = text.replace(`.${FACTORY}(tx)`, `.${FACTORY}(db as never)`)
-    expect(dismissalShape(CONSUMER, rootHandle)?.steps).toContain('requeue:db as never')
+    const store = read(`modules/${STORE}`)
+    const rootHandle = store.replace(`.${FACTORY}(tx)`, `.${FACTORY}(db as never)`)
+    expect(rootHandle).not.toBe(store)
+    expect(dismissalSessionHandles(STORE, rootHandle)?.members['requeueAssignments']).toBe(
+      'db as never',
+    )
     const stale = text.replace('updatedAt: Date.now(),', 'updatedAt: input.startedAt,')
     expect(dismissalShape(CONSUMER, stale)?.clock).toBe('input.startedAt')
     const inside = text.replace(
       '      for (const id of requeued) requeuedAssignments.push({ id, to })',
-      "      for (const id of requeued) requeuedAssignments.push({ id, to })\n      realtime.publish(input.taskId, { id: -1, type: 'wg.assignment.updated', assignmentId: 'x', status: to })",
+      "      for (const id of requeued) requeuedAssignments.push({ id, to })\n      dependencies.broadcast(input.taskId, { id: -1, type: 'wg.assignment.updated', assignmentId: 'x', status: to })",
     )
     expect(dismissalShape(CONSUMER, inside)?.publishesInside).toBe(1)
   })

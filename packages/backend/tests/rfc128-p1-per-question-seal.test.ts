@@ -22,11 +22,14 @@ import {
   readClarifyRoundFixtures,
 } from './helpers/model'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { describe, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { autoDispatchClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
+import {
+  autoDispatchClarifyRound,
+  createClarifyRound,
+  sealRoundQuestions,
+} from './helpers/clarifyUseCases'
 import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import type {
   ClarifyAnswer,

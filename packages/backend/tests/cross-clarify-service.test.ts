@@ -53,12 +53,12 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
+  autoDispatchClarifyRound,
   createClarifyRound,
   dispatchCrossClarifyNode,
   evaluateDesignerRerunReadiness,
-} from '../src/modules/collaboration/infrastructure/clarify/service'
+} from './helpers/clarifyUseCases'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {

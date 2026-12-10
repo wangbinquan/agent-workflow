@@ -38,13 +38,12 @@ import {
   workflowFixture,
   readClarifyRoundFixtures,
 } from './helpers/model'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { sealRoundQuestions } from './helpers/clarifyUseCases'
+import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
 import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import type {
   ClarifyAnswer,

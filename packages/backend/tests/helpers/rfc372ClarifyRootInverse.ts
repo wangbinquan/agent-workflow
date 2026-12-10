@@ -1,16 +1,7 @@
 import ts from 'typescript'
-import service from '../fixtures/rfc372-clarify-service-inverse.json'
 
-export function inverseRfc372ClarifyService(source: ts.SourceFile): ts.SourceFile {
-  if (!source.fileName.replaceAll('\\', '/').endsWith(service.path)) return source
-  let text = source.text
-  for (const change of service.changes) {
-    if (text.split(change.introduced).length !== 2)
-      throw new Error('clarify service inverse unreviewed or incomplete fragment')
-    text = text.replace(change.introduced, change.previous)
-  }
-  return ts.createSourceFile(source.fileName, text, ts.ScriptTarget.Latest, true)
-}
+// RFC-684: the clarify service inverse (`inverseRfc372ClarifyService` over `fixtures/rfc372-clarify-service-inverse.json`)
+// had no caller and its target file, `clarify/service.ts`, is deleted; both went with it.
 
 // Test-only inverse of the two RFC-372 bootstrap bindings. Every other byte,
 // including concurrent observation hooks, remains visible to older source oracles.

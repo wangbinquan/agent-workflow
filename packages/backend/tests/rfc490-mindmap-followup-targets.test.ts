@@ -30,8 +30,7 @@ import {
   type ClarifyFollowupTarget,
   type ClarifyQuestion,
 } from '@agent-workflow/shared'
-import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
-import { sealRoundQuestions } from './helpers/clarifyUseCases'
+import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
 import { saveClarifyDraft } from '@/modules/collaboration/infrastructure/clarifyRounds'
 import { listTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestions'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'

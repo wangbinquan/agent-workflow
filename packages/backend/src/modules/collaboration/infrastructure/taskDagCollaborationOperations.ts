@@ -132,8 +132,9 @@ export function createTaskDagCollaborationOperations(
   taskExecutionParticipants: TaskExecutionParticipantBindings,
 ): TaskDagCollaborationOperations {
   return Object.freeze({
-    // 派发管线仍在 tick 调用时才载入，保留原动态 import 时机（RFC-683：用例在 application，延后派发的
-    // 依赖由 `clarify/autoDispatchStore.ts` 在根句柄上构造，两者都在调用时才载入）。
+    // 保留原动态 import（RFC-683：用例在 application，延后派发的依赖由 `clarify/autoDispatchStore.ts` 在根句柄上
+    // 构造，两处沿用 HEAD 的动态 import）。RFC-684 订正：这并不推迟载入——派发管线经 `composition.ts` →
+    // `clarifyContinuationConvergence.ts` 早在启动的静态闭包里；RFC-294 S15 各批只沿用每个调用点的 import 方式。
     autoDispatchDeferredQuestions: async (taskId: string) => {
       const { autoDispatchDeferredQuestions } = await import('../application/clarify/autoDispatch')
       const { createClarifyDeferredDispatchDependencies } =

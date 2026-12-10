@@ -15,12 +15,18 @@ import type { PortArtifactReader } from '@/modules/task-execution/public/queries
 // 快速澄清三条命令链路时就是这么做的），本刀补上剩下的三处 bun:sqlite 独有面：
 //   · `collaborationWorkgroupClarify.ts` 的 `dbTxSync` + 同步 `setNodeRunStatusTx`；
 //   · `clarify/service.ts` 的两处同步 `.get()` 与短路 stop 的同步 `withOwnedTaskTx`；
+//   （RFC-684：这两个文件的用例已进 `application/clarify/`，语句在 `clarify/roundStore.ts`。）
 //   · `review.ts` 里那一处 defensive park 的同步 `transitionNodeRunStatus`。
 //
 // 合一顺带抹平的实测差异（2026-09-07 双引擎对拍）：PG 那份把 cross-clarify 短路的诊断标签写成
 // `'cross-clarify-stop'`，SQLite 侧是 `'cross-clarify-persistent-stop'`；统一取后者。
 //
-// 保留惰性 import：评审 / 澄清实现仍在原运行期调用点才载入。
+// 保留惰性 import：评审（`review.ts`）与澄清队列（`clarify/queue.ts`）仍在原运行期调用点才载入。
+// RFC-684 订正：澄清开轮与交叉澄清短路这两处在 HEAD 取的 `clarify/service.ts`、问题派发那一处取的
+// `taskQuestionDispatch.ts` 并不靠它推迟载入——它们经 `composition.ts` → `clarifyContinuationConvergence.ts` →
+// `clarify/autoDispatchStore.ts` → `taskQuestionDispatch.ts` 早在启动的静态闭包里；RFC-294 S15 各批只沿用每个调用点
+// 的 import 方式。RFC-684 起这两处各延迟一个 import（application 的用例，之后只经这里载入）；端口工厂取下面对
+// `clarify/roundStore.ts` 的静态 import（工作组两个用例本来就静态取用它）。
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
@@ -29,7 +35,13 @@ import type { CollaborationRuntimeMechanics } from '@/modules/task-execution/pub
 import {
   dismissOpenClarifyParksForAutonomous,
   isTaskClarifySuppressed,
-} from './collaborationWorkgroupClarify'
+} from '../application/clarify/workgroupClarify'
+import {
+  createClarifyRoundOpenDependencies,
+  createClarifyRoundReads,
+  createCrossClarifyShortCircuitDependencies,
+  createWorkgroupClarifyDependencies,
+} from './clarify/roundStore'
 
 export function createCollaborationRuntimeMechanics(
   db: PersistenceDb,
@@ -64,21 +76,27 @@ export function createCollaborationRuntimeMechanics(
       })
     },
     async inspectCrossClarify(input) {
-      const { dispatchCrossClarifyNode } = await import('./clarify/service')
-      return dispatchCrossClarifyNode({
-        taskExecutionParticipants: dependencies.taskExecutionParticipants,
-        db,
-        ...input,
-      })
+      const { dispatchCrossClarifyNode } =
+        await import('../application/clarify/crossClarifyShortCircuit')
+      return dispatchCrossClarifyNode(
+        createCrossClarifyShortCircuitDependencies({
+          db,
+          taskExecutionParticipants: dependencies.taskExecutionParticipants,
+        }),
+        input,
+      )
     },
     async openAgentClarify(input) {
-      const { createClarifyRound } = await import('./clarify/service')
-      const common = {
+      const { createClarifyRound } = await import('../application/clarify/openRound')
+      const open = createClarifyRoundOpenDependencies({
         db,
+        taskExecutionParticipants: dependencies.taskExecutionParticipants,
         taskRolePolicy: dependencies.taskRolePolicy,
         taskLock: dependencies.taskLock,
         historyRestrictions: dependencies.historyRestrictions,
         content: dependencies.content,
+      })
+      const common = {
         taskId: input.taskId,
         askingNodeId: input.askingNodeId,
         askingNodeRunId: input.askingNodeRunId,
@@ -94,8 +112,7 @@ export function createCollaborationRuntimeMechanics(
       }
       const result =
         input.kind === 'self'
-          ? await createClarifyRound({
-              taskExecutionParticipants: dependencies.taskExecutionParticipants,
+          ? await createClarifyRound(open, {
               ...common,
               kind: 'self',
               askingShardKey: input.askingShardKey,
@@ -106,8 +123,7 @@ export function createCollaborationRuntimeMechanics(
                 ? {}
                 : { parentNodeRunId: input.parentNodeRunId }),
             })
-          : await createClarifyRound({
-              taskExecutionParticipants: dependencies.taskExecutionParticipants,
+          : await createClarifyRound(open, {
               ...common,
               kind: 'cross',
               targetConsumerNodeId: input.targetConsumerNodeId,
@@ -147,13 +163,21 @@ export function createCollaborationRuntimeMechanics(
       })
     },
     isTaskClarifySuppressed: (input) =>
-      isTaskClarifySuppressed(db, dependencies.taskExecutionParticipants, input),
+      isTaskClarifySuppressed(
+        createClarifyRoundReads({
+          db,
+          taskExecutionParticipants: dependencies.taskExecutionParticipants,
+        }),
+        input,
+      ),
     dismissOpenClarifyParksForAutonomous: (input) =>
       dismissOpenClarifyParksForAutonomous(
-        db,
-        dependencies.taskExecutionParticipants,
+        createWorkgroupClarifyDependencies({
+          db,
+          taskExecutionParticipants: dependencies.taskExecutionParticipants,
+          realtime: dependencies.realtime,
+        }),
         input,
-        dependencies.realtime,
       ),
   } satisfies CollaborationRuntimeMechanics)
 }

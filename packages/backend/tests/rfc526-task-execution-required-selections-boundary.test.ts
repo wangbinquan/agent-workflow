@@ -80,7 +80,8 @@ const MECHANICS = at(
   'infrastructure',
   'collaborationRuntimeMechanics.ts',
 )
-const CLARIFY = at('modules', 'collaboration', 'infrastructure', 'clarify', 'service.ts')
+// RFC-684: the clarify round's park is the human-gate park port's implementation.
+const CLARIFY = at('modules', 'collaboration', 'infrastructure', 'clarify', 'roundStore.ts')
 const REVIEW = at('modules', 'collaboration', 'infrastructure', 'review.ts')
 const PORT_ROUTE = at('modules', 'task-execution', 'inbound', 'http', 'portArtifactRoutes.ts')
 const DAEMON_TE = at('bootstrap', 'daemonModules', 'taskExecution.ts')
@@ -401,11 +402,14 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'runtime.taskExecutionModules.terminalWorkspacePrune',
       ],
     ])
-    for (const path of [CLARIFY, REVIEW]) {
+    for (const [path, holder] of [
+      [CLARIFY, 'input'],
+      [REVIEW, 'args'],
+    ] as const) {
       const parks = callArguments(path, text(path), 'parkPreparedHumanGate')
       expect(parks).toHaveLength(1)
       expect(parks[0]![0]).toContain(
-        'workspacePresence:args.taskExecutionParticipants.workspacePresence',
+        `workspacePresence:${holder}.taskExecutionParticipants.workspacePresence`,
       )
     }
   })

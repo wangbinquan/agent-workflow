@@ -22,7 +22,7 @@ import { taskNodeRunsProjection } from '@/modules/task-execution/application/tas
 import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { freshestPriorRunWithOutput } from '@/modules/task-execution/application/agentRunHistory'
 import { pickFreshestReviewRun } from '@/modules/collaboration/infrastructure/review'
-import { findSelfGateRunForShard } from '@/modules/collaboration/infrastructure/clarify/service'
+import { findSelfGateRunForShard } from './helpers/clarifyUseCases'
 import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { loadInjectedSnapshotFromFirstAttempt } from '@/modules/memory/application/injection/injectMemory'
 import {

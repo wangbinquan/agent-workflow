@@ -117,7 +117,8 @@
     （`taskQuestionRoutes.ts:256-265`）——HEAD 行为，本批原样保留；改描述还是改行为是产品取舍，记 `docs/audit-backlog.md` 待定。
   - 借壳的多借壳分支到不了（逐字随迁，§0.5）；删掉它要改产品语义的说明，另行处理。
   - 延迟 import 的理由更正（§0.4）：澄清、看板与派发的延迟都不改变载入时机（目标早已静态载入），`review.ts` 与 `clarify/queue.ts` 只经延迟 import 载入、那里的延迟确实守载入时机；
-    RFC-688 的文档随本 RFC 立 Draft 时订正，RFC-683 的在其 Done 记录里订正，RFC-684 的文档与 RFC-683 的两处代码注释（`clarifyDecisionCommand.ts:14`、RFC-683 守卫 `:680`）随 RFC-684 订正。
+    RFC-688 的文档随本 RFC 立 Draft 时订正，RFC-683 的在其 Done 记录里订正，RFC-684 的文档与 RFC-683 的三处代码注释（`clarifyDecisionCommand.ts`、`taskDagCollaborationOperations.ts`、
+    RFC-683 守卫）随 RFC-684 订正（RFC-684 design §0.5）。RFC-684 起开轮与交叉澄清短路的用例模块只经运行期机制的延迟 import 载入，那两处延迟从此确实推迟载入（HEAD 时并不）。
   - `application/clarify/autoDispatch.ts` 里 RFC-683 内联的分片解析（`:156-176`，为避开当时的模块初始化环）与派发的 `resolveEntryShardKeys` 重复：两者都在 application 之后可以合一，
     语句相同，但会动 RFC-683 守卫的锚点，不在本批。
 

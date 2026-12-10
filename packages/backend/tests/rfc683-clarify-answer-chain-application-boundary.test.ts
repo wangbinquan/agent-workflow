@@ -657,10 +657,9 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
       expect(declaredAt).toEqual(expected)
       expect(reExported).toEqual([])
       expect(takingOld).toEqual([])
-      // service.ts keeps the rest of the clarify service (RFC-684), without the two moved functions.
-      const service = read(SERVICE)
-      expect(declaredNames(SERVICE, service)).not.toContain('sealAnswersServerSide')
-      expect(declaredNames(SERVICE, service)).not.toContain('resolveClarifyNodeFromTaskSnapshot')
+      // RFC-684 moved the rest of the clarify service to application and deleted `service.ts` (its own guard,
+      // `rfc684-clarify-round-open-application-boundary`, locks where the rest went).
+      expect(existsSync(join(SRC, `${SERVICE}.ts`))).toBe(false)
     },
     CORPUS_TIMEOUT,
   )
@@ -677,7 +676,9 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
       list
         .filter((item) => item.target === target)
         .map((item) => (item.dynamic ? 'dynamic' : 'static'))
-    // HEAD deferred these three for load timing (its comments; `rfc349-collaboration-route-operations` also pins the routes').
+    // HEAD took these three dynamically (`rfc349-collaboration-route-operations` also pins the routes'); the S15 batches
+    // keep each site's import mode. RFC-684 erratum: this never delayed loading — the modules sit in the boot's static
+    // closure through `clarifyContinuationConvergence.ts` (its comments at HEAD said otherwise).
     expect(of(decision, AUTO)).toEqual(['dynamic'])
     expect(of(decision, AUTO_STORE)).toEqual(['dynamic'])
     expect(of(dag, AUTO)).toEqual(['dynamic'])

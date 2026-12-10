@@ -35,7 +35,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { createClarifyRound } from './helpers/clarifyUseCases'
 import { sealAnswersServerSide } from '@/modules/collaboration/application/clarify/sealRound'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type {

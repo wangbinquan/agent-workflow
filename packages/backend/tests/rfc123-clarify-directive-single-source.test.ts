@@ -26,11 +26,6 @@ import { withO2Closure } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import {
-  createClarifyRound,
-  dispatchCrossClarifyNode,
-  resolveCrossNodeStopped,
-} from '../src/modules/collaboration/infrastructure/clarify/service'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -44,7 +39,12 @@ import type {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
+import {
+  autoDispatchClarifyRound,
+  createClarifyRound,
+  dispatchCrossClarifyNode,
+  resolveCrossNodeStopped,
+} from './helpers/clarifyUseCases'
 import {
   getNodeClarifyDirective,
   listNodeClarifyDirectives,
@@ -466,8 +466,22 @@ describe('RFC-123 D: 源码 wiring 守卫', () => {
     ),
     'utf8',
   )
-  // RFC-217 T9: crossClarify.ts merged into the unified clarify service.
+  // RFC-217 T9: crossClarify.ts merged into the unified clarify service. RFC-684: the oracle moved to collaboration's
+  // application (`clarify/crossClarifyShortCircuit.ts`), its directive read to the round store's read port.
   const crossSrc = readFileSync(
+    resolve(
+      import.meta.dir,
+      '..',
+      'src',
+      'modules',
+      'collaboration',
+      'application',
+      'clarify',
+      'crossClarifyShortCircuit.ts',
+    ),
+    'utf8',
+  )
+  const roundStoreSrc = readFileSync(
     resolve(
       import.meta.dir,
       '..',
@@ -476,7 +490,7 @@ describe('RFC-123 D: 源码 wiring 守卫', () => {
       'collaboration',
       'infrastructure',
       'clarify',
-      'service.ts',
+      'roundStore.ts',
     ),
     'utf8',
   )
@@ -504,7 +518,8 @@ describe('RFC-123 D: 源码 wiring 守卫', () => {
       "(await ports.clarifyDirectives.get(taskId, reenableQuestionerNodeId)) === 'stop'",
     )
     expect(crossSrc).toContain('export async function resolveCrossNodeStopped')
-    expect(norm(crossSrc)).toContain(
+    expect(crossSrc).toContain('await reads.questionerDirective(taskId, questionerNodeId)')
+    expect(norm(roundStoreSrc)).toContain(
       '.createTaskClarifyDirectivePersistence(db) .getRow(taskId, questionerNodeId)',
     )
     expect(crossSrc).toContain("return row?.directive === 'stop'")

@@ -10,10 +10,10 @@ import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { ClarifyAnswer, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
-import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
 import {
   autoDispatchClarifyRound,
   autoDispatchClarifyRoundWithDecision,
+  createClarifyRound,
 } from './helpers/clarifyUseCases'
 import { buildClarifyQueueContext } from '@/modules/collaboration/infrastructure/clarify/queue'
 import { prepareClarifyDecision } from '@/modules/collaboration/infrastructure/clarifyDecision'

@@ -41,7 +41,6 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { join, resolve } from 'node:path'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -56,6 +55,7 @@ import { dropAbortTrigger, installAbortTrigger } from './helpers/faultTrigger'
 import {
   autoDispatchClarifyRound,
   autoDispatchClarifyRoundWithDecision,
+  createClarifyRound,
   finishCommittedClarifyAutoDispatch,
   sealRoundQuestions,
 } from './helpers/clarifyUseCases'

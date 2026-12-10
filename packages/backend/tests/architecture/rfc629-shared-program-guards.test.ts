@@ -93,10 +93,14 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // 171, 67 -> 70; unresolved callbacks unchanged). RFC-683 (measured 2026-12-10): the clarify seal's transaction became
 // an inline callback of the seal store's runner port (still one scope) and the runner forwards inline to
 // `databaseSessionFor(db).transaction` (one more scope, one forwarder, three entry declarations: 604 -> 605, 171 -> 174,
-// 70 -> 71; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 605
-const ENTRY_DECLARATIONS_FLOOR = 174
-const FORWARDERS_FLOOR = 71
+// 70 -> 71; unresolved callbacks unchanged). RFC-684 (measured 2026-12-10): the cross-clarify short circuit's and the
+// autonomous dismissal's transactions became inline callbacks of the clarify round runner's two members (still two
+// scopes) and each member forwards inline to its primitive (`withTaskExecutionWrite`, `databaseSessionFor(db).transaction`:
+// two more scopes, two forwarders, six entry declarations: 605 -> 607, 174 -> 180, 71 -> 73; unresolved callbacks
+// unchanged).
+const SCOPES_FLOOR = 607
+const ENTRY_DECLARATIONS_FLOOR = 180
+const FORWARDERS_FLOOR = 73
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

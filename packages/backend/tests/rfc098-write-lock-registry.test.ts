@@ -52,8 +52,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
+import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 const SRC = (f: string) => resolve(import.meta.dir, '..', 'src', 'services', f)

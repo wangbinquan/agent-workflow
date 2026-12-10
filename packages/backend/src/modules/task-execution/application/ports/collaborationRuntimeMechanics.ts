@@ -9,7 +9,6 @@ import type {
   WorkflowNode,
 } from '@agent-workflow/shared'
 
-import type { PreparedHumanGateRef } from '../../domain/humanGateContinuation'
 import type { TaskExecutionContextRef } from './taskExecutionTopology'
 
 export interface CollaborationReviewDispatchInput {
@@ -131,21 +130,6 @@ export interface CollaborationAutonomousDismissalResult {
   readonly dismissedSessions: number
   readonly canceledParkRuns: readonly Readonly<{ nodeRunId: string; nodeId: string }>[]
   readonly requeuedAssignments: readonly Readonly<{ id: string; to: string }>[]
-}
-
-/**
- * Task-owned human-gate transaction coordinator needed by the PostgreSQL
- * collaboration runtime. Review/clarify mechanics never receive a database
- * client through this public contract.
- */
-export interface CollaborationTaskRuntimeOperations {
-  readonly humanGates: {
-    parkPrepared(input: {
-      readonly prepared: PreparedHumanGateRef
-      readonly token?: TaskExecutionContextRef['token']
-      readonly now: number
-    }): Promise<unknown>
-  }
 }
 
 /**

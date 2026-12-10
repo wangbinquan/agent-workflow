@@ -320,9 +320,13 @@ describe('RFC-454 —— 原位置不再导出迁走的名字', () => {
       'shouldInjectStopNotice',
     ])
       expect([name, exportsName(rounds, name)]).toEqual([name, false])
+    // RFC-684: `clarify/service.ts` is deleted; its round open moved to application without a second definition.
+    expect(existsSync(join(SRC, 'modules/collaboration/infrastructure/clarify/service.ts'))).toBe(
+      false,
+    )
     expect(
       exportsName(
-        source('modules/collaboration/infrastructure/clarify/service.ts'),
+        source('modules/collaboration/application/clarify/openRound.ts'),
         'findClarifyNode',
       ),
     ).toBe(false)

@@ -21,7 +21,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { createClarifyRound } from './helpers/clarifyUseCases'
 import type {
   ClarifyAnswer,
   ClarifySession,

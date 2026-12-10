@@ -6,7 +6,7 @@
 ## 0. 本次裁定（按用户 2026-12-04 授权；设计门按整批模拟定稿）
 
 1. **拆三批、按入口适配**：`review.ts` 4,709 行，59 个测试文件取它，27 个测试文件（另有选择语义账本与一条预言断言）钉它的路径、名字或文本。按调用它的三个适配拆，每批只改一个适配、
-   各自保留延迟 import（用例要的依赖由 infrastructure 构造，所以每处延迟两个 import——用例与工厂——守载入时机，同 RFC-683 §0.4）：
+   各自保留延迟 import（用例要的依赖由 infrastructure 构造，所以每处延迟两个 import——用例与工厂，形状同 RFC-683 §0.4）。与澄清那几处不同（RFC-684 §0.5：那里的目标早在启动静态闭包里），`review.ts` 只经四处延迟 import 载入（`reviewDecisionCommand.ts:41`、`collaborationRouteOperations.ts:36`、`collaborationRuntimeMechanics.ts:64`、`:146`），这里的延迟确实推迟载入：
    - 本 RFC：决定（`reviewDecisionCommand.ts`），约 1.6k 行；取它的测试 30 个，锁 17 个。
    - RFC-686：路由操作（`collaborationRouteOperations.ts` 的读、徽标、评论、选择）与重跑提示上下文（运行期机制一行），约 1.5k 行。
    - RFC-687：派发（`collaborationRuntimeMechanics.ts` 的 `dispatchReviewNode`），约 1.3k 行，删 `review.ts`。

@@ -112,10 +112,11 @@ describe('RFC-064 C4 — services exports', () => {
     // crossClarify.ts → services/clarify/service.ts, kind-generalized create.
     // (RFC-132 PR-E2: the legacy quick-channel submit export is no longer part
     // of the locked surface — answers flow through services/clarifyAutoDispatch.)
+    // RFC-684: the kind-generalized create moved to collaboration's application (`clarify/openRound.ts`).
     const src = readFileSync(
       resolve(
         REPO_ROOT,
-        'packages/backend/src/modules/collaboration/infrastructure/clarify/service.ts',
+        'packages/backend/src/modules/collaboration/application/clarify/openRound.ts',
       ),
       'utf8',
     )

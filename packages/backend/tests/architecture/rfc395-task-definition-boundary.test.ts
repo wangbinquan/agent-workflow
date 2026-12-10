@@ -416,14 +416,9 @@ test(
         'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
         'taskRow.workgroupConfig?.launch.mode',
       ],
-      [
-        'modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
-        'row.config.runtime.raw',
-      ],
-      [
-        'modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
-        'row.config.launch.mode',
-      ],
+      // RFC-684: the live clarify permit and the autonomous dismissal moved to collaboration's application.
+      ['modules/collaboration/application/clarify/workgroupClarify.ts', 'row.config.runtime.raw'],
+      ['modules/collaboration/application/clarify/workgroupClarify.ts', 'row.config.launch.mode'],
       ['modules/memory/application/distill/schedule.ts', 'taskRow.workgroupConfig?.runtime.config'],
       [
         // RFC-678: the room moved into task-execution with its tables. RFC-679: its use cases into application.

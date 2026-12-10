@@ -29,7 +29,7 @@ import { sql } from 'drizzle-orm'
 import * as ulidModule from 'ulid'
 import * as committedRuntime from '@/platform/events/committed/runtime'
 import * as barrierModule from '@/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier'
-import { setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
+import { configureLogger, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -125,6 +125,8 @@ setLoggerStdoutWriterForTest((line: string) => {
   if (!state.active || line.includes('[db-slow]')) return
   state.logs.push(`${at()} ${line.replace(/^\S+\s+/, '').trim()}`)
 })
+// RFC-684 implementation gate: the recorded log lines must not depend on a `LOG_LEVEL` in the environment.
+configureLogger({ level: 'info' })
 
 const ORIGINAL = {
   publish: committedRuntime.publishCommittedEventsAfterCommit,
@@ -362,12 +364,14 @@ function normalize(record: unknown): unknown {
       // The minted run's random envelope nonce.
       .replace(/\b[0-9a-f]{16}\b/g, '<hex16>')
       // A wall-clock millisecond inside text (a dumped row's JSON) becomes 0, so the row stays JSON.
-      .replace(/\b1[78]\d{11}\b/g, '0')
-      .replace(/20(2[5-9])-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<wallIso>')
+      // RFC-684 implementation gate: wall-clock values are epoch milliseconds from 2023-11 to 2099-11 and ISO times
+      // from 2025 to 2099 (the earlier ceilings, 1.9e12 and 2029, would have broken the golden in 2030).
+      .replace(/\b(?:1[7-9]|[23]\d|40)\d{11}\b/g, '0')
+      .replace(/20(2[5-9]|[3-9]\d)-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<wallIso>')
       .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<uuid>')
   const walk = (value: unknown): unknown => {
     if (typeof value === 'string') return text(value)
-    if (typeof value === 'number') return value >= 1.7e12 && value < 1.9e12 ? '<wall>' : value
+    if (typeof value === 'number') return value >= 1.7e12 && value < 4.1e12 ? '<wall>' : value
     if (Array.isArray(value)) return value.map(walk)
     if (value !== null && typeof value === 'object') {
       const out: Record<string, unknown> = {}

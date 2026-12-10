@@ -207,8 +207,10 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
   })
 
   test('T7 clarify target: complete preparation precedes one TaskParkTx and committed projection', () => {
+    // RFC-684: the round open is collaboration's application use case; it parks through the human-gate park port, whose
+    // implementation (the round store) calls task-execution's `parkPreparedHumanGate` exactly once.
     const create = declaredFunction(
-      'packages/backend/src/modules/collaboration/infrastructure/clarify/service.ts',
+      'packages/backend/src/modules/collaboration/application/clarify/openRound.ts',
       'createClarifyRound',
     )
     const callInventory = calls('clarify-create-snippet.ts', create)
@@ -216,7 +218,14 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
       callInventory.filter((candidate) => candidate.name === name).length
 
     expect(count('prepareClarifyGateOpen')).toBe(1)
-    expect(count('parkPreparedHumanGate')).toBe(1)
+    expect(count('park')).toBe(1)
+    expect(count('parkPreparedHumanGate')).toBe(0)
+    expect(
+      countNamedCalls(
+        'packages/backend/src/modules/collaboration/infrastructure/clarify/roundStore.ts',
+        'parkPreparedHumanGate',
+      ),
+    ).toBe(1)
     expect(count('mintNodeRun')).toBe(0)
     expect(count('transitionNodeRunStatus')).toBe(0)
     expect(count('dbTxSync')).toBe(0)
@@ -226,9 +235,10 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
     const position = (name: string): number =>
       callInventory.find((candidate) => candidate.name === name)!.position
     const prepare = position('prepareClarifyGateOpen')
-    const park = position('parkPreparedHumanGate')
+    const park = position('park')
     expect(prepare).toBeGreaterThanOrEqual(0)
     expect(park).toBeGreaterThan(prepare)
+    expect(position('roundById')).toBeGreaterThan(park)
     expect(create).not.toContain('broadcastSelfCreated(')
     expect(create).not.toContain('broadcastCrossCreated(')
 

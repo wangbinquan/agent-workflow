@@ -33,7 +33,7 @@ import {
 } from '@agent-workflow/shared'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
+import { createClarifyRound } from './helpers/clarifyUseCases'
 import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'

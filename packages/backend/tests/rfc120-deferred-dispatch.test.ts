@@ -55,8 +55,11 @@ import { ulid } from 'ulid'
 import { mintSequenceRun } from './helpers/rfc374Fixtures'
 import { expectDatabaseFailure } from './helpers/databaseFailure'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { sealRoundQuestions, autoDispatchClarifyRound } from './helpers/clarifyUseCases'
+import {
+  autoDispatchClarifyRound,
+  createClarifyRound,
+  sealRoundQuestions,
+} from './helpers/clarifyUseCases'
 import {
   bindTriggerRun,
   buildClarifyQueueContext,
