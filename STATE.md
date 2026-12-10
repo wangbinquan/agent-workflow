@@ -18,12 +18,19 @@
   重叠 33 个，本批加测试助手一次改取）；空账本的类型陷阱（空 JSON 数组推成 `never[]`、`rfc317` 的负对照取不到两个真实键）。设计门与实现排在 RFC-682 提交之后（共享表归属账本与
   `rfc317`、RFC-624 迁移规则、guard-manifest、RFC-653 下限）。
 
-## 2026-12-09 RFC-682 S15 第四批之二（Draft；`design/RFC-682-task-route-queries-application/`）
+## 2026-12-09 RFC-682 S15 第四批之二（In Progress；`design/RFC-682-task-route-queries-application/`）
 
 - **本 RFC**：RFC-681 之后 `taskRouteOperations.ts` 余下的读投影（列表 / 摘要含单飞合并、详情、节点运行、事件、stdout、diff）、访问门、multipart、工厂与 RFC-681 的临时导出：
   工厂与用例进 application（工厂调 `requireNodeRunPromptOperations`，进 composition 会让 `rfc510` 红），读投影进 infrastructure 的读适配经端口取用，composition 只装配；
   节点运行投影里直读 collaboration 的 `doc_versions` 改经 collaboration 实现的澄清导航 SPI 新方法（非 async、保住 `Promise.all` 的开始次序），S17 账本 2 → 1；旧文件删除。
 - **计数**：12-09 对账分隔行之后第 3 个后继（RFC-680、681 之后）。调研与 RFC-681 同一份；设计门排在 RFC-681 的实现门之后，实现排在 RFC-681 提交之后（同一个文件）。
+- **设计门**（design §5）：在 `48971783` 上整批模拟，两个引擎经公开工厂对 HEAD 0 差异（每个引擎 134 次调用）；6 条应改（S1–S6）并入 §0–§3 与模拟补丁；20 种突变既有用例
+  抓 10 种、加新守卫与黄金后全抓；负载下 `rfc167` 的 dw-confirm 失败归已登记的既有时序问题（`docs/audit-backlog.md`），不经本 RFC 的代码。
+- **集中验证**（design §6）：补丁落到主树（104 条路径）；静态检查与架构报表门通过；后端全量（`--randomize`，提交后的副本）3,343 个文件 28,441 例只红缺仓库历史的 `rfc321`
+  （主树 10 / 10）；两个引擎 84 个文件 1,446 例全过；入库黄金 SQLite 连跑 20 次、`autovacuum_naptime=1s` 下两个引擎连跑 8 次全过。
+- **实现门**（design §7）：两个引擎各 267 次调用对 HEAD 0 差异，无阻断、无应修；25 种突变推送 CI 抓 24 种，漏的多仓 diff 表头溢出补了用例（`task-diff-budget-branches`）。
+  细项已改：读端口成员数订正为 13；composition 逐个点名读适配的字段（整份依赖会把测试用的 `logsDir` 带进路由，HEAD 不给），守卫与黄金各加一道；黄金遮蔽 Bun 与 zod 写的
+  文案、`ok` 改为带文件的真实 scratch 启动，只在 HEAD 上重录；前台注释。修后两个引擎 14 个文件 270 例、`tests/architecture/` 全目录 150 个文件全过，黄金连跑稳定。
 
 ## 2026-12-09 RFC-681 S15 第四批之一（Done；`48971783`；`design/RFC-681-task-route-commands-application/`）
 

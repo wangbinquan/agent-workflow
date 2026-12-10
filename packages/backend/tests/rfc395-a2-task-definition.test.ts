@@ -27,7 +27,7 @@ import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-executio
 import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { syncWorkflow } from '@/modules/task-execution/application/taskRoutes/syncWorkflow'
 import type { TaskWorkflowSyncDependencies } from '@/modules/task-execution/application/ports/taskRouteCommands'
-import { taskRouteCommandStore } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { composeTaskRouteCommandStore } from '@/modules/task-execution/composition/taskRouteOperations'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import {
   taskWorkgroupConfigSelection,
@@ -261,7 +261,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         },
       })
       const dependencies: TaskWorkflowSyncDependencies = {
-        store: taskRouteCommandStore({
+        store: composeTaskRouteCommandStore({
           db: harness.db,
           createWorkflowExecutionQueries,
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,

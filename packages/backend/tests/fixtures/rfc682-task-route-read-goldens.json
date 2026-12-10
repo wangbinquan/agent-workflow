@@ -1,0 +1,5870 @@
+{
+  "sqlite": {
+    "A01 access gates and the member panel": [
+      {
+        "call": "assertVisible owner t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "a82ca2e764203eb3f1f7daa6",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 1,
+            "kind": "membership.canViewTask.result",
+            "detail": true
+          }
+        ]
+      },
+      {
+        "call": "requireOperator owner t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "69f91320cdcedf7539614c9d",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.result"
+          }
+        ]
+      },
+      {
+        "call": "getMembers owner t1",
+        "outcome": {
+          "ok": "9831ab498f82385badd7bbe2"
+        },
+        "statements": 3,
+        "stream": "435b8e0088927366b367fdab",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": true,
+              "canOperate": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible owner t4",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 't4' not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "26b87461bb1b2a0038e9aedb",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.canViewTask.result",
+            "detail": false
+          }
+        ]
+      },
+      {
+        "call": "requireOperator owner t4",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "task-observer-read-only",
+            "category": "forbidden",
+            "message": "you are an observer on this task; cancelling, resuming and retrying are reserved for its members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "f80af8a892986ddfdb0bb329",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.error",
+            "detail": "task-observer-read-only"
+          }
+        ]
+      },
+      {
+        "call": "getMembers owner t4",
+        "outcome": {
+          "ok": "008be08d83e0adf9010a617b"
+        },
+        "statements": 3,
+        "stream": "3741f489851397c55ed1a773",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": false,
+              "canOperate": false
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible owner missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "requireOperator owner missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "getMembers owner missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible owner",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t4 not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "2fe61bc0a7af207f21804a28",
+        "events": [
+          {
+            "at": 0,
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_owner", "t4"]
+          },
+          {
+            "at": 2,
+            "kind": "membership.assertCanReplaySourceTask.error",
+            "detail": "task-not-found"
+          }
+        ]
+      },
+      {
+        "call": "assertVisible member t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "4b62a82671e9f6bbef874571",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_member",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.canViewTask.result",
+            "detail": true
+          }
+        ]
+      },
+      {
+        "call": "requireOperator member t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "eb49f5892266965af81bf99f",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_member",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.result"
+          }
+        ]
+      },
+      {
+        "call": "getMembers member t1",
+        "outcome": {
+          "ok": "2ffd21039303b5024aa308b8"
+        },
+        "statements": 3,
+        "stream": "435b8e0088927366b367fdab",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_member",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": false,
+              "canOperate": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible member t4",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 't4' not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "0c920014a2e8adad3cee5754",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_member",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.canViewTask.result",
+            "detail": false
+          }
+        ]
+      },
+      {
+        "call": "requireOperator member t4",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "task-observer-read-only",
+            "category": "forbidden",
+            "message": "you are an observer on this task; cancelling, resuming and retrying are reserved for its members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "6bede0a3807912e3315828ac",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_member",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.error",
+            "detail": "task-observer-read-only"
+          }
+        ]
+      },
+      {
+        "call": "getMembers member t4",
+        "outcome": {
+          "ok": "008be08d83e0adf9010a617b"
+        },
+        "statements": 3,
+        "stream": "3741f489851397c55ed1a773",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_member",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": false,
+              "canOperate": false
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible member missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "requireOperator member missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "getMembers member missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible member",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t4 not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "eba8293cd00bb9c8487bf051",
+        "events": [
+          {
+            "at": 0,
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_member", "t4"]
+          },
+          {
+            "at": 2,
+            "kind": "membership.assertCanReplaySourceTask.error",
+            "detail": "task-not-found"
+          }
+        ]
+      },
+      {
+        "call": "assertVisible other t1",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 't1' not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "e1fb7edba1081a4c430c7b73",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.canViewTask.result",
+            "detail": false
+          }
+        ]
+      },
+      {
+        "call": "requireOperator other t1",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "task-observer-read-only",
+            "category": "forbidden",
+            "message": "you are an observer on this task; cancelling, resuming and retrying are reserved for its members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "6ae362ba241fabb6c51efb77",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.error",
+            "detail": "task-observer-read-only"
+          }
+        ]
+      },
+      {
+        "call": "getMembers other t1",
+        "outcome": {
+          "ok": "a5966a3c8545d69a093b844e"
+        },
+        "statements": 3,
+        "stream": "435b8e0088927366b367fdab",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": false,
+              "canOperate": false
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible other t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "c53fcdac613bcf7596d2c745",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_other",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 1,
+            "kind": "membership.canViewTask.result",
+            "detail": true
+          }
+        ]
+      },
+      {
+        "call": "requireOperator other t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "c8c6680847f50b4a0f245749",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_other",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.result"
+          }
+        ]
+      },
+      {
+        "call": "getMembers other t4",
+        "outcome": {
+          "ok": "054535450c3c99da5ead2b55"
+        },
+        "statements": 3,
+        "stream": "3741f489851397c55ed1a773",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_other",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": true,
+              "canOperate": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible other missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "requireOperator other missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "getMembers other missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible other",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "59f045bd2a928cdaf99942c5",
+        "events": [
+          {
+            "at": 0,
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_other", "t4"]
+          },
+          {
+            "at": 1,
+            "kind": "membership.assertCanReplaySourceTask.result"
+          }
+        ]
+      },
+      {
+        "call": "assertVisible admin t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "requireOperator admin t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "2ccf449925198877a70fdda5",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.result"
+          }
+        ]
+      },
+      {
+        "call": "getMembers admin t1",
+        "outcome": {
+          "ok": "9831ab498f82385badd7bbe2"
+        },
+        "statements": 3,
+        "stream": "435b8e0088927366b367fdab",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": true,
+              "canOperate": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible admin t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "requireOperator admin t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "c3f7f9b1e4250f0865a4b198",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.requireTaskOperator.result"
+          }
+        ]
+      },
+      {
+        "call": "getMembers admin t4",
+        "outcome": {
+          "ok": "054535450c3c99da5ead2b55"
+        },
+        "statements": 3,
+        "stream": "3741f489851397c55ed1a773",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          },
+          {
+            "at": 3,
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": true,
+              "canOperate": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "assertVisible admin missing",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "requireOperator admin missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "getMembers admin missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible admin",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "59f045bd2a928cdaf99942c5",
+        "events": [
+          {
+            "at": 0,
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_admin", "t4"]
+          },
+          {
+            "at": 1,
+            "kind": "membership.assertCanReplaySourceTask.result"
+          }
+        ]
+      },
+      {
+        "call": "replaceMembers other",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "forbidden",
+            "category": "forbidden",
+            "message": "only the task owner or an actor with resource-acl:bypass can manage members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "0432439f8594e2dbb0fe769f",
+        "events": [
+          {
+            "at": 1,
+            "kind": "membership.updateTaskMembers",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              },
+              {
+                "collaborators": []
+              }
+            ]
+          },
+          {
+            "at": 2,
+            "kind": "membership.updateTaskMembers.error",
+            "detail": "forbidden"
+          }
+        ]
+      },
+      {
+        "call": "replaceMembers missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8e0b9d329d2716386e0c52d8",
+        "events": []
+      }
+    ],
+    "E01 events and stdout": [
+      {
+        "call": "events default",
+        "outcome": {
+          "ok": "556485e0e87c06bebd48f071"
+        },
+        "statements": 2,
+        "stream": "6948cbed431ae6882b584fc7",
+        "events": []
+      },
+      {
+        "call": "events since",
+        "outcome": {
+          "ok": "d59a7c1091965ad352db4b90"
+        },
+        "statements": 2,
+        "stream": "a81fcf7115fc4fa6417ac173",
+        "events": []
+      },
+      {
+        "call": "events limit",
+        "outcome": {
+          "ok": "435efc204ff09af2096c966e"
+        },
+        "statements": 2,
+        "stream": "6b2b9c1745c14a1bd01eafb2",
+        "events": []
+      },
+      {
+        "call": "events limit clamp",
+        "outcome": {
+          "ok": "556485e0e87c06bebd48f071"
+        },
+        "statements": 2,
+        "stream": "d21a8e43c7756438dd98ffc5",
+        "events": []
+      },
+      {
+        "call": "events wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "0da2e572a609ee1d7b060e45",
+        "events": []
+      },
+      {
+        "call": "events missing run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'nope' not found under task 't1'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "03e651a37149367798f9bc20",
+        "events": []
+      },
+      {
+        "call": "stdout",
+        "outcome": {
+          "ok": "595a74cc076f90c48365d9f5"
+        },
+        "statements": 2,
+        "stream": "54817d4b2c5dc7953c2c9fd5",
+        "events": []
+      },
+      {
+        "call": "stdout wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "0da2e572a609ee1d7b060e45",
+        "events": []
+      },
+      {
+        "call": "stdout empty",
+        "outcome": {
+          "ok": "12ae32cb1ec02d01eda3581b"
+        },
+        "statements": 2,
+        "stream": "2753766aa965f4da3ceb8341",
+        "events": []
+      },
+      {
+        "call": "events with a stray archive directory",
+        "outcome": {
+          "ok": "556485e0e87c06bebd48f071"
+        },
+        "statements": 2,
+        "stream": "6948cbed431ae6882b584fc7",
+        "events": []
+      },
+      {
+        "call": "stdout with a stray archive directory",
+        "outcome": {
+          "ok": "595a74cc076f90c48365d9f5"
+        },
+        "statements": 2,
+        "stream": "54817d4b2c5dc7953c2c9fd5",
+        "events": []
+      }
+    ],
+    "L02 list items": [
+      {
+        "call": "all",
+        "outcome": {
+          "ok": "533439702fb0db0aa50f8cb2"
+        },
+        "statements": 5,
+        "stream": "ecb38a587fb7b834c2ce3359",
+        "events": [
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other", null, "u_owner"]]
+          },
+          {
+            "at": 4,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "status",
+        "outcome": {
+          "ok": "2468e7f6c90b4df915e21f4e"
+        },
+        "statements": 5,
+        "stream": "e5cf4c2c23b7846dcdd910c1",
+        "events": [
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          },
+          {
+            "at": 4,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "workflow",
+        "outcome": {
+          "ok": "d7a38492437745984d04d638"
+        },
+        "statements": 5,
+        "stream": "3ff58aa2e073a598a16832dc",
+        "events": [
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other"]]
+          },
+          {
+            "at": 4,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "repo",
+        "outcome": {
+          "ok": "492798913119632be61f3995"
+        },
+        "statements": 4,
+        "stream": "065c76d09f737d8881e3ada0",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "catalog",
+        "outcome": {
+          "ok": "9c34a8673c9c5c5769859ad8"
+        },
+        "statements": 4,
+        "stream": "6bba549f01ec08b586fbc8c6",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_other"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "scheduled",
+        "outcome": {
+          "ok": "492798913119632be61f3995"
+        },
+        "statements": 4,
+        "stream": "5c6486c269193ef948e71872",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "origin-scheduled",
+        "outcome": {
+          "ok": "3f5f245b8d1547af00ae86b3"
+        },
+        "statements": 4,
+        "stream": "b03e5c631bbafa3b16f987d2",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_member"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "origin-api",
+        "outcome": {
+          "ok": "2468e7f6c90b4df915e21f4e"
+        },
+        "statements": 5,
+        "stream": "220b7817aa8bc9518acd23c5",
+        "events": [
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          },
+          {
+            "at": 4,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "origin-manual",
+        "outcome": {
+          "ok": "9fc5a96432ec10deccdca581"
+        },
+        "statements": 4,
+        "stream": "92393093c773cfadd9ff6fb8",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_other", null, "u_owner"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "top",
+        "outcome": {
+          "ok": "1863acf1df50aace6eb9bdad"
+        },
+        "statements": 5,
+        "stream": "21055ba53827ff204a43f3c9",
+        "events": [
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_other", null, "u_owner"]]
+          },
+          {
+            "at": 4,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "parent",
+        "outcome": {
+          "ok": "c6ad537d68ffc2f232e11630"
+        },
+        "statements": 4,
+        "stream": "b200901e9d35250ae4abfa05",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_member"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "mine",
+        "outcome": {
+          "ok": "3f5f245b8d1547af00ae86b3"
+        },
+        "statements": 4,
+        "stream": "f50c7a9631e823514507fef5",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_member"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "shared",
+        "outcome": {
+          "ok": "9f95acb6894a1866a3507748"
+        },
+        "statements": 4,
+        "stream": "adc49f5a14e16c83ecdc0feb",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "limit",
+        "outcome": {
+          "ok": "4bb597126267d20c5758f894"
+        },
+        "statements": 5,
+        "stream": "edfe31ccf246207cc0a4489c",
+        "events": [
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner"]]
+          },
+          {
+            "at": 4,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "combo",
+        "outcome": {
+          "ok": "9f95acb6894a1866a3507748"
+        },
+        "statements": 4,
+        "stream": "adb891b2cf150b9f492bac12",
+        "events": [
+          {
+            "at": 2,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          },
+          {
+            "at": 3,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "M01 multipart launch": [
+      {
+        "call": "ok",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": [
+          {
+            "at": 0,
+            "kind": "resourceAuthorityFor",
+            "detail": "u_owner"
+          },
+          {
+            "at": 0,
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_owner",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "scratch": true,
+                  "inputs": {}
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-multipart"
+              },
+              "resources": {
+                "marker": "authority:u_owner"
+              },
+              "uploads": [["doc", "a.txt"]],
+              "deferRepoPreparation": null,
+              "context": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "no space source",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-invalid",
+            "category": "validation",
+            "message": "invalid task payload",
+            "details": "f8384db391654181631cf7e7"
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "assignments",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "assignments-removed",
+            "category": "validation",
+            "message": "RFC-099 removed per-node assignments; task members answer reviews/clarifications now",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "assignments and a retired key",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "assignments-removed",
+            "category": "validation",
+            "message": "RFC-099 removed per-node assignments; task members answer reviews/clarifications now",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "git identity",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-git-identity-client-owned",
+            "category": "validation",
+            "message": "RFC-320 derives Git commit identity from the task creator; remove 'gitUserName'",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "path retired",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "start-task-path-retired",
+            "category": "validation",
+            "message": "RFC-165 retired path-mode launches; remove 'repoPath'",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-invalid",
+            "category": "validation",
+            "message": "invalid task payload",
+            "details": "0a2228e65487599c4c147770"
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "source visible",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 1,
+        "stream": "7ffadf7cf551836f3a9d1582",
+        "events": [
+          {
+            "at": 1,
+            "kind": "resourceAuthorityFor",
+            "detail": "u_member"
+          },
+          {
+            "at": 1,
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_member",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "inputs": {},
+                  "sourceTaskId": "t1"
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-multipart"
+              },
+              "resources": {
+                "marker": "authority:u_member"
+              },
+              "uploads": [],
+              "deferRepoPreparation": null,
+              "context": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "source hidden",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t4 not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "667a9d0f334e712ffa9c3aad",
+        "events": []
+      },
+      {
+        "call": "source read-all",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 1,
+        "stream": "5d052e6f5a3fb41b3e5b1d81",
+        "events": [
+          {
+            "at": 1,
+            "kind": "resourceAuthorityFor",
+            "detail": "u_admin"
+          },
+          {
+            "at": 1,
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_admin",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "inputs": {},
+                  "sourceTaskId": "t4"
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-multipart"
+              },
+              "resources": {
+                "marker": "authority:u_admin"
+              },
+              "uploads": [],
+              "deferRepoPreparation": null,
+              "context": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "source missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task missing not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "63a8ac48a8f565e6c0fbe8c9",
+        "events": []
+      },
+      {
+        "call": "form error",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-multipart-invalid",
+            "category": "validation",
+            "message": "failed to parse multipart body: <BUN>",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "json launch",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": [
+          {
+            "at": 0,
+            "kind": "resourceAuthorityFor",
+            "detail": "u_owner"
+          },
+          {
+            "at": 0,
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_owner",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "inputs": {}
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-json"
+              },
+              "resources": {
+                "marker": "authority:u_owner"
+              },
+              "uploads": null,
+              "deferRepoPreparation": true,
+              "context": true
+            }
+          }
+        ]
+      }
+    ],
+    "F01 diff": [
+      {
+        "call": "detail of a multi-repository task",
+        "outcome": {
+          "ok": "b7fc93355052a51f249bef40"
+        },
+        "statements": 4,
+        "stream": "d5611673d9aa89b03fcf3c06",
+        "events": []
+      },
+      {
+        "call": "d-nobase",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-no-base-commit",
+            "category": "conflict",
+            "message": "task 'd-nobase' has no base commit recorded; cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "23e0930e641a5c07423bb165",
+        "events": []
+      },
+      {
+        "call": "d-nogit",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "worktree '/wt/d-nogit' is no longer a valid git repository (its source repo was moved or deleted); cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "f8bf10189ee22ca2ee91d1d6",
+        "events": [
+          {
+            "at": 4,
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-nogit"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-nogit"
+          }
+        ]
+      },
+      {
+        "call": "d-gone",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "worktree '/wt/d-gone' does not exist; cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "30832ca48d243ee689e36f3d",
+        "events": [
+          {
+            "at": 4,
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-gone"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-gone"
+          }
+        ]
+      },
+      {
+        "call": "d-ok",
+        "outcome": {
+          "ok": "418bc92e8a61c02773cbae7f"
+        },
+        "statements": 4,
+        "stream": "151850bec17fef91067fc125",
+        "events": [
+          {
+            "at": 4,
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-ok"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.worktreeDiff",
+            "detail": {
+              "path": "/wt/d-ok",
+              "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        ]
+      },
+      {
+        "call": "d-multi",
+        "outcome": {
+          "ok": "b77b2f842f6912975fc6706e"
+        },
+        "statements": 4,
+        "stream": "d5611673d9aa89b03fcf3c06",
+        "events": [
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-a"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-b"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-ro"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-gone"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-multi/svc-a"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-multi/svc-b"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-multi/svc-ro"
+          },
+          {
+            "at": 4,
+            "kind": "workspace.gitDiffSnapshot",
+            "detail": {
+              "path": "/wt/d-multi/svc-a",
+              "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ]
+      },
+      {
+        "call": "d-multi-none",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-no-base-commit",
+            "category": "conflict",
+            "message": "task 'd-multi-none' has no repo with a recorded base commit; cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "39cfaa8060269617f143ba73",
+        "events": [
+          {
+            "at": 4,
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi-none"
+          }
+        ]
+      },
+      {
+        "call": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "560716f0f42f85d98dea662d",
+        "events": []
+      }
+    ],
+    "E02 events and stdout with an archive reader": [
+      {
+        "call": "events default",
+        "outcome": {
+          "ok": "44330f6fa30e7c47fba387be"
+        },
+        "statements": 2,
+        "stream": "deb271f00b7b72904787180c",
+        "events": [
+          {
+            "at": 1,
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 500
+            }
+          }
+        ]
+      },
+      {
+        "call": "events since",
+        "outcome": {
+          "ok": "2473afe757f77e54daf8097f"
+        },
+        "statements": 2,
+        "stream": "8ea344f6ff402fe9577fd163",
+        "events": [
+          {
+            "at": 1,
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 2,
+              "limit": 500
+            }
+          }
+        ]
+      },
+      {
+        "call": "events limit",
+        "outcome": {
+          "ok": "b9a3434d2ac573aa85dec893"
+        },
+        "statements": 1,
+        "stream": "0da2e572a609ee1d7b060e45",
+        "events": [
+          {
+            "at": 1,
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 2
+            }
+          }
+        ]
+      },
+      {
+        "call": "events limit clamp",
+        "outcome": {
+          "ok": "44330f6fa30e7c47fba387be"
+        },
+        "statements": 2,
+        "stream": "30266de7686557dab266dbbb",
+        "events": [
+          {
+            "at": 1,
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 1000
+            }
+          }
+        ]
+      },
+      {
+        "call": "events wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "0da2e572a609ee1d7b060e45",
+        "events": []
+      },
+      {
+        "call": "events missing run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'nope' not found under task 't1'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "03e651a37149367798f9bc20",
+        "events": []
+      },
+      {
+        "call": "stdout",
+        "outcome": {
+          "ok": "f44cc46b6a6147231b7ab293"
+        },
+        "statements": 2,
+        "stream": "54817d4b2c5dc7953c2c9fd5",
+        "events": [
+          {
+            "at": 2,
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 50001
+            }
+          }
+        ]
+      },
+      {
+        "call": "stdout wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "0da2e572a609ee1d7b060e45",
+        "events": []
+      },
+      {
+        "call": "stdout empty",
+        "outcome": {
+          "ok": "14d0c568a8ce9083dce2171b"
+        },
+        "statements": 2,
+        "stream": "2753766aa965f4da3ceb8341",
+        "events": [
+          {
+            "at": 2,
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-rev1",
+              "since": 0,
+              "limit": 50001
+            }
+          }
+        ]
+      }
+    ],
+    "W01 factory wiring": [
+      {
+        "call": "cancel",
+        "outcome": {
+          "ok": "962b202be9f65da1c9ae2c6c"
+        },
+        "statements": 4,
+        "stream": "11083f1ed3cc73d71ce67399",
+        "events": [
+          {
+            "at": 0,
+            "kind": "children.cancel",
+            "detail": {
+              "taskId": "t3",
+              "cause": {
+                "kind": "user"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "cancel missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "560716f0f42f85d98dea662d",
+        "events": [
+          {
+            "at": 0,
+            "kind": "children.cancel",
+            "detail": {
+              "taskId": "missing",
+              "cause": {
+                "kind": "user"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resume",
+        "outcome": {
+          "ok": "962b202be9f65da1c9ae2c6c"
+        },
+        "statements": 4,
+        "stream": "11083f1ed3cc73d71ce67399",
+        "events": [
+          {
+            "at": 0,
+            "kind": "children.resume",
+            "detail": "t3"
+          }
+        ]
+      },
+      {
+        "call": "resume missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "560716f0f42f85d98dea662d",
+        "events": [
+          {
+            "at": 0,
+            "kind": "children.resume",
+            "detail": "missing"
+          }
+        ]
+      },
+      {
+        "call": "manual gate missing",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "560716f0f42f85d98dea662d",
+        "events": []
+      },
+      {
+        "call": "manual gate builtin",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "statements": 6,
+        "stream": "6d8f39a2e601edd415fe91cf",
+        "events": []
+      },
+      {
+        "call": "repair options missing alert",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "alert-not-found",
+            "category": "not-found",
+            "message": "lifecycle_alerts row nope not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "6b310ab9d12bb6282b9af89e",
+        "events": []
+      },
+      {
+        "call": "delete",
+        "outcome": {
+          "ok": "68397e229484c489383cc958"
+        },
+        "statements": 49,
+        "stream": "278cfb4dbe10901d66149484",
+        "events": [
+          {
+            "at": 1,
+            "kind": "activity.isActive",
+            "detail": "t5"
+          },
+          {
+            "at": 10,
+            "kind": "activity.isActive",
+            "detail": "t5"
+          }
+        ]
+      },
+      {
+        "call": "delete missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "528c326ea71ddd34313ec1a4",
+        "events": []
+      }
+    ],
+    "L03 single-flight merge": [
+      {
+        "call": "same key",
+        "outcome": {
+          "ok": "1904841d1576e93866456785"
+        },
+        "statements": 2,
+        "stream": "45a8a2ece04055d47b72cdfc",
+        "events": []
+      },
+      {
+        "call": "same key, other order and an undefined field",
+        "outcome": {
+          "ok": "1904841d1576e93866456785"
+        },
+        "statements": 2,
+        "stream": "acc13b0846ef8db25aa7281c",
+        "events": []
+      },
+      {
+        "call": "different keys",
+        "outcome": {
+          "ok": "6f01cee704aed2425296c703"
+        },
+        "statements": 5,
+        "stream": "c75507f08215cfd8c0eccaf6",
+        "events": []
+      },
+      {
+        "call": "origins differ",
+        "outcome": {
+          "ok": "6f01cee704aed2425296c703"
+        },
+        "statements": 5,
+        "stream": "f4283085680700a766499fd4",
+        "events": []
+      },
+      {
+        "call": "items are not merged",
+        "outcome": {
+          "ok": "f061b8012444385e520a6b88"
+        },
+        "statements": 10,
+        "stream": "fb087af38a67850ae10d4843",
+        "events": [
+          {
+            "at": 6,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other", null, "u_owner"]]
+          },
+          {
+            "at": 6,
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other", null, "u_owner"]]
+          },
+          {
+            "at": 8,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "at": 8,
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ],
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "settled flights are not reused",
+        "outcome": {
+          "ok": "f061b8012444385e520a6b88"
+        },
+        "statements": 4,
+        "stream": "b8d0a9706b24ddae7e878758",
+        "events": []
+      }
+    ],
+    "N01 node runs": [
+      {
+        "call": "t1",
+        "outcome": {
+          "ok": "0fa7c195662f299cb5aeece7"
+        },
+        "statements": 17,
+        "stream": "a13b4bf83122db6349f7a32a",
+        "events": [
+          {
+            "at": 4,
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t1"
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": "prompt of a"
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": null
+          }
+        ]
+      },
+      {
+        "call": "t2",
+        "outcome": {
+          "ok": "a2d9a5398ea54daa7d50cfe9"
+        },
+        "statements": 17,
+        "stream": "a56a953db10b1077c688a28e",
+        "events": [
+          {
+            "at": 5,
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t2"
+          },
+          {
+            "at": 12,
+            "kind": "prompts.read",
+            "detail": null
+          }
+        ]
+      },
+      {
+        "call": "t4",
+        "outcome": {
+          "ok": "ba57e42a8e4979750ca47fbf"
+        },
+        "statements": 16,
+        "stream": "805744bfca27ddacf4a2adf2",
+        "events": [
+          {
+            "at": 4,
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t4"
+          },
+          {
+            "at": 11,
+            "kind": "prompts.read",
+            "detail": null
+          }
+        ]
+      },
+      {
+        "call": "t5",
+        "outcome": {
+          "ok": "6916d304731e4dcaeb60cf7a"
+        },
+        "statements": 11,
+        "stream": "0aec8232171e3c7f9fdca296",
+        "events": [
+          {
+            "at": 3,
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t5"
+          }
+        ]
+      },
+      {
+        "call": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "560716f0f42f85d98dea662d",
+        "events": []
+      }
+    ],
+    "L01 list summaries": [
+      {
+        "call": "all",
+        "outcome": {
+          "ok": "188173c88b1f2fb867fb90f1"
+        },
+        "statements": 3,
+        "stream": "26c089f3cd9b531a18f414d2",
+        "events": []
+      },
+      {
+        "call": "status",
+        "outcome": {
+          "ok": "cf907606d9e35766f6edf48c"
+        },
+        "statements": 3,
+        "stream": "6e01aa6ec518cd1933f6fceb",
+        "events": []
+      },
+      {
+        "call": "workflow",
+        "outcome": {
+          "ok": "444f8c95cd35a0836d105d25"
+        },
+        "statements": 3,
+        "stream": "03468c84ff6a620a53a5e330",
+        "events": []
+      },
+      {
+        "call": "repo",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "0ffbf2a88e95c3aaf1a76328",
+        "events": []
+      },
+      {
+        "call": "catalog",
+        "outcome": {
+          "ok": "7007fb140d5dd312127001e2"
+        },
+        "statements": 2,
+        "stream": "bd122a8b8725025248c0d378",
+        "events": []
+      },
+      {
+        "call": "scheduled",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "c0d749e259584cad7136a048",
+        "events": []
+      },
+      {
+        "call": "origin-scheduled",
+        "outcome": {
+          "ok": "49bc7291074e5381ac824319"
+        },
+        "statements": 2,
+        "stream": "98356c003f1d09ef89db5d96",
+        "events": []
+      },
+      {
+        "call": "origin-api",
+        "outcome": {
+          "ok": "cf907606d9e35766f6edf48c"
+        },
+        "statements": 3,
+        "stream": "dd4c3db7a836dd508b82ab5e",
+        "events": []
+      },
+      {
+        "call": "origin-manual",
+        "outcome": {
+          "ok": "ffc2b62d7a7056bbd5866d41"
+        },
+        "statements": 2,
+        "stream": "0f6a02186d70c5f41a1bf90e",
+        "events": []
+      },
+      {
+        "call": "top",
+        "outcome": {
+          "ok": "9c43949c551e6165fa9a37b1"
+        },
+        "statements": 3,
+        "stream": "03eeceb10d57b9b717eb3556",
+        "events": []
+      },
+      {
+        "call": "parent",
+        "outcome": {
+          "ok": "fd506af2aa22d7d4a32522c8"
+        },
+        "statements": 2,
+        "stream": "0850b985e7667b42688d51d0",
+        "events": []
+      },
+      {
+        "call": "mine",
+        "outcome": {
+          "ok": "49bc7291074e5381ac824319"
+        },
+        "statements": 2,
+        "stream": "fcee01ce93670c23637fe67c",
+        "events": []
+      },
+      {
+        "call": "shared",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "0e02bb4ec94904c52606212e",
+        "events": []
+      },
+      {
+        "call": "limit",
+        "outcome": {
+          "ok": "eb34ed823963b011b6b042d3"
+        },
+        "statements": 3,
+        "stream": "e0bac3a3c3a4f97db0ad0448",
+        "events": []
+      },
+      {
+        "call": "combo",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "77867215897631929da49b68",
+        "events": []
+      }
+    ],
+    "D01 detail": [
+      {
+        "call": "t1",
+        "outcome": {
+          "ok": "9748787de6ea9bb62346b84a"
+        },
+        "statements": 4,
+        "stream": "11bb95046d4276e883d1c325",
+        "events": []
+      },
+      {
+        "call": "t2",
+        "outcome": {
+          "ok": "c601d7747039738081747d70"
+        },
+        "statements": 5,
+        "stream": "3ba3391183c0ecd2f47f4e79",
+        "events": []
+      },
+      {
+        "call": "t3",
+        "outcome": {
+          "ok": "962b202be9f65da1c9ae2c6c"
+        },
+        "statements": 4,
+        "stream": "11083f1ed3cc73d71ce67399",
+        "events": []
+      },
+      {
+        "call": "t4",
+        "outcome": {
+          "ok": "75ecf259a43651d3d8e73e81"
+        },
+        "statements": 4,
+        "stream": "0ebf446441ca20e208133880",
+        "events": []
+      },
+      {
+        "call": "t5",
+        "outcome": {
+          "ok": "c5803edb32a029ba60c4ecab"
+        },
+        "statements": 3,
+        "stream": "b9590dc134a82978ca2b7fb4",
+        "events": []
+      },
+      {
+        "call": "missing",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "560716f0f42f85d98dea662d",
+        "events": []
+      }
+    ]
+  },
+  "postgresql": {
+    "M01 multipart launch": [
+      {
+        "call": "ok",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": [
+          {
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_owner",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "scratch": true,
+                  "inputs": {}
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-multipart"
+              },
+              "resources": {
+                "marker": "authority:u_owner"
+              },
+              "uploads": [["doc", "a.txt"]],
+              "deferRepoPreparation": null,
+              "context": true
+            }
+          },
+          {
+            "kind": "resourceAuthorityFor",
+            "detail": "u_owner"
+          }
+        ]
+      },
+      {
+        "call": "no space source",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-invalid",
+            "category": "validation",
+            "message": "invalid task payload",
+            "details": "f8384db391654181631cf7e7"
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "assignments",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "assignments-removed",
+            "category": "validation",
+            "message": "RFC-099 removed per-node assignments; task members answer reviews/clarifications now",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "assignments and a retired key",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "assignments-removed",
+            "category": "validation",
+            "message": "RFC-099 removed per-node assignments; task members answer reviews/clarifications now",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "git identity",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-git-identity-client-owned",
+            "category": "validation",
+            "message": "RFC-320 derives Git commit identity from the task creator; remove 'gitUserName'",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "path retired",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "start-task-path-retired",
+            "category": "validation",
+            "message": "RFC-165 retired path-mode launches; remove 'repoPath'",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-invalid",
+            "category": "validation",
+            "message": "invalid task payload",
+            "details": "0a2228e65487599c4c147770"
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "source visible",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 1,
+        "stream": "bc7f4f716891f261b1bbc098",
+        "events": [
+          {
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_member",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "inputs": {},
+                  "sourceTaskId": "t1"
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-multipart"
+              },
+              "resources": {
+                "marker": "authority:u_member"
+              },
+              "uploads": [],
+              "deferRepoPreparation": null,
+              "context": true
+            }
+          },
+          {
+            "kind": "resourceAuthorityFor",
+            "detail": "u_member"
+          }
+        ]
+      },
+      {
+        "call": "source hidden",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t4 not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "ac38005915d6cc611c6fa6b8",
+        "events": []
+      },
+      {
+        "call": "source read-all",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 1,
+        "stream": "d79ece73c542e421ba9ed1e0",
+        "events": [
+          {
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_admin",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "inputs": {},
+                  "sourceTaskId": "t4"
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-multipart"
+              },
+              "resources": {
+                "marker": "authority:u_admin"
+              },
+              "uploads": [],
+              "deferRepoPreparation": null,
+              "context": true
+            }
+          },
+          {
+            "kind": "resourceAuthorityFor",
+            "detail": "u_admin"
+          }
+        ]
+      },
+      {
+        "call": "source missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task missing not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "a4cd687246d2a7a99c6ca3fc",
+        "events": []
+      },
+      {
+        "call": "form error",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-multipart-invalid",
+            "category": "validation",
+            "message": "failed to parse multipart body: <BUN>",
+            "details": null
+          }
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "json launch",
+        "outcome": {
+          "ok": "97f95cb6cff2f415648860cd"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": [
+          {
+            "kind": "launches.launch",
+            "detail": {
+              "actor": "u_owner",
+              "target": {
+                "kind": "workflow",
+                "refId": "wf1",
+                "payload": {
+                  "workflowId": "wf1",
+                  "name": "n",
+                  "inputs": {}
+                }
+              },
+              "invoker": {
+                "type": "user",
+                "launchKind": "direct-json"
+              },
+              "resources": {
+                "marker": "authority:u_owner"
+              },
+              "uploads": null,
+              "deferRepoPreparation": true,
+              "context": true
+            }
+          },
+          {
+            "kind": "resourceAuthorityFor",
+            "detail": "u_owner"
+          }
+        ]
+      }
+    ],
+    "L03 single-flight merge": [
+      {
+        "call": "same key",
+        "outcome": {
+          "ok": "1904841d1576e93866456785"
+        },
+        "statements": 2,
+        "stream": "46a89ac39d2311687f030ca1",
+        "events": []
+      },
+      {
+        "call": "same key, other order and an undefined field",
+        "outcome": {
+          "ok": "1904841d1576e93866456785"
+        },
+        "statements": 2,
+        "stream": "a9cf8a970bda6a9a2fda2b79",
+        "events": []
+      },
+      {
+        "call": "different keys",
+        "outcome": {
+          "ok": "6f01cee704aed2425296c703"
+        },
+        "statements": 5,
+        "stream": "a95d694de24899b32d932dfe",
+        "events": []
+      },
+      {
+        "call": "origins differ",
+        "outcome": {
+          "ok": "6f01cee704aed2425296c703"
+        },
+        "statements": 5,
+        "stream": "95db4c11b98eebc1f06ad907",
+        "events": []
+      },
+      {
+        "call": "items are not merged",
+        "outcome": {
+          "ok": "f061b8012444385e520a6b88"
+        },
+        "statements": 10,
+        "stream": "40f02befc742fb3081ded717",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other", null, "u_owner"]]
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other", null, "u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "settled flights are not reused",
+        "outcome": {
+          "ok": "f061b8012444385e520a6b88"
+        },
+        "statements": 4,
+        "stream": "4fb66ead806b6fbd7c0c32b4",
+        "events": []
+      }
+    ],
+    "W01 factory wiring": [
+      {
+        "call": "cancel",
+        "outcome": {
+          "ok": "962b202be9f65da1c9ae2c6c"
+        },
+        "statements": 4,
+        "stream": "2813998bd9f9de4f9a09261f",
+        "events": [
+          {
+            "kind": "children.cancel",
+            "detail": {
+              "taskId": "t3",
+              "cause": {
+                "kind": "user"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "cancel missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "dcbd8fd3a275c38bfb22755d",
+        "events": [
+          {
+            "kind": "children.cancel",
+            "detail": {
+              "taskId": "missing",
+              "cause": {
+                "kind": "user"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resume",
+        "outcome": {
+          "ok": "962b202be9f65da1c9ae2c6c"
+        },
+        "statements": 4,
+        "stream": "2813998bd9f9de4f9a09261f",
+        "events": [
+          {
+            "kind": "children.resume",
+            "detail": "t3"
+          }
+        ]
+      },
+      {
+        "call": "resume missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "dcbd8fd3a275c38bfb22755d",
+        "events": [
+          {
+            "kind": "children.resume",
+            "detail": "missing"
+          }
+        ]
+      },
+      {
+        "call": "manual gate missing",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "dcbd8fd3a275c38bfb22755d",
+        "events": []
+      },
+      {
+        "call": "manual gate builtin",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "builtin-readonly",
+            "category": "forbidden",
+            "message": "this workflow is a built-in framework resource and is read-only",
+            "details": null
+          }
+        },
+        "statements": 6,
+        "stream": "863c757c3871c0dceb891fba",
+        "events": []
+      },
+      {
+        "call": "repair options missing alert",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "alert-not-found",
+            "category": "not-found",
+            "message": "lifecycle_alerts row nope not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "a5f0cdb75da6ca9ceb1ea501",
+        "events": []
+      },
+      {
+        "call": "delete",
+        "outcome": {
+          "ok": "68397e229484c489383cc958"
+        },
+        "statements": 64,
+        "stream": "55d471492f0b5850a9c6644d",
+        "events": [
+          {
+            "kind": "activity.isActive",
+            "detail": "t5"
+          },
+          {
+            "kind": "activity.isActive",
+            "detail": "t5"
+          }
+        ]
+      },
+      {
+        "call": "delete missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "5a6a2736a480f44abec3c0cf",
+        "events": []
+      }
+    ],
+    "D01 detail": [
+      {
+        "call": "t1",
+        "outcome": {
+          "ok": "9748787de6ea9bb62346b84a"
+        },
+        "statements": 4,
+        "stream": "c0df541420f32a627177baaa",
+        "events": []
+      },
+      {
+        "call": "t2",
+        "outcome": {
+          "ok": "c601d7747039738081747d70"
+        },
+        "statements": 5,
+        "stream": "36350a0f9dc635a1eee7ca17",
+        "events": []
+      },
+      {
+        "call": "t3",
+        "outcome": {
+          "ok": "962b202be9f65da1c9ae2c6c"
+        },
+        "statements": 4,
+        "stream": "2813998bd9f9de4f9a09261f",
+        "events": []
+      },
+      {
+        "call": "t4",
+        "outcome": {
+          "ok": "75ecf259a43651d3d8e73e81"
+        },
+        "statements": 4,
+        "stream": "466f8d78abb8556ca2675888",
+        "events": []
+      },
+      {
+        "call": "t5",
+        "outcome": {
+          "ok": "c5803edb32a029ba60c4ecab"
+        },
+        "statements": 3,
+        "stream": "a09e1e4937e617c440b5bca7",
+        "events": []
+      },
+      {
+        "call": "missing",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "dcbd8fd3a275c38bfb22755d",
+        "events": []
+      }
+    ],
+    "E01 events and stdout": [
+      {
+        "call": "events default",
+        "outcome": {
+          "ok": "556485e0e87c06bebd48f071"
+        },
+        "statements": 2,
+        "stream": "1de2cd41c12cfbe36c9bd010",
+        "events": []
+      },
+      {
+        "call": "events since",
+        "outcome": {
+          "ok": "d59a7c1091965ad352db4b90"
+        },
+        "statements": 2,
+        "stream": "fa0376ae01a949b70e25099e",
+        "events": []
+      },
+      {
+        "call": "events limit",
+        "outcome": {
+          "ok": "435efc204ff09af2096c966e"
+        },
+        "statements": 2,
+        "stream": "6a7378793577caf5e706e289",
+        "events": []
+      },
+      {
+        "call": "events limit clamp",
+        "outcome": {
+          "ok": "556485e0e87c06bebd48f071"
+        },
+        "statements": 2,
+        "stream": "c033c6fda00c089be4d054cd",
+        "events": []
+      },
+      {
+        "call": "events wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8ca2e573dbb54d14d7057c73",
+        "events": []
+      },
+      {
+        "call": "events missing run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'nope' not found under task 't1'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "3bc8ef59eb6a40cafb014569",
+        "events": []
+      },
+      {
+        "call": "stdout",
+        "outcome": {
+          "ok": "595a74cc076f90c48365d9f5"
+        },
+        "statements": 2,
+        "stream": "f930028e1efe98c93dd9e077",
+        "events": []
+      },
+      {
+        "call": "stdout wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8ca2e573dbb54d14d7057c73",
+        "events": []
+      },
+      {
+        "call": "stdout empty",
+        "outcome": {
+          "ok": "12ae32cb1ec02d01eda3581b"
+        },
+        "statements": 2,
+        "stream": "0fbe469010bf22bf83e9dbe1",
+        "events": []
+      },
+      {
+        "call": "events with a stray archive directory",
+        "outcome": {
+          "ok": "556485e0e87c06bebd48f071"
+        },
+        "statements": 2,
+        "stream": "1de2cd41c12cfbe36c9bd010",
+        "events": []
+      },
+      {
+        "call": "stdout with a stray archive directory",
+        "outcome": {
+          "ok": "595a74cc076f90c48365d9f5"
+        },
+        "statements": 2,
+        "stream": "f930028e1efe98c93dd9e077",
+        "events": []
+      }
+    ],
+    "F01 diff": [
+      {
+        "call": "detail of a multi-repository task",
+        "outcome": {
+          "ok": "b7fc93355052a51f249bef40"
+        },
+        "statements": 4,
+        "stream": "d164e12751b01ef85d049ee6",
+        "events": []
+      },
+      {
+        "call": "d-nobase",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-no-base-commit",
+            "category": "conflict",
+            "message": "task 'd-nobase' has no base commit recorded; cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "86f2b85d7e9d05258f58256c",
+        "events": []
+      },
+      {
+        "call": "d-nogit",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "worktree '/wt/d-nogit' is no longer a valid git repository (its source repo was moved or deleted); cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "72486636d9229f40983da023",
+        "events": [
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-nogit"
+          },
+          {
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-nogit"
+          }
+        ]
+      },
+      {
+        "call": "d-gone",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "worktree '/wt/d-gone' does not exist; cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "34a08d0a2c8b8eb71e3773d4",
+        "events": [
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-gone"
+          },
+          {
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-gone"
+          }
+        ]
+      },
+      {
+        "call": "d-ok",
+        "outcome": {
+          "ok": "418bc92e8a61c02773cbae7f"
+        },
+        "statements": 4,
+        "stream": "c094e21845c9709c0347fb52",
+        "events": [
+          {
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-ok"
+          },
+          {
+            "kind": "workspace.worktreeDiff",
+            "detail": {
+              "path": "/wt/d-ok",
+              "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          }
+        ]
+      },
+      {
+        "call": "d-multi",
+        "outcome": {
+          "ok": "b77b2f842f6912975fc6706e"
+        },
+        "statements": 4,
+        "stream": "d164e12751b01ef85d049ee6",
+        "events": [
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi"
+          },
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-a"
+          },
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-b"
+          },
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-gone"
+          },
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi/svc-ro"
+          },
+          {
+            "kind": "workspace.gitDiffSnapshot",
+            "detail": {
+              "path": "/wt/d-multi/svc-a",
+              "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          {
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-multi/svc-a"
+          },
+          {
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-multi/svc-b"
+          },
+          {
+            "kind": "workspace.isGitWorkTree",
+            "detail": "/wt/d-multi/svc-ro"
+          }
+        ]
+      },
+      {
+        "call": "d-multi-none",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-no-base-commit",
+            "category": "conflict",
+            "message": "task 'd-multi-none' has no repo with a recorded base commit; cannot compute diff",
+            "details": null
+          }
+        },
+        "statements": 4,
+        "stream": "da14369a3a8973763429c267",
+        "events": [
+          {
+            "kind": "workspace.exists",
+            "detail": "/wt/d-multi-none"
+          }
+        ]
+      },
+      {
+        "call": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "dcbd8fd3a275c38bfb22755d",
+        "events": []
+      }
+    ],
+    "N01 node runs": [
+      {
+        "call": "t1",
+        "outcome": {
+          "ok": "790c06a53d3515a22cb5e1f6"
+        },
+        "statements": 18,
+        "stream": "090656f51f624c3d1ed9362a",
+        "events": [
+          {
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t1"
+          },
+          {
+            "kind": "prompts.read",
+            "detail": "prompt of a"
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          }
+        ]
+      },
+      {
+        "call": "t2",
+        "outcome": {
+          "ok": "a2d9a5398ea54daa7d50cfe9"
+        },
+        "statements": 18,
+        "stream": "f748d5c0cb43b8e21c22ee21",
+        "events": [
+          {
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t2"
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          }
+        ]
+      },
+      {
+        "call": "t4",
+        "outcome": {
+          "ok": "ba57e42a8e4979750ca47fbf"
+        },
+        "statements": 17,
+        "stream": "01701b333e200ca933ca930c",
+        "events": [
+          {
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t4"
+          },
+          {
+            "kind": "prompts.read",
+            "detail": null
+          }
+        ]
+      },
+      {
+        "call": "t5",
+        "outcome": {
+          "ok": "6916d304731e4dcaeb60cf7a"
+        },
+        "statements": 12,
+        "stream": "0b17faa852573ec8f6a0896a",
+        "events": [
+          {
+            "kind": "clarifyNav.latestRoundStatusByRun",
+            "detail": "t5"
+          }
+        ]
+      },
+      {
+        "call": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "dcbd8fd3a275c38bfb22755d",
+        "events": []
+      }
+    ],
+    "A01 access gates and the member panel": [
+      {
+        "call": "assertVisible owner t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "d7fece7372f092d9aea38a04",
+        "events": [
+          {
+            "kind": "membership.canViewTask.result",
+            "detail": true
+          },
+          {
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "requireOperator owner t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "03f40bc52677fde75d84d318",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.result"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers owner t1",
+        "outcome": {
+          "ok": "9831ab498f82385badd7bbe2"
+        },
+        "statements": 3,
+        "stream": "08a537e56fe7a0a112d0aa8c",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": true,
+              "canOperate": true
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible owner t4",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 't4' not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "a9ec39988e321df7bd607050",
+        "events": [
+          {
+            "kind": "membership.canViewTask.result",
+            "detail": false
+          },
+          {
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "requireOperator owner t4",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "task-observer-read-only",
+            "category": "forbidden",
+            "message": "you are an observer on this task; cancelling, resuming and retrying are reserved for its members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "652a842876d3189d123d2560",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.error",
+            "detail": "task-observer-read-only"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers owner t4",
+        "outcome": {
+          "ok": "008be08d83e0adf9010a617b"
+        },
+        "statements": 3,
+        "stream": "c59cc4e367f8ba4aff20227d",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": false,
+              "canOperate": false
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_owner",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible owner missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "requireOperator owner missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "getMembers owner missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible owner",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t4 not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "0c67c76bff5925a560b92c58",
+        "events": [
+          {
+            "kind": "membership.assertCanReplaySourceTask.error",
+            "detail": "task-not-found"
+          },
+          {
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_owner", "t4"]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible member t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "a7b0c2f9880d5ea737eb8e76",
+        "events": [
+          {
+            "kind": "membership.canViewTask.result",
+            "detail": true
+          },
+          {
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_member",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "requireOperator member t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "e860f26ceb10a4dac045c179",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.result"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_member",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers member t1",
+        "outcome": {
+          "ok": "2ffd21039303b5024aa308b8"
+        },
+        "statements": 3,
+        "stream": "08a537e56fe7a0a112d0aa8c",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": false,
+              "canOperate": true
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_member",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible member t4",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 't4' not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "6d9240dd21e1b02945a49d26",
+        "events": [
+          {
+            "kind": "membership.canViewTask.result",
+            "detail": false
+          },
+          {
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_member",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "requireOperator member t4",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "task-observer-read-only",
+            "category": "forbidden",
+            "message": "you are an observer on this task; cancelling, resuming and retrying are reserved for its members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "23845941e6268a2dfe7cb797",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.error",
+            "detail": "task-observer-read-only"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_member",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers member t4",
+        "outcome": {
+          "ok": "008be08d83e0adf9010a617b"
+        },
+        "statements": 3,
+        "stream": "c59cc4e367f8ba4aff20227d",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": false,
+              "canOperate": false
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_member",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible member missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "requireOperator member missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "getMembers member missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible member",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t4 not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "ee015321f62304e3f98ec908",
+        "events": [
+          {
+            "kind": "membership.assertCanReplaySourceTask.error",
+            "detail": "task-not-found"
+          },
+          {
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_member", "t4"]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible other t1",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 't1' not found",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "fbd198cbd707fb73866241cf",
+        "events": [
+          {
+            "kind": "membership.canViewTask.result",
+            "detail": false
+          },
+          {
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "requireOperator other t1",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "task-observer-read-only",
+            "category": "forbidden",
+            "message": "you are an observer on this task; cancelling, resuming and retrying are reserved for its members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "2fe23f49a15869f64238c0d4",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.error",
+            "detail": "task-observer-read-only"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers other t1",
+        "outcome": {
+          "ok": "a5966a3c8545d69a093b844e"
+        },
+        "statements": 3,
+        "stream": "08a537e56fe7a0a112d0aa8c",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": false,
+              "canOperate": false
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible other t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "6754cb0cb821a37472b91601",
+        "events": [
+          {
+            "kind": "membership.canViewTask.result",
+            "detail": true
+          },
+          {
+            "kind": "membership.canViewTask",
+            "detail": [
+              "u_other",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "requireOperator other t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "aab165b3ec99320216eafcad",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.result"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_other",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers other t4",
+        "outcome": {
+          "ok": "054535450c3c99da5ead2b55"
+        },
+        "statements": 3,
+        "stream": "c59cc4e367f8ba4aff20227d",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": true,
+              "canOperate": true
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_other",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible other missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "requireOperator other missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "getMembers other missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible other",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "5a6719092cd6f76c90c6a8fa",
+        "events": [
+          {
+            "kind": "membership.assertCanReplaySourceTask.result"
+          },
+          {
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_other", "t4"]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible admin t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "requireOperator admin t1",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "90c6690a1d190a7e52d17cee",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.result"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers admin t1",
+        "outcome": {
+          "ok": "9831ab498f82385badd7bbe2"
+        },
+        "statements": 3,
+        "stream": "08a537e56fe7a0a112d0aa8c",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t1",
+              "ownerUserId": "u_owner",
+              "owner": {
+                "id": "u_owner",
+                "username": "u_owner",
+                "displayName": "u_owner",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [
+                {
+                  "user": {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member",
+                    "role": "user",
+                    "status": "active"
+                  },
+                  "role": "collaborator"
+                }
+              ],
+              "canManage": true,
+              "canOperate": true
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible admin t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "requireOperator admin t4",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 2,
+        "stream": "95403b349eca545ea051acbc",
+        "events": [
+          {
+            "kind": "membership.requireTaskOperator.result"
+          },
+          {
+            "kind": "membership.requireTaskOperator",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "getMembers admin t4",
+        "outcome": {
+          "ok": "054535450c3c99da5ead2b55"
+        },
+        "statements": 3,
+        "stream": "c59cc4e367f8ba4aff20227d",
+        "events": [
+          {
+            "kind": "membership.getTaskMembers.result",
+            "detail": {
+              "taskId": "t4",
+              "ownerUserId": "u_other",
+              "owner": {
+                "id": "u_other",
+                "username": "u_other",
+                "displayName": "u_other",
+                "role": "user",
+                "status": "active"
+              },
+              "members": [],
+              "canManage": true,
+              "canOperate": true
+            }
+          },
+          {
+            "kind": "membership.getTaskMembers",
+            "detail": [
+              "u_admin",
+              {
+                "id": "t4",
+                "ownerUserId": "u_other"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "assertVisible admin missing",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 0,
+        "stream": "4f53cda18c2baa0c0354bb5f",
+        "events": []
+      },
+      {
+        "call": "requireOperator admin missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "getMembers admin missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      },
+      {
+        "call": "assertReplayVisible admin",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "statements": 1,
+        "stream": "5a6719092cd6f76c90c6a8fa",
+        "events": [
+          {
+            "kind": "membership.assertCanReplaySourceTask.result"
+          },
+          {
+            "kind": "membership.assertCanReplaySourceTask",
+            "detail": ["u_admin", "t4"]
+          }
+        ]
+      },
+      {
+        "call": "replaceMembers other",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "forbidden",
+            "category": "forbidden",
+            "message": "only the task owner or an actor with resource-acl:bypass can manage members",
+            "details": null
+          }
+        },
+        "statements": 2,
+        "stream": "c2a257e056c66976752d5f74",
+        "events": [
+          {
+            "kind": "membership.updateTaskMembers.error",
+            "detail": "forbidden"
+          },
+          {
+            "kind": "membership.updateTaskMembers",
+            "detail": [
+              "u_other",
+              {
+                "id": "t1",
+                "ownerUserId": "u_owner"
+              },
+              {
+                "collaborators": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "replaceMembers missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "744335ecd40386efd1e2e7a7",
+        "events": []
+      }
+    ],
+    "E02 events and stdout with an archive reader": [
+      {
+        "call": "events default",
+        "outcome": {
+          "ok": "44330f6fa30e7c47fba387be"
+        },
+        "statements": 2,
+        "stream": "56af29bf848acdd6e5b3fcb5",
+        "events": [
+          {
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 500
+            }
+          }
+        ]
+      },
+      {
+        "call": "events since",
+        "outcome": {
+          "ok": "2473afe757f77e54daf8097f"
+        },
+        "statements": 2,
+        "stream": "518017f118332daea0483756",
+        "events": [
+          {
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 2,
+              "limit": 500
+            }
+          }
+        ]
+      },
+      {
+        "call": "events limit",
+        "outcome": {
+          "ok": "b9a3434d2ac573aa85dec893"
+        },
+        "statements": 1,
+        "stream": "8ca2e573dbb54d14d7057c73",
+        "events": [
+          {
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 2
+            }
+          }
+        ]
+      },
+      {
+        "call": "events limit clamp",
+        "outcome": {
+          "ok": "44330f6fa30e7c47fba387be"
+        },
+        "statements": 2,
+        "stream": "96cabb919c6aeac478e38585",
+        "events": [
+          {
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 1000
+            }
+          }
+        ]
+      },
+      {
+        "call": "events wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8ca2e573dbb54d14d7057c73",
+        "events": []
+      },
+      {
+        "call": "events missing run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'nope' not found under task 't1'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "3bc8ef59eb6a40cafb014569",
+        "events": []
+      },
+      {
+        "call": "stdout",
+        "outcome": {
+          "ok": "f44cc46b6a6147231b7ab293"
+        },
+        "statements": 2,
+        "stream": "f930028e1efe98c93dd9e077",
+        "events": [
+          {
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-a",
+              "since": 0,
+              "limit": 50001
+            }
+          }
+        ]
+      },
+      {
+        "call": "stdout wrong task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "node-run-not-found",
+            "category": "not-found",
+            "message": "node_run 'r-a' not found under task 't2'",
+            "details": null
+          }
+        },
+        "statements": 1,
+        "stream": "8ca2e573dbb54d14d7057c73",
+        "events": []
+      },
+      {
+        "call": "stdout empty",
+        "outcome": {
+          "ok": "14d0c568a8ce9083dce2171b"
+        },
+        "statements": 2,
+        "stream": "0fbe469010bf22bf83e9dbe1",
+        "events": [
+          {
+            "kind": "archive.read",
+            "detail": {
+              "taskId": "t1",
+              "nodeRunId": "r-rev1",
+              "since": 0,
+              "limit": 50001
+            }
+          }
+        ]
+      }
+    ],
+    "L02 list items": [
+      {
+        "call": "all",
+        "outcome": {
+          "ok": "533439702fb0db0aa50f8cb2"
+        },
+        "statements": 5,
+        "stream": "f520a9434f1c58a70cad626e",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other", null, "u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "status",
+        "outcome": {
+          "ok": "2468e7f6c90b4df915e21f4e"
+        },
+        "statements": 5,
+        "stream": "83023c4c71758c8b0251751c",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "workflow",
+        "outcome": {
+          "ok": "d7a38492437745984d04d638"
+        },
+        "statements": 5,
+        "stream": "d68fe6a4a7b6426304135072",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_member", "u_other"]]
+          }
+        ]
+      },
+      {
+        "call": "repo",
+        "outcome": {
+          "ok": "492798913119632be61f3995"
+        },
+        "statements": 4,
+        "stream": "5de4e1c7ecca3aa3b62b2107",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "catalog",
+        "outcome": {
+          "ok": "9c34a8673c9c5c5769859ad8"
+        },
+        "statements": 4,
+        "stream": "a50189379afb42036125fbe9",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_other"]]
+          }
+        ]
+      },
+      {
+        "call": "scheduled",
+        "outcome": {
+          "ok": "492798913119632be61f3995"
+        },
+        "statements": 4,
+        "stream": "331ee0448e2f51b745448043",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "origin-scheduled",
+        "outcome": {
+          "ok": "3f5f245b8d1547af00ae86b3"
+        },
+        "statements": 4,
+        "stream": "4ce29781f810235bbd53ff3f",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_member"]]
+          }
+        ]
+      },
+      {
+        "call": "origin-api",
+        "outcome": {
+          "ok": "2468e7f6c90b4df915e21f4e"
+        },
+        "statements": 5,
+        "stream": "fc9e97649ea4d0b6f9aecf35",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "origin-manual",
+        "outcome": {
+          "ok": "9fc5a96432ec10deccdca581"
+        },
+        "statements": 4,
+        "stream": "95cc76f8d076cdde52af2521",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_other", null, "u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "top",
+        "outcome": {
+          "ok": "1863acf1df50aace6eb9bdad"
+        },
+        "statements": 5,
+        "stream": "4684d26900432ea09fcea5d0",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_other",
+                  {
+                    "id": "u_other",
+                    "username": "u_other",
+                    "displayName": "u_other"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner", "u_other", null, "u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "parent",
+        "outcome": {
+          "ok": "c6ad537d68ffc2f232e11630"
+        },
+        "statements": 4,
+        "stream": "6777fa04dbc45dc2138fb231",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_member"]]
+          }
+        ]
+      },
+      {
+        "call": "mine",
+        "outcome": {
+          "ok": "3f5f245b8d1547af00ae86b3"
+        },
+        "statements": 4,
+        "stream": "36d6b9eaa0044eb1878567b9",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ],
+                [
+                  "u_member",
+                  {
+                    "id": "u_member",
+                    "username": "u_member",
+                    "displayName": "u_member"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_member"]]
+          }
+        ]
+      },
+      {
+        "call": "shared",
+        "outcome": {
+          "ok": "9f95acb6894a1866a3507748"
+        },
+        "statements": 4,
+        "stream": "f882e0501032bbe9bac42d8a",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "limit",
+        "outcome": {
+          "ok": "4bb597126267d20c5758f894"
+        },
+        "statements": 5,
+        "stream": "39a3d6d386fb75f5e3c32dbe",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner", "u_owner"]]
+          }
+        ]
+      },
+      {
+        "call": "combo",
+        "outcome": {
+          "ok": "9f95acb6894a1866a3507748"
+        },
+        "statements": 4,
+        "stream": "23c4691b0ecd62048204a309",
+        "events": [
+          {
+            "kind": "owners.loadOwnerIdentities.result",
+            "detail": {
+              "map": [
+                [
+                  "u_owner",
+                  {
+                    "id": "u_owner",
+                    "username": "u_owner",
+                    "displayName": "u_owner"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "kind": "owners.loadOwnerIdentities",
+            "detail": [["u_owner"]]
+          }
+        ]
+      }
+    ],
+    "L01 list summaries": [
+      {
+        "call": "all",
+        "outcome": {
+          "ok": "188173c88b1f2fb867fb90f1"
+        },
+        "statements": 3,
+        "stream": "f4859da27eec8ad85aa035de",
+        "events": []
+      },
+      {
+        "call": "status",
+        "outcome": {
+          "ok": "cf907606d9e35766f6edf48c"
+        },
+        "statements": 3,
+        "stream": "5280c4a81ab06d5df88fc48a",
+        "events": []
+      },
+      {
+        "call": "workflow",
+        "outcome": {
+          "ok": "444f8c95cd35a0836d105d25"
+        },
+        "statements": 3,
+        "stream": "8203e75c18bde2033015b818",
+        "events": []
+      },
+      {
+        "call": "repo",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "687921b8dcf314e4696cba2a",
+        "events": []
+      },
+      {
+        "call": "catalog",
+        "outcome": {
+          "ok": "7007fb140d5dd312127001e2"
+        },
+        "statements": 2,
+        "stream": "4821ca1c25100d6fe76d6ebf",
+        "events": []
+      },
+      {
+        "call": "scheduled",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "ee2afd73c30511fbf5f3ca48",
+        "events": []
+      },
+      {
+        "call": "origin-scheduled",
+        "outcome": {
+          "ok": "49bc7291074e5381ac824319"
+        },
+        "statements": 2,
+        "stream": "2805221d8baa6c6c35c89c58",
+        "events": []
+      },
+      {
+        "call": "origin-api",
+        "outcome": {
+          "ok": "cf907606d9e35766f6edf48c"
+        },
+        "statements": 3,
+        "stream": "baa4acd271d2fa69bb52e433",
+        "events": []
+      },
+      {
+        "call": "origin-manual",
+        "outcome": {
+          "ok": "ffc2b62d7a7056bbd5866d41"
+        },
+        "statements": 2,
+        "stream": "bcdd32a6641949b640426a14",
+        "events": []
+      },
+      {
+        "call": "top",
+        "outcome": {
+          "ok": "9c43949c551e6165fa9a37b1"
+        },
+        "statements": 3,
+        "stream": "5845a6cf86b8c9d81f67926c",
+        "events": []
+      },
+      {
+        "call": "parent",
+        "outcome": {
+          "ok": "fd506af2aa22d7d4a32522c8"
+        },
+        "statements": 2,
+        "stream": "c363da9811565df1990d4cc1",
+        "events": []
+      },
+      {
+        "call": "mine",
+        "outcome": {
+          "ok": "49bc7291074e5381ac824319"
+        },
+        "statements": 2,
+        "stream": "1baea1ee77eee664d779e1ca",
+        "events": []
+      },
+      {
+        "call": "shared",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "af436a11a3deb60c886797d8",
+        "events": []
+      },
+      {
+        "call": "limit",
+        "outcome": {
+          "ok": "eb34ed823963b011b6b042d3"
+        },
+        "statements": 3,
+        "stream": "b67d078ab333f40e85b20b61",
+        "events": []
+      },
+      {
+        "call": "combo",
+        "outcome": {
+          "ok": "2dcce939241b4d799bbfdd27"
+        },
+        "statements": 2,
+        "stream": "8c4e22635a15aeaa9f9044e3",
+        "events": []
+      }
+    ]
+  }
+}

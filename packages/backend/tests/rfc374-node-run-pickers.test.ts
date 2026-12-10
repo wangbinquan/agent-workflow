@@ -37,7 +37,8 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import { freshestPriorRunWithOutput } from '@/modules/task-execution/application/agentRunHistory'
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { resolveSchedulerRunRow } from '@/modules/task-execution/application/resolveSchedulerRunRow'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { createBoundMcpOperationHandles } from '@/platform/mcp/operationClient'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS, toolNamed } from './helpers/mcpToolSurface'
@@ -343,8 +344,9 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         clarifyNav: o2Ports(db).collaborationReads.clarifyNav,
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
         nodeRunPrompts: {
-          async read(row) {
+          async read(row: { readonly promptText?: string | null } | null | undefined) {
             return row?.promptText ?? null
           },
           async store() {

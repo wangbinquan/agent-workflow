@@ -67,9 +67,10 @@ const CONVERGED_TWINS: readonly ConvergedTwin[] = [
     // RFC-424：`services/task.ts` 的消费者（测试专用的 resume 准入）随入口删除。
     // RFC-681：retry 的命令用例迁入 application，读经命令端口，实现在 `taskRouteCommandSession.ts`。
     consumers: [`${B}modules/task-execution/infrastructure/taskRouteCommandSession.ts`],
+    // RFC-682: `taskRouteOperations.ts` is deleted; the fork's live successor is the retry use case (RFC-681).
     forkedFrom: [
       `${B}services/task.ts`,
-      `${B}modules/task-execution/infrastructure/taskRouteOperations.ts`,
+      `${B}modules/task-execution/application/taskRoutes/retryNode.ts`,
     ],
   },
   {
@@ -184,9 +185,10 @@ const CONVERGED_TWINS: readonly ConvergedTwin[] = [
     // 只有 `taskWorkflowSyncPreviewProjection` 调它，SQLite 路由那一侧改成转调共用实现。
     // 白名单只降不升，这是一次收敛。RFC-681：预览随命令用例迁入 application。
     consumers: [`${B}modules/task-execution/application/taskRoutes/syncWorkflow.ts`],
+    // RFC-682: `taskRouteOperations.ts` is deleted; the fork's live successor is the sync preview use case (RFC-681).
     forkedFrom: [
       `${B}modules/task-execution/infrastructure/sqliteTaskRouteOperations.ts`,
-      `${B}modules/task-execution/infrastructure/taskRouteOperations.ts`,
+      `${B}modules/task-execution/application/taskRoutes/syncWorkflow.ts`,
     ],
   },
   {

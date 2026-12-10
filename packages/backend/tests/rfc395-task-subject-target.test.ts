@@ -172,7 +172,7 @@ import { createTaskDetailQueries } from '@/modules/task-execution/infrastructure
 import {
   loadTaskProjection,
   taskListSummariesProjection,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { createTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage/page'
 import { repositoryUrlFacts } from '@/platform/persistence/migration/conversion/bootUpgradeFacts'
 import { insertOne } from '@/platform/persistence/singleInsert'

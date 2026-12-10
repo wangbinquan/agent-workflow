@@ -76,7 +76,8 @@ const CALLS: Readonly<
     [['opts.dynamicWorkflow']],
   ],
   createTaskRunConfigurationReferences: [[`${root('localTaskRunSelection')} x1`], [[]]],
-  cancelAndReadTask: [[`${TE}/infrastructure/taskRouteOperations x1`], null],
+  // RFC-682: the route operations' factory moved to task-execution's application.
+  cancelAndReadTask: [[`${TE}/application/taskRoutes/taskRouteOperations x1`], null],
 }
 /** The tests below read every production file, test and e2e file; the first pays the cold read. */
 const CORPUS_TIMEOUT = 30_000

@@ -12,7 +12,8 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { isTargetNodeConsumed } from '@/modules/collaboration/infrastructure/clarify/rerunLedger'
 // RFC-395 N-b wave-2 fixes: executable reads, wrapper slots, real mounts and recorded inputs.
 import { expect, test } from 'bun:test'
@@ -534,9 +535,11 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
             createFileNodeRunPromptContent(Paths.runsDir),
           ),
           memorySnapshots: composeTaskMemorySnapshotPort(),
-          db: h.db,
-          createWorkflowExecutionQueries,
-          clarifyNav: { latestRoundStatusByRun: async () => new Map() },
+          reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
+          clarifyNav: {
+            latestRoundStatusByRun: async () => new Map(),
+            reviewDocumentVersions: () => Promise.resolve([]),
+          },
         },
         't',
       ),

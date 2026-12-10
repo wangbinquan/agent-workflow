@@ -15,7 +15,8 @@ import { withO2Closure } from './helpers/o2Closure'
 //   - the safety property: clarifyNavKind != null ⟹ getClarifyRoundDetail resolves.
 
 import { clarifyRoundFixture, nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import {
@@ -149,6 +150,7 @@ async function navKindOf(
       nodeRunPrompts: composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),
       db,
       createWorkflowExecutionQueries,
+      reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
     }),
     taskId,
   )
@@ -204,6 +206,7 @@ describeEachProvider('RFC-161 taskNodeRunsProjection clarifyNavKind stamping', (
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -234,6 +237,7 @@ describeEachProvider('RFC-161 taskNodeRunsProjection clarifyNavKind stamping', (
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -293,6 +297,7 @@ describeEachProvider('RFC-161 stamp ↔ getClarifyRoundDetail (safety property)'
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )

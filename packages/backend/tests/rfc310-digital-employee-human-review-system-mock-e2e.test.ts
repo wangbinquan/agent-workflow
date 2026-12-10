@@ -17,7 +17,7 @@ import { readNodeRunOutputFixtures, readTaskFixtures, readNodeRunFixtures } from
 
 import { first, queryRows } from '@/platform/persistence/queryHelpers'
 import { DEFAULT_PROTOCOL_RETRY_BUDGET } from '@agent-workflow/shared'
-import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'

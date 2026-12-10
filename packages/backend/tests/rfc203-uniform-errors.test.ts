@@ -15,14 +15,15 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import {
   taskListItemsProjection,
   taskListSummariesProjection,
-} from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+} from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { getTask } from './helpers/taskDetailRead'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { describeEachProvider } from './helpers/eachProvider'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
@@ -139,6 +140,7 @@ describeEachProvider('RFC-203 T4 — failureCode projection', (harness) => {
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )

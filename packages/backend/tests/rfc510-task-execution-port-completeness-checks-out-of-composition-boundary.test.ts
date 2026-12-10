@@ -209,8 +209,13 @@ const CALLS: Readonly<Record<string, readonly [readonly string[], readonly strin
     null,
   ],
   requireNodeRunPromptContentEffects: [[`${root('nodeRunPrompts')} x1`], null],
+  // RFC-682: the route operations' factory and the node-runs projection moved to task-execution's application.
   requireNodeRunPromptOperations: [
-    [`${TE}/infrastructure/sessionTreeRead x1`, `${TE}/infrastructure/taskRouteOperations x2`],
+    [
+      `${TE}/application/taskRoutes/taskRouteOperations x1`,
+      `${TE}/application/taskRoutes/taskRouteQueries x1`,
+      `${TE}/infrastructure/sessionTreeRead x1`,
+    ],
     null,
   ],
   requireTaskRunRootSelection: [[`${root('taskRunSelection')} x1`], ['selected']],

@@ -19,7 +19,8 @@ import { withO2Closure } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { SYSTEM_DECIDER } from '@agent-workflow/shared'
@@ -146,6 +147,7 @@ async function navKind(db: PersistenceDb, taskId: string, runId: string): Promis
       nodeRunPrompts: composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),
       db,
       createWorkflowExecutionQueries,
+      reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
     }),
     taskId,
   )

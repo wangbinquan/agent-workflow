@@ -5,7 +5,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListItemsProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'

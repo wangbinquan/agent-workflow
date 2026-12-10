@@ -18,7 +18,8 @@ import { DrizzleNodeRunLifecyclePersistence } from '@/modules/task-execution/inf
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { DrizzleSchedulerCompletionPersistence } from '@/modules/task-execution/infrastructure/schedulerCompletionPersistence'
 import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { freshestPriorRunWithOutput } from '@/modules/task-execution/application/agentRunHistory'
 import { pickFreshestReviewRun } from '@/modules/collaboration/infrastructure/review'
 import { findSelfGateRunForShard } from '@/modules/collaboration/infrastructure/clarify/service'
@@ -437,6 +438,7 @@ describeEachProvider('RFC-395 II-a A3 sites-b legacy decisions', (harness) => {
         clarifyNav: o2Ports(db).collaborationReads.clarifyNav,
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
         nodeRunPrompts: {
           async read() {
             return null

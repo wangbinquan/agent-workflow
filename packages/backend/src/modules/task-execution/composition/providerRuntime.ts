@@ -54,9 +54,9 @@ import {
 } from './localTaskRunSelection'
 import { createTaskDriverLifecyclePort } from '../infrastructure/taskDriverLifecycle'
 import {
-  createTaskRouteOperations,
+  composeTaskRouteOperations,
   type TaskRouteOperationsDependencies,
-} from '../infrastructure/taskRouteOperations'
+} from './taskRouteOperations'
 import {
   createDrizzleTaskArchiveMaintenanceCommand,
   type TaskArchiveContentBinding,
@@ -371,7 +371,7 @@ export function composeTaskExecutionProviderRuntime(
     readModels: persistence.reads,
     recovery: persistence.recoveryAdministration,
   })
-  const taskRoutes = createTaskRouteOperations({
+  const taskRoutes = composeTaskRouteOperations({
     executionPermits: dependencies.runtime.executionPermits,
     db,
     tasksList: dependencies.tasksList,

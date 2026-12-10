@@ -176,8 +176,12 @@ describe('RFC-103 T2 源码层接线断言（防再漂）', () => {
     const depsSrc = readFileSync(join(import.meta.dir, 'helpers/startTaskDeps.ts'), 'utf8')
     expect(depsSrc).toContain('resolveLaunchRuntimeConfig(configPath)')
     // RFC-359 AC-1（第 13 刀）改锚：`/api/tasks` 的两个 provider 绑定合成一个中立工厂。
+    // RFC-682: the factory is task-execution's application (`application/taskRoutes/taskRouteOperations.ts`).
     const routeOperations = readFileSync(
-      join(import.meta.dir, '../src/modules/task-execution/infrastructure/taskRouteOperations.ts'),
+      join(
+        import.meta.dir,
+        '../src/modules/task-execution/application/taskRoutes/taskRouteOperations.ts',
+      ),
       'utf8',
     )
     // RFC-359 AC-1（plan §5hn 批次二 ④）：6 → 5。工作流 JSON 启动改走与 PostgreSQL 共用的

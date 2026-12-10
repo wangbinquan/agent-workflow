@@ -14,7 +14,8 @@ import { withO2Closure } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -151,6 +152,7 @@ describeEachProvider('RFC-078 — taskNodeRunsProjection surfaces review round t
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -198,6 +200,7 @@ describeEachProvider('RFC-078 — taskNodeRunsProjection surfaces review round t
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -218,6 +221,7 @@ describeEachProvider('RFC-078 — taskNodeRunsProjection surfaces review round t
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )

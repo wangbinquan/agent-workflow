@@ -7,10 +7,10 @@
 
 | 编号 | 任务                                                                                                                                                                                   | 依赖 |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| T1   | collaboration：`TaskNodeRunClarifyNavPort.reviewDocumentVersions`（语句原样迁入，非 async）；两个用例桩                                                                                | —    |
-| T2   | infrastructure：读适配 `taskRouteReads.ts`（读投影语句与映射逐字、单飞合并）；application：读端口、工厂与访问门、multipart、diff、内建候选工作流                                       | T1   |
-| T3   | composition：`composition/taskRouteOperations.ts` 接手依赖类型并装配读适配、命令存储与修复存储；调用方改取；删旧文件与 RFC-681 的临时导出                                              | T2   |
-| T4   | 账本、单例清单、RFC-624 规则与 design §2 的锁随改；新守卫（含 `doc_versions` 的双引擎对拍），登记 guard-manifest                                                                       | T3   |
+| T1   | collaboration：`NodeRunClarifyNav` 与 `TaskNodeRunClarifyNavPort` 的 `reviewDocumentVersions`（语句原样迁入，实现与适配都非 async）与行类型；两个用例桩                                | —    |
+| T2   | infrastructure：读适配 `taskRouteReads.ts`（整段投影与单条语句逐字、单飞合并）；application：读端口、工厂与访问门、multipart、节点运行投影、事件 / stdout 归属门、diff、内建候选工作流 | T1   |
+| T3   | composition：`composition/taskRouteOperations.ts` 接手依赖类型并装配读适配、命令存储、修复存储、删除与解析器；调用方改取；删旧文件与 RFC-681 的临时导出                                | T2   |
+| T4   | 账本、单例清单、RFC-624 规则与 design §2 的用例和锁随改（测试侧 83 个文件，helper `taskRouteReads.ts`）；新守卫（含双引擎对拍）与双引擎黄金，登记 guard-manifest                       | T3   |
 | T5   | 集中验证：tsgo、eslint、prettier、depcheck、lint:promises、架构报表门（在提交后的副本里）；后端全量（`--randomize`，提交后的副本）；PostgreSQL 跑行为套件与守卫；前台的 `diff.test.ts` | T4   |
 | T6   | 实现门（派生只读 subagent，只审功能），修本人 findings；提交推送，按 exact SHA 跟 CI；RFC-294 plan §1.2、S15 / S17 进度；`design/plan.md` 与 `STATE.md` 转 Done                        | T5   |
 

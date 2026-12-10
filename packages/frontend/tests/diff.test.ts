@@ -144,7 +144,8 @@ diff --git a/readme.md b/readme.md
   //
   // RFC-359 AC-1：发射点搬了家。多仓 diff 的拼装此前住在 `services/task.ts#getTaskDiff`，
   // 纯读三件两个引擎合一之后它是 `taskDiffProjection`，住在
-  // `modules/task-execution/infrastructure/taskRouteOperations.ts`。
+  // `modules/task-execution/infrastructure/taskRouteOperations.ts`；RFC-682 把它连同读用例搬进
+  // application，现住 `modules/task-execution/application/taskRoutes/taskRouteQueries.ts`（旧文件已删）。
   //（命名债 §5hj 已还清：那个文件此前叫 `postgresqlTaskRouteOperations.ts`，而它 22 个导出里
   // 15 个被 SQLite 侧直接消费——早就是两个引擎共用的实现，只有名字钉在 PG 上。
   // PG 的**装配绑定**留在原名那个 215 行的小文件里。）
@@ -157,7 +158,7 @@ diff --git a/readme.md b/readme.md
     const backend = readFileSync(
       path.resolve(
         here,
-        '../../backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts',
+        '../../backend/src/modules/task-execution/application/taskRoutes/taskRouteQueries.ts',
       ),
       'utf8',
     )

@@ -214,7 +214,8 @@ describe('RFC-247 — every redactor has an outlet', () => {
     // branches) converge on the source and mount codecs. Lock every forwarding
     // edge and both redactors, including the absent-mount fallback.
     const detail = read('modules/task-execution/infrastructure/taskDetailQueries.ts')
-    const routes = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
+    // RFC-682: the detail and list projections moved verbatim into the task route read adapter.
+    const routes = read('modules/task-execution/infrastructure/taskRouteReads.ts')
     for (const source of [detail, routes]) {
       expect(source).toMatch(
         /projectStoredTaskRepositorySurface\(\s*row(?:\.task)?,\s*repoRows\.map\(decodeTaskRepositoryMount\),\s*(?:frozenNodeRows|nodeRows)\.map\(\(node\) => node\.path\),?\s*\)/,

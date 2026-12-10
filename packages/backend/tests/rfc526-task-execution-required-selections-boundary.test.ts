@@ -64,7 +64,9 @@ const RUN_SELECTION = C('localTaskRunSelection.ts')
 const ARCHIVE = C('taskArchiveMaintenance.ts')
 const PERSISTENCE = C('taskExecutionPersistence.ts')
 const CANCELLATION = C('taskCancellation.ts')
-const ROUTES = TE('infrastructure', 'taskRouteOperations.ts')
+// RFC-682: the route operations' dependencies are the composition's; the node-runs projection is the application's.
+const ROUTES = C('taskRouteOperations.ts')
+const ROUTE_QUERIES = TE('application', 'taskRoutes', 'taskRouteQueries.ts')
 const DELETE = TE('infrastructure', 'taskDelete.ts')
 const BINDINGS = at(
   'modules',
@@ -239,9 +241,9 @@ describe('RFC-526 ① 选项的形状', () => {
     const routes = members(ROUTES, text(ROUTES), 'TaskRouteOperationsDependencies')
     expect([routes.get('nodeRunPrompts'), routes.get('effects')]).toEqual([false, false])
     // The node-runs projection takes its prompt operations from its caller (the route operations give theirs).
-    expect(members(ROUTES, text(ROUTES), 'taskNodeRunsProjection').get('nodeRunPrompts')).toBe(
-      false,
-    )
+    expect(
+      members(ROUTE_QUERIES, text(ROUTE_QUERIES), 'taskNodeRunsProjection').get('nodeRunPrompts'),
+    ).toBe(false)
     expect(squash(text(DELETE))).toContain('effects:TaskDeletionEffects')
     expect(squash(text(DELETE))).not.toContain('effects?:TaskDeletionEffects')
   })

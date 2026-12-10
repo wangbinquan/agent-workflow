@@ -1028,6 +1028,19 @@ export const RFC681_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-682 (RFC-294 S15 batch 4b): the task route read projections, their factory and the rest of the route file left
+// task-execution's infrastructure route file, which is deleted (no forwarding module): the factory and the read use cases
+// are in `application/taskRoutes/`, the statements in `infrastructure/taskRouteReads.ts`, the assembly in
+// `composition/taskRouteOperations.ts`.
+export const RFC682_OLD = ['modules/task-execution/infrastructure/taskRouteOperations'] as const
+
+export const RFC682_RULE: MigrationReferenceRule = {
+  id: 'RFC-682',
+  sourceFile: 'packages/backend/tests/rfc682-task-route-queries-application-boundary.test.ts',
+  title: '没有文件再经任何写法取已删除的任务路由 infrastructure 文件',
+  oldPaths: RFC682_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1071,6 +1084,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC679_RULE,
   RFC680_RULE,
   RFC681_RULE,
+  RFC682_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

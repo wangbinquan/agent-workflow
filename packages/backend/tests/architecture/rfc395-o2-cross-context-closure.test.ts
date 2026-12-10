@@ -26,7 +26,9 @@ const closed: Readonly<Record<string, readonly string[]>> = {
   'collaboration/infrastructure/humanGateOperationJournal.ts': ['tasks'],
   'task-execution/infrastructure/taskArchiveContentCoordinator.ts': ['clarifyRounds'],
   'task-execution/infrastructure/taskRecoveryOperations.ts': ['clarifyRounds'],
-  'task-execution/infrastructure/taskRouteOperations.ts': ['clarifyRounds'],
+  // RFC-682: the task route read projections' statements moved to the read adapter (the node-run projection itself is
+  // in application, which names no table).
+  'task-execution/infrastructure/taskRouteReads.ts': ['clarifyRounds'],
 }
 function violations(file: string, text: string) {
   return referencedPersistenceTables(

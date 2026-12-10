@@ -2,10 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
-  nodeRunStdoutProjection,
   STDOUT_OMITTED_MARKER,
   STDOUT_TAIL_BUDGET_BYTES,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/infrastructure/taskRouteReads'
+import { nodeRunStdoutProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import {
@@ -158,13 +159,14 @@ describeEachProvider('task-execution output read budget contract', (harness) => 
     try {
       const output = await nodeRunStdoutProjection(
         {
-          db: harness.db,
-          archivedEvents: {
-            async read() {
-              archiveReads++
-              throw new Error('older archive must not be read when live rows fill the tail')
+          reads: taskRouteReadsFor(harness.db, {
+            archivedEvents: {
+              async read() {
+                archiveReads++
+                throw new Error('older archive must not be read when live rows fill the tail')
+              },
             },
-          },
+          }),
         },
         'stdout-task',
         'stdout-run',

@@ -18,7 +18,8 @@ import {
 import {
   nodeRunEventsProjection,
   nodeRunStdoutProjection,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { archiveEventsWithStore } from '@/platform/persistence/sqlite/systemEventsArchive'
 import { createTaskNodeEventArchiveStore } from '@/modules/task-execution/composition'
 import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
@@ -148,14 +149,18 @@ describeEachProvider('RFC-370 hosted node event archive', (harness) => {
       parentSessionId: 'root-session',
     })
     const page = await nodeRunEventsProjection(
-      { db: f.db, archivedEvents: archive },
+      { reads: taskRouteReadsFor(f.db, { archivedEvents: archive }) },
       'task',
       'run',
       { limit: 100 },
     )
     expect(page.events.map((event) => event.id)).toEqual(f.all.map((event) => event.id))
     expect(
-      await nodeRunStdoutProjection({ db: f.db, archivedEvents: archive }, 'task', 'run'),
+      await nodeRunStdoutProjection(
+        { reads: taskRouteReadsFor(f.db, { archivedEvents: archive }) },
+        'task',
+        'run',
+      ),
     ).toBe(f.all.map((event) => event.payload).join('\n'))
     expect(await archive.files('task')).toHaveLength(1)
     f.objects.tamper('body')

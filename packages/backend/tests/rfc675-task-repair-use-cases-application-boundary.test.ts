@@ -104,7 +104,8 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
 }
 /** Unrelated declarations that share a moved name (they predate RFC-675), pinned one by one. */
 const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
-  loadTask: [`${TE}infrastructure/taskRouteOperations`],
+  // RFC-682: the task detail read moved verbatim into the task route read adapter.
+  loadTask: [`${TE}infrastructure/taskRouteReads`],
   unavailable: [
     'bootstrap/deployment',
     'modules/source-control/infrastructure/crewstation/taskWorkspace',

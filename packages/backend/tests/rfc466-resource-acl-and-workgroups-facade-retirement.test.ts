@@ -129,9 +129,14 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
     // RFC-681: the sync gate and the preview moved to task-execution's application, in one file.
     const routes = read('modules/task-execution/application/taskRoutes/syncWorkflow.ts')
     expect(routes.split('await dependencies.canViewWorkflow(actor, workflow)').length - 1).toBe(2)
-    expect(read('modules/task-execution/infrastructure/taskRouteOperations.ts')).not.toMatch(
-      /\bcanViewResource\(/,
-    )
+    // RFC-682: the old route file is gone; its successors (factory, read use cases, read adapter, assembly) take none.
+    for (const path of [
+      'modules/task-execution/application/taskRoutes/taskRouteOperations.ts',
+      'modules/task-execution/application/taskRoutes/taskRouteQueries.ts',
+      'modules/task-execution/infrastructure/taskRouteReads.ts',
+      'modules/task-execution/composition/taskRouteOperations.ts',
+    ])
+      expect(read(path)).not.toMatch(/\bcanViewResource\(/)
     expect(routes).not.toMatch(/\bcanViewResource\(/)
     expect(
       read('modules/task-execution/application/ports/agentLaunchResourceOperations.ts'),

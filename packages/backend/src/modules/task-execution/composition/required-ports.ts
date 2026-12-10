@@ -34,7 +34,7 @@ export interface DigitalEmployeeWorkspacePort {
   >
 }
 
-import type { ClarifyRoundStatus } from '@agent-workflow/shared'
+import type { ClarifyRoundStatus, DocVersionDecision } from '@agent-workflow/shared'
 import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/taskArchiveSections'
 
 export type { TaskArchiveCollaborationSectionsPort }
@@ -126,8 +126,30 @@ export interface TaskCollaborationReadPorts {
   readonly members: TaskMembershipFactsPort
 }
 
+/**
+ * RFC-682: one review document version as the node-run projection reads it (the nine columns of HEAD 48971783's
+ * `doc_versions` read in `infrastructure/taskRouteOperations.ts`): it feeds the review round timing, the current round
+ * selection and the human-conclusion check.
+ */
+export interface TaskNodeRunReviewDocumentVersion {
+  readonly reviewNodeRunId: string
+  readonly createdAt: number
+  readonly versionIndex: number
+  readonly decision: DocVersionDecision
+  readonly decidedAt: number | null
+  readonly decidedBy: string | null
+  readonly itemIndex: number | null
+  readonly roundGeneration: number | null
+  readonly reviewIteration: number
+}
+
 export interface TaskNodeRunClarifyNavPort {
   latestRoundStatusByRun(taskId: string): Promise<ReadonlyMap<string, ClarifyRoundStatus>>
+  /**
+   * RFC-682: the task's review document versions (collaboration owns `doc_versions`). Not async: it hands back the
+   * pending query, so the node-run projection's reads start in HEAD's order (history, clarify statuses, versions).
+   */
+  reviewDocumentVersions(taskId: string): PromiseLike<readonly TaskNodeRunReviewDocumentVersion[]>
 }
 
 export type { TaskMembershipOperationsPort } from '../application/ports/taskMembershipOperations'

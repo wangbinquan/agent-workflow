@@ -7,7 +7,7 @@ import {
   loadTaskProjection,
   taskListSummariesProjection,
   taskListItemsProjection,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { loadAgentPersistenceRows } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { projectTaskSubject } from '@/modules/task-execution/domain/taskSubject'

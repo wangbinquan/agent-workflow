@@ -32,9 +32,10 @@ import {
 } from '../tests/helpers/model'
 import { makeVersionedStubOpencode } from '../tests/fixtures/versionedStubOpencode'
 import { seedTestDefaultOpencodeRuntime } from '../tests/helpers/executionRuntimeFixture'
-import { taskListSummariesProjection as listTasks } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListSummariesProjection as listTasks } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { nodeRunEventsProjection as getNodeRunEvents } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { nodeRunEventsProjection as getNodeRunEvents } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from '../tests/helpers/taskRouteReads'
 import { launchTestTask as startTask } from '../tests/helpers/productionTaskLaunch'
 import { createTaskExecutionTestTopology } from '../tests/helpers/taskExecutionTestTopology'
 import { createLogger } from '@/platform/logging/logger'
@@ -130,15 +131,24 @@ export async function scenarioEvents(): Promise<void> {
   })
 
   await bench('events_fetch_first_500', () =>
-    getNodeRunEvents({ db }, taskId, nodeRunId, { since: 0, limit: 500 }),
+    getNodeRunEvents({ reads: taskRouteReadsFor(db) }, taskId, nodeRunId, { since: 0, limit: 500 }),
   )
   await bench('events_fetch_next_500_cursor', async () => {
-    const first = await getNodeRunEvents({ db }, taskId, nodeRunId, { since: 0, limit: 500 })
+    const first = await getNodeRunEvents({ reads: taskRouteReadsFor(db) }, taskId, nodeRunId, {
+      since: 0,
+      limit: 500,
+    })
     const cursor = first.events[first.events.length - 1]?.id ?? 0
-    return getNodeRunEvents({ db }, taskId, nodeRunId, { since: cursor, limit: 500 })
+    return getNodeRunEvents({ reads: taskRouteReadsFor(db) }, taskId, nodeRunId, {
+      since: cursor,
+      limit: 500,
+    })
   })
   await bench('events_full_1000_in_one_call', () =>
-    getNodeRunEvents({ db }, taskId, nodeRunId, { since: 0, limit: 1000 }),
+    getNodeRunEvents({ reads: taskRouteReadsFor(db) }, taskId, nodeRunId, {
+      since: 0,
+      limit: 1000,
+    }),
   )
 
   db.$client.close()

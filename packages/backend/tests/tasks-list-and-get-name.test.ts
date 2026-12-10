@@ -7,7 +7,7 @@
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
-import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'

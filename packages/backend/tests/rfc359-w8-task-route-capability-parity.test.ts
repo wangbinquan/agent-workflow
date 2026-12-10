@@ -88,7 +88,7 @@ import {
   createTaskLifecycleDurableConsumerDefinitions,
   taskLifecycleCommittedEventCodec,
 } from '@/modules/task-execution/application/taskLifecycleConsumers'
-import { createTaskRouteOperations } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { composeTaskRouteOperations } from '@/modules/task-execution/composition/taskRouteOperations'
 import { createDatabaseTaskLifecycleWsProjector } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
@@ -241,7 +241,7 @@ function resourceAuthorityFor(db: PersistenceDb): () => never {
  */
 function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOperations {
   const db = harness.db
-  return createTaskRouteOperations(
+  return composeTaskRouteOperations(
     withO2Closure({
       executionPermits: testExecutionPermits,
       taskMembership: o2TaskMembership(db),

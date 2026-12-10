@@ -35,7 +35,9 @@ const SYNC = `${TE}application/taskRoutes/syncWorkflow`
 const GATES = `${TE}application/taskRoutes/taskRouteGates`
 const PORTS = `${TE}application/ports/taskRouteCommands`
 const SESSION = `${TE}infrastructure/taskRouteCommandSession`
-const ROUTES = `${TE}infrastructure/taskRouteOperations`
+// RFC-682: the route operations' factory moved to application (the infrastructure route file is deleted); it still
+// declares and re-exports none of the moved names and calls the commands from their application files.
+const ROUTES = `${TE}application/taskRoutes/taskRouteOperations`
 const RULES = `${TE}domain/taskRetry`
 const ROWS = `${TE}domain/taskCreationRows`
 const PARTICIPANT = `${TE}infrastructure/taskCreationParticipant`

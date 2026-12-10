@@ -8,7 +8,8 @@ import { withO2Closure } from './helpers/o2Closure'
 //   - Empty-array payload distinct from NULL.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -103,6 +104,7 @@ describeEachProvider('RFC-046 — taskNodeRunsProjection surfaces injectedMemori
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -126,6 +128,7 @@ describeEachProvider('RFC-046 — taskNodeRunsProjection surfaces injectedMemori
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -142,6 +145,7 @@ describeEachProvider('RFC-046 — taskNodeRunsProjection surfaces injectedMemori
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -158,6 +162,7 @@ describeEachProvider('RFC-046 — taskNodeRunsProjection surfaces injectedMemori
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )

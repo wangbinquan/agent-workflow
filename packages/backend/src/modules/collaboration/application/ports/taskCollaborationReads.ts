@@ -1,4 +1,4 @@
-import type { ClarifyRoundStatus } from '@agent-workflow/shared'
+import type { ClarifyRoundStatus, DocVersionDecision } from '@agent-workflow/shared'
 
 export interface RecoveryHumanGateFacts {
   designerParkEntries(taskId: string): Promise<
@@ -64,4 +64,19 @@ export interface TaskMembershipFacts {
 
 export interface NodeRunClarifyNav {
   latestRoundStatusByRun(taskId: string): Promise<ReadonlyMap<string, ClarifyRoundStatus>>
+  /** RFC-682: the task's review document versions for task-execution's node-run projection (the pending query). */
+  reviewDocumentVersions(taskId: string): PromiseLike<readonly NodeRunReviewDocumentVersion[]>
+}
+
+/** RFC-682: the nine `doc_versions` columns the node-run projection reads. */
+export interface NodeRunReviewDocumentVersion {
+  readonly reviewNodeRunId: string
+  readonly createdAt: number
+  readonly versionIndex: number
+  readonly decision: DocVersionDecision
+  readonly decidedAt: number | null
+  readonly decidedBy: string | null
+  readonly itemIndex: number | null
+  readonly roundGeneration: number | null
+  readonly reviewIteration: number
 }

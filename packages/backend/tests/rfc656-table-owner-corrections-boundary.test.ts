@@ -84,7 +84,8 @@ const CLOSED = [
   ['lifecycleAlerts', 'task-execution/infrastructure/taskArchiveContentCoordinator.ts'],
   ['lifecycleAlerts', 'task-execution/infrastructure/taskListPage/query.ts'],
   ['lifecycleAlerts', 'task-execution/infrastructure/taskRecoveryOperations.ts'],
-  ['lifecycleAlerts', 'task-execution/infrastructure/taskRouteOperations.ts'],
+  // RFC-682: the task list's alert counts moved verbatim to the task route read adapter, key and all.
+  ['lifecycleAlerts', 'task-execution/infrastructure/taskRouteReads.ts'],
   // RFC-675: the repair statements moved from `taskRouteRepairOperations.ts` to the repair store, keys and all.
   ['lifecycleAlerts', 'task-execution/infrastructure/taskRepairStore.ts'],
   ['lifecycleRepairAudit', 'task-execution/infrastructure/taskRepairStore.ts'],

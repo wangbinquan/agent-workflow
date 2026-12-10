@@ -29,8 +29,8 @@ import type { TaskSubject } from '@/modules/task-execution/public/types'
 import {
   loadTaskProjection,
   taskListSummariesProjection,
-  taskRouteCommandReads,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/infrastructure/taskRouteReads'
+import { composeTaskRouteCommandReads } from '@/modules/task-execution/composition/taskRouteOperations'
 import { assertManualExecutionAllowedProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteGates'
 import {
   assertTaskWorkflowSyncable,
@@ -430,7 +430,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       }
       const validateHostWorkflow = seam.validateHostWorkflow
       const dependencies = {
-        reads: taskRouteCommandReads({ db, createWorkflowExecutionQueries }),
+        reads: composeTaskRouteCommandReads({ db, createWorkflowExecutionQueries }),
         activity,
         resourceAuthorityFor,
         canViewWorkflow,
@@ -458,7 +458,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     })
     await assertManualExecutionAllowedProjection(
       {
-        reads: taskRouteCommandReads({ db, createWorkflowExecutionQueries }),
+        reads: composeTaskRouteCommandReads({ db, createWorkflowExecutionQueries }),
         resourceAuthorityFor,
       },
       actor,

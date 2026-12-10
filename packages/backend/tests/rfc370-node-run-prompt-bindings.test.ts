@@ -45,7 +45,8 @@ import { composeNodeRunPromptOperations } from '@/modules/task-execution/composi
 import type { NodeRunPromptOperations } from '@/modules/task-execution/public/types'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import type { NodeRunPromptReader } from '@/modules/task-execution/public/queries'
@@ -190,7 +191,12 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
     const content = Object.freeze(new Content()),
       prompts = composeNodeRunPromptOperations(content)
     const detail = await taskNodeRunsProjection(
-      withO2Closure({ db, createWorkflowExecutionQueries, nodeRunPrompts: prompts }),
+      withO2Closure({
+        db,
+        createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
+        nodeRunPrompts: prompts,
+      }),
       taskId,
     )
     expect(detail.runs.map((run) => run.promptText)).toEqual([...bodies.values()])
@@ -898,7 +904,8 @@ test('the bundle forwards selected prompts to both unchanged provider route fact
   expect(compact(properties(factoryResult(routes), sf).get('nodeRunPrompts')!, sf)).toBe(
     'selection.nodeRunPrompts',
   )
+  // RFC-682: the provider runtime composes the route operations (`composition/taskRouteOperations.ts`).
   const runtime = source('modules/task-execution/composition/providerRuntime.ts')
-  const route = onlyCall(runtime, runtime, 'createTaskRouteOperations')
+  const route = onlyCall(runtime, runtime, 'composeTaskRouteOperations')
   expect(compact(route.arguments[0]!, runtime)).toContain('...routeDependencies,')
 })

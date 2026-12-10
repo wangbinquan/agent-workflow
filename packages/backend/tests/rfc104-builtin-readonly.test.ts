@@ -711,8 +711,9 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     // 它那道 `assertWorkflowSnapshotLaunchable`（= 带候选的启动期静态校验）现在由**共用的
     // 启动编排**做——multipart 路由把冻结快照 / 版本围栏 / 静态校验 / 启动输入契约整串
     // 交给启动参与者，内置工作流在冻结资源快照那一步就被 `assertNotBuiltin` 挡住。
+    // RFC-682: the multipart launch moved to task-execution's application.
     const sharedMultipart = readFileSync(
-      resolve(SRC, 'modules', 'task-execution', 'infrastructure', 'taskRouteOperations.ts'),
+      resolve(SRC, 'modules', 'task-execution', 'application', 'taskRoutes', 'taskRouteQueries.ts'),
       'utf-8',
     )
     expect(sharedMultipart).toContain('dependencies.launches.launch(')
@@ -741,16 +742,32 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     expect(manualGate).toContain('export async function assertManualExecutionAllowedProjection(')
     expect(manualGate).toContain("assertNotBuiltin('workflow', candidate)")
     // The binding the factory's store hands the gate (the commands' tests' read binding has the same text).
-    const storeStart = sharedMultipart.indexOf('export function taskRouteCommandStore(')
+    // RFC-682: the composition builds the commands' store (with the read adapter's task detail) and the application's
+    // factory takes it as a port; the built-in candidate read is the application's.
+    const assembly = readFileSync(
+      resolve(SRC, 'modules', 'task-execution', 'composition', 'taskRouteOperations.ts'),
+      'utf-8',
+    )
+    const storeStart = assembly.indexOf('export function composeTaskRouteCommandStore(')
     expect(storeStart).toBeGreaterThan(-1)
-    const storeBody = sharedMultipart.slice(
-      storeStart,
-      sharedMultipart.indexOf('\n}\n', storeStart),
-    )
+    const storeBody = assembly.slice(storeStart, assembly.indexOf('\n}\n', storeStart))
     expect(storeBody).toContain(
-      'workflowIdentity: (workflowId) => builtinCandidateWorkflow(source, workflowId)',
+      'workflowIdentity: (workflowId) => builtinCandidateWorkflow(detail, workflowId)',
     )
-    expect(sharedMultipart).toContain('const store = taskRouteCommandStore(dependencies)')
+    expect(assembly).toContain('commands: composeTaskRouteCommandStore(dependencies),')
+    const factory = readFileSync(
+      resolve(
+        SRC,
+        'modules',
+        'task-execution',
+        'application',
+        'taskRoutes',
+        'taskRouteOperations.ts',
+      ),
+      'utf-8',
+    )
+    expect(factory).toContain('const store = dependencies.commands')
+    expect(sharedMultipart).toContain('export async function builtinCandidateWorkflow(')
     expect(tasksSrc).toContain(
       "operations.resume({\n        actor,\n        taskId: c.req.param('id'),",
     )

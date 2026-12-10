@@ -79,7 +79,9 @@ const CANDIDATE_PORT = SC('application', 'ports', 'repositoryCandidateEffects.ts
 const MIRRORS_PORT = SC('application', 'ports', 'repositoryMirrors.ts')
 const COMMIT_PUSH = TE('infrastructure', 'commitPushAttempt.ts')
 const PARTICIPANTS = TE('infrastructure', 'taskExecutionRuntimeParticipants.ts')
-const ROUTES = TE('infrastructure', 'taskRouteOperations.ts')
+// RFC-682: the route operations' dependencies are the composition's; the diff is the application's.
+const ROUTES = TE('composition', 'taskRouteOperations.ts')
+const ROUTE_QUERIES = TE('application', 'taskRoutes', 'taskRouteQueries.ts')
 const REPAIR = TE('application', 'taskRepair.ts')
 const TASK_UPLOADS = TE('infrastructure', 'taskWorkspaceUploads.ts')
 const UPLOAD_APP = TE('application', 'workspaceUploads.ts')
@@ -314,7 +316,9 @@ describe('RFC-527 ① 选项的形状', () => {
     expect(
       members(ROUTES, text(ROUTES), 'TaskRouteOperationsDependencies').get('workspaceReads'),
     ).toBe(false)
-    expect(members(ROUTES, text(ROUTES), 'taskDiffProjection').get('workspaceReads')).toBe(false)
+    expect(
+      members(ROUTE_QUERIES, text(ROUTE_QUERIES), 'taskDiffProjection').get('workspaceReads'),
+    ).toBe(false)
     expect(members(REPAIR, text(REPAIR), 'TaskRepairDependencies').get('workspaceReads')).toBe(
       false,
     )

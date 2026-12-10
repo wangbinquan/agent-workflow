@@ -34,13 +34,19 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
   test('route composition constructs the owner-native repair face instead of accepting one', () => {
     // RFC-359 AC-1（第 13 刀）改锚：本条钉的是**装配**（工厂自己造修复面，而不是收一个进来）。
     // 两个 provider 绑定合成一个中立工厂之后，装配就住在共用实现里——两个引擎共用这一条。
-    const source = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
+    // RFC-682: the factory is task-execution's application and takes the repair store as a port; the composition
+    // builds the store on the route's handle.
+    const source = read('modules/task-execution/application/taskRoutes/taskRouteOperations.ts')
+    const composition = read('modules/task-execution/composition/taskRouteOperations.ts')
     expect(source).toContain('createTaskRepairOperations({')
-    expect(source).toContain('store: createTaskRepairStore(dependencies.db),')
+    expect(source).toContain('store: dependencies.repairStore,')
+    expect(composition).toContain('repairStore: createTaskRepairStore(dependencies.db),')
     expect(source).toContain('repairOptions: (input) => repairs.repairOptions(input)')
     expect(source).toContain('applyRepair: (input) => repairs.applyRepair(input)')
-    expect(source).not.toContain('dependencies.repairs')
-    expect(source).not.toContain('@/platform/persistence/sqlite')
+    for (const text of [source, composition]) {
+      expect(text).not.toContain('dependencies.repairs')
+      expect(text).not.toContain('@/platform/persistence/sqlite')
+    }
   })
 
   test('provider session owns restartable task writers and late route composition', () => {

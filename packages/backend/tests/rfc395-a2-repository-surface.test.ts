@@ -16,7 +16,7 @@ import { getTask } from './helpers/taskDetailRead'
 import {
   loadTaskProjection,
   taskListSummariesProjection,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+} from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
 import {

@@ -14,10 +14,9 @@ import {
   taskFixture,
   workflowFixture,
 } from './helpers/model'
-import {
-  taskNodeRunsProjection,
-  loadTaskProjection,
-} from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { loadTaskProjection } from '@/modules/task-execution/infrastructure/taskRouteReads'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { taskExecutionKind } from '@agent-workflow/shared'
@@ -96,6 +95,7 @@ describeEachProvider('RFC-072 — taskNodeRunsProjection surfaces output kind', 
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -121,6 +121,7 @@ describeEachProvider('RFC-072 — taskNodeRunsProjection surfaces output kind', 
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )
@@ -162,6 +163,7 @@ describeEachProvider('RFC-072 — taskNodeRunsProjection surfaces output kind', 
         ),
         db,
         createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(db, { createWorkflowExecutionQueries }),
       }),
       taskId,
     )

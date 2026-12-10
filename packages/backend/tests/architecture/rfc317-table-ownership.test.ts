@@ -82,10 +82,9 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-677 (S17 batch 12, entry F) deleted one (the autonomous clarify dismissal requeues through task-execution's participant).
 // RFC-678 (S17 batch 12, entry G) deleted nine (the workgroup task room moved into task-execution with its four tables).
 // RFC-680 (S17 batch 13) deleted four (the development adapter definitions' storage moved into development automation).
-const INITIAL_DEBT = new Set([
-  'a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7',
-  'e3f7740fb19a736594820e12a8adaa4e2c7af34e7ee9ad711327237b04f86794',
-])
+// RFC-682 (S15 batch 4b) deleted one (the node-run projection reads the review document versions through collaboration's
+// `TaskNodeRunClarifyNavPort`).
+const INITIAL_DEBT = new Set(['a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7'])
 
 const units = packageSrcUnits(REPO_ROOT, 'backend')
 const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)

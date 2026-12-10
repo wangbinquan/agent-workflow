@@ -1,6 +1,6 @@
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { describeEachProvider } from './helpers/eachProvider'
 // RFC-298 — task detail derives a minimal webhook source link from the task's
 // own frozen context. Raw context remains private, historical flat rows are

@@ -383,7 +383,8 @@ export const ANCHORS: readonly Anchor[] = [
     id: 'provider runtime → route operations',
     file: RUNTIME,
     count: 1,
-    match: prop('tasksList', 'dependencies.tasksList', 'createTaskRouteOperations'),
+    // RFC-682: the provider runtime composes the route operations (`composition/taskRouteOperations.ts`).
+    match: prop('tasksList', 'dependencies.tasksList', 'composeTaskRouteOperations'),
   },
   {
     id: 'provider runtime builds the alert notices',
@@ -405,7 +406,8 @@ export const ANCHORS: readonly Anchor[] = [
   },
   {
     id: 'route operations → deletion',
-    file: `${TE}infrastructure/taskRouteOperations.ts`,
+    // RFC-682: the composition binds the deletion it hands the application's factory as a port.
+    file: `${TE}composition/taskRouteOperations.ts`,
     count: 1,
     match: prop('tasksList', 'dependencies.tasksList', 'deleteTask'),
   },

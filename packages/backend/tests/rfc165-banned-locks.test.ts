@@ -141,8 +141,9 @@ describe('RFC-165 — raw-key guard wiring (source lock)', () => {
     //（`launchMultipartTask`，与 JSON 路由各自一处，意图一个字没变）。
     const routeSrc = read('packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts')
     expect(countOf(routeSrc, 'rejectRetiredStartTaskKeys(')).toBeGreaterThanOrEqual(1)
+    // RFC-682: the multipart launch moved to task-execution's application.
     const sharedMultipart = read(
-      'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts',
+      'packages/backend/src/modules/task-execution/application/taskRoutes/taskRouteQueries.ts',
     )
     expect(countOf(sharedMultipart, 'rejectRetiredStartTaskKeys(')).toBeGreaterThanOrEqual(1)
   })

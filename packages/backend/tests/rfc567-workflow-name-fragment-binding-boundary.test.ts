@@ -23,7 +23,7 @@ import type { bindTaskGateOpenCondition } from '../src/modules/task-execution/in
 import type { createDatabaseTaskLifecycleWsProjection } from '../src/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import type { createDatabaseTaskListPage } from '../src/modules/task-execution/infrastructure/taskListPage'
 import type { WorkflowNameExpression } from '../src/modules/task-execution/infrastructure/taskRepositorySql'
-import type { TaskRouteOperationsDependencies } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import type { TaskRouteOperationsDependencies } from '../src/modules/task-execution/composition/taskRouteOperations'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -243,7 +243,8 @@ describe('RFC-567 —— 片段经入参到达 task-execution 的读模型', () 
     const expected: ReadonlyArray<readonly [string, string, number]> = [
       [`${TE}taskListPage/query.ts`, 'workflowName(db, sql`t.workflow_id`)', 3],
       [`${TE}taskListPage/filters.ts`, "workflowName(db, col('workflow_id')),", 1],
-      [`${TE}taskRouteOperations.ts`, 'workflowName(db, taskReadColumns(db).workflowId),', 1],
+      // RFC-682: the task list rows moved verbatim into the task route read adapter.
+      [`${TE}taskRouteReads.ts`, 'workflowName(db, taskReadColumns(db).workflowId),', 1],
       [
         `${TE}taskLifecycleWsProjection.ts`,
         'workflowName: workflowName(db, taskReadColumns(db).workflowId),',

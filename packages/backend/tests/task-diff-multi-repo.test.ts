@@ -25,7 +25,8 @@ import { tmpdir } from 'node:os'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { launchTestTask, launchTestTaskWithLocalRepo } from './helpers/productionTaskLaunch'
-import { taskDiffProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskDiffProjection } from '../src/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
@@ -104,8 +105,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     const diff = await taskDiffProjection(
       {
         workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-        db: h.db,
-        createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,
     )
@@ -143,8 +143,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     const diff = await taskDiffProjection(
       {
         workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-        db: h.db,
-        createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,
     )
@@ -185,8 +184,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     const diff = await taskDiffProjection(
       {
         workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-        db: h.db,
-        createWorkflowExecutionQueries,
+        reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
       },
       task.id,
     )

@@ -11,16 +11,6 @@
       "kind": "other",
       "why": "collaboration/infrastructure/clarify/autoDispatch.ts 仍直接使用 committed_events 的平台存储协议；需要把事件游标或对象发布操作封装为平台服务，不能伪装成业务 owner query。",
       "removeWhen": "RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application 时改经 platform/committed-events 的端口，删除此站点。"
-    },
-    {
-      "table": "docVersions",
-      "owner": "collaboration",
-      "file": "task-execution/infrastructure/taskRouteOperations.ts",
-      "module": "task-execution",
-      "tableId": "doc_versions",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRouteOperations.ts 仍依赖 doc_versions；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S15（存量用例归位）：taskRouteOperations.ts 迁入 application 时改经 collaboration 的端口，删除此站点。"
     }
   ]
 }

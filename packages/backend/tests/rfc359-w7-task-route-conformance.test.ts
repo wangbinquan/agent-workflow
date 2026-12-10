@@ -51,7 +51,7 @@ import { monotonicFactory } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
-import { createTaskRouteOperations } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { composeTaskRouteOperations } from '@/modules/task-execution/composition/taskRouteOperations'
 import { createTaskRouteLaunchOperations } from '@/modules/task-execution/application/launch/taskRouteLaunchOperations'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
 import type {
@@ -202,7 +202,7 @@ function resourceAuthorityFor(db: PersistenceDb): () => never {
  */
 function operations(harness: ProviderHarness): TaskRouteOperations {
   const db = harness.db
-  return createTaskRouteOperations(
+  return composeTaskRouteOperations(
     withO2Closure({
       executionPermits: testExecutionPermits,
       taskMembership: o2TaskMembership(db),

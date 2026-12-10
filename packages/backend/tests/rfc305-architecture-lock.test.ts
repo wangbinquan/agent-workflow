@@ -474,6 +474,9 @@ describe('RFC-305 identity-access architecture', () => {
       // is declared in the room's ports from identity-access's direct authority (RFC-642 keeps `ports/actor.ts` to its alias).
       'packages/backend/src/modules/task-execution/application/ports/workgroupTaskRoom.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskEngineRuntimeOptions.ts -> @/modules/identity-access/public/participants',
+      // RFC-682: the route operations' dependency type (`owners: OwnerIdentityQueries`) moved to the composition with
+      // `TaskRouteOperationsDependencies`; the list items' owner lookup moved to the read adapter (both type-only).
+      'packages/backend/src/modules/task-execution/composition/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
       // RFC-423: the hosted recovery selection and the recovery selection contracts moved into infrastructure.
       'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedRecoverySelection.ts -> @/modules/identity-access/public/participants',
       // RFC-357：列表页把 owner 身份收成一个**注入的端口**（`OwnerIdentityQueries`，
@@ -491,7 +494,7 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/taskListPage/database.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskListPage/projection.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRecoverySelection.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
+      'packages/backend/src/modules/task-execution/infrastructure/taskRouteReads.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/public/commands.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/workspace-insight/application/ports/actor.ts -> @/modules/identity-access/public/participants',

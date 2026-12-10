@@ -91,8 +91,9 @@ test('both actual provider route closures and standalone HTTP bind the same whol
       source,
     ),
   ).toBe('selection.effects')
+  // RFC-682: the provider runtime composes the route operations (`composition/taskRouteOperations.ts`).
   const runtime = load('modules/task-execution/composition/providerRuntime.ts')
-  const route = oneCall(runtime, 'createTaskRouteOperations')
+  const route = oneCall(runtime, 'composeTaskRouteOperations')
   expect(text(route.arguments[0]!, runtime)).toContain('...routeDependencies,')
 })
 
@@ -151,9 +152,10 @@ test('frozen start choice reaches initial and replacement sessions, PG session a
 })
 
 test('actual route delete forwards required activity and whole effects to the original shared owner', () => {
-  const source = load('modules/task-execution/infrastructure/taskRouteOperations.ts'),
+  // RFC-682: the composition binds the deletion (the application's factory takes it as a port).
+  const source = load('modules/task-execution/composition/taskRouteOperations.ts'),
     call = oneCall(source, 'deleteTask')
-  expect(owner(call).name!.text).toBe('createTaskRouteOperations')
+  expect(owner(call).name!.text).toBe('composeTaskRouteOperations')
   expect(call.arguments.slice(0, 2).map((node) => text(node, source))).toEqual([
     'dependencies.db',
     'taskId',

@@ -197,6 +197,25 @@ export function createTaskNodeRunClarifyNav(
       }
       return new Map([...latestRoundByRun].map(([id, round]) => [id, round.status]))
     },
+    // RFC-682 (RFC-294 S17): moved verbatim from task-execution's node-run projection (HEAD 48971783,
+    // `infrastructure/taskRouteOperations.ts`); not async — the pending query is handed back as is.
+    reviewDocumentVersions(taskId) {
+      const { docVersions } = tablesOf(db)
+      return db
+        .select({
+          reviewNodeRunId: docVersions.reviewNodeRunId,
+          createdAt: docVersions.createdAt,
+          versionIndex: docVersions.versionIndex,
+          decision: docVersions.decision,
+          decidedAt: docVersions.decidedAt,
+          decidedBy: docVersions.decidedBy,
+          itemIndex: docVersions.itemIndex,
+          roundGeneration: docVersions.roundGeneration,
+          reviewIteration: docVersions.reviewIteration,
+        })
+        .from(docVersions)
+        .where(eq(docVersions.taskId, taskId))
+    },
   }
 }
 

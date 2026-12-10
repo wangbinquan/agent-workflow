@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import {
   taskListItemsProjection,
   taskListSummariesProjection,
-} from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+} from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { taskFixture, workflowFixture } from './helpers/model'
 
 import { buildActor } from './helpers/auth/actor'

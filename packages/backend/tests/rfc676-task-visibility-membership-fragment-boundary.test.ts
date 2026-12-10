@@ -74,7 +74,7 @@ import type { createTaskChildrenRead } from '@/modules/task-execution/infrastruc
 import type { createTaskOverviewQuery } from '@/modules/task-execution/infrastructure/taskOverviewQuery'
 import type { ProcessTaskMembershipFacts } from '@/modules/task-execution/infrastructure/processTaskFacts'
 import type { createRealtimeTaskFacts } from '@/modules/task-execution/infrastructure/realtimeTaskFacts'
-import type { TaskRouteOperationsDependencies } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import type { TaskRouteOperationsDependencies } from '@/modules/task-execution/composition/taskRouteOperations'
 import type { TaskExecutionProviderRuntimeDependencies } from '@/modules/task-execution/composition/providerRuntime'
 import type { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import type { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'

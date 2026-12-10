@@ -7,7 +7,7 @@
 // exercised end-to-end by the scheduler fire path.
 import { taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
-import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'

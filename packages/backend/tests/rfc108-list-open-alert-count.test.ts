@@ -11,7 +11,7 @@ import { expect, test } from 'bun:test'
 import {
   taskListItemsProjection,
   taskListSummariesProjection,
-} from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+} from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { ulid } from 'ulid'
 

@@ -184,9 +184,14 @@ describe('RFC-470 —— 同步预览与同步门经端口读、经注入的校�
     // RFC-681: the sync gate and the preview moved to task-execution's application; the preview's reads come through
     // the commands' read port (a new set per preview, `createWorkflowSyncPreviewReads(db)` behind it).
     const routes = read('modules/task-execution/application/taskRoutes/syncWorkflow.ts')
-    expect(read('modules/task-execution/infrastructure/taskRouteOperations.ts')).not.toMatch(
-      /\bgetWorkflow\(/,
-    )
+    // RFC-682: the old route file is gone; its successors (factory, read use cases, read adapter, assembly) take none.
+    for (const path of [
+      'modules/task-execution/application/taskRoutes/taskRouteOperations.ts',
+      'modules/task-execution/application/taskRoutes/taskRouteQueries.ts',
+      'modules/task-execution/infrastructure/taskRouteReads.ts',
+      'modules/task-execution/composition/taskRouteOperations.ts',
+    ])
+      expect(read(path)).not.toMatch(/\bgetWorkflow\(/)
     expect(routes).not.toMatch(/\bgetWorkflow\(/)
     expect(routes.split('await dependencies.readWorkflow(task.workflowId)').length - 1).toBe(2)
     // RFC-478: the query takes its four reads through task-execution's own port instead of the db handle.

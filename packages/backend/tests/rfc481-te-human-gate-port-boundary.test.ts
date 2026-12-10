@@ -299,7 +299,8 @@ describe('RFC-481 —— 删除参与者工厂与转手字段', () => {
 
   test('task-execution 的路由依赖与 provider 运行时不再带 collaboration 字段', () => {
     for (const [path, name] of [
-      [`${TE}infrastructure/taskRouteOperations.ts`, 'TaskRouteOperationsDependencies'],
+      // RFC-682: the route operations' dependency type moved to the composition.
+      [`${TE}composition/taskRouteOperations.ts`, 'TaskRouteOperationsDependencies'],
       [`${TE}composition/providerRuntime.ts`, 'SelectedTaskExecutionProviderRuntime'],
     ] as const) {
       const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true)

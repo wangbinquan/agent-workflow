@@ -26,7 +26,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { retryNodeProjection } from '@/modules/task-execution/application/taskRoutes/retryNode'
-import { taskRouteCommandStore } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { composeTaskRouteCommandStore } from '@/modules/task-execution/composition/taskRouteOperations'
 import type { TaskContinuationDependencies } from './taskContinuationDependencies'
 import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/infrastructure/repositoryPreparationRetryCommand'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
@@ -179,7 +179,7 @@ export function createRetryEngine(
     async retry(input) {
       return await retryNodeProjection(
         {
-          store: taskRouteCommandStore({
+          store: composeTaskRouteCommandStore({
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             db,
             createWorkflowExecutionQueries,

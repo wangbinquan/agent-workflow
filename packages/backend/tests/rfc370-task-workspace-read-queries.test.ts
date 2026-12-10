@@ -27,7 +27,8 @@ import {
   selectRepositoryWorkspaceReadQueries,
   type RepositoryWorkspaceReadQueries,
 } from '@/modules/source-control/public/queries'
-import { taskDiffProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskDiffProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -216,14 +217,20 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     const id = await seedTask(provider.db, ref, null)
     await expect(
       taskDiffProjection(
-        { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+        {
+          reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+          workspaceReads: f.reads,
+        },
         id,
       ),
     ).rejects.toMatchObject({ code: 'task-no-base-commit', category: 'conflict' })
     expect(f.store.calls).toEqual([])
     await patchTaskFixture(provider.db, { id }, { baseCommit: 'base' })
     const missing = await taskDiffProjection(
-      { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+      {
+        reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+        workspaceReads: f.reads,
+      },
       id,
     ).catch((error: unknown) => error)
     expect(missing).toBeInstanceOf(DomainError)
@@ -236,7 +243,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     f.store.calls.length = 0
     mkdirSync(f.store.paths.get(ref)!)
     const invalid = await taskDiffProjection(
-      { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+      {
+        reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+        workspaceReads: f.reads,
+      },
       id,
     ).catch((error: unknown) => error)
     expect(invalid).toMatchObject({
@@ -262,7 +272,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
       }
       let finished = false
       const operation = taskDiffProjection(
-        { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+        {
+          reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+          workspaceReads: f.reads,
+        },
         id,
       ).then(
         (value) => {
@@ -354,7 +367,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
       }
     }
     const operation = taskDiffProjection(
-      { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+      {
+        reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+        workspaceReads: f.reads,
+      },
       id,
     )
     try {
@@ -414,7 +430,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     }
     let finished = false
     const operation = taskDiffProjection(
-      { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+      {
+        reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+        workspaceReads: f.reads,
+      },
       id,
     ).then((value) => {
       finished = true
@@ -436,7 +455,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     rmSync(join(repo.root, '中文未跟踪.txt'))
     expect(
       await taskDiffProjection(
-        { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+        {
+          reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+          workspaceReads: f.reads,
+        },
         id,
       ),
     ).toEqual({
@@ -458,7 +480,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
       }
       await expect(
         taskDiffProjection(
-          { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
+          {
+            reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+            workspaceReads: f.reads,
+          },
           id,
         ),
       ).rejects.toBe(failure)
@@ -479,7 +504,10 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
       })
       await expect(
         taskDiffProjection(
-          { db: provider.db, createWorkflowExecutionQueries, workspaceReads: incomplete },
+          {
+            reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
+            workspaceReads: incomplete,
+          },
           id,
         ),
       ).rejects.toThrow('Repository workspace reads require a complete query implementation')
@@ -487,8 +515,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     await expect(
       taskDiffProjection(
         {
-          db: provider.db,
-          createWorkflowExecutionQueries,
+          reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
           workspaceReads: null as unknown as RepositoryWorkspaceReadQueries,
         },
         id,
@@ -499,8 +526,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
       await taskDiffProjection(
         {
           workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-          db: provider.db,
-          createWorkflowExecutionQueries,
+          reads: taskRouteReadsFor(provider.db, { createWorkflowExecutionQueries }),
         },
         await seedTask(provider.db, repo.root, repo.base),
       ),

@@ -133,8 +133,9 @@ export function createTaskRouteCommandTransactions(
 }
 
 /**
- * The commands' reads on the root handle. The task detail projection and the workflow identity stay with the task
- * route read projections (`taskRouteOperations.ts`, RFC-682), which hand them in.
+ * The commands' reads on the root handle. The task detail projection and the workflow identity are the read adapter's
+ * (`taskRouteReads.ts`; RFC-682: the composition hands them in, the identity through the application's built-in
+ * candidate read).
  */
 export function createTaskRouteCommandReads(
   dependencies: Readonly<{

@@ -34,7 +34,7 @@ import type {
   AgentExecutionQueriesFactory,
   WorkflowExecutionQueriesFactory,
 } from '../src/modules/task-execution/infrastructure/executionResourceReads'
-import type { TaskRouteOperationsDependencies } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import type { TaskRouteOperationsDependencies } from '../src/modules/task-execution/composition/taskRouteOperations'
 import type { WorkgroupTurnsDependencies } from '../src/modules/task-execution/infrastructure/workgroupTurnsPersistence'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -241,10 +241,8 @@ describe('RFC-568 —— 工厂经入参到达消费方，调用点传的还是�
   test('九处消费方用入参里的工厂；两处事务里的读仍传事务句柄', () => {
     const TE = 'modules/task-execution/'
     const expected: ReadonlyArray<readonly [string, readonly string[]]> = [
-      [
-        `${TE}infrastructure/taskRouteOperations.ts`,
-        ['    .createWorkflowExecutionQueries(source.db)'],
-      ],
+      // RFC-682: the workflow identity next to a task moved verbatim into the read adapter.
+      [`${TE}infrastructure/taskRouteReads.ts`, ['    .createWorkflowExecutionQueries(source.db)']],
       // RFC-681: the sync's live-version re-read is the commands' read port (`workflowVersions`), on the route's handle.
       [
         `${TE}infrastructure/taskRouteCommandSession.ts`,

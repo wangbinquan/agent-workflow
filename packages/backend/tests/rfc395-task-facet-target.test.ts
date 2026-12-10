@@ -104,7 +104,7 @@ test('workspace replay accepts v2 and rejects the old or malformed envelope', ()
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { listSourceTerminationTargets } from '@/modules/task-execution/infrastructure/sourceTerminationTargets'
 import { findTaskAutomationReceipt } from '@/modules/task-execution/infrastructure/taskAutomationReceipts'
-import { taskListSummariesProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListSummariesProjection } from '@/modules/task-execution/infrastructure/taskRouteReads'
 import { taskWorkgroupConfigSelection } from '@/modules/task-execution/infrastructure/taskWorkgroupConfig'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 

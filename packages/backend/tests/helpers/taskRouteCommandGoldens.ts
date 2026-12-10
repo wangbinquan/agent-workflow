@@ -52,7 +52,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
-import { createTaskRouteOperations } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { composeTaskRouteOperations } from '@/modules/task-execution/composition/taskRouteOperations'
 import type { ProviderHarness } from './eachProvider'
 import type { Actor } from './auth/actor'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -380,7 +380,7 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
             : value
   }
   const seam = composeAgentLaunchResourceOperations({ db })
-  return createTaskRouteOperations(
+  return composeTaskRouteOperations(
     withO2Closure({
       executionPermits: testExecutionPermits,
       taskMembership: o2TaskMembership(db),

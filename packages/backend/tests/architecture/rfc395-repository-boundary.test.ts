@@ -330,11 +330,12 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
     // RFC-395 II-a A7 moved rowToTask into its owning query adapter.
     'modules/task-execution/infrastructure/taskDetailQueries.ts',
     'modules/task-execution/infrastructure/rootTaskAdmission.ts',
-    'modules/task-execution/infrastructure/taskRouteOperations.ts',
+    // RFC-682: the task detail and list projections moved verbatim into the task route read adapter.
+    'modules/task-execution/infrastructure/taskRouteReads.ts',
   ])
     expect(callsProjection(source(path), 'projectStoredTaskRepositorySurface'), path).toBe(true)
   for (const path of [
-    'taskRouteOperations.ts',
+    'taskRouteReads.ts',
     'taskLifecycleWsProjection.ts',
     'taskExecutionCatalogSources.ts',
     'taskListPage/projection.ts',
@@ -349,7 +350,7 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
   for (const path of [
     'taskRouteWorkspaceParticipant.ts',
     'rootTaskAdmission.ts',
-    'taskRouteOperations.ts',
+    'taskRouteReads.ts',
   ])
     expect(source(`modules/task-execution/infrastructure/${path}`)).not.toMatch(
       /\.worktreeDirName\b/,

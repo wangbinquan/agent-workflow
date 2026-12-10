@@ -45,7 +45,11 @@ export function composeTaskMembershipFactsPort(
 export function composeTaskNodeRunClarifyNavPort(
   source: NodeRunClarifyNav,
 ): TaskNodeRunClarifyNavPort {
-  return { latestRoundStatusByRun: (taskId) => source.latestRoundStatusByRun(taskId) }
+  return {
+    latestRoundStatusByRun: (taskId) => source.latestRoundStatusByRun(taskId),
+    // RFC-682: handed through as is (the pending query), so it starts where task-execution's projection starts it.
+    reviewDocumentVersions: (taskId) => source.reviewDocumentVersions(taskId),
+  }
 }
 
 import type { TaskMembershipOperationsPort } from '@/modules/task-execution/composition/required-ports'

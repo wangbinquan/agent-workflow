@@ -99,7 +99,8 @@ describe('RFC-357 the task list never pays for rows or columns it does not retur
   })
 
   test('the /api/tasks row projection lists its columns and carries none of the heavy ones', () => {
-    const source = read('modules', 'task-execution', 'infrastructure', 'taskRouteOperations.ts')
+    // RFC-682: the list projection moved verbatim into the task route read adapter.
+    const source = read('modules', 'task-execution', 'infrastructure', 'taskRouteReads.ts')
     const block = source.slice(
       source.indexOf('const TASK_LIST_COLUMNS = (db: object) => {'),
       source.indexOf('} as const', source.indexOf('const TASK_LIST_COLUMNS = (db: object) => {')),
@@ -151,9 +152,7 @@ describe('RFC-357 the task list never pays for rows or columns it does not retur
   })
 
   test('failure codes are loaded in one batch, not one query per failed row', () => {
-    const source = codeOf(
-      read('modules', 'task-execution', 'infrastructure', 'taskRouteOperations.ts'),
-    )
+    const source = codeOf(read('modules', 'task-execution', 'infrastructure', 'taskRouteReads.ts'))
     const listSummaries = source.slice(
       source.indexOf('async function listSummaries('),
       source.indexOf('async function listItems('),

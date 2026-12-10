@@ -177,8 +177,9 @@ describe('RFC-292 trigger namespace source locks', () => {
       resolve(BACKEND_SRC, 'modules', 'task-execution', 'infrastructure', 'taskDetailRead.ts'),
       'utf8',
     )
+    // RFC-682: the detail and list projections moved verbatim into the task route read adapter.
     const shared = readFileSync(
-      resolve(BACKEND_SRC, 'modules', 'task-execution', 'infrastructure', 'taskRouteOperations.ts'),
+      resolve(BACKEND_SRC, 'modules', 'task-execution', 'infrastructure', 'taskRouteReads.ts'),
       'utf8',
     )
     // 详情投影：两条路各自都要把冻结的 trigger JSON **只**折成派生链接。

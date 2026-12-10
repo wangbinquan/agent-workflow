@@ -59,7 +59,8 @@ import {
   createTaskExecutionOwnReadModels,
   createTaskExecutionReadModels,
 } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
-import { taskDiffProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskDiffProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { buildNarrativeInput } from '@/modules/workspace-insight/application/changeNarrative'
 import { getCodeIntel } from '@/modules/workspace-insight/application/codeIntel/codeIntel'
@@ -547,8 +548,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         const diff = await taskDiffProjection(
           {
             workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-            db: harness.db,
-            createWorkflowExecutionQueries,
+            reads: taskRouteReadsFor(harness.db, { createWorkflowExecutionQueries }),
           },
           task.id,
         )

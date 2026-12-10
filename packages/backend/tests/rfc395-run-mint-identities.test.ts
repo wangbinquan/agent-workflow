@@ -1,7 +1,8 @@
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { seedNodeRunDisplayEvidence } from './helpers/rfc395Q1Evidence'
 import { loadTaskFailureCodes } from '@/modules/task-execution/infrastructure/taskDetailRead'
-import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
+import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { compareRunSequence } from '@/modules/task-execution/domain/runSelection/ordering'
 import { requireRunSequence } from '@/modules/task-execution/domain/runSequence'
 import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
@@ -396,9 +397,11 @@ describeEachProvider('RFC-395 target run mint identities', (h) => {
           createFileNodeRunPromptContent(Paths.runsDir),
         ),
         memorySnapshots: composeTaskMemorySnapshotPort(),
-        db: h.db,
-        createWorkflowExecutionQueries,
-        clarifyNav: { latestRoundStatusByRun: async () => new Map() },
+        reads: taskRouteReadsFor(h.db, { createWorkflowExecutionQueries }),
+        clarifyNav: {
+          latestRoundStatusByRun: async () => new Map(),
+          reviewDocumentVersions: () => Promise.resolve([]),
+        },
       },
       't',
     )

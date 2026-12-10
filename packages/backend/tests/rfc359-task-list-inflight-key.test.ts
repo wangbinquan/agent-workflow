@@ -20,7 +20,7 @@ import { taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
-import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteOperations'
+import { taskListSummariesProjection } from '../src/modules/task-execution/infrastructure/taskRouteReads'
 import type { TaskRouteListFilters } from '@/modules/task-execution/public/types'
 import { ulid } from 'ulid'
 

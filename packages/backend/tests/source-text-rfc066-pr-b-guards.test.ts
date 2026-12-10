@@ -75,6 +75,7 @@ const ROUTE_OPERATIONS_SRC = readFileSync(
 // `taskDiffProjection`，住在 task-execution 的共用实现文件里（文件名带 `postgresql` 前缀是
 // 待还的命名债，见 RFC-359 plan §5hj——它现在是两个引擎共用的那一份）。
 // **本条按文件路径读源码，搬家必须同步改锚**，否则它会以「格式变了」的名义红。
+// RFC-682: the task diff moved to task-execution's application with the other task route read use cases.
 const TASK_DIFF_SRC = readFileSync(
   resolve(
     import.meta.dir,
@@ -82,8 +83,9 @@ const TASK_DIFF_SRC = readFileSync(
     'src',
     'modules',
     'task-execution',
-    'infrastructure',
-    'taskRouteOperations.ts',
+    'application',
+    'taskRoutes',
+    'taskRouteQueries.ts',
   ),
   'utf-8',
 )
