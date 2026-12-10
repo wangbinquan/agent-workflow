@@ -7,14 +7,17 @@
 - **调研**（只读 subagent）：四笔事务的原语与次序、29 个命令侧错误构造点、时钟与 id 位置、提交后次序、RFC-653 本文件 4 个内联作用域（全仓恰贴下限）、约 75 个随改的测试与锁。
   设计门排在 RFC-680 的设计门之后；实现排在 RFC-680 提交之后（共享 guard-manifest 与迁移规则）。
 
-## 2026-12-09 RFC-680 S17 第十三批（Draft；`design/RFC-680-development-adapter-definition-rows-batch13/`）
+## 2026-12-09 RFC-680 S17 第十三批（In Progress；`design/RFC-680-development-adapter-definition-rows-batch13/`）
 
 - **本 RFC**：integration 的开发适配器存储（`infrastructure/developmentAdapterStore.ts` 与工具连接读取）读写 development-automation 的两张表——账本里记在 W4-E8 名下的 4 条，
   12-09 对账 R27 立为 S17 第十三批。语句原样迁入 development-automation 的 infrastructure、结构化实现 integration 既有的 `DevelopmentAdapterStore` 端口；integration 的组合以
   必填入参取工厂，bootstrap 五个生产装配点交入；integration 的存储文件删除，工具连接读取改为经端口的适配。账本 6 → 2，开放后继只剩 S15。
 - **计数**：12-09 对账分隔行之后第 1 个后继。
 - **调研**（只读 subagent）：两个文件没有 integration 自己的判定，integration 自己的表从不与这两张表同事务写；逐字要守的点（根句柄 `insert … returning`、发布事务的原语与次序、
-  ACL 修订号读在根句柄、两个 409 构造点、按引擎的撞库分类）。取 owner 结构化实现消费方端口的形状（design §0）；proposal G2 与表登记的分歧记为余项。待设计门。
+  ACL 修订号读在根句柄、两个 409 构造点、按引擎的撞库分类）。取 owner 结构化实现消费方端口的形状（design §0）；proposal G2 与表登记的分歧记为余项。
+- **设计门**（design §5）：通过、无阻断；整批模拟（36 个文件）两个引擎上对 HEAD 74 步 0 差异，各门计数不变，全量无改动造成的红。应修三条都在新守卫：补撞库分类的探针
+  （另建唯一索引）与句柄的探针（未提交写可见性、CAS 后回滚），并把守卫加入推送 PostgreSQL 门（16 → 17，这些判据只在 PostgreSQL 上能分辨）。本 session 另把旧版审批运行器的
+  工厂放到带缺省的 `options` 之前。实现在工作树，进入集中验证。
 
 ## 2026-12-09 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-09.md`）
 

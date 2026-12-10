@@ -15,9 +15,12 @@
    - integration 新增 `application/ports/developmentAdapterDefinitions.ts`：`DevelopmentAdapterDefinitionsFactory = (db: PersistenceDb) => DevelopmentAdapterStore`，文件头写明 owner
      与留在 integration 的部分（同 `ports/scheduledTaskGrantRows.ts`）。
    - integration 的组合函数（三类运行器各有生产与旧版两个、配置操作一个、工具连接目录一个）把 `createDevelopmentAdapterStore(db)` 换成必填入参 `definitions(db)`；位置参数加在
-     最后（`Parameters<…>[1]` 一类的取法仍指原参数），配置操作的入参对象加必填字段；不新增声明名、不加控制流。
-   - integration 的 `infrastructure/developmentToolConnectionStore.ts` 改为不做 IO 的适配：`identity` / `identities` / `revision` 映射到端口的 `getById` / `list` / `getRevision`
-     （HEAD 里两份是同一条语句），授权人查询不变；`infrastructure/developmentAdapterStore.ts` 删除、不留转出。
+     最后（`Parameters<…>[1]` 一类的取法仍指原参数），唯一的例外是旧版审批运行器：它的 `options` 带缺省，工厂放在它前面（`(db, definitions, options = {})`），否则缺省形同虚设；
+     配置操作的入参对象加必填字段；不新增声明名、不加控制流。
+   - integration 的 `infrastructure/developmentToolConnectionStore.ts` 改为不做 IO 的适配 `createDevelopmentToolConnectionStore(definitions: Pick<DevelopmentAdapterStore,
+'getById' | 'list' | 'getRevision'>, grantees)`：`identity` / `identities` / `revision` 映射到端口的三个读（HEAD 里两份是同一条语句），授权人查询不变；
+     `infrastructure/developmentAdapterStore.ts` 删除、不留转出。HEAD 里没有消费方的别名 `createPostgresqlDevelopmentAdapterRevisionStore` 不随迁；`toIdentityRow` 与撞库分类函数
+     在 owner 文件里不再导出（迁移后没有别的消费方）。
    - bootstrap 的五个生产装配点（`daemonModules/resourceCatalog.ts`、`developmentAutomation.ts`、`repositoryCredentials.ts`、`integration.ts` 两处）交入
      `createDevelopmentAdapterDefinitionRows`；不新增装配文件，不新增 context 边（实现是结构化的）。
    - 理由：这份存储里没有 integration 的判定，整份搬走能让每条语句、错误分类、两个构造点、事务与 id 铸造位置逐字不变；只有一个接口、没有转手；integration 在这些事务里没有
@@ -35,7 +38,8 @@
 4. **不变量（实现与守卫都按这个写）**：
    - 每条语句逐字（SQL 文本、绑定值、次序）；`create` 仍是根句柄上的 `db.insert(…).values(…).returning()`（不改用 `insertOne`：根句柄上它会并入 RFC-542 的代次围栏、
      丢掉 RETURNING）；`list` 仍无 ORDER BY；读仍 `select()` 全列（rfc349 的 PostgreSQL 假池按列位返回 11 列）；
-   - `publish` 仍是 `databaseSessionFor(db).transaction`（不是 `serializable`、没有 `lockAggregateRoot`），先插修订行、再推进已发布修订号，插入经 `insertOne(tx, …)`；
+   - `publish` 仍是 `databaseSessionFor(db).transaction`（不是 `serializable`、没有 `lockAggregateRoot`），先插修订行、再推进已发布修订号（插修订行的写法照旧；在事务句柄上
+     `insertOne(tx, …)` 与 `tx.insert` 等价，看不出差别，不作判据——设计门突变 M18）；
    - ACL identity：`getRevision` 在根句柄上（缺行为 0），`loadForMutation`、撞名探查与 CAS 在调用方的事务上（PostgreSQL 可串行化重放时可重入）；
    - 错误：`development-adapter-name-taken` 仍是两个 409 构造点、两条消息各自不变（`input.name` 与 `input.name ?? ''`）；`Error('insert visibility failure')` 不变；撞库分类按引擎
      不变（SQLite 无约束名、任何唯一冲突都归名字冲突；PostgreSQL 只认 `development_adapter_definitions_owner_name_unique`）；resource-catalog 的 `aclRegistry.ts` 约束清单不改；
@@ -92,14 +96,22 @@
 4. **行为对拍（两个引擎）**：把 HEAD 的语句内联为预言，经 harness 记录语句，逐方法比对 SQL、绑定值（掩码 ULID）、返回值与行：`create` 成功与撞名（类、码、消息）、
    `getById` 命中与缺失、`list`（含已归档行）、`updateDraft` 带名 / 不带名 / 撞名、`publish`（BEGIN、插修订、推进、COMMIT；重复修订号回滚、identity 行不变）、`archive`、
    `getRevision` 命中与缺失；ACL identity 的根句柄修订号（缺行 0）、`loadForMutation`、撞名探查命中与否、CAS 当前与过期、缺行；工具连接的三个读。
+5. **撞库分类的探针**（设计门应修 1）：真实的撞名走不到“别的唯一约束”这条路，SQL 文本对拍看不出它。守卫用 `executeFixtureDdl` 在一张表上另建一个唯一索引，两个引擎上各跑
+   `create` 与 `updateDraft`：PostgreSQL 上别的约束不算撞名（原样抛出），SQLite 上任何唯一冲突都算（409，消息里 `input.name ?? ''`）。
+6. **句柄的探针**（设计门应修 2）：事务内的对拍分不出读在调用方事务上还是根句柄上。守卫在调用方的可串行化事务里先写未提交的行，再跑 `loadForMutation`、撞名探查与根句柄的
+   `getRevision`（前两者看得见未提交的写、后者看不见）；再做一次 CAS 后抛错回滚，核对行未变。这两条只在 PostgreSQL 上能分辨（SQLite 上根句柄与事务同一连接）。
+7. **CI 位置**（设计门应修 3）：推送 CI 的后端核心分片只跑 SQLite（`ci-work.yml` 的 `AW_TEST_PROVIDERS: sqlite`），PostgreSQL 推送门是固定清单。本守卫的第 5、6 条与
+   发布事务原语只在 PostgreSQL 上咬，所以加入推送 PostgreSQL 门（`scripts/ci/backend-shards.ts` 的 `TEST_BACKEND_POSTGRESQL_FILES` 16 → 17，`rfc627` 的个数锁随改），
+   不只靠夜跑的全量。
 
 ### 2.2 随改的锁（调研盘点，设计门复核）
 
 - `tests/fixtures/rfc395-module-table-ownership-debt.json`：删 4 条（6 → 2）；`tests/architecture/rfc317-table-ownership.test.ts`：`INITIAL_DEBT` 删 4 个哈希、注释加 RFC-680 一行、
   `OPEN_SUCCESSORS` = `['RFC-294 S15']`、W4-E8 探针改写；
-- `tests/rfc660-reference-checks-boundary.test.ts`（bootstrap 调用的正则、工具连接存储的签名）；`tests/rfc502-integration-development-use-cases-out-of-composition-boundary.test.ts`
-  （按名字与站点计数的锁）；`tests/rfc323-adapter-boundary.test.ts` 的注释；
-- RFC-624 迁移规则加 `RFC-680`（被删的一个路径），规则数 40 → 41；`architecture/guard-manifest.json`（新守卫一行、改动守卫的行数）；
+- `tests/rfc660-reference-checks-boundary.test.ts`（bootstrap 调用的正则、工具连接存储的签名）；`tests/rfc323-adapter-boundary.test.ts` 的注释与数字员工不得取用的名字清单
+  （加 `createDevelopmentAdapterDefinitionRows`）；`rfc502` 不用改（名字、import 与站点计数都不变，设计门实测）；
+- RFC-624 迁移规则加 `RFC-680`（被删的一个路径），规则数 40 → 41，守卫的标题与文件头措辞随改；`architecture/guard-manifest.json`（新守卫一行、改动守卫的行数）；
+- `scripts/ci/backend-shards.ts` 的推送 PostgreSQL 门加新守卫、`tests/rfc627-backend-shard-planner.test.ts` 的个数 16 → 17（§2.1 第 7 条）；
 - 测试侧取旧存储或调组合函数的用例与助手：`rfc310-pr1b-adapter-definition`、`rfc310-pr1b-employee-journey`、`rfc310-pr6-pipeline-adapter`、`rfc310-pr2-admission`、
   `rfc310-digital-employee-system-mock-e2e`、`rfc370-purpose-published-bindings`、`rfc359-w4-d6a-adapters`、`rfc349-development-integration-composition`、`helpers/rfc310Pr3Fixture.ts`、
   `rfc370-purpose-root-content`、`rfc310-pr3-journey`、`rfc359-w7-integration-composition-roots`、`rfc359-w7-module-composition-roots`；
@@ -122,4 +134,22 @@
 
 S17 第十三批：账本 6 → 2，开放后继词表只剩 `RFC-294 S15`；W4-E8 只剩 code-capability 兼容岛的物理并入。S17 的退出门此后只等 S15 的两条。
 
-## 5. 设计门（待做）
+## 5. 设计门（2026-12-09，通过；本 session 派生的只读 subagent，只审功能）
+
+在 HEAD `de57b4fc` 的临时导出上把整批改动做完（36 个文件），两个引擎上与 HEAD 对拍，量了门，跑了全量与 22 种突变。结论：形状成立、无阻断；应修三条都在守卫与它的 CI 位置上，
+已折入 §2.1（第 5～7 条）；小项折入 §0 第 1、4 条与 §2.2。
+
+- **对拍**：同一个一次性脚本分别跑 HEAD 与候选：每个存储方法、ACL identity 的全部方法（在事务与可串行化事务里，含回滚）、经 resource-catalog 可串行化事务的 ACL 写（快照、授权、
+  过期修订、转移属主时撞名、转移、可见性、缺行）、工具连接的读、目录的解析与自动选择、三类运行器的绑定读、配置操作、另建唯一索引上的撞库分类。每步记全部语句（SQL、值、
+  次序、BEGIN / COMMIT / ROLLBACK、失败码）、返回值、错误（类、码、消息）与两张表连同授权行的全量转储。每个引擎 74 步（SQLite 190 条语句、PostgreSQL 284 条），四种 HEAD × 候选
+  配对 0 差异，前后两次运行无噪声。§2.3 的行为套件与改动的用例 19 个文件 329 例（PostgreSQL 149、SQLite 149、与引擎无关 31）全过。
+- **门**：RFC-653 601 / 162 / 67 / 25 / 0 不变（发布那个作用域从 integration 的旧文件移到 owner 文件，转交与未解析清单相同）；单例普查 235 逐条相同；rfc376 各计数相同
+  （integration 的 composition 控制流 1、development-automation 0）；RFC-662 预言零漂移（`development-adapter-name-taken` 仍是两个 409）；架构报表门只差 SHA；
+  depcheck、`lint:promises`、tsgo、eslint、prettier、模块分层、R2、`rfc502`、`rfc310-architecture-lock`、`rfc294-preflight`、`rfc380`、`rfc566`、`rfc624`、`rfc317`、
+  `route-error-code-coverage` 通过。
+- **全量**（SQLite）：3,346 个文件 28,210 例过、144 跳过、1 红——`rfc321` 的发布棘轮要可达的仓库历史，导出副本没有（HEAD 的导出同样红）；改动造成的红 0。
+- **突变**（22 种）：推送 CI 抓住 16 种；5 种只在 PostgreSQL 上咬（发布改可串行化、PostgreSQL 上任何唯一冲突都算撞名、撞名探查 / `loadForMutation` / CAS 改到根句柄）——
+  由守卫加入推送 PostgreSQL 门补上（§2.1 第 7 条）；1 种是等价突变（事务句柄上 `insertOne` 换 `tx.insert`，§0 第 4 条已不作判据）。
+
+模拟补丁落到主树后，本 session 另改：旧版审批运行器的参数次序（工厂在带缺省的 `options` 之前）；守卫加入推送 PostgreSQL 门与 `rfc627` 的个数；RFC-294 plan 的改动留到收口时
+按真实 SHA 写。

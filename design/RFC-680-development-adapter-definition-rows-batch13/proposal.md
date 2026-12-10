@@ -1,6 +1,6 @@
 # RFC-680 开发适配器定义的存储归 development-automation（RFC-294 S17 第十三批）
 
-- **状态**：Draft（2026-12-09：调研完成，待设计门）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-09：设计门通过、无阻断，应修三条已折入 design；实现中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17 第十三批（[review-2026-12-09](../RFC-294-backend-layered-target-architecture/review-2026-12-09.md)
   F39、R27 新立）。
@@ -46,7 +46,7 @@
   以必填入参取工厂（无缺省）；bootstrap 的生产装配点交入 owner 实现；integration 的文件不再引用这两张表。
 - **AC-2 账本**：4 条清偿，模块账本 6 → 2，`INITIAL_DEBT` 删 4 个哈希，`OPEN_SUCCESSORS` = `['RFC-294 S15']`；表归属门不放宽。
 - **AC-3 行为**：两个引擎上，每个存储方法与 ACL identity 方法的语句（SQL、绑定值、次序）、返回值、错误（类、码、消息）与行变化同 HEAD（新守卫对拍内联的 HEAD 语句）；
-  既有的双引擎行为套件（配置 HTTP、ACL 矩阵、运行器、目录）全部通过。
+  既有的双引擎行为套件（配置 HTTP、ACL 矩阵、运行器、目录）全部通过；新守卫进推送 PostgreSQL 门，句柄与撞库分类这些只在 PostgreSQL 上能分辨的判据每次推送都跑。
 - **AC-4 门**：RFC-653 事务效应门的计数不变、发现为 0；RFC-662 错误码预言零漂移（`development-adapter-name-taken` 仍是两个 409 构造点）；模块分层门、R2、`rfc502`、
   `architecture:report --gates` 通过；development-automation 的 composition 无控制流。
 - **AC-5**：推送后 exact SHA 的 GitHub Actions 全绿（本会话推送前另跑本机后端全量）。
