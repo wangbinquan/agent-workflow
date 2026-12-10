@@ -74,7 +74,7 @@ import type { AdapterFailureReceipt } from '@/modules/integration/infrastructure
 import { createAsyncDbAdapterBindingResolver } from '@/modules/integration/infrastructure/developmentRequirementSourceAdapter'
 import { collectMergeRequestFacts } from '@/modules/integration/application/mrFacts'
 import { staticCachedRepositoryPreparation } from './helpers/staticCachedRepositoryPreparation'
-import { createDevelopmentAdapterStore } from '@/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type { DigitalEmployeeWorkStartPort } from '@/modules/integration/public/participants'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import { composeWebhookDispatchCore } from '@/modules/integration/composition/webhookDispatch'
@@ -419,7 +419,7 @@ async function runDigitalEmployeeSystemMockJourney(
       digitalEmployeeEventCenter: eventCenter,
     }),
   )
-  const adapterStore = createDevelopmentAdapterStore(db)
+  const adapterStore = createDevelopmentAdapterDefinitionRows(db)
   const adapterIdentity = await createDevelopmentAdapter(
     adapterStore,
     { userId: 'system-mock-author', actorHasScriptsAuthor: true },
@@ -490,9 +490,13 @@ async function runDigitalEmployeeSystemMockJourney(
     'pipeline-gate': pipelineConnectionRef,
     'approval-gateway': approvalAdapterRef,
   } as const
-  const approvalGateway = composeApprovalGatewayRunnerFor(db, {
-    approvalMockUrl: suite.endpoints.developmentApprovalBaseUrl,
-  })
+  const approvalGateway = composeApprovalGatewayRunnerFor(
+    db,
+    createDevelopmentAdapterDefinitionRows,
+    {
+      approvalMockUrl: suite.endpoints.developmentApprovalBaseUrl,
+    },
+  )
   const pipelineRunner = createPipelineEvidenceAdapter({
     resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
       adapterStore.getRevision(id, revision),

@@ -18,7 +18,7 @@ import {
   reviseDevelopmentAdapterDraft,
 } from '@/modules/integration/application/developmentAdapterCommands'
 import { composeDevelopmentAdapterConfigOperationsFor } from '@/modules/integration/composition/developmentAdapterConfigOperations'
-import { createDevelopmentAdapterStore } from '@/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { composeForeignResourceAclFor } from '@/modules/resource-catalog/composition/resourceAcl'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -88,7 +88,7 @@ async function codeOf(fn: () => Promise<unknown>): Promise<string | undefined> {
 describeEachProvider('RFC-359 W4-D6a —— development adapter 链与 foreign-owner ACL', (harness) => {
   test('store：identity + immutable revisions、publish 原子、撞名经能力矩阵归类', async () => {
     const db = harness.db
-    const store = createDevelopmentAdapterStore(db)
+    const store = createDevelopmentAdapterDefinitionRows(db)
     const author = { userId: 'author-1', actorHasScriptsAuthor: true }
     const row = await createDevelopmentAdapter(store, author, {
       name: 'req-sys',
@@ -181,11 +181,12 @@ describeEachProvider('RFC-359 W4-D6a —— development adapter 链与 foreign-o
         catalog.authorization.requireResourceGovern(actor, type, row),
       assertNameUnchangedForEditor: catalog.authorization.assertNameUnchangedForEditor,
     }
-    const store = createDevelopmentAdapterStore(db)
+    const store = createDevelopmentAdapterDefinitionRows(db)
     const operations = composeDevelopmentAdapterConfigOperationsFor({
       db,
       access: access as never,
       grants: catalog.persistence.grants,
+      definitions: createDevelopmentAdapterDefinitionRows,
       now: () => NOW,
     })
     // `user` 基线已含 adapter-definitions:update；技术细节读面还要 scripts:author（可作附加权限授予）。
@@ -271,7 +272,7 @@ describeEachProvider('RFC-359 W4-D6a —— development adapter 链与 foreign-o
 
   test('foreign-owner ACL：目录的中立路径在同一事务里读 / 写 owner 的 identity 行', async () => {
     const db = harness.db
-    const store = createDevelopmentAdapterStore(db)
+    const store = createDevelopmentAdapterDefinitionRows(db)
     const owner = await seedUser(db)
     const grantee = await seedUser(db)
     const nextOwner = await seedUser(db)

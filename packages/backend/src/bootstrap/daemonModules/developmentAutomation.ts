@@ -9,6 +9,7 @@ import {
   createLegacyMissionAdmissionsEnabledQuery,
 } from '@/modules/development-automation/composition/missionOperations'
 import { composeMissionInputUploadOperations } from '@/modules/development-automation/composition/missionInputUploads'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/composition/developmentAdapterDefinitionRows'
 import { composeSelectedRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
 import {
   bindChangeCandidateParticipant,
@@ -114,6 +115,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     requirementSource: composeSelectedRequirementSourceRunnerFor(
       db,
       developmentPurposeRoot.requirement,
+      createDevelopmentAdapterDefinitionRows,
     ),
     changeCandidate: bindChangeCandidateParticipant({ candidateEffects }),
     candidateDelivery: bindCandidateDeliveryParticipant({

@@ -1,7 +1,8 @@
 // RFC-323 AC-14 — employee-scoped Adapter bindings may cross the Digital
 // Employee boundary only as neutral exact refs plus a secret-free consumer
-// projection. Adapter tables, executables, connection details and secret
-// projection stay owned by Integration.
+// projection. Adapter executables, connection details and secret projection
+// stay owned by Integration; the adapter definition tables are Development
+// Automation's storage behind Integration's store port (RFC-680).
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -71,6 +72,7 @@ describe('RFC-323 employee Adapter ownership boundary', () => {
       'developmentAdapterDefinitions',
       'developmentAdapterRevisions',
       'createDevelopmentAdapterStore',
+      'createDevelopmentAdapterDefinitionRows',
       'executableRef',
       'secretProjection',
     ]
@@ -116,7 +118,7 @@ describe('RFC-323 employee Adapter ownership boundary', () => {
     const source = readFileSync(platformParticipant, 'utf8')
     expect(importsOf(source).filter((specifier) => specifier.includes('/integration/'))).toEqual([])
     expect(codeWithoutCommentLines(source)).not.toMatch(
-      /developmentAdapterDefinitions|developmentAdapterRevisions|createDevelopmentAdapterStore|secretProjection|executableRef/,
+      /developmentAdapterDefinitions|developmentAdapterRevisions|createDevelopmentAdapterStore|createDevelopmentAdapterDefinitionRows|secretProjection|executableRef/,
     )
     expect(source).toContain('readonly pipelineEvidence?: PipelineEvidencePort')
     expect(source).toContain('readonly approvalGateway?: ApprovalGatewayPort')

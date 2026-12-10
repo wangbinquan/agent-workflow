@@ -7,7 +7,7 @@ import { createDevelopmentApprovalGateway } from '../application/developmentAppr
 import type { ApprovalAdapterBinding } from '../application/ports/developmentPurposeBinding'
 import { createApprovalExecutionAdapter } from '../infrastructure/developmentApprovalAdapter'
 import { createAsyncDbAdapterBindingResolver } from '../infrastructure/developmentRequirementSourceAdapter'
-import { createDevelopmentAdapterStore } from '../infrastructure/developmentAdapterStore'
+import type { DevelopmentAdapterDefinitionsFactory } from '../application/ports/developmentAdapterDefinitions'
 
 /**
  * RFC-359 W4-D6：一份装配，两个 provider 共用（绑定解析经中立 store 的 Promise 读）。
@@ -16,9 +16,10 @@ import { createDevelopmentAdapterStore } from '../infrastructure/developmentAdap
  */
 export function composeApprovalGatewayRunnerFor(
   db: PersistenceDb,
+  definitions: DevelopmentAdapterDefinitionsFactory,
   options: { readonly approvalMockUrl?: string } = {},
 ) {
-  const store = createDevelopmentAdapterStore(db)
+  const store = definitions(db)
   const resolveBinding = createAsyncDbAdapterBindingResolver((id, revision) =>
     store.getRevision(id, revision),
   )
@@ -36,8 +37,9 @@ export function composeApprovalGatewayRunnerFor(
 export function composeSelectedApprovalGatewayRunnerFor(
   db: PersistenceDb,
   binding: ApprovalAdapterBinding,
+  definitions: DevelopmentAdapterDefinitionsFactory,
 ) {
-  const store = createDevelopmentAdapterStore(db)
+  const store = definitions(db)
   return createDevelopmentApprovalGateway(
     createSelectedApprovalExecutionAdapter({
       resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>

@@ -1,7 +1,7 @@
 // integration 装配：pipeline-gate adapter runner（RFC-310 PR-6 T63）。
 //
-// 只做本 context 内的实例化（sqlite adapter store → binding resolver →
-// CLI runner），requirementSource 同款；development-automation 的 pipeline
+// 只做本 context 内的实例化（adapter store → binding resolver → CLI runner；store 由
+// RFC-680 起 bootstrap 交入的 development-automation 工厂建），requirementSource 同款；development-automation 的 pipeline
 // evidence importer 以结构同形依赖接收返回值，装配点（routes/cli）把它注入
 // composeDevelopmentAutomation——两个模块互不 import 对方内部。
 //
@@ -15,7 +15,7 @@ import {
   type PipelineEvidenceExecution,
 } from '../infrastructure/developmentPipelineAdapter'
 import { createAsyncDbAdapterBindingResolver } from '../infrastructure/developmentRequirementSourceAdapter'
-import { createDevelopmentAdapterStore } from '../infrastructure/developmentAdapterStore'
+import type { DevelopmentAdapterDefinitionsFactory } from '../application/ports/developmentAdapterDefinitions'
 
 function runner(input: {
   readonly resolveBinding: Parameters<typeof createPipelineEvidenceAdapter>[0]['resolveBinding']
@@ -30,16 +30,17 @@ function runner(input: {
 }
 
 /** RFC-359 W4-D6：一份装配，两个 provider 共用（绑定解析经中立 store 的 Promise 读）。 */
-export function composePipelineEvidenceRunnerFor(db: PersistenceDb): PipelineEvidenceExecution {
-  const store = createDevelopmentAdapterStore(db)
+export function composePipelineEvidenceRunnerFor(
+  db: PersistenceDb,
+  definitions: DevelopmentAdapterDefinitionsFactory,
+): PipelineEvidenceExecution {
+  const store = definitions(db)
   return runner({
     resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
       store.getRevision(id, revision),
     ),
   })
 }
-
-/** 旧名保留为装配别名，bootstrap 收敛后删除。 */
 
 import {
   createSelectedPipelineEvidenceAdapter,
@@ -50,8 +51,9 @@ import type { PipelineAdapterBinding } from '../application/ports/developmentPur
 export function composeSelectedPipelineEvidenceRunnerFor(
   db: PersistenceDb,
   binding: PipelineAdapterBinding,
+  definitions: DevelopmentAdapterDefinitionsFactory,
 ): SelectedPipelineEvidenceExecution {
-  const store = createDevelopmentAdapterStore(db)
+  const store = definitions(db)
   return createSelectedPipelineEvidenceAdapter({
     resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
       store.getRevision(id, revision),

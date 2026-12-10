@@ -14,6 +14,7 @@ import {
   composeDigitalEmployeeAgentTemplateCatalogParticipant,
   createDigitalEmployeeResourceCatalogAclProviders,
 } from '@/modules/digital-employee/composition'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/composition/developmentAdapterDefinitionRows'
 import { composeDevelopmentAdapterConfigOperationsFor } from '@/modules/integration/composition/developmentAdapterConfigOperations'
 import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution/public/participants'
@@ -195,10 +196,12 @@ export function composeDaemonResourceCatalogModules(input: {
     assertNameUnchangedForEditor: resourceCatalog.authorization.assertNameUnchangedForEditor,
   }
   // RFC-359 W4-D6：development-adapter 配置一份装配，两个 provider 共用。
+  // RFC-680: the definition rows are development automation's (its factory, on the same handle).
   const developmentAdapterConfigOperations = composeDevelopmentAdapterConfigOperationsFor({
     db,
     access: developmentConfigAccess,
     grants: resourceCatalog.persistence.grants,
+    definitions: createDevelopmentAdapterDefinitionRows,
   })
   const developmentConfigOperations = composeDevelopmentConfigOperationsFor({
     db,

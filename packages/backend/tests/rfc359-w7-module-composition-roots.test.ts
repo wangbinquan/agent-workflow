@@ -38,6 +38,7 @@ import { composeCapabilityTemplateOperations } from '@/modules/code-capability/c
 import { composeLegacyCodeReadProviders } from '@/modules/code-capability/composition/legacyCodeReads'
 import { composeDevelopmentConfigOperationsFor } from '@/modules/development-automation/composition/configOperations'
 import { composeDevelopmentAdapterConfigOperationsFor } from '@/modules/integration/composition/developmentAdapterConfigOperations'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
 import { composeDynamicWorkflowPersistence } from '@/modules/task-execution/composition/dynamicWorkflowPersistence'
@@ -262,6 +263,7 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
         db: harness.db,
         access: access as never,
         grants: catalog.persistence.grants,
+        definitions: createDevelopmentAdapterDefinitionRows,
       }) as never,
       access,
       now: () => T0,

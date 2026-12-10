@@ -22,7 +22,7 @@ import {
   validateAdapterContract,
   type DevelopmentAdapterContent,
 } from '../src/modules/integration/domain/developmentAdapterDefinition'
-import { createDevelopmentAdapterStore } from '../src/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -141,7 +141,7 @@ describeEachProvider('rfc310 adapter store + commands', (harness) => {
   let store: DevelopmentAdapterStore
 
   beforeEach(() => {
-    store = createDevelopmentAdapterStore(harness.db)
+    store = createDevelopmentAdapterDefinitionRows(harness.db)
   })
 
   test('create → revise → publish twice: revisions immutable, digest frozen, identity advances', async () => {

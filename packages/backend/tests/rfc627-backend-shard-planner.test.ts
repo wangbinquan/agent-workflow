@@ -100,8 +100,8 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     expect(strandedPurePg).toEqual([])
   })
 
-  test('TEST_BACKEND_POSTGRESQL_FILES (16 files) all exist and drive ci-work.yml:test-backend-postgresql via run-postgresql-gate.ts', () => {
-    expect(TEST_BACKEND_POSTGRESQL_FILES).toHaveLength(16)
+  test('TEST_BACKEND_POSTGRESQL_FILES (17 files) all exist and drive ci-work.yml:test-backend-postgresql via run-postgresql-gate.ts', () => {
+    expect(TEST_BACKEND_POSTGRESQL_FILES).toHaveLength(17)
     for (const file of TEST_BACKEND_POSTGRESQL_FILES) {
       expect(existsSync(resolve(ROOT, file)), `missing PG gate file: ${file}`).toBe(true)
     }

@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { createSelectedRequirementMaterializer } from '@/modules/development-automation/application/requirementMaterializer'
 import { createRequirementBundleRefPersistence } from '@/modules/development-automation/infrastructure/requirementBundleRefPersistence'
 import { composeSelectedRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type {
   AdapterConfigurationReference,
   RequirementAdapterBinding,
@@ -79,7 +80,11 @@ describeEachProvider('RFC-370 real purpose root content', (harness) => {
       evidence: content.evidence,
       documentCommands: requirement.documentCommands,
       staging: requirement.staging,
-      source: composeSelectedRequirementSourceRunnerFor(harness.db, requirement),
+      source: composeSelectedRequirementSourceRunnerFor(
+        harness.db,
+        requirement,
+        createDevelopmentAdapterDefinitionRows,
+      ),
       now: () => Date.now(),
     })
     let application: Awaited<ReturnType<typeof createProviderHttpApplication>> | undefined

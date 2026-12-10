@@ -47,7 +47,7 @@ import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
 } from '../../src/modules/integration/application/developmentAdapterCommands'
-import { createDevelopmentAdapterStore } from '../../src/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '../../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import {
   createAsyncDbAdapterBindingResolver,
   createRequirementSourceAdapter,
@@ -323,7 +323,7 @@ export async function buildPr3Fixture(
   // 外部源：真实发布一个 requirement-source adapter（executableRef = mock CLI）。
   let adapterId: string | null = null
   let adapterRevision: number | null = null
-  const adapterStore = createDevelopmentAdapterStore(db)
+  const adapterStore = createDevelopmentAdapterDefinitionRows(db)
   if (options.external !== undefined) {
     const created = await createDevelopmentAdapter(
       adapterStore,

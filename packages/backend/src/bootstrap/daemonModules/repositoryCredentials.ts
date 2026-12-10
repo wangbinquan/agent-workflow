@@ -6,6 +6,7 @@ import {
   composeCodeHostConnections,
   createRepositoryEndpointDiscovery,
 } from '@/modules/integration/composition'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/composition/developmentAdapterDefinitionRows'
 import { composeSelectedPipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
 import { composeDevelopmentCodeHostDelivery } from '@/modules/integration/composition/codeHostEffects'
 import {
@@ -67,6 +68,7 @@ export function composeDaemonRepositoryCredentials(input: {
     pipeline: composeSelectedPipelineEvidenceRunnerFor(
       input.db,
       input.developmentPurposeRoot.pipeline,
+      createDevelopmentAdapterDefinitionRows,
     ),
   })
   // RFC-471: integration binds a repository to its code host from the delivery provider's remotes; the

@@ -40,6 +40,7 @@ import { composeApprovalGatewayRunnerFor } from '@/modules/integration/compositi
 import { composeDevelopmentToolConnectionCatalog } from '@/modules/integration/composition/digitalEmployeeToolConnections'
 import { composePipelineEvidenceRunnerFor } from '@/modules/integration/composition/pipelineEvidence'
 import { composeRequirementSourceRunnerFor } from '@/modules/integration/composition/requirementSource'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { composeScheduledTaskRuntimeFor } from '@/modules/integration/composition/scheduledTasks'
 import { composeWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/composition/terminalWorkspaceCleanup'
 import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/composition/webhookDelivery'
@@ -671,10 +672,14 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
 
 describeEachProvider('RFC-359 W7 —— Integration 组合根：外部适配器运行器', (harness) => {
   test('requirementSource / pipelineEvidence / approvalGateway：绑定解析走真库，用途不符与未发布各成一条分支', async () => {
-    const requirement = composeRequirementSourceRunnerFor(asPostgresql(harness.db))
-    const pipelineSqlite = composePipelineEvidenceRunnerFor(asSqlite(harness.db))
-    const pipelinePostgresql = composePipelineEvidenceRunnerFor(asPostgresql(harness.db))
-    const approval = composeApprovalGatewayRunnerFor(asPostgresql(harness.db))
+    const definitions = createDevelopmentAdapterDefinitionRows
+    const requirement = composeRequirementSourceRunnerFor(asPostgresql(harness.db), definitions)
+    const pipelineSqlite = composePipelineEvidenceRunnerFor(asSqlite(harness.db), definitions)
+    const pipelinePostgresql = composePipelineEvidenceRunnerFor(
+      asPostgresql(harness.db),
+      definitions,
+    )
+    const approval = composeApprovalGatewayRunnerFor(asPostgresql(harness.db), definitions)
 
     // ① 库里没有这条 revision ⇒ 绑定解析不出来（真查询回 null）。
     const missing = await requirement.acquire({
@@ -741,6 +746,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：数字员工工�
     const catalog = composeDevelopmentToolConnectionCatalog(
       harness.db,
       createForeignResourceGrantRows(harness.db),
+      createDevelopmentAdapterDefinitionRows,
     )
     const resolved = await catalog.resolve({ id: adapter.id, revision: adapter.revision })
     expect(resolved).toMatchObject({

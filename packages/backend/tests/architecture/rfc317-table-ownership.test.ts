@@ -81,12 +81,9 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-676 (S17 exit gate) deleted one (the task visibility rule composes collaboration's member task ids subquery).
 // RFC-677 (S17 batch 12, entry F) deleted one (the autonomous clarify dismissal requeues through task-execution's participant).
 // RFC-678 (S17 batch 12, entry G) deleted nine (the workgroup task room moved into task-execution with its four tables).
+// RFC-680 (S17 batch 13) deleted four (the development adapter definitions' storage moved into development automation).
 const INITIAL_DEBT = new Set([
-  '62713e0d7e312d6c55e8a16e785684882bff1d1755ac3ca915f3b27a48269b7b',
   'a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7',
-  'b584d9120a1187040f6160c6b5761251131a509b515af3d54aef151afa5cef76',
-  'bf41f7a9a776e686c7703ac6eeb97fb24acce5519b4d5ce9afba4639ff5bda6e',
-  'deef841c20d25117d738049538631476b1cb6b8409c79570a3055286c0650908',
   'e3f7740fb19a736594820e12a8adaa4e2c7af34e7ee9ad711327237b04f86794',
 ])
 
@@ -112,13 +109,13 @@ const snapshotKeys = (entries: readonly OwnershipDebt[]): string[] =>
   entries.map((debt) => CONTENT_DEBT_SUCCESSORS[key(debt)] ?? key(debt))
 
 /**
- * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (W4-E8 and S15; RFC-664
- * closed batch 8, RFC-665 batch 9, RFC-666 batch 10, RFC-667 batch 11, RFC-676 the S17 exit gate, RFC-678 batch 12 of
- * RFC-654 design appendix A). Each entry's `removeWhen` starts with exactly one of them; each is named
+ * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (S15; RFC-664 closed batch
+ * 8, RFC-665 batch 9, RFC-666 batch 10, RFC-667 batch 11, RFC-676 the S17 exit gate, RFC-678 batch 12 of RFC-654 design
+ * appendix A, RFC-680 W4-E8's last entries as S17 batch 13). Each entry's `removeWhen` starts with exactly one of them; each is named
  * by at least one entry, so the change that clears a successor's last entry deletes it here, and a closed successor
  * (`RFC-395 T11`, an S17 batch already done) can no longer be named.
  */
-const OPEN_SUCCESSORS = ['RFC-294 W4-E8', 'RFC-294 S15'] as const
+const OPEN_SUCCESSORS = ['RFC-294 S15'] as const
 
 /**
  * 有 offered 边仍须记账的被重塑表站点（RFC-395 II-a 集中验证发现）：
@@ -280,7 +277,10 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
       probe('RFC-294 S17 第 12 批（工作组任务房）：工作组任务房迁入 task-execution 后删除此站点。'),
     ).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 12 批')).toEqual(['probe'])
-    expect(probe('RFC-294 W4-E8 将定义存储收回 Development Automation')).toEqual([])
+    // RFC-680 cleared W4-E8's last entries (the development adapter definitions, as S17 batch 13) and closed it.
+    expect(probe('RFC-294 W4-E8 将定义存储收回 Development Automation')).toEqual(['probe'])
+    expect(probe('RFC-294 S17 第 13 批')).toEqual(['probe'])
+    expect(probe('RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application')).toEqual([])
     expect(
       successorProblems(
         [{ key: 'probe', removeWhen: 'RFC-294 S15（存量用例归位）' }],

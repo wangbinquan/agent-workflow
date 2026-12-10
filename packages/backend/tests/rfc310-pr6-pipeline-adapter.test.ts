@@ -38,7 +38,7 @@ import {
 } from '../src/modules/integration/application/developmentAdapterCommands'
 import { createPipelineEvidenceAdapter } from '../src/modules/integration/infrastructure/developmentPipelineAdapter'
 import { createAsyncDbAdapterBindingResolver } from '../src/modules/integration/infrastructure/developmentRequirementSourceAdapter'
-import { createDevelopmentAdapterStore } from '../src/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type { DevelopmentAdapterOperation } from '../src/modules/integration/domain/developmentAdapterDefinition'
 
 setDefaultTimeout(120_000)
@@ -59,7 +59,7 @@ async function publishAdapter(input: {
   readonly purpose: 'pipeline-gate' | 'requirement-source'
   readonly operations: readonly DevelopmentAdapterOperation[]
 }): Promise<string> {
-  const store = createDevelopmentAdapterStore(db)
+  const store = createDevelopmentAdapterDefinitionRows(db)
   const created = await createDevelopmentAdapter(
     store,
     { userId: 'admin', actorHasScriptsAuthor: true },
@@ -93,7 +93,7 @@ async function publishAdapter(input: {
 }
 
 function runner(): ReturnType<typeof createPipelineEvidenceAdapter> {
-  const store = createDevelopmentAdapterStore(db)
+  const store = createDevelopmentAdapterDefinitionRows(db)
   return createPipelineEvidenceAdapter({
     resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
       store.getRevision(id, revision),
@@ -310,7 +310,7 @@ describeEachProvider('RFC-310 PR-6 流水线 adapter（双引擎）', (harness: 
           logFiles: { 'logs/unit/fx.log': 'hello logs\n' },
         }),
       )
-      const store = createDevelopmentAdapterStore(db)
+      const store = createDevelopmentAdapterDefinitionRows(db)
       const adapter = createPipelineEvidenceAdapter({
         resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
           store.getRevision(id, revision),

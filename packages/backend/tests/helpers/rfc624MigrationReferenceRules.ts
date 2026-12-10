@@ -990,6 +990,17 @@ export const RFC679_RULE: MigrationReferenceRule = {
   oldPaths: RFC679_OLD,
 }
 
+// RFC-680 (RFC-294 S17 batch 13): the development adapter definition store left integration; its statements are
+// development automation's definition rows (integration takes them through its factory port).
+export const RFC680_OLD = ['modules/integration/infrastructure/developmentAdapterStore'] as const
+
+export const RFC680_RULE: MigrationReferenceRule = {
+  id: 'RFC-680',
+  sourceFile: 'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
+  title: '没有文件再经任何写法取开发适配器定义存储在 integration 的旧位置',
+  oldPaths: RFC680_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1031,6 +1042,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC650_RULE,
   RFC678_RULE,
   RFC679_RULE,
+  RFC680_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

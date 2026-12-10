@@ -31,7 +31,7 @@ import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
 } from '../src/modules/integration/application/developmentAdapterCommands'
-import { createDevelopmentAdapterStore } from '../src/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { defaultAutomationPolicyContent } from '../src/modules/development-automation/domain/automationPolicy'
 import { canonicalStringify } from '../src/modules/development-automation/domain/canonicalJson'
 import {
@@ -76,7 +76,7 @@ describeEachProvider('rfc310 pr1b employee journey', (harness) => {
     const db = harness.db
     const now = () => Date.now()
     const templates = createActionTemplatePersistence(db)
-    const adapters = createDevelopmentAdapterStore(db)
+    const adapters = createDevelopmentAdapterDefinitionRows(db)
 
     // 1) 三份 change.implement 模板（java/cpp/polyglot）各 publish 一版。
     const templateIds: Record<string, string> = {}

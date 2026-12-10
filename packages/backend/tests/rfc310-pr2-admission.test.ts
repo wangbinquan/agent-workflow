@@ -39,7 +39,7 @@ import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
 } from '../src/modules/integration/application/developmentAdapterCommands'
-import { createDevelopmentAdapterStore } from '../src/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { defaultAutomationPolicyContent } from '../src/modules/development-automation/domain/automationPolicy'
 import type { AdmissionLookup } from '../src/modules/development-automation/application/ports/admissionLookup'
 import {
@@ -95,7 +95,7 @@ function lookupOf(db: PersistenceDb): AdmissionLookup {
 async function buildFixture(db: PersistenceDb): Promise<Fixture> {
   const now = () => Date.now()
   const templates = createActionTemplatePersistence(db)
-  const adapters = createDevelopmentAdapterStore(db)
+  const adapters = createDevelopmentAdapterDefinitionRows(db)
 
   const template = await createActionTemplate(
     { store: templates, now },

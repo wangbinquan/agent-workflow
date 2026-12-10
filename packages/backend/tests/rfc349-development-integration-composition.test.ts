@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { composeDevelopmentToolConnectionCatalog } from '@/modules/integration/composition/digitalEmployeeToolConnections'
-import { createDevelopmentAdapterStore } from '@/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -87,7 +87,7 @@ describe('RFC-349 Development and Integration provider composition', () => {
   test('PostgreSQL revision and connection catalogs execute through the async provider', async () => {
     const fake = fixture()
     // RFC-359 W4-D6：修订读面归中立 store（两个 provider 同一份），这里只验它在 PG 客户端上按 async provider 执行。
-    const revisions = createDevelopmentAdapterStore(fake.db)
+    const revisions = createDevelopmentAdapterDefinitionRows(fake.db)
     await expect(revisions.getRevision('adapter-1', 1)).resolves.toEqual({
       contentJson: expect.any(String),
       contentDigest: 'digest-1',
@@ -96,6 +96,7 @@ describe('RFC-349 Development and Integration provider composition', () => {
     const catalog = composeDevelopmentToolConnectionCatalog(
       fake.db,
       createForeignResourceGrantRows(fake.db),
+      createDevelopmentAdapterDefinitionRows,
     )
     await expect(catalog.resolve({ id: 'adapter-1', revision: 1 })).resolves.toMatchObject({
       ref: { id: 'adapter-1', revision: 1 },

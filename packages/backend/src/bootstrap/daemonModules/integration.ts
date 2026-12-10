@@ -20,6 +20,7 @@ import {
   createCodeHostWebhookRoutingDirectory,
   createWebhookTriggerValidation,
 } from '@/modules/integration/composition'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/composition/developmentAdapterDefinitionRows'
 import { composeSelectedApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
 import { composeDevelopmentEmployeeEventObserver } from '@/modules/integration/composition/digitalEmployeeEventObserver'
 import { composeDevelopmentToolConnectionCatalog } from '@/modules/integration/composition/digitalEmployeeToolConnections'
@@ -165,6 +166,7 @@ export function composeDaemonIntegrationModules(input: {
   const developmentApprovalGateway = composeSelectedApprovalGatewayRunnerFor(
     input.db,
     input.developmentPurposeRoot.approval,
+    createDevelopmentAdapterDefinitionRows,
   )
   const missionEventContinuation = createMissionCodeHostEventContinuation(input.db)
   const eventCenter = deferEventCenterModule(
@@ -240,9 +242,11 @@ export function composeDaemonIntegrationModules(input: {
     eventCenter,
     developmentApprovalGateway,
     // RFC-660: the adapter grantees are Resource Catalog's grant rows on the same handle.
+    // RFC-680: the adapter rows are development automation's definition rows.
     developmentToolConnections: composeDevelopmentToolConnectionCatalog(
       input.db,
       createForeignResourceGrantRows(input.db),
+      createDevelopmentAdapterDefinitionRows,
     ),
     crewStationEvents: input.adapters.crewStationEvents,
     finalizeClaimedWorkspace,

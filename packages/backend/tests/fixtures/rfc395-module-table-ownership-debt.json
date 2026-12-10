@@ -13,46 +13,6 @@
       "removeWhen": "RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application 时改经 platform/committed-events 的端口，删除此站点。"
     },
     {
-      "table": "developmentAdapterDefinitionRevisions",
-      "owner": "development-automation",
-      "file": "integration/infrastructure/developmentAdapterStore.ts",
-      "module": "integration",
-      "tableId": "development_adapter_definition_revisions",
-      "kind": "other",
-      "why": "Integration 的 provider adapter 仍直接持久化 Development Automation 拥有的适配器修订表；这只是精确存量，不是业务层可复制的访问方式。",
-      "removeWhen": "RFC-294 W4-E8 将定义修订持久化收回 Development Automation，并让 Integration 只消费 owner-owned public port。"
-    },
-    {
-      "table": "developmentAdapterDefinitionRevisions",
-      "owner": "development-automation",
-      "file": "integration/infrastructure/developmentToolConnectionStore.ts",
-      "module": "integration",
-      "tableId": "development_adapter_definition_revisions",
-      "kind": "other",
-      "why": "Integration 的 provider adapter 仍直接持久化 Development Automation 拥有的适配器修订表；这只是精确存量，不是业务层可复制的访问方式。",
-      "removeWhen": "RFC-294 W4-E8 将定义修订持久化收回 Development Automation，并让 Integration 只消费 owner-owned public port。"
-    },
-    {
-      "table": "developmentAdapterDefinitions",
-      "owner": "development-automation",
-      "file": "integration/infrastructure/developmentAdapterStore.ts",
-      "module": "integration",
-      "tableId": "development_adapter_definitions",
-      "kind": "other",
-      "why": "Integration 的 provider adapter 仍直接持久化 Development Automation 拥有的适配器定义表；它与 revisions 必须作为同一 owner contract 收口。",
-      "removeWhen": "RFC-294 W4-E8 将定义存储收回 Development Automation，并让 Integration 只消费 owner-owned public port。"
-    },
-    {
-      "table": "developmentAdapterDefinitions",
-      "owner": "development-automation",
-      "file": "integration/infrastructure/developmentToolConnectionStore.ts",
-      "module": "integration",
-      "tableId": "development_adapter_definitions",
-      "kind": "other",
-      "why": "Integration 的 provider adapter 仍直接持久化 Development Automation 拥有的适配器定义表；它与 revisions 必须作为同一 owner contract 收口。",
-      "removeWhen": "RFC-294 W4-E8 将定义存储收回 Development Automation，并让 Integration 只消费 owner-owned public port。"
-    },
-    {
       "table": "docVersions",
       "owner": "collaboration",
       "file": "task-execution/infrastructure/taskRouteOperations.ts",

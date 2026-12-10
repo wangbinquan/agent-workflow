@@ -70,6 +70,9 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-t2c-review-decision.test.ts',
   'packages/backend/tests/rfc099-acl-endpoints-matrix.test.ts',
   'packages/backend/tests/release-upgrade-matrix-56-v0_19_3-postgresql.test.ts',
+  // RFC-680: the development adapter definition rows' handle and serializable-transaction probes see the ACL identity's
+  // handles only on PostgreSQL (on SQLite the root handle and the transaction share one connection).
+  'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
 ] as const)
 
 /**

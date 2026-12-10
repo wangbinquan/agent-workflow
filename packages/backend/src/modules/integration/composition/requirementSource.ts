@@ -1,7 +1,7 @@
 // integration 装配：requirement-source adapter runner（RFC-310 PR-3）。
 //
-// 只做本 context 内的实例化（sqlite adapter store → binding resolver →
-// CLI runner）；development-automation 的 materializer 以结构同形依赖接收
+// 只做本 context 内的实例化（adapter store → binding resolver → CLI runner；store 由
+// RFC-680 起 bootstrap 交入的 development-automation 工厂建）；development-automation 的 materializer 以结构同形依赖接收
 // 返回值（两边形状由边界测试配对锁定），生产 server/daemon 装配点把它注入
 // development-automation workspace participant——两个模块互不 import 对方内部。
 //
@@ -16,7 +16,7 @@ import {
   createRequirementSourceAdapter,
   type RequirementSourceExecution,
 } from '../infrastructure/developmentRequirementSourceAdapter'
-import { createDevelopmentAdapterStore } from '../infrastructure/developmentAdapterStore'
+import type { DevelopmentAdapterDefinitionsFactory } from '../application/ports/developmentAdapterDefinitions'
 
 function runner(input: {
   readonly resolveBinding: Parameters<typeof createRequirementSourceAdapter>[0]['resolveBinding']
@@ -31,16 +31,17 @@ function runner(input: {
 }
 
 /** RFC-359 W4-D6：一份装配，两个 provider 共用（绑定解析经中立 store 的 Promise 读）。 */
-export function composeRequirementSourceRunnerFor(db: PersistenceDb): RequirementSourceExecution {
-  const store = createDevelopmentAdapterStore(db)
+export function composeRequirementSourceRunnerFor(
+  db: PersistenceDb,
+  definitions: DevelopmentAdapterDefinitionsFactory,
+): RequirementSourceExecution {
+  const store = definitions(db)
   return runner({
     resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
       store.getRevision(id, revision),
     ),
   })
 }
-
-/** 旧名保留为装配别名，bootstrap 收敛后删除。 */
 
 import {
   createSelectedRequirementSourceAdapter,
@@ -51,8 +52,9 @@ import type { RequirementAdapterBinding } from '../application/ports/development
 export function composeSelectedRequirementSourceRunnerFor(
   db: PersistenceDb,
   binding: RequirementAdapterBinding,
+  definitions: DevelopmentAdapterDefinitionsFactory,
 ): SelectedRequirementSourceExecution {
-  const store = createDevelopmentAdapterStore(db)
+  const store = definitions(db)
   return createSelectedRequirementSourceAdapter({
     resolveBinding: createAsyncDbAdapterBindingResolver((id, revision) =>
       store.getRevision(id, revision),

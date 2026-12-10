@@ -63,6 +63,7 @@ import {
   type DevelopmentAutomationModule,
 } from '../src/modules/development-automation/composition'
 import { composeSelectedRequirementSourceRunnerFor } from '../src/modules/integration/composition/requirementSource'
+import { createDevelopmentAdapterDefinitionRows } from '../src/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import type { MissionRow } from '../src/modules/development-automation/application/ports/missionStore'
 import {
   createUploadSessionPersistence,
@@ -315,7 +316,11 @@ async function seedFixture(scope: ProviderHttpApplicationScope): Promise<void> {
     verificationCommands: createLocalVerificationCommandEffectsFactory(),
     db,
     appHome: opened.appHome,
-    requirementSource: composeSelectedRequirementSourceRunnerFor(db, purposeRoot.requirement),
+    requirementSource: composeSelectedRequirementSourceRunnerFor(
+      db,
+      purposeRoot.requirement,
+      createDevelopmentAdapterDefinitionRows,
+    ),
   })
   const admitted = await admitTestDirectAuthority(
     opened.modules.core.identityAccess.directAuthority,

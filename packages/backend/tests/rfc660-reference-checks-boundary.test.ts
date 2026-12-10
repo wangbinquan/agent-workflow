@@ -34,6 +34,7 @@ import { createRepositoryGroupMemoryFacts } from '@/modules/memory/infrastructur
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/infrastructure/foreignResourceGrantRows'
 import { createScheduledTaskPersistence } from '@/modules/integration/infrastructure/scheduledTaskPersistence'
 import { createDevelopmentToolConnectionStore } from '@/modules/integration/infrastructure/developmentToolConnectionStore'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/workflowPersistenceSemantics'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
@@ -192,7 +193,7 @@ describe('RFC-660 — wiring', () => {
       /grantRows: createForeignResourceGrantRows,/,
     )
     expect(read('bootstrap/daemonModules/integration.ts')).toMatch(
-      /composeDevelopmentToolConnectionCatalog\(\s*input\.db,\s*createForeignResourceGrantRows\(input\.db\),\s*\)/,
+      /composeDevelopmentToolConnectionCatalog\(\s*input\.db,\s*createForeignResourceGrantRows\(input\.db\),\s*createDevelopmentAdapterDefinitionRows,\s*\)/,
     )
     const core = read('bootstrap/daemonModules/providerCore.ts')
     expect(core).toMatch(
@@ -777,7 +778,10 @@ describeEachProvider('RFC-660 — the owners do what the removed statements did'
     expect([...grantees.value].sort()).toEqual(['u-660-b', 'u-660-c'])
     // Through the tool connection store: the adapter's grantees only (not another type's grant on the same id).
     await grant('workflow', 'adapter-1', 'u-660-a')
-    const store = createDevelopmentToolConnectionStore(db, createForeignResourceGrantRows(db))
+    const store = createDevelopmentToolConnectionStore(
+      createDevelopmentAdapterDefinitionRows(db),
+      createForeignResourceGrantRows(db),
+    )
     expect([...(await store.grantedUserIds('adapter-1'))].sort()).toEqual(['u-660-b', 'u-660-c'])
     expect([...(await store.grantedUserIds('adapter-2'))]).toEqual([])
     // The overview count: the removed subquery statement is the oracle for every actor; the declared difference is the

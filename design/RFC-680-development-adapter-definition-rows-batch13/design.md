@@ -153,3 +153,30 @@ S17 第十三批：账本 6 → 2，开放后继词表只剩 `RFC-294 S15`；W4-
 
 模拟补丁落到主树后，本 session 另改：旧版审批运行器的参数次序（工厂在带缺省的 `options` 之前）；守卫加入推送 PostgreSQL 门与 `rfc627` 的个数；RFC-294 plan 的改动留到收口时
 按真实 SHA 写。
+
+## 6. 集中验证（2026-12-09）
+
+全部实现与用例写完后集中跑（候选 = HEAD `68a8a1b0` + 工作树改动）：
+
+- **静态**：tsgo 0 错；eslint `--max-warnings 0`（改动的 TS 文件与 `scripts/ci/backend-shards.ts`）、prettier、depcheck（4,970 个模块，0 违规）、`lint:promises` 干净；
+  `architecture:report --gates` 退出 0；guard-manifest 的行数与改动后的守卫一致。
+- **后端全量**（SQLite，`--randomize`；四块并行、两个重文件单跑，每块独立的 home 与临时目录；在“HEAD + 候选”提交后的副本里跑，按 `git ls-files` 取语料的用例因此看得见新文件）：
+  3,339 个文件 28,355 例，28,210 过、144 跳过、1 红——`rfc321` 的发布棘轮要可达的仓库历史，副本没有；同一用例在有历史的主树里 10 / 10 过。真实的 `~/.agent-workflow` 没有残留。
+- **两个引擎**（临时 PostgreSQL 17.12，tmpfs）：新守卫、§2.3 的行为套件与改动的用例共 20 个文件 350 例全过，其中 175 例是 PostgreSQL 半边。
+- **完整对拍**（AC-3）与突变：由实现门在最终候选上重做（§7）。
+
+## 7. 实现门（2026-12-09，通过；本 session 派生的只读 subagent，只审功能）
+
+在最终候选（HEAD `68a8a1b0` + 工作树）上重做：
+
+- **对拍**：在设计门的对拍上补了生产用的选定运行器、ACL identity 各读所在句柄的探针与可串行化事务的回滚、对当前属主的撞名探查，并经生产守护进程图走 35 步 HTTP（配置增改、
+  409 / 422 / 404、两次发布、归档；ACL 的 GET / PUT：授权、过期修订、转移撞名、转移、转给当前属主、可见性、缺行）。每个引擎 126 步（存储 27、ACL identity 14、经 resource-catalog
+  的 ACL 写 9、工具 / 目录 / 旧版运行器 19、选定运行器 11、配置操作 11、HTTP 35），SQLite 474 条语句、PostgreSQL 643 条；候选对 HEAD 四种配对 0 差异，前后两次无噪声
+  （PostgreSQL 上会话 `last_used_at` 的节流写落点随时间变，HEAD 自比同样，滤掉后 0 差异）。owner 文件对 HEAD 存储的差只有类型注解、去掉的导出修饰与不随迁的别名，方法体逐字。
+- **门**：模块账本 6 → 2、`INITIAL_DEBT` 6 → 2、`OPEN_SUCCESSORS` 只剩 `RFC-294 S15`；RFC-653 601 / 162 / 67 / 25 / 0 不变（发布那个作用域移到 owner 文件）；单例普查 235 逐条相同；
+  RFC-662 预言不变（两个 409 构造点在 owner 文件）；架构报表门只差 SHA；tsgo、eslint、prettier、depcheck、`lint:promises` 通过。
+- **突变**（36 种：设计门的 22 种按定稿改写，另加 14 种）：推送 CI 抓住 34 种（tsgo 4 种、SQLite 核心分片 25 种、推送 PostgreSQL 门经新守卫 5 种），只有夜跑抓得住的 0 种；
+  没抓住的是等价突变（事务句柄上 `insertOne` 换 `tx.insert`），以及守卫在推送 PostgreSQL 门里的位置只按个数钉——把它换成别的文件、个数不变则全绿。
+- **处理**：补一条断言钉住 `TEST_BACKEND_POSTGRESQL_FILES` 含本守卫（换掉它则红）；小项：守卫里 `REMOVED_FILES` 改名 `CROSSING_FILES`（工具连接读取是改写、不是删除）；两个组合文件里
+  指向已不存在的别名的旧注释删去。
+- **修后复验**：守卫、`rfc627`、rfc317 的四个守卫元检查、`rfc502` 与两个组合用例，9 个文件 143 例两个引擎全过。

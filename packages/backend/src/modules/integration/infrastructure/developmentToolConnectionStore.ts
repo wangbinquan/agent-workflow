@@ -1,12 +1,8 @@
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, eq } from 'drizzle-orm'
-
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { DevelopmentAdapterStore } from '../application/developmentAdapterCommands'
 import type {
   DevelopmentToolConnectionStore,
   DevelopmentToolGrantees,
 } from '../application/ports/developmentToolConnectionStore'
-import { toIdentityRow } from './developmentAdapterStore'
 
 /**
  * RFC-359 AC-1（plan §5ft）—— **两个 provider 唯一的一份**工具连接读取。
@@ -22,43 +18,26 @@ import { toIdentityRow } from './developmentAdapterStore'
  * `row === undefined` 于是**恒为 false**，投影会拿到一个 Promise 而不是行——错得无声无息。
  * 合一取「`await` + `.limit(1)` + 取第 0 行」这一半：它在两个引擎上都成立，
  * 而同步那半只在一个引擎上成立。
+ *
+ * RFC-680 (RFC-294 S17 batch 13): the three adapter reads were the same statements as the definition store's `getById`,
+ * `list` and `getRevision`; development automation owns the two tables, so this store no longer reads them and maps onto
+ * the definitions port instead (no IO of its own). The grantees stay Resource Catalog's read (RFC-660).
  */
 export function createDevelopmentToolConnectionStore(
-  db: PersistenceDb,
+  /** RFC-680: development automation's definition rows (the composition builds them from the bootstrap factory). */
+  definitions: Pick<DevelopmentAdapterStore, 'getById' | 'list' | 'getRevision'>,
   /** RFC-660: Resource Catalog's grant read (bootstrap binds it on the same handle). */
   grantees: DevelopmentToolGrantees,
 ): DevelopmentToolConnectionStore {
   return {
     async identity(id) {
-      const { developmentAdapterDefinitions } = tablesOf(db)
-      const rows = await db
-        .select()
-        .from(developmentAdapterDefinitions)
-        .where(eq(developmentAdapterDefinitions.id, id))
-        .limit(1)
-      const row = rows[0]
-      return row === undefined ? null : toIdentityRow(row)
+      return await definitions.getById(id)
     },
     async identities() {
-      const { developmentAdapterDefinitions } = tablesOf(db)
-      return (await db.select().from(developmentAdapterDefinitions)).map(toIdentityRow)
+      return await definitions.list()
     },
     async revision(id, revision) {
-      const { developmentAdapterDefinitionRevisions } = tablesOf(db)
-      const rows = await db
-        .select({
-          contentJson: developmentAdapterDefinitionRevisions.contentJson,
-          contentDigest: developmentAdapterDefinitionRevisions.contentDigest,
-        })
-        .from(developmentAdapterDefinitionRevisions)
-        .where(
-          and(
-            eq(developmentAdapterDefinitionRevisions.adapterId, id),
-            eq(developmentAdapterDefinitionRevisions.revision, revision),
-          ),
-        )
-        .limit(1)
-      return rows[0] ?? null
+      return await definitions.getRevision(id, revision)
     },
     async grantedUserIds(id) {
       return new Set(await grantees.granteeUserIds('development_adapter', id))

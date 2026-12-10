@@ -7,7 +7,7 @@ import type {
   AdapterProgramFactory,
   AdapterProgramReference,
 } from '@/modules/integration/public/participants'
-import { createDevelopmentAdapterStore } from '@/modules/integration/infrastructure/developmentAdapterStore'
+import { createDevelopmentAdapterDefinitionRows } from '@/modules/development-automation/infrastructure/developmentAdapterDefinitionRows'
 import {
   createDevelopmentAdapter,
   publishDevelopmentAdapter,
@@ -251,7 +251,7 @@ describeEachProvider('RFC-370 published purpose programs and coherent staging', 
         exitCode: 0,
       }
     }
-    const store = createDevelopmentAdapterStore(harness.db),
+    const store = createDevelopmentAdapterDefinitionRows(harness.db),
       actor = { userId: 'admin', actorHasScriptsAuthor: true }
     const publish = async (configured: DevelopmentAdapterContent) => {
       const created = await createDevelopmentAdapter(store, actor, {
@@ -270,7 +270,11 @@ describeEachProvider('RFC-370 published purpose programs and coherent staging', 
       const approvalRef = await publish(
         definition('approval-gateway', ['submit', 'lookup-by-idempotency-key', 'observe']),
       )
-      const source = composeSelectedRequirementSourceRunnerFor(harness.db, root.requirement)
+      const source = composeSelectedRequirementSourceRunnerFor(
+        harness.db,
+        root.requirement,
+        createDevelopmentAdapterDefinitionRows,
+      )
       const allocate = content.staging.create(),
         stage = 'then' in allocate ? await allocate : allocate
       const adapterBindingRef = `${req.id}@${req.revision}`
@@ -294,7 +298,11 @@ describeEachProvider('RFC-370 published purpose programs and coherent staging', 
         }),
       ).toMatchObject({ ok: true, complete: true, answerRevision: 'r2' })
       const port = composeSelectedDevelopmentPipelineEvidence(
-        composeSelectedPipelineEvidenceRunnerFor(harness.db, root.pipeline),
+        composeSelectedPipelineEvidenceRunnerFor(
+          harness.db,
+          root.pipeline,
+          createDevelopmentAdapterDefinitionRows,
+        ),
         root.pipeline.staging,
       ).pipelineEvidence
       const pipelineInput = {
@@ -364,7 +372,11 @@ describeEachProvider('RFC-370 published purpose programs and coherent staging', 
           runRef: 'run1',
         }),
       ).toEqual({ ok: true, runRef: 'run1', providerReceiptRef: 'rerun:r2', attempt: 2 })
-      const gateway = composeSelectedApprovalGatewayRunnerFor(harness.db, root.approval)
+      const gateway = composeSelectedApprovalGatewayRunnerFor(
+        harness.db,
+        root.approval,
+        createDevelopmentAdapterDefinitionRows,
+      )
       const submission = await gateway.submit({
         adapterRef: approvalRef,
         stepRunRef: 'step',
@@ -375,7 +387,11 @@ describeEachProvider('RFC-370 published purpose programs and coherent staging', 
       expect(submitted).toBeDefined()
       if (submitted === undefined) throw new Error('selected approval was not submitted')
       expect(submission).toEqual({ ok: true, receipt: submitted })
-      const reconstructed = composeSelectedApprovalGatewayRunnerFor(harness.db, root.approval)
+      const reconstructed = composeSelectedApprovalGatewayRunnerFor(
+        harness.db,
+        root.approval,
+        createDevelopmentAdapterDefinitionRows,
+      )
       expect(
         await reconstructed.lookupByIdempotencyKey({
           adapterRef: approvalRef,
