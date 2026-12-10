@@ -1,3 +1,12 @@
+## 2026-12-09 RFC-680 S17 第十三批（Draft；`design/RFC-680-development-adapter-definition-rows-batch13/`）
+
+- **本 RFC**：integration 的开发适配器存储（`infrastructure/developmentAdapterStore.ts` 与工具连接读取）读写 development-automation 的两张表——账本里记在 W4-E8 名下的 4 条，
+  12-09 对账 R27 立为 S17 第十三批。语句原样迁入 development-automation 的 infrastructure、结构化实现 integration 既有的 `DevelopmentAdapterStore` 端口；integration 的组合以
+  必填入参取工厂，bootstrap 五个生产装配点交入；integration 的存储文件删除，工具连接读取改为经端口的适配。账本 6 → 2，开放后继只剩 S15。
+- **计数**：12-09 对账分隔行之后第 1 个后继。
+- **调研**（只读 subagent）：两个文件没有 integration 自己的判定，integration 自己的表从不与这两张表同事务写；逐字要守的点（根句柄 `insert … returning`、发布事务的原语与次序、
+  ACL 修订号读在根句柄、两个 409 构造点、按引擎的撞库分类）。取 owner 结构化实现消费方端口的形状（design §0）；proposal G2 与表登记的分歧记为余项。待设计门。
+
 ## 2026-12-09 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-09.md`）
 
 - **到期与执行**：12-06 分隔行之后第 20 个后继 RFC-679 收口即到期（`721af88a`），没有再立新的 Draft；按 plan §0 第 10 条由只读 subagent 起草（只给源码与问题），
