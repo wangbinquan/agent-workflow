@@ -10,7 +10,8 @@
   601 / 162 / 67 / 25 → 604 / 171 / 70 / 25，`module-layer-violations` 1 → 0；22 种突变守卫全抓。应修七条折入 design：读端口补全、`requireTaskRow` 随迁（命令 30 个错误构造点）、
   避开值环的注入、行类型用别名、人工执行门的解码器、锁清单订正、RFC-653 下限收紧；推送 CI 上继承读与快照读两条只靠守卫，明确接受。
 
-## 2026-12-09 RFC-680 S17 第十三批（In Progress；`design/RFC-680-development-adapter-definition-rows-batch13/`）
+## 2026-12-09 RFC-680 S17 第十三批（Done；`7569ce15`；`design/RFC-680-development-adapter-definition-rows-batch13/`）
+- **CI**：exact SHA `7569ce15` 的主 CI run 48487456676 第 1 次尝试全绿（30 成功、3 跳过）。RFC-680 Done；S17 模块账本 6 → 2（余 S15 名下 2 条），`RFC-294 W4-E8` 出开放后继词表。
 
 - **本 RFC**：integration 的开发适配器存储（`infrastructure/developmentAdapterStore.ts` 与工具连接读取）读写 development-automation 的两张表——账本里记在 W4-E8 名下的 4 条，
   12-09 对账 R27 立为 S17 第十三批。语句原样迁入 development-automation 的 infrastructure、结构化实现 integration 既有的 `DevelopmentAdapterStore` 端口；integration 的组合以

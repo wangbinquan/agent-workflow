@@ -1,6 +1,6 @@
 # RFC-680 开发适配器定义的存储归 development-automation（RFC-294 S17 第十三批）
 
-- **状态**：In Progress（2026-12-09：设计门通过、无阻断，应修三条已折入 design；实现中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-09，`7569ce15`）。exact SHA `7569ce15` 的主 CI run 48487456676 第 1 次尝试全绿（30 成功、3 跳过）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17 第十三批（[review-2026-12-09](../RFC-294-backend-layered-target-architecture/review-2026-12-09.md)
   F39、R27 新立）。

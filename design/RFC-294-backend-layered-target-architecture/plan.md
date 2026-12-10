@@ -274,6 +274,7 @@
 | S17 第十二批之二 | [RFC-678](../RFC-678-workgroup-task-room-into-task-execution/proposal.md) | 工作组任务房整体并入 task-execution：基础设施（持久化与七个命令 / 三个查询，逐字，事务原语换 `withTaskExecutionSerializable`）、驱动与合同、在岗用户适配、投影（domain）、端口（含鉴权类型，`ports/actor.ts` 保持 RFC-642 形状）、装配、HTTP 路由与 8 个操作引用（id 不变）、7 个 MCP 工具（装配次序不变）；resource-catalog 只留代理可见性校验（`infrastructure/workgroupRoomAgentVisibility.ts`，事务内工厂）与动态工作流复核 / 另存，按 task-execution 的端口结构实现、bootstrap 交入；task-execution public 撤回六个房间参与者类型；最后一条 required SPI 绑定（`workgroup-task-room-provider`）连同门里的豁免机制退役；偏离 1（命令文件逐字进 infrastructure，拆进 application 交 S15） | `rfc678-workgroup-task-room-into-task-execution-boundary`（跨越关闭、落位与 resource-catalog 只交两个实现、SPI 退役、public 撤回、接线与从语法树读的挂载位置、编译期 `satisfies`、操作引用与路由元数据与 HEAD 相同、MCP 七行与次序、两个引擎上对 HEAD 黄金的行为，负对照与设计门 23 种变异全红，已登记 guard-manifest）；`rfc164-workgroup-room` 补邀请中 / 已停用账户被拒两例；全仓：`rfc317-table-ownership`（模块 JSON 账本 15 → 6，“S17 第 12 批”出开放后继词表）、`rfc624`（登记 RFC-678 规则）、`rfc294Gates` / `rfc376`（SPI 豁免删除）、`rfc305`（房间端口文件取 identity-access 鉴权类型一行） |
 | S15 第三批 | [RFC-679](../RFC-679-workgroup-room-use-cases-application/proposal.md) | 工作组任务房的七个命令与三个查询（连同提交后的事实变更、帧、驱动与遣散人类成员后的补跑）进 task-execution 的 `application/workgroup/`（`taskRoomCommands.ts`、`taskRoomQueries.ts`、`taskRoomLoad.ts`），纯规则（五个请求模式、`parseConfig`、提及、遣散重排队的卡与去向）进 `domain/workgroup/roomRules.ts`；`infrastructure/workgroupTaskRoom.ts` 只留事务运行器与事务内房间会话（17 个成员，各为 HEAD 的一条语句，读方法返回查询本身）；三个旧文件删除、不留转出；RFC-678 偏离 1（C10）了结 | `rfc679-workgroup-room-use-cases-application-boundary`（落位与退役名、分层、语句只在会话、逐操作的事务形状 / 时钟与 id / 调用数 / HEAD 次序锚点、只有会话点名四张表，负对照，已登记 guard-manifest）、`rfc679-workgroup-room-rules`（纯规则）、`rfc679-workgroup-room-session-handover`（交给会话与参与者的值）；RFC-678 ⑧ 的 HEAD 黄金不重录、两个引擎通过；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异；覆盖：全仓——新守卫（语料下限 3,000）、`rfc624`（登记 RFC-679 规则）；指定文件——`rfc217` G5（只数点名的房间文件，模式分支 3 → 2；review-2026-12-09 F48 订正） |
 | — | **2026-12-09 对账**（[review-2026-12-09](./review-2026-12-09.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
+| S17 第十三批 | [RFC-680](../RFC-680-development-adapter-definition-rows-batch13/proposal.md) | integration 的开发适配器定义存储（两张表的全部语句、撞名分类与两个 409、发布事务、ACL identity）逐字迁入 development-automation 的 `infrastructure/developmentAdapterDefinitionRows.ts`，结构化实现 integration 的 `DevelopmentAdapterStore`；integration 声明工厂端口（`application/ports/developmentAdapterDefinitions.ts`），八个组合函数以必填入参取工厂，bootstrap 五处生产装配点交入 owner 工厂；工具连接读取改为经端口的适配；`integration/infrastructure/developmentAdapterStore.ts` 删除、不留转出；清偿 W4-E8 名下 4 条（模块账本 6 → 2） | `rfc680-development-adapter-definition-rows-boundary`（覆盖：指定文件——账本与开放后继、只读改动文件的跨越与负对照、编译期必填、锚定的 bootstrap 接线、两个引擎上对内联的 HEAD 语句对拍：SQL / 绑定值 / 次序 / 返回值 / 错误 / 行与句柄、撞库分类与 ACL 句柄的探针；已登记 guard-manifest，加入推送 PostgreSQL 门）；全仓：`rfc317-table-ownership`（模块 JSON 账本 6 → 2，`RFC-294 W4-E8` 出开放后继词表）、`rfc624`（登记 RFC-680 规则） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -987,6 +988,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 2026-12-09 对账（[review-2026-12-09](./review-2026-12-09.md) F39、R27）：S17 自己的批次已做完；余下 6 条里 2 条在 S15 清单内的文件上，记在 W4-E8 名下的 4 条（integration 的开发适配器定义与修订存储
 > 读写 development-automation 的两张表）此前不在 W4-E8 的书面范围里，立 **第十三批**：改经 development-automation 的 owner 端口（同第 7～12 批的做法），与 code-capability 的物理并入无关，
 > 可与 S15 并行；清偿时同批从 `OPEN_SUCCESSORS` 删去 `RFC-294 W4-E8`。
+> 第十三批 [RFC-680](../RFC-680-development-adapter-definition-rows-batch13/proposal.md)（Done，2026-12-09，`7569ce15`）——开发适配器定义与修订的存储迁入 development-automation（结构化实现 integration
+> 的 `DevelopmentAdapterStore`，integration 声明工厂端口、组合函数必填、bootstrap 交入），4 条清偿，门的集合 6 → 2；`RFC-294 W4-E8` 出开放后继词表。S17 余 S15 名下 2 条。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
 > 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门不设读模型登记
@@ -1217,6 +1220,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   2026-11-26 [RFC-614](../RFC-614-launch-upload-admission-required/proposal.md)（Done，`5c7a72129`）：launch 的 `uploadAdmission?` 收口——收上传的 launch 把它当必填端口，
   子任务委派走不收上传的 `launchMissionWithoutUploads`，`upload-admission-not-wired` 的阻断删去。W4-E8 在端口必填上的部分至此收完，余下 code-capability 兼容岛的物理并入。
   2026-12-09 对账（F39、R27）：表归属账本里记在 W4-E8 名下的 4 条（integration 的开发适配器定义与修订存储读写 development-automation 的两张表）转 S17 第十三批，E8 只剩兼容岛的物理并入。
+  RFC-680（S17 第十三批，2026-12-09）清偿这 4 条（模块账本 6 → 2），`RFC-294 W4-E8` 出表归属门的开放后继词表。
   兼容岛在 RFC-660～679 期间多了 4 个文件（RFC-667、670、672 的 owner 贡献，63 → 67 个文件）：此后能放进 development-automation 的 owner 贡献不再放进 code-capability。
 - **E9 digital-employee / event-center / execution-contract**（2026-11-03 路由部分由 [RFC-436](../RFC-436-module-inbound-http-bindings/proposal.md)
   Done，`3cb987341`：两个 HTTP 绑定归入各自模块 `inbound/http`，句柄合同留在 `application/ports`；XC 兼容 seam 仍开放）：在 RFC-361/365/368 已落切片之上，完成路由到 public command / query、
@@ -1617,7 +1621,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 | collaboration 与 task-execution 的 infrastructure 用例文件（2026-12-04）                             | S15 内部逐文件串行；在 S14、W9-C 之后          | 与这两个模块的功能 RFC 逐文件避让              |
 | `tests/fixtures/rfc395-*-table-ownership-debt.json`（2026-12-04）                                    | S14、S15、S17 与同批减条目的后继               | 精确账本只减不增，同一文件同批只允许一个后继改 |
 | S15 清单内的 infrastructure 文件与 S20 的 `clarifyFollowupActivity.ts`、`reviewMutationQueue.ts`、`taskDriverLifecycle.ts`、`local/scriptDepsEnv.ts`（2026-12-09） | S15 ↔ S20 逐文件串行 | 新编排不再加进 S15 清单内的 infrastructure 文件（review-2026-12-09 R33） |
-| integration 的开发适配器存储与 development-automation 的定义表（2026-12-09） | S17 第十三批 | 改账本与快照时与同批改账本的 S15 批次避让 |
+| integration 的开发适配器存储与 development-automation 的定义表（2026-12-09） | S17 第十三批（RFC-680 Done） | 改账本与快照时与同批改账本的 S15 批次避让 |
 | `task-execution/infrastructure/taskRouteOperations.ts`（2026-12-09） | S15 的任务路由批 ↔ W9-C2 | 同一批只允许一个 |
 | `platform/operations/*`、`platform/websocket/*` 与兼容操作 id（2026-12-09） | S21 | 与 W9-C2 的入站请求 id 逐文件避让 |
 
@@ -1645,7 +1649,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - [x] S1～S8 Done（2026-11-03：全部 Done——S6 由 RFC-402～424 落地，退出门核对见 §3 S6；S7 由 RFC-401 落地；S2 由 S2a / S2b / S2c 落地，
       S2c 余项为 RFC-425～433，退出门核对见 §3 S2）；
 - [x] S9～S13 Done（2026-11-09 新增，见 §3；S11（11-10）、S13（11-13）、S10（11-19）关闭，S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭）；
-- [ ] S14～S17 Done（2026-12-04 新增，见 §3；S14、S16 已于 2026-12-05 完成；S15 进行中（3 批）；S17 进行中，余 S15 名下 2 条与第十三批 4 条）；S18、S19 Done（2026-12-06 新增；
+- [ ] S14～S17 Done（2026-12-04 新增，见 §3；S14、S16 已于 2026-12-05 完成；S15 进行中（3 批）；S17 进行中，余 S15 名下 2 条；第十三批由 RFC-680 清偿）；S18、S19 Done（2026-12-06 新增；
       S19 于 2026-12-06、S18 于 2026-12-09 完成）；S20、S21 Done（2026-12-09 新增）；
 - [ ] W4 余项（E5、E8；E9、E10 于 2026-12-04 核销）、W5 余项、W7 余项（2026-10-31 核销）、W9-C（2026-12-09 对账记 Done）、W9-C2、W9-E、W9-D Done；W8 仅在新能力 RFC 获批时要求；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
