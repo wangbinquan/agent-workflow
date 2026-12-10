@@ -1,3 +1,12 @@
+## 2026-12-10 RFC-685 S15 第六批之一（Draft；`design/RFC-685-review-decision-application/`）
+
+- **本 RFC**：collaboration `review.ts`（4,709 行，59 个测试文件取它、27 个钉它的文本）按调用它的三个入口适配拆三批——本批评审决定（`reviewDecisionCommand.ts`，约 1.6k 行：
+  准备、一笔事务、提交后，连同批准 / 重跑计划、幂等重放、旧门修订号补登与准入），RFC-686 路由操作（读、徽标、评论、选择）与重跑提示上下文，RFC-687 派发并删 `review.ts`。
+  决定的事务取事务内会话（RFC-679 / 681），准备取一成员一语句的读端口（RFC-675）与快照运行器；本批先抽出行类型、行映射、正文读取、节点键锁与评论语句供后两批。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-683 之后；RFC-684 已为澄清余部预留，两者谁先收口谁在前）。
+- **调研**（只读 subagent，HEAD `d2deb49c`）：50 个错误构造点（决定族 23）、10 个事务作用域（全 inline，全仓 604 / 171 / 70 / 25 恰贴下限）、12 个时钟与 9 个 id、只碰
+  collaboration 自己的四张表；PostgreSQL 上无 `ORDER BY` 的读喂后续绑定值与输出（黄金须按 RFC-681 §7 处理）；RFC-633 信号守卫按函数名锁写者。设计门与实现排在 RFC-683 提交之后。
+
 ## 2026-12-10 RFC-683 S15 第五批之一（Draft；`design/RFC-683-clarify-answer-chain-application/`）
 
 - **本 RFC**：collaboration 的澄清答复链——作答落定（`clarify/seal.ts`，一笔事务里先读后判再写）、自动派发（`clarify/autoDispatch.ts`，自己不开事务：根句柄上的读、写信号量 A 包
