@@ -1,3 +1,9 @@
+## 2026-12-10 RFC-686 / RFC-687 S15 第六批之二、之三（Draft；`design/RFC-686-review-route-operations-application/`、`design/RFC-687-review-dispatch-application/`）
+
+- **本 RFC**：`review.ts` 按入口适配拆的后两批（第一批 RFC-685 决定）。RFC-686：路由操作适配走到的读（列表、详情、版本、文档详情、轮次、正文）、评论增改删与选择、运行期机制的重跑提示上下文进 application，评论与选择四笔事务取事务内会话，徽标计数作读模型留在 infrastructure，三个死导出删除。RFC-687：余下的派发一族（快照读、三笔写事务、准备 → 停门 → 收尾，停门取 RFC-684 的端口）进 application，`review.ts` 删除。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（683 → 684 → 685 → 688 → 689 → 686 → 687）。
+- **调研**：与 RFC-685 同一份（只读 subagent，HEAD `d2deb49c`；`review.ts` 此后未变）。RFC-686：错误构造点 26（评论与选择 21、读 4、正文 1）、4 个内联事务作用域、取它的测试 15 个、锁 8 处；RFC-687：1 个构造点与 11 个派发结果码、取它的测试 13 个、锁 18 处与 `rfc149`。评审只经延迟 import 载入，这两批的延迟确实守载入时机（与澄清、看板、派发不同，见 RFC-689 design §0.4）。
+
 ## 2026-12-10 RFC-689 S15 第七批之二（Draft；`design/RFC-689-question-dispatch-application/`）
 
 - **本 RFC**：collaboration 的问题派发（`taskQuestionDispatch.ts` 2,530 行：决定、自动、延后三个入口，锁 B 里的管线、规划与一笔大事务的提交，借壳）进 application，纯助手进 domain；读端口（约 19 个成员）、事务内会话（约 21 个成员，决定日志经会话成员）、存储（一条根句柄写）；RFC-683 的两个派发依赖成员保留、改调用例；文件删除、不留转出。
