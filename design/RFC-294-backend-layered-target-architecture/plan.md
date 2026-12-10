@@ -943,7 +943,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - collaboration：`infrastructure/review.ts`、`taskQuestionDispatch.ts`、`taskQuestions.ts`、`clarify/autoDispatch.ts`、
     `clarify/service.ts`、`taskCollab.ts`；（2026-12-10，[RFC-683](../RFC-683-clarify-answer-chain-application/proposal.md) 调研补入）与自动派发同链的 `clarify/seal.ts`（作答落定，
     整笔事务的判定在 infrastructure）与 `clarify/rerunLedger.ts`（重跑账本规则）；（2026-12-10，[RFC-684](../RFC-684-clarify-round-open-application/proposal.md) 调研补入）
-    `collaborationWorkgroupClarify.ts`（工作组的实时反问许可与自治撤销，整段用例在 infrastructure）；
+    `collaborationWorkgroupClarify.ts`（工作组的实时反问许可与自治撤销，整段用例在 infrastructure）；（2026-12-10，[RFC-688](../RFC-688-question-board-application/proposal.md)
+    调研补入）`manualQuestionOpenWriter.ts`（手动提问的打开写入：可串行化事务里判定任务缺失 / 终态并拼装门请求）；
   - task-execution：`infrastructure/taskRouteOperations.ts`（RFC-681 / 682 迁出、删除）、`taskRouteRepairOperations.ts`；`application/ports/taskSplit.ts` 以类型取持久化面
     （RFC-661 登记给 S15，`module-layer-violations` 的唯一一条；2026-12-09 对账 R33 补入清单；RFC-681 清偿：行类型进 domain、端口文件删除，1 → 0）。
   - （RFC-678 偏离 1；[RFC-679](../RFC-679-workgroup-room-use-cases-application/proposal.md) 了结）工作组任务房的七个命令 / 三个查询（task-execution `infrastructure/workgroupTaskRoomCommands.ts`、`…Queries.ts`）进 `application/workgroup/`，房间的语句逐条留在事务内房间会话的 infrastructure 实现（RFC-679 design §0：房间的事务先读后判、外部端口夹在语句之间，整段事务体下沉等于编排仍在 infrastructure）；以 RFC-678 的 HEAD 黄金与两个引擎上的完整对拍验证。

@@ -1,3 +1,9 @@
+## 2026-12-10 RFC-688 S15 第七批之一（Draft；`design/RFC-688-question-board-application/`）
+
+- **本 RFC**：collaboration 的提问看板（`taskQuestions.ts` 1,482 行：列表——每次 GET 逐轮懒对账写、确认、改派、移入 / 移出待下发、新建手动提问）与手动提问的打开写入（`manualQuestionOpenWriter.ts` 178 行，可串行化事务里判定，补入 S15 清单）进 application，任务是否接受提问的规则进 domain；读端口（12 个成员）、看板的事务内会话（四笔事务）与存储（三条根句柄写）、打开写入的可串行化会话；对账 upsert 与已落定问题读留作写入协议（落定与自动派发共用）；`taskQuestions.ts` 删除。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-685 之后、RFC-689 之前）。
+- **调研**（只读 subagent，RFC-683 的代码 `91f9053c`）：看板 22 个、打开写入 2 个错误构造点，5 个内联事务作用域；取看板的测试 30 个（与 RFC-683 助手的使用者重叠 22 个、与派发重叠 17 个）、文本锁约 9 个文件。四个停靠查询没有生产调用方（调度与恢复用各自的副本），在测试里当预言用 31 处，实测与生产结果 31 / 31 相同，移入测试助手；改派的三个 409 在空提交之后抛（实测 `BEGIN; SELECT; COMMIT` 再报错），原样保留。黄金的新抖动源：每次 GET 改写问者条目的 `updated_at`，须用严格递增的假时钟或遮掉墙钟列后再做行差。
+
 ## 2026-12-10 RFC-684 S15 第五批之二（Draft；`design/RFC-684-clarify-round-open-application/`）
 
 - **本 RFC**：RFC-683 之后 `clarify/service.ts` 余下的用例（开轮与同轮门运行查找、设计者重跑就绪、交叉澄清短路）与 `collaborationWorkgroupClarify.ts`（实时反问许可、自治撤销；
