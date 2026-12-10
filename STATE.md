@@ -1,3 +1,14 @@
+## 2026-12-10 RFC-683 S15 第五批之一（Draft；`design/RFC-683-clarify-answer-chain-application/`）
+
+- **本 RFC**：collaboration 的澄清答复链——作答落定（`clarify/seal.ts`，一笔事务里先读后判再写）、自动派发（`clarify/autoDispatch.ts`，自己不开事务：根句柄上的读、写信号量 A 包
+  问题写锁 B、端口调用）与重跑账本规则（`clarify/rerunLedger.ts`）——进 application，纯规则进 domain；落定取事务内会话（RFC-679 / 681），自动派发取一成员一语句的读端口（RFC-675）。
+  S17 模块账本的最后一条（`autoDispatch.ts` 按 `operation_ref` 读回派发事件，不是游标也不是发布）改经平台 `committedEventReads.ts` 的按操作读（RFC-657 预留），账本 1 → 0、
+  S17 退出门达成。`service.ts` 余下的开轮、交叉澄清短路与运行期机制，连同 `collaborationWorkgroupClarify.ts`（补入 S15 清单），随 RFC-684。
+- **计数**：12-09 对账分隔行之后第 4 个后继（RFC-680、681、682 之后）。
+- **调研**（只读 subagent，HEAD `fb44014c`）：五个文件的入口、事务、锁区、错误构造点（本批 23 个）、时钟与 id；`committed_events` 那条读的用途；约 61 个测试文件取这些路径（与 RFC-684
+  重叠 33 个，本批加测试助手一次改取）；空账本的类型陷阱（空 JSON 数组推成 `never[]`、`rfc317` 的负对照取不到两个真实键）。设计门与实现排在 RFC-682 提交之后（共享表归属账本与
+  `rfc317`、RFC-624 迁移规则、guard-manifest、RFC-653 下限）。
+
 ## 2026-12-09 RFC-682 S15 第四批之二（Draft；`design/RFC-682-task-route-queries-application/`）
 
 - **本 RFC**：RFC-681 之后 `taskRouteOperations.ts` 余下的读投影（列表 / 摘要含单飞合并、详情、节点运行、事件、stdout、diff）、访问门、multipart、工厂与 RFC-681 的临时导出：

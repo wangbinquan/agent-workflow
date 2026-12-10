@@ -940,7 +940,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   （design §2“infrastructure 的含义”、§3 常驻规则 10）。
 - **范围**：后继 design 给出精确清单，持久化写入协议（CAS、转移表、同事务事件）留在 infrastructure。清单至少包括：
   - collaboration：`infrastructure/review.ts`、`taskQuestionDispatch.ts`、`taskQuestions.ts`、`clarify/autoDispatch.ts`、
-    `clarify/service.ts`、`taskCollab.ts`；
+    `clarify/service.ts`、`taskCollab.ts`；（2026-12-10，[RFC-683](../RFC-683-clarify-answer-chain-application/proposal.md) 调研补入）与自动派发同链的 `clarify/seal.ts`（作答落定，
+    整笔事务的判定在 infrastructure）与 `clarify/rerunLedger.ts`（重跑账本规则）；
   - task-execution：`infrastructure/taskRouteOperations.ts`、`taskRouteRepairOperations.ts`；`application/ports/taskSplit.ts` 以类型取持久化面
     （RFC-661 登记给 S15，`module-layer-violations` 的唯一一条；2026-12-09 对账 R33 补入清单；RFC-681 清偿：行类型进 domain、端口文件删除，1 → 0）。
   - （RFC-678 偏离 1；[RFC-679](../RFC-679-workgroup-room-use-cases-application/proposal.md) 了结）工作组任务房的七个命令 / 三个查询（task-execution `infrastructure/workgroupTaskRoomCommands.ts`、`…Queries.ts`）进 `application/workgroup/`，房间的语句逐条留在事务内房间会话的 infrastructure 实现（RFC-679 design §0：房间的事务先读后判、外部端口夹在语句之间，整段事务体下沉等于编排仍在 infrastructure）；以 RFC-678 的 HEAD 黄金与两个引擎上的完整对拍验证。
