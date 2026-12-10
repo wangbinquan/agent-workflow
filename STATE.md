@@ -1,3 +1,12 @@
+## 2026-12-09 RFC-681 S15 第四批之一（Draft；`design/RFC-681-task-route-commands-application/`）
+
+- **本 RFC**：`task-execution/infrastructure/taskRouteOperations.ts`（2,838 行）按调研拆两批——本 RFC 迁命令（重试节点、同步工作流连同七道门与预览、续跑安全、人工执行门，约 1,125 行）
+  与 `application/ports/taskSplit.ts`（模块分层门唯一一条）；RFC-682 迁读投影、工厂与 `doc_versions` 跨越并删旧文件。形状取 RFC-679 的事务内会话：四笔事务都先读后判、两笔在语句之间调
+  外部端口、404 / 409 都在回调里抛（design §0）。
+- **计数**：12-09 对账分隔行之后第 2 个后继（RFC-680 之后）。
+- **调研**（只读 subagent）：四笔事务的原语与次序、29 个命令侧错误构造点、时钟与 id 位置、提交后次序、RFC-653 本文件 4 个内联作用域（全仓恰贴下限）、约 75 个随改的测试与锁。
+  设计门排在 RFC-680 的设计门之后；实现排在 RFC-680 提交之后（共享 guard-manifest 与迁移规则）。
+
 ## 2026-12-09 RFC-680 S17 第十三批（Draft；`design/RFC-680-development-adapter-definition-rows-batch13/`）
 
 - **本 RFC**：integration 的开发适配器存储（`infrastructure/developmentAdapterStore.ts` 与工具连接读取）读写 development-automation 的两张表——账本里记在 W4-E8 名下的 4 条，
