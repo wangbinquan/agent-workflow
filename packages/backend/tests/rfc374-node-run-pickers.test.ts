@@ -53,7 +53,7 @@ import {
 } from '@/modules/task-execution/domain/digitalEmployeeHost'
 import { describeEachProvider } from './helpers/eachProvider'
 import { deriveFrontier } from './helpers/frontierSelection'
-import { isTargetNodeConsumed } from '@/modules/collaboration/infrastructure/clarify/rerunLedger'
+import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { buildHarness, insertAlert, readNodeRunStatus } from './lifecycle-repair-harness'
 import { seedSequenceTask, mintSequenceRun } from './helpers/rfc374Fixtures'

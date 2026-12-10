@@ -39,7 +39,7 @@ import {
   saveClarifyDraft,
   getClarifyRoundDetail,
 } from '@/modules/collaboration/infrastructure/clarifyRounds'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import { listTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestions'
 import { createClarifyRepairParticipant } from '@/modules/collaboration/infrastructure/clarifyRepairParticipant'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/infrastructure/humanGateTerminalSweep'

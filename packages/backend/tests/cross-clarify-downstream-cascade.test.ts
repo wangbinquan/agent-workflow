@@ -41,7 +41,7 @@ import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import {
   listTaskQuestions,

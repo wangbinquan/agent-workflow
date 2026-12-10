@@ -33,8 +33,9 @@
    - 错误构造点原样：开轮 3 个 `ValidationError`（`clarify-node-run-not-parkable`、`clarify-task-not-found`、`clarify-questions-malformed`）与读回缺失的裸 `Error`；自治撤销的裸 `Error`；
      模式校验抛的 ZodError 由 zod 构造（RFC-662 按码计，预言零漂移）；`isTaskClarifySuppressed` 的 try / catch 范围原样（派发上下文读在 try 之外）；
    - 自治撤销：根句柄上的模式读只在入参无 `mode` 时发生；提交后先发全部 `node.status`、再发全部 `wg.assignment.updated`；
-   - 运行期机制适配的两处延迟 `import` 保留（目标改为 application 的两个用例文件），`isTaskClarifySuppressed` / `dismissOpenClarifyParksForAutonomous` 照旧静态取用；
-     `backend-value-scc` 上限 0；不加模块级状态（RFC-673）；
+   - 运行期机制适配的两处延迟 `import` 保留：用例要的端口与依赖由 infrastructure 构造，所以每处延迟两个 import（application 的用例、`roundStore.ts` 的工厂），同 RFC-683 §0.4；
+     守的是载入时机，不是 `backend-value-scc`（RFC-683 设计门实测：延迟改静态后仍为 0）；`isTaskClarifySuppressed` / `dismissOpenClarifyParksForAutonomous` 照旧静态取用；
+     不加模块级状态（RFC-673）；
    - 行类型：application 不取 `PersistenceTables`——`ClarifyRoundDto` 与读端口的行形状在端口文件里以结构化类型给出，infrastructure 加类型级检查（RFC-681 的做法）。
 6. **文件布局**（设计门定稿）：
 
@@ -48,7 +49,7 @@
    | `application/ports/clarifyRounds.ts`、`humanGatePark.ts`（新）                         | `ClarifyRoundDto`、读端口、两个会话与运行器、停门端口、依赖                          |
    | `infrastructure/clarify/roundStore.ts`（新）                                           | 读端口、运行器与会话的实现（语句逐字）、`rowToRound`、停门端口与命令上下文工厂的实现 |
    | `infrastructure/clarify/service.ts`、`infrastructure/collaborationWorkgroupClarify.ts` | 删除                                                                                 |
-   | `infrastructure/collaborationRuntimeMechanics.ts`                                      | 造端口、改取 application 的四个用例（两处延迟 import 保留）                          |
+   | `infrastructure/collaborationRuntimeMechanics.ts`                                      | 造端口、改取 application 的四个用例（HEAD 延迟的两处，用例与工厂都延迟）             |
    | `infrastructure/taskQuestionDispatch.ts`                                               | `assertDesignerReady` 改调 application 的就绪判定（读端口由 infrastructure 实现）    |
 
 ## 1. 盘点（HEAD `da32c89e`，调研；RFC-683 提交后由设计门复核行号）
@@ -76,7 +77,7 @@
   - 分层：application / domain 不取 infrastructure、drizzle、持久化类型与实时主题类型；
   - 语句只在 `infrastructure/clarify/roundStore.ts`；运行器两个成员各内联转交 HEAD 的原语；回调内联在用例里、错误在回调里抛；
   - 次序锚点：开轮的取时在第一个读之前、准备在停门之前、读回在停门之后；短路的取时在运行器之前；自治撤销的帧在运行器返回之后、`node.status` 在前；
-  - 时钟个数、错误构造点、机制适配的两处延迟 import 与目标、问题派发改调 application；
+  - 时钟个数、错误构造点、机制适配的延迟 import（两处，各两个目标）、问题派发改调 application；
   - 负对照（逐条喂伪造源码）。
 - **入库黄金**（HEAD 录、候选重放；RFC-681 §7、RFC-682 §7 的做法：行差在编号后排序、PostgreSQL 每个场景关 autovacuum、并发读保留多重集合、遮蔽工具链写的文案——这里是 zod 的
   校验报错）：自身开新轮 / 同轮复用（pending、running、awaiting_human）/ 不可复用 422；交叉推导轮次与帧隔离；思维导图通过与 422；任务缺失 422；交叉短路的停止 / 等待 / 无提问者；

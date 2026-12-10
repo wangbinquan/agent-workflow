@@ -24,8 +24,8 @@
       "whyFrameless": "旧 query 仅限 node 与可选 shard，保留跨帧继承。"
     },
     {
-      "site": "src/modules/collaboration/infrastructure/clarify/rerunLedger.ts#isTargetNodeConsumed:1",
-      "path": "src/modules/collaboration/infrastructure/clarify/rerunLedger.ts",
+      "site": "src/modules/collaboration/application/clarify/rerunLedger.ts#isTargetNodeConsumed:1",
+      "path": "src/modules/collaboration/application/clarify/rerunLedger.ts",
       "symbol": "isTargetNodeConsumed",
       "ordinal": 1,
       "source": "createRunHistorySnapshot('', runs).familyHistory( '', { nodeId: targetNodeId, iteration }, { topLevelOnly: true, ...(anchor === undefined ? {} : { from: anchor }), }, )",

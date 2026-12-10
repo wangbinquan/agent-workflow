@@ -39,7 +39,7 @@ import {
 } from '@agent-workflow/shared'
 import type { ReviewDecisionCommandPort } from '@/modules/collaboration/application/ports/reviewDecisionCommand'
 import { createProcessGateFacts } from '@/modules/collaboration/composition/processFacts'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import { createClarifyAnswerWritePort } from '@/modules/collaboration/infrastructure/clarifyAnswerWrite'
 import {
   addReviewComment,

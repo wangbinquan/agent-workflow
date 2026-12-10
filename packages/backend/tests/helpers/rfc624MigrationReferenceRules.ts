@@ -1041,6 +1041,31 @@ export const RFC682_RULE: MigrationReferenceRule = {
   oldPaths: RFC682_OLD,
 }
 
+// RFC-683 (RFC-294 S15 batch 5a; the S17 ledger's last entry): the clarify answer chain left collaboration's
+// infrastructure — the seal (`clarify/seal.ts`), the automatic dispatch (`clarify/autoDispatch.ts`) and the rerun ledger
+// rules (`clarify/rerunLedger.ts`) are deleted (no forwarding module); the answer normalization and the clarify node
+// lookup left `clarify/service.ts` for application (`application/clarify/sealRound.ts`) and domain
+// (`domain/clarifyDispatchMerge.ts`).
+export const RFC683_OLD = [
+  'modules/collaboration/infrastructure/clarify/seal',
+  'modules/collaboration/infrastructure/clarify/autoDispatch',
+  'modules/collaboration/infrastructure/clarify/rerunLedger',
+] as const
+
+export const RFC683_RULE: MigrationReferenceRule = {
+  id: 'RFC-683',
+  sourceFile: 'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取澄清答复链在 collaboration infrastructure 的旧位置或从 service 取迁走的两个名字',
+  oldPaths: RFC683_OLD,
+  forbiddenNamedImports: [
+    {
+      target: 'modules/collaboration/infrastructure/clarify/service',
+      names: ['sealAnswersServerSide', 'resolveClarifyNodeFromTaskSnapshot'],
+    },
+  ],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1085,6 +1110,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC680_RULE,
   RFC681_RULE,
   RFC682_RULE,
+  RFC683_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

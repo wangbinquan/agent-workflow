@@ -32,7 +32,7 @@ import {
   type ClarifyQuestion,
 } from '@agent-workflow/shared'
 import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
 import {
@@ -360,16 +360,24 @@ describe('RFC-372 review O3: one in-flight registry shared with the seal', () =>
   })
 
   test('the seal reads the infrastructure registry, not an application module', () => {
+    // RFC-683: the seal use case is application's and reaches the registry only through its store port; the store (the
+    // infrastructure adapter) reads the registry and takes nothing from application but the type-only port.
     const seal = readFileSync(
-      resolve(SRC, 'modules/collaboration/infrastructure/clarify/seal.ts'),
+      resolve(SRC, 'modules/collaboration/application/clarify/sealRound.ts'),
       'utf8',
     )
-    expect(seal).toContain("from '../clarifyFollowupActivity'")
-    // RFC-395 II-a A4 adds this type-only port; the activity registry must still stay in infrastructure.
-    const sealPortImport =
-      "import type { ClarifySealDecisionParticipantInTx } from '../../application/ports/clarifySealDecisionParticipant'"
-    expect(seal).toContain(sealPortImport)
-    expect(seal.replace(sealPortImport, '')).not.toMatch(/from '\.\.\/\.\.\/application\//)
+    const store = readFileSync(
+      resolve(SRC, 'modules/collaboration/infrastructure/clarify/sealStore.ts'),
+      'utf8',
+    )
+    expect(store).toContain("from '../clarifyFollowupActivity'")
+    expect(store).toContain('assertClarifyFollowupIdle(originNodeRunId)')
+    expect(seal).toContain('store.assertFollowupIdle(args.originNodeRunId)')
+    expect(seal).not.toMatch(/clarifyFollowupActivity|from '\.\.\/\.\.\/infrastructure\//)
+    const storePortImport =
+      /import type \{[^}]*\} from '\.\.\/\.\.\/application\/ports\/clarifySeal'/
+    expect(store).toMatch(storePortImport)
+    expect(store.replace(storePortImport, '')).not.toMatch(/from '\.\.\/\.\.\/application\//)
   })
 })
 

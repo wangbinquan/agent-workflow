@@ -23,7 +23,7 @@ import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { freshestPriorRunWithOutput } from '@/modules/task-execution/application/agentRunHistory'
 import { pickFreshestReviewRun } from '@/modules/collaboration/infrastructure/review'
 import { findSelfGateRunForShard } from '@/modules/collaboration/infrastructure/clarify/service'
-import { isTargetNodeConsumed } from '@/modules/collaboration/infrastructure/clarify/rerunLedger'
+import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { loadInjectedSnapshotFromFirstAttempt } from '@/modules/memory/application/injection/injectMemory'
 import {
   deriveBudgetUsed,

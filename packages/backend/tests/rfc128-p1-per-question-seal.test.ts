@@ -26,8 +26,7 @@ import { createClarifyRound } from '../src/modules/collaboration/infrastructure/
 import { describe, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { autoDispatchClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
 import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import type {
   ClarifyAnswer,

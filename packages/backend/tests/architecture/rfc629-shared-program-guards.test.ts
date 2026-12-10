@@ -90,10 +90,13 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // RFC-653 live-scan floors (measured 2026-12-05). RFC-681 (measured 2026-12-09): the task route commands' four
 // transactions became inline callbacks of the commands' runner port (still four scopes) and the runner's three members
 // forward inline to the primitives (three more scopes, three forwarders, nine entry declarations: 601 -> 604, 162 ->
-// 171, 67 -> 70; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 604
-const ENTRY_DECLARATIONS_FLOOR = 171
-const FORWARDERS_FLOOR = 70
+// 171, 67 -> 70; unresolved callbacks unchanged). RFC-683 (measured 2026-12-10): the clarify seal's transaction became
+// an inline callback of the seal store's runner port (still one scope) and the runner forwards inline to
+// `databaseSessionFor(db).transaction` (one more scope, one forwarder, three entry declarations: 604 -> 605, 171 -> 174,
+// 70 -> 71; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 605
+const ENTRY_DECLARATIONS_FLOOR = 174
+const FORWARDERS_FLOOR = 71
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

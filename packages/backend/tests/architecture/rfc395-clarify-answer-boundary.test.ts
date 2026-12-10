@@ -75,32 +75,38 @@ test('negative controls catch both old parsers and the old memory column contrac
 })
 
 test('seal participant is typed in ports and domain transition commits inside the existing seal transaction', () => {
-  const seal = read(co + 'infrastructure/clarify/seal.ts')
+  // RFC-683: the seal's transaction body is application's (`sealRound.ts`, its session's members in HEAD's order); the
+  // members' statements and participant calls are the seal store's (`sealStore.ts`), built on the seal transaction.
+  const seal = read(co + 'application/clarify/sealRound.ts')
+  const store = read(co + 'infrastructure/clarify/sealStore.ts')
   const writer = read(co + 'infrastructure/clarifyAnswerWrite.ts')
   const participant = read(co + 'application/ports/clarifySealDecisionParticipant.ts')
   expect(participant).toContain('readonly roundFullySealed: boolean')
   expect(participant).not.toContain('answersJson')
   expect(seal).not.toContain('export interface ClarifySealDecisionParticipantInTx')
   expect(seal).toContain('const transition = sealClarifyAnswers({')
-  expect(seal).toContain(
-    'await createClarifyAnswerWritePort(args.db).seal(tx, round.id, transition)',
+  expect(seal).toContain('await session.writeSeal(round.id, transition)')
+  expect(store).toContain('return createClarifyAnswerWritePort(db).seal(tx, roundId, transition)')
+  expect(seal.indexOf('await session.writeSeal(round.id, transition)')).toBeLessThan(
+    seal.indexOf('await session.acceptDecision(args.decisionParticipant, {'),
   )
-  expect(seal.indexOf('.seal(tx, round.id, transition)')).toBeLessThan(
-    seal.indexOf('await args.decisionParticipant?.acceptTx('),
-  )
+  expect(store).toContain('return participant?.acceptTx({ tx, ...input })')
   // RFC-482: the participant factory comes from the participant bindings (same factory, same seal transaction).
-  expect(seal).toMatch(
-    /const taskHumanGate =\s*args\.taskExecutionParticipants\.createHumanGatePersistenceParticipantInTx\(tx\)/,
+  expect(store).toMatch(
+    /const taskHumanGate = taskExecutionParticipants\.createHumanGatePersistenceParticipantInTx\(tx\)/,
   )
-  expect(seal).toContain('lockClarifyRound(tx, roundIdentity.id)')
+  expect(store).toContain('return lockClarifyRound(tx, roundId)')
   expect(writer).toContain('holdAggregateRoot(tx, clarifyRounds, clarifyRounds.id, input.roundId)')
   expect(seal).toContain('if (args.decisionParticipant && roundIdentity)')
-  const root = seal.indexOf('await taskHumanGate.lockTask(roundIdentity.taskId)')
-  const round = seal.indexOf('await lockClarifyRound(tx, roundIdentity.id)')
+  const root = seal.indexOf('await session.lockTask(roundIdentity.taskId)')
+  const round = seal.indexOf('await session.lockRound(roundIdentity.id)')
   expect(root).toBeGreaterThan(-1)
   expect(round).toBeGreaterThan(root)
-  expect(seal.indexOf('await taskHumanGate.completeClarifyRun(')).toBeGreaterThan(round)
+  expect(seal.indexOf('await session.completeClarifyRun(')).toBeGreaterThan(round)
+  expect(store).toContain('return taskHumanGate.lockTask(taskId)')
+  expect(store).toContain('return taskHumanGate.completeClarifyRun(originNodeRunId, now)')
   expect(seal).not.toContain('getTaskQuestionWriteSem')
+  expect(store).not.toContain('getTaskQuestionWriteSem')
   for (const source of [writer, read(co + 'infrastructure/clarifyFollowupStore.ts')]) {
     expect(source).not.toMatch(/\.lockTask\(|getTaskQuestionWriteSem/)
   }

@@ -56,7 +56,7 @@ import { mintSequenceRun } from './helpers/rfc374Fixtures'
 import { expectDatabaseFailure } from './helpers/databaseFailure'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { sealRoundQuestions, autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
   bindTriggerRun,
   buildClarifyQueueContext,
@@ -72,7 +72,6 @@ import {
   dispatchTaskQuestions,
   dispatchTaskQuestionsWithDecision,
 } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { deriveFrontier } from './helpers/frontierSelection'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { runStuckTaskDetector } from '../src/modules/task-execution/application/lifecycleAlerts/stuckTaskDetector'

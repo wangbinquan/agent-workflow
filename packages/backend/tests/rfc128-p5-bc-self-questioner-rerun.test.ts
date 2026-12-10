@@ -46,8 +46,7 @@ import {
   reconcileTaskQuestionsForRound,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { autoDispatchClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
@@ -1229,18 +1228,28 @@ describe('RFC-128 §5.2.14 final-gate (2nd round) — seal/merge/deferred critic
   // lock precedes its projection; per-row writes/CAS replace the old whole-map
   // rewrite under lock B. A quick decision additionally locks the task first.
   test('②(b) — seal uses the round lock and per-row answer revision protocol', () => {
+    // RFC-683: the seal's transaction body is application's (its session's members in order); the members' statements
+    // are in the seal store.
     const src = readFileSync(
-      resolve(import.meta.dir, '../src/modules/collaboration/infrastructure/clarify/seal.ts'),
+      resolve(import.meta.dir, '../src/modules/collaboration/application/clarify/sealRound.ts'),
+      'utf8',
+    )
+    const store = readFileSync(
+      resolve(import.meta.dir, '../src/modules/collaboration/infrastructure/clarify/sealStore.ts'),
       'utf8',
     )
     const fn = fnBody(src, 'export async function sealRoundQuestions')
     expect(fn).not.toContain('getTaskQuestionWriteSem(')
-    const roundLock = fn.indexOf('await lockClarifyRound(tx, roundIdentity.id)')
-    const read = fn.indexOf('readClarifyAnswerProjection(tx, round)')
-    const write = fn.indexOf('createClarifyAnswerWritePort(args.db).seal(tx, round.id, transition)')
+    expect(store).not.toContain('getTaskQuestionWriteSem(')
+    const roundLock = fn.indexOf('await session.lockRound(roundIdentity.id)')
+    const read = fn.indexOf('session.readAnswerProjection(round)')
+    const write = fn.indexOf('await session.writeSeal(round.id, transition)')
     expect(roundLock).toBeGreaterThan(-1)
     expect(read).toBeGreaterThan(roundLock)
     expect(write).toBeGreaterThan(read)
+    expect(store).toContain('return lockClarifyRound(tx, roundId)')
+    expect(store).toContain('return readClarifyAnswerProjection(tx, round)')
+    expect(store).toContain('return createClarifyAnswerWritePort(db).seal(tx, roundId, transition)')
     const writer = readFileSync(
       resolve(import.meta.dir, '../src/modules/collaboration/infrastructure/clarifyAnswerWrite.ts'),
       'utf8',
@@ -1248,6 +1257,7 @@ describe('RFC-128 §5.2.14 final-gate (2nd round) — seal/merge/deferred critic
     expect(writer).toContain('eq(clarifyAnswers.revision, previous.revision)')
     expect(writer).toContain('eq(clarifyAnswerDrafts.revision, draft.revision)')
     expect(writer).not.toContain('answersJson:')
-    expect(fn.includes('databaseSessionFor(args.db).transaction(')).toBe(true)
+    expect(fn.includes('await store.transaction(async (session) => {')).toBe(true)
+    expect(store).toContain('databaseSessionFor(db).transaction(async (tx) =>')
   })
 })

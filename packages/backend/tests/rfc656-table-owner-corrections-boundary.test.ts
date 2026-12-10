@@ -61,6 +61,15 @@ import { readSeed, SEEDS } from '../../../scripts/release-upgrade/lib/seed-ledge
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
 
+/** RFC-683: typed — the cleared module ledger's empty JSON array would infer `never[]`. */
+const MODULE_DEBT: readonly Readonly<{
+  table: string
+  owner: string
+  module: string
+  file: string
+  removeWhen: string
+}>[] = moduleDebt.entries
+
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
@@ -195,14 +204,16 @@ describe('RFC-656 — the table-ownership gate', () => {
   test('the 21 keys are neither live crossings nor ledger entries; the other resource_grants readers name the new owner', () => {
     const live = new Set(crossings(units))
     expect(CLOSED_KEYS.filter((pair) => live.has(pair))).toEqual([])
-    const ledger = new Set(moduleDebt.entries.map(key))
+    const ledger = new Set(MODULE_DEBT.map(key))
     expect(CLOSED_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
     // RFC-657: later S17 batches keep shrinking the ledger; exact equality with the live crossings is rfc317's job.
-    expect(moduleDebt.entries.length).toBeLessThanOrEqual(87)
+    expect(MODULE_DEBT.length).toBeLessThanOrEqual(87)
     expect(
-      moduleDebt.entries
-        .filter((entry) => MOVED.has(entry.table))
-        .map((entry) => [entry.table, entry.owner, entry.module]),
+      MODULE_DEBT.filter((entry) => MOVED.has(entry.table)).map((entry) => [
+        entry.table,
+        entry.owner,
+        entry.module,
+      ]),
     ).toEqual([
       // RFC-660 closed the two integration readers (scheduled tasks, development tool connections); RFC-666 the last one
       // (knowledge-evolution's fusion persistence reads the grant through Resource Catalog's fusion skill rows).
@@ -270,7 +281,7 @@ describe('RFC-656 — the table-ownership gate', () => {
     )
     for (const [, , expected] of probes) {
       expect(live.has(expected), expected).toBe(true)
-      expect(moduleDebt.entries.map(key)).not.toContain(expected)
+      expect(MODULE_DEBT.map(key)).not.toContain(expected)
     }
     const released = { ...OWNERS }
     for (const [symbol, , from] of CORRECTIONS) released[symbol] = from

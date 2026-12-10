@@ -16,7 +16,8 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 //     PG 回滚后 'accepted' / 草稿仍在）。SQLite 侧走 `databaseSessionFor` 则两边都正确。
 //
 // 正典是被转发的那批实现——`review.ts` / `taskQuestions.ts` /
-// `clarifyRounds.ts` / `clarify/seal.ts`。它们的写事务已经全部跑在
+// `clarifyRounds.ts` / 作答落定（RFC-683 起是 application 的 `clarify/sealRound.ts` 与
+// `clarify/sealStore.ts` 的事务运行器）。它们的写事务已经全部跑在
 // `databaseSessionFor(db).transaction` 上（RFC-359 W1-T2a/b/c 把同一批文件里的决定 / 派发 /
 // 快速澄清三条命令链路合一时就是这么做的，PostgreSQL daemon 今天就在用它们），本刀只补上
 // 剩下的四处 `dbTxSync`（reassign ×3、saveDraft ×1）。
@@ -35,7 +36,9 @@ import type {
 const loadReviewOperations = () => import('./review')
 const loadQuestionOperations = () => import('./taskQuestions')
 const loadClarifyOperations = () => import('./clarifyRounds')
-const loadClarifySeal = () => import('./clarify/seal')
+// RFC-683: the seal use case is application's; its store (the transaction runner and session) is built on this handle.
+const loadClarifySeal = () => import('../application/clarify/sealRound')
+const loadClarifySealStore = () => import('./clarify/sealStore')
 
 export interface CreateCollaborationRouteOperationsInput {
   readonly taskExecutionParticipants: TaskExecutionParticipantBindings
@@ -205,17 +208,23 @@ export function createCollaborationRouteOperations(
     seal: async (request) =>
       await (
         await loadClarifySeal()
-      ).sealRoundQuestions({
-        taskExecutionParticipants: input.taskExecutionParticipants,
-        db,
-        originNodeRunId: request.originNodeRunId,
-        answers: [...request.answers],
-        ...(request.sealedBy === undefined ? {} : { sealedBy: request.sealedBy }),
-        ...(request.sealedByRole === undefined ? {} : { sealedByRole: request.sealedByRole }),
-        ...(request.directive === undefined ? {} : { directive: request.directive }),
-        ...(request.autoStage === undefined ? {} : { autoStage: request.autoStage }),
-        ...(request.allowResealFor === undefined ? {} : { allowResealFor: request.allowResealFor }),
-      }),
+      ).sealRoundQuestions(
+        (await loadClarifySealStore()).createClarifySealStore({
+          db,
+          taskExecutionParticipants: input.taskExecutionParticipants,
+        }),
+        {
+          originNodeRunId: request.originNodeRunId,
+          answers: [...request.answers],
+          ...(request.sealedBy === undefined ? {} : { sealedBy: request.sealedBy }),
+          ...(request.sealedByRole === undefined ? {} : { sealedByRole: request.sealedByRole }),
+          ...(request.directive === undefined ? {} : { directive: request.directive }),
+          ...(request.autoStage === undefined ? {} : { autoStage: request.autoStage }),
+          ...(request.allowResealFor === undefined
+            ? {}
+            : { allowResealFor: request.allowResealFor }),
+        },
+      ),
     saveDraft: async (request) =>
       await (
         await loadClarifyOperations()

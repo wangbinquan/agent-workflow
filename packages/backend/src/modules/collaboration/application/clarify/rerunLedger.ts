@@ -1,38 +1,28 @@
-// RFC-128 / RFC-349 — SQLite clarify-rerun ledger oracle (RFC-132 ③: dispatched-only — the
+// RFC-128 / RFC-349 — clarify-rerun ledger oracle (RFC-132 ③: dispatched-only — the
 // immediate quick-channel half was deleted with the legacy immediate mint). Consumers:
 //   - taskQuestionDispatch.ts (dispatch precheck + in-tx recheck + borrow-conflict reject):
 //     isDispatchedEntryConsumed / causeClassForEntry.
-//   - clarifyAutoDispatch.ts (self-rollback preflight): hasOpenDispatchedEntryOnHome.
-//   - clarifyQueue.ts / crossClarify.ts (derived aging): isTargetNodeConsumed.
+//   - application/clarify/autoDispatch.ts (self-rollback preflight): hasOpenDispatchedEntryOnHome.
+//   - clarify/queue.ts (derived aging): isTargetNodeConsumed.
 //
 // This module sits BELOW all of {clarify, crossClarify, taskQuestions, taskQuestionDispatch} in the
 // dependency order: task-execution owns selection; collaboration owns question consumption.
+// RFC-683 (RFC-294 S15 batch 5a): moved verbatim from HEAD da32c89e7's `infrastructure/clarify/rerunLedger.ts`; the
+// rules await task-execution's public run-history helpers (`resolveHandlerRun`, `createRunHistorySnapshot`), so they are
+// application, not domain. The entry and run rows are the port's structural types (no persistence row type).
 
 import {
   resolveHandlerRun,
   createRunHistorySnapshot,
-  type NodeRunDispatchFacts,
 } from '@/modules/task-execution/public/queries'
 
-import { type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { type RunLineageView } from '@agent-workflow/shared'
+import type { ClarifyLedgerEntryRow, ClarifyLedgerRunRow } from '../ports/clarifyAutoDispatch'
 
 // RFC-311：本 ledger 消费的运行行列合同（dispatch 侧的四处 per-task 查询按此
-// 投影，不再携带 prompt_text / iso JSON 大列;新消费列先在此登记）。
-type NodeRunRow = Pick<
-  NodeRunDispatchFacts,
-  | 'id'
-  | 'seq'
-  | 'nodeId'
-  | 'status'
-  | 'iteration'
-  | 'parentNodeRunId'
-  | 'shardKey'
-  | 'startedAt'
-  | 'rerunCause'
-  | 'supersededByReview'
->
-type TaskQuestionRow = PersistenceTables['taskQuestions']['$inferSelect']
+// 投影，不再携带 prompt_text / iso JSON 大列;新消费列先在此登记）。RFC-683：登记处是端口的 `ClarifyLedgerRunRow`。
+type NodeRunRow = ClarifyLedgerRunRow
+type TaskQuestionRow = ClarifyLedgerEntryRow
 
 // RFC-128 P5-BC (§5.2.12 F3) — the rerun-cause class an entry's dispatch mints, derived from its
 // 承接 role. A node_run carries ONE rerun_cause; entries of different classes on the same home are

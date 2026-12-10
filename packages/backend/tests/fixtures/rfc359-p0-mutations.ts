@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 
 import type * as CollaborationContext from '../../src/modules/collaboration/infrastructure/collaborationCommandContext'
 import type * as TaskEffectPersistence from '../../src/modules/task-execution/infrastructure/taskExecutionEffectPersistence'
-import type * as ClarifySeal from '../../src/modules/collaboration/infrastructure/clarify/seal'
+import type * as ClarifySeal from '../../src/modules/collaboration/infrastructure/clarify/sealStore'
 import type * as TaskDagCollaboration from '../../src/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import type {
   createWorkgroupClarifyAskGate as CreateWorkgroupClarifyAskGate,
@@ -76,11 +76,13 @@ async function restoreBudgetOnlyGate(): Promise<void> {
 }
 
 async function restoreStrictClarifyTransition(): Promise<void> {
-  const target = sourcePath('modules/collaboration/infrastructure/clarify/seal.ts')
+  // RFC-683: the seal's transaction body is application's (`application/clarify/sealRound.ts`); the clarify run's
+  // completion is the seal session's `completeClarifyRun` member, which runs on the seal transaction.
+  const target = sourcePath('modules/collaboration/infrastructure/clarify/sealStore.ts')
   const original = await import(target)
-  const current = `      if (flipNow) {
-        await taskHumanGate.completeClarifyRun(args.originNodeRunId, ts)
-      }`
+  const current = `    completeClarifyRun(originNodeRunId, now) {
+      return taskHumanGate.completeClarifyRun(originNodeRunId, now)
+    },`
   const source = readFileSync(target, 'utf8')
   if (source.split(current).length !== 2) throw new Error('P0-5 mutation site drifted')
   // 01e4b1b7b: postgresqlCollaborationRouteOperations.ts:2168–2188 calls
@@ -93,19 +95,23 @@ async function restoreStrictClarifyTransition(): Promise<void> {
   )
   const changed = `import { createNodeRunLifecycleParticipantInTx } from ${JSON.stringify(participant)}\n${source.replace(
     current,
-    `      if (flipNow) {
-        await createNodeRunLifecycleParticipantInTx(tx).set({
-          nodeRunId: args.originNodeRunId,
-          to: 'done',
-          allowedFrom: ['awaiting_human'],
-          extra: { identity: { finishedAt: ts } },
-          reason: 'clarify-deferred-answer',
-        })
-      }`,
+    `    async completeClarifyRun(originNodeRunId, now) {
+      await createNodeRunLifecycleParticipantInTx(tx).set({
+        nodeRunId: originNodeRunId,
+        to: 'done',
+        allowedFrom: ['awaiting_human'],
+        extra: { identity: { finishedAt: now } },
+        reason: 'clarify-deferred-answer',
+      })
+    },`,
   )}`
   const virtualModule = registerMemorySource(target, changed, 'seal')
   const mutated: typeof ClarifySeal = await import(virtualModule)
-  mock.module(target, () => ({ ...original, sealRoundQuestions: mutated.sealRoundQuestions }))
+  mock.module(target, () => ({
+    ...original,
+    createClarifySealSession: mutated.createClarifySealSession,
+    createClarifySealStore: mutated.createClarifySealStore,
+  }))
 }
 
 async function restoreDecodeBeforeWorkflowDelete(): Promise<void> {

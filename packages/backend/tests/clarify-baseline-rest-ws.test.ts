@@ -22,7 +22,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { autoDispatchClarifyRoundWithDecision } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRoundWithDecision } from './helpers/clarifyUseCases'
 import {
   getClarifyRoundDetail,
   listClarifyRoundSummaries,

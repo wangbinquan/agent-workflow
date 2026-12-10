@@ -14,7 +14,7 @@ import { resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 
 async function seedFixture(db: PersistenceDb): Promise<{
   taskId: string

@@ -22,7 +22,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { isTargetNodeConsumed } from './rerunLedger'
+import { isTargetNodeConsumed } from '../../application/clarify/rerunLedger'
 import { createLogger } from '@/platform/logging/logger'
 import {
   renderFlatClarifyQueue,

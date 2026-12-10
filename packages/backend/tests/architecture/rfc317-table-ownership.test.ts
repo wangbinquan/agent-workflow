@@ -67,6 +67,12 @@ interface OwnershipDebt {
 // RFC-654: the in-file T41 entries (W4-E8 adapter definitions, the former W4-E9 workspace tables) now live in the
 // module JSON ledger with their successors; there is one module ledger.
 const OWNERSHIP_DEBT: readonly OwnershipDebt[] = moduleDebt.entries
+// RFC-683: the entries with their module and kind, typed — the cleared ledger's empty JSON array would infer `never[]`
+// (`OWNERSHIP_DEBT` keeps its declaration: `rfc654` pins it).
+const MODULE_DEBT: readonly (OwnershipDebt & {
+  readonly module: string
+  readonly kind: string
+})[] = moduleDebt.entries
 const TABLE_IDS = Object.fromEntries(
   persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
 )
@@ -84,7 +90,10 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-680 (S17 batch 13) deleted four (the development adapter definitions' storage moved into development automation).
 // RFC-682 (S15 batch 4b) deleted one (the node-run projection reads the review document versions through collaboration's
 // `TaskNodeRunClarifyNavPort`).
-const INITIAL_DEBT = new Set(['a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7'])
+// RFC-683 (S15 batch 5a) deleted the last (the clarify automatic dispatch reads its operation's committed events through
+// the platform's `listCommittedEventPayloadsByOperation`): the module ledger and its snapshot are empty, and the scan
+// still reports any new crossing (the S17 exit gate).
+const INITIAL_DEBT = new Set<string>([])
 
 const units = packageSrcUnits(REPO_ROOT, 'backend')
 const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
@@ -108,13 +117,14 @@ const snapshotKeys = (entries: readonly OwnershipDebt[]): string[] =>
   entries.map((debt) => CONTENT_DEBT_SUCCESSORS[key(debt)] ?? key(debt))
 
 /**
- * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (S15; RFC-664 closed batch
+ * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (RFC-664 closed batch
  * 8, RFC-665 batch 9, RFC-666 batch 10, RFC-667 batch 11, RFC-676 the S17 exit gate, RFC-678 batch 12 of RFC-654 design
- * appendix A, RFC-680 W4-E8's last entries as S17 batch 13). Each entry's `removeWhen` starts with exactly one of them; each is named
- * by at least one entry, so the change that clears a successor's last entry deletes it here, and a closed successor
- * (`RFC-395 T11`, an S17 batch already done) can no longer be named.
+ * appendix A, RFC-680 W4-E8's last entries as S17 batch 13, RFC-683 S15's last entry). Each entry's `removeWhen` starts with
+ * exactly one of them; each is named by at least one entry, so the change that clears a successor's last entry deletes it
+ * here, and a closed successor (`RFC-395 T11`, an S17 batch already done) can no longer be named. Both ledgers are empty
+ * now, so no successor is open.
  */
-const OPEN_SUCCESSORS = ['RFC-294 S15'] as const
+const OPEN_SUCCESSORS: readonly string[] = []
 
 /**
  * 有 offered 边仍须记账的被重塑表站点（RFC-395 II-a 集中验证发现）：
@@ -184,7 +194,7 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
       stale: [],
     })
     for (const debt of OWNERSHIP_DEBT) expect(TABLE_OWNERS[debt.table], key(debt)).toBe(debt.owner)
-    for (const debt of moduleDebt.entries.filter((entry) => entry.kind === 'reshaped')) {
+    for (const debt of MODULE_DEBT.filter((entry) => entry.kind === 'reshaped')) {
       expect(
         OFFERED_CONTEXT_PAIRS.has(`${debt.module}->${tableOwnerContext(debt.owner)}`) &&
           !OFFERED_BUT_BLOCKED.has(key(debt)),
@@ -235,14 +245,25 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
       stale: [],
     })
     // An ordinary clearance deletes the entries and the same hashes: clean. Deleting only the entry leaves a stale hash.
-    const [first, second] = keys
+    // RFC-683: the ledger is empty, so the clearance runs on two synthetic keys over the real (empty) snapshot — the
+    // `const [first, second] = keys` of RFC-661 had nothing to take.
+    const synthetic = [
+      'probeTable|probe-context/infrastructure/first.ts',
+      'probeTable|probe-context/infrastructure/second.ts',
+    ]
+    const [first, second] = synthetic
+    const opened = new Set([...INITIAL_DEBT, ...synthetic.map(ownershipKeyHash)])
+    expect(snapshotDelta([...keys, ...synthetic], opened)).toEqual({
+      unsnapshotted: [],
+      stale: [],
+    })
     const tightened = new Set(
-      [...INITIAL_DEBT].filter(
+      [...opened].filter(
         (hash) => hash !== ownershipKeyHash(first!) && hash !== ownershipKeyHash(second!),
       ),
     )
-    expect(snapshotDelta(keys.slice(2), tightened)).toEqual({ unsnapshotted: [], stale: [] })
-    expect(snapshotDelta(keys.slice(1), INITIAL_DEBT)).toEqual({
+    expect(snapshotDelta(keys, tightened)).toEqual({ unsnapshotted: [], stale: [] })
+    expect(snapshotDelta([...keys, second!], opened)).toEqual({
       unsnapshotted: [],
       stale: [ownershipKeyHash(first!)],
     })
@@ -279,7 +300,21 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
     // RFC-680 cleared W4-E8's last entries (the development adapter definitions, as S17 batch 13) and closed it.
     expect(probe('RFC-294 W4-E8 将定义存储收回 Development Automation')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 13 批')).toEqual(['probe'])
-    expect(probe('RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application')).toEqual([])
+    // RFC-683 cleared S15's last entry (the clarify automatic dispatch's committed-event read) and closed it here.
+    expect(probe('RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application')).toEqual([
+      'probe',
+    ])
+    expect(
+      successorProblems(
+        [
+          {
+            key: 'probe',
+            removeWhen: 'RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application',
+          },
+        ],
+        ['RFC-294 S15'],
+      ),
+    ).toEqual({ unknown: [], unused: [] })
     expect(
       successorProblems(
         [{ key: 'probe', removeWhen: 'RFC-294 S15（存量用例归位）' }],
@@ -472,7 +507,7 @@ const GLOBAL_INFRASTRUCTURE: Readonly<
   },
   'platform/events/committed/committedEventReads.ts': {
     tables: ['committedEvents'],
-    why: 'RFC-657：平台 committed-events 机制的按类型只读查询（生产方自己的投影按 producer / family / 类型 / 起始时间取事件）。',
+    why: 'RFC-657 / RFC-683：平台 committed-events 机制的只读查询（生产方自己的投影按 producer / family / 类型 / 起始时间取事件；澄清自动派发按 producer / family / 操作 / 类型取一次操作的事件）。',
   },
   'platform/persistence/hostedInstallationSeed.ts': {
     tables: ['authLoginPolicy'],

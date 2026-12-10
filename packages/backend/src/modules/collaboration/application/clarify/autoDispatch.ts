@@ -1,14 +1,9 @@
-import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
-import { canonicalHumanGateRequestHash } from '@/modules/collaboration/domain/canonicalGateRequest'
-import {
-  decodeClarifyDecisionManifest,
-  decodeClarifyDecisionReceipt,
-} from '@/modules/collaboration/domain/clarifyDecision'
-import { decodeCollaborationCommittedEvent } from '@/modules/collaboration/domain/collaborationCommittedEvent'
-import { gateDecisionReceipt } from '@/modules/collaboration/domain/gateReceipt'
-import type { HumanGateTaskLockPort } from '../../composition/required-ports'
-import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-// RFC-128 / RFC-349 — SQLite quick-channel seal + AUTODISPATCH.
+// RFC-128 / RFC-349 — quick-channel seal + AUTODISPATCH. RFC-683 (RFC-294 S15 batch 5a): moved from HEAD da32c89e7's
+// `infrastructure/clarify/autoDispatch.ts`. The four entries (the quick decision channel, the whole-round dispatch, the
+// committed convergence and the scheduler tick's deferred dispatch) take their reads, locks and effects from
+// `application/ports/clarifyAutoDispatch.ts` (implemented in `infrastructure/clarify/autoDispatchStore.ts`); they open no
+// transaction of their own (the seal and the question dispatch do). The durable dispatch merge and the clarify node lookup
+// are domain rules (`domain/clarifyDispatchMerge.ts`).
 //
 // RFC-132 (universal deferred model) UPDATE: the per-task `deferred_question_dispatch` flag and the
 // legacy immediate-mint path are DELETED — every task takes the deferred path, and this module is
@@ -62,37 +57,37 @@ import {
   type TaskActorRole,
 } from '@agent-workflow/shared'
 
-import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
-
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { resolveClarifyNodeFromTaskSnapshot } from './service'
-import { hasOpenDispatchedEntryOnHome } from './rerunLedger'
-import { sealRoundQuestions } from './seal'
-import type { ClarifySealDecisionParticipantInTx } from '../../application/ports/clarifySealDecisionParticipant'
-import {
-  prepareClarifyDecision,
-  replayCommittedClarifyDecision,
-  type ClarifyDecisionArgs,
-} from '../clarifyDecision'
-import type { GateDecisionReceipt } from '../../domain/gateReceipt'
-import type { CollaborationMemoryDistillPort } from '../../application/ports/taskFeedbackMemoryDistill'
-import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-import { waitAtHumanGateDecisionCommitBarrier } from '../humanGateDecisionE2eBarrier'
-import {
-  dispatchDeferredTaskQuestions,
-  dispatchTaskQuestions,
-  type DispatchTaskQuestionsCommittedEventIdentity,
-  type DispatchTaskQuestionsResult,
-} from '../taskQuestionDispatch'
-import { loadSealedQuestionIds } from '../taskQuestions'
+import type { HumanGateTaskLockPort } from '../../composition/required-ports'
+import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
+import { canonicalHumanGateRequestHash } from '../../domain/canonicalGateRequest'
+import {
+  decodeClarifyDecisionManifest,
+  decodeClarifyDecisionReceipt,
+} from '../../domain/clarifyDecision'
+import {
+  mergeDurableDispatchResult,
+  resolveClarifyNodeFromTaskSnapshot,
+  type ClarifyDispatchResult,
+} from '../../domain/clarifyDispatchMerge'
+import { decodeCollaborationCommittedEvent } from '../../domain/collaborationCommittedEvent'
+import { gateDecisionReceipt, type GateDecisionReceipt } from '../../domain/gateReceipt'
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
+import type {
+  ClarifyAutoDispatchDependencies,
+  ClarifyDecisionArgs,
+  ClarifyDeferredDispatchDependencies,
+  ClarifyDispatchEventIdentity,
+  ClarifyLedgerEntryRow,
+} from '../ports/clarifyAutoDispatch'
+import type { ClarifySealDecisionParticipantInTx } from '../ports/clarifySealDecisionParticipant'
+import { hasOpenDispatchedEntryOnHome } from './rerunLedger'
+import { sealRoundQuestions } from './sealRound'
 
 const log = createLogger('clarify-auto-dispatch')
 
-const EMPTY_DISPATCH: DispatchTaskQuestionsResult = {
+const EMPTY_DISPATCH: ClarifyDispatchResult = {
   reruns: [],
   dispatchedEntryIds: [],
   deferred: [],
@@ -135,16 +130,12 @@ function parseQuestionIds(questionsJson: string): string[] {
  *  a worktree rollback (the SAME predicate submitClarifyAnswers uses: NOT inline session mode AND a
  *  pre_snapshot exists), else null. Caller has already gated kind==='self' + a non-empty worktree. */
 async function resolveSelfRollbackRun(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: ClarifyAutoDispatchDependencies,
   askingNodeRunId: string,
   intermediaryNodeId: string,
   workflowSnapshot: string,
 ): Promise<NodeRunCheckpointSnapshot | null> {
-  const askingRun =
-    (await taskExecutionParticipants
-      .createNodeRunQueries(db)
-      .readWithCheckpoints(askingNodeRunId)) ?? undefined
+  const askingRun = (await dependencies.reads.readRunWithCheckpoints(askingNodeRunId)) ?? undefined
   if (askingRun === undefined) return null
   const clarifyNode = resolveClarifyNodeFromTaskSnapshot(workflowSnapshot, intermediaryNodeId)
   const sessionMode = clarifyNode ? resolveClarifySessionMode(clarifyNode) : 'isolated'
@@ -158,21 +149,15 @@ async function resolveSelfRollbackRun(
  *  (inlined to avoid a module-init import cycle — clarifyAutoDispatch is a leaf consumer). Only built
  *  for a member self run; a null-shard home skips it (see selfHomeHasOpenLedger). */
 async function buildDispatchedEntryShardResolver(
-  db: PersistenceDb,
-  entries: ReadonlyArray<
-    Pick<PersistenceTables['taskQuestions']['$inferSelect'], 'originNodeRunId' | 'sourceKind'>
-  >,
+  dependencies: ClarifyAutoDispatchDependencies,
+  entries: ReadonlyArray<Pick<ClarifyLedgerEntryRow, 'originNodeRunId' | 'sourceKind'>>,
 ): Promise<(e: { originNodeRunId: string; sourceKind: string }) => string | null> {
   const origins = Array.from(
     new Set(entries.filter((e) => e.sourceKind !== 'manual').map((e) => e.originNodeRunId)),
   )
   const shardByOrigin = new Map<string, string | null>()
   if (origins.length > 0) {
-    const { clarifyRounds } = tablesOf(db)
-    const rounds = await db
-      .select({ origin: clarifyRounds.intermediaryNodeRunId, shard: clarifyRounds.askingShardKey })
-      .from(clarifyRounds)
-      .where(inArray(clarifyRounds.intermediaryNodeRunId, origins))
+    const rounds = await dependencies.reads.roundShards(origins)
     for (const r of rounds) shardByOrigin.set(r.origin, r.shard)
   }
   return (e) => (e.sourceKind === 'manual' ? null : (shardByOrigin.get(e.originNodeRunId) ?? null))
@@ -188,8 +173,7 @@ async function buildDispatchedEntryShardResolver(
  * shim converts pre-upgrade leftovers to dispatched entries, so this ONE gate covers all owners.)
  */
 async function selfHomeHasOpenLedger(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: ClarifyAutoDispatchDependencies,
   taskId: string,
   homeNodeId: string,
   /** RFC-172b (T6, S4): the shard of the self run being rolled back (workgroup member = assignment
@@ -197,38 +181,14 @@ async function selfHomeHasOpenLedger(
    *  no longer blocks THIS member's rollback. null = ordinary home (shard-blind, golden-lock). */
   selfShardKey: string | null,
 ): Promise<boolean> {
-  const { taskQuestions } = tablesOf(db)
-  const runs = await taskExecutionParticipants.createNodeRunQueries(db).list({ taskId: taskId })
+  const runs = await dependencies.reads.listTaskRuns(taskId)
   const outputRunIds = new Set(
     runs.length === 0
       ? []
-      : (
-          await taskExecutionParticipants
-            .createNodeOutputQueries(db)
-            .runsWithOutput(runs.map((r) => r.id))
-            .then((runIds) => [...runIds].map((nodeRunId) => ({ nodeRunId })))
-            .then((rows) => rows.map((row) => ({ id: row.nodeRunId })))
-        ).map((r) => r.id),
+      : (await dependencies.reads.runsWithOutput(runs.map((r) => r.id))).map((r) => r.id),
   )
   // (a) dispatched ledger on the home (any deferred role).
-  const dispatchedEntries = await db
-    .select({
-      originNodeRunId: taskQuestions.originNodeRunId,
-      triggerRunId: taskQuestions.triggerRunId,
-      defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-      overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-      roleKind: taskQuestions.roleKind,
-      sourceKind: taskQuestions.sourceKind,
-    })
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        // RFC-162: 'echo' role deleted; self/questioner/designer are the whole deferred set.
-        inArray(taskQuestions.roleKind, ['self', 'questioner', 'designer']),
-        isNotNull(taskQuestions.dispatchedAt),
-      ),
-    )
+  const dispatchedEntries = await dependencies.reads.dispatchedLedgerEntries(taskId)
   // RFC-172b (T6): only a SHARDED (workgroup member) self run needs shard scoping — a sibling
   // member's ledger on the shared `__wg_member__` must not block this member's rollback. A null-shard
   // self home (leader / ordinary node) stays fully node-wide (pass undefined) → byte-identical to
@@ -236,7 +196,7 @@ async function selfHomeHasOpenLedger(
   const shardOfEntry =
     selfShardKey === null
       ? undefined
-      : await buildDispatchedEntryShardResolver(db, dispatchedEntries)
+      : await buildDispatchedEntryShardResolver(dependencies, dispatchedEntries)
   if (
     dispatchedEntries.length > 0 &&
     // RFC-133: this preflight guards the SELF rollback+dispatch — its mint is 'clarify-answer'.
@@ -260,10 +220,6 @@ async function selfHomeHasOpenLedger(
 }
 
 export interface AutoDispatchClarifyRoundArgs {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  db: PersistenceDb
-  /** Provider-selected, bootstrap-owned post-commit memory participant. */
-  memoryDistillEnqueuer: CollaborationMemoryDistillPort
   /** The clarify / cross-clarify round's intermediary node_run id (= the route's :nodeRunId =
    *  clarify_rounds.intermediaryNodeRunId = task_questions.originNodeRunId). */
   originNodeRunId: string
@@ -308,7 +264,7 @@ export interface AutoDispatchClarifyRoundResult {
   /** True when the round is now fully sealed (answered). */
   roundFullySealed: boolean
   /** The dispatch outcome of the round's self/questioner entries. */
-  dispatch: DispatchTaskQuestionsResult
+  dispatch: ClarifyDispatchResult
   /** Codex round-5 — set (to the dispatch conflict's error code) when the round WAS sealed but the
    *  AUTO-dispatch was DEFERRED to manual board dispatch because dispatchTaskQuestions hit a conflict
    *  gate (e.g. a same-home in-flight rerun). The answer is durably saved (round answered, entries
@@ -335,7 +291,7 @@ export interface AutoDispatchClarifyDecisionResult extends AutoDispatchClarifyRo
  *  RFC-041 distill enqueue and the RFC-099 attribution freeze). Throws on a
  *  partial seal; returns the sealed question ids. */
 async function sealRoundAsWholeFinalize(
-  db: PersistenceDb,
+  dependencies: ClarifyAutoDispatchDependencies,
   args: AutoDispatchClarifyRoundArgs,
   round: {
     id: string
@@ -355,7 +311,7 @@ async function sealRoundAsWholeFinalize(
   //    control-channel partial seal) keep their sealed answer (sealRoundQuestions rejects re-seal). The
   //    round is awaiting_human (guard 1a), so ≥1 question is unsealed ⇒ this is always a non-empty FULL
   //    seal. sealRoundQuestions takes lock B internally; this is OUTSIDE any B (no nesting).
-  const lockedIds = await loadSealedQuestionIds(db, originNodeRunId)
+  const lockedIds = await dependencies.reads.sealedQuestionIds(originNodeRunId)
   const providedById = new Map(args.answers.map((a) => [a.questionId, a]))
   const sealAnswers: ClarifyAnswer[] = parseQuestionIds(round.questionsJson)
     .filter((qid) => !lockedIds.has(qid))
@@ -368,9 +324,7 @@ async function sealRoundAsWholeFinalize(
           customText: '',
         },
     )
-  const sealResult = await sealRoundQuestions({
-    taskExecutionParticipants: args.taskExecutionParticipants,
-    db,
+  const sealResult = await sealRoundQuestions(dependencies.seal, {
     originNodeRunId,
     answers: sealAnswers,
     ...(args.questionSetKey ? { questionSetKey: args.questionSetKey } : {}),
@@ -401,7 +355,7 @@ async function sealRoundAsWholeFinalize(
   // round id(与 legacy session id 同值,RFC-058 dual-write)。放在 seal 确认成功后、dispatch
   // 之前:即使后续 dispatch conflict rethrow,已答的轮同样值得蒸馏(seal 已 commit)。
   if (round.kind === 'self') {
-    await args.memoryDistillEnqueuer
+    await dependencies.memoryDistillEnqueuer
       .enqueue({
         sourceKind: 'clarify',
         sourceEventId: round.id,
@@ -419,11 +373,11 @@ async function sealRoundAsWholeFinalize(
  *  auto-dispatch (aggregate sibling rounds → same board dispatch path; park
  *  等齐 on DESIGNER_DEFERRABLE_CONFLICTS). No-op for kind='self'. */
 async function dispatchSealedDesignerEntries(
-  db: PersistenceDb,
+  dependencies: ClarifyAutoDispatchDependencies,
   args: AutoDispatchClarifyRoundArgs,
   round: { kind: 'self' | 'cross'; taskId: string },
   originNodeRunId: string,
-): Promise<DispatchTaskQuestionsResult> {
+): Promise<ClarifyDispatchResult> {
   // 7. RFC-132 PR-B (§6 designer 切自动下发) — a CROSS round's DESIGNER-scoped entries (sealed in
   //    step 3) are aggregated to their effective target designer(s) and auto-dispatched via the SAME
   //    dispatchTaskQuestions the board uses, replacing the legacy submitCrossClarifyAnswers →
@@ -435,26 +389,11 @@ async function dispatchSealedDesignerEntries(
   //    concurrent reassign are likewise deferrable (a later dispatch mints it). dispatchTaskQuestions
   //    takes lock B internally — this is a THIRD sequential B acquisition after the seal + self/q
   //    dispatch (never nested). self rounds have no designer entries ⇒ no-op for kind==='self'.
-  let designerDispatch: DispatchTaskQuestionsResult = EMPTY_DISPATCH
+  let designerDispatch: ClarifyDispatchResult = EMPTY_DISPATCH
   if (round.kind === 'cross') {
-    const { taskQuestions } = tablesOf(db)
     // This round's sealed-undispatched-open designer entries → their effective target designer(s)
     // (override ?? graph designer).
-    const thisRoundDesigner = await db
-      .select({
-        defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-        overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-      })
-      .from(taskQuestions)
-      .where(
-        and(
-          eq(taskQuestions.originNodeRunId, originNodeRunId),
-          eq(taskQuestions.roleKind, 'designer'),
-          isNull(taskQuestions.dispatchedAt),
-          eq(taskQuestions.confirmation, 'open'),
-          isNotNull(taskQuestions.sealedAt),
-        ),
-      )
+    const thisRoundDesigner = await dependencies.reads.roundDesignerTargets(originNodeRunId)
     const targetDesignerNodes = new Set(
       thisRoundDesigner
         .map((e) => e.overrideTargetNodeId ?? e.defaultTargetNodeId)
@@ -463,18 +402,7 @@ async function dispatchSealedDesignerEntries(
     if (targetDesignerNodes.size > 0) {
       // Aggregate ALL sibling rounds' sealed-undispatched-open designer entries for these designers,
       // so the LAST sibling's answer dispatches the full multi-source batch in one call.
-      const allDesigner = await db
-        .select()
-        .from(taskQuestions)
-        .where(
-          and(
-            eq(taskQuestions.taskId, round.taskId),
-            eq(taskQuestions.roleKind, 'designer'),
-            isNull(taskQuestions.dispatchedAt),
-            eq(taskQuestions.confirmation, 'open'),
-            isNotNull(taskQuestions.sealedAt),
-          ),
-        )
+      const allDesigner = await dependencies.reads.undispatchedDesignerEntries(round.taskId)
       // RFC-162 (Codex impl-gate P1) — a designer that COEXISTS with an undispatched asker
       // (self/questioner) for the same (round, question) must NOT be quick-dispatched in
       // isolation: its asker was parked above (step 4), so dispatching the designer alone here
@@ -485,21 +413,9 @@ async function dispatchSealedDesignerEntries(
       // has a coexisting asker — so this quick designer auto-dispatch is effectively board-only
       // now; kept + gated rather than removed for defense.)
       const undispatchedAskerKeys = new Set(
-        (
-          await db
-            .select({
-              originNodeRunId: taskQuestions.originNodeRunId,
-              questionId: taskQuestions.questionId,
-            })
-            .from(taskQuestions)
-            .where(
-              and(
-                eq(taskQuestions.taskId, round.taskId),
-                inArray(taskQuestions.roleKind, ['self', 'questioner']),
-                isNull(taskQuestions.dispatchedAt),
-              ),
-            )
-        ).map((a) => `${a.originNodeRunId}:${a.questionId}`),
+        (await dependencies.reads.undispatchedAskerKeys(round.taskId)).map(
+          (a) => `${a.originNodeRunId}:${a.questionId}`,
+        ),
       )
       const designerCandidates = allDesigner.filter((e) =>
         targetDesignerNodes.has(e.overrideTargetNodeId ?? e.defaultTargetNodeId ?? ''),
@@ -520,9 +436,7 @@ async function dispatchSealedDesignerEntries(
         .map((e) => e.id)
       if (designerEntryIds.length > 0) {
         try {
-          designerDispatch = await dispatchTaskQuestions(
-            db,
-            args.taskExecutionParticipants,
+          designerDispatch = await dependencies.dispatchTaskQuestions(
             round.taskId,
             designerEntryIds,
             args.actor,
@@ -550,92 +464,12 @@ async function dispatchSealedDesignerEntries(
   return designerDispatch
 }
 
-function mergeDurableDispatchResult(
-  local: DispatchTaskQuestionsResult,
-  durableEvents: readonly ReturnType<typeof decodeCollaborationCommittedEvent>[],
-  entries: readonly Pick<
-    PersistenceTables['taskQuestions']['$inferSelect'],
-    'id' | 'defaultTargetNodeId' | 'overrideTargetNodeId' | 'dispatchedAt'
-  >[],
-): DispatchTaskQuestionsResult {
-  const reruns = new Map<
-    string,
-    { targetNodeId: string; nodeRunId: string; entryIds: Set<string> }
-  >()
-  const addRerun = (rerun: {
-    targetNodeId: string
-    nodeRunId: string
-    entryIds: readonly string[]
-  }) => {
-    const current = reruns.get(rerun.nodeRunId) ?? {
-      targetNodeId: rerun.targetNodeId,
-      nodeRunId: rerun.nodeRunId,
-      entryIds: new Set<string>(),
-    }
-    for (const id of rerun.entryIds) current.entryIds.add(id)
-    reruns.set(rerun.nodeRunId, current)
-  }
-  for (const rerun of local.reruns) addRerun(rerun)
-  const eventQuestionIds = new Set<string>()
-  for (const event of durableEvents) {
-    if (event.type !== 'collaboration.question-dispatch-committed.v1') continue
-    for (const id of event.payload.questionIds) eventQuestionIds.add(id)
-    for (const rerun of event.payload.reruns) {
-      addRerun({
-        targetNodeId: rerun.nodeId,
-        nodeRunId: rerun.nodeRunId,
-        entryIds: rerun.entryIds,
-      })
-    }
-  }
-
-  const entryById = new Map(entries.map((entry) => [entry.id, entry]))
-  const dispatched = new Set(local.dispatchedEntryIds)
-  const deferred = new Map(local.deferred.map((entry) => [entry.entryId, entry]))
-  for (const id of eventQuestionIds) {
-    const entry = entryById.get(id)
-    if (entry?.dispatchedAt !== null && entry?.dispatchedAt !== undefined) {
-      dispatched.add(id)
-      deferred.delete(id)
-      continue
-    }
-    if (entry !== undefined && !deferred.has(id)) {
-      deferred.set(id, {
-        entryId: id,
-        homeNodeId: entry.overrideTargetNodeId ?? entry.defaultTargetNodeId ?? '',
-        reason: 'durable clarify dispatch remains deferred and will be retried',
-      })
-    }
-  }
-
-  return {
-    reruns: [...reruns.values()]
-      .map((rerun) => ({ ...rerun, entryIds: [...rerun.entryIds].sort() }))
-      .sort((left, right) => left.nodeRunId.localeCompare(right.nodeRunId)),
-    dispatchedEntryIds: [...dispatched].sort(),
-    deferred: [...deferred.values()].sort((left, right) =>
-      left.entryId.localeCompare(right.entryId),
-    ),
-  }
-}
-
 async function rebuildCommittedClarifyDispatch(
-  db: PersistenceDb,
+  dependencies: ClarifyAutoDispatchDependencies,
   operationId: string,
-  local: DispatchTaskQuestionsResult,
-): Promise<DispatchTaskQuestionsResult> {
-  const { committedEvents, taskQuestions } = tablesOf(db)
-  const rows = await db
-    .select({ payloadJson: committedEvents.payloadJson })
-    .from(committedEvents)
-    .where(
-      and(
-        eq(committedEvents.producer, 'collaboration'),
-        eq(committedEvents.family, 'questions'),
-        eq(committedEvents.operationRef, operationId),
-        eq(committedEvents.eventType, 'collaboration.question-dispatch-committed.v1'),
-      ),
-    )
+  local: ClarifyDispatchResult,
+): Promise<ClarifyDispatchResult> {
+  const rows = await dependencies.reads.questionDispatchEventPayloads(operationId)
   const events = rows.map((row) => decodeCollaborationCommittedEvent(JSON.parse(row.payloadJson)))
   const questionIds = [
     ...new Set(
@@ -647,38 +481,20 @@ async function rebuildCommittedClarifyDispatch(
     ),
   ]
   const entries =
-    questionIds.length === 0
-      ? []
-      : await db
-          .select({
-            id: taskQuestions.id,
-            defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-            overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-            dispatchedAt: taskQuestions.dispatchedAt,
-          })
-          .from(taskQuestions)
-          .where(inArray(taskQuestions.id, questionIds))
+    questionIds.length === 0 ? [] : await dependencies.reads.dispatchEntryStates(questionIds)
   return mergeDurableDispatchResult(local, events, entries)
 }
 
-export async function finishCommittedClarifyAutoDispatch(input: {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  readonly db: PersistenceDb
-  readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
-  readonly operationId: string
-  readonly expectedTaskId?: string
-  readonly expectedOriginNodeRunId?: string
-  readonly expectedContinuationRef?: string
-}): Promise<AutoDispatchClarifyRoundResult> {
-  const { collaborationGateOperations, taskQuestions } = tablesOf(input.db)
-  const { clarifyRounds } = tablesOf(input.db)
-  const operation = (
-    await input.db
-      .select()
-      .from(collaborationGateOperations)
-      .where(eq(collaborationGateOperations.id, input.operationId))
-      .limit(1)
-  )[0]
+export async function finishCommittedClarifyAutoDispatch(
+  dependencies: ClarifyAutoDispatchDependencies,
+  input: {
+    readonly operationId: string
+    readonly expectedTaskId?: string
+    readonly expectedOriginNodeRunId?: string
+    readonly expectedContinuationRef?: string
+  },
+): Promise<AutoDispatchClarifyRoundResult> {
+  const operation = (await dependencies.reads.findOperation(input.operationId))[0]
   if (
     operation === undefined ||
     operation.id !== input.operationId ||
@@ -731,19 +547,7 @@ export async function finishCommittedClarifyAutoDispatch(input: {
   }
   if (actorRole === undefined) {
     const pending = (
-      await input.db
-        .select({ id: taskQuestions.id })
-        .from(taskQuestions)
-        .where(
-          and(
-            eq(taskQuestions.taskId, operation.taskId),
-            eq(taskQuestions.originNodeRunId, originNodeRunId),
-            eq(taskQuestions.confirmation, 'open'),
-            isNotNull(taskQuestions.sealedAt),
-            isNull(taskQuestions.dispatchedAt),
-          ),
-        )
-        .limit(1)
+      await dependencies.reads.pendingSealedEntry(operation.taskId, originNodeRunId)
     )[0]
     if (pending !== undefined) {
       throw new ConflictError(
@@ -751,13 +555,7 @@ export async function finishCommittedClarifyAutoDispatch(input: {
         `clarify operation '${input.operationId}' has unfinished work without a durable actor role`,
       )
     }
-    const round = (
-      await input.db
-        .select({ kind: clarifyRounds.kind, status: clarifyRounds.status })
-        .from(clarifyRounds)
-        .where(eq(clarifyRounds.id, receipt.result.roundId))
-        .limit(1)
-    )[0]
+    const round = (await dependencies.reads.roundState(receipt.result.roundId))[0]
     if (round === undefined || round.status !== 'answered') {
       throw new ConflictError(
         'clarify-convergence-stale',
@@ -769,14 +567,11 @@ export async function finishCommittedClarifyAutoDispatch(input: {
       kind: round.kind,
       sealedQuestionIds: [...receipt.result.sealedQuestionIds],
       roundFullySealed: receipt.result.roundFullySealed,
-      dispatch: await rebuildCommittedClarifyDispatch(input.db, operation.id, EMPTY_DISPATCH),
+      dispatch: await rebuildCommittedClarifyDispatch(dependencies, operation.id, EMPTY_DISPATCH),
     }
   }
 
-  return await autoDispatchClarifyRound({
-    taskExecutionParticipants: input.taskExecutionParticipants,
-    db: input.db,
-    memoryDistillEnqueuer: input.memoryDistillEnqueuer,
+  return await autoDispatchClarifyRound(dependencies, {
     originNodeRunId,
     answers: [],
     directive: manifest.request.payload.directive,
@@ -795,43 +590,27 @@ export async function finishCommittedClarifyAutoDispatch(input: {
  * existing dispatch phase then mints the same functional reruns while the
  * already-admitted continuation remains the sole drive authority. */
 export async function autoDispatchClarifyRoundWithDecision(
+  dependencies: ClarifyAutoDispatchDependencies,
   args: AutoDispatchClarifyRoundArgs & {
     readonly taskLock: HumanGateTaskLockPort
     readonly historyRestrictions: HistoryRestrictionPort
     readonly decision?: ClarifyDecisionArgs
   },
 ): Promise<AutoDispatchClarifyDecisionResult> {
-  const { clarifyRounds } = tablesOf(args.db)
-  const round = (
-    await args.db
-      .select({
-        id: clarifyRounds.id,
-        kind: clarifyRounds.kind,
-        taskId: clarifyRounds.taskId,
-      })
-      .from(clarifyRounds)
-      .where(eq(clarifyRounds.intermediaryNodeRunId, args.originNodeRunId))
-      .limit(1)
-  )[0]
+  const round = (await dependencies.reads.findDecisionRound(args.originNodeRunId))[0]
   if (round === undefined) {
     throw new NotFoundError(
       'clarify-round-not-found',
       `no clarify_round for origin node_run ${args.originNodeRunId}`,
     )
   }
-  const task = (
-    await args.taskExecutionParticipants
-      .createTaskGateQueries(args.db)
-      .listContexts([round.taskId])
-      .then((rows) => rows.map((row) => ({ lifecycleEventRevision: row.lifecycleEventRevision })))
-  )[0]
+  const task = (await dependencies.reads.taskLifecycleRevisions(round.taskId))[0]
   if (task === undefined) {
     throw new NotFoundError('task-not-found', `task ${round.taskId} not found`)
   }
   const directive = args.directive ?? 'continue'
   const decision = args.decision ?? {}
-  const replay = await replayCommittedClarifyDecision({
-    db: args.db,
+  const replay = await dependencies.replayCommittedClarifyDecision({
     taskId: round.taskId,
     originNodeRunId: args.originNodeRunId,
     roundId: round.id,
@@ -842,10 +621,7 @@ export async function autoDispatchClarifyRoundWithDecision(
     decision,
   })
   if (replay !== null) {
-    const converged = await finishCommittedClarifyAutoDispatch({
-      taskExecutionParticipants: args.taskExecutionParticipants,
-      db: args.db,
-      memoryDistillEnqueuer: args.memoryDistillEnqueuer,
+    const converged = await finishCommittedClarifyAutoDispatch(dependencies, {
       operationId: replay.decision.operationId,
       expectedTaskId: replay.result.taskId,
       expectedOriginNodeRunId: args.originNodeRunId,
@@ -860,9 +636,7 @@ export async function autoDispatchClarifyRoundWithDecision(
     }
   }
 
-  const prepared = await prepareClarifyDecision({
-    taskExecutionParticipants: args.taskExecutionParticipants,
-    db: args.db,
+  const prepared = await dependencies.prepareClarifyDecision({
     taskLock: args.taskLock,
     historyRestrictions: args.historyRestrictions,
     taskId: round.taskId,
@@ -877,7 +651,7 @@ export async function autoDispatchClarifyRoundWithDecision(
   })
   let result: AutoDispatchClarifyRoundResult
   try {
-    result = await autoDispatchClarifyRound({
+    result = await autoDispatchClarifyRound(dependencies, {
       ...args,
       directive,
       committedOperationId: prepared.operationId,
@@ -890,7 +664,7 @@ export async function autoDispatchClarifyRoundWithDecision(
             `clarify decision for ${args.originNodeRunId} did not commit a durable receipt`,
           )
         }
-        await waitAtHumanGateDecisionCommitBarrier({
+        await dependencies.waitAtHumanGateDecisionCommitBarrier({
           kind: 'clarify',
           taskId: committed.result.taskId,
           operationId: committed.decision.operationId,
@@ -899,7 +673,7 @@ export async function autoDispatchClarifyRoundWithDecision(
     })
   } finally {
     if (prepared.capture.eventRefs !== undefined) {
-      await publishCommittedEventsAfterCommit(args.db, prepared.capture.eventRefs)
+      await dependencies.publishAfterCommit(prepared.capture.eventRefs)
     }
   }
   const envelope = prepared.capture.envelope
@@ -917,30 +691,14 @@ export async function autoDispatchClarifyRoundWithDecision(
 }
 
 export async function autoDispatchClarifyRound(
+  dependencies: ClarifyAutoDispatchDependencies,
   args: AutoDispatchClarifyRoundArgs,
 ): Promise<AutoDispatchClarifyRoundResult> {
-  const { db, originNodeRunId } = args
+  const { originNodeRunId } = args
 
-  const { taskQuestions } = tablesOf(db)
-  const { clarifyRounds } = tablesOf(db)
   // 1. Locate the round (kind + task + questions + asking run + clarify node). The route already
   //    gated membership. askingNodeRunId + intermediaryNodeId feed the self-clarify rollback below.
-  const round = (
-    await db
-      .select({
-        id: clarifyRounds.id,
-        kind: clarifyRounds.kind,
-        taskId: clarifyRounds.taskId,
-        status: clarifyRounds.status,
-        iteration: clarifyRounds.iteration,
-        questionsJson: clarifyRounds.questionsJson,
-        askingNodeRunId: clarifyRounds.askingNodeRunId,
-        intermediaryNodeId: clarifyRounds.intermediaryNodeId,
-      })
-      .from(clarifyRounds)
-      .where(eq(clarifyRounds.intermediaryNodeRunId, originNodeRunId))
-      .limit(1)
-  )[0]
+  const round = (await dependencies.reads.findDispatchRound(originNodeRunId))[0]
   if (round === undefined) {
     throw new NotFoundError(
       'clarify-round-not-found',
@@ -991,33 +749,20 @@ export async function autoDispatchClarifyRound(
   //    EVERY task now (the route routes ALL clarify answers here). The `deferredQuestionDispatch`
   //    flag is no longer read; only the worktree + snapshot (for the self-clarify rollback below)
   //    are loaded, plus a not-found guard.
-  const taskRow = (
-    await args.taskExecutionParticipants
-      .createTaskGateQueries(db)
-      .listDefinitionContexts([round.taskId])
-      .then((rows) =>
-        rows.map((row) => ({
-          worktreePath: row.worktreePath,
-          workflowSnapshot: row.workflowSnapshot,
-        })),
-      )
-  )[0]
+  const taskRow = (await dependencies.reads.taskDefinitions(round.taskId))[0]
   if (taskRow === undefined) {
     throw new NotFoundError('task-not-found', `task ${round.taskId} not found`)
   }
 
   const { sealedQuestionIds, roundFullySealed } =
     args.committedConvergence === undefined
-      ? await sealRoundAsWholeFinalize(db, args, round, originNodeRunId)
+      ? await sealRoundAsWholeFinalize(dependencies, args, round, originNodeRunId)
       : {
           sealedQuestionIds: [...args.committedConvergence.sealedQuestionIds],
           roundFullySealed: args.committedConvergence.roundFullySealed,
         }
   if (args.committedConvergence === undefined && args.committedOperationId !== undefined) {
-    return await finishCommittedClarifyAutoDispatch({
-      taskExecutionParticipants: args.taskExecutionParticipants,
-      db,
-      memoryDistillEnqueuer: args.memoryDistillEnqueuer,
+    return await finishCommittedClarifyAutoDispatch(dependencies, {
       operationId: args.committedOperationId,
       expectedTaskId: round.taskId,
       expectedOriginNodeRunId: originNodeRunId,
@@ -1028,18 +773,7 @@ export async function autoDispatchClarifyRound(
   //    still open). Designer entries are intentionally excluded (see the module header). The dispatch
   //    re-applies the same `dispatched_at IS NULL` + `confirmation='open'` filter under lock B, so
   //    this read is just the candidate set.
-  const askerRows = await db
-    .select({ id: taskQuestions.id, questionId: taskQuestions.questionId })
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.originNodeRunId, originNodeRunId),
-        inArray(taskQuestions.roleKind, ['self', 'questioner']),
-        isNull(taskQuestions.dispatchedAt),
-        eq(taskQuestions.confirmation, 'open'),
-        isNotNull(taskQuestions.sealedAt),
-      ),
-    )
+  const askerRows = await dependencies.reads.askerEntries(originNodeRunId)
   // RFC-162 (Codex impl-gate P1) — a question with a COEXISTING undispatched designer (added via a
   // pre-submit 改派 on the asker-anchored picker) must NOT quick-dispatch its asker in isolation.
   // The quick path splits self/questioner (step 5) from designer (step 7) into two frontier
@@ -1049,18 +783,9 @@ export async function autoDispatchClarifyRound(
   // dispatchTaskQuestions computes ONE computeUpstreamFrontier over both (upstream designer starts,
   // the asker cascades). Questions with no designer sibling (the common case) auto-dispatch as before.
   const designerQuestionIds = new Set(
-    (
-      await db
-        .select({ questionId: taskQuestions.questionId })
-        .from(taskQuestions)
-        .where(
-          and(
-            eq(taskQuestions.originNodeRunId, originNodeRunId),
-            eq(taskQuestions.roleKind, 'designer'),
-            isNull(taskQuestions.dispatchedAt),
-          ),
-        )
-    ).map((d) => d.questionId),
+    (await dependencies.reads.undispatchedDesignerQuestions(originNodeRunId)).map(
+      (d) => d.questionId,
+    ),
   )
   const entryIds = askerRows.filter((e) => !designerQuestionIds.has(e.questionId)).map((e) => e.id)
 
@@ -1082,8 +807,7 @@ export async function autoDispatchClarifyRound(
   const selfRollbackRun =
     round.kind === 'self' && entryIds.length > 0 && !isTaskWorkspaceUnbound(taskRow.worktreePath)
       ? await resolveSelfRollbackRun(
-          db,
-          args.taskExecutionParticipants,
+          dependencies,
           round.askingNodeRunId,
           round.intermediaryNodeId,
           taskRow.workflowSnapshot,
@@ -1109,18 +833,16 @@ export async function autoDispatchClarifyRound(
   //    are RETHROWN — the board can't recover them either, so masking them as success would promise a
   //    rerun that can never mint (Codex round-6). Non-ConflictErrors always throw.
   let dispatchDeferredReason: string | undefined
-  const tryDispatch = async (): Promise<DispatchTaskQuestionsResult> => {
+  const tryDispatch = async (): Promise<ClarifyDispatchResult> => {
     try {
-      const committedIdentity: DispatchTaskQuestionsCommittedEventIdentity | undefined =
+      const committedIdentity: ClarifyDispatchEventIdentity | undefined =
         args.committedConvergence === undefined
           ? undefined
           : {
               operationRef: args.committedConvergence.operationId,
               eventGroupOrdinal: 2,
             }
-      return await dispatchTaskQuestions(
-        db,
-        args.taskExecutionParticipants,
+      return await dependencies.dispatchTaskQuestions(
         round.taskId,
         entryIds,
         args.actor,
@@ -1143,12 +865,12 @@ export async function autoDispatchClarifyRound(
     }
   }
 
-  let dispatch: DispatchTaskQuestionsResult
+  let dispatch: ClarifyDispatchResult
   if (entryIds.length === 0) {
     dispatch = EMPTY_DISPATCH
   } else if (selfRollbackRun !== null) {
     const selfRun = selfRollbackRun
-    const permits = args.taskExecutionParticipants.executionPermits
+    const permits = dependencies.permits
     dispatch = await permits.getTaskWriteSem(round.taskId).run(async () => {
       // Codex round-8/9/10 (high) — PRE-ROLLBACK same-home open-ledger guard (mirrors the legacy
       // submit-side pre-rollback guard, clarify.ts). The DESTRUCTIVE rollback runs BEFORE tryDispatch,
@@ -1169,16 +891,12 @@ export async function autoDispatchClarifyRound(
       // B is taken twice SEQUENTIALLY under A (preflight+rollback, then the dispatch), never nested.
       // This mirrors submitClarifyAnswers' A⊃B rollback critical section (RFC-098 B1 + §5.2.15).
       const rolledBack = await permits.getTaskQuestionWriteSem(round.taskId).run(async () => {
-        const claimed = await db
-          .select({ id: taskQuestions.id })
-          .from(taskQuestions)
-          .where(and(inArray(taskQuestions.id, entryIds), isNotNull(taskQuestions.dispatchedAt)))
+        const claimed = await dependencies.reads.claimedEntries(entryIds)
         if (
           claimed.length > 0 ||
           // RFC-172b (T6): scope the open-ledger preflight to this member's shard.
           (await selfHomeHasOpenLedger(
-            db,
-            args.taskExecutionParticipants,
+            dependencies,
             round.taskId,
             selfRun.nodeId,
             selfRun.shardKey ?? null,
@@ -1187,9 +905,7 @@ export async function autoDispatchClarifyRound(
           return false // an open same-home ledger owns the home → defer WITHOUT rolling back
         }
         // RFC-477: task-execution performs the rollback (and its effect journal) behind collaboration's own port.
-        const target = await args.taskExecutionParticipants
-          .createNodeRunWorkspaceRollback(db)
-          .load(round.taskId)
+        const target = await dependencies.loadWorkspaceRollback(round.taskId)
         if (target !== null) {
           try {
             await target.rollback(selfRun.rollback, log)
@@ -1221,7 +937,12 @@ export async function autoDispatchClarifyRound(
     dispatch = await tryDispatch()
   }
 
-  const designerDispatch = await dispatchSealedDesignerEntries(db, args, round, originNodeRunId)
+  const designerDispatch = await dispatchSealedDesignerEntries(
+    dependencies,
+    args,
+    round,
+    originNodeRunId,
+  )
   // Fold the designer dispatch into the returned result so the route resumes the designer rerun too
   // (concat is a no-op when the designer batch was empty / deferred).
   dispatch = {
@@ -1231,7 +952,7 @@ export async function autoDispatchClarifyRound(
   }
   if (args.committedConvergence !== undefined) {
     dispatch = await rebuildCommittedClarifyDispatch(
-      db,
+      dependencies,
       args.committedConvergence.operationId,
       dispatch,
     )
@@ -1284,8 +1005,7 @@ export async function autoDispatchClarifyRound(
  *  the runTask tick top (scheduler.ts), pre-deriveFrontier, so a freshly-released home (its
  *  in-flight rerun just completed) redispatches on the very tick that completion triggers. */
 export async function autoDispatchDeferredQuestions(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: ClarifyDeferredDispatchDependencies,
   taskId: string,
 ): Promise<void> {
   // Codex impl-gate P2: TASK_QUESTION_CONFLICT.targetChanged resolves by RE-PLANNING, not by waiting —
@@ -1297,17 +1017,11 @@ export async function autoDispatchDeferredQuestions(
       // Selection happens INSIDE the dispatch's lock-B holding (Codex impl-gate P1 — a
       // pre-selected id list would race a concurrent unstage: dispatch filters on neither the
       // marker nor staged, so a withdrawn entry's stale id would still dispatch).
-      const res = await dispatchDeferredTaskQuestions(
-        db,
-        taskExecutionParticipants,
-        taskId,
-        SYSTEM_DISPATCH_ACTOR,
-        {
-          // Non-recoverable → clear THIS attempt's markers inside the dispatch's own lock holding
-          // (post-hoc task-wide clearing would race a queued user dispatch's fresh markers).
-          clearMarkersOn: (code) => !DESIGNER_DEFERRABLE_CONFLICTS.has(code),
-        },
-      )
+      const res = await dependencies.dispatchDeferredTaskQuestions(taskId, SYSTEM_DISPATCH_ACTOR, {
+        // Non-recoverable → clear THIS attempt's markers inside the dispatch's own lock holding
+        // (post-hoc task-wide clearing would race a queued user dispatch's fresh markers).
+        clearMarkersOn: (code) => !DESIGNER_DEFERRABLE_CONFLICTS.has(code),
+      })
       if (res.dispatchedEntryIds.length > 0 || res.reruns.length > 0) {
         log.info('auto-redispatched deferred task questions', {
           taskId,

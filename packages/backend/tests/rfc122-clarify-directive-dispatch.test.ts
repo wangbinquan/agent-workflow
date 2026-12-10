@@ -35,7 +35,7 @@ import { and, eq } from 'drizzle-orm'
 import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import {
   getNodeClarifyDirective,

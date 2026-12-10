@@ -35,7 +35,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import {
   listTaskQuestions,

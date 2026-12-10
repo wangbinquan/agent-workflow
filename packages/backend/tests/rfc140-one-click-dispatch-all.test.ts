@@ -42,7 +42,7 @@ import { monotonicFactory } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { autoDispatchDeferredQuestions } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchDeferredQuestions } from './helpers/clarifyUseCases'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { stageTaskQuestion } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -438,10 +438,11 @@ describeEachProvider('RFC-140 W2 deferred 登记 + 自动补发', (harness) => {
     // Codex impl-gate P1: the tick entry must NOT pre-select ids outside the lock — selection +
     // dispatch share ONE lock-B holding (dispatchDeferredTaskQuestions), else a concurrent
     // unstage between the select and the dispatch would still dispatch the withdrawn entry.
+    // RFC-683: the tick entry moved into collaboration's application (the dispatch is its port's member).
     const auto = await Bun.file(
       fileURLToPath(
         new URL(
-          '../src/modules/collaboration/infrastructure/clarify/autoDispatch.ts',
+          '../src/modules/collaboration/application/clarify/autoDispatch.ts',
           import.meta.url,
         ),
       ),

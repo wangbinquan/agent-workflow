@@ -26,7 +26,7 @@ import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import {
   listTaskQuestions,
   reassignTaskQuestion,

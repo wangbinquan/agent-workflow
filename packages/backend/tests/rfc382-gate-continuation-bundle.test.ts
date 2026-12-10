@@ -28,8 +28,10 @@ import {
 import { createGateContinuationDriver } from '@/modules/task-execution/public/participants'
 import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
 import { prepareClarifyDecision } from '@/modules/collaboration/infrastructure/clarifyDecision'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import { finishCommittedClarifyAutoDispatch } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import {
+  autoDispatchClarifyRound,
+  finishCommittedClarifyAutoDispatch,
+} from './helpers/clarifyUseCases'
 import { acceptHumanGateDecisionTx } from '@/modules/task-execution/infrastructure/taskDecisionParticipant'
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/domain/humanGateContinuation'
 import { validatedWorkspaceRollbackPlan } from '@/modules/collaboration/domain/workspaceRollbackPlan'

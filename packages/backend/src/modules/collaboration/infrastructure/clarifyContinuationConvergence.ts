@@ -3,7 +3,8 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CollaborationMemoryDistillPort } from '../application/ports/taskFeedbackMemoryDistill'
-import { finishCommittedClarifyAutoDispatch } from './clarify/autoDispatch'
+import { finishCommittedClarifyAutoDispatch } from '../application/clarify/autoDispatch'
+import { createClarifyAutoDispatchDependencies } from './clarify/autoDispatchStore'
 import type {
   ClarifyContinuationConvergence,
   ClarifyContinuationConvergenceRequest,
@@ -14,7 +15,8 @@ import type {
  *
  * RFC-359 W9：类型面从 `DbClient`（bun:sqlite 同步客户端）改成 `PersistenceDb`。
  * 这里从来只做一件事——把请求转给早已中立的 `finishCommittedClarifyAutoDispatch`
- * （它的 `db` 就是 `PersistenceDb`）；`DbClient` 是这条链上唯一残留的引擎断言，
+ * （它的 `db` 就是 `PersistenceDb`；RFC-683 起用例在 application，依赖由 `clarify/autoDispatchStore.ts`
+ * 在根句柄上构造）；`DbClient` 是这条链上唯一残留的引擎断言，
  * RFC-382 核对发现：PostgreSQL 会话原来直接构造协调器，并未经过 services/task 的默认
  * pre-drive 绑定。现在两边会话都由 daemon task-execution 模块组显式绑定此端口；每次调用的
  * 旧协调器保持原有默认绑定。提交边中断后的收敛由 RFC-382 双引擎回归覆盖。
@@ -27,12 +29,14 @@ export function createClarifyContinuationConvergence(input: {
 }): ClarifyContinuationConvergence {
   return Object.freeze({
     async finish(request: ClarifyContinuationConvergenceRequest) {
-      await finishCommittedClarifyAutoDispatch({
-        taskExecutionParticipants: input.taskExecutionParticipants,
-        db: input.db,
-        memoryDistillEnqueuer: input.memoryDistillEnqueuer,
-        ...request,
-      })
+      await finishCommittedClarifyAutoDispatch(
+        createClarifyAutoDispatchDependencies({
+          db: input.db,
+          taskExecutionParticipants: input.taskExecutionParticipants,
+          memoryDistillEnqueuer: input.memoryDistillEnqueuer,
+        }),
+        request,
+      )
     },
     // RFC-654: moved verbatim from task-execution's pre-drive persistence (it read this table directly).
     async hasUndispatchedWork(request: {

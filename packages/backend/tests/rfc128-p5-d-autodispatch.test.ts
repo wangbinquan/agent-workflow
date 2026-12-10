@@ -57,12 +57,12 @@ import {
   autoDispatchClarifyRound,
   autoDispatchClarifyRoundWithDecision,
   finishCommittedClarifyAutoDispatch,
-} from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+  sealRoundQuestions,
+} from './helpers/clarifyUseCases'
 import { prepareClarifyDecision } from '../src/modules/collaboration/infrastructure/clarifyDecision'
 import { composeGateContinuationPreDrive as createGateContinuationPreDriveStep } from '../src/modules/task-execution/composition/gateContinuationPreDrive'
 import { createTaskExecutionContext } from '../src/modules/task-execution/composition/sqliteTaskExecutionContext'
 import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import {
   loadUndispatchedDesignerTargets,
@@ -1298,11 +1298,9 @@ describeEachProvider('RFC-128 P5-D lock-B non-reentry', (harness) => {
   })
 
   test('source — lock order A ≻ B + no B reentry: the self rollback holds A OUTER + B INNER around the preflight+rollback, then RELEASES B before dispatchTaskQuestions re-takes a fresh B (round-10 atomicity)', () => {
+    // RFC-683: the automatic dispatch moved into collaboration's application; the locks are its permits port.
     const src = readFileSync(
-      resolve(
-        import.meta.dir,
-        '../src/modules/collaboration/infrastructure/clarify/autoDispatch.ts',
-      ),
+      resolve(import.meta.dir, '../src/modules/collaboration/application/clarify/autoDispatch.ts'),
       'utf8',
     )
     const fn = src.slice(src.indexOf('export async function autoDispatchClarifyRound'))
@@ -1724,18 +1722,26 @@ describeEachProvider(
         resolve(import.meta.dir, '../src/modules/collaboration/inbound/http/clarifyRoutes.ts'),
         'utf8',
       )
+      // RFC-683: the use case is application's; it publishes through its after-commit port (bound to the root handle in
+      // `clarify/autoDispatchStore.ts`).
       const service = readFileSync(
         resolve(
           import.meta.dir,
-          '../src/modules/collaboration/infrastructure/clarify/autoDispatch.ts',
+          '../src/modules/collaboration/application/clarify/autoDispatch.ts',
+        ),
+        'utf8',
+      )
+      const store = readFileSync(
+        resolve(
+          import.meta.dir,
+          '../src/modules/collaboration/infrastructure/clarify/autoDispatchStore.ts',
         ),
         'utf8',
       )
       expect(src).not.toContain('emitAutoAnswered')
       expect(service).toContain('finally {')
-      expect(service).toContain(
-        'publishCommittedEventsAfterCommit(args.db, prepared.capture.eventRefs)',
-      )
+      expect(service).toContain('dependencies.publishAfterCommit(prepared.capture.eventRefs)')
+      expect(store).toContain('return publishCommittedEventsAfterCommit(db, eventRefs)')
     })
   },
 )

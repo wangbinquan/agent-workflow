@@ -67,6 +67,15 @@ import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persis
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
+/** RFC-683: typed — the cleared module ledger's empty JSON array would infer `never[]`. */
+const MODULE_DEBT: readonly Readonly<{
+  table: string
+  owner: string
+  module: string
+  file: string
+  removeWhen: string
+}>[] = moduleDebt.entries
+
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const CONSUMER = 'collaboration/infrastructure/collaborationWorkgroupClarify.ts'
@@ -315,7 +324,7 @@ describe('RFC-677 ① the batch 12 entry F crossing stays closed', () => {
   test('the key is gone; no entry lets collaboration name an assignment table', () => {
     expect(ledgerKeys.has(key(CLEARED))).toBe(false)
     expect(
-      moduleDebt.entries.filter(
+      MODULE_DEBT.filter(
         (entry) => entry.module === 'collaboration' && ASSIGNMENT_TABLES.includes(entry.table),
       ),
     ).toEqual([])

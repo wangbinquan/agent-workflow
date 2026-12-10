@@ -37,7 +37,7 @@ import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboratio
 import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { cancelViaEngine } from './helpers/cancelEngine'
-import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
+import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import {
   submitReviewDecision,
   listReviewSummaries,

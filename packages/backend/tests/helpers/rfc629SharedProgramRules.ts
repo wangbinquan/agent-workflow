@@ -528,7 +528,8 @@ export const NODE_RUN_ORDER_EXCEPTIONS: Readonly<Record<string, NodeRunOrderExce
     count: 1,
     reason: 'Persisted continuation digest input order must remain byte-compatible.',
   },
-  'packages/backend/src/modules/collaboration/infrastructure/clarify/autoDispatch.ts': {
+  // RFC-683: the durable dispatch merge moved verbatim into collaboration's domain.
+  'packages/backend/src/modules/collaboration/domain/clarifyDispatchMerge.ts': {
     count: 1,
     reason: 'Canonical dispatch receipt order is independent of run freshness.',
   },

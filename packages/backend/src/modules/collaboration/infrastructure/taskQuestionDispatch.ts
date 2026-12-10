@@ -78,7 +78,7 @@ import {
   type CauseClass,
   causeClassForEntry,
   isDispatchedEntryConsumed,
-} from './clarify/rerunLedger'
+} from '../application/clarify/rerunLedger'
 import { evaluateDesignerRerunReadiness } from './clarify/service'
 import {
   assertTaskAcceptsQuestions,
@@ -371,7 +371,7 @@ function homeTarget(e: TaskQuestionRow): string | null {
 
 // RFC-128 P5-BC (§5.2.12 F3) — the rerun-cause class an entry's dispatch mints, derived from its
 // 承接 role. CauseClass + causeClassForEntry + the immediate-ledger oracle live in
-// ./clarify/rerunLedger (RFC-133 moved causeClassForEntry there so the queued-entry
+// ../application/clarify/rerunLedger (RFC-133 moved causeClassForEntry there so the queued-entry
 // cause guard shares the ONE definition).
 // Auto-split dispatch priority (§5.2.13): self/questioner (blocking-output, §0) BEFORE designer.
 const CAUSE_PRIORITY: Record<CauseClass, number> = {

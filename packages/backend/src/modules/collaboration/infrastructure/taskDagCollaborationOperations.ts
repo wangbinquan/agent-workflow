@@ -132,10 +132,16 @@ export function createTaskDagCollaborationOperations(
   taskExecutionParticipants: TaskExecutionParticipantBindings,
 ): TaskDagCollaborationOperations {
   return Object.freeze({
-    // 派发管线仍在 tick 调用时才载入，保留原动态 import 时机。
+    // 派发管线仍在 tick 调用时才载入，保留原动态 import 时机（RFC-683：用例在 application，延后派发的
+    // 依赖由 `clarify/autoDispatchStore.ts` 在根句柄上构造，两者都在调用时才载入）。
     autoDispatchDeferredQuestions: async (taskId: string) => {
-      const { autoDispatchDeferredQuestions } = await import('./clarify/autoDispatch')
-      await autoDispatchDeferredQuestions(db, taskExecutionParticipants, taskId)
+      const { autoDispatchDeferredQuestions } = await import('../application/clarify/autoDispatch')
+      const { createClarifyDeferredDispatchDependencies } =
+        await import('./clarify/autoDispatchStore')
+      await autoDispatchDeferredQuestions(
+        createClarifyDeferredDispatchDependencies({ db, taskExecutionParticipants }),
+        taskId,
+      )
     },
     loadOpenClarifyEvidence: (taskId: string) => loadOpenClarifyEvidence(db, taskId),
     loadUndispatchedParkTargets: (taskId: string) =>

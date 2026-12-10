@@ -1,6 +1,6 @@
 # RFC-683 澄清答复链的用例归位 application 与按操作读已提交事件归平台（RFC-294 S15 第五批之一；S17 收口）
 
-- **状态**：Draft（2026-12-10：调研完成，待设计门；设计门与实现排在 RFC-682 提交之后——共享表归属账本与 `rfc317`、RFC-624 迁移规则、guard-manifest 与 RFC-653 下限）。
+- **状态**：In Progress（2026-12-10：设计门、集中验证与实现门通过，见 design §5–§7；待推送与 CI）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读
   subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第五批之一——清单的 `collaboration/infrastructure/clarify/autoDispatch.ts`

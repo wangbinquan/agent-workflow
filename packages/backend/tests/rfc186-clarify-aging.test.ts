@@ -6,7 +6,7 @@
 // at id ≥ trigger is itself the produced/consumed signal for host nodes.
 
 import { describe, expect, test } from 'bun:test'
-import { isTargetNodeConsumed } from '../src/modules/collaboration/infrastructure/clarify/rerunLedger'
+import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import {
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,

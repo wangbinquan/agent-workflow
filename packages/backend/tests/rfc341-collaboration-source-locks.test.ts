@@ -35,8 +35,9 @@ describe('RFC-341 collaboration owner source locks', () => {
         publish: 'publishCommittedEventsAfterCommit(db, committed.eventRefs)',
       },
       {
-        path: 'modules/collaboration/infrastructure/clarify/autoDispatch.ts',
-        publish: 'publishCommittedEventsAfterCommit(args.db, prepared.capture.eventRefs)',
+        // RFC-683: the clarify decision use case is application's; it publishes through its after-commit port.
+        path: 'modules/collaboration/application/clarify/autoDispatch.ts',
+        publish: 'dependencies.publishAfterCommit(prepared.capture.eventRefs)',
       },
       {
         path: 'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
@@ -60,8 +61,9 @@ describe('RFC-341 collaboration owner source locks', () => {
   })
 
   test('clarify commit barrier precedes nested dispatch and replay never enters the seam', () => {
-    const autoDispatch = source('modules/collaboration/infrastructure/clarify/autoDispatch.ts')
-    const seal = source('modules/collaboration/infrastructure/clarify/seal.ts')
+    // RFC-683: the automatic dispatch and the seal's transaction body moved into collaboration's application.
+    const autoDispatch = source('modules/collaboration/application/clarify/autoDispatch.ts')
+    const seal = source('modules/collaboration/application/clarify/sealRound.ts')
     const wrapperAt = autoDispatch.indexOf(
       'export async function autoDispatchClarifyRoundWithDecision',
     )
@@ -77,14 +79,17 @@ describe('RFC-341 collaboration owner source locks', () => {
       'export async function autoDispatchClarifyRound(',
       wrapperFinallyAt,
     )
-    const sealCallAt = autoDispatch.indexOf('const sealResult = await sealRoundQuestions({')
+    const sealCallAt = autoDispatch.indexOf(
+      'const sealResult = await sealRoundQuestions(dependencies.seal, {',
+    )
     const forwardedBarrierAt = autoDispatch.indexOf('afterCommit: args.afterSealCommit', sealCallAt)
-    const distillAt = autoDispatch.indexOf('await args.memoryDistillEnqueuer', forwardedBarrierAt)
+    const distillAt = autoDispatch.indexOf(
+      'await dependencies.memoryDistillEnqueuer',
+      forwardedBarrierAt,
+    )
     const askerReadAt = autoDispatch.indexOf('const askerRows =', roundAt)
     const nestedDispatchAt = autoDispatch.indexOf('dispatchTaskQuestions(', askerReadAt)
-    const txAt = seal.indexOf(
-      'const committed = await databaseSessionFor(args.db).transaction(async (tx) => {',
-    )
+    const txAt = seal.indexOf('const committed = await store.transaction(async (session) => {')
     const postCommitAt = seal.indexOf('await args.afterCommit?.()', txAt)
     // RFC-359：事务体本身是 async（两个引擎一份实现），「提交后第一件事是 afterCommit」的锁改量
     // 事务回调收尾（`    })`）到 afterCommit 之间不得再有 await/yield。
@@ -92,6 +97,7 @@ describe('RFC-341 collaboration owner source locks', () => {
     const returnAt = seal.indexOf('return committed', postCommitAt)
     const firstPostCommitAwait = seal.slice(txCloseAt, postCommitAt).match(/\b(?:await|yield)\b/)
 
+    expect(sealCallAt).toBeGreaterThan(-1)
     expect(wrapperAt).toBeGreaterThan(-1)
     expect(replayReturnAt).toBeGreaterThan(replayAt)
     expect(barrierBindingAt).toBeGreaterThan(replayReturnAt)
@@ -112,7 +118,8 @@ describe('RFC-341 collaboration owner source locks', () => {
   })
 
   test('fresh, replay and claimed pre-drive share durable clarify convergence', () => {
-    const autoDispatch = source('modules/collaboration/infrastructure/clarify/autoDispatch.ts')
+    // RFC-683: the use cases are application's; the convergence port builds their dependencies on its handle.
+    const autoDispatch = source('modules/collaboration/application/clarify/autoDispatch.ts')
     const preDrive = source(
       'modules/task-execution/application/drive/humanGateContinuationEffects.ts',
     )
@@ -122,7 +129,8 @@ describe('RFC-341 collaboration owner source locks', () => {
     const preDrivePersistence = source(
       'modules/task-execution/infrastructure/gateContinuationPreDrivePersistence.ts',
     )
-    const seal = source('modules/collaboration/infrastructure/clarify/seal.ts')
+    const seal = source('modules/collaboration/application/clarify/sealRound.ts')
+    const sealStore = source('modules/collaboration/infrastructure/clarify/sealStore.ts')
     const replayAt = autoDispatch.indexOf('if (replay !== null)')
     const freshAt = autoDispatch.indexOf('committedOperationId: prepared.operationId')
     const finishAt = autoDispatch.indexOf(
@@ -131,15 +139,16 @@ describe('RFC-341 collaboration owner source locks', () => {
 
     expect(finishAt).toBeGreaterThan(-1)
     expect(
-      autoDispatch.indexOf('await finishCommittedClarifyAutoDispatch({', replayAt),
+      autoDispatch.indexOf('await finishCommittedClarifyAutoDispatch(dependencies, {', replayAt),
     ).toBeGreaterThan(replayAt)
     expect(freshAt).toBeGreaterThan(replayAt)
     expect(
-      autoDispatch.indexOf('await finishCommittedClarifyAutoDispatch({', freshAt),
+      autoDispatch.indexOf('await finishCommittedClarifyAutoDispatch(dependencies, {', freshAt),
     ).toBeGreaterThan(freshAt)
     expect(autoDispatch).not.toContain('dispatch: EMPTY_DISPATCH,')
     expect(preDrive).toContain('await input.clarifyConvergence.finish({')
-    expect(convergence).toContain('await finishCommittedClarifyAutoDispatch({')
+    expect(convergence).toContain('await finishCommittedClarifyAutoDispatch(')
+    expect(convergence).toContain('createClarifyAutoDispatchDependencies({')
     expect(preDrivePersistence).toContain("state: 'pending'")
     expect(preDrivePersistence).toContain(
       'eq(taskExecutionIntents.claimedEpoch, input.token.epoch)',
@@ -154,14 +163,16 @@ describe('RFC-341 collaboration owner source locks', () => {
     expect(writer).toContain('eq(clarifyAnswers.revision, previous.revision)')
     expect(writer).toContain('eq(clarifyAnswerDrafts.revision, draft.revision)')
     expect(writer).not.toContain('answerAttributionsJson:')
-    expect(seal).toContain(
-      'await createClarifyAnswerWritePort(args.db).seal(tx, round.id, transition)',
+    expect(seal).toContain('await session.writeSeal(round.id, transition)')
+    expect(sealStore).toContain(
+      'return createClarifyAnswerWritePort(db).seal(tx, roundId, transition)',
     )
     // RFC-482: the stop-directive write builds task-execution's directive persistence from the
     // same transaction handle through the composition-time bindings; still before afterCommit.
-    const directiveWrite = '.createTaskClarifyDirectivePersistence(tx)'
-    expect(seal).toContain(directiveWrite)
-    expect(seal.indexOf('await createClarifyAnswerWritePort(args.db).seal(')).toBeLessThan(
+    // RFC-683: the write is the seal session's `setDirective` member (built on the seal transaction).
+    const directiveWrite = 'await session.setDirective('
+    expect(sealStore).toContain('.createTaskClarifyDirectivePersistence(tx)')
+    expect(seal.indexOf('await session.writeSeal(')).toBeLessThan(
       seal.indexOf('await args.afterCommit?.()'),
     )
     expect(seal.indexOf(directiveWrite)).toBeGreaterThan(-1)
@@ -172,7 +183,11 @@ describe('RFC-341 collaboration owner source locks', () => {
     for (const path of [
       'modules/collaboration/infrastructure/review.ts',
       'modules/collaboration/infrastructure/clarify/service.ts',
-      'modules/collaboration/infrastructure/clarify/seal.ts',
+      // RFC-683: the seal and the automatic dispatch moved into application, their adapters stay here.
+      'modules/collaboration/application/clarify/sealRound.ts',
+      'modules/collaboration/infrastructure/clarify/sealStore.ts',
+      'modules/collaboration/application/clarify/autoDispatch.ts',
+      'modules/collaboration/infrastructure/clarify/autoDispatchStore.ts',
       'modules/collaboration/infrastructure/clarifyDecision.ts',
       'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
     ]) {

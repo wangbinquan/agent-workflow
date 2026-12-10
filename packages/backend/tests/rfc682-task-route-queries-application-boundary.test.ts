@@ -605,7 +605,9 @@ describe('RFC-682 ④ the doc_versions crossing', () => {
         )
         .map((unit) => unit.path)
       expect(naming).toEqual([])
-      expect(moduleDebt.entries.filter((entry) => entry.table === 'docVersions')).toEqual([])
+      // RFC-683: typed — the cleared ledger's empty JSON array would infer `never[]`.
+      const ledger: readonly { readonly table: string }[] = moduleDebt.entries
+      expect(ledger.filter((entry) => entry.table === 'docVersions')).toEqual([])
       // Negative control: HEAD's read in a task-execution file names the table again.
       const forged = sourceUnit(
         `packages/backend/src/${QUERIES}.ts`,

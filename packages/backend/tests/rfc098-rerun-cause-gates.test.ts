@@ -163,7 +163,8 @@ describe('RFC-098 WP-10 — producers mint the cause the gates consume', () => {
         'src',
         'modules',
         'collaboration',
-        'infrastructure',
+        // RFC-683: the rerun ledger rules moved verbatim into collaboration's application.
+        'application',
         'clarify',
         'rerunLedger.ts',
       ),

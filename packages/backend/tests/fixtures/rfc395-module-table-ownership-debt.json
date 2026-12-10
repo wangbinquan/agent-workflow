@@ -1,16 +1,5 @@
 {
   "stage": "RFC-395 II-a A7 part 1",
   "scope": "modules only; horizontal directories require a separate shrinking ledger using referencedPersistenceTables",
-  "entries": [
-    {
-      "table": "committedEvents",
-      "owner": "platform/committed-events",
-      "file": "collaboration/infrastructure/clarify/autoDispatch.ts",
-      "module": "collaboration",
-      "tableId": "committed_events",
-      "kind": "other",
-      "why": "collaboration/infrastructure/clarify/autoDispatch.ts 仍直接使用 committed_events 的平台存储协议；需要把事件游标或对象发布操作封装为平台服务，不能伪装成业务 owner query。",
-      "removeWhen": "RFC-294 S15（存量用例归位）：autoDispatch.ts 迁入 application 时改经 platform/committed-events 的端口，删除此站点。"
-    }
-  ]
+  "entries": []
 }

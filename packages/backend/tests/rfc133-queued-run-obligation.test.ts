@@ -27,7 +27,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   causeClassForEntry,
   isDispatchedEntryConsumed,
-} from '../src/modules/collaboration/infrastructure/clarify/rerunLedger'
+} from '@/modules/collaboration/application/clarify/rerunLedger'
 import type { RunLineageView } from '@agent-workflow/shared'
 
 type NodeRunRow = ReturnType<typeof projectNodeRunReadFacts>

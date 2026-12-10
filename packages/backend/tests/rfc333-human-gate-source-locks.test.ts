@@ -259,7 +259,11 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
   })
 
   test('T7 new rounds project eager questions while historical lazy reconciliation remains', () => {
-    const seal = read('packages/backend/src/modules/collaboration/infrastructure/clarify/seal.ts')
+    // RFC-683: the seal's transaction body is application's; its session reconciles through the shared helper.
+    const seal = read('packages/backend/src/modules/collaboration/application/clarify/sealRound.ts')
+    const sealStore = read(
+      'packages/backend/src/modules/collaboration/infrastructure/clarify/sealStore.ts',
+    )
     const questions = read(
       'packages/backend/src/modules/collaboration/infrastructure/taskQuestions.ts',
     )
@@ -269,7 +273,8 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
     expect(participant).toMatch(
       /(?:\.insert\(\s*taskQuestions\s*\)|\binsertOne\([^,]+,\s*taskQuestions\s*,)/,
     )
-    expect(seal).toContain('reconcileRoundEntriesTx(tx, {')
+    expect(seal).toContain('await session.reconcileRoundEntries({')
+    expect(sealStore).toContain('return reconcileRoundEntriesTx(tx, round)')
     expect(questions).toContain('export async function reconcileRoundEntriesTx(')
   })
 

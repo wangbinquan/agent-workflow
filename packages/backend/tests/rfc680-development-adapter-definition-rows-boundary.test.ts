@@ -339,7 +339,8 @@ describe('RFC-680 — the four crossings stay closed', () => {
       resolve(REPO_ROOT, 'packages/backend/tests/architecture/rfc317-table-ownership.test.ts'),
       'utf8',
     )
-    expect(openSuccessorsIn(gate)).toEqual(['RFC-294 S15'])
+    // RFC-683 closed S15's last ledger entry: no successor is open any more.
+    expect(openSuccessorsIn(gate)).toEqual([])
     // Negative control: the extractor reads the declaration however it is laid out, and a missing one is null.
     expect(
       openSuccessorsIn(

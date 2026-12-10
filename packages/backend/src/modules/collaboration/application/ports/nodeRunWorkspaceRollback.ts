@@ -4,7 +4,7 @@ import type { WorkspaceRollbackCandidateTarget } from '../../domain/workspaceRol
 // RFC-477 —— collaboration 自有的节点回滚端口（consumer 拥有 required SPI，RFC-294 design §3.3）。
 //
 // 评审决策的回滚规划（`review.ts` 的 `planRerun` → `prepareWorkspaceRollbackPlan`）与反问自动派发的自回滚
-// （`clarify/autoDispatch.ts`）此前直接调 legacy 的 `services/nodeRollback.ts`；回滚迁进 task-execution 后，
+// （`clarify/autoDispatch.ts`；RFC-683 起在 application，经 `clarify/autoDispatchStore.ts` 取本端口）此前直接调 legacy 的 `services/nodeRollback.ts`；回滚迁进 task-execution 后，
 // collaboration 经这个端口取，由 bootstrap 交 task-execution 的实现（`TaskExecutionParticipantBindings`）。
 // 目标里的数据库句柄与 RFC-328 effect 记账留在 task-execution，这里只看见按任务装载的作用域。
 

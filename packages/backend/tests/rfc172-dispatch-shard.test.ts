@@ -44,7 +44,7 @@ import {
   createManualTaskQuestion,
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { hasOpenDispatchedEntryOnHome } from '../src/modules/collaboration/infrastructure/clarify/rerunLedger'
+import { hasOpenDispatchedEntryOnHome } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { createNodeRunMintParticipantInTx } from '../src/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { withTaskExecutionWrite } from '../src/modules/task-execution/infrastructure/ownedTaskExecution'
 // Monotonic so seed ORDER == id ORDER — several shard tests depend on "the run seeded last is the

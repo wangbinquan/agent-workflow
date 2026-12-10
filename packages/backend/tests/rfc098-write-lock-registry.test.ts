@@ -53,7 +53,7 @@ import { join, resolve } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
 const SRC = (f: string) => resolve(import.meta.dir, '..', 'src', 'services', f)
@@ -132,8 +132,9 @@ describe('RFC-098 B1 — taskWriteLocks registry identity & gc', () => {
     // RFC-284 T27 改锚：clarify 正体迁 services/clarify/（旧路径为 facade）。
     // RFC-399 A8 改锚：评审回滚执行器从 services/humanGateContinuationEffects.ts 迁入
     // collaboration infrastructure（gateWorkspaceRollbackExecutor.ts），由 bootstrap 注入 TE 端口。
+    // RFC-683: the self rollback critical section moved with the automatic dispatch into collaboration's application.
     for (const f of [
-      '../modules/collaboration/infrastructure/clarify/autoDispatch.ts',
+      '../modules/collaboration/application/clarify/autoDispatch.ts',
       '../modules/collaboration/infrastructure/gateWorkspaceRollbackExecutor.ts',
     ]) {
       const src = readFileSync(SRC(f), 'utf-8')

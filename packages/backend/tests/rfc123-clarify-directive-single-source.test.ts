@@ -44,7 +44,7 @@ import type {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
   getNodeClarifyDirective,
   listNodeClarifyDirectives,
@@ -439,7 +439,21 @@ describeEachProvider(
 // ---------------------------------------------------------------------------
 describe('RFC-123 D: 源码 wiring 守卫', () => {
   const nodeMechanicsSrc = AGENT_MECHANICS_SOURCE
+  // RFC-683: the seal's transaction body is application's; the directive write is its session's member.
   const sealSrc = readFileSync(
+    resolve(
+      import.meta.dir,
+      '..',
+      'src',
+      'modules',
+      'collaboration',
+      'application',
+      'clarify',
+      'sealRound.ts',
+    ),
+    'utf8',
+  )
+  const sealStoreSrc = readFileSync(
     resolve(
       import.meta.dir,
       '..',
@@ -448,7 +462,7 @@ describe('RFC-123 D: 源码 wiring 守卫', () => {
       'collaboration',
       'infrastructure',
       'clarify',
-      'seal.ts',
+      'sealStore.ts',
     ),
     'utf8',
   )
@@ -504,25 +518,30 @@ describe('RFC-123 D: 源码 wiring 守卫', () => {
     // cross 的 asking = questioner——同一字段覆盖两 kind)。RFC-341 将它收进同一个 seal
     // dbTxSync，避免 answer 已提交但 stop directive 丢失。prettier 可能换行,归一化匹配。
     const norm = (s: string) => s.replace(/\s+/g, ' ')
-    const txAt = sealSrc.indexOf(
-      'const committed = await databaseSessionFor(args.db).transaction(async (tx) => {',
-    )
-    // RFC-482 改锚：写点经装配期绑定用同一个事务句柄构造 task-execution 的指令持久化再 setInTx
-    // （collaboration 的转发文件已删）；仍在 seal 事务内、afterCommit 之前，且只有一处。
-    const directiveAt = sealSrc.indexOf('.createTaskClarifyDirectivePersistence(tx)', txAt)
+    // RFC-683 改锚：事务体在 application（`sealRound.ts`），写点是会话的 `setDirective` 成员，成员体在
+    // `sealStore.ts` 里用同一个事务句柄构造 task-execution 的指令持久化再 setInTx；仍在 seal 事务内、
+    // afterCommit 之前，且只有一处。
+    const txAt = sealSrc.indexOf('const committed = await store.transaction(async (session) => {')
+    const directiveAt = sealSrc.indexOf('await session.setDirective(', txAt)
     const afterCommitAt = sealSrc.indexOf('await args.afterCommit?.()', directiveAt)
 
     expect(txAt).toBeGreaterThan(-1)
     expect(directiveAt).toBeGreaterThan(txAt)
     expect(afterCommitAt).toBeGreaterThan(directiveAt)
-    expect(sealSrc.match(/\.createTaskClarifyDirectivePersistence\(/g)).toHaveLength(1)
-    expect(sealSrc.match(/\.setInTx\(/g)).toHaveLength(1)
+    expect(sealSrc.match(/\.setDirective\(/g)).toHaveLength(1)
+    expect(sealStoreSrc.match(/\.createTaskClarifyDirectivePersistence\(/g)).toHaveLength(1)
+    expect(sealStoreSrc.match(/\.setInTx\(/g)).toHaveLength(1)
+    expect(norm(sealStoreSrc)).toContain(
+      '.createTaskClarifyDirectivePersistence(tx) .setInTx(taskId, nodeId, directive, setBy, shardKey, now)',
+    )
     expect(norm(sealSrc)).toContain(
       // RFC-207 — the call gained a 6th arg: WHICH asker to stop. Without it a
       // workgroup stop would silence every member sharing the host node.
-      "await args.taskExecutionParticipants .createTaskClarifyDirectivePersistence(tx) .setInTx( round.taskId, round.askingNodeId, 'stop', args.sealedBy ?? 'local', wgClarifyAskerKeyForRound(round.askingNodeId, round.askingShardKey ?? null), ts, )",
+      "await session.setDirective( round.taskId, round.askingNodeId, 'stop', args.sealedBy ?? 'local', wgClarifyAskerKeyForRound(round.askingNodeId, round.askingShardKey ?? null), ts, )",
     )
-    expect(sealSrc).not.toContain('setNodeClarifyDirectiveTx')
-    expect(sealSrc).not.toContain('await setNodeClarifyDirective(')
+    for (const source of [sealSrc, sealStoreSrc]) {
+      expect(source).not.toContain('setNodeClarifyDirectiveTx')
+      expect(source).not.toContain('await setNodeClarifyDirective(')
+    }
   })
 })

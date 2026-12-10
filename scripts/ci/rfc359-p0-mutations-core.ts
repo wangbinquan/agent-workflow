@@ -707,7 +707,9 @@ export function parseOptions(args: readonly string[]) {
 export const sourceFiles = [
   'packages/backend/src/modules/task-execution/domain/workgroup/protocol.ts',
   'packages/backend/src/modules/collaboration/infrastructure/workgroupClarifyAskGate.ts',
-  'packages/backend/src/modules/collaboration/infrastructure/clarify/seal.ts',
+  // RFC-683: the seal's transaction body moved to application; P0-5 mutates the seal session's member.
+  'packages/backend/src/modules/collaboration/infrastructure/clarify/sealStore.ts',
+  'packages/backend/src/modules/collaboration/application/clarify/sealRound.ts',
   'packages/backend/src/modules/collaboration/infrastructure/taskDagCollaborationOperations.ts',
   'packages/backend/src/modules/task-execution/infrastructure/nodeRunLifecyclePersistence.ts',
   'packages/backend/src/modules/task-execution/infrastructure/nodeRunLifecycleTransition.ts',

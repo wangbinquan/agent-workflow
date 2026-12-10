@@ -30,7 +30,7 @@ import { and, eq } from 'drizzle-orm'
 import { type DbClient, createInMemoryDb } from '../src/db/client'
 
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { launchTestTaskWithLocalRepo } from './helpers/productionTaskLaunch'
 import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'

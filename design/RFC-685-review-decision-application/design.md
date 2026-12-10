@@ -6,12 +6,12 @@
 ## 0. 本次裁定（按用户 2026-12-04 授权；设计门按整批模拟定稿）
 
 1. **拆三批、按入口适配**：`review.ts` 4,709 行，59 个测试文件取它，27 个测试文件（另有选择语义账本与一条预言断言）钉它的路径、名字或文本。按调用它的三个适配拆，每批只改一个适配、
-   各自保留延迟 import：
+   各自保留延迟 import（用例要的依赖由 infrastructure 构造，所以每处延迟两个 import——用例与工厂——守载入时机，同 RFC-683 §0.4）：
    - 本 RFC：决定（`reviewDecisionCommand.ts`），约 1.6k 行；取它的测试 30 个，锁 17 个。
    - RFC-686：路由操作（`collaborationRouteOperations.ts` 的读、徽标、评论、选择）与重跑提示上下文（运行期机制一行），约 1.5k 行。
    - RFC-687：派发（`collaborationRuntimeMechanics.ts` 的 `dispatchReviewNode`），约 1.3k 行，删 `review.ts`。
 
-   不取 RFC-681 / 682 式的「命令 / 读」切法：那样第一批约 2.1k 行、跨两个适配。次序：本 RFC 在 RFC-683 之后（提交屏障与发布端口、共享的锁文件）；RFC-686 在本 RFC 之后；
+   不取 RFC-681 / 682 式的「命令 / 读」切法：那样第一批约 2.1k 行、跨两个适配。次序：本 RFC 在 RFC-683 之后（提交屏障与发布的形状、共享的锁文件）；RFC-686 在本 RFC 之后；
    RFC-687 在 RFC-684（共享运行期机制适配）与 RFC-686 之后。
 
 2. **形状**：
@@ -24,7 +24,7 @@
      application 函数 `prepareWorkspaceRollbackPlan` 与 git 检查端口。
    - **锁**：节点键锁端口，语义同 `withReviewNodeMutationLock`（调用时查运行所属任务，再进任务的 FIFO），在用例的第一个 await 之前取得（`review-cancel-concurrency` 依赖）。
      查不到运行的 404 留在锁的实现里（`reviewMutationLock.ts:44`），不是 `review.ts` 的构造点。
-   - **提交后**：提交屏障与提交后发布经端口；RFC-683 若已立同形端口则复用，不另立。
+   - **提交后**：提交屏障与提交后发布是用例依赖的两个成员、由 infrastructure 转交（RFC-683 定稿的形状：它没有立独立端口，屏障与发布是其依赖的成员），本 RFC 在自己的依赖上同形照做。
    - **类型**：`HumanGateTaskLockPort` 与 `ReviewUpstreamAgentPort` 留在 `composition/required-ports.ts`，application 只取类型（与 RFC-682 的 `TaskNodeRunClarifyNavPort` 同一做法）；
      决定日志的 `*Tx` 接口在 infrastructure（`humanGateOperationJournal.ts:84-150`），经会话成员取用，不搬。
 3. **共享抽取**（供 RFC-686 / 687）：
@@ -55,7 +55,7 @@
    | `infrastructure/review/reviewDecisionSession.ts`（新） | 运行器、会话与读端口实现（语句逐字）               |
    | `infrastructure/review/` 下的评论存储与正文读取（新）  | 供后两批复用                                       |
    | `review.ts`                                            | 删去决定族，余下改取抽出的部分                     |
-   | `reviewDecisionCommand.ts`                             | 改取 application 的用例，延迟 import 保留          |
+   | `reviewDecisionCommand.ts`                             | 改取 application 的用例，用例与工厂都延迟 import   |
 
 ## 1. 盘点（HEAD `d2deb49c`，调研）
 

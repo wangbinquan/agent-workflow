@@ -52,7 +52,7 @@ import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunP
 import { type DbClient, createInMemoryDb } from '../src/db/client'
 
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
   addReviewComment,
   submitReviewDecision,

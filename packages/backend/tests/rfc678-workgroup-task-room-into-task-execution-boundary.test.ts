@@ -88,6 +88,15 @@ import {
   type OperationCatalogTestCheckpoint,
 } from '@/platform/operations/catalog'
 
+/** RFC-683: typed — the cleared module ledger's empty JSON array would infer `never[]`. */
+const MODULE_DEBT: readonly Readonly<{
+  table: string
+  owner: string
+  module: string
+  file: string
+  removeWhen: string
+}>[] = moduleDebt.entries
+
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
@@ -311,12 +320,12 @@ describe('RFC-678 ① the room tables are task-execution’s alone', () => {
       CLEARED.map(([table, file]) => key({ table, file })).filter((k) => ledgerKeys.has(k)),
     ).toEqual([])
     expect(
-      moduleDebt.entries.filter(
+      MODULE_DEBT.filter(
         (entry) => entry.module === 'resource-catalog' && ROOM_TABLES.includes(entry.table),
       ),
     ).toEqual([])
     expect(
-      moduleDebt.entries.filter((entry) => entry.removeWhen.startsWith('RFC-294 S17 第 12 批')),
+      MODULE_DEBT.filter((entry) => entry.removeWhen.startsWith('RFC-294 S17 第 12 批')),
     ).toEqual([])
   })
 

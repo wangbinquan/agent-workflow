@@ -13,8 +13,8 @@
       }
     },
     {
-      "path": "packages/backend/src/modules/collaboration/infrastructure/clarify/seal.ts",
-      "symbol": "sealRoundQuestions",
+      "path": "packages/backend/src/modules/collaboration/infrastructure/clarify/sealStore.ts",
+      "symbol": "createClarifySealSession",
       "purpose": "complete the clarify run through its Task participant",
       "a7": {
         "status": "closed",

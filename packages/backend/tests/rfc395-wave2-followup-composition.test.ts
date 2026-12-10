@@ -61,10 +61,17 @@ test('clarify factory and context bridge forward the same restriction provider i
           return {}
         },
       },
-      './clarify/autoDispatch': {
-        async autoDispatchClarifyRoundWithDecision(input: {
-          historyRestrictions?: HistoryRestrictionPort
-        }) {
+      // RFC-683: the use case is application's and takes the dependencies the store builds; both load on submit.
+      './clarify/autoDispatchStore': {
+        createClarifyAutoDispatchDependencies: () => ({}),
+      },
+      '../application/clarify/autoDispatch': {
+        async autoDispatchClarifyRoundWithDecision(
+          _dependencies: unknown,
+          input: {
+            historyRestrictions?: HistoryRestrictionPort
+          },
+        ) {
           seen.push(input.historyRestrictions)
           if (!input.historyRestrictions)
             throw new Error('gate-history-restriction-provider-required')

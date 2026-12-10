@@ -10,6 +10,8 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // 这里对两个 provider 是同一段代码。
 //
 // 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。
+// RFC-683：用例在 application（`application/clarify/autoDispatch.ts`），读端口与依赖由
+// `clarify/autoDispatchStore.ts` 在根句柄上构造——两者都在调用时才载入（守的是载入时机，不是 `backend-value-scc`）。
 
 import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
@@ -31,10 +33,15 @@ export function createClarifyDecisionCommand(
 ): ClarifyDecisionCommandPort {
   return {
     async submit(command) {
-      const { autoDispatchClarifyRoundWithDecision } = await import('./clarify/autoDispatch')
-      const decided = await autoDispatchClarifyRoundWithDecision({
-        taskExecutionParticipants: options.taskExecutionParticipants,
+      const { autoDispatchClarifyRoundWithDecision } =
+        await import('../application/clarify/autoDispatch')
+      const { createClarifyAutoDispatchDependencies } = await import('./clarify/autoDispatchStore')
+      const dependencies = createClarifyAutoDispatchDependencies({
         db,
+        taskExecutionParticipants: options.taskExecutionParticipants,
+        memoryDistillEnqueuer,
+      })
+      const decided = await autoDispatchClarifyRoundWithDecision(dependencies, {
         taskLock,
         historyRestrictions: options?.historyRestrictions,
         originNodeRunId: command.nodeRunId,
@@ -42,7 +49,6 @@ export function createClarifyDecisionCommand(
         directive: command.directive,
         ...(command.questionSetKey ? { questionSetKey: command.questionSetKey } : {}),
         actor: { userId: command.actor.user.id, role: command.actorRole },
-        memoryDistillEnqueuer,
         ...(command.ifMatchIteration === undefined
           ? {}
           : { ifMatchIteration: command.ifMatchIteration }),

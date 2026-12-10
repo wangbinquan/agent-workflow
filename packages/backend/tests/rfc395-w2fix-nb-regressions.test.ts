@@ -14,7 +14,7 @@ import {
 } from '@agent-workflow/shared'
 import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
 import { taskRouteReadsFor } from './helpers/taskRouteReads'
-import { isTargetNodeConsumed } from '@/modules/collaboration/infrastructure/clarify/rerunLedger'
+import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
 // RFC-395 N-b wave-2 fixes: executable reads, wrapper slots, real mounts and recorded inputs.
 import { expect, test } from 'bun:test'
 import { eq, asc } from 'drizzle-orm'

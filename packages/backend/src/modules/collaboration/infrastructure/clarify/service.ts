@@ -39,7 +39,9 @@ import type { HumanGateTaskLockPort } from '../../composition/required-ports'
 //   - `kind` on clarify_rounds is the only self/cross discriminator; the
 //     per-kind status subsets are DB CHECK-enforced (migration 0031/0107).
 //   - selectedOptionLabels is always reconstituted server-side from
-//     selectedOptionIndices + question.options (sealAnswersServerSide).
+//     selectedOptionIndices + question.options (sealAnswersServerSide; RFC-683 moved it with the
+//     seal into application/clarify/sealRound.ts, and resolveClarifyNodeFromTaskSnapshot with the
+//     automatic dispatch's rules into domain/clarifyDispatchMerge.ts).
 //   - directive='stop' persistence is per questioner NODE
 //     (task_node_clarify_directives, RFC-132 T7); resolveCrossNodeStopped is
 //     the single oracle.
@@ -53,14 +55,12 @@ import { readClarifyAnswerProjection } from '../clarifyAnswerQueries'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import {
   validateClarifyMindmap,
-  withoutStaleClarifySkip,
   CLARIFY_INPUT_PORT_NAME,
   CLARIFY_SOURCE_PORT_NAME,
   CROSS_CLARIFY_INPUT_PORT_NAME,
   CROSS_CLARIFY_OUT_TO_DESIGNER_PORT,
   CROSS_CLARIFY_OUT_TO_QUESTIONER_PORT,
   CROSS_CLARIFY_EXTERNAL_FEEDBACK_PORT,
-  ClarifyAnswerSchema,
   ClarifyEnvelopeBodySchema,
   ClarifyQuestionSchema,
   findClarifyNodeForAgent,
@@ -72,7 +72,6 @@ import {
   type ClarifyAnswer,
   type ClarifyCrossAgentNode,
   type ClarifyDirective,
-  type ClarifyNode,
   type ClarifyQuestion,
   type ClarifyRoundStatus,
   type ClarifyTerminatedAs,
@@ -739,71 +738,6 @@ export async function resolveCrossNodeStopped(
 }
 
 // ---------------------------------------------------------------------------
-// Answer sealing (shared by self quick path, seal path, dispatch path).
-// ---------------------------------------------------------------------------
-
-/**
- * Rebuild selectedOptionLabels from selectedOptionIndices + question.options.
- * Clients post both fields; only the indices are trusted. This defends
- * against clients trying to inject custom labels (e.g. for prompt injection
- * attacks) when the underlying question never offered that string.
- *
- * Additionally drops indices that point outside the question's options
- * array and drops answers whose questionId is unknown to the round
- * (silently — the agent's next-round prompt will simply not see them).
- *
- * RFC-128 §1/§7: this is a pure SUBSET sealer — it validates+normalises exactly the
- * answers passed in (whether the whole round or a single question) and returns them;
- * per-question merging into the round's `answers_json` is the caller's job (via
- * mergeSealedAnswers). A non-array payload throws `clarify-answers-not-array`
- * (runtime guard, kept). An EMPTY array is a no-op that returns `[]` (NOT an error —
- * the loop simply doesn't run); this is locked by rfc128-p0-whole-round-seal-net.
- */
-export function sealAnswersServerSide(
-  questions: ClarifyQuestion[],
-  answers: ClarifyAnswer[],
-): ClarifyAnswer[] {
-  if (!Array.isArray(answers)) {
-    throw new ValidationError('clarify-answers-not-array', 'answers payload must be an array')
-  }
-  const byId = new Map(questions.map((q) => [q.id, q]))
-  const sealed: ClarifyAnswer[] = []
-  for (const ans of answers) {
-    const parsed = ClarifyAnswerSchema.safeParse(ans)
-    if (!parsed.success) {
-      throw new ValidationError(
-        'clarify-answer-malformed',
-        `answer for question '${ans?.questionId}': ${parsed.error.issues[0]?.message ?? 'invalid'}`,
-      )
-    }
-    const a = parsed.data
-    const q = byId.get(a.questionId)
-    if (q === undefined) {
-      // Unknown question id — defensive drop. We don't throw because a
-      // future migration that adds id renames shouldn't break old drafts.
-      log.warn('clarify answer references unknown question id', { questionId: a.questionId })
-      continue
-    }
-    const indices = a.selectedOptionIndices.filter((i) => i >= 0 && i < q.options.length)
-    const labels = indices.map((i) => q.options[i]?.label ?? '').filter((s) => s.length > 0)
-    // RFC-490 design §2.2: whole-round submit, per-question seal and re-answer all seal
-    // through here. An answer that carries a real choice next to a skip status is sealed
-    // as that choice; it is judged on the indices that survived the range filter above.
-    sealed.push(
-      withoutStaleClarifySkip({
-        questionId: a.questionId,
-        selectedOptionIndices: indices,
-        selectedOptionLabels: labels,
-        customText: a.customText,
-        ...(a.decision ? { decision: a.decision } : {}),
-        ...(a.confirmedBasis ? { confirmedBasis: a.confirmedBasis } : {}),
-      }),
-    )
-  }
-  return sealed
-}
-
-// ---------------------------------------------------------------------------
 // Definition-level helpers (self) re-exported for runner / scheduler wiring.
 // ---------------------------------------------------------------------------
 
@@ -818,37 +752,6 @@ export function findClarifyNodeIdForAgent(
   agentNodeId: string,
 ): string | undefined {
   return findClarifyNodeForAgent(definition, agentNodeId)
-}
-
-/**
- * RFC-026: parse a task's stored workflowSnapshot JSON and pull out the clarify
- * node by id. Returns undefined when the snapshot is malformed or the id isn't
- * present (e.g. workflow was edited after task launch and the snapshot is
- * stale in a way that drops the clarify node — falls back to isolated then).
- *
- * Kept narrow on purpose: callers want `resolveClarifySessionMode` access at
- * REST-handler time WITHOUT pulling the whole definition into scope.
- */
-export function resolveClarifyNodeFromTaskSnapshot(
-  workflowSnapshotJson: string,
-  clarifyNodeId: string,
-): ClarifyNode | undefined {
-  let snap: unknown
-  try {
-    snap = JSON.parse(workflowSnapshotJson)
-  } catch {
-    return undefined
-  }
-  const nodes = (snap as { nodes?: unknown }).nodes
-  if (!Array.isArray(nodes)) return undefined
-  for (const n of nodes) {
-    if (typeof n !== 'object' || n === null) continue
-    const rec = n as { id?: unknown; kind?: unknown }
-    if (rec.kind !== 'clarify') continue
-    if (rec.id !== clarifyNodeId) continue
-    return n as ClarifyNode
-  }
-  return undefined
 }
 
 // Constants re-export for tests / runner wire-ups so callers don't pull

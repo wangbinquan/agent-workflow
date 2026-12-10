@@ -31,7 +31,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 // via the real PR-B path (autoDispatchClarifyRound = seal + auto-dispatch + mint the 承接 rerun +
 // write the node clarify state) instead of the legacy immediate mint, which created no dispatched
 // entry.
-import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
+import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import {
   createProviderTaskExecutionTestTopology,
   type ProviderTaskExecutionTestTopology,

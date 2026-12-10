@@ -1,8 +1,7 @@
-import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
-
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { assertClarifyFollowupIdle } from '../clarifyFollowupActivity'
-// RFC-128 / RFC-349 — SQLite per-question answer seal primitive.
+// RFC-128 / RFC-349 — per-question answer seal use case. RFC-683 (RFC-294 S15 batch 5a): moved from HEAD da32c89e7's
+// `infrastructure/clarify/seal.ts` (with the answer normalization `sealAnswersServerSide` from `clarify/service.ts`);
+// the one transaction is the seal store's runner (`application/ports/clarifySeal.ts`), whose session members are HEAD's
+// calls one by one. The callback below is HEAD's transaction body: it reads, decides and throws inside the transaction.
 //
 // This is the storage-layer vehicle the per-question answer endpoints (P2) and the
 // centralized-answer pane (P4) build on. It seals a SUBSET of a clarify round's
@@ -38,42 +37,35 @@ import { assertClarifyFollowupIdle } from '../clarifyFollowupActivity'
 // 待下发) may be RE-sealed, overwriting its answers_json value in place (用户拍板
 // 直接覆盖；RFC-279 删除了从未实现的 reopen 持久状态。Any staged/dispatched entry
 // keeps the 409.
-
-import { and, eq, inArray, isNull } from 'drizzle-orm'
-
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { sealAnswersServerSide } from './service'
-import { reconcileRoundEntriesTx } from '../taskQuestions'
-import { wgClarifyAskerKeyForRound } from '../../domain/workgroupClarifyAskerKey'
+import { ulid } from 'ulid'
 import {
-  classifyClarifyReseal,
-  sealedClarifyQuestionIds,
-  sealClarifyAnswers,
-} from '../../domain/clarifyAnswers'
-import { readClarifyAnswerProjection } from '../clarifyAnswerQueries'
-import { createClarifyAnswerWritePort, lockClarifyRound } from '../clarifyAnswerWrite'
-import type { ClarifySealDecisionParticipantInTx } from '../../application/ports/clarifySealDecisionParticipant'
-import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import {
+  ClarifyAnswerSchema,
   clarifyQuestionSetKey,
   isClarifyAnswerConfirmed,
   isMindmapRound,
+  withoutStaleClarifySkip,
   type ClarifyAnswer,
   type ClarifyDirective,
   type ClarifyQuestion,
   type TaskActorRole,
 } from '@agent-workflow/shared'
-import { ulid } from 'ulid'
-import { appendHumanGateDecisionCommittedEvent } from '../collaborationCommittedEvents'
 import { committedEventGroupId, type CommittedEventRef } from '@/platform/events/committed/types'
-import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
+import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { createLogger } from '@/platform/logging/logger'
+import {
+  classifyClarifyReseal,
+  sealedClarifyQuestionIds,
+  sealClarifyAnswers,
+} from '../../domain/clarifyAnswers'
+import { wgClarifyAskerKeyForRound } from '../../domain/workgroupClarifyAskerKey'
+import type { ClarifySealStore } from '../ports/clarifySeal'
+import type { ClarifySealDecisionParticipantInTx } from '../ports/clarifySealDecisionParticipant'
+
+const log = createLogger('clarify')
 
 export interface SealRoundQuestionsArgs {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
   questionSetKey?: string
   wholeRound?: boolean
-  db: PersistenceDb
   /** The clarify round's intermediary node_run id (= clarify_rounds.intermediaryNodeRunId
    *  = task_questions.originNodeRunId). Locates the round to seal into. */
   originNodeRunId: string
@@ -160,36 +152,21 @@ function parseQuestions(json: string): ClarifyQuestion[] {
  *  serializes seals on the clarify round while drafts hold it against transitions. Rejects
  *  cleanly when a guard throws. See the file header for the full contract. */
 export async function sealRoundQuestions(
+  store: ClarifySealStore,
   args: SealRoundQuestionsArgs,
 ): Promise<SealRoundQuestionsResult> {
   const ts = (args.now ?? Date.now)()
-  const { clarifyRounds } = tablesOf(args.db)
-  const [roundIdentity] = await args.db
-    .select({ id: clarifyRounds.id, taskId: clarifyRounds.taskId })
-    .from(clarifyRounds)
-    .where(eq(clarifyRounds.intermediaryNodeRunId, args.originNodeRunId))
-    .limit(1)
+  const [roundIdentity] = await store.findRoundIdentity(args.originNodeRunId)
   const runSealTx = async () => {
-    const committed = await databaseSessionFor(args.db).transaction(async (tx) => {
-      const taskHumanGate =
-        args.taskExecutionParticipants.createHumanGatePersistenceParticipantInTx(tx)
+    const committed = await store.transaction(async (session) => {
       // Quick decisions have no execution-owner context. L-1 therefore starts
       // at the task root, before the round and any node-run writes. The control
       // channel keeps only the round lock for independent question editing.
-      if (args.decisionParticipant && roundIdentity)
-        await taskHumanGate.lockTask(roundIdentity.taskId)
-      if (roundIdentity) await lockClarifyRound(tx, roundIdentity.id)
-      const { taskQuestions } = tablesOf(tx)
-      const { clarifyRounds } = tablesOf(tx)
+      if (args.decisionParticipant && roundIdentity) await session.lockTask(roundIdentity.taskId)
+      if (roundIdentity) await session.lockRound(roundIdentity.id)
       // Re-read the round INSIDE the tx so a concurrent seal's committed answers/status are
       // observed (TOCTOU-free).
-      const round = (
-        await tx
-          .select()
-          .from(clarifyRounds)
-          .where(eq(clarifyRounds.intermediaryNodeRunId, args.originNodeRunId))
-          .limit(1)
-      )[0]
+      const round = (await session.findRound(args.originNodeRunId))[0]
       if (round === undefined) {
         throw new NotFoundError(
           'clarify-round-not-found',
@@ -209,12 +186,7 @@ export async function sealRoundQuestions(
       // must independently refuse to persist answers into a task that is
       // already done/canceled. Same-tx read keeps it TOCTOU-free. failed /
       // interrupted stay answerable (revivable, design §1).
-      const owningTask = (
-        await args.taskExecutionParticipants
-          .createTaskGateQueries(tx)
-          .listContexts([round.taskId])
-          .then((rows) => rows.map((row) => ({ status: row.status })))
-      )[0]
+      const owningTask = (await session.taskStatuses(round.taskId))[0]
       if (
         owningTask !== undefined &&
         (owningTask.status === 'done' || owningTask.status === 'canceled')
@@ -228,7 +200,7 @@ export async function sealRoundQuestions(
       const questions = parseQuestions(round.questionsJson)
       // Both quick submission and centralized per-question sealing change the
       // branch context. Neither may race an active follow-up for this round.
-      if (isMindmapRound(questions)) assertClarifyFollowupIdle(args.originNodeRunId)
+      if (isMindmapRound(questions)) store.assertFollowupIdle(args.originNodeRunId)
       const questionIds = new Set(questions.map((q) => q.id))
 
       // Seal the passed answers (option-label forgery defense + unknown-question drop), then
@@ -255,16 +227,7 @@ export async function sealRoundQuestions(
       //            pre-RFC-136 behaviour. echo entries (RFC-134, born-dispatched) neither
       //            veto nor get re-stamped: the receipt card reads the injection face, not
       //            the seal face.
-      const existingEntries = await tx
-        .select({
-          questionId: taskQuestions.questionId,
-          sealedAt: taskQuestions.sealedAt,
-          stagedAt: taskQuestions.stagedAt,
-          dispatchedAt: taskQuestions.dispatchedAt,
-          roleKind: taskQuestions.roleKind,
-        })
-        .from(taskQuestions)
-        .where(eq(taskQuestions.originNodeRunId, args.originNodeRunId))
+      const existingEntries = await session.listEntryStates(args.originNodeRunId)
       const alreadySealed = sealedClarifyQuestionIds(questions, round.status, existingEntries)
       if (isMindmapRound(questions) && args.wholeRound) {
         if (args.questionSetKey !== clarifyQuestionSetKey(questions)) {
@@ -301,7 +264,7 @@ export async function sealRoundQuestions(
       const resealSet = classification.resealed
       const freshSet = classification.fresh
       const transition = sealClarifyAnswers({
-        state: (await readClarifyAnswerProjection(tx, round)).state,
+        state: (await session.readAnswerProjection(round)).state,
         questions,
         status: round.status,
         alreadySealed,
@@ -323,7 +286,7 @@ export async function sealRoundQuestions(
       // the flag audit W0 (design/flag-audit-2026-07-07.md §3); the `deferredQuestionDispatch`
       // flag is no longer read here.
 
-      await createClarifyAnswerWritePort(args.db).seal(tx, round.id, transition)
+      await session.writeSeal(round.id, transition)
 
       // RFC-217 T8（真 T17）—— 双写退役：clarify_rounds 即唯一数据源。
 
@@ -342,14 +305,14 @@ export async function sealRoundQuestions(
       // (RFC-136: flipNow — an answered round's node_run is already closed; the CAS would
       // no-op anyway, the gate just keeps the re-answer path free of flip side effects.)
       if (flipNow) {
-        await taskHumanGate.completeClarifyRun(args.originNodeRunId, ts)
+        await session.completeClarifyRun(args.originNodeRunId, ts)
       }
 
       // (3) Reconcile against the EFFECTIVE round (status reflects the writes above). RFC-162:
       // reconcile emits only the ONE asker (self/questioner) entry per question — no designer
       // gate, no seal/scope/directive inputs. The questioner/self rows are unconditional; their
       // `sealed_at` is stamped in step (4) below. Done on the SAME tx (transactions don't nest).
-      await reconcileRoundEntriesTx(tx, {
+      await session.reconcileRoundEntries({
         ...round,
         status: fullySealed ? 'answered' : round.status,
         // RFC-136: keep the committed answeredAt on a re-answer (flipNow only).
@@ -359,30 +322,23 @@ export async function sealRoundQuestions(
       // (4) Stamp sealed_at on the (question × role) entries sealed by THIS call that are
       // not yet stamped. Idempotent via IS NULL. (Designer entries created above for a
       // fully-sealed round derive `sealed` from round.status — no backfill needed.)
-      await tx
-        .update(taskQuestions)
-        .set({ sealedAt: ts, sealedBy: args.sealedBy ?? null, updatedAt: ts })
-        .where(
-          and(
-            eq(taskQuestions.originNodeRunId, args.originNodeRunId),
-            inArray(taskQuestions.questionId, [...sealingSet]),
-            isNull(taskQuestions.sealedAt),
-          ),
-        )
+      await session.stampSealed({
+        originNodeRunId: args.originNodeRunId,
+        questionIds: [...sealingSet],
+        setBy: args.sealedBy ?? null,
+        now: ts,
+      })
 
       // (4a) RFC-136 — RE-seal stamp: a re-answered question's entries get their
       // sealed_at/sealed_by moved to THIS call (unconditional — they are already stamped, the
       // IS-NULL write above skips them). (RFC-162: the echo exemption is gone — echo deleted.)
       if (resealSet.size > 0) {
-        await tx
-          .update(taskQuestions)
-          .set({ sealedAt: ts, sealedBy: args.sealedBy ?? null, updatedAt: ts })
-          .where(
-            and(
-              eq(taskQuestions.originNodeRunId, args.originNodeRunId),
-              inArray(taskQuestions.questionId, [...resealSet]),
-            ),
-          )
+        await session.stampResealed({
+          originNodeRunId: args.originNodeRunId,
+          questionIds: [...resealSet],
+          setBy: args.sealedBy ?? null,
+          now: ts,
+        })
       }
 
       // (4b) RFC-128 (用户 2026-07-01) — AUTO-STAGE: opt-in (centralized-answer control channel).
@@ -396,60 +352,52 @@ export async function sealRoundQuestions(
       // on every non-echo entry, so a re-answered question auto-stages back into 待下发 exactly
       // like a fresh answer (改完即待发); echo rows keep their stamp via the IS-NULL guard.
       if (args.autoStage === true) {
-        await tx
-          .update(taskQuestions)
-          .set({ stagedAt: ts, stagedBy: args.sealedBy ?? null, updatedAt: ts })
-          .where(
-            and(
-              eq(taskQuestions.originNodeRunId, args.originNodeRunId),
-              inArray(taskQuestions.questionId, [...sealingSet]),
-              isNull(taskQuestions.stagedAt),
-            ),
-          )
+        await session.stampStaged({
+          originNodeRunId: args.originNodeRunId,
+          questionIds: [...sealingSet],
+          setBy: args.sealedBy ?? null,
+          now: ts,
+        })
       }
 
       // RFC-341 — stop is part of the committed decision fact, not an async
       // post-commit side effect that can be lost at the commit-before-wake edge.
       if (flipNow && effectiveDirective === 'stop' && round.askingNodeId) {
-        await args.taskExecutionParticipants
-          .createTaskClarifyDirectivePersistence(tx)
-          .setInTx(
-            round.taskId,
-            round.askingNodeId,
-            'stop',
-            args.sealedBy ?? 'local',
-            wgClarifyAskerKeyForRound(round.askingNodeId, round.askingShardKey ?? null),
-            ts,
-          )
+        await session.setDirective(
+          round.taskId,
+          round.askingNodeId,
+          'stop',
+          args.sealedBy ?? 'local',
+          wgClarifyAskerKeyForRound(round.askingNodeId, round.askingShardKey ?? null),
+          ts,
+        )
       }
 
       const eventRefs: CommittedEventRef[] = []
       if (flipNow && args.decisionParticipant === undefined) {
         const operationRef = `clarify-seal:${round.id}:${ulid(ts)}`
         const eventGroupId = committedEventGroupId('collaboration', operationRef)
-        const taskEventRef = await args.taskExecutionParticipants
-          .createTaskNodeStatusEventsParticipantInTx(tx)
-          .append({
-            taskId: round.taskId,
-            reason: 'human-gate',
-            nodeChanges: [
-              {
-                nodeRunId: args.originNodeRunId,
-                nodeId: round.intermediaryNodeId,
-                status: 'done',
-                cause: 'clarify-deferred-answer',
-              },
-            ],
-            occurredAt: ts,
-            identity: {
-              operationRef,
-              eventGroupId,
-              eventGroupOrdinal: 0,
-              correlationRef: `human-gate-node-run:${args.originNodeRunId}`,
+        const taskEventRef = await session.appendNodeStatusEvent({
+          taskId: round.taskId,
+          reason: 'human-gate',
+          nodeChanges: [
+            {
+              nodeRunId: args.originNodeRunId,
+              nodeId: round.intermediaryNodeId,
+              status: 'done',
+              cause: 'clarify-deferred-answer',
             },
-          })
+          ],
+          occurredAt: ts,
+          identity: {
+            operationRef,
+            eventGroupId,
+            eventGroupOrdinal: 0,
+            correlationRef: `human-gate-node-run:${args.originNodeRunId}`,
+          },
+        })
         if (taskEventRef !== null) eventRefs.push(taskEventRef)
-        const collaborationEventRef = await appendHumanGateDecisionCommittedEvent(tx, {
+        const collaborationEventRef = await session.appendDecisionEvent({
           family: 'clarify',
           gate: {
             taskId: round.taskId,
@@ -472,8 +420,7 @@ export async function sealRoundQuestions(
         if (collaborationEventRef !== null) eventRefs.push(collaborationEventRef)
       }
 
-      await args.decisionParticipant?.acceptTx({
-        tx,
+      await session.acceptDecision(args.decisionParticipant, {
         taskId: round.taskId,
         roundId: round.id,
         originNodeRunId: args.originNodeRunId,
@@ -504,10 +451,75 @@ export async function sealRoundQuestions(
   }
   const txResult = await runSealTx()
 
-  await publishCommittedEventsAfterCommit(args.db, txResult.eventRefs)
+  await store.publishAfterCommit(txResult.eventRefs)
   return {
     sealedQuestionIds: txResult.sealedQuestionIds,
     resealedQuestionIds: txResult.resealedQuestionIds,
     roundFullySealed: txResult.roundFullySealed,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Answer sealing (shared by self quick path, seal path, dispatch path).
+// ---------------------------------------------------------------------------
+
+/**
+ * Rebuild selectedOptionLabels from selectedOptionIndices + question.options.
+ * Clients post both fields; only the indices are trusted. This defends
+ * against clients trying to inject custom labels (e.g. for prompt injection
+ * attacks) when the underlying question never offered that string.
+ *
+ * Additionally drops indices that point outside the question's options
+ * array and drops answers whose questionId is unknown to the round
+ * (silently — the agent's next-round prompt will simply not see them).
+ *
+ * RFC-128 §1/§7: this is a pure SUBSET sealer — it validates+normalises exactly the
+ * answers passed in (whether the whole round or a single question) and returns them;
+ * per-question merging into the round's `answers_json` is the caller's job (via
+ * mergeSealedAnswers). A non-array payload throws `clarify-answers-not-array`
+ * (runtime guard, kept). An EMPTY array is a no-op that returns `[]` (NOT an error —
+ * the loop simply doesn't run); this is locked by rfc128-p0-whole-round-seal-net.
+ */
+export function sealAnswersServerSide(
+  questions: ClarifyQuestion[],
+  answers: ClarifyAnswer[],
+): ClarifyAnswer[] {
+  if (!Array.isArray(answers)) {
+    throw new ValidationError('clarify-answers-not-array', 'answers payload must be an array')
+  }
+  const byId = new Map(questions.map((q) => [q.id, q]))
+  const sealed: ClarifyAnswer[] = []
+  for (const ans of answers) {
+    const parsed = ClarifyAnswerSchema.safeParse(ans)
+    if (!parsed.success) {
+      throw new ValidationError(
+        'clarify-answer-malformed',
+        `answer for question '${ans?.questionId}': ${parsed.error.issues[0]?.message ?? 'invalid'}`,
+      )
+    }
+    const a = parsed.data
+    const q = byId.get(a.questionId)
+    if (q === undefined) {
+      // Unknown question id — defensive drop. We don't throw because a
+      // future migration that adds id renames shouldn't break old drafts.
+      log.warn('clarify answer references unknown question id', { questionId: a.questionId })
+      continue
+    }
+    const indices = a.selectedOptionIndices.filter((i) => i >= 0 && i < q.options.length)
+    const labels = indices.map((i) => q.options[i]?.label ?? '').filter((s) => s.length > 0)
+    // RFC-490 design §2.2: whole-round submit, per-question seal and re-answer all seal
+    // through here. An answer that carries a real choice next to a skip status is sealed
+    // as that choice; it is judged on the indices that survived the range filter above.
+    sealed.push(
+      withoutStaleClarifySkip({
+        questionId: a.questionId,
+        selectedOptionIndices: indices,
+        selectedOptionLabels: labels,
+        customText: a.customText,
+        ...(a.decision ? { decision: a.decision } : {}),
+        ...(a.confirmedBasis ? { confirmedBasis: a.confirmedBasis } : {}),
+      }),
+    )
+  }
+  return sealed
 }
