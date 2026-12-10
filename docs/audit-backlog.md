@@ -33,6 +33,7 @@
 2026-12-10：RFC-682 提交 `da32c89e` 的 run 48562226060 迁移分片 5/8 `rfc395-v2-integration-research`〔postgresql〕超时（26.9 s，上限 25 s）；同一用例〔sqlite〕4.9 → 17.3 s，
 同分片 193 个 ≥1 s 的用例对 RFC-681 的 run 48508062779 中位慢 1.5 倍——runner 整体变慢；该用例的导入闭包（775 个文件）不含该提交改动的源文件。只重跑失败作业，
 第 2 次〔postgresql〕7.1 s 通过。
+同日：RFC-683 提交 `91f9053c` 的 run 48625235633 `system-mocks` 的“孤儿服务退出而不是一直占着端口”超时（20.9 s，`state=Sl`；该提交不碰 `packages/system-mocks`，system-mocks 也不取 backend 代码）；同一 run 的 macOS Playwright e2e 分片 2/2 没分到 runner（0 步、空 runner 名，19:13:48 排队、19:40:08 取消），`full-ci` 记为 abandoned。未重跑，以修复提交的 CI 作后继证据（该 run 另有一格红属 RFC-683 本身：删 `clarify/seal.ts` 后 RFC-395 research 的 Markdown 链接失效，已修）。
 **夜跑（`backend-full-nightly`，全量双引擎 + 覆盖率插桩，CI 默认用例时限 15 s）连续三晚红**，两类：
 - RFC-662 守卫 `packages/backend/tests/rfc662-transport-neutral-error-categories-boundary.test.ts` 的 AC-3 负对照（整树普查跑两遍）：10.1 s（12-07 过）、15.9 s（12-08 超时，
   run 48062054195）、15.5 s（12-09 超时，run 48318582180）。属本会话（RFC-662 的作者会话），已自行修复：两个整树普查用例给显式 60 s 时限（同其他整树扫描守卫）。
