@@ -5,8 +5,9 @@
   节点运行投影里直读 collaboration 的 `doc_versions` 改经 collaboration 实现的澄清导航 SPI 新方法（非 async、保住 `Promise.all` 的开始次序），S17 账本 2 → 1；旧文件删除。
 - **计数**：12-09 对账分隔行之后第 3 个后继（RFC-680、681 之后）。调研与 RFC-681 同一份；设计门排在 RFC-681 的实现门之后，实现排在 RFC-681 提交之后（同一个文件）。
 
-## 2026-12-09 RFC-681 S15 第四批之一（In Progress；`design/RFC-681-task-route-commands-application/`）
+## 2026-12-09 RFC-681 S15 第四批之一（Done；`48971783`；`design/RFC-681-task-route-commands-application/`）
 
+- **CI**：exact SHA `48971783` 的主 CI run 48508062779 第 1 次尝试全绿（29 成功、3 跳过）。RFC-681 Done；`module-layer-violations` 1 → 0（`taskSplit.ts` 删除），S15 第四批之二 RFC-682 的设计门在 `48971783` 上进行。
 - **本 RFC**：`task-execution/infrastructure/taskRouteOperations.ts`（2,838 行）按调研拆两批——本 RFC 迁命令（重试节点、同步工作流连同七道门与预览、续跑安全、人工执行门，约 1,125 行）
   与 `application/ports/taskSplit.ts`（模块分层门唯一一条）；RFC-682 迁读投影、工厂与 `doc_versions` 跨越并删旧文件。形状取 RFC-679 的事务内会话：四笔事务都先读后判、两笔在语句之间调
   外部端口、404 / 409 都在回调里抛（design §0）。

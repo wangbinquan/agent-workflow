@@ -1,6 +1,6 @@
 # RFC-681 任务路由的命令用例归位 application（RFC-294 S15 第四批之一）
 
-- **状态**：In Progress（2026-12-09：设计门通过、无阻断，应修七条已折入 design；实现排在 RFC-680 提交之后）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：Done（2026-12-10，`48971783`）。exact SHA `48971783` 的主 CI run 48508062779 第 1 次尝试全绿（29 成功、3 跳过）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第四批之一；S15 清单的 `task-execution/infrastructure/taskRouteOperations.ts`
   与 `application/ports/taskSplit.ts`（[review-2026-12-09](../RFC-294-backend-layered-target-architecture/review-2026-12-09.md) R33 补入清单）。
