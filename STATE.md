@@ -1,3 +1,14 @@
+## 2026-12-10 RFC-684 S15 第五批之二（Draft；`design/RFC-684-clarify-round-open-application/`）
+
+- **本 RFC**：RFC-683 之后 `clarify/service.ts` 余下的用例（开轮与同轮门运行查找、设计者重跑就绪、交叉澄清短路）与 `collaborationWorkgroupClarify.ts`（实时反问许可、自治撤销；
+  补入 S15 清单），约 1.0k 行，两个文件删除。短路与自治撤销两笔事务取事务内会话（RFC-679 / 681），根句柄上的读取读端口（单条语句交回查询、轮次投影整段交回），停门经新端口
+  （RFC-687 复用），实时帧经广播依赖；就绪判定的规则进 domain，问题派发（仍在 infrastructure）改调 application。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-683 之后）。
+- **调研**（只读 subagent，HEAD `da32c89e`，连同提问看板与问题派发）：本批 3 个错误构造点、2 个内联事务作用域；取这两个文件的测试 43 个（与 RFC-683 重叠 33 个）、文本锁约 16 个。
+  提问拆两批：RFC-688 看板（`taskQuestions.ts` 1,482 行：列表、确认、改派、暂存、手工提问，列表 GET 里逐轮对账写）、RFC-689 派发（`taskQuestionDispatch.ts` 2,530 行，一笔大事务；
+  借用是否另拆 RFC-690 由其设计定）。S15 余下批次的次序：683 → 684 → 685 → 688 → 689 → 686 → 687（共享 RFC-624 规则、guard-manifest 与 RFC-653 下限，逐个收口；688 在 683
+  之后——落定调看板的条目对账、自动派发读已落定的问题；689 在 683、684、688 之后，宜在 685 之后——复用决定日志经会话成员的形状）。
+
 ## 2026-12-10 RFC-685 S15 第六批之一（Draft；`design/RFC-685-review-decision-application/`）
 
 - **本 RFC**：collaboration `review.ts`（4,709 行，59 个测试文件取它、27 个钉它的文本）按调用它的三个入口适配拆三批——本批评审决定（`reviewDecisionCommand.ts`，约 1.6k 行：
