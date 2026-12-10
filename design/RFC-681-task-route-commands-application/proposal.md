@@ -1,6 +1,6 @@
 # RFC-681 任务路由的命令用例归位 application（RFC-294 S15 第四批之一）
 
-- **状态**：Draft（2026-12-09：调研完成，待设计门；设计门排在 RFC-680 的设计门之后）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：In Progress（2026-12-09：设计门通过、无阻断，应修七条已折入 design；实现排在 RFC-680 提交之后）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第四批之一；S15 清单的 `task-execution/infrastructure/taskRouteOperations.ts`
   与 `application/ports/taskSplit.ts`（[review-2026-12-09](../RFC-294-backend-layered-target-architecture/review-2026-12-09.md) R33 补入清单）。
@@ -39,7 +39,7 @@
 
 ## 6. 验收标准
 
-- **AC-1 落位**：命令用例的入口在 application，原 infrastructure 的命令函数删除、不留转出；新的 infrastructure 文件只有运行器、会话与端口实现，不抛业务错误、不决定写什么；
+- **AC-1 落位**：命令用例的入口在 application，原 infrastructure 的命令函数删除、不留转出；新的 infrastructure 文件只有运行器、会话与端口实现，不抛业务错误、不决定写什么（经它原样调用的共用助手里仍抛的 `history-only`、`trigger-context-invalid` 是余项，design §3）；
   `application/ports/taskSplit.ts` 删除。
 - **AC-2 分层**：新的 application / domain 文件不 import infrastructure / composition / inbound、`drizzle-orm`、`hono` 与持久化表面；`module-layer-violations` 实测 0、`counts.json` 上限收到 0、
   rfc376 的已知违规清单为空；RFC-673 单例普查不增。

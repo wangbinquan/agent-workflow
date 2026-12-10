@@ -1,11 +1,14 @@
-## 2026-12-09 RFC-681 S15 第四批之一（Draft；`design/RFC-681-task-route-commands-application/`）
+## 2026-12-09 RFC-681 S15 第四批之一（In Progress；`design/RFC-681-task-route-commands-application/`）
 
 - **本 RFC**：`task-execution/infrastructure/taskRouteOperations.ts`（2,838 行）按调研拆两批——本 RFC 迁命令（重试节点、同步工作流连同七道门与预览、续跑安全、人工执行门，约 1,125 行）
   与 `application/ports/taskSplit.ts`（模块分层门唯一一条）；RFC-682 迁读投影、工厂与 `doc_versions` 跨越并删旧文件。形状取 RFC-679 的事务内会话：四笔事务都先读后判、两笔在语句之间调
   外部端口、404 / 409 都在回调里抛（design §0）。
 - **计数**：12-09 对账分隔行之后第 2 个后继（RFC-680 之后）。
 - **调研**（只读 subagent）：四笔事务的原语与次序、29 个命令侧错误构造点、时钟与 id 位置、提交后次序、RFC-653 本文件 4 个内联作用域（全仓恰贴下限）、约 75 个随改的测试与锁。
-  设计门排在 RFC-680 的设计门之后；实现排在 RFC-680 提交之后（共享 guard-manifest 与迁移规则）。
+  实现排在 RFC-680 提交之后（共享 guard-manifest 与迁移规则）。
+- **设计门**（design §5）：通过、无阻断；整批模拟（47 个文件，含入库黄金）两个引擎上对 HEAD 0 差异（SQLite 66 次调用 / PostgreSQL 67 次），行为套件 598 / 598，RFC-653
+  601 / 162 / 67 / 25 → 604 / 171 / 70 / 25，`module-layer-violations` 1 → 0；22 种突变守卫全抓。应修七条折入 design：读端口补全、`requireTaskRow` 随迁（命令 30 个错误构造点）、
+  避开值环的注入、行类型用别名、人工执行门的解码器、锁清单订正、RFC-653 下限收紧；推送 CI 上继承读与快照读两条只靠守卫，明确接受。
 
 ## 2026-12-09 RFC-680 S17 第十三批（In Progress；`design/RFC-680-development-adapter-definition-rows-batch13/`）
 
@@ -18,6 +21,8 @@
 - **设计门**（design §5）：通过、无阻断；整批模拟（36 个文件）两个引擎上对 HEAD 74 步 0 差异，各门计数不变，全量无改动造成的红。应修三条都在新守卫：补撞库分类的探针
   （另建唯一索引）与句柄的探针（未提交写可见性、CAS 后回滚），并把守卫加入推送 PostgreSQL 门（16 → 17，这些判据只在 PostgreSQL 上能分辨）。本 session 另把旧版审批运行器的
   工厂放到带缺省的 `options` 之前。实现在工作树，进入集中验证。
+- **集中验证**（design §6）：静态检查与架构报表门通过；后端全量（`--randomize`，在提交后的副本里）3,339 个文件 28,355 例只红 `rfc321`（副本无仓库历史，主树里 10 / 10 过）；
+  两个引擎上 20 个文件 350 例全过。实现门进行中。
 
 ## 2026-12-09 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-09.md`）
 
