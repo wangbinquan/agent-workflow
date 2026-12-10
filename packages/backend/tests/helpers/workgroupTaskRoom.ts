@@ -12,8 +12,10 @@ import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { composeWorkgroupTaskRoom } from '@/modules/task-execution/composition/workgroupTaskRoom'
-import type { WorkgroupTaskRoomDynamicWorkflowOperations } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
-import type { WorkgroupTaskRoomContinuationDriver } from '@/modules/task-execution/infrastructure/workgroupTaskRoom'
+import type {
+  WorkgroupTaskRoomContinuationDriver,
+  WorkgroupTaskRoomDynamicWorkflowOperations,
+} from '@/modules/task-execution/application/ports/workgroupTaskRoom'
 import type { WorkgroupTaskRoomModule } from '@/modules/task-execution/application/workgroup/taskRoomContracts'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'

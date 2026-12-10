@@ -14,7 +14,7 @@ import {
 import { isTaskClarifySuppressed } from '@/modules/collaboration/infrastructure/collaborationWorkgroupClarify'
 import { extractAgentIdsFromWorkgroupConfig } from '@/modules/memory/application/distill/schedule'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
-import { parseConfig } from '@/modules/task-execution/infrastructure/workgroupTaskRoom'
+import { parseConfig } from '@/modules/task-execution/domain/workgroup/roomRules'
 import {
   decodeTaskWorkgroupConfig,
   decodeTaskWorkgroupLaunchConfig,

@@ -6,17 +6,27 @@
 //     then missing) and its dynamic-workflow revalidation / save-as (consumer-owned: resource-catalog implements them
 //     structurally, bootstrap hands them over);
 //   · identity-access's active-user directory (through `taskRoomActiveUsers.ts`).
+// RFC-679 (RFC-294 S15 batch 3): the room's use cases moved to `application/workgroup/`; what they need from the room's own
+// four tables is the transaction-scoped session below (each method one statement, implemented in
+// `infrastructure/workgroupTaskRoom.ts`), opened together with the participant by the transaction runner.
 import type {
+  DwState,
   FailureCode,
   NodeRunStatus,
   TaskStatus,
   WorkflowDefinition,
+  WorkgroupAssignmentSource,
+  WorkgroupAssignmentStatus,
+  WorkgroupMessageAuthorKind,
+  WorkgroupMessageKind,
 } from '@agent-workflow/shared'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { TaskWorkgroupConfig } from '../../domain/taskWorkgroupConfig'
 import type { TaskSubject } from '../../domain/taskSubject'
 import type { WorkgroupRunSelectionProjection } from '../../domain/runSelection/workgroupProjection'
+import type { WorkgroupTurnGateStatus } from '../../domain/workgroup/turnTransitions'
 import type { WorkgroupTaskRoomClarifyProjection } from '../../public/commands'
 
 /**
@@ -168,3 +178,210 @@ export interface WorkgroupTaskRoomAgentVisibility {
 export type WorkgroupTaskRoomAgentVisibilityInTx = (
   tx: PersistenceTx,
 ) => WorkgroupTaskRoomAgentVisibility
+
+/** The frames the room publishes after commit (the task topic wraps them; RFC-679: moved here from infrastructure). */
+export type WorkgroupTaskRoomEvent =
+  | Readonly<{ type: 'wg.message.created'; messageId: string; kind: string }>
+  | Readonly<{ type: 'wg.assignment.updated'; assignmentId: string; status: string }>
+  | Readonly<{ type: 'wg.gate.updated'; awaitingConfirmation: boolean }>
+  | Readonly<{ type: 'node.status'; nodeRunId: string; nodeId: string; status: 'done' }>
+
+/**
+ * RFC-359 W4-D19b —— 房间「恢复执行」的部署形态差异，收成一个注入端口（按 daemon 在不在同一进程里分，
+ * 不按数据库分）。房间自己只负责在一笔事务里把决策与继续执行的意图一起落库；意图统一是
+ * `gate-continuation` 类，落库形态两端完全一致。
+ *
+ * - 单进程部署（SQLite 单二进制）：受理请求的进程就是持有工作树、也持有调度器的那个进程。
+ *   于是提交前能判定这次恢复是否可行——工作树被 GC 回收掉的任务直接 410 打回，闸门 / holder /
+ *   消息随事务整体回滚、决策保持可重试（rfc164「confirm 恢复失败时全部保持可重试」与 rfc167 的
+ *   相位复位锁的就是这条）；提交后就地认领意图把执行驱起来。
+ * - 多进程部署（PostgreSQL daemon）：受理请求的进程未必看得到该任务的工作树、也未必该驱动它，
+ *   两件都是空操作，由 daemon 的 `human-gate-continuation` worker 轮询认领
+ *   （task-execution 的 `listPendingGateContinuations` / `humanGateContinuationWorker.ts`）。
+ */
+export interface WorkgroupTaskRoomContinuationDriver {
+  /** 提交前的可恢复性预检；不可恢复就抛（房间的写入随事务回滚）。 */
+  assertResumable(taskId: string, verb: string): Promise<void>
+  /** 提交后驱动这条**已准入**的继续意图：只认领它，不做第二次生命周期转移、不落第二条意图。 */
+  driveAfterCommit(continuation: Readonly<{ taskId: string; intentId: string }>): Promise<void>
+}
+
+/** What the room's commands take besides the transaction runner (bootstrap's room dependencies carry it). */
+export interface WorkgroupTaskRoomCommandDependencies {
+  readonly continuation: WorkgroupTaskRoomContinuationDriver
+  readonly activeUsers: WorkgroupTaskRoomActiveUserDirectory
+  readonly dynamicWorkflow: WorkgroupTaskRoomDynamicWorkflowOperations
+  readonly systemUserId: string
+  readonly broadcast: (taskId: string, event: WorkgroupTaskRoomEvent) => void
+  /**
+   * RFC-633 §2.3 / D7: told after each committed room write (messages, assignments, the
+   * completion and dynamic-workflow gates, configuration) — none of them carries a committed
+   * event. Absent: nobody listens.
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
+  readonly now?: () => number
+  readonly id?: () => string
+}
+
+/** The room's state row as the use cases read it (an absent row reads as an idle gate; a corrupt checkpoint as none). */
+export interface WorkgroupTaskRoomState {
+  readonly gateStatus: WorkgroupTurnGateStatus
+  readonly gateSummary: string | null
+  readonly gateRejectedComment: string | null
+  readonly pauseReason: string | null
+  readonly dw: DwState | null
+}
+
+/** An assignment card, the columns the room reads. */
+export interface WorkgroupTaskRoomAssignment {
+  readonly id: string
+  readonly round: number
+  readonly source: WorkgroupAssignmentSource
+  readonly createdByUserId: string | null
+  readonly assigneeMemberId: string | null
+  readonly title: string
+  readonly briefMd: string
+  readonly status: WorkgroupAssignmentStatus
+  readonly nodeRunId: string | null
+  readonly resultMessageId: string | null
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+/** A room message, the columns the room reads. */
+export interface WorkgroupTaskRoomMessage {
+  readonly id: string
+  readonly round: number
+  readonly authorKind: WorkgroupMessageAuthorKind
+  readonly authorMemberId: string | null
+  readonly authorUserId: string | null
+  readonly kind: WorkgroupMessageKind
+  readonly bodyMd: string
+  readonly templateKey: string | null
+  readonly templateParamsJson: string | null
+  readonly mentionsJson: string
+  readonly assignmentId: string | null
+  readonly triggerMessageId: string | null
+  readonly createdAt: number
+}
+
+/** The card a human @-dispatch inserts. */
+export interface WorkgroupTaskRoomAssignmentInsert {
+  readonly id: string
+  readonly taskId: string
+  readonly round: number
+  readonly source: 'human'
+  readonly createdByUserId: string
+  readonly assigneeMemberId: string
+  readonly title: string
+  readonly briefMd: string
+  readonly status: 'dispatched'
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+/**
+ * A message row exactly as the use case builds it: a key left out is the column default, an explicit `null` a bound
+ * value (the session hands the object to the insert unchanged).
+ */
+export interface WorkgroupTaskRoomMessageInsert {
+  readonly id: string
+  readonly taskId: string
+  readonly round: number
+  readonly authorKind: WorkgroupMessageAuthorKind
+  readonly authorMemberId?: string
+  readonly authorUserId?: string
+  readonly kind: WorkgroupMessageKind
+  readonly bodyMd: string
+  readonly templateKey?: string
+  readonly templateParamsJson?: string
+  readonly mentionsJson: string
+  readonly assignmentId?: string | null
+  readonly createdAt: number
+}
+
+/** What a card transition writes besides its status and time. */
+export interface WorkgroupTaskRoomAssignmentPatch {
+  readonly resultMessageId?: string
+  readonly assigneeMemberId?: null
+  readonly nodeRunId?: null
+}
+
+/**
+ * The room's own rows inside one room transaction: each member is one statement over the four room tables (the agent
+ * visibility check is Resource Catalog's, bound to the same transaction). Reads return the pending query itself — it
+ * runs when awaited, so the room projection's `Promise.all` keeps HEAD's statement order (the two participant reads
+ * first); a member must not be `async` and must not chain onto the query.
+ */
+export interface WorkgroupTaskRoomSession {
+  loadState(taskId: string): Promise<WorkgroupTaskRoomState>
+  findAssignment(
+    taskId: string,
+    assignmentId: string,
+  ): PromiseLike<readonly WorkgroupTaskRoomAssignment[]>
+  listAssignments(taskId: string): PromiseLike<readonly WorkgroupTaskRoomAssignment[]>
+  listAssignmentsOrdered(taskId: string): PromiseLike<readonly WorkgroupTaskRoomAssignment[]>
+  listMessages(taskId: string): PromiseLike<readonly WorkgroupTaskRoomMessage[]>
+  listMessageIds(taskId: string): PromiseLike<readonly Readonly<{ id: string }>[]>
+  listGateStatuses(
+    taskIds: readonly string[],
+  ): PromiseLike<readonly Readonly<{ taskId: string; gateStatus: WorkgroupTurnGateStatus }>[]>
+  listDispatchedCards(
+    taskIds: readonly string[],
+  ): PromiseLike<readonly Readonly<{ taskId: string; assigneeMemberId: string | null }>[]>
+  insertAssignment(row: WorkgroupTaskRoomAssignmentInsert): Promise<unknown>
+  insertMessage(row: WorkgroupTaskRoomMessageInsert): Promise<unknown>
+  insertJoinCursor(
+    input: Readonly<{ taskId: string; memberId: string; messageId: string; now: number }>,
+  ): Promise<unknown>
+  /** CAS one card `from` → `to`; true when it moved. */
+  transitionAssignment(
+    input: Readonly<{
+      id: string
+      taskId: string
+      from: WorkgroupAssignmentStatus
+      to: WorkgroupAssignmentStatus
+      now: number
+      patch?: WorkgroupTaskRoomAssignmentPatch
+    }>,
+  ): Promise<boolean>
+  /** CAS an open / dispatched card to canceled; true when it moved. */
+  cancelOpenAssignment(
+    input: Readonly<{ id: string; taskId: string; now: number }>,
+  ): Promise<boolean>
+  /** Requeue the parked cards a dismissal released (to `status`, the assignee cleared when told); the ids that moved. */
+  requeueAwaitingHuman(
+    input: Readonly<{
+      taskId: string
+      assignmentIds: readonly string[]
+      status: WorkgroupAssignmentStatus
+      clearAssignee: boolean
+      now: number
+    }>,
+  ): Promise<readonly string[]>
+  /** CAS the completion gate out of `awaiting_confirmation`; true when it moved. */
+  decideGate(
+    input: Readonly<{
+      taskId: string
+      gateStatus: 'approved' | 'rejected'
+      gateRejectedComment: string | null
+      now: number
+    }>,
+  ): Promise<boolean>
+  writeDynamicWorkflowState(
+    input: Readonly<{ taskId: string; dwStateJson: string; now: number }>,
+  ): Promise<unknown>
+  /** Resource Catalog's check of the agents a config update adds (`acl-missing-refs`), in this transaction. */
+  resolveAddedAgents(
+    authority: WorkgroupOperationContext,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, Readonly<{ id: string; name: string }>>>
+}
+
+/** Opens one room transaction (serializable; replayed whole on PostgreSQL) with the session and the participant. */
+export type WorkgroupTaskRoomTransactionRunner = <T>(
+  body: (
+    room: WorkgroupTaskRoomSession,
+    participant: WorkgroupTaskRoomTaskParticipantInTx,
+  ) => Promise<T>,
+) => Promise<T>

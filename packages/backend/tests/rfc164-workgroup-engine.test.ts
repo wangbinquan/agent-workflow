@@ -1025,7 +1025,7 @@ describe('RFC-164 engine — source locks', () => {
     resolve(import.meta.dir, '..', '..', 'shared', 'src', 'prompt.ts'),
     'utf8',
   )
-  // RFC-678: the room's commands moved into task-execution with the room.
+  // RFC-678: the room's commands moved into task-execution with the room. RFC-679: its use cases into application.
   const ROOM_COMMANDS_SRC = readFileSync(
     resolve(
       import.meta.dir,
@@ -1033,8 +1033,9 @@ describe('RFC-164 engine — source locks', () => {
       'src',
       'modules',
       'task-execution',
-      'infrastructure',
-      'workgroupTaskRoomCommands.ts',
+      'application',
+      'workgroup',
+      'taskRoomCommands.ts',
     ),
     'utf8',
   )

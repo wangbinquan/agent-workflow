@@ -415,16 +415,16 @@ test(
       ],
       ['modules/memory/application/distill/schedule.ts', 'taskRow.workgroupConfig?.runtime.config'],
       [
-        // RFC-678: the room moved into task-execution with its tables.
-        'modules/task-execution/infrastructure/workgroupTaskRoom.ts',
+        // RFC-678: the room moved into task-execution with its tables. RFC-679: its use cases into application.
+        'modules/task-execution/application/workgroup/taskRoomLoad.ts',
         'parseConfig(task?.workgroupConfig?.runtime)',
       ],
       [
-        'modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts',
+        'modules/task-execution/application/workgroup/taskRoomQueries.ts',
         'parseConfig(task.workgroupConfig?.runtime)',
       ],
       [
-        'modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
+        'modules/task-execution/application/workgroup/taskRoomCommands.ts',
         'loaded.task.workgroupConfig?.runtime.revision',
       ],
       [
@@ -439,7 +439,7 @@ test(
     for (const [path, expression] of sites)
       expect(readFileSync(resolve(root, path), 'utf8')).toContain(expression)
     const commands = readFileSync(
-      resolve(root, 'modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts'),
+      resolve(root, 'modules/task-execution/application/workgroup/taskRoomCommands.ts'),
       'utf8',
     )
     expect(commands).toContain("'workgroup-config-conflict'")
@@ -462,8 +462,9 @@ test(
     expect(
       existsSync(resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts')),
     ).toBe(false)
+    // RFC-679: the room's runtime-configuration parse is its domain rule.
     const room = readFileSync(
-      resolve(root, 'modules/task-execution/infrastructure/workgroupTaskRoom.ts'),
+      resolve(root, 'modules/task-execution/domain/workgroup/roomRules.ts'),
       'utf8',
     )
     const adapter = readFileSync(

@@ -9,7 +9,7 @@
 //     entry settled its round or blocked / ended the case;
 //   - a case's rounds, metering receipts, members and owner (`runtimeStore.ts`) and its approval
 //     sagas (`employeePlatformWorkItemRows.ts`; RFC-664 moved them to digital employee, the table's owner);
-//   - the workgroup room's messages, assignments, gates and configuration (`workgroupTaskRoomCommands.ts`).
+//   - the workgroup room's messages, assignments, gates and configuration (`application/workgroup/taskRoomCommands.ts`).
 // The outbox path is driven for real against fakes; the stores and the room, whose fixtures need
 // whole cases and rooms, are locked at the source: each write method announces its unit.
 import { describe, expect, test } from 'bun:test'
@@ -202,10 +202,9 @@ describe('RFC-633 event-less write methods announce their unit (source)', () => 
   })
 
   test('every committed room command announces its task after its transaction; save-as-workflow (it only reads the room) does not', () => {
-    // RFC-678: the room moved into task-execution with its tables (the commands file unchanged).
-    const bodies = methodBodies(
-      'modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
-    )
+    // RFC-678: the room moved into task-execution with its tables (the commands file unchanged). RFC-679: the commands are
+    // the room's application use cases now (same bodies).
+    const bodies = methodBodies('modules/task-execution/application/workgroup/taskRoomCommands.ts')
     for (const command of [
       'postMessage',
       'deliverAssignment',

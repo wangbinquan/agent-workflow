@@ -58,6 +58,14 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     ]) {
       expect(() => read(`modules/resource-catalog/${moved}.ts`)).toThrow()
     }
+    // RFC-679: the use cases left task-execution's infrastructure for its application (no forwarder left behind).
+    for (const moved of [
+      'workgroupTaskRoomCommands',
+      'workgroupTaskRoomQueries',
+      'workgroupTaskSubmission',
+    ]) {
+      expect(() => read(`modules/task-execution/infrastructure/${moved}.ts`)).toThrow()
+    }
     const composition = read('modules/task-execution/composition/workgroupTaskRoom.ts')
     expect(composition).toContain('export function composeWorkgroupTaskRoom(')
     expect(composition).not.toContain('composeSqliteWorkgroupTaskRoom')
@@ -72,15 +80,19 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
   })
 
   test('房间拥有自己的行，并在同一笔事务里接上 TaskExecution 参与者', () => {
+    // RFC-679: the adapter is the transaction runner and the room session; the use cases (and the visible-task load) are
+    // the room's application.
     const adapter = read('modules/task-execution/infrastructure/workgroupTaskRoom.ts')
-    const commands = read('modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts')
-    const queries = read('modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts')
+    const load = read('modules/task-execution/application/workgroup/taskRoomLoad.ts')
+    const commands = read('modules/task-execution/application/workgroup/taskRoomCommands.ts')
+    const queries = read('modules/task-execution/application/workgroup/taskRoomQueries.ts')
     const composition = read('modules/task-execution/composition/workgroupTaskRoom.ts')
 
     expect(adapter).toContain('withTaskExecutionSerializable')
     expect(adapter).toContain('taskParticipantFactory.inTransaction(transaction)')
-    expect(adapter).toContain('participant.loadVisible')
-    expect(commands).toContain('loadVisibleTask(transaction, participant')
+    expect(adapter).toContain('createWorkgroupTaskRoomSession(transaction')
+    expect(load).toContain('participant.loadVisible')
+    expect(commands).toContain('loadVisibleTask(room, participant')
     expect(commands).toContain('participant.replaceConfig')
     expect(commands).toContain('participant.dismissOpenClarifyParksForAutonomous')
     expect(commands).toContain('participant.continueTask')
@@ -90,7 +102,10 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     expect(queries).toContain('participant.listHostRuns')
     expect(composition).toContain('createWorkgroupTaskRoomTransactionRunner')
 
-    const provider = `${adapter}\n${commands}\n${queries}`
+    // The room's four tables are named by the session alone.
+    const provider = adapter
+    for (const source of [load, commands, queries])
+      expect(source).not.toMatch(/workgroup(?:Assignments|Messages|TaskState|MemberCursors)\b/)
     for (const ownedTable of [
       'workgroupAssignments',
       'workgroupMessages',
@@ -104,7 +119,7 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     // （哪怕只是注释）就会被误判成导入了 tasks 表（2026-09-06 实撞）。
     const schemaImportsOf = (source: string): string =>
       source.match(/import \{[^}]*\} from '@\/db\/schema'/gu)?.join('\n') ?? ''
-    const schemaImports = [adapter, commands, queries].map(schemaImportsOf).join('\n')
+    const schemaImports = [adapter, load, commands, queries].map(schemaImportsOf).join('\n')
     for (const foreignTable of [
       'clarifyRounds',
       'nodeRuns',
@@ -118,7 +133,7 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     expect(provider).not.toContain('/legacy/')
     expect(provider).not.toContain('createSqliteWorkgroupTaskRoomDriver')
     // 房间不认识数据库品牌：客户端类型只有中立那一个。
-    for (const source of [adapter, commands, queries]) {
+    for (const source of [adapter, load, commands, queries]) {
       expect(source).not.toContain('PostgresqlDatabaseClient')
       expect(source).not.toContain('DbClient')
     }
@@ -126,19 +141,22 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
 
   test('路由行为全部走注入的封闭接缝', () => {
     const adapter = read('modules/task-execution/infrastructure/workgroupTaskRoom.ts')
-    expect(adapter).toContain('WorkgroupTaskRoomActiveUserDirectory')
-    expect(adapter).toContain('WorkgroupTaskRoomDynamicWorkflowOperations')
     expect(adapter).toContain('WorkgroupTaskRoomAgentVisibilityInTx')
-    // RFC-504: the collaborator port interfaces live in application; RFC-678: task-execution's room ports.
+    // RFC-504: the collaborator port interfaces live in application; RFC-678: task-execution's room ports. RFC-679: the
+    // commands' dependencies (broadcast, continuation driver) are declared with the ports; the adapter's composition
+    // input extends them.
     const ports = read('modules/task-execution/application/ports/workgroupTaskRoom.ts')
     expect(ports).toContain('findActiveUserIds')
     expect(ports).toContain('validateGenerated')
     expect(ports).toContain('resolveAddedAgents')
-    expect(adapter).toContain('readonly broadcast:')
+    expect(ports).toContain('readonly broadcast:')
+    expect(ports).toContain('readonly activeUsers: WorkgroupTaskRoomActiveUserDirectory')
+    expect(ports).toContain('readonly dynamicWorkflow: WorkgroupTaskRoomDynamicWorkflowOperations')
+    expect(adapter).toContain('extends WorkgroupTaskRoomCommandDependencies')
     // RFC-359 W4-D19b —— 「恢复执行」按部署形态注入：单进程做预检 + 内联驱动，多进程两件皆空操作。
-    expect(adapter).toContain('WorkgroupTaskRoomContinuationDriver')
-    expect(adapter).toContain('assertResumable')
-    expect(adapter).toContain('driveAfterCommit')
+    expect(ports).toContain('WorkgroupTaskRoomContinuationDriver')
+    expect(ports).toContain('assertResumable')
+    expect(ports).toContain('driveAfterCommit')
     expect(adapter).not.toContain('ResourceCatalogTransaction')
     expect(adapter).not.toContain('PostgresqlCollaborationTransaction')
   })

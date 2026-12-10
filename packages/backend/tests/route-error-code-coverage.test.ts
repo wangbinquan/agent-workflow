@@ -100,14 +100,18 @@ const routeFiles = [
   // 同样的道理——语料跟着搬，否则这些客户端可达的错误码会从棘轮里消失。
   // RFC-678：房间随其四张表迁入 task-execution（三个文件原样），语料跟着走；加成员时的代理可见性判定（抛 `acl-missing-refs`）
   // 留在 resource-catalog 的新文件里，一并纳入。
+  // RFC-679：房间的用例进 task-execution 的 application（会话只剩语句、不抛业务错误），语料跟着走。
   ...trackedFiles(
     'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoom.ts',
   ),
   ...trackedFiles(
-    'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
+    'packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts',
   ),
   ...trackedFiles(
-    'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts',
+    'packages/backend/src/modules/task-execution/application/workgroup/taskRoomQueries.ts',
+  ),
+  ...trackedFiles(
+    'packages/backend/src/modules/task-execution/application/workgroup/taskRoomLoad.ts',
   ),
   ...trackedFiles(
     'packages/backend/src/modules/resource-catalog/infrastructure/workgroupRoomAgentVisibility.ts',

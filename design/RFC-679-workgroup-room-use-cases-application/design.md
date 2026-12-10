@@ -15,7 +15,8 @@
      房间自己的事务内参与者端口；RFC-294 design §4.3（事务内参与者只在回调里出现）。
 2. **会话方法逐字**：每个方法体是 HEAD 的一条语句（`tablesOf(transaction)` 与 drizzle 构造原样）；它收到的都是用例或 domain 已经决定好的值，自己不判定写什么。
    - 插入方法把调用点构造的行对象原样交给 `insertOne` / `insert`：缺键渲染为 `default`、显式 `null` 是绑定参数（drizzle `pg-core/dialect.js:376-390`），所以行对象仍由用例按
-     HEAD 的字面量构造，会话不补键、不改键。
+     HEAD 的字面量构造，会话不补键、不改键。加入游标是唯一由会话组行的写：它按 HEAD 的字面量 `{ taskId, memberId, lastConsumedMessageId, updatedAt }`
+     由四个入参组成，语句与 HEAD 相同。
    - 读方法写成**非 async** 函数、直接返回 drizzle 的查询对象（`PromiseLike`）：drizzle 的查询在 `then` 时才执行（`query-promise.js:20-22`），HEAD 的 `room()` 里
      `Promise.all([消息, 指派, 参与者.listHostRuns, 参与者.loadClarifyProjection])` 因此是两个参与者读先开始；会话的读若是 async 函数会在调用时就入队，次序反过来。
      所以读方法返回行数组本身：`findAssignment` 返回至多一行（用例取 `[0]`），`listMessageIds` 返回按 id 升序的 id 行（用例取 `.at(-1)?.id`，即 HEAD 的“最新消息 id”）。
@@ -102,7 +103,8 @@
 只扫生产文件：遍历 `packages/backend/tests` 就成了元守卫，须登记 `BACKEND_TEST_META_GUARD_FILES`（`scripts/ci/classify-ci-changes.ts:203`），否则
 `architecture/rfc629-ci-optimization-invariants` 红（设计门初稿实撞）；测试侧对旧路径的引用由 RFC-624 迁移规则 `RFC-679` 管。判据在去掉注释的代码上，每条源码判据都在改写文本上带负对照：
 
-1. **落位**：三个旧文件不存在、没有生产文件经任何写法（静态 / 动态 import、`import()` 类型）取它们；每个迁移的名字只在新文件里声明一次（同名的无关声明逐个点名）；
+1. **落位**：三个旧文件不存在、没有生产文件经任何写法（静态 / 动态 import、`import()` 类型）取它们；在 task-execution 内每个迁移的名字只在新文件里声明一次
+   （同名的无关声明逐个点名；`identity`、`document` 这类通用名在别的模块里出现与本守卫无关，实现门建议收窄）；
    退役名（`RoomEvent`、`AssignmentStatus`、`inputBody`、`requeueDismissedAssignments`）在 task-execution 里不再声明；十个用例是两个 application 工厂的成员；组合文件的 import 清单；
    `infrastructure/workgroupTaskRoom.ts` 只导出运行器、会话工厂与两个类型，不 import 错误模块、不 `throw`、不构造错误。
 2. **分层**：三个 application 文件的 import 不含任何模块的 infrastructure / inbound / composition、identity-access、`drizzle-orm`、`hono`、`bun:sqlite`、`sessionTables`、`singleInsert`、
@@ -111,14 +113,16 @@
 3. **语句只在会话里**：application、domain 与端口文件里没有 `tablesOf(`、`insertOne(`、`.select(`、`.update(`、`.insert(`、`.delete(`、`.execute(`、`` sql` ``；会话恰有 17 个成员、
    各一条语句；读成员非 async、返回 `transaction.select(…)` 本身、不接 `.then` / `.catch` / `.finally` / `await`；用例里各会话成员的调用数等于 HEAD 的语句位置数
    （如 `room.insertMessage(` ×5、`room.transitionAssignment(` ×5、`room.writeDynamicWorkflowState(` ×3、`room.findAssignment(` ×2）。
-4. **事务形状与 HEAD 的次序**：七个命令与补跑各一个内联 `withTransaction(async (room, participant) =>`（命令文件共 8 处），查询文件 2 处、都内联；逐操作的 `now()` / `nextId()` /
+4. **事务形状与 HEAD 的次序**：七个命令（含另存：先解析请求体、再判存量定义，400 先于 409，实现门补）与补跑各一个内联 `withTransaction(async (room, participant) =>`（命令文件共 8 处），查询文件 2 处、都内联；逐操作的 `now()` / `nextId()` /
    `identity(` 个数等于 HEAD；逐操作的参与者、外部端口与提交后调用数等于 HEAD；逐操作的次序锚点（读、校验与错误优先级、时钟与 id、写、`occurredAt` 紧接 `identity(`、空列表判定、
    提交后的事实变更 → 帧 → 驱动 → 补跑）；`room()` 的 `Promise.all` 原文；待办读的“无任务不发”；提交后的步骤（事实变更、帧、驱动、补跑、`setTimeout`、另存）不出现在任何
    `withTransaction` 回调里。次序锚点不写 `route-error-code-coverage` 基线上未覆盖的错误码（`workgroup-assignment-not-found`、`workgroup-save-as-invalid`）：测试里出现这两个码的字面量
    就算“已覆盖”，那份棘轮的“基线只减不增”会红（`route-error-code-coverage.test.ts:222`，设计门初稿实撞），404 改用其构造器 `throw new NotFoundError(` 作锚。
 5. **不跨表**：只有会话文件引用四张房间表、且不跨越；用例、规则与端口文件一张都不引用。
 6. **行为**：沿用 RFC-678 守卫 ⑧ 的 HEAD 黄金（不重录，两个引擎）；纯规则的单元测试 `tests/rfc679-workgroup-room-rules.test.ts`（批分片展开与首见次序、重排队去向、提及、标题、
-   可恢复状态、打回须带评语）；设计门与实现门另做一次性的完整对拍（AC-3），不入库。
+   可恢复状态、打回须带评语）；用例交给会话与参与者的值 `tests/rfc679-workgroup-room-session-handover.test.ts`（不连库，假会话与假参与者后面跑真的命令工厂：
+   遣散重排队交给会话的卡、去向与只为实际移动的卡发帧、无卡不发语句；闸门决定交给会话的评语；发言与遣散后补跑续跑时交给参与者的状态与操作者——黄金只哈希房间自己的语句，
+   这些值它看不见，实现门实测）；设计门与实现门另做一次性的完整对拍（AC-3），不入库。
 
 ### 2.2 随改的锁（设计门复核后定稿）
 
@@ -183,3 +187,40 @@ S15 第三批：工作组任务房的用例进 application，RFC-678 的偏离 1
 
 模拟补丁落到主树后，本 session 另改：会话的重排队收 `status` / `clearAssignee`（domain 的 `requeuedAssignment`）、去掉组合入参里重复声明的两个字段、两个测试常量改名
 （`ROOM_FILES`、`SESSION_OTHERS`）、RFC-624 迁移规则；这些都在集中验证与实现门的对拍范围里。
+
+## 6. 集中验证（2026-12-09）
+
+全部实现与用例写完后集中跑（候选 = HEAD `0048e13a` + 工作树改动）：
+
+- **静态**：tsgo 0 错；eslint `--max-warnings 0`（改动的 23 个 TS 文件）、prettier、depcheck（4,968 个模块，0 违规）、`lint:promises` 干净；
+  `architecture:report --gates` 退出 0（rfc376 实测：module-layer-violations 1、application-direct-effect-files 0、越 DAG offered 边 1，与设计门在 HEAD 上量的相同）；
+  guard-manifest 的行数按改动后的守卫同步。
+- **后端全量**（SQLite；四块并行、两个重文件单跑，每块独立的 home 与临时目录）：3,337 个文件 28,335 例，28,190 过、144 跳过、1 红——`route-error-code-coverage`
+  的“基线没有过期项”：它按 `git ls-files` 取语料，主树里新文件尚未跟踪，`workgroup-assignment-not-found`、`workgroup-save-as-invalid` 看起来像消失了（与 RFC-678 同一现象）。
+  在“HEAD + 候选”提交后的副本里，按 `git ls-files` 取语料的 16 个文件 156 例全过。真实的 `~/.agent-workflow` 没有残留。
+- **两个引擎**（临时 PostgreSQL 17.12，tmpfs）：房间相关 59 个文件（设计门的 58 个加规则单测，在提交后的副本里跑）1,177 例全过，其中 268 例是 PostgreSQL 半边。
+- **完整对拍**（AC-3）与突变：由实现门在最终候选上重做（§7）。
+
+## 7. 实现门（2026-12-09，通过；本 session 派生的只读 subagent，只审功能）
+
+在最终候选（HEAD `0048e13a` + 工作树）上重做：
+
+- **对拍**（AC-3）：在设计门的世界上再加只含消息分片的遣散、批分片里含已完成的卡与不存在的 id、用触发器逼出的四种名单 CAS 落空、参与者返回 null（`continueTask`、`failTask`）
+  与 `replaceConfig` 为假、PostgreSQL 40001 串行化重放、立即补跑抛错与迟到补跑抛错被接住、全字段补丁与同一补丁加减成员。十个操作 179 次调用（错误路径 SQLite 82 次、
+  PostgreSQL 73 次），每次记全部语句与绑定值（含 BEGIN / COMMIT / ROLLBACK 与 task-execution、代理可见性的语句）、带语句位置的侧效事件（帧、事实变更、驱动、可恢复预检、
+  在岗用户、复核 / 另存、带参数的参与者调用、代理可见性的绑定与解析、时钟 / id）、回执或错误、各表行差。顺序执行、关掉 autovacuum 的各轮两个引擎都是 0 差异（最后一轮 0/179、
+  0/179）；PostgreSQL 并发跑或开着 autovacuum 时有几条记录只差 `listAssignments`（无 ORDER BY，与 HEAD 相同）的行序与 `IN (…)` 里的值序，HEAD 自比同样出现。
+  设计门之后的两处改动（重排队收 `status` / `clearAssignee`；组合入参改为继承）在对拍里与 HEAD 相同。
+- **门**：RFC-653 601 / 162 / 67 / 25 / 0，房间 11 个作用域与 1 个转发者；单例普查 235，逐条相同；rfc376 各计数相同；RFC-662 1,140 个码、2,400 个构造点，逐码逐类相同；
+  架构报表门只差 SHA；tsgo、eslint、prettier、depcheck、`lint:promises` 通过。
+- **突变**（57 种）：49 种被 CI 里跑的用例抓住；逃过的 8 种里，4 种在本 RFC 改形后的接缝上——另存的校验次序（A07）、交给重排队的卡（A04）、只为实际移动的卡发帧（N07）、
+  批准时的评语（A11）；另 4 种自 HEAD 起就没有用例钉住——发言续跑写死 `awaiting_human`（A09）、补跑写死状态（A05）、以系统用户续跑（A08）、缺状态行读成 `declared`（S05）。
+- **处理**（全部采纳）：
+  - 守卫 ④ 补另存的次序锚点与负对照（A07）；
+  - 新增 `tests/rfc679-workgroup-room-session-handover.test.ts`：A04、N07、A11 及 M08、N05、M17、M18、N02～N04、N06、N08、N09 在它上面变红；本 session 把 A09、A08、A05
+    钉进同一文件；
+  - S05 不可达：工作组任务的运行配置存在状态行里（`infrastructure/taskRepositorySql.ts:105`），没有状态行时 `loadVisibleTask` 先 404，`loadState` 遇不到缺行，不钉；
+  - 小项：重排队处的注释改正（主从模式是退回指派人）；守卫 ① 的同名检查收窄到 task-execution；§0 第 2 条补加入游标的例外；RFC-294 plan 的 S15 范围行收口时改写。
+- **修后复验**（本 session，在“HEAD + 候选”提交后的副本里）：受影响的 18 个文件（新守卫、两个新用例文件、rfc678、rfc345、rfc217、rfc164-workgroup-engine、rfc187、rfc181、rfc633、
+  rfc624、`test-suite-policy`、`route-error-code-coverage`、rfc317 三个守卫元检查、rfc629 两个）306 例全过；七种突变（A04、N07、A11、A09、A08、A05 对新用例，A07 对守卫）
+  逐一变红、还原后干净。

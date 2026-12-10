@@ -348,6 +348,8 @@ describe('RFC-209 §1.3 — 路由层不再硬编码 round: 0', () => {
     // G2 终态：route 层裸写归零。写编排先迁进 Resource Catalog 的 legacy 实现（经
     // `buildRoomMessageRow` 构造器），RFC-359 W4-D19b 房间合一后落在中立命令面里——
     // 那里不再走构造器，而是逐处显式取 round，所以这条锁改为直接检查 round 的来源。
+    // RFC-679：命令进 task-execution 的 application，消息行经房间会话的 `insertMessage` 原样落库；
+    // 会话只把行交给插入（不补、不改 round），见下面对会话实现的检查。
     expect(ROUTES.split('insert(workgroupMessages)').length - 1).toBe(0)
     const COMMANDS = readFileSync(
       resolve(
@@ -356,10 +358,27 @@ describe('RFC-209 §1.3 — 路由层不再硬编码 round: 0', () => {
         'src',
         'modules',
         'task-execution',
-        'infrastructure',
-        'workgroupTaskRoomCommands.ts',
+        'application',
+        'workgroup',
+        'taskRoomCommands.ts',
       ),
       'utf8',
+    )
+    const SESSION = readFileSync(
+      resolve(
+        import.meta.dir,
+        '..',
+        'src',
+        'modules',
+        'task-execution',
+        'infrastructure',
+        'workgroupTaskRoom.ts',
+      ),
+      'utf8',
+    )
+    expect(SESSION.split('insert(workgroupMessages)').length - 1).toBe(0)
+    expect(SESSION.replace(/\s+/g, ' ')).toContain(
+      'async insertMessage(row) { const { workgroupMessages } = tablesOf(transaction) return insertOne(transaction, workgroupMessages, row) }',
     )
     const source = ts.createSourceFile('commands.ts', COMMANDS, ts.ScriptTarget.Latest, true)
     const rounds: string[] = []
@@ -367,24 +386,10 @@ describe('RFC-209 §1.3 — 路由层不再硬编码 round: 0', () => {
       if (ts.isCallExpression(node)) {
         let values: ts.Expression | undefined
         if (
-          ts.isIdentifier(node.expression) &&
-          node.expression.text === 'insertOne' &&
-          node.arguments[1]?.getText(source) === 'workgroupMessages'
-        )
-          values = node.arguments[2]
-        else if (
           ts.isPropertyAccessExpression(node.expression) &&
-          node.expression.name.text === 'values'
-        ) {
-          const receiver = node.expression.expression
-          if (
-            ts.isCallExpression(receiver) &&
-            ts.isPropertyAccessExpression(receiver.expression) &&
-            receiver.expression.name.text === 'insert' &&
-            receiver.arguments[0]?.getText(source) === 'workgroupMessages'
-          )
-            values = node.arguments[0]
-        }
+          node.expression.name.text === 'insertMessage'
+        )
+          values = node.arguments[0]
         if (values) {
           if (!ts.isObjectLiteralExpression(values))
             throw new Error('message values must declare their round')

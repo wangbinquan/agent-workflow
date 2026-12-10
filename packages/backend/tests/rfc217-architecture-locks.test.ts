@@ -234,22 +234,26 @@ describe('rfc217 G5/G7 — mode branches ratcheted, shardKey goes through codecs
       // RFC-359 W4-D19b：房间合一，legacy 的 configActions / room / dwActions 一起退役；
       // 它们的模式分支落到中立房间的这两个文件里，继续按同一把棘轮记账。
       // RFC-678: the room moved into task-execution's infrastructure unchanged (same branches, same counts).
-      'infrastructure/workgroupTaskRoom.ts': 2,
-      'infrastructure/workgroupTaskRoomCommands.ts': 1,
+      // RFC-679: the use cases moved into application and the requeue rule into domain; the requeue's two branches (its
+      // status and its assignee clearing) became one rule, so 3 → 2 and the session (infrastructure) has none.
+      'application/workgroup/taskRoomCommands.ts': 1,
+      'domain/workgroup/roomRules.ts': 1,
       // RFC-317 T18：room.ts 与 dwActions.ts 原记 1 / 2，实际已收敛到 0——
       // 那 3 个差额就是被回收的免费槽位，删掉条目即等于把上限收到 0。
     }
     const files: string[] = []
     const DOMAIN = 'packages/backend/src/modules/task-execution/domain/workgroup'
-    const applicationFiles = [`${DOMAIN}/roomProjection.ts`]
+    const applicationFiles = [`${DOMAIN}/roomProjection.ts`, `${DOMAIN}/roomRules.ts`]
     const TURNS = 'packages/backend/src/modules/task-execution/engine/task/workgroup'
     const turnEngineFiles = [`${TURNS}/workgroupTurns.ts`, `${TURNS}/turnPrompts.ts`]
     // 合一后的任务房不在 legacy 目录里，但它承接了房间那部分模式分支——一起纳入扫描面，
     // 否则这些分支会从棘轮的视野里消失。
+    // RFC-679: the room's session (infrastructure) and its use cases (application).
     const roomFiles = [
       'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoom.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts',
+      'packages/backend/src/modules/task-execution/application/workgroup/taskRoomCommands.ts',
+      'packages/backend/src/modules/task-execution/application/workgroup/taskRoomQueries.ts',
+      'packages/backend/src/modules/task-execution/application/workgroup/taskRoomLoad.ts',
     ]
     files.push(...applicationFiles, ...turnEngineFiles, ...roomFiles)
     const actual: Record<string, number> = {}
@@ -258,7 +262,9 @@ describe('rfc217 G5/G7 — mode branches ratcheted, shardKey goes through codecs
         ? `domain/workgroup/${f.slice(f.lastIndexOf('/') + 1)}`
         : turnEngineFiles.includes(f)
           ? `task-execution/${f.slice(f.lastIndexOf('/') + 1)}`
-          : `infrastructure/${f.slice(f.lastIndexOf('/') + 1)}`
+          : f.includes('/application/workgroup/')
+            ? `application/workgroup/${f.slice(f.lastIndexOf('/') + 1)}`
+            : `infrastructure/${f.slice(f.lastIndexOf('/') + 1)}`
       const count = read(f).split("mode === '").length - 1
       if (count > 0) actual[rel] = count
     }
@@ -343,9 +349,9 @@ describe('rfc217 T6 — assignment writes have ONE owning module', () => {
       // RFC-359 W7：协作侧的自治遣散合一后只剩这一份（PG 那份原生重写已退役）。RFC-677：那条重排队语句原样迁入
       // task-execution 的事务内参与者，collaboration 在自己的事务里调它。
       'packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts',
-      // RFC-678: the room's two writer files, moved from resource-catalog unchanged.
+      // RFC-678: the room's writer files, moved from resource-catalog unchanged. RFC-679: its statements are the room
+      // session's (the use cases in application write through it).
       'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoom.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
       'packages/backend/src/modules/task-execution/infrastructure/workgroupTurnsPersistence.ts',
     ])
   })

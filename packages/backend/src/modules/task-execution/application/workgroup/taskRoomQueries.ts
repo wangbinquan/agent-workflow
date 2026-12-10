@@ -1,55 +1,29 @@
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+// RFC-679 (RFC-294 S15 batch 3) — the workgroup task room's three queries (pending count, pending list, room projection),
+// moved from `infrastructure/workgroupTaskRoomQueries.ts` (HEAD 0f5f7719) unchanged; the room's reads are the session's.
 import {
   deriveBudgetUsed,
   deriveMemberCurrentRuns,
   deriveWorkgroupRunHistory,
   parseStoredTemplateMetadata,
   roundedModeOf,
-} from '../domain/workgroup/roomProjection'
-import type { WorkgroupOperationContext } from '../application/ports/workgroupTaskRoom'
-import type { WorkgroupTaskRoomQueries } from '../application/workgroup/taskRoomContracts'
-import {
-  document,
-  loadVisibleTask,
-  mentionIds,
-  parseConfig,
-  type WorkgroupTaskRoomTransactionRunner,
-} from './workgroupTaskRoom'
+} from '../../domain/workgroup/roomProjection'
+import { mentionIds, parseConfig } from '../../domain/workgroup/roomRules'
+import type {
+  WorkgroupOperationContext,
+  WorkgroupTaskRoomTransactionRunner,
+} from '../ports/workgroupTaskRoom'
+import type { WorkgroupTaskRoomQueries } from './taskRoomContracts'
+import { document, loadVisibleTask } from './taskRoomLoad'
 
 export function createWorkgroupTaskRoomQueries(
   withTransaction: WorkgroupTaskRoomTransactionRunner,
 ): WorkgroupTaskRoomQueries {
   async function pendingRows(authority: WorkgroupOperationContext) {
-    return withTransaction(async (transaction, participant) => {
+    return withTransaction(async (room, participant) => {
       const tasks = await participant.listVisibleActive(authority)
       const taskIds = tasks.map((task) => task.id)
-      const { workgroupTaskState, workgroupAssignments } = tablesOf(transaction)
-      const states =
-        taskIds.length === 0
-          ? []
-          : await transaction
-              .select({
-                taskId: workgroupTaskState.taskId,
-                gateStatus: workgroupTaskState.gateStatus,
-              })
-              .from(workgroupTaskState)
-              .where(inArray(workgroupTaskState.taskId, taskIds))
-      const cards =
-        taskIds.length === 0
-          ? []
-          : await transaction
-              .select({
-                taskId: workgroupAssignments.taskId,
-                assigneeMemberId: workgroupAssignments.assigneeMemberId,
-              })
-              .from(workgroupAssignments)
-              .where(
-                and(
-                  inArray(workgroupAssignments.taskId, taskIds),
-                  eq(workgroupAssignments.status, 'dispatched'),
-                ),
-              )
+      const states = taskIds.length === 0 ? [] : await room.listGateStatuses(taskIds)
+      const cards = taskIds.length === 0 ? [] : await room.listDispatchedCards(taskIds)
       const gateByTask = new Map(states.map((state) => [state.taskId, state.gateStatus]))
       return tasks.flatMap((task) => {
         const parsed = parseConfig(task.workgroupConfig?.runtime)
@@ -97,20 +71,11 @@ export function createWorkgroupTaskRoomQueries(
       return document({ items: await pendingRows(authority) })
     },
     async room(authority, input) {
-      return withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
-        const { workgroupMessages, workgroupAssignments } = tablesOf(transaction)
+      return withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const [messages, assignments, hostRuns, clarify] = await Promise.all([
-          transaction
-            .select()
-            .from(workgroupMessages)
-            .where(eq(workgroupMessages.taskId, input.taskId))
-            .orderBy(asc(workgroupMessages.id)),
-          transaction
-            .select()
-            .from(workgroupAssignments)
-            .where(eq(workgroupAssignments.taskId, input.taskId))
-            .orderBy(asc(workgroupAssignments.id)),
+          room.listMessages(input.taskId),
+          room.listAssignmentsOrdered(input.taskId),
           participant.listHostRuns(input.taskId),
           participant.loadClarifyProjection(input.taskId),
         ])

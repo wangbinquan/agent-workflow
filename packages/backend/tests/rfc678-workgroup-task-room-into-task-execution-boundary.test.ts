@@ -27,6 +27,11 @@
 //    (`fixtures/rfc678-workgroup-task-room-goldens.json`, recorded at HEAD with the resource-catalog composition); a room
 //    whose agent check lets a hidden agent through is told apart.
 // Every source judgement has a negative control on altered text.
+//
+// RFC-679 (RFC-294 S15 batch 3) moved the room's use cases on, out of task-execution's infrastructure into its
+// application (`application/workgroup/taskRoomCommands.ts`, `taskRoomQueries.ts`, `taskRoomLoad.ts`; the pure rules into
+// `domain/workgroup/roomRules.ts`); the infrastructure file keeps the transaction runner and the room session, the only
+// code that names the four tables. ① and ② follow the files to their RFC-679 homes; ⑧'s goldens are unchanged.
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -114,21 +119,21 @@ const CLEARED = [
   ['workgroupTaskState', 'resource-catalog/infrastructure/workgroupTaskRoomCommands.ts'],
   ['workgroupTaskState', 'resource-catalog/infrastructure/workgroupTaskRoomQueries.ts'],
 ] as const
-/** Where each moved file was (HEAD d661055b) and where it is (both below `src/modules/`). */
+/**
+ * Where each moved file was (HEAD d661055b) and where it is (both below `src/modules/`). RFC-679: the commands, the
+ * queries and the submission codec moved on into task-execution's application (their RFC-678 paths are gone).
+ */
 const MOVED: ReadonlyArray<readonly [string, string]> = [
   [`${RC}infrastructure/workgroupTaskRoom.ts`, `${TE}infrastructure/workgroupTaskRoom.ts`],
   [
     `${RC}infrastructure/workgroupTaskRoomCommands.ts`,
-    `${TE}infrastructure/workgroupTaskRoomCommands.ts`,
+    `${TE}application/workgroup/taskRoomCommands.ts`,
   ],
   [
     `${RC}infrastructure/workgroupTaskRoomQueries.ts`,
-    `${TE}infrastructure/workgroupTaskRoomQueries.ts`,
+    `${TE}application/workgroup/taskRoomQueries.ts`,
   ],
-  [
-    `${RC}infrastructure/workgroupTaskSubmission.ts`,
-    `${TE}infrastructure/workgroupTaskSubmission.ts`,
-  ],
+  [`${RC}infrastructure/workgroupTaskSubmission.ts`, `${TE}application/workgroup/taskRoomLoad.ts`],
   [`${RC}application/workgroups/workgroupTaskRoom.ts`, `${TE}application/workgroup/taskRoom.ts`],
   [
     `${RC}application/workgroups/taskRoomContracts.ts`,
@@ -147,7 +152,8 @@ const ADDED = [
   `${TE}application/ports/workgroupTaskRoom.ts`,
   `${TE}application/workgroup/taskRoomActiveUsers.ts`,
 ]
-const ROOM_INFRASTRUCTURE = MOVED.slice(0, 3).map(([, to]) => to)
+/** The session (`[0]`, the only file naming the four tables) and the two use-case files (RFC-679). */
+const ROOM_FILES = MOVED.slice(0, 3).map(([, to]) => to)
 const RC_VISIBILITY = `${RC}infrastructure/workgroupRoomAgentVisibility.ts`
 const RC_DYNAMIC_WORKFLOW = `${RC}application/workgroups/taskRoomCollaborators.ts`
 /** The resource-catalog files RFC-678 changed (they must name no room table). */
@@ -166,6 +172,7 @@ const ROOM_SYMBOLS = [
   'createWorkgroupTaskRoomCommands',
   'createWorkgroupTaskRoomQueries',
   'createWorkgroupTaskRoomTransactionRunner',
+  'createWorkgroupTaskRoomSession',
   'createWorkgroupTaskRoomActiveUsers',
   'mountWorkgroupTaskRoutes',
   'WORKGROUP_TASK_OPERATION_REFS',
@@ -178,6 +185,8 @@ const ROOM_SYMBOLS = [
   'WorkgroupTaskRoomActiveUserDirectory',
   'WorkgroupTaskRoomTaskParticipantInTx',
   'WorkgroupTaskRoomEventIdentity',
+  'WorkgroupTaskRoomSession',
+  'WorkgroupTaskRoomTransactionRunner',
 ]
 /** task-execution public withdrew these (they had no consumer outside the room). */
 const WITHDRAWN = [
@@ -317,7 +326,7 @@ describe('RFC-678 ① the room tables are task-execution’s alone', () => {
         file,
         referencedTables(moduleUnit(file)).filter((t) => ROOM_TABLES.includes(t)),
       ]).toEqual([file, []])
-    const room = ROOM_INFRASTRUCTURE.map(moduleUnit)
+    const room = ROOM_FILES.map(moduleUnit)
     expect(crossings(room)).toEqual([])
     expect([...new Set(room.flatMap((unit) => referencedTables(unit)))].sort()).toEqual(
       [...ROOM_TABLES].sort(),
@@ -327,16 +336,16 @@ describe('RFC-678 ① the room tables are task-execution’s alone', () => {
     expect(referencedTables(visibility)).toEqual(['agents', 'resourceGrants'])
   })
 
-  test('negative control: the moved files back at their HEAD paths reopen exactly the nine keys; a room read in resource-catalog is reported', () => {
-    const rehomed = ROOM_INFRASTRUCTURE.map((file) =>
-      sourceUnit(
-        MODULES + file.replace(`${TE}infrastructure/`, `${RC}infrastructure/`),
-        moduleUnit(file).text,
-      ),
+  test('negative control: the room files back at their HEAD paths reopen the room tables (the session names all four, the use cases none); a room read in resource-catalog is reported', () => {
+    const rehomed = MOVED.slice(0, 3).map(([from, to]) =>
+      sourceUnit(MODULES + from, moduleUnit(to).text),
     )
     expect(crossings(rehomed).sort()).toEqual(
-      CLEARED.map(([table, file]) => `${table}|${file}`).sort(),
+      ROOM_TABLES.map((table) => `${table}|${RC}infrastructure/workgroupTaskRoom.ts`).sort(),
     )
+    // HEAD's nine keys stay cleared: every one of them names a room table and a resource-catalog file.
+    for (const [table, file] of CLEARED)
+      expect([table, ROOM_TABLES.includes(table), file.startsWith(RC)]).toEqual([table, true, true])
     const probe = sourceUnit(
       MODULES + RC_VISIBILITY,
       `${moduleUnit(RC_VISIBILITY).text}\nexport const probe = (db: never) => tablesOf(db).workgroupMessages\n`,
@@ -384,17 +393,13 @@ describe('RFC-678 ② the room lives in task-execution; resource-catalog keeps i
     ])
     // One transaction primitive, task-execution's serializable one (HEAD: resource-catalog's, the same
     // `DatabaseSession.serializable`); the room files open no other transaction.
-    expect(transactionCalls(read(`modules/${ROOM_INFRASTRUCTURE[0]}`))).toEqual([
+    expect(transactionCalls(read(`modules/${ROOM_FILES[0]}`))).toEqual([
       'withTaskExecutionSerializable(dependencies.db,',
     ])
-    for (const file of ROOM_INFRASTRUCTURE.slice(1))
+    for (const file of ROOM_FILES.slice(1))
       expect([file, transactionCalls(read(`modules/${file}`))]).toEqual([file, []])
     expect(
-      namedImports(
-        ROOM_INFRASTRUCTURE[0]!,
-        read(`modules/${ROOM_INFRASTRUCTURE[0]}`),
-        './ownedTaskExecution',
-      ),
+      namedImports(ROOM_FILES[0]!, read(`modules/${ROOM_FILES[0]}`), './ownedTaskExecution'),
     ).toEqual(['type TaskExecutionTransaction', 'withTaskExecutionSerializable'])
   })
 
@@ -428,7 +433,7 @@ describe('RFC-678 ② the room lives in task-execution; resource-catalog keeps i
   })
 
   test('negative control: another transaction primitive is told apart', () => {
-    const room = read(`modules/${ROOM_INFRASTRUCTURE[0]}`)
+    const room = read(`modules/${ROOM_FILES[0]}`)
     expect(
       transactionCalls(
         room.replace(

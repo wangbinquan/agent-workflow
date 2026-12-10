@@ -1,35 +1,41 @@
-import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf } from '@/platform/persistence/sessionTables'
+// RFC-679 (RFC-294 S15 batch 3) — the workgroup task room's seven commands, moved from
+// `infrastructure/workgroupTaskRoomCommands.ts` (HEAD 0f5f7719). Each body is HEAD's: the same transaction, the same
+// order of reads, checks, clock and id draws and writes, the same errors; every statement over the room's own rows is a
+// call on the transaction's room session (`application/ports/workgroupTaskRoom.ts`). After commit: fact change → frames →
+// drive (→ the dismissed-humans kicks), as before.
 import { ulid } from 'ulid'
 import {
   WorkflowDefinitionSchema,
   migrateWorkflowDefinitionToLatest,
   workgroupHasHumanMember,
+  type WorkgroupAssignmentStatus,
 } from '@agent-workflow/shared'
-import { and, asc, eq, inArray } from 'drizzle-orm'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
-import type { WorkgroupTaskRoomCommands } from '../application/workgroup/taskRoomContracts'
 import {
   ConfigPatchSchema,
   ConfirmSchema,
   DeliverSchema,
   PostMessageSchema,
   SaveAsWorkflowSchema,
+  dismissedAssignmentIds,
   firstLine,
-  identity,
-  inputBody,
   isResumable,
-  loadVisibleTask,
   mentions,
+  requeuedAssignment,
+} from '../../domain/workgroup/roomRules'
+import type {
+  WorkgroupTaskRoomCommandDependencies,
+  WorkgroupTaskRoomTransactionRunner,
+} from '../ports/workgroupTaskRoom'
+import type { WorkgroupTaskRoomCommands } from './taskRoomContracts'
+import {
+  identity,
+  loadVisibleTask,
   messageRound,
-  requeueDismissedAssignments,
-  transitionAssignment,
-  type AssignmentStatus,
-  type WorkgroupTaskRoomDependencies,
-  type WorkgroupTaskRoomTransactionRunner,
-} from './workgroupTaskRoom'
+  workgroupTaskSubmissionBody as inputBody,
+} from './taskRoomLoad'
 
 /** 事务里认领到的继续意图 id；没有继续执行就是 null。 */
 type AdmittedContinuation = string | null
@@ -37,7 +43,7 @@ type AdmittedContinuation = string | null
 const log = createLogger('workgroup-room')
 
 export function createWorkgroupTaskRoomCommands(
-  dependencies: WorkgroupTaskRoomDependencies,
+  dependencies: WorkgroupTaskRoomCommandDependencies,
   withTransaction: WorkgroupTaskRoomTransactionRunner,
 ): WorkgroupTaskRoomCommands {
   const now = dependencies.now ?? Date.now
@@ -69,7 +75,7 @@ export function createWorkgroupTaskRoomCommands(
    * （`kickIfParked` / `lateKick.unref()`），这里是同一条，只是准入换成房间的继续意图。
    */
   const continueIfStillParked = async (taskId: string): Promise<void> => {
-    const continuation = await withTransaction(async (_transaction, participant) => {
+    const continuation = await withTransaction(async (_room, participant) => {
       // 任务行归 TaskExecution，房间只能通过参与者读它（rfc345 的边界锁：房间不得 import `tasks`）。
       const fresh = await participant.load(taskId)
       if (fresh === null || !isResumable(fresh.status)) return null
@@ -86,8 +92,8 @@ export function createWorkgroupTaskRoomCommands(
   }
   const commands = Object.freeze<WorkgroupTaskRoomCommands>({
     async postMessage(authority, input) {
-      const result = await withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
+      const result = await withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = PostMessageSchema.safeParse(inputBody(input.submission))
         if (!parsed.success) {
           throw new ValidationError('workgroup-message-invalid', 'invalid message payload', {
@@ -106,8 +112,7 @@ export function createWorkgroupTaskRoomCommands(
         const assignmentIds: string[] = []
         for (const member of mentioned) {
           const assignmentId = nextId()
-          const { workgroupAssignments } = tablesOf(transaction)
-          await insertOne(transaction, workgroupAssignments, {
+          await room.insertAssignment({
             id: assignmentId,
             taskId: input.taskId,
             round,
@@ -123,8 +128,7 @@ export function createWorkgroupTaskRoomCommands(
           assignmentIds.push(assignmentId)
         }
         const messageId = nextId()
-        const { workgroupMessages } = tablesOf(transaction)
-        await insertOne(transaction, workgroupMessages, {
+        await room.insertMessage({
           id: messageId,
           taskId: input.taskId,
           round,
@@ -170,27 +174,15 @@ export function createWorkgroupTaskRoomCommands(
       return result.receipt
     },
     async deliverAssignment(authority, input) {
-      const result = await withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
+      const result = await withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = DeliverSchema.safeParse(inputBody(input.submission))
         if (!parsed.success) {
           throw new ValidationError('workgroup-delivery-invalid', 'invalid delivery payload', {
             issues: parsed.error.issues,
           })
         }
-        const { workgroupAssignments, workgroupMessages } = tablesOf(transaction)
-        const assignment = (
-          await transaction
-            .select()
-            .from(workgroupAssignments)
-            .where(
-              and(
-                eq(workgroupAssignments.id, input.assignmentId),
-                eq(workgroupAssignments.taskId, input.taskId),
-              ),
-            )
-            .limit(1)
-        )[0]
+        const assignment = (await room.findAssignment(input.taskId, input.assignmentId))[0]
         if (assignment === undefined) {
           throw new NotFoundError('workgroup-assignment-not-found', 'assignment not found')
         }
@@ -205,7 +197,7 @@ export function createWorkgroupTaskRoomCommands(
         }
         const messageId = nextId()
         const at = now()
-        const delivered = await transitionAssignment(transaction, {
+        const delivered = await room.transitionAssignment({
           id: input.assignmentId,
           taskId: input.taskId,
           from: 'dispatched',
@@ -222,7 +214,7 @@ export function createWorkgroupTaskRoomCommands(
         const bodyMd =
           parsed.data.body ??
           `${parsed.data.summary ?? ''}${parsed.data.detail ? `\n\n${parsed.data.detail}` : ''}`
-        await insertOne(transaction, workgroupMessages, {
+        await room.insertMessage({
           id: messageId,
           taskId: input.taskId,
           round: assignment.round,
@@ -263,8 +255,8 @@ export function createWorkgroupTaskRoomCommands(
       return { messageId: result.messageId }
     },
     async confirmGate(authority, input) {
-      const result = await withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
+      const result = await withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = ConfirmSchema.safeParse(inputBody(input.submission))
         if (!parsed.success) {
           throw new ValidationError('workgroup-confirm-invalid', 'invalid confirm payload', {
@@ -285,23 +277,14 @@ export function createWorkgroupTaskRoomCommands(
         await dependencies.continuation.assertResumable(input.taskId, 'resume')
         const at = now()
         const nextGate = parsed.data.decision === 'approve' ? 'approved' : 'rejected'
-        const { workgroupTaskState, workgroupMessages } = tablesOf(transaction)
-        const changed = await transaction
-          .update(workgroupTaskState)
-          .set({
-            gateStatus: nextGate,
-            gateRejectedComment:
-              parsed.data.decision === 'reject' ? (parsed.data.comment ?? '') : null,
-            updatedAt: at,
-          })
-          .where(
-            and(
-              eq(workgroupTaskState.taskId, input.taskId),
-              eq(workgroupTaskState.gateStatus, 'awaiting_confirmation'),
-            ),
-          )
-          .returning({ taskId: workgroupTaskState.taskId })
-        if (changed.length !== 1) {
+        const changed = await room.decideGate({
+          taskId: input.taskId,
+          gateStatus: nextGate,
+          gateRejectedComment:
+            parsed.data.decision === 'reject' ? (parsed.data.comment ?? '') : null,
+          now: at,
+        })
+        if (!changed) {
           throw new ConflictError(
             'workgroup-gate-not-open',
             'the completion gate is not awaiting confirmation',
@@ -325,7 +308,7 @@ export function createWorkgroupTaskRoomCommands(
           )
         }
         const messageId = nextId()
-        await insertOne(transaction, workgroupMessages, {
+        await room.insertMessage({
           id: messageId,
           taskId: input.taskId,
           round: await messageRound(participant, input.taskId, loaded.config.mode),
@@ -368,8 +351,8 @@ export function createWorkgroupTaskRoomCommands(
       return { decision: result.decision }
     },
     async confirmDynamicWorkflow(authority, input) {
-      const result = await withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
+      const result = await withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = ConfirmSchema.safeParse(inputBody(input.submission))
         if (!parsed.success) {
           throw new ValidationError('workgroup-confirm-invalid', 'invalid confirm payload', {
@@ -411,11 +394,11 @@ export function createWorkgroupTaskRoomCommands(
           // 里做 worktreePreflight）一致。
           await dependencies.continuation.assertResumable(input.taskId, 'resume')
           const { rejectionComment: _rejectionComment, ...rest } = dw
-          const { workgroupTaskState } = tablesOf(transaction)
-          await transaction
-            .update(workgroupTaskState)
-            .set({ dwStateJson: JSON.stringify({ ...rest, phase: 'executing' }), updatedAt: at })
-            .where(eq(workgroupTaskState.taskId, input.taskId))
+          await room.writeDynamicWorkflowState({
+            taskId: input.taskId,
+            dwStateJson: JSON.stringify({ ...rest, phase: 'executing' }),
+            now: at,
+          })
           const continued = await participant.continueTask({
             taskId: input.taskId,
             expectedStatus: 'awaiting_review',
@@ -442,11 +425,11 @@ export function createWorkgroupTaskRoomCommands(
             rejectRounds,
             rejectionComment: comment,
           }
-          const { workgroupTaskState } = tablesOf(transaction)
-          await transaction
-            .update(workgroupTaskState)
-            .set({ dwStateJson: JSON.stringify(nextDw), updatedAt: at })
-            .where(eq(workgroupTaskState.taskId, input.taskId))
+          await room.writeDynamicWorkflowState({
+            taskId: input.taskId,
+            dwStateJson: JSON.stringify(nextDw),
+            now: at,
+          })
           const failed = await participant.failTask({
             taskId: input.taskId,
             expectedStatus: 'awaiting_review',
@@ -475,11 +458,11 @@ export function createWorkgroupTaskRoomCommands(
           rejectRounds,
           rejectionComment: comment,
         }
-        const { workgroupTaskState } = tablesOf(transaction)
-        await transaction
-          .update(workgroupTaskState)
-          .set({ dwStateJson: JSON.stringify(nextDw), updatedAt: at })
-          .where(eq(workgroupTaskState.taskId, input.taskId))
+        await room.writeDynamicWorkflowState({
+          taskId: input.taskId,
+          dwStateJson: JSON.stringify(nextDw),
+          now: at,
+        })
         const continued = await participant.continueTask({
           taskId: input.taskId,
           expectedStatus: 'awaiting_review',
@@ -502,8 +485,8 @@ export function createWorkgroupTaskRoomCommands(
       return outcome
     },
     async saveDynamicWorkflow(authority, input) {
-      const prepared = await withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
+      const prepared = await withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         const parsed = SaveAsWorkflowSchema.safeParse(inputBody(input.submission))
         if (!parsed.success) {
           throw new ValidationError('workgroup-save-as-invalid', 'invalid save-as-workflow body', {
@@ -530,8 +513,8 @@ export function createWorkgroupTaskRoomCommands(
       return dependencies.dynamicWorkflow.create(authority, prepared)
     },
     async updateConfig(authority, input) {
-      const result = await withTransaction(async (transaction, participant) => {
-        const loaded = await loadVisibleTask(transaction, participant, authority, input.taskId)
+      const result = await withTransaction(async (room, participant) => {
+        const loaded = await loadVisibleTask(room, participant, authority, input.taskId)
         if (['done', 'failed', 'canceled'].includes(loaded.task.status)) {
           throw new ConflictError(
             'workgroup-task-terminal',
@@ -555,10 +538,8 @@ export function createWorkgroupTaskRoomCommands(
         // 中途加成员和编辑工作组资源一样是「新增引用」：看不到的、解析不到的 id 一律以 `acl-missing-refs` 报出（先看不到、
         // 后解析不到；RFC-359 W4-D19b 合一时这里一度改成了 `workgroup-config-agent-missing`，与合一前 SQLite 的
         // `resolveRefsUsableById` + `assertNoMissingRefs` 不同码）。RFC-678: the check is Resource Catalog's, bound to
-        // this transaction.
-        const addedAgents = await dependencies
-          .agentVisibility(transaction)
-          .resolveAddedAgents(authority, addedAgentIds)
+        // this transaction (RFC-679: by the room session).
+        const addedAgents = await room.resolveAddedAgents(authority, addedAgentIds)
         const changes: string[] = []
         let members = [...loaded.config.members]
         const hadHumanMember = workgroupHasHumanMember(members)
@@ -581,15 +562,7 @@ export function createWorkgroupTaskRoomCommands(
           }
           for (const member of removed) changes.push(`removed @${member.displayName}`)
         }
-        const { workgroupMessages, workgroupAssignments, workgroupMemberCursors } =
-          tablesOf(transaction)
-        const latestMessageId = (
-          await transaction
-            .select({ id: workgroupMessages.id })
-            .from(workgroupMessages)
-            .where(eq(workgroupMessages.taskId, input.taskId))
-            .orderBy(asc(workgroupMessages.id))
-        ).at(-1)?.id
+        const latestMessageId = (await room.listMessageIds(input.taskId)).at(-1)?.id
         const humanIds: string[] = []
         const joinCursors: Array<{ memberId: string; messageId: string }> = []
         const names = new Set(members.map((member) => member.displayName))
@@ -686,12 +659,10 @@ export function createWorkgroupTaskRoomCommands(
             'the workgroup roster changed while editing; reload and retry',
           )
         }
-        const assignmentEvents: Array<{ assignmentId: string; status: AssignmentStatus }> = []
+        const assignmentEvents: Array<{ assignmentId: string; status: WorkgroupAssignmentStatus }> =
+          []
         if (removing.size > 0) {
-          const assignments = await transaction
-            .select()
-            .from(workgroupAssignments)
-            .where(eq(workgroupAssignments.taskId, input.taskId))
+          const assignments = await room.listAssignments(input.taskId)
           for (const assignment of assignments) {
             if (
               assignment.assigneeMemberId === null ||
@@ -709,14 +680,14 @@ export function createWorkgroupTaskRoomCommands(
             if (loaded.config.mode === 'free_collab') {
               if (assignment.status === 'dispatched') {
                 if (
-                  !(await transitionAssignment(transaction, {
+                  !(await room.transitionAssignment({
                     id: assignment.id,
                     taskId: input.taskId,
                     from: 'dispatched',
                     to: 'failed',
                     now: at,
                   })) ||
-                  !(await transitionAssignment(transaction, {
+                  !(await room.transitionAssignment({
                     id: assignment.id,
                     taskId: input.taskId,
                     from: 'failed',
@@ -733,7 +704,7 @@ export function createWorkgroupTaskRoomCommands(
                 assignmentEvents.push({ assignmentId: assignment.id, status: 'open' })
               } else if (assignment.status === 'awaiting_human') {
                 if (
-                  !(await transitionAssignment(transaction, {
+                  !(await room.transitionAssignment({
                     id: assignment.id,
                     taskId: input.taskId,
                     from: 'awaiting_human',
@@ -750,7 +721,7 @@ export function createWorkgroupTaskRoomCommands(
                 assignmentEvents.push({ assignmentId: assignment.id, status: 'open' })
               }
             } else if (
-              await transitionAssignment(transaction, {
+              await room.transitionAssignment({
                 id: assignment.id,
                 taskId: input.taskId,
                 from: assignment.status,
@@ -768,15 +739,12 @@ export function createWorkgroupTaskRoomCommands(
           }
         }
         for (const cursor of joinCursors) {
-          await transaction
-            .insert(workgroupMemberCursors)
-            .values({
-              taskId: input.taskId,
-              memberId: cursor.memberId,
-              lastConsumedMessageId: cursor.messageId,
-              updatedAt: at,
-            })
-            .onConflictDoNothing()
+          await room.insertJoinCursor({
+            taskId: input.taskId,
+            memberId: cursor.memberId,
+            messageId: cursor.messageId,
+            now: at,
+          })
         }
         if (
           hadHumanMember &&
@@ -787,14 +755,21 @@ export function createWorkgroupTaskRoomCommands(
             taskId: input.taskId,
             occurredAt: at,
           })
-          assignmentEvents.push(
-            ...(await requeueDismissedAssignments(transaction, {
+          // The cards the dismissal's assignment / batch shards name are requeued (none named: no statement).
+          const requeued = dismissedAssignmentIds(dismissed.assignmentShardKeys)
+          if (requeued.length > 0) {
+            const target = requeuedAssignment(loaded.config.mode)
+            const moved = await room.requeueAwaitingHuman({
               taskId: input.taskId,
-              mode: loaded.config.mode,
-              shardKeys: dismissed.assignmentShardKeys,
+              assignmentIds: requeued,
+              status: target.status,
+              clearAssignee: target.clearAssignee,
               now: at,
-            })),
-          )
+            })
+            assignmentEvents.push(
+              ...moved.map((assignmentId) => ({ assignmentId, status: target.status })),
+            )
+          }
           if (dismissed.dismissedSessions > 0) {
             changes.push(
               `dismissed ${dismissed.dismissedSessions} open clarify session(s) (no human member left)`,
@@ -803,7 +778,7 @@ export function createWorkgroupTaskRoomCommands(
           dismissedHumans = true
         }
         const messageId = nextId()
-        await insertOne(transaction, workgroupMessages, {
+        await room.insertMessage({
           id: messageId,
           taskId: input.taskId,
           round: await messageRound(participant, input.taskId, loaded.config.mode),
@@ -863,44 +838,26 @@ export function createWorkgroupTaskRoomCommands(
       return { changes: result.changes }
     },
     async cancelAssignment(authority, input) {
-      const messageId = await withTransaction(async (transaction, participant) => {
-        await loadVisibleTask(transaction, participant, authority, input.taskId)
-        const { workgroupAssignments, workgroupMessages } = tablesOf(transaction)
-        const assignment = (
-          await transaction
-            .select()
-            .from(workgroupAssignments)
-            .where(
-              and(
-                eq(workgroupAssignments.id, input.assignmentId),
-                eq(workgroupAssignments.taskId, input.taskId),
-              ),
-            )
-            .limit(1)
-        )[0]
+      const messageId = await withTransaction(async (room, participant) => {
+        await loadVisibleTask(room, participant, authority, input.taskId)
+        const assignment = (await room.findAssignment(input.taskId, input.assignmentId))[0]
         if (assignment === undefined) {
           throw new NotFoundError('workgroup-assignment-not-found', 'assignment not found')
         }
         const at = now()
-        const canceled = await transaction
-          .update(workgroupAssignments)
-          .set({ status: 'canceled', updatedAt: at })
-          .where(
-            and(
-              eq(workgroupAssignments.id, input.assignmentId),
-              eq(workgroupAssignments.taskId, input.taskId),
-              inArray(workgroupAssignments.status, ['open', 'dispatched']),
-            ),
-          )
-          .returning({ id: workgroupAssignments.id })
-        if (canceled.length !== 1) {
+        const canceled = await room.cancelOpenAssignment({
+          id: input.assignmentId,
+          taskId: input.taskId,
+          now: at,
+        })
+        if (!canceled) {
           throw new ConflictError(
             'workgroup-assignment-not-cancelable',
             `assignment is '${assignment.status}' — only open/dispatched cards can be canceled`,
           )
         }
         const id = nextId()
-        await insertOne(transaction, workgroupMessages, {
+        await room.insertMessage({
           id,
           taskId: input.taskId,
           round: assignment.round,

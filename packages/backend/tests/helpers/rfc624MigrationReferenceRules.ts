@@ -976,6 +976,20 @@ export const RFC678_RULE: MigrationReferenceRule = {
   oldPaths: RFC678_OLD,
 }
 
+// RFC-679 (RFC-294 S15 batch 3): the room's use cases left task-execution's infrastructure for its application.
+export const RFC679_OLD = [
+  'modules/task-execution/infrastructure/workgroupTaskRoomCommands',
+  'modules/task-execution/infrastructure/workgroupTaskRoomQueries',
+  'modules/task-execution/infrastructure/workgroupTaskSubmission',
+] as const
+
+export const RFC679_RULE: MigrationReferenceRule = {
+  id: 'RFC-679',
+  sourceFile: 'packages/backend/tests/rfc679-workgroup-room-use-cases-application-boundary.test.ts',
+  title: '没有文件再经任何写法取工作组任务房用例在 task-execution infrastructure 的旧位置',
+  oldPaths: RFC679_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1016,6 +1030,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC644_RULE,
   RFC650_RULE,
   RFC678_RULE,
+  RFC679_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [
