@@ -132,7 +132,9 @@ const OFFERED_BUT_BLOCKED = new Set<string>()
 describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bounded context', () => {
   test('语料下限：真的扫到了 backend 的生产源码与 schema', () => {
     // 没有这条，下面「跨界集合等于账本」在语料为空时会以「两边都是空」的形式假绿。
-    expect(units.length).toBeGreaterThan(700)
+    // RFC-294 review-2026-12-09 F48 / R34：下限从 701 收紧到 3,000（实测约 3,640 个后端源码文件，与其他整树守卫同一量级）——
+    // S17 各批的专属锁按 RFC-661 只读改动文件，已清偿的键回到别的文件时，全仓兜底只剩本门，701 只挡得住「空语料」。
+    expect(units.length).toBeGreaterThanOrEqual(3000)
     expect(TABLES.length).toBeGreaterThan(120)
   })
 

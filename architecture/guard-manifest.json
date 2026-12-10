@@ -294,9 +294,9 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc317-table-ownership.test.ts",
       "id": "rfc317-table-ownership",
-      "lines": 635,
+      "lines": 637,
       "mechanism": "ast",
-      "minCorpusFiles": 701,
+      "minCorpusFiles": 3000,
       "negativeFixture": true,
       "runner": "bun"
     },

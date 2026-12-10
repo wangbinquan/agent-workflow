@@ -8,7 +8,8 @@
   第 7、11 条补集中验证做法与记账口径；design §3 常驻规则 5、§4.4 补句；S15 清单补 `taskSplit.ts` 与新代码落点；§5、§6、§8 补 S20、S21、W9-C2；记账一次补齐
   （RFC-294 三件套、RFC 索引、RFC-672 状态行、`docs/audit-backlog.md`）。F48 第三条是本会话 RFC-679 §1.2 一行的笔误（G5 不是全仓），已改。
 - **下一步**：顺序见 plan §5 的 2026-12-09 补充——S15 余下批次（评审、提问、澄清含 `autoDispatch`、任务路由操作含 `doc_versions` 与 `taskSplit.ts`），S17 第十三批并行；
-  R34 的两处只改测试的射程补洞（`rfc317` 语料下限、`depcheck-gate` 登记）另做一个测试提交。环境性红格的 owner 已在当前会话再请用户指定（R31）。
+  R34 的只改测试一项（`rfc317-table-ownership` 语料下限 701 → 3,000）另做测试提交；`depcheck-gate` 不登记（文件名在守卫命名判据外，真实树的 depcheck 由 CI 跑）。
+  环境性红格的 owner 已在当前会话再请用户指定（R31）。
 - **下一次对账**：不晚于 2026-12-23，或本次分隔行之后关闭满 20 个后继。
 
 ## 2026-12-06 RFC-294 独立对账（`design/RFC-294-backend-layered-target-architecture/review-2026-12-06.md`）
