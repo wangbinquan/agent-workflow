@@ -1,6 +1,6 @@
 # RFC-683 澄清答复链的用例归位 application 与按操作读已提交事件归平台（RFC-294 S15 第五批之一；S17 收口）
 
-- **状态**：In Progress（2026-12-10：设计门、集中验证与实现门通过，见 design §5–§7；待推送与 CI）。
+- **状态**：Done（2026-12-10，`91f9053c`；设计门、集中验证与实现门见 design §5–§7）。exact SHA `91f9053c` 的主 CI run 48625235633：33 个作业里 26 个通过，三格红——design links（本 RFC 删 `clarify/seal.ts` 后 RFC-395 research 的一条 Markdown 链接失效，修复提交 `0189a0ac` 改指新位置，其 run 48631540072 的 static checks 通过）、system-mocks 孤儿进程超时与 macOS e2e 分片 2/2 两次没分到 runner（环境性，见 `docs/audit-backlog.md`）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读
   subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第五批之一——清单的 `collaboration/infrastructure/clarify/autoDispatch.ts`

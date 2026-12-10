@@ -185,3 +185,7 @@ S15 第五批之一：澄清的答复链进 application；S17 模块账本 1 →
   - 补丁后的候选：黄金、守卫、领域单测两个引擎 46 / 46；SQLite 黄金上 M41、M47 由 D08 抓到，M53、M54 由 D07 抓到；`tests/architecture/` 的 150 个文件加 53 个扫测试树的文件
     2,116 过 / 4 跳 / 0 败；`architecture-report --gates` 通过，除基线 SHA 外与补丁前相同；tsgo、eslint、prettier 无问题。
   - 改动只在测试、夹具、guard-manifest 与文档，§6 的全量与 PostgreSQL 结果沿用。
+
+## 8. 勘误（2026-12-10，RFC-689 调研）
+
+- §0.4 说三处延迟 import “守的是载入时机”，不准确：被延迟的目标（`application/clarify/autoDispatch.ts`、`sealRound.ts` 与两个存储）早已由 collaboration 的组合根静态载入（`composition.ts:161` → `clarifyContinuationConvergence.ts:6-7`；`autoDispatch.ts:86` 取落定用例、`autoDispatchStore.ts:8` 取落定存储），HEAD 时经收敛适配对 `clarify/autoDispatch.ts` 的静态取用同样如此。延迟不改变 daemon 的载入时机，保留的是 HEAD 的写法（路由那处有 `rfc349-collaboration-route-operations` 断言，守卫按文本钉六处）。`clarifyDecisionCommand.ts:14` 与守卫 `:680` 的注释随 RFC-684 订正。
