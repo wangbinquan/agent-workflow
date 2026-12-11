@@ -11,7 +11,8 @@ const readers = [
   // RFC-684: the round projection (`rowToRound`) left `clarify/service.ts` for the round store.
   'infrastructure/clarify/roundStore.ts',
   'infrastructure/clarify/queue.ts',
-  'infrastructure/taskQuestions.ts',
+  // RFC-688: the board's answer projection read is its read port's member.
+  'infrastructure/questions/taskQuestionBoardStore.ts',
   'infrastructure/collaborationCommittedEventWsProjector.ts',
   'infrastructure/clarifyFollowupStore.ts',
   'infrastructure/committedHumanInputQueries.ts',

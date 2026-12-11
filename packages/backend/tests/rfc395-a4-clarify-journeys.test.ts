@@ -40,7 +40,7 @@ import {
   getClarifyRoundDetail,
 } from '@/modules/collaboration/infrastructure/clarifyRounds'
 import { sealRoundQuestions } from './helpers/clarifyUseCases'
-import { listTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions } from './helpers/questionUseCases'
 import { createClarifyRepairParticipant } from '@/modules/collaboration/infrastructure/clarifyRepairParticipant'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/infrastructure/humanGateTerminalSweep'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'

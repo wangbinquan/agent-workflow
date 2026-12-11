@@ -37,10 +37,7 @@ import {
   createClarifyRound,
   evaluateDesignerRerunReadiness,
 } from './helpers/clarifyUseCases'
-import {
-  listTaskQuestions,
-  reassignTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 
 const actor = { userId: 'u1', role: 'owner' as const }

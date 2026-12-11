@@ -23,7 +23,7 @@ import { prepareClarifyDecision, replayCommittedClarifyDecision } from '../clari
 import { waitAtHumanGateDecisionCommitBarrier } from '../humanGateDecisionE2eBarrier'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
 import { dispatchDeferredTaskQuestions, dispatchTaskQuestions } from '../taskQuestionDispatch'
-import { loadSealedQuestionIds } from '../taskQuestions'
+import { loadSealedQuestionIds } from '../questions/taskQuestionEntries'
 import { createClarifySealStore } from './sealStore'
 
 /** The automatic dispatch's reads on the root handle. Statement reads hand back the pending query (it runs when awaited). */

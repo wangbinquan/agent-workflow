@@ -68,7 +68,7 @@ import {
 import { preparedHumanGateRef } from '@/modules/collaboration/domain/humanGateOperation'
 import { DatabaseHumanGateOpenParticipantInTx } from '@/modules/collaboration/infrastructure/humanGateOpenParticipant'
 import { DatabaseHumanGateOperationJournal } from '@/modules/collaboration/infrastructure/humanGateOperationJournal'
-import { reconcileTaskQuestionsForRound } from '@/modules/collaboration/infrastructure/taskQuestions'
+import { reconcileTaskQuestionsForRound } from './helpers/questionUseCases'
 import type { CustomEventSourceDraft } from '@/modules/event-center/domain/customEventSource'
 import {
   eventContentDigest,

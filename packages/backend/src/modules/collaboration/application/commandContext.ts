@@ -7,7 +7,7 @@ import type { TaskExecutionReadModels } from '@/modules/task-execution/public/ty
 import type { HumanGateOperationStore } from './ports/humanGateOperationStore'
 import type { ClarifyQuestionSnapshotReader } from './ports/clarifyQuestionSnapshotReader'
 import type { HumanGateArtifactStore } from './ports/humanGateArtifactStore'
-import type { ManualQuestionOpenWriter } from './ports/manualQuestionOpenWriter'
+import type { ManualQuestionOpenStore } from './ports/manualQuestionOpenWriter'
 import type { CommittedReviewArtifactReader } from './ports/committedReviewArtifactReader'
 import type { ReviewNodeReviewerStore } from './ports/reviewNodeReviewerStore'
 import type { ReviewTaskAccessPort } from './ports/reviewTaskAccess'
@@ -24,7 +24,7 @@ export type CollaborationTaskExecutionReadModels = Pick<
 export interface CollaborationPersistence {
   readonly operations: HumanGateOperationStore
   readonly clarifyQuestions: ClarifyQuestionSnapshotReader
-  readonly manualQuestions: ManualQuestionOpenWriter
+  readonly manualQuestions: ManualQuestionOpenStore
   readonly committedArtifacts?: CommittedReviewArtifactReader
   readonly reviewers: ReviewNodeReviewerStore
   readonly feedback: TaskFeedbackStore

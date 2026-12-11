@@ -32,7 +32,7 @@ import {
 } from '@agent-workflow/shared'
 import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
 import { saveClarifyDraft } from '@/modules/collaboration/infrastructure/clarifyRounds'
-import { listTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions } from './helpers/questionUseCases'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
 import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'

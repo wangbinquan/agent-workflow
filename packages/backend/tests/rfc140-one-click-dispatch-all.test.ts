@@ -44,7 +44,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchDeferredQuestions } from './helpers/clarifyUseCases'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { stageTaskQuestion } from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { stageTaskQuestion } from './helpers/questionUseCases'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -485,9 +485,13 @@ describeEachProvider('RFC-140 W2 deferred 登记 + 自动补发', (harness) => {
     )
     expect(wrapper).toMatch(/getTaskQuestionWriteSem\(taskId\)\s*\.run/)
     expect(wrapper).not.toContain('.select()') // no reads before the lock
+    // RFC-688: the stage / unstage use case moved to collaboration's application (lock B through the execution permits).
     const stageSrc = await Bun.file(
       fileURLToPath(
-        new URL('../src/modules/collaboration/infrastructure/taskQuestions.ts', import.meta.url),
+        new URL(
+          '../src/modules/collaboration/application/questions/taskQuestionBoard.ts',
+          import.meta.url,
+        ),
       ),
     ).text()
     const stageFn = stageSrc.slice(

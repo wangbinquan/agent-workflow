@@ -36,7 +36,7 @@
 //
 // SCOPE — self/questioner entries only. autoDispatch dispatches the round's self/questioner entries
 // (the reruns the legacy quick channel minted immediately). DESIGNER entries (a cross designer-scope
-// question) are NOT auto-dispatched: they keep riding the §18 designer park (loadUndispatchedDesigner-
+// question) are NOT auto-dispatched: they keep riding the §18 designer park (the scheduler's loadUndispatchedPark-
 // Targets) + the board's manual 批量下发 — the established deferred-designer flow (RFC-120 §18 / P3),
 // which a deferred task ALWAYS finished via manual dispatch. Auto-dispatching them would also trip
 // assertDesignerReady's multi-source readiness on the FIRST sibling answer (a 4xx in the fast path).

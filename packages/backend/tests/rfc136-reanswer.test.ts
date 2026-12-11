@@ -30,7 +30,7 @@ import {
   listTaskQuestions,
   reassignTaskQuestion,
   stageTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+} from './helpers/questionUseCases'
 import { buildClarifyQueueContext } from '@/modules/collaboration/infrastructure/clarify/queue'
 import type {
   ClarifyAnswer,

@@ -32,7 +32,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
-import { reassignTaskQuestion } from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { reassignTaskQuestion } from './helpers/questionUseCases'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const DESIGNER = 'designer'

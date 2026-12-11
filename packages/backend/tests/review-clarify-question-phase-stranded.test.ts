@@ -33,7 +33,7 @@ import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixtur
 import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { launchTestTaskWithLocalRepo } from './helpers/productionTaskLaunch'
-import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions } from './helpers/questionUseCases'
 import { reenterScheduler } from './reenter-scheduler'
 import { runTestGit } from './helpers/testCommand'
 import type {

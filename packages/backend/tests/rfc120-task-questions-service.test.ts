@@ -30,7 +30,7 @@ import {
   listTaskQuestions,
   reassignTaskQuestion,
   stageTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+} from './helpers/questionUseCases'
 
 const AGENT_SNAPSHOT = JSON.stringify({
   $schema_version: 3,

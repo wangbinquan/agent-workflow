@@ -45,9 +45,9 @@ import {
   confirmTaskQuestion,
   createManualTaskQuestion,
   listTaskQuestions,
-  loadUndispatchedDesignerTargets,
   reassignTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+} from './helpers/questionUseCases'
+import { loadUndispatchedDesignerTargets } from './helpers/questionParkOracles'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { deriveFrontier } from './helpers/frontierSelection'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

@@ -30,7 +30,7 @@ import {
   createClarifyRound,
   sealRoundQuestions,
 } from './helpers/clarifyUseCases'
-import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions } from './helpers/questionUseCases'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

@@ -30,9 +30,9 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // cross-clarify answer WITHOUT triggering the designer rerun (crossClarify
 // .submitCrossClarifyAnswers → 'designer-deferred'); the round's designer task_questions
 // rows are created undispatched (dispatched_at NULL) and the scheduler frontier parks the
-// task awaiting_human (taskQuestions.loadUndispatchedDesignerTargets keyed on
-// dispatched_at). dispatchTaskQuestions is the explicit "下发" the human triggers once the
-// handlers are chosen:
+// task awaiting_human (the scheduler's park read, taskDagCollaborationOperations.ts
+// loadUndispatchedParkTargets, keyed on dispatched_at). dispatchTaskQuestions is the
+// explicit "下发" the human triggers once the handlers are chosen:
 //
 //   1. Mark the SELECTED still-undispatched designer entries `dispatched_at` (committed
 //      for execution) — this RELEASES the park (their effective handler nodes leave the
@@ -81,11 +81,14 @@ import {
 } from '../application/clarify/rerunLedger'
 import { evaluateDesignerRerunReadiness } from '../application/clarify/designerReadiness'
 import { createClarifyRoundReads } from './clarify/roundStore'
+// RFC-688: the task admission rule is collaboration's domain; `taskNodeHasRun` is the question board's (application),
+// called with the board's read port built on this handle.
 import {
   assertTaskAcceptsQuestions,
-  taskNodeHasRun,
   QUESTION_DISPATCH_CLOSED_TASK_STATUSES,
-} from './taskQuestions'
+} from '../domain/taskQuestionAdmission'
+import { taskNodeHasRun } from '../application/questions/taskQuestionBoard'
+import { createTaskQuestionBoardReads } from './questions/taskQuestionBoardStore'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
@@ -979,7 +982,7 @@ async function dispatchTaskQuestionsLocked(
   await assertRequestedEntriesSealed(db, requested)
 
   // 1b. RFC-172 R2-T5 (Codex impl-gate P1) — DISPATCH backstop for the shared-member ban. The create
-  //     + reassign guards (taskQuestions.ts) stop NEW manual rows from targeting '__wg_member__', but
+  //     + reassign guards (the question board's) stop NEW manual rows from targeting '__wg_member__', but
   //     a row created BEFORE this fix could already target it. The invariant this enforces is the
   //     fundamental one: NO shard-less entry may dispatch to the shared '__wg_member__' host node —
   //     minting there inherits the global-freshest member's shard and hijacks that assignment. A
@@ -2339,7 +2342,13 @@ async function assertSafeFrontierTarget(
 ): Promise<void> {
   // Shared predicate (RFC-120 §15 Codex re-gate): create / reassign / dispatch all agree on
   // "runnable" via taskNodeHasRun, so a manual/override target accepted upstream is dispatchable.
-  if (!(await taskNodeHasRun(db, taskExecutionParticipants, taskId, targetNodeId))) {
+  if (
+    !(await taskNodeHasRun(
+      createTaskQuestionBoardReads({ db, taskExecutionParticipants }),
+      taskId,
+      targetNodeId,
+    ))
+  ) {
     throw new ConflictError(
       TASK_QUESTION_CONFLICT.unsafeDispatchTarget,
       `cannot dispatch to frontier '${targetNodeId}': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).`,

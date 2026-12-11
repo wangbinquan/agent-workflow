@@ -44,7 +44,7 @@ import {
 } from './helpers/providerHttpApplicationScope'
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
-import { loadUndispatchedSelfQuestionerTargets } from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { loadUndispatchedSelfQuestionerTargets } from './helpers/questionParkOracles'
 import type { ClarifyAnswer, ClarifyQuestion } from '@agent-workflow/shared'
 
 const DAEMON_TOKEN = 'a'.repeat(64)

@@ -42,10 +42,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
-import {
-  listTaskQuestions,
-  reassignTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 
 const actor = { userId: 'u1', role: 'owner' as const }

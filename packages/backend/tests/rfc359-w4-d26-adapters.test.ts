@@ -20,7 +20,8 @@ import { ulid } from 'ulid'
 import { taskFixture, workflowFixture } from './helpers/model'
 
 import { DatabaseHumanGateOperationJournal } from '@/modules/collaboration/infrastructure/humanGateOperationJournal'
-import { DatabaseManualQuestionOpenWriter } from '@/modules/collaboration/infrastructure/manualQuestionOpenWriter'
+import { ManualQuestionOpenCreation } from '@/modules/collaboration/application/createManualQuestionOpen'
+import { createManualQuestionOpenStore } from '@/modules/collaboration/infrastructure/manualQuestionOpenWriter'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -50,14 +51,17 @@ async function seedTask(
   return taskId
 }
 
-function writerFor(db: PersistenceDb): DatabaseManualQuestionOpenWriter {
-  return new DatabaseManualQuestionOpenWriter(
-    db,
-    new DatabaseHumanGateOperationJournal(
-      composeHumanGateTaskLockPort,
-      epoch2RuntimeTestPorts(db).historyRestrictions,
-    ),
-    taskExecutionParticipants,
+// RFC-688: the open is the application use case over the writer's store (built as the command context builds it).
+function writerFor(db: PersistenceDb): ManualQuestionOpenCreation {
+  return new ManualQuestionOpenCreation(
+    createManualQuestionOpenStore({
+      db,
+      journal: new DatabaseHumanGateOperationJournal(
+        composeHumanGateTaskLockPort,
+        epoch2RuntimeTestPorts(db).historyRestrictions,
+      ),
+      taskExecutionParticipants,
+    }),
   )
 }
 
@@ -218,11 +222,11 @@ test('源码锁：手工提问写面只剩一份，同步 gate 操作 store 已�
   const read = (path: string): string => readFileSync(resolve(root, path), 'utf8')
 
   const writer = read('modules/collaboration/infrastructure/manualQuestionOpenWriter.ts')
-  // 记账走中立 journal，不再内联 INSERT / UPDATE 到门操作表。
-  expect(writer).toContain('this.journal.beginTx({')
-  expect(writer).toContain('this.journal.markPreparedTx({')
+  // 记账走中立 journal，不再内联 INSERT / UPDATE 到门操作表。RFC-688：写面是打开用例的存储，journal 经会话成员取用。
+  expect(writer).toContain('journal.beginTx({ tx, ...begin })')
+  expect(writer).toContain('journal.markPreparedTx({ tx, ...prepared })')
   expect(writer).not.toContain('insert(collaborationGateOperations)')
-  expect(writer).toContain('databaseSessionFor(this.db).serializable(')
+  expect(writer).toContain('databaseSessionFor(db).serializable(')
 
   for (const retired of [
     'modules/collaboration/infrastructure/sqliteManualQuestionOpenWriter.ts',
@@ -249,7 +253,7 @@ test('源码锁：手工提问写面只剩一份，同步 gate 操作 store 已�
   // 才是这条判据的主语——不许再冒出 `Sqlite…` / `Postgresql…` 的品牌写面）。
   // 数字从 2 变 1 是「装配路径少了一条」，不是「写面多了一份」。
   const context = read('modules/collaboration/infrastructure/collaborationCommandContext.ts')
-  expect(context.match(/new DatabaseManualQuestionOpenWriter\(/g)).toHaveLength(1)
+  expect(context.match(/createManualQuestionOpenStore\(/g)).toHaveLength(1)
   expect(context).not.toContain('SqliteManualQuestionOpenWriter')
   expect(context).not.toContain('PostgresqlManualQuestionOpenWriter')
 })

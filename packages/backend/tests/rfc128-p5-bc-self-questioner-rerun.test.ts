@@ -41,10 +41,8 @@ import {
   dispatchTaskQuestions,
   resolveBorrowForNode,
 } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import {
-  loadUndispatchedSelfQuestionerTargets,
-  reconcileTaskQuestionsForRound,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { reconcileTaskQuestionsForRound } from './helpers/questionUseCases'
+import { loadUndispatchedSelfQuestionerTargets } from './helpers/questionParkOracles'
 import {
   autoDispatchClarifyRound,
   createClarifyRound,

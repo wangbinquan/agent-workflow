@@ -1111,6 +1111,29 @@ export const RFC685_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-688 (RFC-294 S15 batch 7a): the question board left collaboration's infrastructure — `taskQuestions.ts` is deleted
+// (no forwarding module): the use cases for application (`application/questions/taskQuestionBoard.ts`), the task admission
+// rule for domain (`domain/taskQuestionAdmission.ts`), the entries' write protocol for
+// `infrastructure/questions/taskQuestionEntries.ts`, the per-role park oracles (no production caller) for a test helper.
+// The manual question open writer is the open's store now: its writer class and port interface are gone.
+export const RFC688_RULE: MigrationReferenceRule = {
+  id: 'RFC-688',
+  sourceFile: 'packages/backend/tests/rfc688-question-board-application-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取提问看板在 collaboration infrastructure 的旧位置，也不再取打开写面已删除的写面类与端口接口',
+  oldPaths: ['modules/collaboration/infrastructure/taskQuestions'],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/collaboration/infrastructure/manualQuestionOpenWriter',
+      names: ['DatabaseManualQuestionOpenWriter'],
+    },
+    {
+      target: 'modules/collaboration/application/ports/manualQuestionOpenWriter',
+      names: ['ManualQuestionOpenWriter'],
+    },
+  ],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1158,6 +1181,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC683_RULE,
   RFC684_RULE,
   RFC685_RULE,
+  RFC688_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

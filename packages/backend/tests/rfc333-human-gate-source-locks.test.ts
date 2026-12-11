@@ -274,8 +274,9 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
     const sealStore = read(
       'packages/backend/src/modules/collaboration/infrastructure/clarify/sealStore.ts',
     )
+    // RFC-688: the entries' write protocol left the board for its own infrastructure file.
     const questions = read(
-      'packages/backend/src/modules/collaboration/infrastructure/taskQuestions.ts',
+      'packages/backend/src/modules/collaboration/infrastructure/questions/taskQuestionEntries.ts',
     )
     const participant = read(
       'packages/backend/src/modules/collaboration/infrastructure/humanGateOpenParticipant.ts',
@@ -289,8 +290,9 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
   })
 
   test('T7 manual questions persist one operation and defer active-owner park to settle', () => {
+    // RFC-688: the board's manual question creation is collaboration's application use case.
     const create = declaredFunction(
-      'packages/backend/src/modules/collaboration/infrastructure/taskQuestions.ts',
+      'packages/backend/src/modules/collaboration/application/questions/taskQuestionBoard.ts',
       'createManualTaskQuestion',
     )
     const createCalls = calls('manual-question-create-snippet.ts', create)
@@ -300,13 +302,20 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
     expect(createCalls.filter((candidate) => candidate.name === 'dbTxSync')).toHaveLength(0)
     expect(create).not.toContain('insert(taskQuestions)')
 
-    // RFC-359 W4-D26：写面只剩一份中立实现，记账走中立 journal（不再各写一套）。
+    // RFC-359 W4-D26：写面只剩一份中立实现，记账走中立 journal（不再各写一套）。RFC-688：打开的判定与拼装是
+    // application 的用例，写面只剩存储——会话成员各为一次 journal / 插入调用。
     const creation = read(
       'packages/backend/src/modules/collaboration/infrastructure/manualQuestionOpenWriter.ts',
     )
-    expect(creation).toContain('this.journal.beginTx({')
+    expect(creation).toContain('journal.beginTx({ tx, ...begin })')
     expect(creation).toContain('insertOne(tx, taskQuestions, question)')
-    expect(creation).toContain('this.journal.markPreparedTx({')
+    expect(creation).toContain('journal.markPreparedTx({ tx, ...prepared })')
+    const open = read(
+      'packages/backend/src/modules/collaboration/application/createManualQuestionOpen.ts',
+    )
+    expect(open).toContain('await session.beginOperation({')
+    expect(open).toContain('await session.insertQuestion(question)')
+    expect(open).toContain('await session.markOperationPrepared({')
 
     // RFC-408: the task control plane moved to engine/task/ — the claim-time settle is in runTask.ts,
     // the post-drive settlement in taskSettlement.ts.

@@ -48,10 +48,7 @@ import {
 } from './helpers/providerTaskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
-import {
-  listTaskQuestions,
-  reassignTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 

@@ -1,0 +1,3259 @@
+{
+  "sqlite": {
+    "L04 the list: a failed task, no entries, a missing task": [
+      {
+        "label": "a failed task is hidden after its reconcile",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [4, "factory.createTaskGateQueries"],
+          [4, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "dd142c01f2b6c4e7dff0059e",
+        "statementCount": 5,
+        "statements": "e51e182f1384188cbdd34bd1",
+        "rows": "b57a037678e01e7fdeef1615",
+        "logs": []
+      },
+      {
+        "label": "only canceled rounds: no transaction, no entries",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 3,
+        "statements": "54560425fe7945f6407bce2b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a task that is not there",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "1a718174eb0e4df5f020fc8d",
+        "statementCount": 3,
+        "statements": "bceb60bd2e2ba715ad16eaff",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L03 the list: a terminal task is reconciled, then hidden": [
+      {
+        "label": "a done task writes its ledger and lists nothing",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [4, "factory.createTaskGateQueries"],
+          [4, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "5bcb3807a6c097a08f947064",
+        "statementCount": 5,
+        "statements": "1287fd84b459a16e06e54aec",
+        "rows": "2401c02e7017a0f0300edca8",
+        "logs": []
+      }
+    ],
+    "L02 the list: manual entries in every phase, the deferral badge, a vanished round": [
+      {
+        "label": "manual phases",
+        "outcome": {
+          "ok": "02d5dac4a5fdab620ace2224"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "611f9f8ed1e48eb5191636d1",
+        "statementCount": 9,
+        "statements": "79a62d312ff61cafd1222f83",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "manual entries never match a source node",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "611f9f8ed1e48eb5191636d1",
+        "statementCount": 9,
+        "statements": "79a62d312ff61cafd1222f83",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "awaiting confirm only",
+        "outcome": {
+          "ok": "9bff7ae16df7775b18332737"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "611f9f8ed1e48eb5191636d1",
+        "statementCount": 9,
+        "statements": "79a62d312ff61cafd1222f83",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "M01 create a manual question: every refusal": [
+      {
+        "label": "a missing task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-found",
+            "category": "conflict",
+            "message": "task t_missing_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "1a718174eb0e4df5f020fc8d",
+        "statementCount": 1,
+        "statements": "917da90e1c4771bba5ae77ec",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a canceled task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> is canceled; it will not re-enter scheduling, so questions cannot be created or dispatched on it",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a blank title",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-title-required",
+            "category": "validation",
+            "message": "title is required",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a title too long",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-title-too-long",
+            "category": "validation",
+            "message": "title exceeds 512 characters",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a blank body",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-body-required",
+            "category": "validation",
+            "message": "body is required",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a body too long",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-body-too-long",
+            "category": "validation",
+            "message": "body exceeds 20000 characters",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-required",
+            "category": "validation",
+            "message": "targetNodeId is required (a manual question must be assigned to an agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an empty target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-required",
+            "category": "validation",
+            "message": "targetNodeId is required (a manual question must be assigned to an agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "d7a96e299d0de129e8bb1bbf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-agent target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-invalid",
+            "category": "validation",
+            "message": "target node 'cl' is not an agent node in this task's workflow",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "60e6fc6739a02126371fcbf7",
+        "statementCount": 2,
+        "statements": "cc5b31566ec587bc304265b2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the shared member host",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-workgroup-member-target",
+            "category": "validation",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listDispatchContexts"]
+        ],
+        "stepDetails": "37035c65b5f2e136ccfac1c9",
+        "statementCount": 3,
+        "statements": "70e8f21bd9b6b49d719a9351",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a never-run target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-never-run",
+            "category": "validation",
+            "message": "target node 'fresh' has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "970ff5d4e1b3ccd595e2a55b",
+        "statementCount": 3,
+        "statements": "1d5e6eb2d1e39f4ceb69b094",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R04 reassign a clarify entry: add a designer (every seal source), retarget, dispatched": [
+      {
+        "label": "seal and stage inherited from the asker",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "clock"],
+          [12, "id"]
+        ],
+        "stepDetails": "f69b9fc340826c0da9b8f097",
+        "statementCount": 14,
+        "statements": "dea285817529dfa1d34457d1",
+        "rows": "ce08a0273377bf41bcf047cb",
+        "logs": []
+      },
+      {
+        "label": "seal from the answered round",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "clock"],
+          [12, "id"]
+        ],
+        "stepDetails": "d95c7504592d4d2670682560",
+        "statementCount": 14,
+        "statements": "2efaac2dbbde7e9cf4603d10",
+        "rows": "e210e2df4e921bbfea861200",
+        "logs": []
+      },
+      {
+        "label": "seal from the clock",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "clock"],
+          [12, "id"]
+        ],
+        "stepDetails": "d4da86975e53fbd06998b22a",
+        "statementCount": 14,
+        "statements": "24f8f2f505a59a4ec8b576e4",
+        "rows": "fdaabcfdeea7f3de735084bd",
+        "logs": []
+      },
+      {
+        "label": "unsealed on an awaiting round",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "clock"],
+          [12, "id"]
+        ],
+        "stepDetails": "9364162818fed37cf07e0bc2",
+        "statementCount": 14,
+        "statements": "01e3909d5e1ae4135145a55e",
+        "rows": "0d77ac640a367633bee33703",
+        "logs": []
+      },
+      {
+        "label": "retarget the existing designer",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "clock"]
+        ],
+        "stepDetails": "d0c7c856c2b172e5263bcd1b",
+        "statementCount": 14,
+        "statements": "6ed2a8965718200ffc44c994",
+        "rows": "5a01a8fb1d89cda04eb3423f",
+        "logs": []
+      },
+      {
+        "label": "a dispatched designer refuses the retarget after an empty commit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot re-target a dispatched designer handler (dispatched_at is set) — use reopen after dispatch",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [10, "clock"]
+        ],
+        "stepDetails": "704aef5a06ad9bfc19547e64",
+        "statementCount": 13,
+        "statements": "6e8643b76f71eacb3978f261",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R01 reassign a manual entry: every refusal, the lost CAS, the move": [
+      {
+        "label": "an unknown entry",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-question-not-found",
+            "category": "not-found",
+            "message": "task question tq_none_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "3972ea35c8e3fde8f5c33ee3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-agent target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-question-reassign-invalid",
+            "category": "validation",
+            "message": "cannot reassign 'designer' entry to 'cl' (target must be a workflow agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 2,
+        "statements": "0d545fc72708af145bce88f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an IO target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-question-reassign-invalid",
+            "category": "validation",
+            "message": "cannot reassign 'designer' entry to 'in' (target must be a workflow agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 2,
+        "statements": "0d545fc72708af145bce88f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a confirmed entry is terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-terminal",
+            "category": "conflict",
+            "message": "cannot reassign a 'done' question",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "d552e76fc12b77b24b86139e",
+        "statementCount": 8,
+        "statements": "def6a4cc5e4eba449fea2f31",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a never-run target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-never-run",
+            "category": "validation",
+            "message": "cannot assign a manual question to 'fresh': it has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "e9ea873ac71ccf04f0100b32",
+        "statementCount": 9,
+        "statements": "b921b91440ef37340669ffdc",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a dispatched entry loses the CAS after an empty commit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot reassign a dispatched question (dispatched_at is set) — use reopen to re-target after dispatch",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "a9af3ba1f93602fd21ad90df",
+        "statementCount": 12,
+        "statements": "05043c78650c768a01337da6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the move",
+        "outcome": {
+          "ok": "2ee60fbea1ec4875ceb1a662"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listFields"],
+          [11, "clock"],
+          [11, "clock"]
+        ],
+        "stepDetails": "0f85696d355d9706ec8be5a0",
+        "statementCount": 13,
+        "statements": "9786592b0646039d4f3eae62",
+        "rows": "7ab3ba288915f1a7129bc522",
+        "logs": []
+      }
+    ],
+    "M02 create a manual question: the open and its events": [
+      {
+        "label": "the open (trimmed title and body)",
+        "outcome": {
+          "ok": "474b48b34eb0fbf3e4405613"
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [3, "commandContext"],
+          [3, "manualOpen"],
+          [3, "clock"],
+          [3, "id"],
+          [3, "id"],
+          [3, "id"],
+          [4, "factory.createTaskGateQueries"],
+          [4, "participant.createTaskGateQueries.listContexts"],
+          [5, "id"],
+          [5, "journal.beginTx"],
+          [10, "journal.markPreparedTx"],
+          [22, "publish"],
+          [22, "manualOpened"]
+        ],
+        "stepDetails": "20f7c35ec4471dddb8523628",
+        "statementCount": 22,
+        "statements": "5af2c27db4bd66a21eff23cc",
+        "rows": "c0ada03b03f6767c66e95c57",
+        "logs": []
+      },
+      {
+        "label": "the board lists it staged",
+        "outcome": {
+          "ok": "0b1139b302946c30876f92c9"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "000b2441fbb49ef273dd74d8",
+        "statementCount": 9,
+        "statements": "65763a042e53c040277a6091",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a failed task accepts one",
+        "outcome": {
+          "ok": "474b48b34eb0fbf3e4405613"
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [3, "commandContext"],
+          [3, "manualOpen"],
+          [3, "clock"],
+          [3, "id"],
+          [3, "id"],
+          [3, "id"],
+          [4, "factory.createTaskGateQueries"],
+          [4, "participant.createTaskGateQueries.listContexts"],
+          [5, "id"],
+          [5, "journal.beginTx"],
+          [10, "journal.markPreparedTx"],
+          [22, "publish"],
+          [22, "manualOpened"]
+        ],
+        "stepDetails": "c9d655fbc9cdd1f3c1bf560c",
+        "statementCount": 22,
+        "statements": "5d022496a32b0d581c249e75",
+        "rows": "2d40549c4a2f94fe04717d18",
+        "logs": []
+      }
+    ],
+    "R02 reassign a manual entry onto the workgroup member host": [
+      {
+        "label": "the shared member host is refused",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-workgroup-member-target",
+            "category": "validation",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listFields"],
+          [9, "factory.createTaskGateQueries"],
+          [9, "participant.createTaskGateQueries.listDispatchContexts"]
+        ],
+        "stepDetails": "ece8d1a364b6a5da06e48401",
+        "statementCount": 10,
+        "statements": "b41f4898ca6690d6866f4cbc",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C01 confirm: not found, not awaiting, confirmed, again": [
+      {
+        "label": "an unknown entry",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-question-not-found",
+            "category": "not-found",
+            "message": "task question tq_none_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "3972ea35c8e3fde8f5c33ee3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a pending entry is not awaiting confirmation",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'pending', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createNodeRunQueries"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "factory.createNodeOutputQueries"],
+          [6, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "4ab93d242966a4f715b00e65",
+        "statementCount": 7,
+        "statements": "3ef859bd4cd87424b5e262d6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a manual entry awaiting confirmation",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "factory.createNodeRunQueries"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "factory.createNodeOutputQueries"],
+          [6, "participant.createNodeOutputQueries.runsWithOutput"],
+          [7, "clock"],
+          [7, "clock"]
+        ],
+        "stepDetails": "00c28960411cb6b443d4c9d4",
+        "statementCount": 8,
+        "statements": "0f77f6178da473acac08f79b",
+        "rows": "b84a027fd57ce57a7ad87efb",
+        "logs": []
+      },
+      {
+        "label": "the same entry again",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'done', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createNodeRunQueries"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "factory.createNodeOutputQueries"],
+          [6, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "4ab93d242966a4f715b00e65",
+        "statementCount": 7,
+        "statements": "3ef859bd4cd87424b5e262d6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a clarify entry awaiting confirmation",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [8, "clock"],
+          [8, "clock"]
+        ],
+        "stepDetails": "0d743d6cb544d5272da48fa7",
+        "statementCount": 9,
+        "statements": "ca91783c80711c2c3fcd09a1",
+        "rows": "52bd3d751cf999a3c88ba88b",
+        "logs": []
+      }
+    ],
+    "O02 the open entry under a serialization failure": [
+      {
+        "label": "the first attempt fails to serialize",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": "40001",
+            "category": null,
+            "message": "injected serialization failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "clock"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [2, "id"],
+          [2, "journal.beginTx"]
+        ],
+        "stepDetails": "6a718c807a4f515dd7e893ee",
+        "statementCount": 3,
+        "statements": "dcf7cd12d96ae70b6080fe93",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L01 the list: every round status, duplicate and empty question sets, the answer summary": [
+      {
+        "label": "first GET reconciles every round",
+        "outcome": {
+          "ok": "62b37d36b8ec5377d0541214"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [5, "clock"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [8, "clock"],
+          [8, "id"],
+          [8, "id"],
+          [14, "factory.createTaskGateQueries"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.list"],
+          [21, "factory.createNodeOutputQueries"],
+          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
+        "statementCount": 25,
+        "statements": "ce3ca8c906b0b9544f9b401f",
+        "rows": "2821a6e36e6184fc3a79f42b",
+        "logs": []
+      },
+      {
+        "label": "filter by source node",
+        "outcome": {
+          "ok": "2725ce885d7817ed2f0e3f61"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [5, "clock"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [8, "clock"],
+          [8, "id"],
+          [8, "id"],
+          [14, "factory.createTaskGateQueries"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.list"],
+          [21, "factory.createNodeOutputQueries"],
+          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
+        "statementCount": 25,
+        "statements": "ce3ca8c906b0b9544f9b401f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "filter by another source node",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [5, "clock"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [8, "clock"],
+          [8, "id"],
+          [8, "id"],
+          [14, "factory.createTaskGateQueries"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.list"],
+          [21, "factory.createNodeOutputQueries"],
+          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
+        "statementCount": 25,
+        "statements": "ce3ca8c906b0b9544f9b401f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "filter by phase",
+        "outcome": {
+          "ok": "2725ce885d7817ed2f0e3f61"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [5, "clock"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [8, "clock"],
+          [8, "id"],
+          [8, "id"],
+          [14, "factory.createTaskGateQueries"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.list"],
+          [21, "factory.createNodeOutputQueries"],
+          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
+        "statementCount": 25,
+        "statements": "ce3ca8c906b0b9544f9b401f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "repeated GET",
+        "outcome": {
+          "ok": "2725ce885d7817ed2f0e3f61"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [5, "clock"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [5, "id"],
+          [8, "clock"],
+          [8, "id"],
+          [8, "id"],
+          [14, "factory.createTaskGateQueries"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.list"],
+          [21, "factory.createNodeOutputQueries"],
+          [21, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "573fc8e7b88e9aa8c39e6b19",
+        "statementCount": 25,
+        "statements": "ce3ca8c906b0b9544f9b401f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R05 a frozen definition that does not parse: no agent targets": [
+      {
+        "label": "reassign finds no agent node",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-question-reassign-invalid",
+            "category": "validation",
+            "message": "cannot reassign 'self' entry to 'designer' (target must be a workflow agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 2,
+        "statements": "0d545fc72708af145bce88f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "create finds no agent node",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-invalid",
+            "category": "validation",
+            "message": "target node 'designer' is not an agent node in this task's workflow",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "60e6fc6739a02126371fcbf7",
+        "statementCount": 2,
+        "statements": "cc5b31566ec587bc304265b2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S01 stage and unstage: not sealed, staged, dispatched, the cascade, manual, whole-round": [
+      {
+        "label": "an unknown entry",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-question-not-found",
+            "category": "not-found",
+            "message": "task question tq_none_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "3972ea35c8e3fde8f5c33ee3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an unsealed entry is refused before lock B",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-sealed",
+            "category": "conflict",
+            "message": "task question tq_<ulid0> is not yet sealed; answer (seal) it before staging it for dispatch",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "fa9475b9f61ea0cbb484303d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "unstaging an unsealed entry is allowed",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "5bb406c34e0926ef84822810",
+        "statementCount": 2,
+        "statements": "59f9850d7cd7ef0a229be58b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a whole-round answer stages",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [2, "lockB.request"],
+          [2, "lockB.enter"],
+          [2, "clock"],
+          [2, "clock"],
+          [3, "lockB.exit"]
+        ],
+        "stepDetails": "579571690781f9b2b0c998f2",
+        "statementCount": 3,
+        "statements": "137fdd0f32e7fe2976b512b6",
+        "rows": "82fff7a29b382394ab5dc04f",
+        "logs": []
+      },
+      {
+        "label": "the unstage cascades to the question",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "5bb406c34e0926ef84822810",
+        "statementCount": 2,
+        "statements": "59f9850d7cd7ef0a229be58b",
+        "rows": "7618dc0eed8f3ddef8178f24",
+        "logs": []
+      },
+      {
+        "label": "a dispatched entry refuses the stage under lock B",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot stage a dispatched question (dispatched_at is set) — it is already committed for execution",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [1, "clock"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "9b85202404967d3f3943287c",
+        "statementCount": 2,
+        "statements": "100cc730e4b11067b9b9bfd8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a dispatched entry unstages nothing",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "5bb406c34e0926ef84822810",
+        "statementCount": 2,
+        "statements": "59f9850d7cd7ef0a229be58b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a manual entry stages",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [1, "clock"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "9b85202404967d3f3943287c",
+        "statementCount": 2,
+        "statements": "100cc730e4b11067b9b9bfd8",
+        "rows": "3b4667299ff3c67ab90d0bc0",
+        "logs": []
+      },
+      {
+        "label": "an entry whose round is gone is not sealed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-sealed",
+            "category": "conflict",
+            "message": "task question tq_<ulid0> is not yet sealed; answer (seal) it before staging it for dispatch",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "3dcc20b34a7ef04385b42860",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D01 the question dispatch refusals that take the moved rules": [
+      {
+        "label": "a canceled task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> is canceled; it will not re-enter scheduling, so questions cannot be created or dispatched on it",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 1,
+        "statements": "cb50e4a194abbbb73bf86d95",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a never-run frontier target",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "c7c32802e4f5c7def4f27388",
+        "statementCount": 4,
+        "statements": "1f049279c30bc0679d9e8ace",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "O01 the open entry: refusals in its transaction, the same gate, a replayed identity": [
+      {
+        "label": "the task is not there",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-found",
+            "category": "conflict",
+            "message": "task t_missing_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "6f7a5d342747bb498f970540",
+        "statementCount": 3,
+        "statements": "d4bc6694a58717ddbb560fac",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the task became terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> became done before the manual question was inserted; nothing inserted",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "161d34a7a4242b2fd8c10e40",
+        "statementCount": 3,
+        "statements": "dcf7cd12d96ae70b6080fe93",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an active operation holds the same gate",
+        "outcome": {
+          "error": {
+            "class": "HumanGateOperationError",
+            "code": "human-gate-operation-conflict",
+            "category": null,
+            "message": "human-gate 'questions:t_<ulid0>:manual:<ulid1>' already has an active operation",
+            "details": {
+              "winnerOperationId": "op_<ulid3>"
+            }
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [2, "id"],
+          [2, "journal.beginTx"]
+        ],
+        "stepDetails": "c58988a7665e5cc9de676b6b",
+        "statementCount": 5,
+        "statements": "7884c67c503ffdd093877f6c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a fresh identity that replays",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "fresh manual-question identity unexpectedly replayed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [2, "id"],
+          [2, "journal.beginTx"]
+        ],
+        "stepDetails": "c58988a7665e5cc9de676b6b",
+        "statementCount": 5,
+        "statements": "882b1afad91b8a3d2029d257",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the open",
+        "outcome": {
+          "ok": "c1086f75c0c57f153bd463dc"
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [2, "id"],
+          [2, "journal.beginTx"],
+          [7, "journal.markPreparedTx"],
+          [19, "publish"],
+          [19, "manualOpened"]
+        ],
+        "stepDetails": "9f710f6ad7523ea78dbe97d7",
+        "statementCount": 19,
+        "statements": "6babae5570e4794daff51e67",
+        "rows": "43b06ff88c64c0a76783e799",
+        "logs": []
+      }
+    ],
+    "R03 reassign a clarify entry: terminal, round gone, the designer removal states": [
+      {
+        "label": "a confirmed clarify entry is terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-terminal",
+            "category": "conflict",
+            "message": "cannot reassign a 'done' question",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "3e71e749d7dfa12afa450909",
+        "statementCount": 9,
+        "statements": "b1293321af1774f8dc78d408",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "its round is gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-round-missing",
+            "category": "conflict",
+            "message": "cannot reassign question tq_<ulid0>: its clarify round is gone",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 4,
+        "statements": "71d259dd6681ad5a2bf57798",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "back to the asker with no designer row",
+        "outcome": {
+          "ok": "9a7b7dbf359ed2e485aa954d"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "b28ebbcd59182cdf19ef8022",
+        "statementCount": 13,
+        "statements": "0e356a8eab6d20d392857f6a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "back to the asker removes the undispatched designer",
+        "outcome": {
+          "ok": "9a7b7dbf359ed2e485aa954d"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "38dedfc32c9ef46319940023",
+        "statementCount": 14,
+        "statements": "2d958f00ea2f1369fc71347b",
+        "rows": "9d5539b546cc73a167961a85",
+        "logs": []
+      },
+      {
+        "label": "a dispatched designer is refused after an empty commit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot remove a dispatched designer handler (dispatched_at is set) — use reopen after dispatch",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "b84f95ccdae9515379f6e846",
+        "statementCount": 13,
+        "statements": "59f1bbf2802e0c697689c614",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C02 confirm an entry whose clarify round is gone: the phase its staging gives": [
+      {
+        "label": "a staged entry whose round is gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'staged', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "973773f6a406e7497cb57258",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an open entry whose round is gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'pending', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "973773f6a406e7497cb57258",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ]
+  },
+  "postgresql": {
+    "O02 the open entry under a serialization failure": [
+      {
+        "label": "the first attempt fails to serialize",
+        "outcome": {
+          "ok": "c1086f75c0c57f153bd463dc"
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "clock"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listContexts"],
+          [3, "id"],
+          [3, "journal.beginTx"],
+          [6, "factory.createTaskGateQueries"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "id"],
+          [7, "journal.beginTx"],
+          [15, "journal.markPreparedTx"],
+          [32, "publish"],
+          [32, "manualOpened"]
+        ],
+        "stepDetails": "52d9d8689d7c8c50b6e92d0d",
+        "statementCount": 32,
+        "statements": "6795fe5b083f247b88c4f6fe",
+        "rows": "30796e4115c40ad39cab9b04",
+        "logs": []
+      }
+    ],
+    "R02 reassign a manual entry onto the workgroup member host": [
+      {
+        "label": "the shared member host is refused",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-workgroup-member-target",
+            "category": "validation",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createTaskGateQueries"],
+          [10, "participant.createTaskGateQueries.listDispatchContexts"]
+        ],
+        "stepDetails": "ece8d1a364b6a5da06e48401",
+        "statementCount": 11,
+        "statements": "6d28889b7b0bf488022699b1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L03 the list: a terminal task is reconciled, then hidden": [
+      {
+        "label": "a done task writes its ledger and lists nothing",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [5, "factory.createTaskGateQueries"],
+          [5, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "5bcb3807a6c097a08f947064",
+        "statementCount": 6,
+        "statements": "f32e51fccc9cd837440bf17e",
+        "rows": "480f89867be8303dba65ebd1",
+        "logs": []
+      }
+    ],
+    "R04 reassign a clarify entry: add a designer (every seal source), retarget, dispatched": [
+      {
+        "label": "seal and stage inherited from the asker",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [11, "clock"],
+          [13, "id"]
+        ],
+        "stepDetails": "3ab543e8a1247b44e3fb50a1",
+        "statementCount": 16,
+        "statements": "eaf5291d14ae69afdd9e9aec",
+        "rows": "abb98f61b19f42fc3de4dfc9",
+        "logs": []
+      },
+      {
+        "label": "seal from the answered round",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [11, "clock"],
+          [13, "id"]
+        ],
+        "stepDetails": "623e8685f23a74a7cbde2819",
+        "statementCount": 16,
+        "statements": "c84254586f2dc4953e685f44",
+        "rows": "9c678ed9fdc0dfb0800b0435",
+        "logs": []
+      },
+      {
+        "label": "seal from the clock",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [11, "clock"],
+          [13, "id"]
+        ],
+        "stepDetails": "72e9c35e649b89ede9a42879",
+        "statementCount": 16,
+        "statements": "c0e4adc4842c06d809896e67",
+        "rows": "e6c1d8d300ac30c7bcc6ac3c",
+        "logs": []
+      },
+      {
+        "label": "unsealed on an awaiting round",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [11, "clock"],
+          [13, "id"]
+        ],
+        "stepDetails": "f69b9fc340826c0da9b8f097",
+        "statementCount": 16,
+        "statements": "602fc7784857d34472cd7b33",
+        "rows": "02a31d7322f17b28185fd527",
+        "logs": []
+      },
+      {
+        "label": "retarget the existing designer",
+        "outcome": {
+          "ok": "bac511ad5b55756a22f27c04"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [11, "clock"]
+        ],
+        "stepDetails": "888ccc216871fbbff7f9ef09",
+        "statementCount": 16,
+        "statements": "7f9cf9aa77522c1658cf21f2",
+        "rows": "2239a8ad073d4a02ff29e4f0",
+        "logs": []
+      },
+      {
+        "label": "a dispatched designer refuses the retarget after an empty commit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot re-target a dispatched designer handler (dispatched_at is set) — use reopen after dispatch",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"],
+          [11, "clock"]
+        ],
+        "stepDetails": "273ee821da4228cba51e834d",
+        "statementCount": 14,
+        "statements": "2e200a46a42d84df273cb3ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D01 the question dispatch refusals that take the moved rules": [
+      {
+        "label": "a canceled task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> is canceled; it will not re-enter scheduling, so questions cannot be created or dispatched on it",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [1, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 1,
+        "statements": "cd196b83481d274b20bc1b1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a never-run frontier target",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "c7c32802e4f5c7def4f27388",
+        "statementCount": 4,
+        "statements": "0119ca57c98a03706f9d5b9e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L04 the list: a failed task, no entries, a missing task": [
+      {
+        "label": "a failed task is hidden after its reconcile",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [5, "factory.createTaskGateQueries"],
+          [5, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "dd142c01f2b6c4e7dff0059e",
+        "statementCount": 6,
+        "statements": "85404ae87fe4e3ddf7f35c7a",
+        "rows": "89b107d2aa160b973848ea71",
+        "logs": []
+      },
+      {
+        "label": "only canceled rounds: no transaction, no entries",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 3,
+        "statements": "c8270eae81ecb120504bd5f4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a task that is not there",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "1a718174eb0e4df5f020fc8d",
+        "statementCount": 3,
+        "statements": "c99b415eb2e8c8c727720252",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R03 reassign a clarify entry: terminal, round gone, the designer removal states": [
+      {
+        "label": "a confirmed clarify entry is terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-terminal",
+            "category": "conflict",
+            "message": "cannot reassign a 'done' question",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "f0c237e618b3cc5fce020d84",
+        "statementCount": 10,
+        "statements": "636770bbc68bee2dec355f8e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "its round is gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-round-missing",
+            "category": "conflict",
+            "message": "cannot reassign question tq_<ulid0>: its clarify round is gone",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 4,
+        "statements": "3f4015c6c65fc2c736c75fd9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "back to the asker with no designer row",
+        "outcome": {
+          "ok": "9a7b7dbf359ed2e485aa954d"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "af9e181df37373094bcd5137",
+        "statementCount": 14,
+        "statements": "dda3915b051f8ccd7f83e09b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "back to the asker removes the undispatched designer",
+        "outcome": {
+          "ok": "9a7b7dbf359ed2e485aa954d"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "38dedfc32c9ef46319940023",
+        "statementCount": 16,
+        "statements": "4d485344ecda1e544fb9fde8",
+        "rows": "296082868334c9522913f657",
+        "logs": []
+      },
+      {
+        "label": "a dispatched designer is refused after an empty commit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot remove a dispatched designer handler (dispatched_at is set) — use reopen after dispatch",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "3e71e749d7dfa12afa450909",
+        "statementCount": 14,
+        "statements": "14ce2d6a205e1b230ff63f19",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "M01 create a manual question: every refusal": [
+      {
+        "label": "a missing task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-found",
+            "category": "conflict",
+            "message": "task t_missing_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "1a718174eb0e4df5f020fc8d",
+        "statementCount": 1,
+        "statements": "d59094ea028bba6aa8cd20db",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a canceled task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> is canceled; it will not re-enter scheduling, so questions cannot be created or dispatched on it",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a blank title",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-title-required",
+            "category": "validation",
+            "message": "title is required",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a title too long",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-title-too-long",
+            "category": "validation",
+            "message": "title exceeds 512 characters",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a blank body",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-body-required",
+            "category": "validation",
+            "message": "body is required",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a body too long",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-body-too-long",
+            "category": "validation",
+            "message": "body exceeds 20000 characters",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-required",
+            "category": "validation",
+            "message": "targetNodeId is required (a manual question must be assigned to an agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an empty target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-required",
+            "category": "validation",
+            "message": "targetNodeId is required (a manual question must be assigned to an agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "f52d75bd5b46c12c500b01af",
+        "statementCount": 1,
+        "statements": "3f96a3633d6f0a75d5531888",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-agent target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-invalid",
+            "category": "validation",
+            "message": "target node 'cl' is not an agent node in this task's workflow",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "60e6fc6739a02126371fcbf7",
+        "statementCount": 2,
+        "statements": "542649f99dd59ab0caf12c3c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the shared member host",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-workgroup-member-target",
+            "category": "validation",
+            "message": "cannot target '__wg_member__': it is the shared workgroup member host node (every member assignment shares it, separated by shard_key). A manual question has no shard binding to select a member.",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listDispatchContexts"]
+        ],
+        "stepDetails": "37035c65b5f2e136ccfac1c9",
+        "statementCount": 3,
+        "statements": "3c2796402c5e5c38e0939dcb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a never-run target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-never-run",
+            "category": "validation",
+            "message": "target node 'fresh' has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "970ff5d4e1b3ccd595e2a55b",
+        "statementCount": 3,
+        "statements": "39dbbbc062535eca8740cd10",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C01 confirm: not found, not awaiting, confirmed, again": [
+      {
+        "label": "an unknown entry",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-question-not-found",
+            "category": "not-found",
+            "message": "task question tq_none_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "44b9a954cf1c7f7929b86b7d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a pending entry is not awaiting confirmation",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'pending', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createNodeRunQueries"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "4ab93d242966a4f715b00e65",
+        "statementCount": 8,
+        "statements": "4bae2098e1148d66196388a9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a manual entry awaiting confirmation",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "factory.createNodeRunQueries"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [8, "clock"],
+          [8, "clock"]
+        ],
+        "stepDetails": "00c28960411cb6b443d4c9d4",
+        "statementCount": 12,
+        "statements": "7d087f503eb3fe8c76105cfd",
+        "rows": "64111d59181c1873d05d703e",
+        "logs": []
+      },
+      {
+        "label": "the same entry again",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'done', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createNodeRunQueries"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "4ab93d242966a4f715b00e65",
+        "statementCount": 8,
+        "statements": "4bae2098e1148d66196388a9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a clarify entry awaiting confirmation",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "clock"],
+          [9, "clock"]
+        ],
+        "stepDetails": "dbe35fcf856f208dafa7d07d",
+        "statementCount": 13,
+        "statements": "2d7fdb7061f49063b32b7d19",
+        "rows": "a3ece56dfb375db547b04304",
+        "logs": []
+      }
+    ],
+    "R05 a frozen definition that does not parse: no agent targets": [
+      {
+        "label": "reassign finds no agent node",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-question-reassign-invalid",
+            "category": "validation",
+            "message": "cannot reassign 'self' entry to 'designer' (target must be a workflow agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 2,
+        "statements": "d73676568bf8596c91d13037",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "create finds no agent node",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-invalid",
+            "category": "validation",
+            "message": "target node 'designer' is not an agent node in this task's workflow",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "60e6fc6739a02126371fcbf7",
+        "statementCount": 2,
+        "statements": "542649f99dd59ab0caf12c3c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S01 stage and unstage: not sealed, staged, dispatched, the cascade, manual, whole-round": [
+      {
+        "label": "an unknown entry",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-question-not-found",
+            "category": "not-found",
+            "message": "task question tq_none_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "44b9a954cf1c7f7929b86b7d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an unsealed entry is refused before lock B",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-sealed",
+            "category": "conflict",
+            "message": "task question tq_<ulid0> is not yet sealed; answer (seal) it before staging it for dispatch",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "de3e0e67f4cefa2eac25c30e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "unstaging an unsealed entry is allowed",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "5bb406c34e0926ef84822810",
+        "statementCount": 5,
+        "statements": "ce18cb6388279cdc6e7f0690",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a whole-round answer stages",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [2, "lockB.request"],
+          [2, "lockB.enter"],
+          [2, "clock"],
+          [2, "clock"],
+          [6, "lockB.exit"]
+        ],
+        "stepDetails": "579571690781f9b2b0c998f2",
+        "statementCount": 6,
+        "statements": "9ce09051ccfba3698e901153",
+        "rows": "78afd5103b40b853d7bbdbf0",
+        "logs": []
+      },
+      {
+        "label": "the unstage cascades to the question",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "5bb406c34e0926ef84822810",
+        "statementCount": 5,
+        "statements": "ce18cb6388279cdc6e7f0690",
+        "rows": "95502b81835ccf5fc6cc82ab",
+        "logs": []
+      },
+      {
+        "label": "a dispatched entry refuses the stage under lock B",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot stage a dispatched question (dispatched_at is set) — it is already committed for execution",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [1, "clock"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "9b85202404967d3f3943287c",
+        "statementCount": 5,
+        "statements": "bc3678c969b1047fbc82d8aa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a dispatched entry unstages nothing",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "5bb406c34e0926ef84822810",
+        "statementCount": 5,
+        "statements": "ce18cb6388279cdc6e7f0690",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a manual entry stages",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "clock"],
+          [1, "clock"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "9b85202404967d3f3943287c",
+        "statementCount": 5,
+        "statements": "bc3678c969b1047fbc82d8aa",
+        "rows": "7a1d61d3959ea7d1287a7ae0",
+        "logs": []
+      },
+      {
+        "label": "an entry whose round is gone is not sealed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-sealed",
+            "category": "conflict",
+            "message": "task question tq_<ulid0> is not yet sealed; answer (seal) it before staging it for dispatch",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "c31ea65f2ef697bbe1f58439",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "O01 the open entry: refusals in its transaction, the same gate, a replayed identity": [
+      {
+        "label": "the task is not there",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-found",
+            "category": "conflict",
+            "message": "task t_missing_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "29114025df9fa0f27d351a9c",
+        "statementCount": 4,
+        "statements": "8c75ebd15ff17173b76c097a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the task became terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> became done before the manual question was inserted; nothing inserted",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listContexts"]
+        ],
+        "stepDetails": "89b5fe9aa962e1bc40ad78ee",
+        "statementCount": 4,
+        "statements": "995585c69e226859de81c12a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an active operation holds the same gate",
+        "outcome": {
+          "error": {
+            "class": "HumanGateOperationError",
+            "code": "human-gate-operation-conflict",
+            "category": null,
+            "message": "human-gate 'questions:t_<ulid0>:manual:<ulid1>' already has an active operation",
+            "details": {
+              "winnerOperationId": "op_<ulid3>"
+            }
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listContexts"],
+          [3, "id"],
+          [3, "journal.beginTx"]
+        ],
+        "stepDetails": "2e9a337202765a99e317afbb",
+        "statementCount": 7,
+        "statements": "ff3ddf94872b312ca2fd5626",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a fresh identity that replays",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "fresh manual-question identity unexpectedly replayed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listContexts"],
+          [3, "id"],
+          [3, "journal.beginTx"]
+        ],
+        "stepDetails": "2e9a337202765a99e317afbb",
+        "statementCount": 7,
+        "statements": "b80fb5fb3c250785d0d11c77",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the open",
+        "outcome": {
+          "ok": "c1086f75c0c57f153bd463dc"
+        },
+        "steps": [
+          [0, "commandContext"],
+          [0, "manualOpen"],
+          [0, "id"],
+          [0, "id"],
+          [0, "id"],
+          [2, "factory.createTaskGateQueries"],
+          [2, "participant.createTaskGateQueries.listContexts"],
+          [3, "id"],
+          [3, "journal.beginTx"],
+          [11, "journal.markPreparedTx"],
+          [28, "publish"],
+          [28, "manualOpened"]
+        ],
+        "stepDetails": "ef006090b60fe2b0607e3a68",
+        "statementCount": 28,
+        "statements": "95eac35583b104d1b957c3dd",
+        "rows": "0b12bef4485296e72c30fee6",
+        "logs": []
+      }
+    ],
+    "L01 the list: every round status, duplicate and empty question sets, the answer summary": [
+      {
+        "label": "first GET reconciles every round",
+        "outcome": {
+          "ok": "62b37d36b8ec5377d0541214"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [6, "clock"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [10, "clock"],
+          [10, "id"],
+          [10, "id"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "factory.createNodeOutputQueries"],
+          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "bec7aa8770ae30c0a86b3915",
+        "statementCount": 27,
+        "statements": "087cf1d62d8cda7ef5d9d17d",
+        "rows": "121f95978bce00e72f8edc3e",
+        "logs": []
+      },
+      {
+        "label": "filter by source node",
+        "outcome": {
+          "ok": "fb72181118ff48a6e0d07ae3"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [6, "clock"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [10, "clock"],
+          [10, "id"],
+          [10, "id"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "factory.createNodeOutputQueries"],
+          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "bec7aa8770ae30c0a86b3915",
+        "statementCount": 27,
+        "statements": "087cf1d62d8cda7ef5d9d17d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "filter by another source node",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [6, "clock"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [10, "clock"],
+          [10, "id"],
+          [10, "id"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "factory.createNodeOutputQueries"],
+          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "bec7aa8770ae30c0a86b3915",
+        "statementCount": 27,
+        "statements": "087cf1d62d8cda7ef5d9d17d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "filter by phase",
+        "outcome": {
+          "ok": "fb72181118ff48a6e0d07ae3"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [6, "clock"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [10, "clock"],
+          [10, "id"],
+          [10, "id"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "factory.createNodeOutputQueries"],
+          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "bec7aa8770ae30c0a86b3915",
+        "statementCount": 27,
+        "statements": "087cf1d62d8cda7ef5d9d17d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "repeated GET",
+        "outcome": {
+          "ok": "fb72181118ff48a6e0d07ae3"
+        },
+        "steps": [
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [6, "clock"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [6, "id"],
+          [10, "clock"],
+          [10, "id"],
+          [10, "id"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "factory.createNodeOutputQueries"],
+          [25, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "bec7aa8770ae30c0a86b3915",
+        "statementCount": 27,
+        "statements": "087cf1d62d8cda7ef5d9d17d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R01 reassign a manual entry: every refusal, the lost CAS, the move": [
+      {
+        "label": "an unknown entry",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-question-not-found",
+            "category": "not-found",
+            "message": "task question tq_none_<ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "44b9a954cf1c7f7929b86b7d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-agent target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-question-reassign-invalid",
+            "category": "validation",
+            "message": "cannot reassign 'designer' entry to 'cl' (target must be a workflow agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 2,
+        "statements": "d73676568bf8596c91d13037",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an IO target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-question-reassign-invalid",
+            "category": "validation",
+            "message": "cannot reassign 'designer' entry to 'in' (target must be a workflow agent node)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "cb1851a97d66b3397f374496",
+        "statementCount": 2,
+        "statements": "d73676568bf8596c91d13037",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a confirmed entry is terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-terminal",
+            "category": "conflict",
+            "message": "cannot reassign a 'done' question",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "d552e76fc12b77b24b86139e",
+        "statementCount": 9,
+        "statements": "42149975b3ae3f2a97fccd93",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a never-run target",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "manual-question-target-never-run",
+            "category": "validation",
+            "message": "cannot assign a manual question to 'fresh': it has no prior node_run (a manual question reruns its handler, so the handler must have run at least once)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "e9ea873ac71ccf04f0100b32",
+        "statementCount": 10,
+        "statements": "e50cfa35b9a24d7319f4f7f3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a dispatched entry loses the CAS after an empty commit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-already-dispatched",
+            "category": "conflict",
+            "message": "cannot reassign a dispatched question (dispatched_at is set) — use reopen to re-target after dispatch",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listFields"]
+        ],
+        "stepDetails": "a9af3ba1f93602fd21ad90df",
+        "statementCount": 13,
+        "statements": "0c16087ddd55ddf95ff2eb48",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the move",
+        "outcome": {
+          "ok": "2ee60fbea1ec4875ceb1a662"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.list"],
+          [8, "factory.createNodeOutputQueries"],
+          [8, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listFields"],
+          [12, "clock"],
+          [12, "clock"]
+        ],
+        "stepDetails": "0f85696d355d9706ec8be5a0",
+        "statementCount": 15,
+        "statements": "77afb151824329342c366286",
+        "rows": "fbe3a3662a687b7e6b269a79",
+        "logs": []
+      }
+    ],
+    "M02 create a manual question: the open and its events": [
+      {
+        "label": "the open (trimmed title and body)",
+        "outcome": {
+          "ok": "474b48b34eb0fbf3e4405613"
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [3, "commandContext"],
+          [3, "manualOpen"],
+          [3, "clock"],
+          [3, "id"],
+          [3, "id"],
+          [3, "id"],
+          [5, "factory.createTaskGateQueries"],
+          [5, "participant.createTaskGateQueries.listContexts"],
+          [6, "id"],
+          [6, "journal.beginTx"],
+          [14, "journal.markPreparedTx"],
+          [31, "publish"],
+          [31, "manualOpened"]
+        ],
+        "stepDetails": "2f881d51610af47d02df8b67",
+        "statementCount": 31,
+        "statements": "a147856c47c7490324a53c66",
+        "rows": "3e1c404ebbf7ca52b61c5be6",
+        "logs": []
+      },
+      {
+        "label": "the board lists it staged",
+        "outcome": {
+          "ok": "0b1139b302946c30876f92c9"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "000b2441fbb49ef273dd74d8",
+        "statementCount": 10,
+        "statements": "bec7678d45528d5c6c738150",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a failed task accepts one",
+        "outcome": {
+          "ok": "474b48b34eb0fbf3e4405613"
+        },
+        "steps": [
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listContexts"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [3, "commandContext"],
+          [3, "manualOpen"],
+          [3, "clock"],
+          [3, "id"],
+          [3, "id"],
+          [3, "id"],
+          [5, "factory.createTaskGateQueries"],
+          [5, "participant.createTaskGateQueries.listContexts"],
+          [6, "id"],
+          [6, "journal.beginTx"],
+          [14, "journal.markPreparedTx"],
+          [31, "publish"],
+          [31, "manualOpened"]
+        ],
+        "stepDetails": "1c5457df06a756c4e7057e75",
+        "statementCount": 31,
+        "statements": "980cd18e2793dcae999843b4",
+        "rows": "a3b6a2a69d760c591824466a",
+        "logs": []
+      }
+    ],
+    "L02 the list: manual entries in every phase, the deferral badge, a vanished round": [
+      {
+        "label": "manual phases",
+        "outcome": {
+          "ok": "02d5dac4a5fdab620ace2224"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "611f9f8ed1e48eb5191636d1",
+        "statementCount": 10,
+        "statements": "75de8ac2abda9fe79ed3557c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "manual entries never match a source node",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "611f9f8ed1e48eb5191636d1",
+        "statementCount": 10,
+        "statements": "75de8ac2abda9fe79ed3557c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "awaiting confirm only",
+        "outcome": {
+          "ok": "9bff7ae16df7775b18332737"
+        },
+        "steps": [
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.list"],
+          [9, "factory.createNodeOutputQueries"],
+          [9, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "611f9f8ed1e48eb5191636d1",
+        "statementCount": 10,
+        "statements": "75de8ac2abda9fe79ed3557c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C02 confirm an entry whose clarify round is gone: the phase its staging gives": [
+      {
+        "label": "a staged entry whose round is gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'staged', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "dbede98ce21851e6d07157af",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an open entry whose round is gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-awaiting-confirm",
+            "category": "conflict",
+            "message": "task question is 'pending', not awaiting_confirm",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 2,
+        "statements": "dbede98ce21851e6d07157af",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ]
+  }
+}

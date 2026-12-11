@@ -100,10 +100,14 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // unchanged). RFC-685 (measured 2026-12-10): the review decision's transaction and the rerun plan's snapshot read became
 // inline callbacks of the decision runner's two members (still two scopes) and each member forwards inline to its
 // primitive (`databaseSessionFor(db).transaction`, `.snapshotRead`: two more scopes, two forwarders, six entry
-// declarations: 607 -> 609, 180 -> 186, 73 -> 75; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 609
-const ENTRY_DECLARATIONS_FLOOR = 186
-const FORWARDERS_FLOOR = 75
+// declarations: 607 -> 609, 180 -> 186, 73 -> 75; unresolved callbacks unchanged). RFC-688 (measured 2026-12-11): the
+// question board's four transactions and the manual question open's serializable transaction became inline callbacks of
+// the board store's and the open store's runners (still five scopes) and each runner forwards inline to its primitive
+// (`databaseSessionFor(db).transaction`, `.serializable`: two more scopes, two forwarders, six entry declarations:
+// 609 -> 611, 186 -> 192, 75 -> 77; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 611
+const ENTRY_DECLARATIONS_FLOOR = 192
+const FORWARDERS_FLOOR = 77
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

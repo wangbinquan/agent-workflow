@@ -44,7 +44,7 @@ import { resolve } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound, sealRoundQuestions } from './helpers/clarifyUseCases'
-import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions } from './helpers/questionUseCases'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

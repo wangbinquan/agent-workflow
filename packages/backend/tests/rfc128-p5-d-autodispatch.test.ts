@@ -66,9 +66,11 @@ import { resolveTaskDriveConfig } from '../src/modules/task-execution/applicatio
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import {
   loadUndispatchedDesignerTargets,
-  loadUndispatchedParkTargets,
   loadUndispatchedSelfQuestionerTargets,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+} from './helpers/questionParkOracles'
+// RFC-688: the all-role park is asked of the scheduler's production function (HEAD's all-role oracle had no production
+// caller); the per-role oracles are test helpers.
+import { createTaskDagCollaborationOperations } from '../src/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { getNodeClarifyDirectiveRow } from './helpers/clarifyDirectives'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
@@ -1398,7 +1400,10 @@ describeEachProvider('RFC-128 P5-D all-role deferred park (same-home deadlock fi
 
     // The ALL-ROLE park (what the scheduler now uses) classifies both roles TOGETHER → D has an
     // in-flight entry → NOT parked → the pending self rerun can run (deadlock broken).
-    const allRoleParked = await loadUndispatchedParkTargets(db, taskExecutionParticipants, taskId)
+    const allRoleParked = await createTaskDagCollaborationOperations(
+      db,
+      taskExecutionParticipants,
+    ).loadUndispatchedParkTargets(taskId)
     expect(allRoleParked.has(D)).toBe(false)
   })
 
@@ -1419,7 +1424,10 @@ describeEachProvider('RFC-128 P5-D all-role deferred park (same-home deadlock fi
       taskExecutionParticipants,
       taskId,
     )
-    const allRoleParked = await loadUndispatchedParkTargets(db, taskExecutionParticipants, taskId)
+    const allRoleParked = await createTaskDagCollaborationOperations(
+      db,
+      taskExecutionParticipants,
+    ).loadUndispatchedParkTargets(taskId)
     expect(designerParked.has(D)).toBe(true)
     expect(allRoleParked.has(D)).toBe(true) // same as the union (no same-home in-flight)
   })

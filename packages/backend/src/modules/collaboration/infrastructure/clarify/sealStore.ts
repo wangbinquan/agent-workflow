@@ -21,7 +21,7 @@ import { createClarifyAnswerWritePort, lockClarifyRound } from '../clarifyAnswer
 import { assertClarifyFollowupIdle } from '../clarifyFollowupActivity'
 import { appendHumanGateDecisionCommittedEvent } from '../collaborationCommittedEvents'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
-import { reconcileRoundEntriesTx } from '../taskQuestions'
+import { reconcileRoundEntriesTx } from '../questions/taskQuestionEntries'
 
 /**
  * RFC-683: the port's structural round is the `clarify_rounds` row, key for key and assignable both ways — a column added

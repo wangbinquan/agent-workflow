@@ -10,7 +10,7 @@ import { withO2Closure } from './helpers/o2Closure'
 //
 // 判据来源：`application/ports/collaborationRouteOperations.ts` 的端口契约，语义注释在
 // `infrastructure/review.ts`（RFC-005 评论锚 / RFC-079 多文档 / RFC-158 摘要装配）、
-// `taskQuestions.ts`（RFC-140 问题条目）与 `clarifyRounds.ts`（草稿）。
+// `application/questions/taskQuestionBoard.ts`（RFC-140 问题条目；RFC-688 前是 `taskQuestions.ts`）与 `clarifyRounds.ts`（草稿）。
 
 import {
   clarifyRoundFixture,

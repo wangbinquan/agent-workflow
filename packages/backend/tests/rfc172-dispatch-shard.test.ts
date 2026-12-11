@@ -40,10 +40,7 @@ import {
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
 import { WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID } from '@agent-workflow/shared'
-import {
-  createManualTaskQuestion,
-  reassignTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { createManualTaskQuestion, reassignTaskQuestion } from './helpers/questionUseCases'
 import { hasOpenDispatchedEntryOnHome } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { createNodeRunMintParticipantInTx } from '../src/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { withTaskExecutionWrite } from '../src/modules/task-execution/infrastructure/ownedTaskExecution'
@@ -427,7 +424,7 @@ describeEachProvider(
 // R2-T5 — a manual question (§15) has no clarify round, so resolveEntryShardKeys maps it to null;
 // dispatched at __wg_member__ it would inherit the global-freshest member's shard and hijack that
 // assignment. The ban is enforced at EVERY point a manual target is set/moved/used: create +
-// reassign (taskQuestions.ts) + dispatch backstop (taskQuestionDispatch.ts, for pre-upgrade rows).
+// reassign (application/questions/taskQuestionBoard.ts) + dispatch backstop (taskQuestionDispatch.ts, for pre-upgrade rows).
 // It is GATED on the task actually being a turn-engine workgroup — an ordinary workflow with a node
 // coincidentally named __wg_member__ has no shard ambiguity and stays allowed (Codex impl-gate P2).
 describeEachProvider(
@@ -554,8 +551,10 @@ describeEachProvider(
           'src',
           'modules',
           'collaboration',
-          'infrastructure',
-          'taskQuestions.ts',
+          // RFC-688: the board's create / reassign guards moved to collaboration's application.
+          'application',
+          'questions',
+          'taskQuestionBoard.ts',
         ),
         'utf8',
       )

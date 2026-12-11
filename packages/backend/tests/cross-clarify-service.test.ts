@@ -47,11 +47,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  listTaskQuestions,
-  loadUndispatchedSelfQuestionerTargets,
-  reassignTaskQuestion,
-} from '../src/modules/collaboration/infrastructure/taskQuestions'
+import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
+import { loadUndispatchedSelfQuestionerTargets } from './helpers/questionParkOracles'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import {
   autoDispatchClarifyRound,

@@ -10,7 +10,7 @@ import { createLocalReviewArtifacts } from './contentReviewArtifacts'
 import { DatabaseClarifyQuestionSnapshotReader } from '../infrastructure/clarifyQuestionSnapshotReader'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { DatabaseHumanGateOperationPersistence } from '../infrastructure/humanGateOperationPersistence'
-import { DatabaseManualQuestionOpenWriter } from '../infrastructure/manualQuestionOpenWriter'
+import { createManualQuestionOpenStore } from '../infrastructure/manualQuestionOpenWriter'
 import { DatabaseHumanGateOperationJournal } from '../infrastructure/humanGateOperationJournal'
 import { DatabaseCommittedReviewArtifactReader } from '../infrastructure/committedReviewArtifactReader'
 import { DrizzleReviewNodeReviewerStore } from '../infrastructure/reviewNodeReviewerStore'
@@ -86,11 +86,11 @@ export function createCollaborationCommandContext(
         new DatabaseHumanGateOperationJournal(input.taskLock, input.historyRestrictions),
       ),
       clarifyQuestions: new DatabaseClarifyQuestionSnapshotReader(input.db),
-      manualQuestions: new DatabaseManualQuestionOpenWriter(
-        input.db,
-        new DatabaseHumanGateOperationJournal(input.taskLock, input.historyRestrictions),
-        input.taskExecutionParticipants,
-      ),
+      manualQuestions: createManualQuestionOpenStore({
+        db: input.db,
+        journal: new DatabaseHumanGateOperationJournal(input.taskLock, input.historyRestrictions),
+        taskExecutionParticipants: input.taskExecutionParticipants,
+      }),
       reviewers: new DrizzleReviewNodeReviewerStore(input.db),
       feedback: new DrizzleTaskFeedbackStore(input.db, input.taskExecutionParticipants),
       ...(reviewArtifacts === undefined

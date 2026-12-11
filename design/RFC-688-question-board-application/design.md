@@ -23,7 +23,7 @@
    - **看板运行器与会话**：运行器是看板存储的 `transaction(body)` 成员（依赖里没有单独的运行器位；设计门细项 1），内联转交 `databaseSessionFor(db).transaction`（四笔事务唯一的
      原语）；会话 8 个成员：对账（`reconcileRoundEntriesTx`，与落定会话同一成员）、未派发条目读、手动条目换目标、设计者条目状态读、删条目、设计者条目读、改设计者目标、插设计者条目。
      四个回调（列表的逐轮对账、改派的三笔）内联在用例里，只调会话成员。
-   - **看板存储**（根句柄的三条写）：确认、移入待下发（交回受影响行数）、移出待下发。
+   - **看板存储**（根句柄的三条写）：确认、移入待下发（交回受影响行数）、移出待下发。移入在存储里用 `.then` 映射受影响行数，UPDATE 在调用时发出，比 HEAD 的 `await db.update(...)` 早一个微任务轮次（锁 B 的释放也早一轮）；都在锁 B 里，无功能差异，照此保留——完全等时要手写 thenable 或把映射拆成第二个存储成员（实现门细项 N1）。
    - **依赖**：`{ reads, store, permits: TaskExecutionPermits, commandContext() }`——锁 B 经执行许可（锚点 `getTaskQuestionWriteSem(entry.taskId).run` 原样可见）；手动提问的命令上下文由
      依赖里的工厂在 HEAD 的同一位置造出（RFC-684 的做法，infrastructure 以 `createCollaborationCommandContext` 实现，闭包取任务锁、历史限制与角色策略）。
    - **手动提问打开**：`ManualQuestionOpenCreation`（今天是转交）成为用例——事务前取 `at` 与三个 id，可串行化回调内联（读任务、两个 409、拼装投影与请求、开操作、重放的裸 `Error`、
@@ -153,3 +153,37 @@ S15 第七批之一：提问看板与手动提问打开进 application，`taskQu
   投影窗口当多重集合比，漏 M16、M17（投影串行、换序），由守卫与 SQLite 黄金抓。推送的 PostgreSQL 门清单没有黄金，PostgreSQL 半边照 RFC-681～685 在夜间跑。
 - **模拟相对设计的偏离**（已并入上文）：运行器在存储上；停靠预言只留两个；纯助手留在 application；黄金多了重放、40001 注入、R05 与补齐分支的场景；HTTP 与 MCP 经行为套件核对，
   不逐条录语句。
+
+## 6. 集中验证（2026-12-11；提交后的副本：`4b95c0aa8` 的导出加候选 `302cefa`，66 个路径）
+
+- **静态**：tsgo、eslint `--max-warnings 0`（61 个 TS 文件）、prettier（65 个文件）、`lint:promises` 无问题；depcheck 5,005 个模块 0 违例；`architecture:report --gates` 退出 0
+  （模块分层、`backend-value-scc`、`repo-value-scc`、`context-value-sccs`、application 直接副作用、`export *` 都是 0，不可达生产文件 4）。
+- **后端全量**（SQLite、`--isolate --randomize`、四路并行，各自的 home 与临时目录）：3,321 个文件、28,583 个用例，28,445 过 / 138 跳 / 0 败，真实 home 下无遗留。有两路各报少一个
+  文件：只在 PostgreSQL 上登记用例的 V3 套件（如 `rfc395-production-source-manifest`）在只开 SQLite 时一个用例也不登记，本批没碰它们；本批改过的测试文件都跑了。
+- **PostgreSQL**（`r681-pg`，17.12，两个引擎）：看板、澄清与手动提问的行为套件、本批改过的测试、RFC-681～685 与本批的黄金，77 个文件、1,431 个用例全过（521 秒）。
+- **黄金重复**：SQLite 20 / 20（每次 17 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 33 个用例）。
+
+## 7. 实现门（2026-12-11；派生只读 subagent，只审功能；候选 `302cefa`，行为 HEAD `4b95c0aa8`）
+
+- **结论**：通过；1 条应改已修，3 条细项记录在案。
+  - S1 澄清条目的轮次已不在时，`deriveEntryPhase` 按暂存给出 'staged' / 'pending'（`application/questions/taskQuestionBoard.ts:347`），只有确认的 409 文案看得见；黄金只经改派走到这里
+    （改派只看 `done`），把已暂存说成 'pending' 的变异（N07）过了全部 CI 测试。补黄金场景 C02（轮次已不在的已暂存条目与未暂存条目各确认一次）：两个引擎都在 HEAD 上录，原 16 个场景的
+    录制逐字节不变，候选回放通过；黄金变为 17 个场景、每个引擎 71 次调用。
+  - 细项 N1：移入的写早一个微任务轮次（§0.3），照原样留。N2：每个进程第一次 `questions.*` 调用要等入口模块载入（约 1 毫秒），§0.4 已接受。N3：主线前进到 RFC-691 的修复
+    `09b7b61c4`（改了批纯度判定器与池文件），池文件只在表头计数上冲突，重生成后只读池为 811 个文件。
+- **对拍**（经黄金助手驱动路由操作、`createManualQuestionOpen(context)`〔同门冲突、重放的身份、注入的 40001〕与派发的两个拒绝，HEAD 与候选各两次）：每个引擎 69 次调用 0 差异，计数与设计门
+  逐项相同；在 `4b95c0aa8` 上重录的夹具与 `a7c921f7f` 录的逐字节相同（两次）。另写 HTTP 对拍（真实应用、6 个场景、每个引擎 34 个请求：200 ×16、404 ×3、409 ×7、422 ×8）0 差异。
+- **门的计数**：RFC-653 609 / 186 / 75 / 25 / 0 → 611 / 192 / 77 / 25 / 0；RFC-673 235；RFC-662 2,472（看板 21 + domain 1，打开 2）；RFC-624 46 → 47；guard-manifest 482 → 483；
+  `architecture-report --gates` 除 SHA 行外一致；depcheck 5,000 → 5,005 个模块 0 违例。启动静态闭包（从 `daemonStart.ts` 与 `deployment.ts` 自算）2,629 → 2,632：增看板用例、看板存储、
+  写入协议与准入规则，减 `taskQuestions.ts`；入口没有静态取用者。
+- **时序**：热调用时两个引擎、两边的第一条语句都在第 11 个微任务轮次发出，参与者调用与锁 B 请求的轮次相同；12 个操作在第一次 I/O 之前的轨迹相同，唯一例外是 N1。没有新的
+  `collaborationFactsChangedAfterCommit` 调用（源码与黄金的 0 次提示）。
+- **变异**（44 个加基线）：42 个在推送 CI 上被抓，0 个只在夜间被抓；余 N07（S1，已补）与 N13（等价对照）。只有守卫抓的：M23、M24、M37（延迟 import 改静态、加倍、推迟）；只有 SQLite
+  黄金抓的：M28、M31、N04、N06、N10、N11、N12、N15；PostgreSQL 黄金按设计漏 M16（投影串行）。
+- **黄金的确定性**：负载到 28 时，录制、回放、覆盖率、`LOG_LEVEL=warn` 与默认超时下都没有抖动。两个潜在风险今天的场景碰不到：只在行差里首次出现的 id 会按原始排序编号；将来的世界若在
+  列表调用之前只更新无序读里的一部分行，PostgreSQL 上会改变次序（RFC-684 的教训；今天每次 GET 都 upsert 全部问者行）。
+- **CI 基础设施**（RFC-690 / 691）：候选的池文件与判定器同步——守卫与 `terminal-status-single-source` 在只读共享池，行为套件在 SQLite 应用池，黄金（`Date`、`mock.module`、日志）不进池；
+  CI 基础设施测试 109 / 0。照推送 CI 的跑法（分片运行器、`CI=true`、批池，限本批的 99 个文件）98 个文件、7 个单元 1,123 / 0；照夜间（全档、两个引擎、`--pg-workers=3`、`--coverage`）
+  99 个文件、13 个单元 1,713 / 0。
+- **收尾复验**（`5215a190c` 上的候选：原候选、C02、重生成的池文件）：tsgo、eslint、prettier、depcheck、`lint:promises`、`architecture:report --gates` 无问题；CI 基础设施、池同步、
+  RFC-624 / 317、看板守卫与黄金、移入与确认的套件 19 个文件 305 / 0，两个 rfc629 重守卫 35 / 0；PostgreSQL 包 77 个文件 1,433 / 0；黄金重复 SQLite 8 / 8、两个引擎 3 / 3。

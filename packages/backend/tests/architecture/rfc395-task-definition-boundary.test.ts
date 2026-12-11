@@ -409,7 +409,11 @@ test(
         'modules/task-execution/infrastructure/taskListPage/filters.ts',
         'taskWorkgroupNameExpression(db, alias)',
       ],
-      ['modules/collaboration/infrastructure/taskQuestions.ts', 't.workgroupConfig?.launch.mode'],
+      // RFC-688: the board's turn-engine workgroup check moved to collaboration's application.
+      [
+        'modules/collaboration/application/questions/taskQuestionBoard.ts',
+        't.workgroupConfig?.launch.mode',
+      ],
       [
         'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
         'taskRow.workgroupConfig?.launch.mode',

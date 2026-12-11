@@ -15,7 +15,8 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 //     独立提交，外层回滚**带不走**它的写（实测：SQLite 回滚后 'unselected' / 无草稿，
 //     PG 回滚后 'accepted' / 草稿仍在）。SQLite 侧走 `databaseSessionFor` 则两边都正确。
 //
-// 正典是被转发的那批实现——`review.ts` / `taskQuestions.ts` /
+// 正典是被转发的那批实现——`review.ts` / 提问看板（RFC-688 起是 application 的
+// `questions/taskQuestionBoard.ts`，经 `questions/taskQuestionBoardEntry.ts` 载入）/
 // `clarifyRounds.ts` / 作答落定（RFC-683 起是 application 的 `clarify/sealRound.ts` 与
 // `clarify/sealStore.ts` 的事务运行器）。它们的写事务已经全部跑在
 // `databaseSessionFor(db).transaction` 上（RFC-359 W1-T2a/b/c 把同一批文件里的决定 / 派发 /
@@ -34,7 +35,9 @@ import type {
 
 // 保留原路由调用时才载入决定 / 评审实现的惰性时机。
 const loadReviewOperations = () => import('./review')
-const loadQuestionOperations = () => import('./taskQuestions')
+// RFC-688: the board's use cases are application's; the one entry this adapter loads binds them to the dependency
+// factory statically (one deferred import, as HEAD's `import('./taskQuestions')`; RFC-685 implementation gate N1).
+const loadQuestionOperations = () => import('./questions/taskQuestionBoardEntry')
 const loadClarifyOperations = () => import('./clarifyRounds')
 // RFC-683: the seal use case is application's; its store (the transaction runner and session) is built on this handle.
 const loadClarifySeal = () => import('../application/clarify/sealRound')
@@ -145,20 +148,27 @@ export function createCollaborationRouteOperations(
         request.authority,
       ),
   })
+  // RFC-688: the board's dependencies are built per call, on this handle, by the entry.
+  const board = {
+    db,
+    taskExecutionParticipants: input.taskExecutionParticipants,
+    taskLock: input.taskLock,
+    historyRestrictions: input.historyRestrictions,
+    taskRolePolicy: input.taskRolePolicy,
+  }
   const questions: CollaborationRoutePersistenceOperations['questions'] = Object.freeze({
     list: async (request) =>
       await (
         await loadQuestionOperations()
-      ).listTaskQuestions(db, input.taskExecutionParticipants, request.taskId, {
+      ).listQuestions(board, request.taskId, {
         ...(request.sourceNodeId === undefined ? {} : { sourceNodeId: request.sourceNodeId }),
         ...(request.phase === undefined ? {} : { phase: request.phase }),
       }),
     createManual: async (request) =>
       await (
         await loadQuestionOperations()
-      ).createManualTaskQuestion(
-        db,
-        input.taskExecutionParticipants,
+      ).createManualQuestion(
+        board,
         request.taskId,
         {
           title: request.title,
@@ -166,34 +176,17 @@ export function createCollaborationRouteOperations(
           targetNodeId: request.targetNodeId,
         },
         request.actor,
-        input.taskLock,
-        input.historyRestrictions,
-        input.taskRolePolicy,
       ),
     confirm: async (request) =>
-      await (
-        await loadQuestionOperations()
-      ).confirmTaskQuestion(db, input.taskExecutionParticipants, request.entryId, request.actor),
+      await (await loadQuestionOperations()).confirmQuestion(board, request.entryId, request.actor),
     reassign: async (request) =>
       await (
         await loadQuestionOperations()
-      ).reassignTaskQuestion(
-        db,
-        input.taskExecutionParticipants,
-        request.entryId,
-        request.targetNodeId,
-        request.actor,
-      ),
+      ).reassignQuestion(board, request.entryId, request.targetNodeId, request.actor),
     stage: async (request) =>
       await (
         await loadQuestionOperations()
-      ).stageTaskQuestion(
-        db,
-        input.taskExecutionParticipants.executionPermits,
-        request.entryId,
-        request.staged,
-        request.actor,
-      ),
+      ).stageQuestion(board, request.entryId, request.staged, request.actor),
   })
   const clarify: CollaborationRoutePersistenceOperations['clarify'] = Object.freeze({
     list: async (request) =>
