@@ -20,9 +20,10 @@ RFC-294 S15 第八批（2026-12-11 补入清单）。
        还被 `taskLifecycle.ts:485` 与 `taskRuntimeLifecyclePersistence.ts:195` 取用，留在 infrastructure）。
      - **运行器**：`serializable(body)` 内联 `withSerializableTaskExecution(db, async (tx) => body(session(tx)))`（PostgreSQL SERIALIZABLE、40001 / 40P01 重放整个回调；SQLite 即 `transaction`，
        BEGIN IMMEDIATE、BUSY 重放至多 3 次）。外层最多 8 次的重试循环、预算检查（`attempts++ >= 8` 再 409 `cancel-transition-starved`）、只在 `task-cancel-raced` 上重试，逐字在用例里。
-     - **会话**（10 个成员，各为 HEAD 的一次调用）：`findTask`（T1）、`stampCascadeOrigin`（T2）、`findOwner`（T3）、`revokeOwner(owner, updatedAt)`（T4；用例在 `tokenForOwner` 之后、调用前紧挨着
+     - **会话**（10 个成员，各为 HEAD 的一次调用；非 async，交回查询本身）：`findTask`（T1）、`stampCascadeOrigin`（T2）、`findOwner`（T3）、`revokeOwner(owner, updatedAt)`（T4；用例在 `tokenForOwner` 之后、调用前紧挨着
        取 `Date.now()`）、`cancelStatus`（T5）、`listCancelableRuns`（T6）、`cancelRun`（T7，节点运行的比较并交换写入协议）、`terminalizeIntents`（T8）、`listCancelableChildren`（T9）、
-       `appendLifecycleTransition`（T10）。写语句保持 `.update(<标识符>)` 的写法（s14 与 RFC-328 的扫描只认标识符实参）。
+       `appendLifecycleTransition`（T10）。写语句保持 `.update(<标识符>)` 的写法（s14 与 RFC-328 的扫描只认标识符实参）。`revokeOwner` 绑 `owner.taskId`（所有者行按 `taskId` 读出，
+       值相同，黄金 0 差异）。
      - **其余依赖**：`publishAfterCommit`（R2）；停止端口（`tokenForTask` / `tokenForOwner` / `requestStop` / `awaitStopped`，以 domain 的 `OwnershipToken` / `OwnershipTuple` / `TaskStopCause`
        给出结构化类型——application 不能点名 `ProviderTaskExecutionModule`）；所有权取既有端口的 `Pick<TaskOwnershipPersistence, 'read' | 'markRecoveryRequired'>`。
      - **跨尝试的闭包状态照 HEAD**：`stopToken` 只在 `:756` 取一次、之后 `??=`；`revokedRevision` 在事务里赋值、从不重置（回滚的尝试留下的值带进后续尝试）；清理判定在循环外算一次
@@ -34,11 +35,14 @@ RFC-294 S15 第八批（2026-12-11 补入清单）。
      - **存储**（根句柄）：`queries()`（既有端口 `createTaskDeletionQueries`）、`maintenance()`（既有 `TerminalMaintenanceStore`）、`transaction(body)`（内联 `databaseSessionFor(db).transaction`；
        SQLite BUSY 重放至多 3 次，PostgreSQL 的 `transaction` 不重放）、`afterDeletedCommit(ids)`、`cleanup(plan)`、`announceDeleted(audience)`（帧逐字）。`projectStoredTaskRepositorySurface`
        由 application 直接取（它不在 `PERSISTENCE_SURFACE`，`tests/architecture/rfc294Gates.ts:421-422`；先例 RFC-685 `reviewDecision.ts:50`），设计门核对。
-     - **会话**：`assertClaim`、`participants()`（在 `assertClaim` 之后、HEAD 的位置造删除参与者与 collaboration 的参与者）、`cascade`、`status`、`members`、`deleteFeedback`、`ancestors`、
-       `observeDeleted`（只在给了观测时存在，`ancestors` 的读照旧是有条件的）、`deleteRoot`、`recomputeAncestors`、`finalizeClaim(claim, now)`。
+     - **会话**（设计门定稿，4 个成员；设计门 S4）：`assertClaim`、`participants()`（在 `assertClaim` 之后、HEAD 的位置造删除参与者与 collaboration 的参与者，交回 `{ deletion, collaboration }`，
+       两者都是 application 的端口类型；`cascade`、`status`、`members`、`deleteFeedback`、`ancestors`、`deleteRoot`、`recomputeAncestors` 照 HEAD 在这两个参与者上调——拆成会话的转交成员
+       要么得在会话里存可变状态，要么每个成员各造一次参与者，改变黄金记着的工厂位置与次数；变异 D19“参与者提前造”由黄金与守卫抓）、`observeDeleted`（只在给了观测时存在，`ancestors` 的读照旧
+       是有条件的）、`finalizeClaim(claim, now)`。
      - **其余依赖**：执行许可（`getTaskWriteSem(taskId).acquire()` 在 application 里原样可见，`finally` 释放）、`activity`、`effects`。
      - **绑定**：应用层工厂的 `deleteTask` 端口不变，组合根绑用例与存储工厂，不加控制流（`rfc682` 守卫 `:662`；工厂与组合里不出现语句标记，`:263-281`、`:545`）；`DeleteTaskResult` 无消费者，
-       删除（公开的 `TaskRouteDeleteResult` 已在）。
+       删除；用例的结果用删除端口文件里结构化的 `TaskDeletionResult`——不取公开的 `TaskRouteDeleteResult`：`rfc476` 钉着删除实现不取本模块自己的 `public/`（`:42`、`:369-374`，改指用例后
+       照样成立；设计门 S5）。清理计划类型进 `domain/taskDeleteCleanupPlan.ts`。
    - **两处 HEAD 注释订正**（不改行为）：`:816-818` 说“已取消的子任务”盖戳分支只在竞争里走到——不对：父任务的活驱动级联经调用节点时这是常规路径（引擎的 `cancelChild` 先以 `parent-cascade`
      取消子任务，父的递归再看到它已 `canceled`；`childCallNodeExecution.ts:164-169`、`runChildCallNode.ts:367-374`）；`taskDelete.ts:238-242` 说 PostgreSQL 在串行化失败时重放回调——删除用的是
      `transaction`，只在 SQLite 上重放（`databaseTransaction.ts:264-321`、`:349-361`）。迁移时随文订正。
@@ -65,7 +69,7 @@ RFC-294 S15 第八批（2026-12-11 补入清单）。
    | `domain/`                                         | 清理计划类型                                                                        |
    | `infrastructure/taskDelete.ts`                    | 删除                                                                                |
    | `composition/taskRouteOperations.ts`              | 删除改绑用例与存储工厂（无控制流）                                                  |
-   | `.github/workflows/windows-platform.yml`          | `:395`、`:850` 两处路径清单加新文件（`rfc473`、`rfc474` 要求清单里的路径都存在）    |
+   | `.github/workflows/windows-platform.yml`          | `:395`、`:852` 两处路径清单加新文件（`rfc473`、`rfc474` 要求清单里的路径都存在）    |
 
 ## 1. 盘点（调研于 HEAD `ced721404`）
 
@@ -87,13 +91,25 @@ RFC-294 S15 第八批（2026-12-11 补入清单）。
   端口调用及其前的语句数（预约、清理判定、每次停止端口调用连同原因、所有权读 / 标记；`isActive`、许可的取 / 放、效果、collaboration 与观测、帧；发布及其句柄）、时钟与 id、日志。
   - 可编排的钩子补 CI 走不到的分支：清理策略假件（已盖认领 → 饥饿）、停止端口假件（有无令牌、`tokenForOwner` 回退、超时且有无已撤销的所有者、`requestStop` 时删除或终结子任务以触发吞错）、
     `beforeStatusCas`（竞争与饥饿）；许可假件（`acquire` 时翻转状态、删根、插子任务或推进认领，记录抛错时的释放）、编排的效果（`pending`）、预先认领的树、活跃成员与自有挂载行。
-  - 录制风险：真实的 5 秒停止计时器（每个超时场景两个引擎约 10 秒，或在设计门定可控的计时）；无 `ORDER BY` 的读（PostgreSQL 关 autovacuum、一场景一个世界）；遮蔽 `Date.now()` 与认领
+  - 设计门补的覆盖义务（S3）：无 `ORDER BY` 的读（可取消的节点运行与子任务、后代遍历、工作区、级联查询）只有在夹具的行**不按 id 次序**插入时才看得出重排——世界按乱序插行（变异 M15 / M16
+    排序、反转级联由此被抓）；加一个没有挂载行的成员任务（`d-legacy`），走到删除退回存储的仓库面的分支（`owned.length > 0 ? … : projectStoredTaskRepositorySurface(…)`；变异 D11）。
+  - 走不到的分支（设计门 S3c，如实记载）：删除的“父行缺失”（`tasks_parent_task_id_tasks_id_fk` 级联删除，`schema.ts:1121`，守卫性的）；撤销所有者失手只能在 SQLite 上以同连接的同步写造出
+    （PostgreSQL 的 SERIALIZABLE 下并发写表现为 40001 重放，那个场景的 PostgreSQL 半边不注入）；PostgreSQL 上每次尝试前都改状态的写者最终以 10 次串行化尝试后的原始 40001 收场，而不是 409
+    `cancel-transition-starved`——HEAD 的行为，黄金记着。
+  - 录制风险：真实的 5 秒停止计时器——设计门定为只在录制里给 `setTimeout` 打补丁：记下延时，只在编排的停止永不结束时让 5,000 毫秒的计时器立即触发（快计时器与做 PostgreSQL I/O 的钩子赛跑
+    曾让第一次录制不确定；生产不改）；无 `ORDER BY` 的读（PostgreSQL 关 autovacuum、一场景一个世界）；遮蔽 `Date.now()` 与认领
     ULID；两个引擎的竞争结果不同（SQLite 只能经同连接的钩子写，PostgreSQL 的并发写表现为 40001 重放）；场景之间清空模块级变更队列；`visibleUserIds` 是 Set，记录时排序；清理用编排的效果、不碰
     文件系统；RFC-681～689 的规矩（驱动层时钟读不计、Buffer 先解码再遮蔽、多重集合窗口、`\b` 遮蔽、连接分类、日志级别、录完跑 prettier、一次性钩子在每次录制开始时清）。
 - **原样重放**：RFC-682 的黄金（W01 钉着删除的语句流）、RFC-681 的黄金。
 - **行为套件**（两个引擎）：调研 §3 列的取消与删除套件；时序敏感的（`review-cancel-concurrency` 等）不以重跑掩盖。
-- **随改的锁**：`tests/architecture/rfc328TaskExecutionLedger.ts`（分类正则加新的取消会话文件，`terminal-control` 网关规格改指新家；被移写的子类型在 HEAD 上实测后保持）；
-  `scheduler-audit-s14-tasks-status-blind-write-inventory`（`:55`、`:101`、`:192`、`:222`）；`rfc359-w8-runtime-participants-conformance:626-647`（改指 application，预约的钉按端口调用重写）；
+- **随改的锁**：`tests/architecture/rfc328TaskExecutionLedger.ts`——在 `:399` 之前给 `taskCancelStore.ts` 一个显式的块，交回 HEAD 的分类（control-revision / continuation-admission /
+  `task-lifecycle-revision-and-provider-transaction-cas` / `CanonicalControlTransaction`）：HEAD 上 5 条被移的账本项（任务写 ×2、所有者写、节点运行协议的两条调用方项）都挂在
+  `childTaskLifecycleParticipant.ts#runCancelTransaction` 下，靠的是名字里的大写 “C” 躲过 `/cancel/`；按本设计的成员名，`revokeOwner` 会被 `:407` 的可调用名规则、`cancelStatus` 与 `cancelRun`
+  会被 `:576` 的 `/cancel/` 归成 terminal-control（换了谓词与证明），而没有测试断言子类型、改变不会被发现（设计门 S1；显式块后 108 项、0 未知、分布不变：14 continuation-admission /
+  14 terminal-control）；网关规格（`:748`）改指 `application/taskCancel.ts#cancelTaskProjection`；
+  `scheduler-audit-s14-tasks-status-blind-write-inventory`（只 `:55`、`:101` 要改，`:192`、`:222` 不动）；`fixtures/rfc395-direct-write-ledger.json` 加 `"helpers/taskCancelDeleteGoldens.ts":
+"native-persistence-protocol"`（黄金助手两处同事务的竞争钩子直接写 `nodeRuns`；`tests/architecture/rfc395-fixture-direct-writes.test.ts:29` 在核心层、迁移模式不匹配它，漏了推送即红；设计门 S2）；
+  guard-manifest 里 rfc671 那一行在 HEAD 就记错了行数（1576，文件 1568 行），随改订正；`rfc359-w8-runtime-participants-conformance:626-647`（改指 application，预约的钉按端口调用重写）；
   删除的 7 个导入文件与 `rfc476`、`rfc526`、`rfc359-t7c`、`rfc671`、`rfc370-task-deletion-root-bindings`、`rfc510` 的文本锁；RFC-653 下限（预计 +2 作用域 / +6 入口声明 / +2 转交）；RFC-624 新规则
   `RFC692_RULE`（旧路径 `infrastructure/taskDelete`，参与者文件的三个取消名字禁取）；guard-manifest；池文件重生成；`windows-platform.yml` 两处。不动：RFC-662 预言、`rfc626-*` 的注释（动了会把 CI
   推到完整档）、续跑专用的文本锁。
@@ -101,6 +117,7 @@ RFC-294 S15 第八批（2026-12-11 补入清单）。
 ## 3. 偏离与余项
 
 - 无偏离。
+- 留下的过时注释：`e2e/task-lifecycle-gates.spec.ts:13`、`:351` 与引用参与者行号的结算注释（动 e2e 与 `rfc626-*` 的注释会把 CI 推到完整档，照设计不动）。
 - 余项：续跑与 repo 准备重试（下一批，连同 RFC-681 留下的两个守卫与续跑的死导出）；删除的启动恢复与它重复的收尾事务（恢复与维护一族，2026-12-23 对账定段）；删除的命令上下文（W9-C2，排在本批之后）；
   评审变更队列的模块状态（S20）。
 
@@ -108,4 +125,29 @@ RFC-294 S15 第八批（2026-12-11 补入清单）。
 
 S15 第八批：任务取消与删除进 application，`taskDelete.ts` 删除；task-execution 的路由操作在 infrastructure 只余续跑与 repo 准备重试（下一批）。
 
-## 5. 设计门（待做；排在 RFC-687 提交之后）
+## 5. 设计门（2026-12-11；派生只读 subagent，只审功能；在发布的 RFC-687〔`1ac7db6`，代码即 `6f65373a`〕上按整批模拟）
+
+- **结论**：通过，无阻断项；5 条应改（都是设计文档的缺口，形状本身无功能缺陷）与细项已并入 §0–§3。模拟补丁 42 个文件（新增 11、删除 1、修改 30，+7,167 / −770），在 `1ac7db6` 与
+  origin/main `4f098d3bb` 上都干净合入。
+  - S1 RFC-328 账本的子类型会被悄悄改掉（显式块保持 HEAD 的分类）；S2 直接写行账本漏了新黄金助手（推送即红）；S3 黄金的覆盖义务（乱序插行、没有挂载行的成员任务、走不到的分支与 5 秒计时器的
+    录制）；S4 删除会话的形状（4 个成员，参与者整体交回）；S5 结果类型不取本模块的 `public/`。
+  - 细项：行号（`windows-platform.yml` 是 `:395` / `:852`；s14 只 `:55`、`:101`）；guard-manifest 里 rfc671 的旧行数；`revokeOwner` 绑 `owner.taskId`（值相同）；留下的过时注释；
+    `tasks.test.ts` 在 PostgreSQL 上 “GET /:id/diff includes untracked files” 负载约 15 时失败一次（5 秒的 repo 准备期限；环境性的，与本批无关，记录在此）。
+- **对拍**：入库黄金 20 个场景、每个引擎 45 次调用，HEAD 录、候选重放，完整记录深比较 0 差异（HEAD 对 HEAD、候选对候选也 0 差异；负载下 SQLite 10 / 10、两个引擎 4 / 4，最终夹具 41 / 41）。
+  记录：SQLite 1,269 条语句、BEGIN / COMMIT / ROLLBACK 97 / 61 / 36、旁路事件 769、错误结果 24、行增 / 删 301 / 210、时钟 / id 117 / 9、`task.deleted` 帧 19；PostgreSQL 1,681 条（根 112、
+  事务 1,569）、117 / 80 / 37（76 个串行化）、713、25、301 / 163、104 / 9、13；两个引擎都是 9 个计时器（全部清除）、39 次预约的进出、26 次发布、许可 8 / 8。经参与者的 `cancel`、HEAD 签名的取消
+  包装、路由操作的 `cancel` 与 `delete`、引擎的 `cancelChild`、提供方的取消命令。HTTP 与 MCP（POST cancel、DELETE、`cancel_task`、`delete_task`）每个引擎 10 次调用，遮蔽每次运行的 app home
+  路径后 0 差异。行为套件 107 个文件（含 RFC-681～689 的黄金）：SQLite HEAD 1,476 / 1,476、候选 1,490（唯一的败是加 guard-manifest 行之前的检查，补上后通过）；两个引擎 HEAD 2,297 / 2,297、候选
+  2,311 / 2,311；RFC-681、682 的黄金原样重放。
+- **门的计数（HEAD → 候选）**：RFC-653 615 / 204 / 81 / 25、0 → 617 / 210 / 83 / 25、0（正好 +2 / +6 / +2，下限随之收紧）；RFC-673 235 不变；RFC-662 2,472 不变、预言相同；
+  `architecture-report --gates` 退出 0（模块分层、`backend-value-scc`、上下文 SCC、application 直接副作用 0；task-execution 组合的控制流 9；不可达 4）；RFC-624 规则 50 → 51；guard-manifest
+  486 → 487；s14 状态 / 非状态写 10 / 14 不变（参与者 2 → 1、取消存储 +1）；RFC-328 账本 108 项、分布不变；depcheck 5,024 → 5,029 个模块 0 违例；池文件只读池 814 → 815；启动静态闭包
+  严格 2,998 → 3,001、保守 3,016 → 3,019（得取消与删除的用例与存储，失 `taskDelete.ts`）；tsgo、eslint（36 个 TS 文件）、prettier、`lint:promises` 无问题。
+- **后端全量**（SQLite、提交后的副本）：3,329 个文件、28,769 个用例，28,629 过 / 138 跳 / 2 败——`rfc321`（副本没有 git 历史，HEAD 副本同样失败）与 `rfc395-fixture-direct-writes`（即 S2，补上后
+  复跑通过）。
+- **测试与变异**：新守卫 13 个用例（1,273 行，语料下限 3,000，每条判据带负对照）；入库黄金 `tests/rfc692-task-cancel-delete-goldens.test.ts`（助手 `tests/helpers/taskCancelDeleteGoldens.ts`、夹具
+  `tests/fixtures/rfc692-task-cancel-delete-goldens.json`）。变异 51 个，全部在推送上被抓、0 个只在夜间、0 个漏；既有套件单独抓 17 个。只有守卫抓的：M05、D15、D17（任何可达执行里行为等价）、M20
+  （模块分层门按构造也抓）、M32（只在 PostgreSQL 上可见，夜间黄金也抓）；推送上只有黄金抓的：M26、M27、D12、D14。
+- **模拟相对设计的偏离**（已并入上文）：S1 的显式账本块、S2 的直接写行账本项、S4 的 4 个成员的删除会话、S5 的 `TaskDeletionResult`；domain 文件名 `domain/taskDeleteCleanupPlan.ts`；停止端口就是
+  注册表对象本身；`windows-platform.yml` 两处清单加 `application/taskCancel.ts` 与 `infrastructure/taskCancelStore.ts`；`application/ports/taskDeletionCollaboration.ts` 的头注释随改；
+  rfc671 的 manifest 行订正。
