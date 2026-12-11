@@ -535,7 +535,7 @@ describe('RFC-691 Track 3 — Migration consolidation & V2/V3 PG harness acceler
     )
     expect(fixtureGen).toContain('pgTruncateBaselineCache')
     expect(fixtureGen).toContain('inspectPgSessionCleanliness')
-    expect(fixtureGen).toContain('DISCARD ALL')
+    expect(fixtureGen).toContain('DISCARD PLANS')
     expect(fixtureGen).toContain('truncateDirtyAgentWorkflowTablesAndSequences')
 
     for (const file of TARGET_ONLY_V3_FILES) {

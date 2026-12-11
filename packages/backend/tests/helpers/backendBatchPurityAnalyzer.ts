@@ -611,7 +611,13 @@ function validateScopedEnvUsage(
               const local = el.name.text
               if (orig === 'useScopedEnv') useScopedEnvNames.add(local)
               else if (orig === 'withScopedEnv') withScopedEnvNames.add(local)
-              else violations.add(`scoped-env:banned-import-symbol:${orig}`)
+              else if (
+                orig === 'isReservedScopedEnvKey' ||
+                orig === 'SCOPED_ENV_RESERVED_PREFIXES' ||
+                orig === 'SCOPED_ENV_RESERVED_KEYS'
+              ) {
+                // Pure read-only constants / predicate — zero process.env mutation.
+              } else violations.add(`scoped-env:banned-import-symbol:${orig}`)
             }
           }
         }

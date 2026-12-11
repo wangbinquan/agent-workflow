@@ -108,7 +108,15 @@ async function discardAllPooledSessions(
       reserved.push(await pool.reserve())
     }
     for (const conn of reserved) {
-      await conn.unsafe('DISCARD ALL')
+      // Reset all session GUCs, cursors, listeners, cached plans, sequences, and temp state
+      // WITHOUT executing `DEALLOCATE ALL` (which `DISCARD ALL` runs and which invalidates
+      // Bun.SQL's per-connection client-side prepared-statement cache -> PG error 26000).
+      await conn.unsafe('RESET ALL')
+      await conn.unsafe('CLOSE ALL')
+      await conn.unsafe('UNLISTEN *')
+      await conn.unsafe('DISCARD PLANS')
+      await conn.unsafe('DISCARD SEQUENCES')
+      await conn.unsafe('DISCARD TEMP')
     }
   } finally {
     for (const conn of reserved) {

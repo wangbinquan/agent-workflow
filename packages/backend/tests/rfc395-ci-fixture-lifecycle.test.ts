@@ -538,10 +538,15 @@ describe('RFC-691 T3c truncate pool reuse and fail-closed guards', () => {
         )
         const pids1 = await clientPids()
         expect(pids1.length).toBeGreaterThanOrEqual(1)
+        // Issue a parameterized query so Bun.SQL caches a prepared statement on the pooled connection.
+        expect(await generation.runtime.providerPool().unsafe('SELECT $1::int AS n', [42])).toEqual(
+          [{ n: 42 }],
+        )
         await generation.native.execute("INSERT INTO agent_workflow.items (label) VALUES ('dirty')")
         await generation.closeCurrent()
 
-        // 1. Positive control: clean reuse preserves DB name AND exact pool backend PIDs while resetting rows & sequence.
+        // 1. Positive control: clean reuse preserves DB name AND exact pool backend PIDs while resetting rows & sequence,
+        // and keeps Bun.SQL's prepared-statement cache intact across resets.
         await generation.reset(key)
         await generation.install(key, () => {
           throw new Error('warm truncate reuse must not replay install')
@@ -552,6 +557,9 @@ describe('RFC-691 T3c truncate pool reuse and fail-closed guards', () => {
         const pids2 = await clientPids()
         expect(dbName2).toBe(dbName1)
         expect(pids2).toEqual(pids1)
+        expect(await generation.runtime.providerPool().unsafe('SELECT $1::int AS n', [99])).toEqual(
+          [{ n: 99 }],
+        )
         expect(await generation.native.execute('SELECT * FROM agent_workflow.items')).toEqual([])
         const nextId = Number(
           (
