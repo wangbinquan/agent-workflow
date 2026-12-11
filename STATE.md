@@ -84,6 +84,7 @@
 
 ## 2026-12-09 RFC-682 S15 第四批之二（Done；`da32c89e`；`design/RFC-682-task-route-queries-application/`）
 
+- **Done 之后（2026-12-11）**：夜间 run 48836339237 红在本批黄金的 N01〔postgresql〕——澄清历史索引按进程缓存（守护进程启动时预热），共享 PostgreSQL 批里先跑的文件已把它热起来，首个调用就少一条血统读（17 对 18）。黄金在每个场景录制前照启动预热、N01 首个调用重录（两个引擎各少这一条，结果不变）；同一单元与种子修复前 181 / 1、修复后 182 / 0（design §8）。
 - **CI**：exact SHA `da32c89e` 的主 CI run 48562226060（`mode=full`）第 1 次尝试一格红：迁移分片 5/8 的 `rfc395-v2-integration-research`〔postgresql〕“21 awaiting_human + 8 awaiting_review + 60 interrupted”超时（26.9 s，上限 25 s；随后的“canceling statement due to user request”是超时收尾）。归因为环境：该用例的导入闭包（775 个文件）不含本提交改动的源文件；同一用例〔sqlite〕4.9 → 17.3 s，同分片 193 个 ≥1 s 的用例对 RFC-681 的 run 48508062779 中位慢 1.5 倍（总耗时 1.44 倍）；属 `docs/audit-backlog.md` 已登记的环境性红格（2026-12-06 登记，归属待用户指定，R31），未改，已补登这次再现。其余 28 个作业第 1 次即成功；只重跑失败作业的第 2 次全绿（30 成功、3 跳过；该用例〔postgresql〕7.1 s），不作归因依据。RFC-682 Done；`taskRouteOperations.ts` 删除，S17 模块账本 2 → 1（余 RFC-683）；RFC-683 的设计门在 `da32c89e` 上进行。
 - **本 RFC**：RFC-681 之后 `taskRouteOperations.ts` 余下的读投影（列表 / 摘要含单飞合并、详情、节点运行、事件、stdout、diff）、访问门、multipart、工厂与 RFC-681 的临时导出：
   工厂与用例进 application（工厂调 `requireNodeRunPromptOperations`，进 composition 会让 `rfc510` 红），读投影进 infrastructure 的读适配经端口取用，composition 只装配；

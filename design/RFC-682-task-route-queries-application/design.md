@@ -155,3 +155,17 @@ S15 第四批之二：任务路由整份离开 infrastructure；S17 账本 2 →
   `events-archive`、`rfc311`、w5hn / w7 / w8 路由对拍、`rfc370-m3` 归档、模块合同、`tasks`、`tasks-multipart`、三个 diff 用例）；`tests/architecture/` 全目录（SQLite）150 个文件 1,539 例全过（4 跳）；
   前台 `diff.test.ts`（vitest）13 / 13；入库黄金 SQLite 连跑 10 次、两个引擎连跑 4 次全过。突变核对（提交后的副本）：退回整份依赖时守卫 ⑤ 与黄金 E01 红；M21 时黄金 M01 红；
   M23 时新 diff 用例红。测试未写入真实的 `~/.agent-workflow`。
+
+## 8. Done 之后（2026-12-11）
+
+- **现象**：夜间 `backend-full-nightly` 的 run 48836339237（`d3ec50985`，分片 3/16）红在 `RFC-682 task route read goldens [postgresql] > N01 node runs`：第一个调用 `t1` 录得 17 条语句、夹具是 18 条
+  （结果相同，只少一条）。RFC-687 的实现门在 RFC-690 的夜间共享 PostgreSQL 应用批（同一进程跑 14 个文件）里以种子 5151 复现，单独跑通过。
+- **原因**：少的是澄清历史索引的血统读（`WITH RECURSIVE lineage … migration_row_dispositions … LIMIT 1`，`platform/persistence/schema/history/dispositionArchive.ts`）。索引按数据库句柄的运行期上下文
+  缓存在进程里（`WeakMap`）；守护进程在服务之前预热一次（`bootstrap/daemonApplication.ts` 的 `initializeClarifyHistory`），所以生产上没有任何路由调用会发这条读。黄金不预热：单独的进程里
+  场景第一个读澄清导航的调用会发它（录夹具时就是这样），同一进程里先跑过别的文件、句柄被复用时就不发——共享批里由文件次序决定，是黄金对“新进程”的假设被批跑打破，不是行为变化。
+- **修复**（本提交，测试与夹具，生产代码不动）：`tests/helpers/taskRouteReadGoldens.ts` 在每个场景录制之前、不计入录制地调一次 `initializeClarifyHistory(harness.db)`，与守护进程一样预热；
+  夹具在当前代码上重录，只有 N01 的 `t1` 变：两个引擎各少这一条（SQLite 17 → 16、PostgreSQL 18 → 17），SQLite 的事件位置随之前移一位，结果与其余调用逐字节不变；新的 PostgreSQL 流哈希
+  `d85fdb78…` 正是夜间 run 报出的“Received”。
+- **验证**：同一 14 个文件的单元、种子 5151、夜间模式（全档、两个引擎、`--coverage`）经 CI 分片运行器自己的规划：修复前 181 / 1（就是 N01），修复后 182 / 0；黄金单独跑两个引擎 3 / 3；
+  tsgo、eslint、prettier 无问题，池文件不变。
+- **归属**：黄金是本会话 RFC-682 的产出，由 RFC-690 的夜间共享 PostgreSQL 批跑暴露；本会话修复。

@@ -2696,8 +2696,8 @@
         "outcome": {
           "ok": "0fa7c195662f299cb5aeece7"
         },
-        "statements": 17,
-        "stream": "a13b4bf83122db6349f7a32a",
+        "statements": 16,
+        "stream": "3d5ccd5f2113d8bc9d2b0325",
         "events": [
           {
             "at": 4,
@@ -2705,32 +2705,32 @@
             "detail": "t1"
           },
           {
-            "at": 12,
+            "at": 11,
             "kind": "prompts.read",
             "detail": "prompt of a"
           },
           {
-            "at": 12,
+            "at": 11,
             "kind": "prompts.read",
             "detail": null
           },
           {
-            "at": 12,
+            "at": 11,
             "kind": "prompts.read",
             "detail": null
           },
           {
-            "at": 12,
+            "at": 11,
             "kind": "prompts.read",
             "detail": null
           },
           {
-            "at": 12,
+            "at": 11,
             "kind": "prompts.read",
             "detail": null
           },
           {
-            "at": 12,
+            "at": 11,
             "kind": "prompts.read",
             "detail": null
           }
@@ -3937,8 +3937,8 @@
         "outcome": {
           "ok": "790c06a53d3515a22cb5e1f6"
         },
-        "statements": 18,
-        "stream": "090656f51f624c3d1ed9362a",
+        "statements": 17,
+        "stream": "d85fdb78a89340ede4c8612c",
         "events": [
           {
             "kind": "clarifyNav.latestRoundStatusByRun",
