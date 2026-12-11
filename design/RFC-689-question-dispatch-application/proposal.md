@@ -1,6 +1,7 @@
 # RFC-689 问题派发的用例归位 application（RFC-294 S15 第七批之二）
 
-- **状态**：Draft（2026-12-10：调研完成〔只读 subagent，HEAD `752ef5de`，代码即 RFC-683 的 `91f9053c`〕，待设计门；设计门与实现排在 RFC-684 与 RFC-688 提交之后——
+- **状态**：In Progress（2026-12-11：设计门通过〔在 `fdde7a191` 上按整批模拟，两个引擎 0 差异；3 条应改与 12 条细项已并入，design §5〕；RFC-686 先提交，本批的候选叠在 RFC-686 的候选上，待集中验证与实现门）。
+  Draft 时的记载：2026-12-10 调研完成〔只读 subagent，HEAD `752ef5de`，代码即 RFC-683 的 `91f9053c`〕，待设计门；设计门与实现排在 RFC-684 与 RFC-688 提交之后——
   派发取 RFC-684 迁走的设计者重跑就绪、RFC-688 迁走的看板规则与 `taskNodeHasRun`；宜在 RFC-685 之后，沿用其决定日志作会话成员的命名；共享 RFC-624 迁移规则、RFC-653 下限与
   guard-manifest）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由
   本会话派生的只读 subagent 执行，只审功能。
@@ -9,7 +10,7 @@
 
 ## 1. 背景（调研于 HEAD `752ef5de`）
 
-- `taskQuestionDispatch.ts`（2,530 行）是问题派发：
+- `taskQuestionDispatch.ts`（调研时 2,530 行，HEAD 2,542 行；行号为调研时的，HEAD 的见 design §1）是问题派发：
   - **决定入口** `dispatchTaskQuestionsWithDecision`（`:568-603`）：HTTP `POST /api/tasks/:id/questions/dispatch` 与 MCP `dispatch_task_questions` 经决定命令适配
     （`questionDispatchCommand.ts`）到这里——幂等重放、在问题写锁 B 里选批、规划前沿、一笔大事务里认领条目、铸造重跑、经决定日志接受门的决定并记已提交事件，提交后过屏障再发布；
   - **自动入口** `dispatchTaskQuestions`（`:533-563`）：RFC-683 的自动派发经依赖成员调它（答复链的设计者聚合与问者派发）；
@@ -27,7 +28,8 @@
   - 根句柄上的读取读端口（一成员一条 HEAD 语句或一次参与者调用，交回查询本身）；设计者就绪与看板的读取取 RFC-684、RFC-688 的读端口，在同一个句柄上建；
   - 提交的大事务取事务内会话：运行器内联转交 `databaseSessionFor(db).transaction`，会话成员各为 HEAD 的一次调用，回调与三个 409 内联在用例里；三个哨兵在回调里抛、在运行器之外映射；
   - 决定日志留在 infrastructure、经会话成员取用（RFC-685）；屏障与发布为依赖成员（RFC-683）；问题写锁 B 经执行许可；
-  - RFC-683 的两个派发依赖成员保留，改调 application 的用例。
+  - RFC-683 的两个派发依赖成员保留，改调 application 的用例；
+  - 每处延迟 import 只载入一个入口（入口静态绑定用例与依赖工厂）；RFC-683 留下的三处两段延迟 import（澄清决定命令、调度节拍、路由的作答落定）随本批收口（design §0.4）。
 - **不变**：每条语句（SQL、绑定值、次序、句柄）；事务的原语与回调内次序；锁 B 的三处持有；时钟与 id 的位置；19 个错误构造点与码、三个哨兵的映射；提交后屏障、发布与日志的次序；
   HTTP 与 MCP 的请求与应答（含回执的 `replayed`）；借壳的结果。
 
@@ -46,7 +48,7 @@
 
 ## 6. 验收标准
 
-- **AC-1 落位**：用例在 application、规则在 domain；语句只在 infrastructure 的读端口、会话与存储里；`taskQuestionDispatch.ts` 删除、不留转出。
+- **AC-1 落位**：用例在 application、规则在 domain；语句只在 infrastructure 的读端口、会话与存储里；`taskQuestionDispatch.ts` 删除、不留转出；五处适配各只延迟一个 import（入口）。
 - **AC-2 分层**：application / domain 不取 infrastructure、drizzle、持久化类型（`module-layer-violations` 保持 0）；`backend-value-scc` 0；`application-direct-effect-files` 0。
 - **AC-3 行为**：两个引擎上对 HEAD 完整对拍（设计门与实现门各一次）0 差异；RFC-683 的入库黄金原样重放；新增入库的双引擎黄金（HEAD 录、候选重放）覆盖决定入口、延后标记、借壳与
   CI 今天走不到的分支；既有提问与澄清套件全过。
