@@ -1,0 +1,72 @@
+// RFC-687 (RFC-294 S15 batch 6c) — the review dispatch keeps HEAD 2dbd602's behaviour on both engines.
+//
+// Why this file exists: RFC-687 moved the review dispatch — the last family of collaboration's `infrastructure/review.ts`,
+// now deleted — into application over a read port, a store, a transaction runner with transaction-scoped sessions, the
+// task-keyed lock port and RFC-684's gate park port (the statements in `infrastructure/review/reviewDispatchStore.ts`). The
+// behaviour suites assert responses and rows, not statement streams, the connection a statement runs on, or the
+// position of a lock, port, participant, file or clock call, so this file replays the goldens recorded at HEAD
+// (`tests/helpers/reviewDispatchGoldens.ts` describes what each call keeps) and fails on any difference: a statement added,
+// dropped, reordered, re-bound or moved to another connection, a port or participant call moved across a statement, a
+// clock or id draw moved, a command context built more or less often, a park given a clock HEAD did not give, a hint
+// added or dropped, a different response, error or row. `AW_RFC687_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describeEachProvider } from './helpers/eachProvider'
+import {
+  REVIEW_DISPATCH_GOLDEN_SCENARIOS,
+  lastReviewDispatchFullRecords,
+  recordReviewDispatchGolden,
+  removeReviewDispatchGoldenHomes,
+  type ReviewDispatchGoldenCall,
+} from './helpers/reviewDispatchGoldens'
+
+const FIXTURE = join(import.meta.dir, 'fixtures', 'rfc687-review-dispatch-goldens.json')
+const RECORD = process.env['AW_RFC687_RECORD_GOLDENS'] === '1'
+/** Gate-only: the full normalized records of every call, for the deep comparison (never committed). */
+const FULL_DUMP = process.env['AW_RFC687_FULL_DUMP']
+type Goldens = Record<string, Record<string, readonly ReviewDispatchGoldenCall[]>>
+const goldens: Goldens = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Goldens
+
+afterAll(removeReviewDispatchGoldenHomes)
+
+describe('RFC-687 goldens: the fixture covers every scenario on both engines', () => {
+  test('every scenario has a recording per engine, and nothing is recorded that no scenario makes', () => {
+    if (RECORD) return
+    for (const engine of ['sqlite', 'postgresql'])
+      expect(Object.keys(goldens[engine] ?? {}).sort()).toEqual(
+        [...REVIEW_DISPATCH_GOLDEN_SCENARIOS].sort(),
+      )
+  })
+})
+
+describeEachProvider('RFC-687 review dispatch goldens', (harness) => {
+  for (const name of REVIEW_DISPATCH_GOLDEN_SCENARIOS) {
+    test(
+      name,
+      async () => {
+        const engine = harness.applicationBinding.provider
+        const recorded = await recordReviewDispatchGolden(harness, name)
+        if (FULL_DUMP !== undefined) {
+          const path = `${FULL_DUMP}.${engine}.json`
+          let current: Record<string, unknown> = {}
+          try {
+            current = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+          } catch {
+            // The first scenario of a run starts the dump.
+          }
+          current[name] = lastReviewDispatchFullRecords()
+          writeFileSync(path, `${JSON.stringify(current, null, 1)}\n`)
+        }
+        if (RECORD) {
+          const current = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Goldens
+          current[engine] = { ...(current[engine] ?? {}), [name]: recorded }
+          writeFileSync(FIXTURE, `${JSON.stringify(current, null, 1)}\n`)
+          return
+        }
+        expect(recorded).toEqual(goldens[engine]![name]!)
+      },
+      120_000,
+    )
+  }
+})

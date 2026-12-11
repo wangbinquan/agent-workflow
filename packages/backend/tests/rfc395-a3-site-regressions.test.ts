@@ -237,22 +237,19 @@ describe('RFC-395 A3 source lookup and designer anchors', () => {
         JSON.stringify(record),
         JSON.stringify({ [sourceNodeId]: 'old' }),
       ]) {
+        // RFC-687: the dispatch is application's; the review site reads the consumed edges through its read port.
         const covers = rfc395SourceFunction<(row: { id: string }) => Promise<boolean>>(
-          'modules/collaboration/infrastructure/review.ts',
+          'modules/collaboration/application/review/reviewDispatch.ts',
           'coversSource',
           {
             sourceNodeId,
             sourceRun: { id: 'source-run' },
-            db: {},
-            // RFC-482: the review site reaches the run-selection reader through the participant bindings.
-            args: {
-              taskExecutionParticipants: {
-                createRunSelectionReader: () => ({
-                  consumed: async () =>
-                    Object.entries(headParseConsumedJson(json)).map(
-                      ([producerNodeId, producerRunId]) => ({ producerNodeId, producerRunId }),
-                    ),
-                }),
+            dependencies: {
+              reads: {
+                consumed: async () =>
+                  Object.entries(headParseConsumedJson(json)).map(
+                    ([producerNodeId, producerRunId]) => ({ producerNodeId, producerRunId }),
+                  ),
               },
             },
           },

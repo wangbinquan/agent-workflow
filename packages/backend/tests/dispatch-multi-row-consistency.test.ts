@@ -41,7 +41,7 @@ import { monotonicFactory } from 'ulid'
 const ulid = monotonicFactory()
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

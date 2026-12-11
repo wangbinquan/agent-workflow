@@ -21,7 +21,7 @@ import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrast
 import { taskNodeRunsProjection } from '@/modules/task-execution/application/taskRoutes/taskRouteQueries'
 import { taskRouteReadsFor } from './helpers/taskRouteReads'
 import { freshestPriorRunWithOutput } from '@/modules/task-execution/application/agentRunHistory'
-import { pickFreshestReviewRun } from '@/modules/collaboration/infrastructure/review'
+import { pickFreshestReviewRun } from '@/modules/collaboration/application/review/reviewDispatch'
 import { findSelfGateRunForShard } from './helpers/clarifyUseCases'
 import { isTargetNodeConsumed } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { loadInjectedSnapshotFromFirstAttempt } from '@/modules/memory/application/injection/injectMemory'

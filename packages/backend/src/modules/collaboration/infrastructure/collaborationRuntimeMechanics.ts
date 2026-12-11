@@ -16,13 +16,14 @@ import type { PortArtifactReader } from '@/modules/task-execution/public/queries
 //   · `collaborationWorkgroupClarify.ts` 的 `dbTxSync` + 同步 `setNodeRunStatusTx`；
 //   · `clarify/service.ts` 的两处同步 `.get()` 与短路 stop 的同步 `withOwnedTaskTx`；
 //   （RFC-684：这两个文件的用例已进 `application/clarify/`，语句在 `clarify/roundStore.ts`。）
-//   · `review.ts` 里那一处 defensive park 的同步 `transitionNodeRunStatus`。
+//   · `review.ts` 里那一处 defensive park 的同步 `transitionNodeRunStatus`（RFC-687：派发进
+//     `application/review/reviewDispatch.ts`，语句在 `review/reviewDispatchStore.ts`，`review.ts` 删除）。
 //
 // 合一顺带抹平的实测差异（2026-09-07 双引擎对拍）：PG 那份把 cross-clarify 短路的诊断标签写成
 // `'cross-clarify-stop'`，SQLite 侧是 `'cross-clarify-persistent-stop'`；统一取后者。
 //
-// 保留惰性 import：评审（`review.ts`；RFC-686 起重跑提示上下文经 `review/reviewPromptContextEntry.ts`）与澄清队列
-// （`clarify/queue.ts`）仍在原运行期调用点才载入。
+// 保留惰性 import：评审（RFC-686 起重跑提示上下文经 `review/reviewPromptContextEntry.ts`，RFC-687 起派发经
+// `review/reviewDispatchEntry.ts`，`review.ts` 删除）与澄清队列（`clarify/queue.ts`）仍在原运行期调用点才载入。
 // RFC-684 订正：澄清开轮与交叉澄清短路这两处在 HEAD 取的 `clarify/service.ts`、问题派发那一处取的
 // `taskQuestionDispatch.ts` 并不靠它推迟载入——它们经 `composition.ts` → `clarifyContinuationConvergence.ts` →
 // `clarify/autoDispatchStore.ts` → `taskQuestionDispatch.ts`（RFC-689 起链尾是 `application/questions/questionDispatch.ts`，
@@ -65,19 +66,24 @@ export function createCollaborationRuntimeMechanics(
 ): CollaborationRuntimeMechanics {
   return Object.freeze({
     async dispatchReviewNode(input) {
-      const { dispatchReviewNode } = await import('./review')
-      return dispatchReviewNode({
-        taskExecutionParticipants: dependencies.taskExecutionParticipants,
-        db,
-        upstreamAgents: dependencies.upstreamAgents,
-        taskRolePolicy: dependencies.taskRolePolicy,
-        taskLock: dependencies.taskLock,
-        historyRestrictions: dependencies.historyRestrictions,
-        content: dependencies.content,
-        ...input,
-        reviewArtifacts: dependencies.reviewArtifacts,
-        portArtifactReader: dependencies.portArtifactReaderFor(input.appHome),
-      })
+      // RFC-687: the dispatch is application's use case; the one entry loaded here binds it to the store's dependency
+      // factory statically (one deferred import, as HEAD's `import('./review')`; RFC-685 implementation gate N1).
+      const { dispatchReviewNodeCommand } = await import('./review/reviewDispatchEntry')
+      return dispatchReviewNodeCommand(
+        {
+          taskExecutionParticipants: dependencies.taskExecutionParticipants,
+          db,
+          upstreamAgents: dependencies.upstreamAgents,
+          taskRolePolicy: dependencies.taskRolePolicy,
+          taskLock: dependencies.taskLock,
+          historyRestrictions: dependencies.historyRestrictions,
+          content: dependencies.content,
+          appHome: input.appHome,
+          reviewArtifacts: dependencies.reviewArtifacts,
+          portArtifactReader: dependencies.portArtifactReaderFor(input.appHome),
+        },
+        input,
+      )
     },
     async inspectCrossClarify(input) {
       const { dispatchCrossClarifyNode } =

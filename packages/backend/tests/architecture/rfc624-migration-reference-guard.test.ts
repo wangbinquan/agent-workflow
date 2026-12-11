@@ -121,7 +121,7 @@ describe('RFC-624 migrated-path references', () => {
 })
 
 describe('RFC-624 scanner obligations', () => {
-  test('all forty-nine migration rules remain registered independently', () => {
+  test('all fifty migration rules remain registered independently', () => {
     expect(MIGRATION_REFERENCE_RULES.map((rule) => rule.id)).toEqual([
       'RFC-571',
       'RFC-572',
@@ -170,10 +170,11 @@ describe('RFC-624 scanner obligations', () => {
       'RFC-684',
       'RFC-685',
       'RFC-686',
+      'RFC-687',
       'RFC-688',
       'RFC-689',
     ])
-    expect(new Set(MIGRATION_REFERENCE_RULES.map((rule) => rule.sourceFile)).size).toBe(49)
+    expect(new Set(MIGRATION_REFERENCE_RULES.map((rule) => rule.sourceFile)).size).toBe(50)
   })
 
   test('an empty or missing working-tree corpus fails before zero-reference assertions', () => {

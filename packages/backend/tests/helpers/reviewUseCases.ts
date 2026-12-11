@@ -7,6 +7,11 @@
 // signatures, over the route store's factories (`infrastructure/review/reviewRouteStore.ts`) — the factories the route
 // adapter's and the runtime mechanics' entries call. HEAD's reads that took no participant bindings (`getDocVersionDetail`,
 // `listReviewRounds`) reach no task-execution read; their wrappers build the reads with the test bindings.
+//
+// RFC-687 (RFC-294 S15 batch 6c): the review dispatch under HEAD 2dbd602's signature (`dispatchReviewNode(args)`, the
+// handles and ports in the same object as the business input), over the dispatch store's factory
+// (`infrastructure/review/reviewDispatchStore.ts`) — the factory the runtime mechanics' entry calls; the two pure helpers
+// (`pickFreshestReviewRun`, `loadUpstreamPortKind`) keep their signatures and are handed through.
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -50,12 +55,26 @@ import {
   createReviewRouteDependencies,
   createReviewRouteReads,
 } from '@/modules/collaboration/infrastructure/review/reviewRouteStore'
+import type { ReviewArtifactSelection } from '@/modules/collaboration/application/ports/reviewArtifactSelection'
+import {
+  dispatchReviewNode as dispatchReviewNodeUseCase,
+  type DispatchReviewArgs as DispatchReviewInput,
+  type DispatchReviewResult,
+} from '@/modules/collaboration/application/review/reviewDispatch'
+import { createReviewDispatchDependencies } from '@/modules/collaboration/infrastructure/review/reviewDispatchStore'
+import type { PortArtifactReader } from '@/modules/task-execution/public/queries'
 import { taskExecutionParticipants as testTaskExecutionParticipants } from './taskExecutionParticipantBindings'
 
 export type {
   ReviewBatchComment,
   SubmitReviewDecisionResult,
 } from '@/modules/collaboration/application/review/reviewDecision'
+export {
+  loadUpstreamPortKind,
+  pickFreshestReviewRun,
+  type DispatchReviewResult,
+  type ReviewRunsPicked,
+} from '@/modules/collaboration/application/review/reviewDispatch'
 
 /** HEAD's `SubmitReviewDecisionArgs`: the decision's business input plus the handles and ports it was given. */
 export interface SubmitReviewDecisionArgs extends SubmitReviewDecisionInput {
@@ -292,5 +311,50 @@ export function buildSiblingOutputsBlock(args: {
       upstreamNodeId: args.upstreamNodeId,
       targetPortName: args.targetPortName,
     },
+  )
+}
+
+/** HEAD's `DispatchReviewArgs`: the dispatch's business input plus the handles and ports it was given. */
+export interface DispatchReviewArgs extends DispatchReviewInput {
+  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
+  taskRolePolicy: CollaborationTaskRolePolicy
+  taskLock: HumanGateTaskLockPort
+  historyRestrictions: HistoryRestrictionPort
+  content?: ContentStore
+  upstreamAgents: ReviewUpstreamAgentPort
+  reviewArtifacts?: ReviewArtifactSelection
+  /** Selected by the collaboration factory, outside the public dispatch business input (RFC-526: required). */
+  portArtifactReader: PortArtifactReader
+  db: PersistenceDb
+}
+
+/** HEAD's `dispatchReviewNode(args)`: the task-keyed lock is requested in the call, before any await. */
+export function dispatchReviewNode(args: DispatchReviewArgs): Promise<DispatchReviewResult> {
+  const {
+    taskExecutionParticipants,
+    taskRolePolicy,
+    taskLock,
+    historyRestrictions,
+    content,
+    upstreamAgents,
+    reviewArtifacts,
+    portArtifactReader,
+    db,
+    ...input
+  } = args
+  return dispatchReviewNodeUseCase(
+    createReviewDispatchDependencies({
+      db,
+      appHome: input.appHome,
+      taskExecutionParticipants,
+      taskRolePolicy,
+      taskLock,
+      historyRestrictions,
+      ...(content === undefined ? {} : { content }),
+      upstreamAgents,
+      ...(reviewArtifacts === undefined ? {} : { reviewArtifacts }),
+      portArtifactReader,
+    }),
+    input,
   )
 }

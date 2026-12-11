@@ -186,10 +186,15 @@ describe('source-code grep guard — review distill is a durable committed-event
   // enqueue call so a crash after commit cannot lose the side effect.
   test('review.ts never enqueues inline and the committed-event consumer owns the call', async () => {
     const fs = await import('node:fs')
-    const review = fs.readFileSync(
-      resolve(import.meta.dir, '../src/modules/collaboration/infrastructure/review.ts'),
-      'utf8',
-    )
+    // RFC-687: `review.ts` is deleted; the review use cases (decision, comments, dispatch) are application's.
+    const review = ['reviewDecision.ts', 'reviewComments.ts', 'reviewDispatch.ts']
+      .map((file) =>
+        fs.readFileSync(
+          resolve(import.meta.dir, '../src/modules/collaboration/application/review', file),
+          'utf8',
+        ),
+      )
+      .join('\n')
     const consumer = fs.readFileSync(
       resolve(
         import.meta.dir,

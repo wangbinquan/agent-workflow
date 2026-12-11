@@ -486,9 +486,13 @@ function runnerFindings(text: string): string[] {
     if (stripped.includes(other)) findings.push(`other primitive ${other}`)
   return findings
 }
-/** HEAD's park argument object and the command context input (the round store implements both ports). */
+/**
+ * HEAD's park argument object and the command context input (the round store implements both ports). RFC-687: the clock
+ * is forwarded only when the caller gives one — the round open always does (its `now`); the review dispatch, which also
+ * parks through this port, never did at HEAD 2dbd602 (the park draws it).
+ */
 const PARK_CALL =
-  'return parkPreparedHumanGate({ humanGateOpen: createHumanGateOpenParticipantScope, db: input.db, historyRestrictions: input.historyRestrictions, workspacePresence: input.taskExecutionParticipants.workspacePresence, terminalWorkspacePrune: input.taskExecutionParticipants.terminalWorkspacePrune, content: input.content, prepared: request.prepared,...(request.executionContext === undefined ? {} : { executionContext: request.executionContext }), now: request.now, });'
+  'return parkPreparedHumanGate({ humanGateOpen: createHumanGateOpenParticipantScope, db: input.db, historyRestrictions: input.historyRestrictions, workspacePresence: input.taskExecutionParticipants.workspacePresence, terminalWorkspacePrune: input.taskExecutionParticipants.terminalWorkspacePrune, content: input.content, prepared: request.prepared,...(request.executionContext === undefined ? {} : { executionContext: request.executionContext }),...(request.now === undefined ? {} : { now: request.now }), });'
 const COMMAND_CONTEXT =
   'commandContext: () => createCollaborationCommandContext({ taskExecutionParticipants: input.taskExecutionParticipants, db: input.db, historyRestrictions: input.historyRestrictions, content: input.content, taskRolePolicy: input.taskRolePolicy, taskLock: input.taskLock, })'
 function portFindings(text: string): string[] {

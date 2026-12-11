@@ -13,7 +13,7 @@
 // 覆盖范围（C12）：① ③ 读全部生产文件（语料下限 3,000）与全部用例（语料下限 2,500），先按名字或路径文本筛、再逐个解析 AST；② ④ 读
 // 两个旧文件与四个新文件。
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { sourceUnit } from './architecture/census'
@@ -250,7 +250,9 @@ describe('RFC-493 ② 旧位置不声明、不转出', () => {
   })
 
   test('review.ts 不声明、不转出清单里的名字与 findAllOccurrences', () => {
-    const source = text(oldReview)
+    // RFC-687: review.ts is deleted (its last family, the dispatch, moved to application); a file brought back there
+    // must still not declare or offer them.
+    const source = existsSync(oldReview) ? text(oldReview) : ''
     const declared = new Set(declaredNames(oldReview, source))
     const offered = new Set(offeredNames(oldReview, source))
     for (const name of REVIEW_NAMES) {

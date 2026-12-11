@@ -51,19 +51,19 @@ import { join, resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import {
-  dispatchReviewNode,
-  pickFreshestReviewRun,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode, pickFreshestReviewRun } from './helpers/reviewUseCases'
 
+// RFC-687: the dispatch (and with it `pickFreshestReviewRun`) moved from `infrastructure/review.ts` (deleted) to
+// application.
 const REVIEW_SOURCE_PATH = resolve(
   import.meta.dir,
   '..',
   'src',
   'modules',
   'collaboration',
-  'infrastructure',
-  'review.ts',
+  'application',
+  'review',
+  'reviewDispatch.ts',
 )
 const PATCH_MD_PATH = resolve(
   import.meta.dir,

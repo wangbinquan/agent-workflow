@@ -617,7 +617,9 @@ test('ordinary scheduler and repair dispatch use the selected factory; body read
   const scheduler = source('modules/task-execution/composition/humanGateNodeExecution.ts'),
     repair = source('modules/task-execution/application/taskRepair.ts'),
     factory = source('modules/collaboration/infrastructure/collaborationRuntimeMechanics.ts'),
-    review = source('modules/collaboration/infrastructure/review.ts')
+    // RFC-687: the dispatch is application's use case; the reader selection is its store's dependency.
+    review = source('modules/collaboration/application/review/reviewDispatch.ts'),
+    store = source('modules/collaboration/infrastructure/review/reviewDispatchStore.ts')
   expect(
     calls(scheduler, scheduler, 'state.opts.collaborationRuntime.dispatchReviewNode'),
   ).toHaveLength(1)
@@ -625,10 +627,14 @@ test('ordinary scheduler and repair dispatch use the selected factory; body read
     calls(repair, repair, 'dependencies.collaborationRuntime.dispatchReviewNode'),
   ).toHaveLength(1)
   expect(factory.text).toContain('dependencies.portArtifactReaderFor(input.appHome)')
-  expect(review.text).toContain(
-    'withTaskReviewMutationLock(args.taskId, () => dispatchReviewNodeUnlocked(args))',
+  expect(review.text.replace(/\s+/g, ' ')).toContain(
+    'return dependencies.lock.serialize(args.taskId, () => dispatchReviewNodeUnlocked(dependencies, args), )',
   )
+  expect(store.text).toContain('lock: createTaskReviewMutationLock(),')
   // RFC-526: the reader is a required selection — validated, never replaced by a local default.
-  expect(review.text).toContain('await selectPortArtifactReader(args.portArtifactReader).read(')
+  expect(store.text).toContain(
+    'return selectPortArtifactReader(input.portArtifactReader).read(request)',
+  )
+  expect(review.text).toContain('const artifactRead = await dependencies.readArtifacts({')
   expect(review.text).toContain('fallbackWorkspaceRef: scopeRoot')
 })

@@ -38,7 +38,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 describeEachProvider('RFC-202 T1 — empty-list review auto-approve', (harness) => {

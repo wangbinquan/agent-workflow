@@ -82,7 +82,8 @@ const MECHANICS = at(
 )
 // RFC-684: the clarify round's park is the human-gate park port's implementation.
 const CLARIFY = at('modules', 'collaboration', 'infrastructure', 'clarify', 'roundStore.ts')
-const REVIEW = at('modules', 'collaboration', 'infrastructure', 'review.ts')
+// RFC-687: the review dispatch's dependencies (the required reader, the park through the clarify round store's port).
+const REVIEW = at('modules', 'collaboration', 'infrastructure', 'review', 'reviewDispatchStore.ts')
 const PORT_ROUTE = at('modules', 'task-execution', 'inbound', 'http', 'portArtifactRoutes.ts')
 const DAEMON_TE = at('bootstrap', 'daemonModules', 'taskExecution.ts')
 const DAEMON_DE = at('bootstrap', 'daemonModules', 'digitalEmployee.ts')
@@ -402,16 +403,16 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'runtime.taskExecutionModules.terminalWorkspacePrune',
       ],
     ])
-    for (const [path, holder] of [
-      [CLARIFY, 'input'],
-      [REVIEW, 'args'],
-    ] as const) {
+    for (const [path, holder] of [[CLARIFY, 'input']] as const) {
       const parks = callArguments(path, text(path), 'parkPreparedHumanGate')
       expect(parks).toHaveLength(1)
       expect(parks[0]![0]).toContain(
         `workspacePresence:${holder}.taskExecutionParticipants.workspacePresence`,
       )
     }
+    // RFC-687: the review dispatch parks through the clarify round store's port (no second park call).
+    expect(callArguments(REVIEW, text(REVIEW), 'parkPreparedHumanGate')).toHaveLength(0)
+    expect(callArguments(REVIEW, text(REVIEW), 'createHumanGateParkPort')).toEqual([['input']])
   })
 
   test('单机部署：节点提示与端口工件用此前缺省的根目录显式构造', () => {

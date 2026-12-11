@@ -33,7 +33,7 @@
 //    events, each use case appends its event after its write in the same callback, and nothing adds a facts-changed hint.
 // Only production files are read (this guard never walks the test tree). Every source judgement has a negative control on
 // altered text. Behaviour: `rfc686-review-route-operations-goldens` replays HEAD's statement streams.
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
@@ -934,12 +934,8 @@ function mechanicsFindings(text: string): string[] {
     findings.push('the prompt context is not one deferred import of its entry')
   if (deferred.some((site) => site.startsWith(`${PROMPT}#`) || site.startsWith(`${STORE}#`)))
     findings.push('the use case or the store is deferred separately')
-  if (
-    deferred
-      .filter((site) => site.startsWith(`${REVIEW}#`))
-      .map((site) => site.slice(REVIEW.length + 1))
-      .join(' ') !== 'dispatchReviewNode'
-  )
+  // RFC-687: the dispatch left review.ts (deleted) for its own entry; nothing loads review.ts.
+  if (deferred.some((site) => site.startsWith(`${REVIEW}#`)))
     findings.push('review.ts is loaded for something besides the dispatch')
   for (const site of sites)
     if (
@@ -1045,13 +1041,15 @@ describe('RFC-686 ① the placement', () => {
       expect(reexported).toEqual([])
       // Only the runtime mechanics' dispatch still loads review.ts (and it names what it takes).
       expect(takenFromReview).toEqual([])
-      // review.ts offers none of the three exports it lost; `docVersionRelativePath` stays, private, for the dispatch.
-      const review = read(REVIEW)
-      const offered = offeredNames(REVIEW, review)
-      for (const name of [...MOVED_NAMES, ...NO_LONGER_EXPORTED])
-        expect([name, offered.includes(name)]).toEqual([name, false])
-      expect(declaredNames(REVIEW, review)).toContain('docVersionRelativePath')
-      expect(code(REVIEW, review)).toContain('const bodyPath = docVersionRelativePath(')
+      // RFC-687: review.ts is deleted (no forwarding module); `docVersionRelativePath` moved, private, with the
+      // dispatch's document body write to the dispatch store, so nothing offers the three exports it lost.
+      expect(existsSync(join(SRC, `${REVIEW}.ts`))).toBe(false)
+      const dispatchStore = `${CO}infrastructure/review/reviewDispatchStore`
+      const store = read(dispatchStore)
+      for (const name of NO_LONGER_EXPORTED)
+        expect([name, offeredNames(dispatchStore, store).includes(name)]).toEqual([name, false])
+      expect(declaredNames(dispatchStore, store)).toContain('docVersionRelativePath')
+      expect(code(dispatchStore, store)).toContain('const bodyPath = docVersionRelativePath(')
     },
     CORPUS_TIMEOUT,
   )

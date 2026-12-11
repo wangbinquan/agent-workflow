@@ -204,7 +204,8 @@ describe('RFC-319 DE-28 —— 主体投影替代播种，中立应用图与 SQL
     expect(review).toContain('taskSubjectProjection(')
     for (const path of [
       'packages/backend/src/modules/collaboration/infrastructure/review/reviewRouteStore.ts',
-      'packages/backend/src/modules/collaboration/infrastructure/review.ts',
+      // RFC-687: the dispatch's statements left `review.ts` (deleted) for the dispatch store.
+      'packages/backend/src/modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
     ]) {
       const text = readFileSync(resolve(ROOT, path), 'utf-8')
       expect(text).not.toContain('.from(workflows)')

@@ -36,7 +36,7 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { transitionTaskStatusByEvent } from '@/modules/task-execution/infrastructure/taskLifecycle'
 

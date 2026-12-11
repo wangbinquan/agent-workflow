@@ -60,7 +60,7 @@ import {
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { addReviewComment, buildReviewPromptContext } from './helpers/reviewUseCases'
 import { submitReviewDecision, type SubmitReviewDecisionArgs } from './helpers/reviewUseCases'
 import { DomainError } from '../src/platform/errors/domainErrors'

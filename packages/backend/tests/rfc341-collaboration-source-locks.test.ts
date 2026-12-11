@@ -183,7 +183,10 @@ describe('RFC-341 collaboration owner source locks', () => {
 
   test('covered collaboration writers have no legacy direct broadcaster', () => {
     for (const path of [
-      'modules/collaboration/infrastructure/review.ts',
+      // RFC-687: the review dispatch moved into application; its store and entry stay here (`review.ts` is deleted).
+      'modules/collaboration/application/review/reviewDispatch.ts',
+      'modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
+      'modules/collaboration/infrastructure/review/reviewDispatchEntry.ts',
       // RFC-684: the round open, the readiness, the short circuit and the workgroup clarify use cases left
       // `clarify/service.ts` / `collaborationWorkgroupClarify.ts` for application.
       'modules/collaboration/application/clarify/openRound.ts',

@@ -65,10 +65,13 @@ const SIGNALLED_WRITERS: Readonly<Record<string, Signal>> = {
     'appendHumanGateOpenedCommittedEvent',
     'file',
   ),
-  // Creating a document version for a review round (single-doc or multi-doc).
-  [`${COLLABORATION}review.ts#createDocVersion`]: hint,
-  // The empty-source refresh of a stale review round.
-  [`${COLLABORATION}review.ts#dispatchReviewNodeUnlocked`]: hint,
+  // RFC-687: the review dispatch's writes are its store's and session's members now, each calling the hint HEAD's
+  // `review.ts` gave it. Creating a document version for a review round (single-doc or multi-doc), on the root handle:
+  [`${COLLABORATION}review/reviewDispatchStore.ts#createReviewDispatchStore>insertDocumentVersion`]:
+    hint,
+  // The empty-source refresh of a stale review round (the comment delete and the supersede, HEAD's one hinted block):
+  [`${COLLABORATION}review/reviewDispatchStore.ts#createReviewDispatchSession>supersedePendingDocuments`]:
+    hint,
   // RFC-686: the review comment writes are the route session's members now; each write's committed event is appended by
   // the same session (one transaction, committed or rolled back together), so each member is signalled by it.
   ...Object.fromEntries(

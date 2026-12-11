@@ -43,7 +43,7 @@ import { dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import {
   buildReviewPromptContext,
   getReviewDetail,

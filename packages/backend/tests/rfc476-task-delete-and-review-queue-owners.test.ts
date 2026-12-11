@@ -343,7 +343,12 @@ describe('RFC-476 —— R1 销账与方向', () => {
         'createReviewNodeMutationLock',
         '../reviewMutationLock',
       ],
-      [CO + 'infrastructure/review.ts', 'withTaskReviewMutationLock', './reviewMutationLock'],
+      // RFC-687: the dispatch's task-keyed lock is the lock port its store builds from the adapter.
+      [
+        CO + 'infrastructure/review/reviewDispatchStore.ts',
+        'createTaskReviewMutationLock',
+        '../reviewMutationLock',
+      ],
       [
         CO + 'composition.ts',
         'createTaskReviewMutationLock',

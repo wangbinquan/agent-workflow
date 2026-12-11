@@ -148,8 +148,10 @@ describe('RFC-333 T2 current human-gate inventory', () => {
 
 describe('RFC-333 human-gate open/park cutover inventory', () => {
   test('T6 review target: complete preparation precedes one TaskParkTx and post-commit finalization', () => {
+    // RFC-687: the dispatch is application's use case; it parks through the human-gate park port (RFC-684), whose one
+    // implementation is the clarify round store's `parkPreparedHumanGate` call.
     const dispatch = declaredFunction(
-      'packages/backend/src/modules/collaboration/infrastructure/review.ts',
+      'packages/backend/src/modules/collaboration/application/review/reviewDispatch.ts',
       'dispatchReviewNodeUnlocked',
     )
     const callInventory = calls('review-dispatch-snippet.ts', dispatch)
@@ -157,15 +159,23 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
       callInventory.filter((candidate) => candidate.name === name).length
 
     expect(count('prepareReviewGateOpen')).toBe(1)
-    expect(count('parkPreparedHumanGate')).toBe(1)
+    expect(count('park')).toBe(1)
+    expect(count('parkPreparedHumanGate')).toBe(0)
     expect(count('finalizeCommittedHumanGate')).toBe(1)
     expect(count('setTaskStatus')).toBe(0)
     expect(count('submitTaskContinuationInTransaction')).toBe(0)
+    expect(dispatch).toContain('await dependencies.park.park({')
+    expect(
+      countNamedCalls(
+        'packages/backend/src/modules/collaboration/infrastructure/clarify/roundStore.ts',
+        'parkPreparedHumanGate',
+      ),
+    ).toBe(1)
 
     const position = (name: string): number =>
       callInventory.find((candidate) => candidate.name === name)!.position
     const prepare = position('prepareReviewGateOpen')
-    const park = position('parkPreparedHumanGate')
+    const park = position('park')
     const finalize = position('finalizeCommittedHumanGate')
     expect(prepare).toBeLessThan(park)
     expect(park).toBeLessThan(finalize)

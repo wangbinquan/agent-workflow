@@ -451,7 +451,15 @@ describe('RFC-193 source locks (scopeRoot / review.ts)', () => {
     'composition',
     'taskEngineApplication.ts',
   )
-  const REVIEW = resolve(import.meta.dir, '../src/modules/collaboration/infrastructure/review.ts')
+  // RFC-687: the dispatch moved from `infrastructure/review.ts` (deleted) to application; its statements to the store.
+  const REVIEW = resolve(
+    import.meta.dir,
+    '../src/modules/collaboration/application/review/reviewDispatch.ts',
+  )
+  const REVIEW_STORE = resolve(
+    import.meta.dir,
+    '../src/modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
+  )
   // RFC-359 AC-1（第 8 刀）：两份修复实现合成一份，S1 的锚点随之换到留下的那一份。
   // 合并前**留下的这一份就是直传 `ctx.task.worktreePath` 的**——正是本用例禁止的写法；
   // `deriveScopeRoot` 随合并从退役那份移植过来，本用例是它的红绿依据。RFC-675：用例移到 application。
@@ -477,8 +485,8 @@ describe('RFC-193 source locks (scopeRoot / review.ts)', () => {
   )
 
   test('review.ts never touches task.worktreePath (AC-7)', () => {
-    const src = readFileSync(REVIEW, 'utf8')
-    expect(src).not.toContain('task.worktreePath')
+    for (const path of [REVIEW, REVIEW_STORE])
+      expect(readFileSync(path, 'utf8')).not.toContain('task.worktreePath')
   })
 
   test('task engine application wires top-level scopeRoot; wrapper and node mechanics wire innerStates', () => {

@@ -1151,6 +1151,18 @@ export const RFC686_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-687 (RFC-294 S15 batch 6c): the review dispatch — the last family of collaboration's `infrastructure/review.ts` —
+// left it for application (`application/review/reviewDispatch.ts`, the use case, the freshest review run pick and the
+// upstream port kind), its statements and the document body write for `infrastructure/review/reviewDispatchStore.ts`.
+// `review.ts` is deleted (no forwarding module): no file takes anything from it any more.
+export const RFC687_RULE: MigrationReferenceRule = {
+  id: 'RFC-687',
+  sourceFile: 'packages/backend/tests/rfc687-review-dispatch-application-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取 collaboration infrastructure 已删除的 review.ts（评审派发归 application）',
+  oldPaths: ['modules/collaboration/infrastructure/review'],
+}
+
 // RFC-688 (RFC-294 S15 batch 7a): the question board left collaboration's infrastructure — `taskQuestions.ts` is deleted
 // (no forwarding module): the use cases for application (`application/questions/taskQuestionBoard.ts`), the task admission
 // rule for domain (`domain/taskQuestionAdmission.ts`), the entries' write protocol for
@@ -1232,6 +1244,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC684_RULE,
   RFC685_RULE,
   RFC686_RULE,
+  RFC687_RULE,
   RFC688_RULE,
   RFC689_RULE,
 ] as const

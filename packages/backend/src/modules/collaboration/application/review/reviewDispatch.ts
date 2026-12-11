@@ -1,41 +1,8 @@
-import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
-import { createCollaborationCommandContext } from '@/modules/collaboration/infrastructure/collaborationCommandContext'
-import { parkPreparedHumanGate } from '@/modules/task-execution/public/commands'
-import { createHumanGateOpenParticipantScope } from './humanGateOpenFactory'
-import type { CollaborationTaskRolePolicy } from '../application/ports/collaborationTaskRolePolicy'
-import type { ContentStore } from '@/platform/content/contentStore'
-import {
-  nodeOutputSlot,
-  createRunHistorySnapshot,
-  type NodeRunFactSnapshot,
-  type RunHistoryFacts,
-  isPathishKindString,
-  type PortArtifactReader,
-  loadFrameChain,
-  resolveSourceFrame,
-} from '@/modules/task-execution/public/queries'
-
-import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import { legacyContentRef } from '@/platform/content/contentRef'
-import {
-  contentRowColumns,
-  releaseContentRowsInTx,
-} from '@/platform/content/infrastructure/contentStore'
-import {
-  prepareConsumedInputs,
-  selectPortArtifactReader,
-} from '@/modules/task-execution/public/participants'
-
-import { reviewBodyPath } from '@/platform/content/locations/review'
-import { writeLegacyReviewBody } from './local/fileReviewArtifactContent'
-
-import { nodeRunMintIdentityForSlot } from '@/modules/task-execution/public/types'
-
-import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import type { ReviewArtifactSelection } from '../application/ports/reviewArtifactSelection'
-
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
+// RFC-687 (RFC-294 S15 batch 6c) — the review dispatch use case, moved from HEAD 2dbd602's
+// `infrastructure/review.ts` (deleted): the scheduler's and the repair's dispatch of a `kind: 'review'` node, the freshest
+// review run pick, the upstream port kind, the prior round's selections and the document version creation. Statements
+// are the members of `../ports/reviewDispatch.ts` (implemented in `infrastructure/review/reviewDispatchStore.ts`); the
+// transaction callbacks are written here, inline, and every error is thrown where HEAD threw it.
 import { ulid } from 'ulid'
 import {
   type AgentOutputKind,
@@ -55,63 +22,34 @@ import {
   splitMarkdownDocs,
   REVIEW_APPROVAL_META_PORT,
   REVIEW_APPROVED_PORT_MULTI,
-  SYSTEM_DECIDER,
   type PriorRoundMember,
 } from '@agent-workflow/shared'
-
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { finalizeCommittedHumanGate, prepareReviewGateOpen } from '../application/commandEntries'
-import { readCommittedReviewArtifactBody } from '@/modules/collaboration/public/queries'
-
-import type { ReviewGateOpenDocumentDraft } from '@/modules/collaboration/application/prepareReviewGateOpen'
-
 import type { TaskExecutionContextRef } from '@/modules/task-execution/public/commands'
-
-import type { HumanGateTaskLockPort, ReviewUpstreamAgentPort } from '../composition/required-ports'
 import {
   currentTaskExecutionContext,
-  fenceTaskWrite,
-  withTaskExecutionWrite,
+  prepareConsumedInputs,
 } from '@/modules/task-execution/public/participants'
-import { withTaskReviewMutationLock } from './reviewMutationLock'
+import {
+  nodeOutputSlot,
+  createRunHistorySnapshot,
+  type NodeRunFactSnapshot,
+  type RunHistoryFacts,
+  isPathishKindString,
+  loadFrameChain,
+  resolveSourceFrame,
+} from '@/modules/task-execution/public/queries'
+import { nodeRunMintIdentityForSlot } from '@/modules/task-execution/public/types'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
-import { sha256Hex } from '@/platform/contracts/hash'
-import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
-import { rowToDocVersion } from '../domain/reviewDocumentRows'
+import type { ReviewUpstreamAgentPort } from '../../composition/required-ports'
+import { rowToDocVersion } from '../../domain/reviewDocumentRows'
+import { requireCommittedReviewArtifactReader } from '../commandContext'
+import { finalizeCommittedHumanGate, prepareReviewGateOpen } from '../commandEntries'
+import type { ReviewDispatchDependencies } from '../ports/reviewDispatch'
+import type { ReviewGateOpenDocumentDraft } from '../prepareReviewGateOpen'
 
 const log = createLogger('review')
-
-// ---------------------------------------------------------------------------
-// Path conventions for doc_version body files on disk.
-// ---------------------------------------------------------------------------
-
-/**
- * Relative path (anchored at app home) for a doc_version body. Used both for
- * the DB index and the file on disk. Returns POSIX-style separators so paths
- * round-trip through SQLite cleanly on Windows / macOS / Linux.
- * (RFC-686: no longer exported — its one caller is `createDocVersion` below.)
- */
-function docVersionRelativePath(
-  taskId: string,
-  reviewNodeId: string,
-  portName: string,
-  versionIndex: number,
-  // RFC-079: in multi-document mode each list item gets its own version
-  // sequence under an `item_{i}` segment, so item bodies never collide.
-  // Undefined (single-document) keeps the legacy path byte-for-byte.
-  itemIndex?: number,
-): string {
-  return reviewBodyPath({
-    taskId,
-    reviewNodeId,
-    sourcePortName: portName,
-    versionIndex,
-    itemIndex,
-  })
-}
 
 // ---------------------------------------------------------------------------
 // Review-run picking helpers (RFC-052 reuse + RFC-056 patch-2026-05-26 cci
@@ -155,27 +93,18 @@ export async function pickFreshestReviewRun<R extends RunHistoryFacts>(
 // Scheduler entry point.
 // ---------------------------------------------------------------------------
 
+/** The dispatch's business input (task-execution's `CollaborationReviewDispatchInput`). */
 export interface DispatchReviewArgs {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  taskRolePolicy: CollaborationTaskRolePolicy
-  taskLock: HumanGateTaskLockPort
-  historyRestrictions: HistoryRestrictionPort
-  content?: ContentStore
-  upstreamAgents: ReviewUpstreamAgentPort
-  reviewArtifacts?: ReviewArtifactSelection
-  /** Selected by the collaboration factory, outside the public dispatch business input (RFC-526: required). */
-  portArtifactReader: PortArtifactReader
-  db: PersistenceDb
-  taskId: string
-  appHome: string
-  definition: WorkflowDefinition
-  node: WorkflowNode // the review node
+  readonly taskId: string
+  readonly appHome: string
+  readonly definition: WorkflowDefinition
+  readonly node: WorkflowNode // the review node
   /**
    * RFC-354 — the frame the review node is dispatched in; its park row lives
    * there. Optional only for legacy fixtures; production always passes it.
    */
-  containerRunId?: string | null
-  iteration: number
+  readonly containerRunId?: string | null
+  readonly iteration: number
   /**
    * RFC-193 D9 — the CONTAINING SCOPE's canonical root, used ONLY as the
    * readPortArtifact fallback for pre-RFC-193 rows (archive_json NULL). The
@@ -185,19 +114,19 @@ export interface DispatchReviewArgs {
    * repair derives it from the wrapper run lineage (§4.6). This module must
    * never join paths against a worktree it picked itself (source-locked).
    */
-  scopeRoot: string
+  readonly scopeRoot: string
   /**
    * repos[0] 的 worktreeDirName（多 repo 存量行回退的前缀；单 repo ''）。
    * 省略默认 ''——S1 修复等无 repos 上下文的调用方保持现状语义。
    */
-  repoDirName?: string
+  readonly repoDirName?: string
   /**
    * The driving owner's exact execution context. Every write of the dispatch
    * fences with it first and only falls back to the ambient context
    * (explicit > ambient > ownerless, as `fenceTaskWrite`); the scheduler
    * always passes it, the S1 repair (ownerless control plane) does not.
    */
-  executionContext?: TaskExecutionContextRef
+  readonly executionContext?: TaskExecutionContextRef
 }
 
 export interface DispatchReviewResult {
@@ -220,15 +149,23 @@ export interface DispatchReviewResult {
  *   5. Otherwise transition into awaiting_review, write a new doc_version
  *      file + row at versionIndex = max+1, broadcast review.created.
  */
-export function dispatchReviewNode(args: DispatchReviewArgs): Promise<DispatchReviewResult> {
+export function dispatchReviewNode(
+  dependencies: ReviewDispatchDependencies,
+  args: DispatchReviewArgs,
+): Promise<DispatchReviewResult> {
   // Scheduler dispatch, repair dispatch and every user review mutation share
   // one task-scoped linearization point. Register by the already-authoritative
   // taskId (rather than resolving a review row that may not exist yet).
-  return withTaskReviewMutationLock(args.taskId, () => dispatchReviewNodeUnlocked(args))
+  return dependencies.lock.serialize(args.taskId, () =>
+    dispatchReviewNodeUnlocked(dependencies, args),
+  )
 }
 
-async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<DispatchReviewResult> {
-  const { db, taskId, appHome, node, iteration, scopeRoot, repoDirName } = args
+async function dispatchReviewNodeUnlocked(
+  dependencies: ReviewDispatchDependencies,
+  args: DispatchReviewArgs,
+): Promise<DispatchReviewResult> {
+  const { taskId, node, iteration, scopeRoot, repoDirName } = args
   // RFC-354 (schema v6): the reviewed source is the `__review_input__` edge. A
   // definition reaching this boundary may still be a pre-v6 stored snapshot
   // (repair dispatch, direct callers) — normalize once; a v6 document is a no-op.
@@ -240,20 +177,16 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
   // reached this module, so it depended on the ambient one alone.
   const executionContext = args.executionContext ?? currentTaskExecutionContext(taskId)
 
-  const { docVersions } = tablesOf(db)
   // Re-read only after acquiring the coordinator. A cancel that linearized
   // first must make dispatch a zero-write loser; S1 repair legitimately calls
   // this while the task is already parked awaiting_review.
   const taskRow = (
-    await args.taskExecutionParticipants
-      .createTaskGateQueries(db)
-      .listContexts([taskId])
-      .then((rows) =>
-        rows.map((row) => ({
-          status: row.status,
-          lifecycleEventRevision: row.lifecycleEventRevision,
-        })),
-      )
+    await dependencies.reads.taskContexts(taskId).then((rows) =>
+      rows.map((row) => ({
+        status: row.status,
+        lifecycleEventRevision: row.lifecycleEventRevision,
+      })),
+    )
   )[0]
   if (taskRow === undefined) {
     return {
@@ -319,10 +252,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
   // must be checked for done-ness below — filtering would silently fall back
   // to an OLDER done row instead of failing loudly with review-upstream-not-done.
   const reviewFrame = { containerRunId, iteration }
-  const frameChain = await loadFrameChain(
-    { read: (id) => args.taskExecutionParticipants.createNodeRunQueries(db).read(id) },
-    reviewFrame,
-  )
+  const frameChain = await loadFrameChain({ read: (id) => dependencies.reads.run(id) }, reviewFrame)
   const sourceFrame = resolveSourceFrame({
     sourceNodeId,
     targetNodeId: node.id,
@@ -330,23 +260,20 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
     frame: reviewFrame,
     containerRows: frameChain.rows,
   })
-  const sourceRun = await databaseSessionFor(db).snapshotRead(async (tx) => {
+  const sourceRun = await dependencies.transactions.snapshotRead(async (session) => {
     const selectedSource = sourceFrame.ok
-      ? await args.taskExecutionParticipants
-          .createRunSelectionReader(tx)
-          .current(
-            taskId,
-            nodeOutputSlot(
-              sourceNodeId,
-              definition.nodes.find((source) => source.id === sourceNodeId)?.kind,
-              sourceFrame.frame,
-            ),
-          )
+      ? await session.current(
+          taskId,
+          nodeOutputSlot(
+            sourceNodeId,
+            definition.nodes.find((source) => source.id === sourceNodeId)?.kind,
+            sourceFrame.frame,
+          ),
+        )
       : null
     return selectedSource === null
       ? undefined
-      : ((await args.taskExecutionParticipants.createNodeRunQueries(tx).read(selectedSource.id)) ??
-          undefined)
+      : ((await session.run(selectedSource.id)) ?? undefined)
   })
   if (sourceRun === undefined || sourceRun.status !== 'done') {
     return {
@@ -358,9 +285,8 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
 
   // Read port content. agent.outputKinds tells us if it's a markdown_file
   // (path) versus inline markdown.
-  const portRows = await args.taskExecutionParticipants
-    .createNodeOutputQueries(db)
-    .readPort(sourceRun.id, sourcePortName)
+  const portRows = await dependencies.reads
+    .sourcePort(sourceRun.id, sourcePortName)
     .then((output) => (output === null ? [] : [output]))
   const portRow = portRows[0]
   if (portRow === undefined) {
@@ -373,9 +299,14 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
 
   const upstreamKind =
     portRow.kind ??
-    (await loadUpstreamPortKind(args.upstreamAgents, definition, sourceNodeId, sourcePortName)) ??
     (await loadUpstreamPortKind(
-      args.upstreamAgents,
+      dependencies.upstreamAgents,
+      definition,
+      sourceNodeId,
+      sourcePortName,
+    )) ??
+    (await loadUpstreamPortKind(
+      dependencies.upstreamAgents,
       definition,
       inputSource.nodeId,
       inputSource.portName,
@@ -392,7 +323,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
   // worktree GC), then the SCOPE root as the legacy fallback (pre-RFC-193
   // rows), then missing. Never resolve against a worktree here directly —
   // that re-creates the wrapper-review deadlock this RFC exists to kill.
-  const artifactRead = await selectPortArtifactReader(args.portArtifactReader).read({
+  const artifactRead = await dependencies.readArtifacts({
     taskId,
     archiveJson: portRow.archiveJson ?? null,
     content: portRow.content,
@@ -435,7 +366,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
   }
 
   // Find / create the review node_run row.
-  const reviewRuns = await args.taskExecutionParticipants.createNodeRunQueries(db).list({
+  const reviewRuns = await dependencies.reads.reviewRuns({
     taskId: taskId,
     nodeId: node.id,
     iteration: iteration,
@@ -459,9 +390,10 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
   const coversSource = async (row: NodeRunFactSnapshot): Promise<boolean> => {
     // HEAD looked up a plain object: inherited names also participate in this comparison.
     const consumed = Object.fromEntries(
-      (await args.taskExecutionParticipants.createRunSelectionReader(db).consumed(row.id)).map(
-        (edge) => [edge.producerNodeId, edge.producerRunId],
-      ),
+      (await dependencies.reads.consumed(row.id)).map((edge) => [
+        edge.producerNodeId,
+        edge.producerRunId,
+      ]),
     )
     const c = consumed[sourceNodeId]
     return c === undefined || c === sourceRun.id
@@ -474,15 +406,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
 
   const reuseDocVersions =
     reuse?.status === 'pending' || reuse?.status === 'awaiting_review'
-      ? await db
-          .select()
-          .from(docVersions)
-          .where(
-            and(
-              eq(docVersions.reviewNodeRunId, reuse.id),
-              eq(docVersions.sourcePortName, sourcePortName),
-            ),
-          )
+      ? await dependencies.reads.runPortDocuments(reuse.id, sourcePortName)
       : []
   const pendingReuseDocVersions = reuseDocVersions.filter(
     (document) => document.decision === 'pending',
@@ -498,7 +422,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
   const refreshAwaitingReview =
     reuse?.status === 'awaiting_review' &&
     (!(await coversSource(reuse)) ||
-      (args.reviewArtifacts !== undefined && pendingReuseDocVersions.length === 0))
+      (dependencies.reviewArtifactsSelected && pendingReuseDocVersions.length === 0))
   // RFC-333 T6: every new review-open and every source-refresh round is
   // prepared completely before one TaskParkTx makes the projection visible.
   // Only already-leaked legacy pending rows and same-source repair/resume stay
@@ -510,12 +434,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
     const reviewIteration = reuse?.reviewIteration ?? 0
     const drafts: ReviewGateOpenDocumentDraft[] = []
     if (isMultiDoc) {
-      const prior = await loadPriorRound(db, args.taskExecutionParticipants, appHome, {
-        taskRolePolicy: args.taskRolePolicy,
-        taskLock: args.taskLock,
-        historyRestrictions: args.historyRestrictions,
-        content: args.content,
-        reviewArtifacts: args.reviewArtifacts,
+      const prior = await loadPriorRound(dependencies, {
         taskId,
         reviewNodeId: node.id,
         iteration,
@@ -587,29 +506,13 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
         acceptedItemIndices: [],
         auto: 'empty-list',
       })
-      await withTaskExecutionWrite(db, async (tx) => {
-        await fenceTaskWrite(tx, { taskId, context: executionContext, now: decidedAt })
-        await args.taskExecutionParticipants
-          .createHumanGatePersistenceParticipantInTx(tx)
-          .lockTask(taskId)
+      await dependencies.transactions.write(async (session) => {
+        await session.fence({ taskId, context: executionContext, now: decidedAt })
+        await session.humanGate().lockTask(taskId)
         if (refreshAwaitingReview) {
-          const { docVersions, reviewComments } = tablesOf(tx)
-          const current = await args.taskExecutionParticipants
-            .createNodeRunQueries(tx)
-            .read(reuse.id)
+          const current = await session.run(reuse.id)
           const expectedPendingIds = pendingReuseDocVersions.map((document) => document.id).sort()
-          const currentPendingIds = (
-            await tx
-              .select({ id: docVersions.id })
-              .from(docVersions)
-              .where(
-                and(
-                  eq(docVersions.reviewNodeRunId, reuse.id),
-                  eq(docVersions.sourcePortName, sourcePortName),
-                  eq(docVersions.decision, 'pending'),
-                ),
-              )
-          )
+          const currentPendingIds = (await session.pendingDocumentIds(reuse.id, sourcePortName))
             .map((document) => document.id)
             .sort()
           if (
@@ -624,77 +527,53 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
             )
           }
           if (currentPendingIds.length > 0) {
-            const retired = await tx
-              .select()
-              .from(reviewComments)
-              .where(inArray(reviewComments.docVersionId, currentPendingIds))
-            await releaseContentRowsInTx(tx, 'review-comment', retired, decidedAt)
-            await tx
-              .delete(reviewComments)
-              .where(inArray(reviewComments.docVersionId, currentPendingIds))
-            await tx
-              .update(docVersions)
-              .set({
-                decision: 'superseded',
-                decisionReason: 'upstream-refreshed',
-                decidedBy: SYSTEM_DECIDER,
-                decidedAt,
-              })
-              .where(inArray(docVersions.id, currentPendingIds))
+            const retired = await session.documentComments(currentPendingIds)
+            await session.releaseComments(retired, decidedAt)
             // RFC-633 §2.3: the empty-source refresh retires the pending round without a
-            // committed event; announced once this transaction commits.
-            collaborationFactsChangedAfterCommit(tx, [taskId])
+            // committed event; the member announces it once this transaction commits.
+            await session.supersedePendingDocuments(taskId, currentPendingIds, decidedAt)
           }
-          await args.taskExecutionParticipants
-            .createConsumedInputsParticipantInTx()
-            .record(tx, reuse.id, {
-              legacyJson: consumedJson,
-            })
+          await session.recordConsumed(reuse.id, consumedJson)
         } else if (reuse?.status === 'pending') {
-          await args.taskExecutionParticipants
-            .createHumanGateNodeRunStateParticipantInTx(tx)
-            .transitionNodeRunStatus({
-              nodeRunId: reuse.id,
-              event: { kind: 'park-review' },
-              extra: {
-                identity: {
-                  startedAt: reuse.startedAt ?? decidedAt,
-                },
-                inputs: {
-                  consumedUpstreamRunsJson: consumedJson,
-                },
+          await session.nodeRunState().transitionNodeRunStatus({
+            nodeRunId: reuse.id,
+            event: { kind: 'park-review' },
+            extra: {
+              identity: {
+                startedAt: reuse.startedAt ?? decidedAt,
               },
-            })
+              inputs: {
+                consumedUpstreamRunsJson: consumedJson,
+              },
+            },
+          })
         } else {
-          reviewNodeRunId = await args.taskExecutionParticipants
-            .createHumanGateNodeRunMintParticipantInTx(tx)
-            .mint({
-              ...nodeRunMintIdentityForSlot(
-                {
-                  kind: 'node',
-                  nodeId: node.id,
-                  frame: { containerRunId: containerRunId, iteration: iteration },
-                },
-                { kind: 'current' },
-              ),
-              taskId,
-              nodeId: node.id,
-              status: 'awaiting_review',
-              cause: 'review-park',
-              containerRunId,
-              iteration,
-              overrides: {
-                identity: {
-                  reviewIteration,
-                },
-                inputs: {
-                  consumedUpstreamRunsJson: consumedJson,
-                },
+          reviewNodeRunId = await session.nodeRunMint().mint({
+            ...nodeRunMintIdentityForSlot(
+              {
+                kind: 'node',
+                nodeId: node.id,
+                frame: { containerRunId: containerRunId, iteration: iteration },
               },
-            })
+              { kind: 'current' },
+            ),
+            taskId,
+            nodeId: node.id,
+            status: 'awaiting_review',
+            cause: 'review-park',
+            containerRunId,
+            iteration,
+            overrides: {
+              identity: {
+                reviewIteration,
+              },
+              inputs: {
+                consumedUpstreamRunsJson: consumedJson,
+              },
+            },
+          })
         }
-        const taskHumanGate =
-          args.taskExecutionParticipants.createHumanGatePersistenceParticipantInTx(tx)
+        const taskHumanGate = session.humanGate()
         await taskHumanGate.writeReviewOutput({
           nodeRunId: reviewNodeRunId,
           portName: REVIEW_APPROVED_PORT_MULTI,
@@ -707,26 +586,22 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
           portName: REVIEW_APPROVAL_META_PORT,
           content: meta,
         })
-        await args.taskExecutionParticipants
-          .createHumanGateNodeRunStateParticipantInTx(tx)
-          .transitionNodeRunStatus({
-            nodeRunId: reviewNodeRunId,
-            event: { kind: 'approve-review' },
-            extra: {
-              identity: {
-                finishedAt: decidedAt,
-              },
+        await session.nodeRunState().transitionNodeRunStatus({
+          nodeRunId: reviewNodeRunId,
+          event: { kind: 'approve-review' },
+          extra: {
+            identity: {
+              finishedAt: decidedAt,
             },
-          })
+          },
+        })
         if (refreshAwaitingReview && taskRow.status === 'awaiting_review') {
-          await args.taskExecutionParticipants
-            .createHumanGateTaskTransitionParticipantInTx(tx)
-            .transition({
-              taskId,
-              expectedTaskRevision: taskRow.lifecycleEventRevision,
-              transition: 'release-review',
-              now: decidedAt,
-            })
+          await session.taskTransition().transition({
+            taskId,
+            expectedTaskRevision: taskRow.lifecycleEventRevision,
+            transition: 'release-review',
+            now: decidedAt,
+          })
         }
         await taskHumanGate.appendTextEvent({
           nodeRunId: reviewNodeRunId,
@@ -763,16 +638,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
         })),
       }),
     )
-    const collaboration = createCollaborationCommandContext({
-      taskExecutionParticipants: args.taskExecutionParticipants,
-      db,
-      taskRolePolicy: args.taskRolePolicy,
-      taskLock: args.taskLock,
-      historyRestrictions: args.historyRestrictions,
-      content: args.content,
-      appHome,
-      reviewArtifacts: args.reviewArtifacts,
-    })
+    const collaboration = dependencies.commandContext()
     const prepared = await prepareReviewGateOpen(collaboration, {
       taskId,
       reviewNodeId: node.id,
@@ -796,14 +662,8 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
       documents: drafts,
     })
     if (prepared.kind === 'prepared') {
-      await parkPreparedHumanGate({
-        humanGateOpen: createHumanGateOpenParticipantScope,
-        db,
+      await dependencies.park.park({
         prepared: prepared.prepared,
-        historyRestrictions: args.historyRestrictions,
-        workspacePresence: args.taskExecutionParticipants.workspacePresence,
-        terminalWorkspacePrune: args.taskExecutionParticipants.terminalWorkspacePrune,
-        content: args.content,
         ...(executionContext === undefined ? {} : { executionContext }),
       })
     }
@@ -820,9 +680,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
         error: error instanceof Error ? error.message : String(error),
       })
     }
-    const docs = (
-      await db.select().from(docVersions).where(inArray(docVersions.id, prepared.documentIds))
-    )
+    const docs = (await dependencies.reads.documents(prepared.documentIds))
       .map(rowToDocVersion)
       .sort((left, right) => (left.itemIndex ?? 0) - (right.itemIndex ?? 0))
     if (docs.length !== prepared.documentIds.length) {
@@ -856,27 +714,19 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
     // RFC-359 W7：与合一前的 `transitionNodeRunStatus`（同步 `.get()` + 同步 owner 事务，
     // bun:sqlite 独有）逐条同判据——同一条围栏（显式上下文 > 环境上下文 > 无主）+ 同一个
     // 事务内 CAS，只是跑在两引擎共用的写事务上；顺带与紧随其后的 consumed 写并成一笔。
-    await withTaskExecutionWrite(db, async (tx) => {
-      await fenceTaskWrite(tx, { taskId, context: executionContext })
-      await args.taskExecutionParticipants
-        .createHumanGatePersistenceParticipantInTx(tx)
-        .lockTask(taskId)
-      await args.taskExecutionParticipants
-        .createHumanGateNodeRunStateParticipantInTx(tx)
-        .transitionNodeRunStatus({
-          nodeRunId: reviewNodeRunId,
-          event: { kind: 'park-review' },
-          extra: {
-            identity: {
-              startedAt: reuse.startedAt ?? Date.now(),
-            },
+    await dependencies.transactions.write(async (session) => {
+      await session.fence({ taskId, context: executionContext })
+      await session.humanGate().lockTask(taskId)
+      await session.nodeRunState().transitionNodeRunStatus({
+        nodeRunId: reviewNodeRunId,
+        event: { kind: 'park-review' },
+        extra: {
+          identity: {
+            startedAt: reuse.startedAt ?? Date.now(),
           },
-        })
-      await args.taskExecutionParticipants
-        .createConsumedInputsParticipantInTx()
-        .record(tx, reviewNodeRunId, {
-          legacyJson: consumedJson,
-        })
+        },
+      })
+      await session.recordConsumed(reviewNodeRunId, consumedJson)
     })
   } else {
     // No prior review row, OR the freshest is a terminal decision against an
@@ -884,48 +734,40 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
     // reject / iterate). Mint a fresh awaiting_review row carrying the prior
     // reviewIteration — same review round, re-evaluated on the new content.
     reviewIteration = reuse?.reviewIteration ?? 0
-    reviewNodeRunId = await args.taskExecutionParticipants
-      .createHumanGateNodeRunMintOperations(db)
-      .mint({
-        ...nodeRunMintIdentityForSlot(
-          {
-            kind: 'node',
-            nodeId: node.id,
-            frame: { containerRunId: containerRunId, iteration: iteration },
-          },
-          { kind: 'current' },
-        ),
-        taskId,
-        nodeId: node.id,
-        status: 'awaiting_review',
-        cause: 'review-park',
-        containerRunId,
-        iteration,
-        overrides: {
-          identity: {
-            reviewIteration,
-          },
-          inputs: {
-            consumedUpstreamRunsJson: consumedJson,
-          },
+    reviewNodeRunId = await dependencies.store.mintNodeRun({
+      ...nodeRunMintIdentityForSlot(
+        {
+          kind: 'node',
+          nodeId: node.id,
+          frame: { containerRunId: containerRunId, iteration: iteration },
         },
-        ...(executionContext === undefined ? {} : { executionContext }),
-      })
+        { kind: 'current' },
+      ),
+      taskId,
+      nodeId: node.id,
+      status: 'awaiting_review',
+      cause: 'review-park',
+      containerRunId,
+      iteration,
+      overrides: {
+        identity: {
+          reviewIteration,
+        },
+        inputs: {
+          consumedUpstreamRunsJson: consumedJson,
+        },
+      },
+      ...(executionContext === undefined ? {} : { executionContext }),
+    })
   }
 
   // Find any pending doc_version on this run/port. If one exists already,
   // we're being re-entered (resume after daemon restart) — no-op the create
   // and re-broadcast the parked state.
-  const pendingDocVersions = await db
-    .select()
-    .from(docVersions)
-    .where(
-      and(
-        eq(docVersions.reviewNodeRunId, reviewNodeRunId),
-        eq(docVersions.sourcePortName, sourcePortName),
-        eq(docVersions.decision, 'pending'),
-      ),
-    )
+  const pendingDocVersions = await dependencies.reads.pendingDocuments(
+    reviewNodeRunId,
+    sourcePortName,
+  )
   if (isMultiDoc) {
     // Multi-document round: one doc_version per list item, in item order.
     let docs: DocVersion[]
@@ -942,12 +784,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
       // flagging any whose content changed since the human last judged it. This
       // is the single injection point — iterate / reject / refresh / US-2 all
       // re-mint here (design §5). Empty on the first round → all unselected.
-      const prior = await loadPriorRound(db, args.taskExecutionParticipants, appHome, {
-        taskRolePolicy: args.taskRolePolicy,
-        taskLock: args.taskLock,
-        historyRestrictions: args.historyRestrictions,
-        content: args.content,
-        reviewArtifacts: args.reviewArtifacts,
+      const prior = await loadPriorRound(dependencies, {
         taskId,
         reviewNodeId: node.id,
         iteration,
@@ -987,9 +824,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
           { itemIndex: i, itemPath: itemPath ?? null, body },
           priorLookup,
         )
-        const dv = await createDocVersion({
-          db,
-          appHome,
+        const dv = await createDocVersion(dependencies, {
           taskId,
           reviewNodeId: node.id,
           reviewNodeRunId,
@@ -1040,10 +875,9 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
         acceptedItemIndices: [],
         auto: 'empty-list',
       })
-      await withTaskExecutionWrite(db, async (tx) => {
-        await fenceTaskWrite(tx, { taskId, context: executionContext })
-        const taskHumanGate =
-          args.taskExecutionParticipants.createHumanGatePersistenceParticipantInTx(tx)
+      await dependencies.transactions.write(async (session) => {
+        await session.fence({ taskId, context: executionContext })
+        const taskHumanGate = session.humanGate()
         await taskHumanGate.lockTask(taskId)
         await taskHumanGate.writeReviewOutput({
           nodeRunId: reviewNodeRunId,
@@ -1057,17 +891,15 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
           portName: REVIEW_APPROVAL_META_PORT,
           content: meta,
         })
-        await args.taskExecutionParticipants
-          .createHumanGateNodeRunStateParticipantInTx(tx)
-          .transitionNodeRunStatus({
-            nodeRunId: reviewNodeRunId,
-            event: { kind: 'approve-review' },
-            extra: {
-              identity: {
-                finishedAt: decidedAt,
-              },
+        await session.nodeRunState().transitionNodeRunStatus({
+          nodeRunId: reviewNodeRunId,
+          event: { kind: 'approve-review' },
+          extra: {
+            identity: {
+              finishedAt: decidedAt,
             },
-          })
+          },
+        })
         // Persistent, user-visible audit record (node drawer "events" tab) —
         // the dispatch summary string is discarded by runScope and node_runs
         // has no summary column, so this event is the durable trace.
@@ -1100,9 +932,7 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
 
   // Single-document (unchanged).
   if (pendingDocVersions.length === 0) {
-    await createDocVersion({
-      db,
-      appHome,
+    await createDocVersion(dependencies, {
       taskId,
       reviewNodeId: node.id,
       reviewNodeRunId,
@@ -1126,8 +956,6 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
 // ---------------------------------------------------------------------------
 
 export interface CreateDocVersionArgs {
-  db: PersistenceDb
-  appHome: string
   taskId: string
   reviewNodeId: string
   reviewNodeRunId: string
@@ -1169,37 +997,31 @@ export interface CreateDocVersionArgs {
   roundGeneration?: number
 }
 
-async function createDocVersion(args: CreateDocVersionArgs): Promise<DocVersion> {
-  const { docVersions } = tablesOf(args.db)
+async function createDocVersion(
+  dependencies: ReviewDispatchDependencies,
+  args: CreateDocVersionArgs,
+): Promise<DocVersion> {
   // RFC-079 (risk #1): version sequence is per (reviewNodeRun, sourcePort) for
   // single-doc, but per (reviewNodeRun, sourcePort, item_index) in multi-doc —
   // otherwise N items sharing a sourcePort would pollute each other's
   // versionIndex. Single-doc rows match on item_index IS NULL, preserving the
   // exact legacy sequence.
-  const existing = await args.db
-    .select({ versionIndex: docVersions.versionIndex })
-    .from(docVersions)
-    .where(
-      and(
-        eq(docVersions.reviewNodeRunId, args.reviewNodeRunId),
-        eq(docVersions.sourcePortName, args.sourcePortName),
-        args.itemIndex !== undefined
-          ? eq(docVersions.itemIndex, args.itemIndex)
-          : isNull(docVersions.itemIndex),
-      ),
-    )
-    .orderBy(desc(docVersions.versionIndex))
-    .limit(1)
+  const existing = await dependencies.reads.latestVersionIndex({
+    reviewNodeRunId: args.reviewNodeRunId,
+    sourcePortName: args.sourcePortName,
+    itemIndex: args.itemIndex,
+  })
   const nextVersion = (existing[0]?.versionIndex ?? 0) + 1
 
-  const bodyPath = docVersionRelativePath(
-    args.taskId,
-    args.reviewNodeId,
-    args.sourcePortName,
-    nextVersion,
-    args.itemIndex,
-  )
-  writeLegacyReviewBody(args.appHome, bodyPath, args.body)
+  // The body file is written before the version's id and clock are drawn (HEAD's order).
+  const bodyPath = dependencies.files.write({
+    taskId: args.taskId,
+    reviewNodeId: args.reviewNodeId,
+    sourcePortName: args.sourcePortName,
+    versionIndex: nextVersion,
+    itemIndex: args.itemIndex,
+    body: args.body,
+  })
 
   const id = ulid()
   const now = Date.now()
@@ -1214,7 +1036,8 @@ async function createDocVersion(args: CreateDocVersionArgs): Promise<DocVersion>
   // multi-document member carries its inherited staleness (default false).
   const selectionStale: boolean | null =
     args.itemIndex !== undefined ? (args.selectionStale ?? false) : null
-  await insertOne(args.db, docVersions, {
+  // RFC-633 §2.3: gate-round document version writes announce their task after commit (the insert member does).
+  await dependencies.store.insertDocumentVersion({
     id,
     taskId: args.taskId,
     reviewNodeId: args.reviewNodeId,
@@ -1223,16 +1046,8 @@ async function createDocVersion(args: CreateDocVersionArgs): Promise<DocVersion>
     sourcePortName: args.sourcePortName,
     versionIndex: nextVersion,
     reviewIteration: args.reviewIteration,
-    ...contentRowColumns(
-      legacyContentRef('review-body-path', 'local-file', bodyPath, {
-        sha256: sha256Hex(Buffer.from(args.body)),
-        size: Buffer.byteLength(args.body),
-        mediaType: 'text/markdown',
-      }),
-    ),
-    commentsJson: '[]',
-    decision: 'pending',
-    decisionReason: null,
+    bodyPath,
+    body: args.body,
     promptSnapshot: args.promptSnapshot ?? null,
     sourceFilePath,
     itemIndex,
@@ -1241,12 +1056,8 @@ async function createDocVersion(args: CreateDocVersionArgs): Promise<DocVersion>
     selectionStale,
     // RFC-129: internal generation stamp (not surfaced on the DocVersion DTO).
     roundGeneration: args.roundGeneration ?? null,
-    decidedAt: null,
-    decidedBy: null,
     createdAt: now,
   })
-  // RFC-633 §2.3: gate-round document version writes announce their task after commit.
-  collaborationFactsChangedAfterCommit(args.db, [args.taskId])
 
   return {
     id,
@@ -1292,44 +1103,25 @@ async function createDocVersion(args: CreateDocVersionArgs): Promise<DocVersion>
  * data) are skipped — they do not inherit, and `nextGeneration` restarts at 1.
  */
 async function loadPriorRound(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
-  appHome: string,
+  dependencies: ReviewDispatchDependencies,
   args: {
-    taskRolePolicy: CollaborationTaskRolePolicy
-    taskLock: HumanGateTaskLockPort
-    historyRestrictions: HistoryRestrictionPort
-    content?: ContentStore
     taskId: string
     reviewNodeId: string
     iteration: number
-    reviewArtifacts?: ReviewArtifactSelection
   },
 ): Promise<{ members: PriorRoundMember[]; nextGeneration: number }> {
-  const { docVersions } = tablesOf(db)
   // Review node_runs at this workflow iteration (spans reruns + US-2 fresh run).
   const runIds = (
-    await taskExecutionParticipants.createNodeRunQueries(db).listFields(
-      {
-        taskId: args.taskId,
-        nodeId: args.reviewNodeId,
-        iteration: args.iteration,
-      },
-      ['id'],
-    )
+    await dependencies.reads.priorRunIds({
+      taskId: args.taskId,
+      nodeId: args.reviewNodeId,
+      iteration: args.iteration,
+    })
   ).map((r) => r.id)
   if (runIds.length === 0) return { members: [], nextGeneration: 1 }
-  const rows = (
-    await db
-      .select()
-      .from(docVersions)
-      .where(
-        and(
-          eq(docVersions.reviewNodeId, args.reviewNodeId),
-          inArray(docVersions.reviewNodeRunId, runIds),
-        ),
-      )
-  ).filter((r) => r.itemIndex !== null && r.roundGeneration !== null)
+  const rows = (await dependencies.reads.priorRoundDocuments(args.reviewNodeId, runIds)).filter(
+    (r) => r.itemIndex !== null && r.roundGeneration !== null,
+  )
   if (rows.length === 0) return { members: [], nextGeneration: 1 }
   // The immediately-previous generation = rows carrying the max round_generation;
   // the next mint takes maxGen + 1 so the stamp is a strictly-monotonic counter
@@ -1345,20 +1137,13 @@ async function loadPriorRound(
     if (cur === undefined || r.id > cur.id) byIndex.set(idx, r)
   }
   const members: PriorRoundMember[] = []
-  const collaboration = createCollaborationCommandContext({
-    taskExecutionParticipants: taskExecutionParticipants,
-    db,
-    taskRolePolicy: args.taskRolePolicy,
-    taskLock: args.taskLock,
-    historyRestrictions: args.historyRestrictions,
-    content: args.content,
-    appHome,
-    reviewArtifacts: args.reviewArtifacts,
-  })
+  const collaboration = dependencies.commandContext()
   for (const r of byIndex.values()) {
     let body = ''
     try {
-      body = await readCommittedReviewArtifactBody(collaboration, rowToDocVersion(r).bodyPath)
+      body = await requireCommittedReviewArtifactReader(collaboration).read(
+        rowToDocVersion(r).bodyPath,
+      )
     } catch {
       // Missing prior body → treat as "" so any real new content compares as
       // changed (conservative: prefer an extra stale flag over a silent carry).

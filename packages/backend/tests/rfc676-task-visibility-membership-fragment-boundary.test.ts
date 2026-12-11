@@ -506,9 +506,12 @@ describe('RFC-676 ④ the wiring: composition hands them over, bootstrap hands t
     expect(session).toContain('return hasActingMembership(db, taskId, userId)')
     expect(session).toContain('return hasActingMembership(tx, taskId, userId)')
     expect(session).toContain("import { hasActingMembership } from '../taskMembershipStore'")
-    expect(read('modules/collaboration/infrastructure/review.ts')).not.toContain(
-      'hasActingMembership',
-    )
+    // RFC-687: `review.ts` is deleted; the dispatch that was its last family checks no membership either.
+    for (const path of [
+      'modules/collaboration/application/review/reviewDispatch.ts',
+      'modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
+    ])
+      expect([path, read(path).includes('hasActingMembership')]).toEqual([path, false])
     const bindings = read(
       'modules/collaboration/infrastructure/taskExecutionParticipantBindings.ts',
     )

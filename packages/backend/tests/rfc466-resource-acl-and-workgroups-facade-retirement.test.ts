@@ -111,7 +111,12 @@ describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
     )
     expect(review).toContain('dependencies.taskRolePolicy,')
     expect(review).not.toMatch(/import \{[^}]*\bresolveTaskRole\b[^}]*\} from/)
-    expect(read('modules/collaboration/infrastructure/review.ts')).not.toContain('resolveTaskRole')
+    // RFC-687: `review.ts` is deleted; its last family, the dispatch, resolves no role either.
+    for (const path of [
+      'modules/collaboration/application/review/reviewDispatch.ts',
+      'modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
+    ])
+      expect([path, read(path).includes('resolveTaskRole')]).toEqual([path, false])
   })
 
   test('integration 取 resource-catalog public/queries、knowledge-evolution 取 public/types', () => {

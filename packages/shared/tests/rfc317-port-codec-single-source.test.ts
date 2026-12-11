@@ -80,7 +80,8 @@ interface CodecSiteException {
  */
 const CODEC_SITE_EXCEPTIONS: readonly CodecSiteException[] = [
   {
-    file: 'packages/backend/src/modules/collaboration/infrastructure/review.ts',
+    // RFC-687: the review dispatch moved from `infrastructure/review.ts` (deleted) to collaboration's application layer.
+    file: 'packages/backend/src/modules/collaboration/application/review/reviewDispatch.ts',
     why: '评审适配器的分支不只是「怎么切」，还要区分**切出来的是文档正文还是工作区路径**（inlineBodies vs itemPaths，后者随后要去读文件）。它按字符串形态的 upstreamKind 判断，手上没有 ParsedKind，收进统一入口需要先把评审输入的 kind 解析面一起改。',
     removeWhen:
       'RFC-317 B10 或评审域的下一个 RFC：把 review 的 upstreamKind 从字符串换成 ParsedKind，届时这里改走 splitPortItems 并把「正文/路径」的判断交给 handler 的 isReviewableBody。',

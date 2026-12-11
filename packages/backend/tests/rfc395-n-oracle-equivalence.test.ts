@@ -475,7 +475,9 @@ test.each([7, 395, 20261023])(
     }
     expect(
       ledger.sites.some(
-        (entry) => entry.path.endsWith('/review.ts') && entry.whyFrameless.length > 0,
+        // RFC-687: the review reuse pick moved with the dispatch to application.
+        (entry) =>
+          entry.path.endsWith('/review/reviewDispatch.ts') && entry.whyFrameless.length > 0,
       ),
     ).toBe(true)
     const family: RunFamily = { kind: 'node', nodeId: 'review' }

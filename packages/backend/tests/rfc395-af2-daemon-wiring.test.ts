@@ -15,7 +15,7 @@ import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/co
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { readCommittedReviewArtifactBody } from '@/modules/collaboration/public/queries'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { rowToDocVersion } from '@/modules/collaboration/domain/reviewDocumentRows'
 import { readDocVersionBody } from '@/modules/collaboration/infrastructure/review/reviewDocumentBodies'
 import { createLocalRuntimeContent } from '@/bootstrap/contentRuntime'

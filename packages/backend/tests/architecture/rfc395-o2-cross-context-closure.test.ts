@@ -22,7 +22,8 @@ const closed: Readonly<Record<string, readonly string[]>> = {
   'resource-catalog/infrastructure/legacy/agent.ts': ['tasks'],
   'resource-catalog/infrastructure/legacy/workflow.ts': ['tasks'],
   'resource-catalog/infrastructure/legacy/workgroups.ts': ['tasks'],
-  'collaboration/infrastructure/review.ts': ['agents'],
+  // RFC-687: the dispatch's statements (upstream profiles come through the agent port) left `review.ts` for its store.
+  'collaboration/infrastructure/review/reviewDispatchStore.ts': ['agents'],
   'collaboration/infrastructure/humanGateOperationJournal.ts': ['tasks'],
   'task-execution/infrastructure/taskArchiveContentCoordinator.ts': ['clarifyRounds'],
   'task-execution/infrastructure/taskRecoveryOperations.ts': ['clarifyRounds'],
@@ -50,7 +51,7 @@ test('O2 consumers no longer read the closed owner tables', () => {
 test('negative control: aliased session-table read reopens the matching closure', () => {
   expect(
     violations(
-      'collaboration/infrastructure/review.ts',
+      'collaboration/infrastructure/review/reviewDispatchStore.ts',
       `
     import { tablesOf as tables } from '@/platform/persistence/sessionTables'
     const { agents: profiles } = tables(db)

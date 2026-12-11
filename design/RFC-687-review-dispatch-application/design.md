@@ -17,7 +17,7 @@ RFC-294 S15 第六批之三。
      转交一次。
    - **读端口** `ReviewDispatchReads`（根句柄，11 个成员，一成员一条 HEAD 语句或一次参与者调用，交回查询本身）：任务上下文、运行、来源端口、评审运行、已消费、运行的端口文档、上一轮的运行 id、
      上一轮的文档、文档、待审文档、最新版本号（唯一有序的读，`ORDER BY … DESC LIMIT 1`）。读成员不在 `.then` 里映射（RFC-688 实现门 N1；变异 M36）。
-   - **存储** `ReviewDispatchStore`（根句柄的两条写）：`mintNodeRun`（遗留路径在根句柄上的铸行，HEAD `:887-913`，今天走不到——最新运行缺失或终态都走 RFC-333 分支，逐字随迁，设计门细项 N2）、
+   - **存储** `ReviewDispatchStore`（根句柄的两条写）：`mintNodeRun`（遗留路径在根句柄上的铸行，HEAD `:887-913`，今天走不到——最新运行缺失或终态都走 RFC-333 分支，逐字随迁，设计门细项 N2；唯一的出入：成员在请求〔含 `nodeRunMintIdentityForSlot` 的 `randomBytes(8)` 随机数〕求值之后才造铸行操作，HEAD 先造——路径走不到、随机数不可观测，实现门细项 2）、
      `insertDocumentVersion`（插入后在根句柄上发一次 RFC-633 提示，同 HEAD `:1249`）。快照会话 `ReviewSourceSnapshotSession`：`current`、`run`。
    - **写事务的会话** `ReviewDispatchSession`（11 个成员）：围栏、四个参与者的取用器（`humanGate()`、`nodeRunState()`、`nodeRunMint()`、`taskTransition()`）、运行、待审文档 id、文档评论、
      释放评论、`supersedePendingDocuments`、`recordConsumed`。
@@ -81,7 +81,7 @@ RFC-294 S15 第六批之三。
 - **入库黄金** `tests/rfc687-review-dispatch-goldens.test.ts`、助手 `tests/helpers/reviewDispatchGoldens.ts`、夹具 `fixtures/rfc687-review-dispatch-goldens.json`：经运行期机制（带与不带评审产物
   选择）、认领了所有者上下文的评审节点执行器与修复路径 S1 驱动，31 个场景、每个引擎 40 次调用，HEAD 录、候选重放：11 个结果码全覆盖，单文档 / 多文档 / 内联的首开、空源、退回决定、刷新、
   带评论的空源刷新、旧刷新 409（一次性钩子）、待审与等待中的复用、原地创建、两处自动批准、收尾失败、4 个 SQLite 写争用重放；设计门为变异 M43 加场景 D31。按 RFC-681～689 的规矩
-  （驱动层时钟读不计、Buffer 先解码再遮蔽、PostgreSQL 多重集合窗口按事件位置分界、连接按根 / 预留 / 事务三类记、竞态钩子在指名的参与者调用上触发、日志级别钉死、录完跑 prettier、
+  （驱动层时钟读不计、Buffer 先解码再遮蔽、PostgreSQL 的语句流按严格次序比〔派发不发并发语句，用不着多重集合窗口；实现门细项 3〕、连接按根 / 预留 / 事务三类记、竞态钩子在指名的参与者调用上触发、日志级别钉死、录完跑 prettier、
   文档文件写在临时的 app home 里并清理）。
 - **行为套件**（两个引擎）：所有 `review*`、修复 / 转移 / 包装 / 性质的生命周期套件、派发的测试、RFC-681～689 的黄金。
 - **随改的锁**（设计门 S4 补全；原清单照写推送即红）：
@@ -130,3 +130,46 @@ S15 第六批之三：评审派发进 application，`review.ts` 删除；collabo
   M35、M36；只有黄金抓的：M28、M29、M34、M42、M43（靠加的 D31）。
 - **模拟相对设计的偏离**（已并入上文）：停门的时钟可选；参与者经取用器、空源刷新的两条写合成一个发提示的成员；依赖加 `reviewArtifactsSelected` 与 `readArtifacts`；`docVersionRelativePath` 进存储、
   不立 domain 文件；加入口，修复与节点执行器不改；命令上下文照 HEAD 的两处；纯函数的测试从 application 取；黄金加 D31。
+
+## 6. 集中验证（2026-12-11；提交后的副本：`7b19076eb` 的导出加 RFC-686、RFC-689 的终版再加本批）
+
+- **候选**：设计门补丁 3-way 合到 RFC-689 的 cand1（`acc94db`）上，冲突只在 guard-manifest 的 RFC-686 守卫一行（RFC-686 实现门改过它的行数），取补丁的结构、行数按合并后的文件
+  实测（1,567）；池文件同步（只读池 814，不变）；得 `a36b2f9`。RFC-689 实现门补了黄金 Q02h 之后，本批的差异原样重放到 RFC-689 的 cand2（`4e40be3`，即发布的 `85bdff3c`）上，得
+  `fccd590`，差异逐行相同（`index` 行除外），tsgo 无问题、manifest 486 行一致。
+- **静态**（`a36b2f9`）：tsgo、eslint `--max-warnings 0`（57 个后端 TS 文件，另 shared 的一个测试文件）、prettier（63 个文件）、`lint:promises` 无问题；depcheck 5,024 个模块 0 违例；
+  `architecture:report --gates` 退出 0（模块分层、`backend-value-scc`、`context-value-sccs`、application 直接副作用、`export *`、legacy 都是 0，不可达生产文件 4）；shared 的
+  `rfc317-port-codec-single-source` 6 / 0。
+- **后端全量**（`a36b2f9`；SQLite、`--isolate --randomize`、三路并行，各自的 home 与临时目录）：3,327 个文件、28,733 个用例，28,594 过 / 138 跳 / 1 败——`rfc321` 是副本没有 git 历史；
+  真实 home 下无遗留。`fccd590` 与它只差 RFC-689 的黄金场景、守卫标题与助手注释（测试文件，本批不碰），结果沿用。
+- **PostgreSQL**（`fccd590`；`r681-pg`，17.12，两个引擎）：本批设计门与 RFC-689 的行为选集之并（232 个文件：评审、派发、提问与澄清的套件，生命周期，HTTP 与 MCP，RFC-681～689 与本批的
+  黄金与守卫），3,597 个用例全过（1,298 秒）。
+- **黄金重复**（`fccd590`）：SQLite 20 / 20（每次 32 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 63 个用例）。
+
+## 7. 实现门（2026-12-11；派生只读 subagent，只审功能；候选 `fccd590`，行为 HEAD `4e40be3`〔即发布的 RFC-689 `85bdff3c`〕）
+
+- **结论**：通过；无阻断、无应改，3 条细项：
+  - 1 `windows-platform.yml` 的两处路径清单列了用例与存储，没列入口 `reviewDispatchEntry.ts`——只改入口的提交不会触发 Windows 那一路（它跑 `rfc370-review-explicit-execution-context` 与
+    `rfc333-human-gate-source-locks`）。已补（两行，`ci-workflow-path-filters` 只查清单里的文件存在）；
+  - 2 遗留铸行“逐字随迁”不完全逐字（§0.2 已注明：成员在请求求值之后造铸行操作；路径走不到）；
+  - 3 黄金的 PostgreSQL 语句流按严格次序比，不是多重集合窗口（§2 已改：派发不发并发语句）。
+  - 本批之外的观察：RFC-682 黄金的 N01 在夜间共享 PostgreSQL 应用批里少一条语句（17 对 18）——在 HEAD `4e40be3` 上同一单元、同一种子同样失败、单独跑通过，不归本批；
+    真实的夜间 run 48836339237（`d3ec50985`）就是这条红。归因与修复另记（RFC-682 的黄金，本会话的产出）。
+- **对拍**：在 HEAD 上用候选的黄金助手两个引擎重录，与入库夹具逐字节相同（31 个场景、每个引擎 40 次调用）；完整记录的深比较 HEAD 对候选两个引擎 0 / 31 差异，计数与设计门相同（SQLite
+  2,209 条语句、PostgreSQL 2,817 条〔根 287、事务 2,530〕；行 +357 / −43 与 +358 / −43；RFC-633 提示 / 汇 8 / 7 与 7 / 7；时钟 / id 189 / 39 与 188 / 39；报错 1；工厂 / 参与者调用 259 / 280 与
+  251 / 271；围栏 16 与 12——差在 SQLite 的四次重放）。两个引擎相同：任务锁请求 / 进入 / 退出 40 / 40 / 40，准备 / 停门 / 收尾各 12，命令上下文 20，`withTaskExecutionWrite` 12，文件写 5、
+  已提交正文读 16、产物选择与读 32、上游代理读 31、环境上下文查找 38、发布 12。另加 5 个场景（可复活的失败与中断任务经运行期机制与执行器、同一任务的两个并发派发被锁串行、带评论的多文档刷新经开门
+  与产物选择、已取消任务上的执行器）：36 个场景、每个引擎 46 次调用，0 差异。澄清开轮的停门不变（RFC-684 的黄金记着停门的有序键与 `now`，两个引擎原样重放）。
+- **门的计数**：RFC-653 613 / 198 / 79 / 25 / 0 → 615 / 204 / 81 / 25 / 0（等于下限）；RFC-662 2,472（1,140 个码）；RFC-673 235；RFC-624 49 → 50；guard-manifest 485 → 486（改过的 14 行与新行的
+  行数都等于 `wc -l`）；depcheck 5,021 → 5,024；`architecture-report --gates` 除 SHA 外一致；tsgo（后端与 shared）、eslint、prettier、`lint:promises` 无问题。
+- **时序**：启动静态闭包（78 个装配文件）两边相同（严格 2,997、保守 3,015），四个新模块不在其中；动态边只有 `review.ts` → `review/reviewDispatchEntry.ts` 一处变化。热调用两边都在第 9 个微任务轮次请求
+  任务锁、中间没有事件循环轮转；冷调用时锁请求都先于并行探针的下一跳（HEAD 3 / 3、候选 3 / 3），即入口载入后没有多出的 await；冷调用到锁的总时长受 I/O 支配（HEAD 2～39 个轮转、候选 7～30），即设计门
+  N9 说的只在时序上可见的差别。RFC-633 提示的调用点两边都是 8 个，`review.ts` 的两个照原位进了存储，没有新增。
+- **变异**（64 个：设计门的 44 个全部仍适用，另 20 个）：61 个在推送上被抓，0 个只在夜间被抓；余 3 个——M30（死默认值上的等价变异）、N10（走不到的遗留铸行丢了上下文）、N03（“已提交”的收尾结果
+  在锁着的派发里实际走不到，HEAD 同样没有测试）。三者在 157 个文件的完整行为清单与 PostgreSQL 黄金上也都活着。
+- **黄金的确定性**：ULID 单调、按程序次序编号；墙钟遮蔽；驱动层与日志器的时钟读排除；`[db-slow]` 行丢弃、日志级别钉在 info；SQLite 事务重放的退避固定 100 ms；没有事件泵、RFC-633 汇经 `queueAfterCommit`
+  同步触发；PostgreSQL 每表关 autovacuum、堆序与索引序一致，D31 锁住唯一交出次序的地方；钩子、忙标志、序列计数与事实汇在 `finally` 里重置。余险低：时钟与 id 的分类靠栈帧下标 3（在 `--coverage` 下仍成立）；
+  `Date.now`、日志写手与 `mock.module` 全局打补丁不恢复——只因文件独立进程跑才安全（池判定器确把用 `mock.module` 的文件排除在池外）；临时路径只遮 POSIX 分隔符（黄金不在 Windows 上跑）。负载 8～9、
+  `autovacuum_naptime=1s` 下两个引擎 4 / 4。
+- **CI 基础设施**：池文件与判定器同步（只读 814）；守卫在只读池、黄金独立、`review-rereview-contract-baseline` 留在内存池；照运行器自己的函数：核心模式 1 个工作者 5 个单元 1,841 / 0、3 个工作者 10 个单元
+  1,841 / 0；夜间模式（全档、PostgreSQL、`--coverage`、12 个单元含 6 个共享 PostgreSQL 应用批）2,571 / 1（即上面 RFC-682 的那一条）；PostgreSQL 推送门 17 个文件 224 / 0。
+- **收尾复验**（候选 `1ac7db6` = `fccd590` 加细项 1）：工作流路径相关的 15 个测试文件 193 / 0，prettier 无问题；其余结果沿用（只改了工作流的路径清单）。

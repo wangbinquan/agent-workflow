@@ -322,7 +322,7 @@ export function createHumanGateParkPort(
         ...(request.executionContext === undefined
           ? {}
           : { executionContext: request.executionContext }),
-        now: request.now,
+        ...(request.now === undefined ? {} : { now: request.now }),
       })
     },
   })

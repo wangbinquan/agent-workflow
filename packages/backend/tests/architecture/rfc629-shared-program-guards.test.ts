@@ -111,9 +111,13 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // (measured 2026-12-11, on RFC-686): the question dispatch's transaction became an inline callback of the dispatch
 // store's runner port (still one scope) and the runner forwards inline to `databaseSessionFor(db).transaction` (one more
 // scope, one forwarder, three entry declarations: 612 -> 613, 195 -> 198, 78 -> 79; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 613
-const ENTRY_DECLARATIONS_FLOOR = 198
-const FORWARDERS_FLOOR = 79
+// RFC-687 (measured 2026-12-11, on RFC-686 and RFC-689): the review dispatch's snapshot read and three write transactions
+// became inline callbacks of the dispatch runner's two members (still four scopes) and each member forwards inline to its
+// primitive (`databaseSessionFor(db).snapshotRead`, `withTaskExecutionWrite`: two more scopes, two forwarders, six entry
+// declarations: 613 -> 615, 198 -> 204, 79 -> 81; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 615
+const ENTRY_DECLARATIONS_FLOOR = 204
+const FORWARDERS_FLOOR = 81
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

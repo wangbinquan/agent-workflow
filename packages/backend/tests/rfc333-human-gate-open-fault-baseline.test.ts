@@ -34,7 +34,7 @@ import {
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createClarifyRound } from './helpers/clarifyUseCases'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'

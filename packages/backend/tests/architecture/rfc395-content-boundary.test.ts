@@ -35,7 +35,12 @@ const sites = [
     'reviewStagedPath',
     /`runs\/\.human-gate-staging\//,
   ],
-  ['modules/collaboration/infrastructure/review.ts', 'reviewBodyPath', /writeFileSync\(/],
+  // RFC-687: the document body path and its write moved with the dispatch's statements to the dispatch store.
+  [
+    'modules/collaboration/infrastructure/review/reviewDispatchStore.ts',
+    'reviewBodyPath',
+    /writeFileSync\(/,
+  ],
   ['platform/background/eventsArchiveReader.ts', 'eventArchivePath', /join\(logsDir, taskId/],
   [
     'platform/persistence/sqlite/systemEventsArchive.ts',

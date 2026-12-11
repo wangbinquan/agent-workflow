@@ -34,8 +34,8 @@
       "whyFrameless": "旧 ledger 老化没有 shard/container 上界，不改为单 frame。"
     },
     {
-      "site": "src/modules/collaboration/infrastructure/review.ts#pickFreshestReviewRun:1",
-      "path": "src/modules/collaboration/infrastructure/review.ts",
+      "site": "src/modules/collaboration/application/review/reviewDispatch.ts#pickFreshestReviewRun:1",
+      "path": "src/modules/collaboration/application/review/reviewDispatch.ts",
       "symbol": "pickFreshestReviewRun",
       "ordinal": 1,
       "source": "selection.familyHistory(taskId, {}, { topLevelOnly: true })",
@@ -44,8 +44,8 @@
       "whyFrameless": "review 原地重开沿用跨 container 的旧 reuse 候选。"
     },
     {
-      "site": "src/modules/collaboration/infrastructure/review.ts#pickFreshestReviewRun:2",
-      "path": "src/modules/collaboration/infrastructure/review.ts",
+      "site": "src/modules/collaboration/application/review/reviewDispatch.ts#pickFreshestReviewRun:2",
+      "path": "src/modules/collaboration/application/review/reviewDispatch.ts",
       "symbol": "pickFreshestReviewRun",
       "ordinal": 2,
       "source": "selection.familyHistory(taskId, {}, { topLevelOnly: true, statusIn: ['done'] })",

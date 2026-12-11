@@ -1,5 +1,5 @@
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { rowToDocVersion } from '@/modules/collaboration/domain/reviewDocumentRows'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { createFileReviewArtifactContent } from '@/modules/collaboration/infrastructure/local/fileReviewArtifactContent'
