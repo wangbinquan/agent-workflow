@@ -26,10 +26,8 @@ import {
   countAwaitingClarifyRounds,
   listClarifyRoundSummaries,
 } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import {
-  countPendingReviews,
-  listReviewSummaries,
-} from '@/modules/collaboration/infrastructure/review'
+import { listReviewSummaries } from './helpers/reviewUseCases'
+import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { legacySqliteVisibleTaskIdsOf as visibleTaskIdsOf } from './helpers/legacySqliteTaskAuthorization'
 
 type Db = PersistenceDb

@@ -210,7 +210,7 @@ export interface TaskAgentRunPolicy {
    * so {{__review_rejection__}} / {{__review_comments__}} /
    * {{__iterate_target_port__}} substitute and the auto-appended sections
    * fire. Absent on first runs and on runs that aren't downstream of a
-   * decided review. Built by services/review.ts:buildReviewPromptContext.
+   * decided review. Built by collaboration's `buildReviewPromptContext` (RFC-686: `application/review/reviewPromptContext.ts`).
    */
   reviewContext?: ReviewPromptContext
   /**

@@ -38,10 +38,8 @@ import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLi
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { sealRoundQuestions } from './helpers/clarifyUseCases'
-import {
-  listReviewSummaries,
-  countPendingReviews,
-} from '@/modules/collaboration/infrastructure/review'
+import { listReviewSummaries } from './helpers/reviewUseCases'
+import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastructure/clarifyRounds'
 import { scheduledRowsReferencingWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'

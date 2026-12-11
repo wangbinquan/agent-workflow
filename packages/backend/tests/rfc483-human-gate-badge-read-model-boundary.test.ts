@@ -28,7 +28,7 @@ import {
 } from '@/modules/collaboration/application/humanGateBadges'
 import type { HumanGateBadgeReadModel } from '@/modules/collaboration/application/ports/humanGateBadgeReadModel'
 import { countAwaitingClarifyRounds } from '@/modules/collaboration/infrastructure/clarifyRounds'
-import { countPendingReviews } from '@/modules/collaboration/infrastructure/review'
+import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -205,12 +205,18 @@ describe('RFC-483 —— 徽标读模型只经装配期绑定取谓词', () => {
     const collaboration = productionFiles(CO)
     expect(collaboration.length).toBeGreaterThanOrEqual(150)
     expect(conditionTakes(collaboration)).toEqual([])
-    for (const path of [`${CO}infrastructure/review.ts`, `${CO}infrastructure/clarifyRounds.ts`]) {
+    // RFC-686: the review badge count left `review.ts` for its own read model file.
+    for (const path of [
+      `${CO}infrastructure/review/pendingReviewCount.ts`,
+      `${CO}infrastructure/clarifyRounds.ts`,
+    ]) {
       const text = read(path)
       for (const name of ['taskGateOpenCondition', 'taskGateVisibleCondition'])
         expect(text, `${path}: ${name}`).toContain(`taskScope.${name}(`)
     }
-    expect(read(`${CO}infrastructure/review.ts`)).toContain('taskScope.nodeRunStatusCondition(')
+    expect(read(`${CO}infrastructure/review/pendingReviewCount.ts`)).toContain(
+      'taskScope.nodeRunStatusCondition(',
+    )
   })
 
   test('负对照：判据认得出命名 import、别名、相对路径、命名空间成员与 re-export', () => {
@@ -322,10 +328,13 @@ describe('RFC-483 —— 查看者判定在 application，读模型端口只收 
       'countPending: async (actor) => await countAwaitingClarifyBadge(badges, actor),',
     )
     // 规则判定（`tasks:read:all`）不再写在两个计数旁边。
-    for (const path of [`${CO}infrastructure/review.ts`, `${CO}infrastructure/clarifyRounds.ts`]) {
+    for (const path of [
+      `${CO}infrastructure/review/pendingReviewCount.ts`,
+      `${CO}infrastructure/clarifyRounds.ts`,
+    ]) {
       const text = read(path)
       const start = text.indexOf(
-        path.endsWith('review.ts')
+        path.endsWith('pendingReviewCount.ts')
           ? 'export async function countPendingReviews('
           : 'export async function countAwaitingClarifyRounds(',
       )

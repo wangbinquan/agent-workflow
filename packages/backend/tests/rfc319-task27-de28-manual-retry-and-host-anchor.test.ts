@@ -31,11 +31,8 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import {
-  listReviewSummaries,
-  countPendingReviews,
-  getReviewDetail,
-} from '@/modules/collaboration/infrastructure/review'
+import { listReviewSummaries, getReviewDetail } from './helpers/reviewUseCases'
+import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
 import { taskFixture, nodeRunFixture, readWorkflowFixtures } from './helpers/model'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
@@ -196,13 +193,23 @@ describe('RFC-319 DE-28 —— 主体投影替代播种，中立应用图与 SQL
       .join('\n')
     expect(composer).not.toContain('hostWorkflow')
     expect(composer).toContain("subject: { kind: 'digital-employee', sourceId: null }")
+    // RFC-686: the review list and detail reads (with the subject projection) left `review.ts` for the route store.
     const review = readFileSync(
-      resolve(ROOT, 'packages/backend/src/modules/collaboration/infrastructure/review.ts'),
+      resolve(
+        ROOT,
+        'packages/backend/src/modules/collaboration/infrastructure/review/reviewRouteStore.ts',
+      ),
       'utf-8',
     )
     expect(review).toContain('taskSubjectProjection(')
-    expect(review).not.toContain('.from(workflows)')
-    expect(review).not.toContain('.innerJoin(workflows')
+    for (const path of [
+      'packages/backend/src/modules/collaboration/infrastructure/review/reviewRouteStore.ts',
+      'packages/backend/src/modules/collaboration/infrastructure/review.ts',
+    ]) {
+      const text = readFileSync(resolve(ROOT, path), 'utf-8')
+      expect(text).not.toContain('.from(workflows)')
+      expect(text).not.toContain('.innerJoin(workflows')
+    }
   })
 
   test('中立应用图为 HTTP 与守护进程绑定同一个端口', () => {

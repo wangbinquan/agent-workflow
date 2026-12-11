@@ -1111,6 +1111,46 @@ export const RFC685_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-686 (RFC-294 S15 batch 6b): the review reads, comments, selection and rerun prompt context left collaboration's
+// `infrastructure/review.ts` for application (`application/review/reviewQueries.ts`, `reviewComments.ts`,
+// `reviewPromptContext.ts`), the badge count for its read model file (`infrastructure/review/pendingReviewCount.ts`).
+// `review.ts` stays (the dispatch, RFC-687), so the rule forbids the moved names on it (no forwarding re-export), and the
+// three exports it no longer offers (`docVersionRelativePath` stays private to the dispatch; `getDocVersion` and
+// `selectPendingDocVersion` went private with their one caller each).
+export const RFC686_RULE: MigrationReferenceRule = {
+  id: 'RFC-686',
+  sourceFile: 'packages/backend/tests/rfc686-review-route-operations-application-boundary.test.ts',
+  title:
+    '没有文件再从 collaboration infrastructure 的 review.ts 取迁走的评审读、徽标计数、评论、选择与重跑提示上下文，也不再取它不再导出的三个名字',
+  oldPaths: [],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/collaboration/infrastructure/review',
+      names: [
+        'ListReviewSummariesFilter',
+        'listReviewSummaries',
+        'countPendingReviews',
+        'getReviewDetail',
+        'listDocVersionsForReview',
+        'getDocVersion',
+        'getDocVersionDetail',
+        'listReviewRounds',
+        'AddReviewCommentArgs',
+        'AddReviewCommentResult',
+        'addReviewComment',
+        'selectPendingDocVersion',
+        'ReviewCommentAuthz',
+        'updateReviewCommentText',
+        'deleteReviewComment',
+        'setDocumentSelection',
+        'buildReviewPromptContext',
+        'buildSiblingOutputsBlock',
+        'docVersionRelativePath',
+      ],
+    },
+  ],
+}
+
 // RFC-688 (RFC-294 S15 batch 7a): the question board left collaboration's infrastructure — `taskQuestions.ts` is deleted
 // (no forwarding module): the use cases for application (`application/questions/taskQuestionBoard.ts`), the task admission
 // rule for domain (`domain/taskQuestionAdmission.ts`), the entries' write protocol for
@@ -1181,6 +1221,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC683_RULE,
   RFC684_RULE,
   RFC685_RULE,
+  RFC686_RULE,
   RFC688_RULE,
 ] as const
 

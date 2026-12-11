@@ -1,0 +1,5689 @@
+{
+  "sqlite": {
+    "C03-writability": [
+      {
+        "label": "add on rd",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task td is 'done'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "3629eee3d252a45cbd1f4db4",
+        "statementCount": 7,
+        "statements": "3336d98d47f68071bb21d749",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on rc",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task tc is 'canceled'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "412d8681261d7f5ae1b20337",
+        "statementCount": 7,
+        "statements": "1f5ac0bde90fe50f90e5a1ef",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on rf",
+        "outcome": {
+          "ok": "869d63f3b1f1bb4c11354558"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "8f9905bd730921b9029ba190",
+        "statementCount": 19,
+        "statements": "006acaf73d5152672cee965a",
+        "rows": "7ac6928d39e556b5d9030c91",
+        "logs": []
+      },
+      {
+        "label": "add on rn",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review rn is not awaiting_review (status=done)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "a5194e2641e3dd9b31db5f54",
+        "statementCount": 7,
+        "statements": "400feb6df7721d8fc566c93f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on re",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review re has no pending doc_version",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "5f21b08b71bd9001855f380c",
+        "statementCount": 8,
+        "statements": "2024e7547305bde7d527155b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on r_nope",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "ca18e0243de78b96b964ea61",
+        "statementCount": 1,
+        "statements": "8695a1dc7ce57ea337c4a094",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "edit on a done task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task td is 'done'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "1a5376618d7820bca2c438e4",
+        "statementCount": 7,
+        "statements": "3336d98d47f68071bb21d749",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "delete on a done task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task td is 'done'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "4fa1268b236ffcffd4c23835",
+        "statementCount": 7,
+        "statements": "3336d98d47f68071bb21d749",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "edit on a failed task",
+        "outcome": {
+          "ok": "234dbbce1162bba71393939b"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [11, "content.columns"],
+          [20, "publish"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "e4286120ba4d7677be2a629b",
+        "statementCount": 20,
+        "statements": "0c01a5388958e9e55994285b",
+        "rows": "f5c4f3205bfc3a0aa7e3bcbb",
+        "logs": []
+      },
+      {
+        "label": "select on a run that is not awaiting",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review rn is not awaiting_review (status=done)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "ba2060be609216fca0d1b245",
+        "statementCount": 7,
+        "statements": "400feb6df7721d8fc566c93f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "edit on an unknown run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "8b92ca5a5707d85d433bdadc",
+        "statementCount": 1,
+        "statements": "8695a1dc7ce57ea337c4a094",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D04-detail-refusals-and-config": [
+      {
+        "label": "detail with rerun configuration",
+        "outcome": {
+          "ok": "a82bceb541ca3c635b653200"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9999753b5b50ff7982f6bbe5",
+        "statementCount": 12,
+        "statements": "2221c8dc4c845712fee18585",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail return-decision",
+        "outcome": {
+          "ok": "8a7c8d870df5a42876ec4d6c"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "f9827b7e804b2a20c23462d8",
+        "statementCount": 12,
+        "statements": "e604bba8ad1ccfb633f39971",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail of a run with no documents",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "no doc_versions for r_empty",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "ca30f6f68e71d7b1827f880a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail of an unknown run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "no doc_versions for r_nope",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "9e03df7f788a24df7c3262c6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail of a deleted workflow",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "workflow wf_gone not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "32a963d866e28892d4d11f6a",
+        "statementCount": 9,
+        "statements": "a0e8890185dbb828f250f51c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail with a corrupt snapshot",
+        "outcome": {
+          "ok": "483691804de3e16ab6a1d4e9"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "fad7151bba5da6f62621571b",
+        "statementCount": 12,
+        "statements": "c4c3444c4a3679e92a154a63",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "versions of an unknown run",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "bff5b8c1c2c71d6522335fdd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "rounds of an unknown run",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "9e03df7f788a24df7c3262c6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L01-list-each-status": [
+      {
+        "label": "list {\"status\":\"pending\"}",
+        "outcome": {
+          "ok": "d2eb2d01d6731931e0253cdb"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "64fd62511d46a0b0070e4f52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"all\"}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"approved\"}",
+        "outcome": {
+          "ok": "aa151b3398bddf38defad4ec"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"rejected\"}",
+        "outcome": {
+          "ok": "cbc47b8e0eebb2748ee633d7"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"iterated\"}",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"pending\",\"limit\":1}",
+        "outcome": {
+          "ok": "304511c39c4780b1548b84b8"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "64fd62511d46a0b0070e4f52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"pending\",\"unbounded\":true}",
+        "outcome": {
+          "ok": "d2eb2d01d6731931e0253cdb"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "64fd62511d46a0b0070e4f52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"limit\":3}",
+        "outcome": {
+          "ok": "62add854f56224d59bfd1a07"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "b799794e28dbddc2b6f77986",
+        "statementCount": 5,
+        "statements": "617e94ddef088b16776ce040",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"unbounded\":true}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "cc7b2301bf647163073155bd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"taskId\":\"t1\"}",
+        "outcome": {
+          "ok": "0cb2915991d830fa8285672a"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"pending\",\"taskId\":\"t2\"}",
+        "outcome": {
+          "ok": "304511c39c4780b1548b84b8"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "64fd62511d46a0b0070e4f52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"workflowId\":\"wf_main\",\"status\":\"all\"}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"workflowId\":\"wf_gone\"}",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "3486e6829ca94e010662d7f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D03-multi-detail-and-rounds": [
+      {
+        "label": "multi detail",
+        "outcome": {
+          "ok": "dbde45e418e165f18504e066"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "reader.read"],
+          [13, "fileContent.read"],
+          [14, "content.text"],
+          [14, "content.text"],
+          [14, "reader.read"],
+          [15, "fileContent.read"],
+          [17, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "d38231a00e430d76b802b728",
+        "statementCount": 18,
+        "statements": "495978b123e99098a7b5c616",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi rounds",
+        "outcome": {
+          "ok": "90a86a2ed2ee308a84166dc6"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [2, "reader.read"],
+          [3, "fileContent.read"],
+          [3, "reader.read"],
+          [4, "fileContent.read"],
+          [5, "reader.read"],
+          [6, "fileContent.read"],
+          [7, "content.text"],
+          [7, "content.text"],
+          [7, "reader.read"],
+          [8, "fileContent.read"]
+        ],
+        "stepDetails": "10a590d75e01d211d3531501",
+        "statementCount": 9,
+        "statements": "84ec98a865611bd5a7bc8a97",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi versions",
+        "outcome": {
+          "ok": "6a4d86a1d2b6ea2d3cbf0f12"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "3c7cdea8c54fc9178b43d295",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "mixed legacy rounds",
+        "outcome": {
+          "ok": "44e2c6f19b28c896ce9c815e"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [2, "reader.read"],
+          [3, "fileContent.read"]
+        ],
+        "stepDetails": "6ecac2572730a195b83c3ca6",
+        "statementCount": 3,
+        "statements": "971abde388059818a8b300ce",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "1 WARN  [review] review round members disagree on decision — writer invariant broken nodeRunId=r3 roundKey=i0-legacy",
+          "3 WARN  [review] doc_versions.commentsJson is not valid JSON; returning empty error=\"JSON Parse error: Expected '}'\""
+        ]
+      },
+      {
+        "label": "mixed legacy detail (invalid archive)",
+        "outcome": {
+          "ok": "240195db8977b37cd07b3638"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "f7232ec1fb15fd428d27b8a4",
+        "statementCount": 13,
+        "statements": "c0065332748cf8c5d5892d1c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "12 WARN  [review] doc_versions.commentsJson is not valid JSON; returning empty error=\"JSON Parse error: Expected '}'\""
+        ]
+      },
+      {
+        "label": "multi list",
+        "outcome": {
+          "ok": "59118df1005a04a4f492d041"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "f108816cfa6f165c5bf0ed22",
+        "statementCount": 5,
+        "statements": "fbfeb415ccb62bed858cfcfd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L03-list-empty-and-badges": [
+      {
+        "label": "list empty",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "4de592c59d0560d336b2f48d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list pending empty",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "a9148e5262320176c215e1ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge empty (admin)",
+        "outcome": {
+          "ok": "5feceb66ffc86f38d952786c"
+        },
+        "steps": [
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "caf3f4d7b631ddedb959d38a",
+        "statementCount": 1,
+        "statements": "c1010d0a92978248590e897b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_admin",
+        "outcome": {
+          "ok": "ef2d127de37b942baad06145"
+        },
+        "steps": [
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "caf3f4d7b631ddedb959d38a",
+        "statementCount": 1,
+        "statements": "c1010d0a92978248590e897b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_owner",
+        "outcome": {
+          "ok": "ef2d127de37b942baad06145"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "bd7f679dcb804f14ac422e6f",
+        "statementCount": 1,
+        "statements": "5d579ce0c26d46b70d81f293",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_member",
+        "outcome": {
+          "ok": "4b227777d4dd1fc61c6f884f"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "933ae3b4354960e7687d0acd",
+        "statementCount": 1,
+        "statements": "fc148a33e41f00fb35dd70c0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_reviewer",
+        "outcome": {
+          "ok": "6b86b273ff34fce19d6b804e"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "1275d5360283596347bfbc92",
+        "statementCount": 1,
+        "statements": "f4276b6dc95285edbe9477cb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_stranger",
+        "outcome": {
+          "ok": "5feceb66ffc86f38d952786c"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "a3d58abe7d42f671938b92e7",
+        "statementCount": 1,
+        "statements": "d399d38737d087f524e989d4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "P01-prompt-context": [
+      {
+        "label": "prompt context p_none",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "d15c1b8642f5045394620b22",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_appr",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "cafd5bb78cf8f235ebad9eaa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_rej",
+        "outcome": {
+          "ok": "55d83ed898e12b7b4804b21c"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "4828d67549fc0c8e39b3e1e5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_sync",
+        "outcome": {
+          "ok": "da8a335f94e8cf7cb8c67e07"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "23bf9047b1c2a27b520f0d18",
+        "statementCount": 6,
+        "statements": "2b018c40827d70a9a717cda3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_plain",
+        "outcome": {
+          "ok": "f71b94c872f4d00fd8756388"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "22052784e613374cc7cf788e",
+        "statementCount": 4,
+        "statements": "d55ebfa871daf2d3ebb69101",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_noagent",
+        "outcome": {
+          "ok": "227495b31617540ba2b718c3"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "92d40950e6d7313a3cf96e02",
+        "statementCount": 3,
+        "statements": "747971e829632a7ea5d76c94",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_missing",
+        "outcome": {
+          "ok": "39d8a574266ee3f91205ff10"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8931f09533ad7ef00ae8329c",
+        "statementCount": 4,
+        "statements": "945e8e59d2ed81d5f1cb2b37",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "3 WARN  [review] sibling-outputs: upstream agent row not found; skipping agentName=gen taskId=p_missing"
+        ]
+      },
+      {
+        "label": "prompt context p_badout",
+        "outcome": {
+          "ok": "119b7d3199069037422e91f5"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "05b0dc568374757791f9ff7f",
+        "statementCount": 4,
+        "statements": "d7f634e9c06f7116380fd28f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_badfm",
+        "outcome": {
+          "ok": "7d20ef339394992408da7627"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "bdca2153d7457c785a335c2f",
+        "statementCount": 4,
+        "statements": "99d24aace3d3537114335656",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_nosib",
+        "outcome": {
+          "ok": "5d1365e9f951373d5bbe5655"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8275e08c77dcaa5e4e8df500",
+        "statementCount": 6,
+        "statements": "8dd5b5fd65f2a601f9f0f337",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_sys",
+        "outcome": {
+          "ok": "80b17faa59cde19269efcedd"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "e55ee8e550cd5e58dd5db909",
+        "statementCount": 6,
+        "statements": "a66c8b49ade82a25773dacd3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_multi",
+        "outcome": {
+          "ok": "76249982cb996884642f7112"
+        },
+        "steps": [[2, "participant.createTaskGateQueries.listDefinitionContexts"]],
+        "stepDetails": "acf54b0bcef9c49df1bbd412",
+        "statementCount": 3,
+        "statements": "b047a3c6bb04229cc017e799",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_tie",
+        "outcome": {
+          "ok": "04ac1e7aca38b5cc08e3bfd0"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9d9747b42f729d67fce06381",
+        "statementCount": 6,
+        "statements": "bc6420dee9cc8d001e827ed7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_badsnap",
+        "outcome": {
+          "ok": "cba755f643d9c9a5ab53f480"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "bf0ec3cd8420d2f79923032c",
+        "statementCount": 3,
+        "statements": "92ead0911384e1c4299290d7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "3 WARN  [review] review prompt: frozen workflow snapshot is invalid; using default comments taskId=p_badsnap reviewNodeId=rev error=\"JSON Parse error: Expected '}'\""
+        ]
+      },
+      {
+        "label": "prompt context p_tmpl",
+        "outcome": {
+          "ok": "f5f701f36d0b8520fbac96c5"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "6f2a46da17c701de72f2ffed",
+        "statementCount": 4,
+        "statements": "e5b978cbeefa5139b5296994",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_unknown",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "1d63fd14654df618eee51514",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context of another upstream",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "1ddfe85320b75f23698b0286",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "X01-delete-comments": [
+      {
+        "label": "a reviewer deletes their own",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-delete-not-allowed",
+            "category": "forbidden",
+            "message": "review-node reviewers cannot delete comments",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "0aabae8b6588e632793eb493",
+        "statementCount": 9,
+        "statements": "2cae562ff94a851937863d7d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reviewer with bypass deletes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [12, "id"],
+          [20, "publish"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "0449936eac04150f2c3a7cc3",
+        "statementCount": 20,
+        "statements": "2b2a733181535c97426eed99",
+        "rows": "1b767516f8df1a407156e03a",
+        "logs": []
+      },
+      {
+        "label": "a stranger deletes",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "59653ce42bec54e24766c671",
+        "statementCount": 9,
+        "statements": "fe56691e98a464909e6d7565",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "unknown comment",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "406522992b1b5de5e783cb35",
+        "statementCount": 8,
+        "statements": "2113da49b93b1f20ad74e96f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment of another review",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_x does not belong to review r1",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "6ac882697e9817f05eff5859",
+        "statementCount": 9,
+        "statements": "88fb8ec1bc11733a1b242b3d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment on a decided round",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review r1 is not awaiting a decision; comments are immutable",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "b0c12678108dc51d065e9cb2",
+        "statementCount": 9,
+        "statements": "4b9849ef4b6848728e782d0b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the author deletes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [12, "id"],
+          [20, "publish"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "e8e56924181626ca0251ca52",
+        "statementCount": 20,
+        "statements": "e6161b04bc61b59683caa037",
+        "rows": "86d301384fbef948d3d8674f",
+        "logs": []
+      },
+      {
+        "label": "the owner deletes a big comment",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [14, "id"],
+          [22, "publish"],
+          [22, "lock.exit"]
+        ],
+        "stepDetails": "699c765b4a1bf54ea35fc667",
+        "statementCount": 22,
+        "statements": "895b54f00ecc28daedd5fbc4",
+        "rows": "70610718d74ed389e7006d8d",
+        "logs": []
+      },
+      {
+        "label": "a deleted comment again",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_m not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "8f6bdd61e5f0bde1df77d67b",
+        "statementCount": 8,
+        "statements": "06740574572176f436bfe387",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail after the deletes",
+        "outcome": {
+          "ok": "fc9b719f8554b4916f3d2f5e"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "c4cbdcb19c1414e8fcf96c20",
+        "statementCount": 12,
+        "statements": "0870c2dc606b974bd0ad5db3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "E01-edit-comments": [
+      {
+        "label": "the author edits",
+        "outcome": {
+          "ok": "dd4d6199f7f7f4753c17e081"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [11, "content.columns"],
+          [20, "publish"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "5ce6dd7ad7a6efe8a8782850",
+        "statementCount": 20,
+        "statements": "6574d3c4e0d1d7dcf7e1f8c8",
+        "rows": "64c23f572b1170d826d0b762",
+        "logs": []
+      },
+      {
+        "label": "a stranger edits",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "4784c6b4d855d8d3df4f81ce",
+        "statementCount": 9,
+        "statements": "fe56691e98a464909e6d7565",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the owner edits a local comment",
+        "outcome": {
+          "ok": "a6dbc5f8d16d716c774f1fd7"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [11, "content.columns"],
+          [20, "publish"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "50da599e4416232d8b52810a",
+        "statementCount": 20,
+        "statements": "df94acedc5d5bd1ec27e659a",
+        "rows": "54feac10d97b3fc72a235eeb",
+        "logs": []
+      },
+      {
+        "label": "a bypass edits",
+        "outcome": {
+          "ok": "bc3afd552c88e300f49de540"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [11, "content.columns"],
+          [20, "publish"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "912657f772141ad844a03f88",
+        "statementCount": 20,
+        "statements": "6900fa15afce5562b5a69777",
+        "rows": "398625e9f152d6f7f61a1e10",
+        "logs": []
+      },
+      {
+        "label": "the member edits a local comment",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "6ac882697e9817f05eff5859",
+        "statementCount": 9,
+        "statements": "c210c200cbec5f500304ee72",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reviewer edits their own (not author)",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "b0c12678108dc51d065e9cb2",
+        "statementCount": 9,
+        "statements": "fe56691e98a464909e6d7565",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "unknown comment",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "70b648e285c1c566a24c014a",
+        "statementCount": 8,
+        "statements": "2113da49b93b1f20ad74e96f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment of another review",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_x does not belong to review r1",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "201ba1eccf381935b730cfa4",
+        "statementCount": 9,
+        "statements": "88fb8ec1bc11733a1b242b3d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment on a decided round",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review r1 is not awaiting a decision; comments are immutable",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "8f6bdd61e5f0bde1df77d67b",
+        "statementCount": 9,
+        "statements": "4b9849ef4b6848728e782d0b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a big text",
+        "outcome": {
+          "ok": "66387837a05d91e498e9a375"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [11, "content.columns"],
+          [12, "clock"],
+          [14, "clock"],
+          [19, "clock"],
+          [31, "publish"],
+          [31, "lock.exit"]
+        ],
+        "stepDetails": "adf4ba7b724776585aa8479e",
+        "statementCount": 31,
+        "statements": "e38b7282b9bdcfc8a23eb319",
+        "rows": "d35d8d7f55c9bd2352f7f34d",
+        "logs": []
+      },
+      {
+        "label": "a big comment made small",
+        "outcome": {
+          "ok": "bf4481211fa940b0e9646693"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "content.release"],
+          [13, "content.columns"],
+          [22, "publish"],
+          [22, "lock.exit"]
+        ],
+        "stepDetails": "e4daeff1175d499c58e82c0e",
+        "statementCount": 22,
+        "statements": "7157d5d675c927501f1a501d",
+        "rows": "d7436b696e1649283cc42a21",
+        "logs": []
+      },
+      {
+        "label": "detail after the edits",
+        "outcome": {
+          "ok": "8303d20161c9e70ea26ef240"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [13, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "e2b08f24b98c3bd21afb984c",
+        "statementCount": 14,
+        "statements": "4fdb56f633160a62c6d6e3fb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D02-detail-missing-bodies": [
+      {
+        "label": "detail with a pruned body",
+        "outcome": {
+          "ok": "c613a64efdabef36313bb301"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9d1c3a5dfbc0b095745b61af",
+        "statementCount": 12,
+        "statements": "2118c045e200a1783b37ac31",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail with a pruned body",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/runs/t1/review/rev/dv_m.md",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"]
+        ],
+        "stepDetails": "1623ed76c123a572bb535c5e",
+        "statementCount": 2,
+        "statements": "8bf3cb5b30a816132e85cda7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi detail with a pruned member",
+        "outcome": {
+          "ok": "060f9a6e7ef9a1bf91ce50e4"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "reader.read"],
+          [13, "fileContent.read"],
+          [14, "reader.read"],
+          [15, "fileContent.read"],
+          [17, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "74f70ae20a301d49ea14332a",
+        "statementCount": 18,
+        "statements": "495978b123e99098a7b5c616",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add comment on a pruned body",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/runs/t1/review/rev/dv_m.md",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "38e65719e6b87f963c33e1d5",
+        "statementCount": 9,
+        "statements": "9e31da009ce90d01736919d7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C02-multi-comments-and-selection": [
+      {
+        "label": "add without naming the document",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-doc-version-required",
+            "category": "validation",
+            "message": "review r2 is a multi-document round; pass docVersionId to name the document the comment belongs to",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "bd08d0bbdfb9ff63612c1ff9",
+        "statementCount": 8,
+        "statements": "4fbb780d6993e2e048248db1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on item 1",
+        "outcome": {
+          "ok": "1708abf19443d621cf6ec999"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "5042a2c4c6760d986f84b7ab",
+        "statementCount": 19,
+        "statements": "4ca1f7a4c0372186d2b9ffec",
+        "rows": "502e2e907c49328c15546be6",
+        "logs": []
+      },
+      {
+        "label": "add on a decided item",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_2g1_0 is not a pending document of review r2",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "5262c49dbc2b9ac4e72647fd",
+        "statementCount": 8,
+        "statements": "4fbb780d6993e2e048248db1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on a pruned item",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/runs/t2/review/multi/dv_2g2_2.md",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "98a1335d398f4e05cc372885",
+        "statementCount": 9,
+        "statements": "657cabdada20df42a4813ac9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "accept item 0",
+        "outcome": {
+          "ok": "943e5545394498d0707b0b71"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "clock"],
+          [10, "id"],
+          [18, "publish"],
+          [18, "lock.exit"]
+        ],
+        "stepDetails": "00322505ba6fa46417d7f600",
+        "statementCount": 18,
+        "statements": "3191661e00ad57f283c4d6bb",
+        "rows": "edb0b322ada332845adffa93",
+        "logs": []
+      },
+      {
+        "label": "reject item 2",
+        "outcome": {
+          "ok": "fa9ab3f8cfbaf0fefd2e4a71"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "clock"],
+          [10, "id"],
+          [18, "publish"],
+          [18, "lock.exit"]
+        ],
+        "stepDetails": "55cb06b909dec3f8a0751ee0",
+        "statementCount": 18,
+        "statements": "82cc87389bf4af19c4cd531f",
+        "rows": "599372d5669f01327120c756",
+        "logs": []
+      },
+      {
+        "label": "accept item 1",
+        "outcome": {
+          "ok": "f21d1533b7d4d6fae5aaa285"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "clock"],
+          [10, "id"],
+          [18, "publish"],
+          [18, "lock.exit"]
+        ],
+        "stepDetails": "a09530450241999de3898439",
+        "statementCount": 18,
+        "statements": "29a666b16db2ce71c0342bf5",
+        "rows": "c2144dc92ab02d9302baee9f",
+        "logs": []
+      },
+      {
+        "label": "select a decided item",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-doc-decided",
+            "category": "conflict",
+            "message": "doc_version dv_2g1_1 already decided (iterated)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "8a7a63b9b06cb3bf2246cda9",
+        "statementCount": 8,
+        "statements": "ea45b47282204bf7ff879461",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select a single document",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-multi-doc",
+            "category": "conflict",
+            "message": "doc_version dv_1b is not a multi-document item",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "8f6bdd61e5f0bde1df77d67b",
+        "statementCount": 8,
+        "statements": "c7cf51b29047dcb8790f707c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select another review",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_1b not found on review r2",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "d5afcb56f980b9afbe5fc249",
+        "statementCount": 8,
+        "statements": "d2e7f95990329fad6d98a904",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select an unknown document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_nope not found on review r2",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "8b571174f563a44bf910b2eb",
+        "statementCount": 8,
+        "statements": "e4042c2aab2baed38f917c52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select on an unknown run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "40b848fcd261bd3a269c228a",
+        "statementCount": 1,
+        "statements": "8695a1dc7ce57ea337c4a094",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi detail after the selections",
+        "outcome": {
+          "ok": "14bcb511d8464cb010093d4b"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "reader.read"],
+          [13, "fileContent.read"],
+          [14, "content.text"],
+          [14, "reader.read"],
+          [15, "fileContent.read"],
+          [17, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "089b64553a056735bd9c8563",
+        "statementCount": 18,
+        "statements": "495978b123e99098a7b5c616",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D05-version-index-ties": [
+      {
+        "label": "versions (index tie)",
+        "outcome": {
+          "ok": "236c0cab9f48523621abac2a"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "032375d7757a2014aef87614",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail (index tie)",
+        "outcome": {
+          "ok": "f4a1c649375e374e5cffcef3"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "36ce13ec6fc032ac1c8e8872",
+        "statementCount": 12,
+        "statements": "fc84bea1185403101b4c91a1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list (two ports)",
+        "outcome": {
+          "ok": "a2682dc62d4665139fd131bf"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "dce3517efa4a716fd3f95902",
+        "statementCount": 5,
+        "statements": "2a077b72432a89cb58ec56be",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D01-detail-single-and-versions": [
+      {
+        "label": "detail r1",
+        "outcome": {
+          "ok": "153ba3f5993c93c8e83321dc"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [15, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "09e00eac4f8d43bea090c765",
+        "statementCount": 16,
+        "statements": "449bbf0bd17d9b8323ce99b7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "versions r1",
+        "outcome": {
+          "ok": "4d40024beb2f98b1e85a6405"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "032375d7757a2014aef87614",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail v1 (archived)",
+        "outcome": {
+          "ok": "ea321b2cd82dd0842e6767a0"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"]
+        ],
+        "stepDetails": "69c1f052d875ef752c4b3567",
+        "statementCount": 2,
+        "statements": "c107e45f645382bbde9ea043",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail v2 (live)",
+        "outcome": {
+          "ok": "436bdbb933334bf263c8dee4"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [3, "content.text"],
+          [3, "content.text"],
+          [3, "content.text"],
+          [3, "content.text"],
+          [3, "content.text"]
+        ],
+        "stepDetails": "c19d7fab8cf66e2a4d3c6159",
+        "statementCount": 7,
+        "statements": "d5f68e94283e4177f4b061f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail of another review",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "44b33b583dfaeb154d3101d8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail unknown",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "b20d26767ba20056f9a34a6e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "rounds of a single-document review",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "250ad7eb3f80d01231c11c04",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail r1 (given reader)",
+        "outcome": {
+          "ok": "153ba3f5993c93c8e83321dc"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [15, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "6a64c5c345c20ea3b59642ef",
+        "statementCount": 16,
+        "statements": "449bbf0bd17d9b8323ce99b7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail v2 (given reader)",
+        "outcome": {
+          "ok": "436bdbb933334bf263c8dee4"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [3, "content.text"],
+          [3, "content.text"],
+          [3, "content.text"],
+          [3, "content.text"],
+          [3, "content.text"]
+        ],
+        "stepDetails": "b08a928506d10e41b3dbb96e",
+        "statementCount": 7,
+        "statements": "d5f68e94283e4177f4b061f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L02-list-ties": [
+      {
+        "label": "list pending (ties)",
+        "outcome": {
+          "ok": "546b8a570e2f0efe68c7a924"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "2cb65156f555a1f7919b0b59",
+        "statementCount": 5,
+        "statements": "ca4c6491aae6198258cb7ec9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list all (ties)",
+        "outcome": {
+          "ok": "28efcefb25396817dfd34002"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "335f8ed8a333b56decf0a12b",
+        "statementCount": 5,
+        "statements": "4def5046fcc89d09f0be1da1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list limit 2 (ties)",
+        "outcome": {
+          "ok": "22868147d8da23ec90c1c720"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "dce3517efa4a716fd3f95902",
+        "statementCount": 5,
+        "statements": "48d83158b5451f6dd8e87d4e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail r1 (representative tie)",
+        "outcome": {
+          "ok": "0b0c3dd42f6629bac88a1751"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "7bc15d5958fc749811304714",
+        "statementCount": 12,
+        "statements": "323a1c2ad4acb42d0e4371e6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "X02-races-under-the-lock": [
+      {
+        "label": "edit: the comment vanishes in the transaction",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_e not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [9, "id"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [10, "hook.taskLock"],
+          [13, "lock.exit"]
+        ],
+        "stepDetails": "8b635c7e11fd0532767cff0d",
+        "statementCount": 13,
+        "statements": "1748ed3f8be697285054db58",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "delete: the comment vanishes in the transaction",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_d not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [10, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [10, "hook.taskLock"],
+          [13, "lock.exit"]
+        ],
+        "stepDetails": "eddf54886b18e62940b7dbb8",
+        "statementCount": 13,
+        "statements": "f86e9a30b77d6be28bd55516",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add: the run vanishes under the lock",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r1 not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "hook.lockEnter"],
+          [2, "participant.createNodeRunQueries.list"],
+          [5, "lock.exit"]
+        ],
+        "stepDetails": "db56613c4d1809f851da3a0c",
+        "statementCount": 5,
+        "statements": "4476a41a10f7c1823e751177",
+        "rows": "b73e43172b911c5df0812c8e",
+        "logs": []
+      }
+    ],
+    "C01-add-comments": [
+      {
+        "label": "web anchor",
+        "outcome": {
+          "ok": "087bec95c4cbda7c242997ed"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "62ecd14d5985e47d482b4c1e",
+        "statementCount": 19,
+        "statements": "d684baed66a1302c3e341b3b",
+        "rows": "9b06b5f7a889565d14f6f8db",
+        "logs": []
+      },
+      {
+        "label": "quote",
+        "outcome": {
+          "ok": "2dfb6a3f9563b30df5c80392"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "bdaaa0760e5003fb3a92ad50",
+        "statementCount": 19,
+        "statements": "7cd41000fda5d2da1dc2e3b8",
+        "rows": "0a531c224af939841c3a53a6",
+        "logs": []
+      },
+      {
+        "label": "section",
+        "outcome": {
+          "ok": "72b0326488a3be2f2a92c521"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "b256686d39cd17375eba42e2",
+        "statementCount": 19,
+        "statements": "11da89372a5c00a3c65b5eeb",
+        "rows": "0071931ff9d443fcba324441",
+        "logs": []
+      },
+      {
+        "label": "document level",
+        "outcome": {
+          "ok": "e27917104dbd00ec622b31aa"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "85bed2b66626205fd11a4a42",
+        "statementCount": 19,
+        "statements": "e10b8ee112de04510b775e86",
+        "rows": "b8dd349da699ffc1c07b5ac8",
+        "logs": []
+      },
+      {
+        "label": "ambiguous quote",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-anchor-ambiguous",
+            "category": "validation",
+            "message": "the quote occurs 8 time(s); pass `occurrence` (global number) or narrow with `section`:\noccurrence 1 · # Plan · @19 · …# dv_1b\n\n# Plan\n\nTh**e** `order_status` enum gains par…\noccurrence 2 · # Plan · @25 · …# dv_1b\n\n# Plan\n\nThe `ord**e**r_status` enum gains partially…\noccurrence 3 · # Plan · @36 · …b\n\n# Plan\n\nThe `order_status` **e**num gains partially_refunded.\n…\noccurrence 4 · # Plan · @58 · …status` enum gains partially_r**e**funded.\n\n## Notes\n\nexport job …\noccurrence 5 · # Plan · @63 · …s` enum gains partially_refund**e**d.\n\n## Notes\n\nexport job night…\noccurrence 6 · # Plan > ## Notes · @74 · …ns partially_refunded.\n\n## Not**e**s\n\nexport job nightly\n\n## Roll…\noccurrence 7 · # Plan > ## Notes · @78 · …artially_refunded.\n\n## Notes\n\n**e**xport job nightly\n\n## Rollout\n…\noccurrence 8 · # Plan > ## Rollout · @116 · …ob nightly\n\n## Rollout\n\nship b**e**hind a flag\n…\nContexts and source snippets are hints and may be redacted; copy the quote verbatim from the document body.",
+            "details": {
+              "candidates": [
+                {
+                  "occurrence": 1,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 19,
+                  "contextBefore": "# dv_1b\n\n# Plan\n\nTh",
+                  "contextAfter": " `order_status` enum gains par"
+                },
+                {
+                  "occurrence": 2,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 25,
+                  "contextBefore": "# dv_1b\n\n# Plan\n\nThe `ord",
+                  "contextAfter": "r_status` enum gains partially"
+                },
+                {
+                  "occurrence": 3,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 36,
+                  "contextBefore": "b\n\n# Plan\n\nThe `order_status` ",
+                  "contextAfter": "num gains partially_refunded.\n"
+                },
+                {
+                  "occurrence": 4,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 58,
+                  "contextBefore": "status` enum gains partially_r",
+                  "contextAfter": "funded.\n\n## Notes\n\nexport job "
+                },
+                {
+                  "occurrence": 5,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 63,
+                  "contextBefore": "s` enum gains partially_refund",
+                  "contextAfter": "d.\n\n## Notes\n\nexport job night"
+                },
+                {
+                  "occurrence": 6,
+                  "sectionPath": "# Plan > ## Notes",
+                  "offsetStart": 74,
+                  "contextBefore": "ns partially_refunded.\n\n## Not",
+                  "contextAfter": "s\n\nexport job nightly\n\n## Roll"
+                },
+                {
+                  "occurrence": 7,
+                  "sectionPath": "# Plan > ## Notes",
+                  "offsetStart": 78,
+                  "contextBefore": "artially_refunded.\n\n## Notes\n\n",
+                  "contextAfter": "xport job nightly\n\n## Rollout\n"
+                },
+                {
+                  "occurrence": 8,
+                  "sectionPath": "# Plan > ## Rollout",
+                  "offsetStart": 116,
+                  "contextBefore": "ob nightly\n\n## Rollout\n\nship b",
+                  "contextAfter": "hind a flag\n"
+                }
+              ],
+              "total": 8,
+              "truncated": false,
+              "suggestions": []
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "c70feef9a7340196511bb31a",
+        "statementCount": 9,
+        "statements": "49f9cbe244067f2507cbf2b4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "missing quote",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-anchor-not-found",
+            "category": "validation",
+            "message": "quote not found in the document (matching is exact — copy it verbatim from the body)",
+            "details": {
+              "candidates": [],
+              "total": 0,
+              "truncated": false,
+              "suggestions": []
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "4ca94c82664e34532025daa0",
+        "statementCount": 9,
+        "statements": "49f9cbe244067f2507cbf2b4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "both anchors",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "addReviewComment: pass exactly one of `anchor` / `anchorRequest`",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "c7fa70795539bfb750419c75",
+        "statementCount": 9,
+        "statements": "49f9cbe244067f2507cbf2b4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no anchor",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "addReviewComment: pass exactly one of `anchor` / `anchorRequest`",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "696f29de9bb25f533eff671b",
+        "statementCount": 9,
+        "statements": "49f9cbe244067f2507cbf2b4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "named pending document",
+        "outcome": {
+          "ok": "7fc79e7011303d6b9a38ee06"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "6120e19ec7e91baa88cfb627",
+        "statementCount": 19,
+        "statements": "c79b336008817dcd2033274e",
+        "rows": "543481cbb2f9ca0d70e87302",
+        "logs": []
+      },
+      {
+        "label": "named decided document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_1a is not a pending document of review r1",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "ad386ffce6f7f2c3cb8067cc",
+        "statementCount": 8,
+        "statements": "3d806a59bd3905967360e869",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "big comment",
+        "outcome": {
+          "ok": "82bd170c26c6586f73e0f62c"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [11, "clock"],
+          [13, "clock"],
+          [18, "clock"],
+          [30, "publish"],
+          [30, "lock.exit"]
+        ],
+        "stepDetails": "059dc1b6ce0aba345d994bb0",
+        "statementCount": 30,
+        "statements": "cdd1128a267f34709603a03b",
+        "rows": "97fc9473bf8886fd3fd5d000",
+        "logs": []
+      },
+      {
+        "label": "detail after the adds",
+        "outcome": {
+          "ok": "e9850a53a785dede689c6dca"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [11, "content.text"],
+          [13, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "364db91733c7509de11f3979",
+        "statementCount": 14,
+        "statements": "4fdb56f633160a62c6d6e3fb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add with a given reader",
+        "outcome": {
+          "ok": "19af22af19d93b0fb1379cb7"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [8, "reader.read"],
+          [9, "fileContent.read"],
+          [9, "id"],
+          [9, "clock"],
+          [10, "content.columns"],
+          [19, "publish"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "e2c485ae471cd11e7a07c8c2",
+        "statementCount": 19,
+        "statements": "fc2111b1b08e6c732fcf052c",
+        "rows": "946a3245ee8b72136a328cbb",
+        "logs": []
+      }
+    ]
+  },
+  "postgresql": {
+    "E01-edit-comments": [
+      {
+        "label": "the author edits",
+        "outcome": {
+          "ok": "dd4d6199f7f7f4753c17e081"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [14, "content.columns"],
+          [28, "publish"],
+          [28, "lock.exit"]
+        ],
+        "stepDetails": "c52edf7076ac098f790b657d",
+        "statementCount": 28,
+        "statements": "32ca816cbfc0cc86bc5de793",
+        "rows": "0520e8a6559ab211754ef787",
+        "logs": []
+      },
+      {
+        "label": "a stranger edits",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "4784c6b4d855d8d3df4f81ce",
+        "statementCount": 10,
+        "statements": "b707c0cf2212a22411a7c133",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the owner edits a local comment",
+        "outcome": {
+          "ok": "a6dbc5f8d16d716c774f1fd7"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [14, "content.columns"],
+          [28, "publish"],
+          [28, "lock.exit"]
+        ],
+        "stepDetails": "d9c6ce5de9725d803b585260",
+        "statementCount": 28,
+        "statements": "5ccf63855e7161e6abd29262",
+        "rows": "016e4649e8eef5e559381604",
+        "logs": []
+      },
+      {
+        "label": "a bypass edits",
+        "outcome": {
+          "ok": "bc3afd552c88e300f49de540"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [14, "content.columns"],
+          [28, "publish"],
+          [28, "lock.exit"]
+        ],
+        "stepDetails": "b95295864a8b4fb75654fc74",
+        "statementCount": 28,
+        "statements": "2b38eff9d630a5a0b80cddf2",
+        "rows": "dc26faea266c21828b695a43",
+        "logs": []
+      },
+      {
+        "label": "the member edits a local comment",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "6ac882697e9817f05eff5859",
+        "statementCount": 10,
+        "statements": "28f3ccf5f748f3cc353a85f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reviewer edits their own (not author)",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "b0c12678108dc51d065e9cb2",
+        "statementCount": 10,
+        "statements": "b707c0cf2212a22411a7c133",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "unknown comment",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "70b648e285c1c566a24c014a",
+        "statementCount": 9,
+        "statements": "6c408be2ec02fa9345c028e9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment of another review",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_x does not belong to review r1",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "201ba1eccf381935b730cfa4",
+        "statementCount": 10,
+        "statements": "3752f89d71b64d19de0fb720",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment on a decided round",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review r1 is not awaiting a decision; comments are immutable",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "8f6bdd61e5f0bde1df77d67b",
+        "statementCount": 10,
+        "statements": "f1b63f03f999984cfb18256a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a big text",
+        "outcome": {
+          "ok": "66387837a05d91e498e9a375"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [14, "content.columns"],
+          [15, "clock"],
+          [19, "clock"],
+          [26, "clock"],
+          [45, "publish"],
+          [45, "lock.exit"]
+        ],
+        "stepDetails": "c1d45d8ad09e522977911a27",
+        "statementCount": 45,
+        "statements": "b9128406a17ddb258ba9b686",
+        "rows": "8d179ec0b63acc1023e2e919",
+        "logs": []
+      },
+      {
+        "label": "a big comment made small",
+        "outcome": {
+          "ok": "bf4481211fa940b0e9646693"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [17, "content.columns"],
+          [31, "publish"],
+          [31, "lock.exit"]
+        ],
+        "stepDetails": "74b4c7dff9a51b2d68c4d0b5",
+        "statementCount": 31,
+        "statements": "c816e407599f09c913393c89",
+        "rows": "9066cd4a1b2c1683dfb9c1b6",
+        "logs": []
+      },
+      {
+        "label": "detail after the edits",
+        "outcome": {
+          "ok": "8303d20161c9e70ea26ef240"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "concurrent"],
+          [14, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9f537e73ffe9d292b049fdd3",
+        "statementCount": 15,
+        "statements": "63f42d6c7e00ae07445dc0db",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D05-version-index-ties": [
+      {
+        "label": "versions (index tie)",
+        "outcome": {
+          "ok": "236c0cab9f48523621abac2a"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "a1543ef8841cffd03abc5bb9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail (index tie)",
+        "outcome": {
+          "ok": "f4a1c649375e374e5cffcef3"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "36ce13ec6fc032ac1c8e8872",
+        "statementCount": 13,
+        "statements": "1ac868731fd838787a228c52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list (two ports)",
+        "outcome": {
+          "ok": "a2682dc62d4665139fd131bf"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "dce3517efa4a716fd3f95902",
+        "statementCount": 5,
+        "statements": "3a53e3c4b84edab2199d4fc3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L02-list-ties": [
+      {
+        "label": "list pending (ties)",
+        "outcome": {
+          "ok": "546b8a570e2f0efe68c7a924"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "2cb65156f555a1f7919b0b59",
+        "statementCount": 5,
+        "statements": "c70bdff36e60460baf8cc4b3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list all (ties)",
+        "outcome": {
+          "ok": "28efcefb25396817dfd34002"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "335f8ed8a333b56decf0a12b",
+        "statementCount": 5,
+        "statements": "823f4f58e27eaa85c8410576",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list limit 2 (ties)",
+        "outcome": {
+          "ok": "22868147d8da23ec90c1c720"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "dce3517efa4a716fd3f95902",
+        "statementCount": 5,
+        "statements": "9fe95e2d4124b3599c97e88f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail r1 (representative tie)",
+        "outcome": {
+          "ok": "0b0c3dd42f6629bac88a1751"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "7bc15d5958fc749811304714",
+        "statementCount": 13,
+        "statements": "55a5daa2a93a887e9f6ae296",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D03-multi-detail-and-rounds": [
+      {
+        "label": "multi detail",
+        "outcome": {
+          "ok": "dbde45e418e165f18504e066"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [13, "reader.read"],
+          [14, "fileContent.read"],
+          [15, "concurrent"],
+          [15, "reader.read"],
+          [16, "fileContent.read"],
+          [18, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8c313ede4832e67afbccee1a",
+        "statementCount": 19,
+        "statements": "45f53b656aefeb804cefc717",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi rounds",
+        "outcome": {
+          "ok": "90a86a2ed2ee308a84166dc6"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [2, "reader.read"],
+          [3, "fileContent.read"],
+          [3, "reader.read"],
+          [4, "fileContent.read"],
+          [5, "reader.read"],
+          [6, "fileContent.read"],
+          [7, "concurrent"],
+          [7, "reader.read"],
+          [8, "fileContent.read"]
+        ],
+        "stepDetails": "d0f5aa3f130f2da88166a53f",
+        "statementCount": 9,
+        "statements": "451fe2462beeeded6d5ff1ff",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi versions",
+        "outcome": {
+          "ok": "6a4d86a1d2b6ea2d3cbf0f12"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "acf7ff4454fa169b404c2d3a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "mixed legacy rounds",
+        "outcome": {
+          "ok": "44e2c6f19b28c896ce9c815e"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [2, "reader.read"],
+          [3, "fileContent.read"]
+        ],
+        "stepDetails": "6ecac2572730a195b83c3ca6",
+        "statementCount": 3,
+        "statements": "f87b2713c35bc98c71b30d16",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "1 WARN  [review] review round members disagree on decision — writer invariant broken nodeRunId=r3 roundKey=i0-legacy",
+          "3 WARN  [review] doc_versions.commentsJson is not valid JSON; returning empty error=\"JSON Parse error: Expected '}'\""
+        ]
+      },
+      {
+        "label": "mixed legacy detail (invalid archive)",
+        "outcome": {
+          "ok": "240195db8977b37cd07b3638"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [12, "reader.read"],
+          [13, "fileContent.read"],
+          [13, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "f7232ec1fb15fd428d27b8a4",
+        "statementCount": 14,
+        "statements": "371ea5e193adb74b52151ce4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "13 WARN  [review] doc_versions.commentsJson is not valid JSON; returning empty error=\"JSON Parse error: Expected '}'\""
+        ]
+      },
+      {
+        "label": "multi list",
+        "outcome": {
+          "ok": "59118df1005a04a4f492d041"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "f108816cfa6f165c5bf0ed22",
+        "statementCount": 5,
+        "statements": "807b17fb4ca75ec292bf9cd7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C01-add-comments": [
+      {
+        "label": "web anchor",
+        "outcome": {
+          "ok": "087bec95c4cbda7c242997ed"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "751538168ddf35e12e6fe341",
+        "statementCount": 25,
+        "statements": "32994196849f054b2e6bd3a3",
+        "rows": "900fe1aac55c0a84d5e32f16",
+        "logs": []
+      },
+      {
+        "label": "quote",
+        "outcome": {
+          "ok": "2dfb6a3f9563b30df5c80392"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "aea0de5a2153ac2add7502d3",
+        "statementCount": 25,
+        "statements": "ae7fb0df4c983bcec9daa823",
+        "rows": "7d53dbd76c385e8fc183f719",
+        "logs": []
+      },
+      {
+        "label": "section",
+        "outcome": {
+          "ok": "72b0326488a3be2f2a92c521"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "397d5ef456cfe97ec13bee72",
+        "statementCount": 25,
+        "statements": "ee0b56d9b5bda0b87339f706",
+        "rows": "afdef84a09d2f0d1090c1bfb",
+        "logs": []
+      },
+      {
+        "label": "document level",
+        "outcome": {
+          "ok": "e27917104dbd00ec622b31aa"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "0e011c81e17bae0b982f036b",
+        "statementCount": 25,
+        "statements": "e4463d905dbe839e9118635d",
+        "rows": "97c6df037b654673c4dcd612",
+        "logs": []
+      },
+      {
+        "label": "ambiguous quote",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-anchor-ambiguous",
+            "category": "validation",
+            "message": "the quote occurs 8 time(s); pass `occurrence` (global number) or narrow with `section`:\noccurrence 1 · # Plan · @19 · …# dv_1b\n\n# Plan\n\nTh**e** `order_status` enum gains par…\noccurrence 2 · # Plan · @25 · …# dv_1b\n\n# Plan\n\nThe `ord**e**r_status` enum gains partially…\noccurrence 3 · # Plan · @36 · …b\n\n# Plan\n\nThe `order_status` **e**num gains partially_refunded.\n…\noccurrence 4 · # Plan · @58 · …status` enum gains partially_r**e**funded.\n\n## Notes\n\nexport job …\noccurrence 5 · # Plan · @63 · …s` enum gains partially_refund**e**d.\n\n## Notes\n\nexport job night…\noccurrence 6 · # Plan > ## Notes · @74 · …ns partially_refunded.\n\n## Not**e**s\n\nexport job nightly\n\n## Roll…\noccurrence 7 · # Plan > ## Notes · @78 · …artially_refunded.\n\n## Notes\n\n**e**xport job nightly\n\n## Rollout\n…\noccurrence 8 · # Plan > ## Rollout · @116 · …ob nightly\n\n## Rollout\n\nship b**e**hind a flag\n…\nContexts and source snippets are hints and may be redacted; copy the quote verbatim from the document body.",
+            "details": {
+              "candidates": [
+                {
+                  "occurrence": 1,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 19,
+                  "contextBefore": "# dv_1b\n\n# Plan\n\nTh",
+                  "contextAfter": " `order_status` enum gains par"
+                },
+                {
+                  "occurrence": 2,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 25,
+                  "contextBefore": "# dv_1b\n\n# Plan\n\nThe `ord",
+                  "contextAfter": "r_status` enum gains partially"
+                },
+                {
+                  "occurrence": 3,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 36,
+                  "contextBefore": "b\n\n# Plan\n\nThe `order_status` ",
+                  "contextAfter": "num gains partially_refunded.\n"
+                },
+                {
+                  "occurrence": 4,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 58,
+                  "contextBefore": "status` enum gains partially_r",
+                  "contextAfter": "funded.\n\n## Notes\n\nexport job "
+                },
+                {
+                  "occurrence": 5,
+                  "sectionPath": "# Plan",
+                  "offsetStart": 63,
+                  "contextBefore": "s` enum gains partially_refund",
+                  "contextAfter": "d.\n\n## Notes\n\nexport job night"
+                },
+                {
+                  "occurrence": 6,
+                  "sectionPath": "# Plan > ## Notes",
+                  "offsetStart": 74,
+                  "contextBefore": "ns partially_refunded.\n\n## Not",
+                  "contextAfter": "s\n\nexport job nightly\n\n## Roll"
+                },
+                {
+                  "occurrence": 7,
+                  "sectionPath": "# Plan > ## Notes",
+                  "offsetStart": 78,
+                  "contextBefore": "artially_refunded.\n\n## Notes\n\n",
+                  "contextAfter": "xport job nightly\n\n## Rollout\n"
+                },
+                {
+                  "occurrence": 8,
+                  "sectionPath": "# Plan > ## Rollout",
+                  "offsetStart": 116,
+                  "contextBefore": "ob nightly\n\n## Rollout\n\nship b",
+                  "contextAfter": "hind a flag\n"
+                }
+              ],
+              "total": 8,
+              "truncated": false,
+              "suggestions": []
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "c70feef9a7340196511bb31a",
+        "statementCount": 10,
+        "statements": "c777819555a3a44d5b256cfa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "missing quote",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-anchor-not-found",
+            "category": "validation",
+            "message": "quote not found in the document (matching is exact — copy it verbatim from the body)",
+            "details": {
+              "candidates": [],
+              "total": 0,
+              "truncated": false,
+              "suggestions": []
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "4ca94c82664e34532025daa0",
+        "statementCount": 10,
+        "statements": "c777819555a3a44d5b256cfa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "both anchors",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "addReviewComment: pass exactly one of `anchor` / `anchorRequest`",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "c7fa70795539bfb750419c75",
+        "statementCount": 10,
+        "statements": "c777819555a3a44d5b256cfa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no anchor",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "addReviewComment: pass exactly one of `anchor` / `anchorRequest`",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "696f29de9bb25f533eff671b",
+        "statementCount": 10,
+        "statements": "c777819555a3a44d5b256cfa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "named pending document",
+        "outcome": {
+          "ok": "7fc79e7011303d6b9a38ee06"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "5e14edbc257d201d2fba868b",
+        "statementCount": 25,
+        "statements": "03966d851f6893679d2c4dea",
+        "rows": "1fa528e15c22f2bac8eb8998",
+        "logs": []
+      },
+      {
+        "label": "named decided document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_1a is not a pending document of review r1",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "ad386ffce6f7f2c3cb8067cc",
+        "statementCount": 9,
+        "statements": "da9276b4e5d2f5d0782fb831",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "big comment",
+        "outcome": {
+          "ok": "82bd170c26c6586f73e0f62c"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [12, "clock"],
+          [16, "clock"],
+          [23, "clock"],
+          [42, "publish"],
+          [42, "lock.exit"]
+        ],
+        "stepDetails": "876dd072101969667d2699f6",
+        "statementCount": 42,
+        "statements": "94986507cbf18bbd013a14e8",
+        "rows": "8200a436f504abd0b9183ef8",
+        "logs": []
+      },
+      {
+        "label": "detail after the adds",
+        "outcome": {
+          "ok": "e9850a53a785dede689c6dca"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "concurrent"],
+          [14, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "fd64dff09576fbdf1d6eb8d8",
+        "statementCount": 15,
+        "statements": "63f42d6c7e00ae07445dc0db",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add with a given reader",
+        "outcome": {
+          "ok": "19af22af19d93b0fb1379cb7"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "a240705f95f5fd49feb609dc",
+        "statementCount": 25,
+        "statements": "4235079fccc134d15b4b7004",
+        "rows": "ab9f041ea93d7d955653ffbd",
+        "logs": []
+      }
+    ],
+    "D04-detail-refusals-and-config": [
+      {
+        "label": "detail with rerun configuration",
+        "outcome": {
+          "ok": "a82bceb541ca3c635b653200"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9999753b5b50ff7982f6bbe5",
+        "statementCount": 13,
+        "statements": "8ebc8e6dbcf20a4caf28344c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail return-decision",
+        "outcome": {
+          "ok": "8a7c8d870df5a42876ec4d6c"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "f9827b7e804b2a20c23462d8",
+        "statementCount": 13,
+        "statements": "18c14c8d45c663a5f044be12",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail of a run with no documents",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "no doc_versions for r_empty",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "1b70d088adb5f3f29d52ea5e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail of an unknown run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "no doc_versions for r_nope",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "8f891b26a94298e878658d86",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail of a deleted workflow",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "workflow wf_gone not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "32a963d866e28892d4d11f6a",
+        "statementCount": 10,
+        "statements": "ea77006ea6e04c540b66d45e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail with a corrupt snapshot",
+        "outcome": {
+          "ok": "483691804de3e16ab6a1d4e9"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "fad7151bba5da6f62621571b",
+        "statementCount": 13,
+        "statements": "231160239dbeece085432d01",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "versions of an unknown run",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "78e71def281cfa645b9dda01",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "rounds of an unknown run",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "8f891b26a94298e878658d86",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L03-list-empty-and-badges": [
+      {
+        "label": "list empty",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "f594bc8019cea6e6da1c6c37",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list pending empty",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "a2d0e99188f956172ab0b406",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge empty (admin)",
+        "outcome": {
+          "ok": "5feceb66ffc86f38d952786c"
+        },
+        "steps": [
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "caf3f4d7b631ddedb959d38a",
+        "statementCount": 1,
+        "statements": "ddf50686bfc039ce0701356e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_admin",
+        "outcome": {
+          "ok": "ef2d127de37b942baad06145"
+        },
+        "steps": [
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "caf3f4d7b631ddedb959d38a",
+        "statementCount": 1,
+        "statements": "ddf50686bfc039ce0701356e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_owner",
+        "outcome": {
+          "ok": "ef2d127de37b942baad06145"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "bd7f679dcb804f14ac422e6f",
+        "statementCount": 1,
+        "statements": "46e81998930626fda3406cc5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_member",
+        "outcome": {
+          "ok": "4b227777d4dd1fc61c6f884f"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "933ae3b4354960e7687d0acd",
+        "statementCount": 1,
+        "statements": "45dde30031885b2d33a06629",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_reviewer",
+        "outcome": {
+          "ok": "6b86b273ff34fce19d6b804e"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "1275d5360283596347bfbc92",
+        "statementCount": 1,
+        "statements": "e5827287a668c4ef72b4ef41",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "badge u_stranger",
+        "outcome": {
+          "ok": "5feceb66ffc86f38d952786c"
+        },
+        "steps": [
+          [0, "condition.taskGateVisibleCondition"],
+          [0, "condition.nodeRunStatusCondition"],
+          [0, "condition.taskGateOpenCondition"]
+        ],
+        "stepDetails": "a3d58abe7d42f671938b92e7",
+        "statementCount": 1,
+        "statements": "0bbc88992707d02cbe89c81c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C03-writability": [
+      {
+        "label": "add on rd",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task td is 'done'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "3629eee3d252a45cbd1f4db4",
+        "statementCount": 8,
+        "statements": "5698c7364a930245818df1b8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on rc",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task tc is 'canceled'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "412d8681261d7f5ae1b20337",
+        "statementCount": 8,
+        "statements": "892f02154f51f5a1c420924a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on rf",
+        "outcome": {
+          "ok": "869d63f3b1f1bb4c11354558"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "20344c4304d3ff486dfb8a4e",
+        "statementCount": 25,
+        "statements": "fccf5a8c4036ff268f2080b1",
+        "rows": "38188d20dd3e5558082688a9",
+        "logs": []
+      },
+      {
+        "label": "add on rn",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review rn is not awaiting_review (status=done)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "a5194e2641e3dd9b31db5f54",
+        "statementCount": 8,
+        "statements": "b4f21faf3eff94b31a00c48a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on re",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review re has no pending doc_version",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "5f21b08b71bd9001855f380c",
+        "statementCount": 9,
+        "statements": "1771657db0c34e05c3b49e05",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on r_nope",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "ca18e0243de78b96b964ea61",
+        "statementCount": 1,
+        "statements": "439e9dc796ab11e968a0fadf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "edit on a done task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task td is 'done'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "1a5376618d7820bca2c438e4",
+        "statementCount": 8,
+        "statements": "5698c7364a930245818df1b8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "delete on a done task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task td is 'done'; this review round is closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "4fa1268b236ffcffd4c23835",
+        "statementCount": 8,
+        "statements": "5698c7364a930245818df1b8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "edit on a failed task",
+        "outcome": {
+          "ok": "234dbbce1162bba71393939b"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [14, "content.columns"],
+          [28, "publish"],
+          [28, "lock.exit"]
+        ],
+        "stepDetails": "da135ccbeabbb62e33fbd2be",
+        "statementCount": 28,
+        "statements": "727d214249991851bbec490b",
+        "rows": "70d314918958b56b0ef1dae1",
+        "logs": []
+      },
+      {
+        "label": "select on a run that is not awaiting",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review rn is not awaiting_review (status=done)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "ba2060be609216fca0d1b245",
+        "statementCount": 8,
+        "statements": "b4f21faf3eff94b31a00c48a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "edit on an unknown run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "8b92ca5a5707d85d433bdadc",
+        "statementCount": 1,
+        "statements": "439e9dc796ab11e968a0fadf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "X02-races-under-the-lock": [
+      {
+        "label": "edit: the comment vanishes in the transaction",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_e not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [10, "id"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "hook.taskLock"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "d7c0c527062f1221b85ae94f",
+        "statementCount": 19,
+        "statements": "47d8e760d594eb212983eb06",
+        "rows": "df8f6811bb140df4e239866f",
+        "logs": []
+      },
+      {
+        "label": "delete: the comment vanishes in the transaction",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_d not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [11, "hook.taskLock"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "bf96edd1b0d2e60cd20dbf53",
+        "statementCount": 19,
+        "statements": "7f3fabc937525f401c590c69",
+        "rows": "29491cd3dfd85a92c5beec37",
+        "logs": []
+      },
+      {
+        "label": "add: the run vanishes under the lock",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r1 not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "hook.lockEnter"],
+          [5, "participant.createNodeRunQueries.list"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "db56613c4d1809f851da3a0c",
+        "statementCount": 9,
+        "statements": "1a04fe76a58904c67f3d3c36",
+        "rows": "0c36b2a40ae4176e60bc989f",
+        "logs": []
+      }
+    ],
+    "C02-multi-comments-and-selection": [
+      {
+        "label": "add without naming the document",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-doc-version-required",
+            "category": "validation",
+            "message": "review r2 is a multi-document round; pass docVersionId to name the document the comment belongs to",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "bd08d0bbdfb9ff63612c1ff9",
+        "statementCount": 9,
+        "statements": "f2316c0329261d784a090dc5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on item 1",
+        "outcome": {
+          "ok": "1708abf19443d621cf6ec999"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "id"],
+          [10, "clock"],
+          [11, "content.columns"],
+          [25, "publish"],
+          [25, "lock.exit"]
+        ],
+        "stepDetails": "06483b75f7e4a420d537469d",
+        "statementCount": 25,
+        "statements": "0638f7bdcee08b79c8919f6f",
+        "rows": "b8285587e22e4fae360ab57b",
+        "logs": []
+      },
+      {
+        "label": "add on a decided item",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_2g1_0 is not a pending document of review r2",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "5262c49dbc2b9ac4e72647fd",
+        "statementCount": 9,
+        "statements": "f2316c0329261d784a090dc5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add on a pruned item",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/runs/t2/review/multi/dv_2g2_2.md",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "98a1335d398f4e05cc372885",
+        "statementCount": 10,
+        "statements": "126a8c2b5c66bcbaee0749f8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "accept item 0",
+        "outcome": {
+          "ok": "943e5545394498d0707b0b71"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [12, "id"],
+          [24, "publish"],
+          [24, "lock.exit"]
+        ],
+        "stepDetails": "00322505ba6fa46417d7f600",
+        "statementCount": 24,
+        "statements": "f67eb88f03d8b7d489130ee5",
+        "rows": "858032bf55136a3e45a2a1c4",
+        "logs": []
+      },
+      {
+        "label": "reject item 2",
+        "outcome": {
+          "ok": "fa9ab3f8cfbaf0fefd2e4a71"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [12, "id"],
+          [24, "publish"],
+          [24, "lock.exit"]
+        ],
+        "stepDetails": "55cb06b909dec3f8a0751ee0",
+        "statementCount": 24,
+        "statements": "e5143d6e23c5b3c27b565164",
+        "rows": "a73add903a36829fad233d37",
+        "logs": []
+      },
+      {
+        "label": "accept item 1",
+        "outcome": {
+          "ok": "f21d1533b7d4d6fae5aaa285"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "clock"],
+          [12, "id"],
+          [24, "publish"],
+          [24, "lock.exit"]
+        ],
+        "stepDetails": "a09530450241999de3898439",
+        "statementCount": 24,
+        "statements": "97ee71a4a924caaade1719a6",
+        "rows": "67b36ef4831990c48a1a1600",
+        "logs": []
+      },
+      {
+        "label": "select a decided item",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-doc-decided",
+            "category": "conflict",
+            "message": "doc_version dv_2g1_1 already decided (iterated)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "8a7a63b9b06cb3bf2246cda9",
+        "statementCount": 9,
+        "statements": "d75924b0ec973477f4abb26b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select a single document",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-multi-doc",
+            "category": "conflict",
+            "message": "doc_version dv_1b is not a multi-document item",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "8f6bdd61e5f0bde1df77d67b",
+        "statementCount": 9,
+        "statements": "96c9532fe356bc5ce12974ad",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select another review",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_1b not found on review r2",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "d5afcb56f980b9afbe5fc249",
+        "statementCount": 9,
+        "statements": "ff47cf26abde79ee7ea2f66f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select an unknown document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version dv_nope not found on review r2",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "8b571174f563a44bf910b2eb",
+        "statementCount": 9,
+        "statements": "cbad266768f2c97398449bda",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "select on an unknown run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run r_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "40b848fcd261bd3a269c228a",
+        "statementCount": 1,
+        "statements": "439e9dc796ab11e968a0fadf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi detail after the selections",
+        "outcome": {
+          "ok": "14bcb511d8464cb010093d4b"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [13, "reader.read"],
+          [14, "fileContent.read"],
+          [15, "content.text"],
+          [15, "reader.read"],
+          [16, "fileContent.read"],
+          [18, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "089b64553a056735bd9c8563",
+        "statementCount": 19,
+        "statements": "806a1c2a923f2d493580173a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D02-detail-missing-bodies": [
+      {
+        "label": "detail with a pruned body",
+        "outcome": {
+          "ok": "c613a64efdabef36313bb301"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9d1c3a5dfbc0b095745b61af",
+        "statementCount": 13,
+        "statements": "f124c41dc329d4a5781e7391",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail with a pruned body",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/runs/t1/review/rev/dv_m.md",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"]
+        ],
+        "stepDetails": "1623ed76c123a572bb535c5e",
+        "statementCount": 2,
+        "statements": "2eea724447afec81d116c7f7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "multi detail with a pruned member",
+        "outcome": {
+          "ok": "060f9a6e7ef9a1bf91ce50e4"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [13, "reader.read"],
+          [14, "fileContent.read"],
+          [15, "reader.read"],
+          [16, "fileContent.read"],
+          [18, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "74f70ae20a301d49ea14332a",
+        "statementCount": 19,
+        "statements": "806a1c2a923f2d493580173a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "add comment on a pruned body",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/runs/t1/review/rev/dv_m.md",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "38e65719e6b87f963c33e1d5",
+        "statementCount": 10,
+        "statements": "de2d68782ea5c26aa2db21f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "X01-delete-comments": [
+      {
+        "label": "a reviewer deletes their own",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-delete-not-allowed",
+            "category": "forbidden",
+            "message": "review-node reviewers cannot delete comments",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "0aabae8b6588e632793eb493",
+        "statementCount": 10,
+        "statements": "c0848d2c6ef8cc9e2c6a6d66",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reviewer with bypass deletes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [16, "id"],
+          [28, "publish"],
+          [28, "lock.exit"]
+        ],
+        "stepDetails": "1faa3c21d191e64710e34684",
+        "statementCount": 28,
+        "statements": "c50b163a1454f899338ddc33",
+        "rows": "e25cd5282b93676ac89c21f1",
+        "logs": []
+      },
+      {
+        "label": "a stranger deletes",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "review-comment-not-author",
+            "category": "forbidden",
+            "message": "only the comment author (or the task owner / an actor with resource-acl:bypass) may modify this comment",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "59653ce42bec54e24766c671",
+        "statementCount": 10,
+        "statements": "b707c0cf2212a22411a7c133",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "unknown comment",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_nope not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "406522992b1b5de5e783cb35",
+        "statementCount": 9,
+        "statements": "6c408be2ec02fa9345c028e9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment of another review",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_x does not belong to review r1",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "6ac882697e9817f05eff5859",
+        "statementCount": 10,
+        "statements": "3752f89d71b64d19de0fb720",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment on a decided round",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review r1 is not awaiting a decision; comments are immutable",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "b0c12678108dc51d065e9cb2",
+        "statementCount": 10,
+        "statements": "f1b63f03f999984cfb18256a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the author deletes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [16, "id"],
+          [28, "publish"],
+          [28, "lock.exit"]
+        ],
+        "stepDetails": "dfbaf44081b020dc3cf25210",
+        "statementCount": 28,
+        "statements": "5e825dcf1f6d6c1d0a02ed88",
+        "rows": "3b6d672f86920f7d9f14a42b",
+        "logs": []
+      },
+      {
+        "label": "the owner deletes a big comment",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [10, "clock"],
+          [11, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "content.release"],
+          [19, "id"],
+          [31, "publish"],
+          [31, "lock.exit"]
+        ],
+        "stepDetails": "0e941f646c98ce62a69877ab",
+        "statementCount": 31,
+        "statements": "7d906dbe048da1eeb2b1f64c",
+        "rows": "f9a16848c26a2f5d8d570bed",
+        "logs": []
+      },
+      {
+        "label": "a deleted comment again",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-comment-not-found",
+            "category": "not-found",
+            "message": "review_comment lc_m not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "8f6bdd61e5f0bde1df77d67b",
+        "statementCount": 9,
+        "statements": "1fc565ac584a81c5e98368e5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail after the deletes",
+        "outcome": {
+          "ok": "fc9b719f8554b4916f3d2f5e"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "c4cbdcb19c1414e8fcf96c20",
+        "statementCount": 13,
+        "statements": "faf4c14f03b266ea2a017f52",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "P01-prompt-context": [
+      {
+        "label": "prompt context p_none",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "58fc4513f839fd20a1cb8c57",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_appr",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "52737134d3bcccf6c2f468a0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_rej",
+        "outcome": {
+          "ok": "55d83ed898e12b7b4804b21c"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "ee132fa95d0fb8c461e7293a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_sync",
+        "outcome": {
+          "ok": "da8a335f94e8cf7cb8c67e07"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "23bf9047b1c2a27b520f0d18",
+        "statementCount": 6,
+        "statements": "f7edfdc79555ac8c67f154d4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_plain",
+        "outcome": {
+          "ok": "f71b94c872f4d00fd8756388"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "22052784e613374cc7cf788e",
+        "statementCount": 4,
+        "statements": "c677bac416938a9b3d797878",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_noagent",
+        "outcome": {
+          "ok": "227495b31617540ba2b718c3"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "92d40950e6d7313a3cf96e02",
+        "statementCount": 3,
+        "statements": "925d349f94b70e30192798ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_missing",
+        "outcome": {
+          "ok": "39d8a574266ee3f91205ff10"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8931f09533ad7ef00ae8329c",
+        "statementCount": 4,
+        "statements": "e5c58a06a49fc2c01a43fbd9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "3 WARN  [review] sibling-outputs: upstream agent row not found; skipping agentName=gen taskId=p_missing"
+        ]
+      },
+      {
+        "label": "prompt context p_badout",
+        "outcome": {
+          "ok": "119b7d3199069037422e91f5"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "05b0dc568374757791f9ff7f",
+        "statementCount": 4,
+        "statements": "c3a4f952f10f0d0657cc87b0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_badfm",
+        "outcome": {
+          "ok": "7d20ef339394992408da7627"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "bdca2153d7457c785a335c2f",
+        "statementCount": 4,
+        "statements": "32346937fbae81f4025dbcd0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_nosib",
+        "outcome": {
+          "ok": "5d1365e9f951373d5bbe5655"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "8275e08c77dcaa5e4e8df500",
+        "statementCount": 6,
+        "statements": "bee1bad86847562bc39291dc",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_sys",
+        "outcome": {
+          "ok": "80b17faa59cde19269efcedd"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "e55ee8e550cd5e58dd5db909",
+        "statementCount": 6,
+        "statements": "9d0eeb8bdc68efb8fde35537",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_multi",
+        "outcome": {
+          "ok": "76249982cb996884642f7112"
+        },
+        "steps": [[2, "participant.createTaskGateQueries.listDefinitionContexts"]],
+        "stepDetails": "acf54b0bcef9c49df1bbd412",
+        "statementCount": 3,
+        "statements": "82b88fe12bb40a45a4b8c894",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_tie",
+        "outcome": {
+          "ok": "04ac1e7aca38b5cc08e3bfd0"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [5, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "9d9747b42f729d67fce06381",
+        "statementCount": 6,
+        "statements": "bf1eea4100673f3523e251e0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_badsnap",
+        "outcome": {
+          "ok": "cba755f643d9c9a5ab53f480"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "bf0ec3cd8420d2f79923032c",
+        "statementCount": 3,
+        "statements": "83c7bc76f1ab66d928778215",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "3 WARN  [review] review prompt: frozen workflow snapshot is invalid; using default comments taskId=p_badsnap reviewNodeId=rev error=\"JSON Parse error: Expected '}'\""
+        ]
+      },
+      {
+        "label": "prompt context p_tmpl",
+        "outcome": {
+          "ok": "f5f701f36d0b8520fbac96c5"
+        },
+        "steps": [
+          [1, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [2, "upstreamAgents.outputProfile"],
+          [3, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "6f2a46da17c701de72f2ffed",
+        "statementCount": 4,
+        "statements": "8bc131b939aa977ca26e9535",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context p_unknown",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "fdcb1468811d07a389843155",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "prompt context of another upstream",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "b0b80c20d03b9b21281ddcb6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L01-list-each-status": [
+      {
+        "label": "list {\"status\":\"pending\"}",
+        "outcome": {
+          "ok": "d2eb2d01d6731931e0253cdb"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "43cc05f23d615fa66a04ffb7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"all\"}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"approved\"}",
+        "outcome": {
+          "ok": "aa151b3398bddf38defad4ec"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"rejected\"}",
+        "outcome": {
+          "ok": "cbc47b8e0eebb2748ee633d7"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"iterated\"}",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"pending\",\"limit\":1}",
+        "outcome": {
+          "ok": "304511c39c4780b1548b84b8"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "43cc05f23d615fa66a04ffb7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"pending\",\"unbounded\":true}",
+        "outcome": {
+          "ok": "d2eb2d01d6731931e0253cdb"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "43cc05f23d615fa66a04ffb7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"limit\":3}",
+        "outcome": {
+          "ok": "62add854f56224d59bfd1a07"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "b799794e28dbddc2b6f77986",
+        "statementCount": 5,
+        "statements": "365e80d7a67df3105d139e77",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"unbounded\":true}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "98ae88813fddb9975b5e56f9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"taskId\":\"t1\"}",
+        "outcome": {
+          "ok": "0cb2915991d830fa8285672a"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"status\":\"pending\",\"taskId\":\"t2\"}",
+        "outcome": {
+          "ok": "304511c39c4780b1548b84b8"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "0ae5acf8501ee86154bb5d95",
+        "statementCount": 5,
+        "statements": "43cc05f23d615fa66a04ffb7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"workflowId\":\"wf_main\",\"status\":\"all\"}",
+        "outcome": {
+          "ok": "949c9fdf53e267490e0f10f1"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "list {\"workflowId\":\"wf_gone\"}",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistoryDispatchFacts"],
+          [2, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [3, "participant.createTaskSubjectQueries.taskSubjectProjection"]
+        ],
+        "stepDetails": "e991e38922a7d28fe274ec39",
+        "statementCount": 5,
+        "statements": "69710d4ca867037276a201dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D01-detail-single-and-versions": [
+      {
+        "label": "detail r1",
+        "outcome": {
+          "ok": "153ba3f5993c93c8e83321dc"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "concurrent"],
+          [16, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "644556da2688e14bc885f9b0",
+        "statementCount": 17,
+        "statements": "e80df5944005d1faffae3542",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "versions r1",
+        "outcome": {
+          "ok": "4d40024beb2f98b1e85a6405"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "a1543ef8841cffd03abc5bb9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail v1 (archived)",
+        "outcome": {
+          "ok": "ea321b2cd82dd0842e6767a0"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"]
+        ],
+        "stepDetails": "69c1f052d875ef752c4b3567",
+        "statementCount": 2,
+        "statements": "ed41bf8916457c74a6feeb8a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail v2 (live)",
+        "outcome": {
+          "ok": "436bdbb933334bf263c8dee4"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [3, "concurrent"]
+        ],
+        "stepDetails": "f15fe13cd8eb20a69728a801",
+        "statementCount": 7,
+        "statements": "b528974f0358073d532f6e66",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail of another review",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "ea01d9a3962d374c534161fd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail unknown",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "20ee3015c20d08aba09ea3e3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "rounds of a single-document review",
+        "outcome": {
+          "ok": "4f53cda18c2baa0c0354bb5f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "100610fb39bcff9c17727059",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "detail r1 (given reader)",
+        "outcome": {
+          "ok": "153ba3f5993c93c8e83321dc"
+        },
+        "steps": [
+          [1, "participant.createNodeRunQueries.listHistory"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "participant.createTaskSubjectQueries.taskSubjectProjection"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [12, "concurrent"],
+          [16, "participant.createTaskGateQueries.listDefinitionContexts"]
+        ],
+        "stepDetails": "be265d845605c29ddd9ad2f5",
+        "statementCount": 17,
+        "statements": "e80df5944005d1faffae3542",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "version detail v2 (given reader)",
+        "outcome": {
+          "ok": "436bdbb933334bf263c8dee4"
+        },
+        "steps": [
+          [1, "reader.read"],
+          [2, "fileContent.read"],
+          [3, "concurrent"]
+        ],
+        "stepDetails": "f1202dc92fbfca076fe52f2b",
+        "statementCount": 7,
+        "statements": "b528974f0358073d532f6e66",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ]
+  }
+}

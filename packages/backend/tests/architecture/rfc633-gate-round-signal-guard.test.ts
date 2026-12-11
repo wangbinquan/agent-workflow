@@ -69,14 +69,13 @@ const SIGNALLED_WRITERS: Readonly<Record<string, Signal>> = {
   [`${COLLABORATION}review.ts#createDocVersion`]: hint,
   // The empty-source refresh of a stale review round.
   [`${COLLABORATION}review.ts#dispatchReviewNodeUnlocked`]: hint,
-  [`${COLLABORATION}review.ts#addReviewCommentUnlocked`]: event(
-    'appendReviewCommentsChangedCommittedEvent',
-  ),
-  [`${COLLABORATION}review.ts#updateReviewCommentTextUnlocked`]: event(
-    'appendReviewCommentsChangedCommittedEvent',
-  ),
-  [`${COLLABORATION}review.ts#deleteReviewCommentUnlocked`]: event(
-    'appendReviewCommentsChangedCommittedEvent',
+  // RFC-686: the review comment writes are the route session's members now; each write's committed event is appended by
+  // the same session (one transaction, committed or rolled back together), so each member is signalled by it.
+  ...Object.fromEntries(
+    ['insertComment', 'updateCommentText', 'deleteComment'].map((member) => [
+      `${COLLABORATION}review/reviewRouteStore.ts#createReviewRouteSession>${member}`,
+      event('appendReviewCommentsChangedCommittedEvent', 'file'),
+    ]),
   ),
   // RFC-685: the review decision's writes are its session's members now; the decision's committed event is appended
   // by the same session (one transaction, committed or rolled back together), so each member is signalled by it.
@@ -92,8 +91,9 @@ const SIGNALLED_WRITERS: Readonly<Record<string, Signal>> = {
       event('appendHumanGateDecisionCommittedEvent', 'file'),
     ]),
   ),
-  [`${COLLABORATION}review.ts#setDocumentSelectionUnlocked`]: event(
+  [`${COLLABORATION}review/reviewRouteStore.ts#createReviewRouteSession>updateSelection`]: event(
     'appendReviewSelectionChangedCommittedEvent',
+    'file',
   ),
   // RFC-057 R1 repair: un-approving a review document.
   [`${COLLABORATION}reviewRepairParticipant.ts#createReviewRepairParticipant>unapprove`]: hint,

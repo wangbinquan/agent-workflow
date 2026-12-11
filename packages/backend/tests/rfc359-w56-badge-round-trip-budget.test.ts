@@ -32,7 +32,7 @@ import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { countPendingReviews } from '../src/modules/collaboration/infrastructure/review'
+import { countPendingReviews } from '../src/modules/collaboration/infrastructure/review/pendingReviewCount'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 

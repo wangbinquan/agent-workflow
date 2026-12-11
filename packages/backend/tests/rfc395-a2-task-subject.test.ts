@@ -48,11 +48,8 @@ import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-executio
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
-import {
-  listReviewSummaries,
-  countPendingReviews,
-  getReviewDetail,
-} from '@/modules/collaboration/infrastructure/review'
+import { listReviewSummaries, getReviewDetail } from './helpers/reviewUseCases'
+import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { injectMemoryForRun } from '@/modules/memory/application/injection/injectMemory'
 import { resourceScopeAccessReads } from '@/modules/resource-catalog/infrastructure/aggregateAdapters/resourceScopeAuthorization'

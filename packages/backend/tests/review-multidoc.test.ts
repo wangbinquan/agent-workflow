@@ -43,13 +43,13 @@ import { dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
 import {
   buildReviewPromptContext,
-  dispatchReviewNode,
   getReviewDetail,
   listReviewSummaries,
   setDocumentSelection,
-} from '@/modules/collaboration/infrastructure/review'
+} from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

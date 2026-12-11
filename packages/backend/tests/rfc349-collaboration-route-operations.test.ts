@@ -66,8 +66,8 @@ describe('RFC-349 collaboration route operations', () => {
     expect(factory).not.toMatch(
       /\bPostgresqlDatabaseClient\b|\bDbClient\b|\$provider|'postgresql'|'sqlite'/,
     )
-    // 保留命令调用时才载入业务实现的惰性时机。
-    expect(factory).toContain("() => import('./review')")
+    // 保留命令调用时才载入业务实现的惰性时机。RFC-686: the reviews load the one entry that binds the use cases.
+    expect(factory).toContain("() => import('./review/reviewRouteEntry')")
     expect(() =>
       source('src/modules/collaboration/infrastructure/postgresqlCollaborationRouteOperations.ts'),
     ).toThrow()

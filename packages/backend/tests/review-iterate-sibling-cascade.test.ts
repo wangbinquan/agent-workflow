@@ -42,10 +42,7 @@ import { DEFAULT_PROTOCOL_RETRY_BUDGET } from '@agent-workflow/shared'
 import { type DbClient, createInMemoryDb } from '../src/db/client'
 
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import {
-  buildReviewPromptContext,
-  buildSiblingOutputsBlock,
-} from '@/modules/collaboration/infrastructure/review'
+import { buildReviewPromptContext, buildSiblingOutputsBlock } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'

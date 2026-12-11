@@ -53,7 +53,7 @@ import { type DbClient, createInMemoryDb } from '../src/db/client'
 
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
-import { addReviewComment } from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { runTestGit } from './helpers/testCommand'

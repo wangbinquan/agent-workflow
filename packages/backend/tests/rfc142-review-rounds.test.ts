@@ -52,11 +52,8 @@ import type { Hono } from 'hono'
 import { createSession } from './helpers/auth/sessionStore'
 import { type DbClient, createInMemoryDb } from '../src/db/client'
 
-import {
-  dispatchReviewNode,
-  getReviewDetail,
-  listReviewRounds,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { getReviewDetail, listReviewRounds } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import {
   groupDocVersionRounds,

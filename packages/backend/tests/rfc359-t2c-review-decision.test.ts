@@ -19,7 +19,7 @@ import {
   deleteReviewComment,
   setDocumentSelection,
   updateReviewCommentText,
-} from '@/modules/collaboration/infrastructure/review'
+} from './helpers/reviewUseCases'
 import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import { createCollaborationCommandContext } from '@/modules/collaboration/infrastructure/collaborationCommandContext'
 import { submitReviewDecision } from '@/modules/collaboration/application/commandEntries'

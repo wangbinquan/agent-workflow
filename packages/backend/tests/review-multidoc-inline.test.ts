@@ -31,11 +31,8 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  dispatchReviewNode,
-  getReviewDetail,
-  setDocumentSelection,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { getReviewDetail, setDocumentSelection } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import {
   joinMarkdownDocs,

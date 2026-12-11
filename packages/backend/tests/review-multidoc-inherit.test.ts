@@ -37,10 +37,8 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  dispatchReviewNode,
-  setDocumentSelection,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { setDocumentSelection } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { transitionTaskStatusByEvent } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

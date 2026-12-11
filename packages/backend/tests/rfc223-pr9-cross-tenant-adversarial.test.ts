@@ -59,7 +59,7 @@ import type {
   ProbedMcpClient,
   ProbeOptions,
 } from '../src/modules/resource-catalog/infrastructure/mcpProbe'
-import { buildSiblingOutputsBlock } from '@/modules/collaboration/infrastructure/review'
+import { buildSiblingOutputsBlock } from './helpers/reviewUseCases'
 import {
   createManagedSkill,
   type SkillFsOptions,

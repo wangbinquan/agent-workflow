@@ -104,10 +104,13 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // question board's four transactions and the manual question open's serializable transaction became inline callbacks of
 // the board store's and the open store's runners (still five scopes) and each runner forwards inline to its primitive
 // (`databaseSessionFor(db).transaction`, `.serializable`: two more scopes, two forwarders, six entry declarations:
-// 609 -> 611, 186 -> 192, 75 -> 77; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 611
-const ENTRY_DECLARATIONS_FLOOR = 192
-const FORWARDERS_FLOOR = 77
+// 609 -> 611, 186 -> 192, 75 -> 77; unresolved callbacks unchanged). RFC-686 (measured 2026-12-11): the review comment
+// add / edit / delete and the multi-document selection transactions became inline callbacks of the review route runner
+// (still four scopes) and its one member forwards inline to `databaseSessionFor(db).transaction` (one more scope, one
+// forwarder, three entry declarations: 611 -> 612, 192 -> 195, 77 -> 78; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 612
+const ENTRY_DECLARATIONS_FLOOR = 195
+const FORWARDERS_FLOOR = 78
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

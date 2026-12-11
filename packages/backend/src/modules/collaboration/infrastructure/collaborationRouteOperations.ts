@@ -15,7 +15,8 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 //     独立提交，外层回滚**带不走**它的写（实测：SQLite 回滚后 'unselected' / 无草稿，
 //     PG 回滚后 'accepted' / 草稿仍在）。SQLite 侧走 `databaseSessionFor` 则两边都正确。
 //
-// 正典是被转发的那批实现——`review.ts` / 提问看板（RFC-688 起是 application 的
+// 正典是被转发的那批实现——评审（RFC-686 起是 application 的 `review/reviewQueries.ts` 与 `review/reviewComments.ts`，
+// 经 `review/reviewRouteEntry.ts` 载入）/ 提问看板（RFC-688 起是 application 的
 // `questions/taskQuestionBoard.ts`，经 `questions/taskQuestionBoardEntry.ts` 载入）/
 // `clarifyRounds.ts` / 作答落定（RFC-683 起是 application 的 `clarify/sealRound.ts` 与
 // `clarify/sealStore.ts` 的事务运行器）。它们的写事务已经全部跑在
@@ -33,8 +34,12 @@ import type {
   CollaborationRoutePersistenceOperations,
 } from '../application/ports/collaborationRouteOperations'
 
-// 保留原路由调用时才载入决定 / 评审实现的惰性时机。
-const loadReviewOperations = () => import('./review')
+// 保留原路由调用时才载入评审实现的惰性时机。RFC-686: the review reads, comments and selection are application's use
+// cases; the one entry this adapter loads for them binds them to the dependency factories statically (one deferred
+// import, as HEAD's `import('./review')`; RFC-685 implementation gate N1). The badge count is a read model statement of
+// its own file, loaded alone (as HEAD's badge loaded `review.ts`).
+const loadReviewOperations = () => import('./review/reviewRouteEntry')
+const loadPendingReviewCount = () => import('./review/pendingReviewCount')
 // RFC-688: the board's use cases are application's; the one entry this adapter loads binds them to the dependency
 // factory statically (one deferred import, as HEAD's `import('./taskQuestions')`; RFC-685 implementation gate N1).
 const loadQuestionOperations = () => import('./questions/taskQuestionBoardEntry')
@@ -63,61 +68,52 @@ export function createCollaborationRouteOperations(
   const badges = Object.freeze<HumanGateBadgeReadModel>({
     countPendingReviews: async (viewer) =>
       await (
-        await loadReviewOperations()
+        await loadPendingReviewCount()
       ).countPendingReviews(db, input.taskExecutionParticipants, viewer),
     countAwaitingClarifyRounds: async (viewer) =>
       await (
         await loadClarifyOperations()
       ).countAwaitingClarifyRounds(db, input.taskExecutionParticipants, viewer),
   })
+  // RFC-686: the reviews' dependencies are built per call, on this handle, by the entry.
+  const review = {
+    db,
+    taskExecutionParticipants: input.taskExecutionParticipants,
+    ...(input.reviewReader === undefined ? {} : { reviewReader: input.reviewReader }),
+  }
   const reviews: CollaborationRoutePersistenceOperations['reviews'] = Object.freeze({
-    list: async (filter) =>
-      await (
-        await loadReviewOperations()
-      ).listReviewSummaries(db, input.taskExecutionParticipants, filter),
+    list: async (filter) => await (await loadReviewOperations()).listReviews(review, filter),
     countPending: async (actor) => await countPendingReviewBadge(badges, actor),
     detail: async (request) =>
       await (
         await loadReviewOperations()
-      ).getReviewDetail(
-        db,
-        input.taskExecutionParticipants,
-        request.appHome,
-        request.nodeRunId,
-        input.reviewReader,
-      ),
+      ).reviewDetail(review, { appHome: request.appHome, nodeRunId: request.nodeRunId }),
     listVersions: async (nodeRunId) =>
-      await (await loadReviewOperations()).listDocVersionsForReview(db, nodeRunId),
+      await (await loadReviewOperations()).reviewVersions(review, nodeRunId),
     versionDetail: async (request) =>
       await (
         await loadReviewOperations()
-      ).getDocVersionDetail(
-        db,
-        request.appHome,
-        request.nodeRunId,
-        request.versionId,
-        input.reviewReader,
-      ),
+      ).reviewVersionDetail(review, {
+        appHome: request.appHome,
+        nodeRunId: request.nodeRunId,
+        versionId: request.versionId,
+      }),
     listRounds: async (request) =>
       await (
         await loadReviewOperations()
-      ).listReviewRounds(db, request.appHome, request.nodeRunId, input.reviewReader),
+      ).reviewRounds(review, { appHome: request.appHome, nodeRunId: request.nodeRunId }),
     setSelection: async (request) =>
       await (
         await loadReviewOperations()
-      ).setDocumentSelection({
-        taskExecutionParticipants: input.taskExecutionParticipants,
-        db,
-        ...request,
+      ).selectReviewDocument(review, {
+        nodeRunId: request.nodeRunId,
+        docVersionId: request.docVersionId,
+        selection: request.selection,
       }),
     addComment: async (request) =>
       await (
         await loadReviewOperations()
-      ).addReviewComment({
-        taskExecutionParticipants: input.taskExecutionParticipants,
-        db,
-        appHome: request.appHome,
-        reviewReader: input.reviewReader,
+      ).addComment(review, request.appHome, {
         nodeRunId: request.nodeRunId,
         commentText: request.commentText,
         author: request.author,
@@ -129,24 +125,20 @@ export function createCollaborationRouteOperations(
     updateComment: async (request) =>
       await (
         await loadReviewOperations()
-      ).updateReviewCommentText(
-        db,
-        input.taskExecutionParticipants,
-        request.nodeRunId,
-        request.commentId,
-        request.commentText,
-        request.authority,
-      ),
+      ).updateComment(review, {
+        nodeRunId: request.nodeRunId,
+        commentId: request.commentId,
+        commentText: request.commentText,
+        authority: request.authority,
+      }),
     deleteComment: async (request) =>
       await (
         await loadReviewOperations()
-      ).deleteReviewComment(
-        db,
-        input.taskExecutionParticipants,
-        request.nodeRunId,
-        request.commentId,
-        request.authority,
-      ),
+      ).deleteComment(review, {
+        nodeRunId: request.nodeRunId,
+        commentId: request.commentId,
+        authority: request.authority,
+      }),
   })
   // RFC-688: the board's dependencies are built per call, on this handle, by the entry.
   const board = {

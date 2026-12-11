@@ -17,7 +17,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { listReviewSummaries } from '@/modules/collaboration/infrastructure/review'
+import { listReviewSummaries } from './helpers/reviewUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 
 interface SeedOptions {

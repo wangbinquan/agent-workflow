@@ -36,10 +36,7 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { eq } from 'drizzle-orm'
-import {
-  deleteReviewComment,
-  updateReviewCommentText,
-} from '@/modules/collaboration/infrastructure/review'
+import { deleteReviewComment, updateReviewCommentText } from './helpers/reviewUseCases'
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

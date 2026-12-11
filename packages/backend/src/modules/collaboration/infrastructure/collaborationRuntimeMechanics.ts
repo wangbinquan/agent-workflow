@@ -21,7 +21,8 @@ import type { PortArtifactReader } from '@/modules/task-execution/public/queries
 // 合一顺带抹平的实测差异（2026-09-07 双引擎对拍）：PG 那份把 cross-clarify 短路的诊断标签写成
 // `'cross-clarify-stop'`，SQLite 侧是 `'cross-clarify-persistent-stop'`；统一取后者。
 //
-// 保留惰性 import：评审（`review.ts`）与澄清队列（`clarify/queue.ts`）仍在原运行期调用点才载入。
+// 保留惰性 import：评审（`review.ts`；RFC-686 起重跑提示上下文经 `review/reviewPromptContextEntry.ts`）与澄清队列
+// （`clarify/queue.ts`）仍在原运行期调用点才载入。
 // RFC-684 订正：澄清开轮与交叉澄清短路这两处在 HEAD 取的 `clarify/service.ts`、问题派发那一处取的
 // `taskQuestionDispatch.ts` 并不靠它推迟载入——它们经 `composition.ts` → `clarifyContinuationConvergence.ts` →
 // `clarify/autoDispatchStore.ts` → `taskQuestionDispatch.ts` 早在启动的静态闭包里；RFC-294 S15 各批只沿用每个调用点
@@ -143,15 +144,20 @@ export function createCollaborationRuntimeMechanics(
       )
     },
     async buildReviewPromptContext(input) {
-      const { buildReviewPromptContext } = await import('./review')
-      return buildReviewPromptContext(
-        db,
-        dependencies.taskExecutionParticipants,
-        input.appHome,
-        input.upstreamNodeId,
-        input.taskId,
-        input.iteration,
-        dependencies.upstreamAgents,
+      // RFC-686: the prompt context is application's use case; the one entry loaded here binds it to the read factory
+      // statically (one deferred import, as HEAD's `import('./review')`; RFC-685 implementation gate N1).
+      const { reviewPromptContext } = await import('./review/reviewPromptContextEntry')
+      return reviewPromptContext(
+        {
+          db,
+          taskExecutionParticipants: dependencies.taskExecutionParticipants,
+          upstreamAgents: dependencies.upstreamAgents,
+        },
+        {
+          upstreamNodeId: input.upstreamNodeId,
+          taskId: input.taskId,
+          iteration: input.iteration,
+        },
       )
     },
     async buildClarifyQueueContext(input) {

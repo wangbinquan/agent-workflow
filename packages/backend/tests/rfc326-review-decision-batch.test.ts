@@ -60,11 +60,8 @@ import {
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  addReviewComment,
-  buildReviewPromptContext,
-  dispatchReviewNode,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment, buildReviewPromptContext } from './helpers/reviewUseCases'
 import { submitReviewDecision, type SubmitReviewDecisionArgs } from './helpers/reviewUseCases'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'

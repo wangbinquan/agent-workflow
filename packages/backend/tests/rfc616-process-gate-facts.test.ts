@@ -41,11 +41,8 @@ import type { ReviewDecisionCommandPort } from '@/modules/collaboration/applicat
 import { createProcessGateFacts } from '@/modules/collaboration/composition/processFacts'
 import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import { createClarifyAnswerWritePort } from '@/modules/collaboration/infrastructure/clarifyAnswerWrite'
-import {
-  addReviewComment,
-  dispatchReviewNode,
-  setDocumentSelection,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment, setDocumentSelection } from './helpers/reviewUseCases'
 import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import {

@@ -53,13 +53,13 @@ import { type DbClient, createInMemoryDb } from '../src/db/client'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { trySetTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
 import {
   addReviewComment,
   deleteReviewComment,
-  dispatchReviewNode,
   setDocumentSelection,
   updateReviewCommentText,
-} from '@/modules/collaboration/infrastructure/review'
+} from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import {
   __hasTaskReviewMutationQueueForTesting,

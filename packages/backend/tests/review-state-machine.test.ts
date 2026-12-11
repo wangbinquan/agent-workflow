@@ -33,12 +33,8 @@ import { DEFAULT_PROTOCOL_RETRY_BUDGET } from '@agent-workflow/shared'
 import { type DbClient, createInMemoryDb } from '../src/db/client'
 
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import {
-  addReviewComment,
-  countPendingReviews,
-  getReviewDetail,
-  listReviewSummaries,
-} from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment, getReviewDetail, listReviewSummaries } from './helpers/reviewUseCases'
+import { countPendingReviews } from '@/modules/collaboration/infrastructure/review/pendingReviewCount'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'

@@ -330,8 +330,19 @@ describe('RFC-476 —— R1 销账与方向', () => {
     )
     // RFC-674: the collaborator writer (`application/taskMembership.ts`) takes the lock as a port, which the composition
     // binds to the adapter.
+    // RFC-685 / RFC-686: the review decision's and the route operations' node-keyed lock is the lock port the session
+    // and route store build from the adapter.
     for (const [path, name, from] of [
-      [CO + 'infrastructure/review.ts', 'withReviewNodeMutationLock', './reviewMutationLock'],
+      [
+        CO + 'infrastructure/review/reviewRouteStore.ts',
+        'createReviewNodeMutationLock',
+        '../reviewMutationLock',
+      ],
+      [
+        CO + 'infrastructure/review/reviewDecisionSession.ts',
+        'createReviewNodeMutationLock',
+        '../reviewMutationLock',
+      ],
       [CO + 'infrastructure/review.ts', 'withTaskReviewMutationLock', './reviewMutationLock'],
       [
         CO + 'composition.ts',

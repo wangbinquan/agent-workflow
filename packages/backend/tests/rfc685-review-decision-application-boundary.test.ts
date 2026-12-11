@@ -783,14 +783,16 @@ describe('RFC-685 ① the placement', () => {
       expect(existsSync(join(SRC, `${CO}infrastructure/prepareWorkspaceRollbackPlan.ts`))).toBe(
         false,
       )
-      // review.ts takes the extracted parts (the remainder reads bodies, maps rows and lists comments through them).
+      // review.ts takes the extracted row mapper (the dispatch maps rows through it). RFC-686: the route operations' reads
+      // moved to the route store, which lists comments and reads bodies through the extracted comment store and body port.
       const review = read(REVIEW)
-      for (const anchor of [
-        "import { rowToDocVersion } from '../domain/reviewDocumentRows'",
-        "import { documentCommentRows, rowToReviewComment } from './review/reviewComments'",
-        "import { readDocVersionBody } from './review/reviewDocumentBodies'",
-      ])
-        expect([anchor, review.includes(anchor)]).toEqual([anchor, true])
+      const routeStore = read(`${CO}infrastructure/review/reviewRouteStore`)
+      for (const [text, anchor] of [
+        [review, "import { rowToDocVersion } from '../domain/reviewDocumentRows'"],
+        [routeStore, "import { documentCommentRows, rowToReviewComment } from './reviewComments'"],
+        [routeStore, "import { createReviewDocumentBodies } from './reviewDocumentBodies'"],
+      ] as const)
+        expect([anchor, text.includes(anchor)]).toEqual([anchor, true])
     },
     CORPUS_TIMEOUT,
   )

@@ -11,7 +11,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { listReviewSummaries } from '@/modules/collaboration/infrastructure/review'
+import { listReviewSummaries } from './helpers/reviewUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 
 async function seedReview(db: PersistenceDb, taskName: string): Promise<void> {
