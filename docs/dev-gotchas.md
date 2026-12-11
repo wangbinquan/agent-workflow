@@ -9815,6 +9815,12 @@ CI 上（Linux）同一份代码 `actualPasses=26`，`current-before` / `current
 收场，后面的变异阶段一个都不跑。开跑前等负载降下来只防住一半——**开跑后自己也别再起重负载**（RFC-461 实撞：负载门放行的同一分钟
 起了三路 SQLite 复跑，负载冲到 148，整轮作废重跑）。
 
+**2026-12-11 再更正（决定因素是环境变量，不是 bun 版本）**：bun 见到 `CLAUDECODE=1` 就只打末尾的汇总行，`(pass) …` 逐条输出一行都不打；Claude Code 的 shell
+都带这个变量（另有 `CLAUDE_CODE_ENTRYPOINT`）。bun 1.4.3 实测：同一个两条用例的文件，照原样跑只有 `2 pass`，`env -u CLAUDECODE bun test …` 就恢复逐条的 `(pass)`。
+9-16 与 11-06 两次结论相反，多半就是两次的 shell 一个带这个变量、一个不带。`.github/scripts/release-upgrade.ts:174-175` 给子进程删掉这两个变量也是这个原因。
+**处置**：本机跑这个 harness（以及任何按 `(pass)` 行解析测试名的脚本）一律 `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT bun scripts/rfc359-p0-mutations.ts --providers sqlite …`；
+RFC-693 的集中验证这样在本机跑通了 SQLite 半边的 16 个阶段。
+
 **这类守卫对「合一」特别敏感**：它用 `source.split(snippet).length !== N` 钉住注入点**个数**。
 合掉一对孪生工厂，注入点就从 2 变 1，守卫报 `mutation sites drifted`——
 **那不是变异失效，是被建模的那处历史回归现在只有一个边界可复现**。

@@ -148,3 +148,14 @@ S15 第十一批：collaboration 的澄清余部进 application；collaboration 
 - **模拟相对设计的偏离**（已并入上文）：名字照 Q1 定；许可的类型进 application 端口、RFC-624 规则禁取基础设施文件里的旧名；保留 task-execution 的领导节点 id；日志助手名 `decisionJournalOf`；扫门的取消在
   参与者上；载荷进既有的 domain 文件；守卫多钉工厂句柄；SHA 锁夹具把 `clarifyDraft.ts` 与 `draftStore.ts` 记为草稿插入点的依赖；黄金加 SQLite 写争用重放（D10、S05、W04、F04）、注入的比较并交换冲突（W03）
   与 F05。
+
+## 6. 集中验证（2026-12-11；提交后的副本：origin/main 的代码〔`3376c3d8c`，含 RFC-682 黄金的修复〕加候选 `b996f38`，56 个路径）
+
+- **候选**：设计门补丁 3-way 合到发布的 RFC-687 上，无冲突；池文件同步（只读池 815）；guard-manifest 487 行、受影响守卫的行数一致；tsgo 无问题。
+- **静态**：tsgo、eslint `--max-warnings 0`（50 个后端 TS 文件）、prettier、`lint:promises` 无问题；depcheck 5,032 个模块 0 违例；`architecture:report --gates` 退出 0（模块分层、
+  `backend-value-scc`、`context-value-sccs`、application 直接副作用、`export *`、legacy、`unconsumed-public-symbols-task-execution` 都是 0，不可达生产文件 4）。
+- **后端全量**（SQLite、`--isolate --randomize`、三路并行，各自的 home 与临时目录）：3,329 个文件、28,778 个用例，28,639 过 / 138 跳 / 1 败——`rfc321` 是副本没有 git 历史；真实 home 下无遗留。
+- **PostgreSQL**（`r681-pg`，17.12，两个引擎）：设计门的澄清行为选集 130 个文件（含 HTTP 与 MCP、RFC-681～689 与 687 的黄金、新守卫与新黄金），2,431 个用例全过（1,034 秒）。
+- **黄金重复**：SQLite 20 / 20（每次 26 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 51 个用例）。
+- **RFC-359 P0 变异**（SQLite 半边，在候选的副本上、`env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT`）：16 个阶段（前后两次全绿与 14 个变异）全部有效，`status: passed`、源文件前后哈希一致；
+  PostgreSQL 半边以 CI 那一格为准。
