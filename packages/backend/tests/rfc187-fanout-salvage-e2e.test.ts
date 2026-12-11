@@ -27,6 +27,8 @@ import {
 } from './helpers/participantLaunch'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const SCENARIO_STUB = resolve(import.meta.dir, 'fixtures', 'scenario-opencode.ts')
 
@@ -44,8 +46,8 @@ function harness() {
     planFile,
     cleanup: () => {
       rmSync(tmp, { recursive: true, force: true })
-      delete process.env.SCENARIO_PLAN_FILE
-      delete process.env.SCENARIO_STATE_DIR
+      scopedEnv.unset('SCENARIO_PLAN_FILE')
+      scopedEnv.unset('SCENARIO_STATE_DIR')
     },
   }
 }
@@ -146,8 +148,8 @@ describe('RFC-187 §4-2 — fan-out 同文件冲突：逐路径救回（真子�
           ],
         }),
       )
-      process.env.SCENARIO_PLAN_FILE = h.planFile
-      process.env.SCENARIO_STATE_DIR = h.stateDir
+      scopedEnv.set('SCENARIO_PLAN_FILE', h.planFile)
+      scopedEnv.set('SCENARIO_STATE_DIR', h.stateDir)
 
       // RFC-359 AC-1（plan §5hn 批次二 ⑧）：改走**生产那条路**——启动参与者的工作组臂 → 根内核。
       // 门面退役后 `startWorkgroupTask` 在生产上一个调用方都没有了。

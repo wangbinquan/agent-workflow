@@ -13,7 +13,7 @@
 //   closed/merged 时**什么都不发生**（状态一律自采，不信投递载荷）；⑥来源分档：
 //   direct 继承需求证据并直接 materialized，external 留 active 交给既有链重采。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
@@ -26,8 +26,6 @@ import { shouldWakeForWebhook } from '../src/modules/development-automation/doma
 import { createMissionCodeHostEventContinuation } from '../src/modules/development-automation/composition'
 import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
-
-setDefaultTimeout(120_000)
 
 const MR_HEAD = 'ef'.repeat(20)
 
@@ -179,7 +177,7 @@ describeEachProvider(
       )
       // 平台根本不认识这条 MR。
       expect(shouldWakeForWebhook({ claimState: null, missionTerminalKind: null })).toBe(false)
-    })
+    }, 120_000)
 
     test('the Event Center continuation owns the predicate and the Webhook route stays decoupled', () => {
       // 纯函数好断言，但它得真的被调用。现在该职责属于 Event Center 的消费者
@@ -232,7 +230,7 @@ describeEachProvider(
       const record = continuation.indexOf('recordWakeHint({', at)
       expect(record).toBeGreaterThan(at)
       expect(record - at).toBeLessThan(1_000)
-    })
+    }, 120_000)
 
     test('a matching Event Center continuation records one idempotent wake hint', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
@@ -254,7 +252,7 @@ describeEachProvider(
         occurredAt: 30_000_002,
       })
       expect(await fx.store.consumeWakeHints(missionId, 30_000_003)).toBe(1)
-    })
+    }, 120_000)
   },
 )
 
@@ -354,7 +352,7 @@ describeEachProvider(
       })
       expect(await runMissionReconcile(deps, missionId)).toEqual({ kind: 'terminal-noop' })
       expect((await fx.store.findByIdempotencyKey(`reopen:${missionId}`))!.id).toBe(successor.id)
-    })
+    }, 120_000)
 
     test('a delivery that is not actually a reopen changes nothing', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
@@ -374,7 +372,7 @@ describeEachProvider(
       expect(await runMissionReconcile(deps, missionId)).toEqual({ kind: 'terminal-noop' })
       expect(collector.calls()).toBe(1)
       expect(await fx.store.findByIdempotencyKey(`reopen:${missionId}`)).toBeNull()
-    })
+    }, 120_000)
 
     test('external-reference successors re-collect instead of inheriting a stale snapshot', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
@@ -408,6 +406,6 @@ describeEachProvider(
         externalId: 'TICKET-9',
         adapterId: 'adapter-1',
       })
-    })
+    }, 120_000)
   },
 )

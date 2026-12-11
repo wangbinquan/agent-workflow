@@ -119,139 +119,143 @@ async function insertThing(h: V3Harness, id: string): Promise<void> {
   )
 }
 
-describeV3Providers('RFC-626 validation reconciles the target with the committed units', (h) => {
-  test('what each table holds is what the units wrote minus the rows finalize moved to the archive', async () => {
-    const f = await convertedTarget(h, resolved)
-    const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
-    expect(finalized.violations).toEqual([])
-    // t2 has two records — its owner cleared, then the row moved away — and is one row.
-    expect(
-      finalized
-        .dispositions!.filter((entry) => entry.targetKey === targetKey('fx_tasks', 't2'))
-        .map((entry) => entry.action)
-        .sort(),
-    ).toEqual(['detached', 'set-aside'])
-    expect(await targetIds(h, 'fx_tasks')).toEqual(['t-kept', 't-stays'])
-    expect(await targetIds(h, 'fx_runs')).toEqual(['r-stays'])
-    expect(await targetRows(h, 'fx_run_inputs')).toEqual([])
-    expect(await targetRows(h, 'fx_members')).toHaveLength(1)
+describeV3Providers(
+  'RFC-626 validation reconciles the target with the committed units',
+  (h) => {
+    test('what each table holds is what the units wrote minus the rows finalize moved to the archive', async () => {
+      const f = await convertedTarget(h, resolved)
+      const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
+      expect(finalized.violations).toEqual([])
+      // t2 has two records — its owner cleared, then the row moved away — and is one row.
+      expect(
+        finalized
+          .dispositions!.filter((entry) => entry.targetKey === targetKey('fx_tasks', 't2'))
+          .map((entry) => entry.action)
+          .sort(),
+      ).toEqual(['detached', 'set-aside'])
+      expect(await targetIds(h, 'fx_tasks')).toEqual(['t-kept', 't-stays'])
+      expect(await targetIds(h, 'fx_runs')).toEqual(['r-stays'])
+      expect(await targetRows(h, 'fx_run_inputs')).toEqual([])
+      expect(await targetRows(h, 'fx_members')).toHaveLength(1)
 
-    const report = await validate(h, f, finalized)
-    expect(checkOf(report, 'receipt-conservation')).toEqual({
-      check: 'receipt-conservation',
-      passed: true,
-      detail: { mismatches: [] },
+      const report = await validate(h, f, finalized)
+      expect(checkOf(report, 'receipt-conservation')).toEqual({
+        check: 'receipt-conservation',
+        passed: true,
+        detail: { mismatches: [] },
+      })
+      expect(failing(report)).toEqual([])
     })
-    expect(failing(report)).toEqual([])
-  })
 
-  test('a row too few or too many fails receipt conservation and names the table', async () => {
-    const f = await convertedTarget(h, resolved)
-    const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
-    expect(mismatches(await validate(h, f, finalized))).toEqual([])
+    test('a row too few or too many fails receipt conservation and names the table', async () => {
+      const f = await convertedTarget(h, resolved)
+      const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
+      expect(mismatches(await validate(h, f, finalized))).toEqual([])
 
-    // A row the units wrote and finalize did not move away is gone.
-    await deleteRow(h, 'fx_runs', 'r-stays')
-    const missing = await validate(h, f, finalized)
-    expect(checkOf(missing, 'receipt-conservation').passed).toBe(false)
-    expect(mismatches(missing)).toHaveLength(1)
-    expect(mismatches(missing)[0]).toContain('fx_runs')
-    expect(missing.passed).toBe(false)
-    expect(missing.blocks.map((block) => block.code)).toContain(
-      'v3-validation-receipt-conservation',
-    )
+      // A row the units wrote and finalize did not move away is gone.
+      await deleteRow(h, 'fx_runs', 'r-stays')
+      const missing = await validate(h, f, finalized)
+      expect(checkOf(missing, 'receipt-conservation').passed).toBe(false)
+      expect(mismatches(missing)).toHaveLength(1)
+      expect(mismatches(missing)[0]).toContain('fx_runs')
+      expect(missing.passed).toBe(false)
+      expect(missing.blocks.map((block) => block.code)).toContain(
+        'v3-validation-receipt-conservation',
+      )
 
-    // A row no unit wrote is there.
-    await insertThing(h, 'nobody-converted-this')
-    const extra = await validate(h, f, finalized)
-    expect(mismatches(extra)).toHaveLength(2)
-    expect(mismatches(extra).some((entry) => entry.includes('fx_things'))).toBe(true)
-    expect(mismatches(extra).some((entry) => entry.includes('fx_runs'))).toBe(true)
-    // No other table is accused.
-    for (const table of ['fx_tasks', 'fx_users', 'fx_members', 'fx_missions', 'fx_run_inputs'])
-      expect(mismatches(extra).some((entry) => entry.includes(table))).toBe(false)
-  })
+      // A row no unit wrote is there.
+      await insertThing(h, 'nobody-converted-this')
+      const extra = await validate(h, f, finalized)
+      expect(mismatches(extra)).toHaveLength(2)
+      expect(mismatches(extra).some((entry) => entry.includes('fx_things'))).toBe(true)
+      expect(mismatches(extra).some((entry) => entry.includes('fx_runs'))).toBe(true)
+      // No other table is accused.
+      for (const table of ['fx_tasks', 'fx_users', 'fx_members', 'fx_missions', 'fx_run_inputs'])
+        expect(mismatches(extra).some((entry) => entry.includes(table))).toBe(false)
+    })
 
-  test('a row the conversion set aside was never written: the counts reconcile and validation passes', async () => {
-    // Sets the source row aside after its target rows were produced.
-    const withDefects: ConversionRule = {
-      ...emissionRule,
-      ref: { id: 'fixture/emissions-with-defects', version: 1 },
-      convert(unit, ctx) {
-        for (const row of unit.rows.get('maintenance_state')!) {
-          const emissions = JSON.parse(String(row.values.value)) as readonly Emission[]
-          for (const emission of emissions) ctx.out.row(emission.table, emission.values, row)
-          if (emissions.some((emission) => emission.values.label === 'inconsistent'))
-            ctx.out.block(rowBlock('fixture-inconsistent', row, null))
-        }
-      },
-    }
-    const f = await convertedTarget(
-      h,
-      [
-        ...seedRows,
-        [task('t1')],
+    test('a row the conversion set aside was never written: the counts reconcile and validation passes', async () => {
+      // Sets the source row aside after its target rows were produced.
+      const withDefects: ConversionRule = {
+        ...emissionRule,
+        ref: { id: 'fixture/emissions-with-defects', version: 1 },
+        convert(unit, ctx) {
+          for (const row of unit.rows.get('maintenance_state')!) {
+            const emissions = JSON.parse(String(row.values.value)) as readonly Emission[]
+            for (const emission of emissions) ctx.out.row(emission.table, emission.values, row)
+            if (emissions.some((emission) => emission.values.label === 'inconsistent'))
+              ctx.out.block(rowBlock('fixture-inconsistent', row, null))
+          }
+        },
+      }
+      const f = await convertedTarget(
+        h,
         [
-          { table: 'fx_things', values: fxThing('defect', { label: 'inconsistent' }) },
-          user('from-the-same-row'),
+          ...seedRows,
+          [task('t1')],
+          [
+            { table: 'fx_things', values: fxThing('defect', { label: 'inconsistent' }) },
+            user('from-the-same-row'),
+          ],
+          [{ table: 'fx_things', values: fxThing('sound') }],
+          [run('r1', 't1')],
         ],
-        [{ table: 'fx_things', values: fxThing('sound') }],
-        [run('r1', 't1')],
-      ],
-      { resolution: 'automatic', rule: withDefects },
-    )
-    expect(f.summary.status).toBe('converted')
-    expect(f.summary.resolutions!.setAside.total).toBe(1)
-    expect(await targetIds(h, 'fx_things')).toEqual(['sound'])
+        { resolution: 'automatic', rule: withDefects },
+      )
+      expect(f.summary.status).toBe('converted')
+      expect(f.summary.resolutions!.setAside.total).toBe(1)
+      expect(await targetIds(h, 'fx_things')).toEqual(['sound'])
 
-    const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
-    expect(finalized.dispositions).toEqual([])
-    const report = await validate(h, f, finalized)
-    expect(mismatches(report)).toEqual([])
-    expect(failing(report)).toEqual([])
-  })
-
-  test('a manual run keeps the check it had: no list of dispositions, no mismatches', async () => {
-    const f = await convertedTarget(h, [...seedRows, [task('t1')], [run('r1', 't1')]])
-    const finalized = await fixtureHandle(h).finalize({ runId: f.runId })
-    expect(finalized).not.toHaveProperty('dispositions')
-    const report = await validate(h, f, finalized)
-    expect(checkOf(report, 'receipt-conservation')).toEqual({
-      check: 'receipt-conservation',
-      passed: true,
-      detail: { mismatches: [] },
+      const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
+      expect(finalized.dispositions).toEqual([])
+      const report = await validate(h, f, finalized)
+      expect(mismatches(report)).toEqual([])
+      expect(failing(report)).toEqual([])
     })
-    expect(failing(report)).toEqual([])
-  })
 
-  test('validation that is handed the finalize report does not scan the foreign keys again', async () => {
-    const f = await convertedTarget(h, resolved)
-    const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
-    const statements: string[] = []
-    const recording = (connection: HistoryConnection): HistoryConnection => ({
-      provider: connection.provider,
-      execute(sql, values) {
-        statements.push(sql)
-        return connection.execute(sql, values)
-      },
+    test('a manual run keeps the check it had: no list of dispositions, no mismatches', async () => {
+      const f = await convertedTarget(h, [...seedRows, [task('t1')], [run('r1', 't1')]])
+      const finalized = await fixtureHandle(h).finalize({ runId: f.runId })
+      expect(finalized).not.toHaveProperty('dispositions')
+      const report = await validate(h, f, finalized)
+      expect(checkOf(report, 'receipt-conservation')).toEqual({
+        check: 'receipt-conservation',
+        passed: true,
+        detail: { mismatches: [] },
+      })
+      expect(failing(report)).toEqual([])
     })
-    const observed: ConversionTargetConnection = {
-      ...recording(h.target),
-      transaction: (body) => h.target.transaction((tx) => body(recording(tx))),
-      close: async () => {},
-    }
-    // Finalizing looks for a row without its referenced row once per declared foreign key.
-    const scans = (): number =>
-      statements.filter((sql) => /NOT EXISTS\s*\(\s*SELECT 1 FROM/i.test(sql)).length
 
-    const report = await validate(h, f, finalized, observed)
-    expect(mismatches(report)).toEqual([])
-    expect(statements.length).toBeGreaterThan(0)
-    expect(scans()).toBe(0)
+    test('validation that is handed the finalize report does not scan the foreign keys again', async () => {
+      const f = await convertedTarget(h, resolved)
+      const finalized = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
+      const statements: string[] = []
+      const recording = (connection: HistoryConnection): HistoryConnection => ({
+        provider: connection.provider,
+        execute(sql, values) {
+          statements.push(sql)
+          return connection.execute(sql, values)
+        },
+      })
+      const observed: ConversionTargetConnection = {
+        ...recording(h.target),
+        transaction: (body) => h.target.transaction((tx) => body(recording(tx))),
+        close: async () => {},
+      }
+      // Finalizing looks for a row without its referenced row once per declared foreign key.
+      const scans = (): number =>
+        statements.filter((sql) => /NOT EXISTS\s*\(\s*SELECT 1 FROM/i.test(sql)).length
 
-    // Without the report validation finalizes first, as it always did.
-    statements.length = 0
-    await validate(h, f, undefined, observed)
-    expect(scans()).toBeGreaterThan(0)
-  })
-})
+      const report = await validate(h, f, finalized, observed)
+      expect(mismatches(report)).toEqual([])
+      expect(statements.length).toBeGreaterThan(0)
+      expect(scans()).toBe(0)
+
+      // Without the report validation finalizes first, as it always did.
+      statements.length = 0
+      await validate(h, f, undefined, observed)
+      expect(scans()).toBeGreaterThan(0)
+    })
+  },
+  { sourceMode: 'none' },
+)

@@ -50,7 +50,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
 
   test('CORE_MIGRATION_SMOKE files exist, live in core, and contain zero dual-provider or PostgreSQL helpers', () => {
     const forbiddenPgHelperPattern =
-      /\b(?:describeEachProvider|describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b|includes\(\s*['"]postgresql['"]\s*\)|===\s*['"]postgresql['"]/
+      /\b(?:describeEachProvider|describeQ3PhaseBoundar(?:y|ies)|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b|includes\(\s*['"]postgresql['"]\s*\)|===\s*['"]postgresql['"]/
     expect(CORE_MIGRATION_SMOKE.length).toBe(3)
     for (const file of CORE_MIGRATION_SMOKE) {
       expect(existsSync(resolve(ROOT, file)), `missing smoke file: ${file}`).toBe(true)
@@ -66,7 +66,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
 
   test('every non-architecture migration-PG helper suite belongs to migration and every pure-PG gated suite belongs to migration or test-backend-postgresql', () => {
     const migrationPgHelperPattern =
-      /\b(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b/
+      /\b(?:describeQ3PhaseBoundar(?:y|ies)|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b/
     const purePgFilterPattern =
       /\.filter\(\s*\([^)]*\)\s*=>\s*\w+\s*===\s*['"]postgresql['"]\s*\)|\.includes\(\s*['"]postgresql['"]\s*\)/
 

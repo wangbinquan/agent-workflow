@@ -25,6 +25,8 @@ import { createUser } from './helpers/userFixture'
 import { createClarifyRound } from './helpers/clarifyUseCases'
 import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -68,7 +70,7 @@ interface Harness {
 }
 
 async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harness> {
-  process.env.AGENT_WORKFLOW_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc161-'))
+  scopedEnv.set('AGENT_WORKFLOW_HOME', mkdtempSync(join(tmpdir(), 'aw-rfc161-')))
   const db = scope.harness.db
   const opened = await scope.open()
   const app = opened.app

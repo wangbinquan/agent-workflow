@@ -40,7 +40,7 @@ import { catchUpLegacySequenceTask } from './helpers/rfc374Fixtures'
 
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -56,10 +56,10 @@ import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { decodeWrapperProgress } from '../src/modules/task-execution/domain/wrapperProgress'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // Clarify resume through loop and git wrappers took about 1.9 s per PostgreSQL case on CI before
 // RFC-395 II-b; epoch-2 overhead pushed a CI-equivalent local run to 6167.23 ms. Allow 15 s.
-setDefaultTimeout(15_000)
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const DESIGNER_AGENT_ID = '00000000000000000000000001'
@@ -156,21 +156,6 @@ async function seedWorkflowAndTask(
   return { workflowId, taskId }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 const CLARIFY_BODY = JSON.stringify({
   questions: [
     {
@@ -197,14 +182,14 @@ function registerLoopCases(provider: ProviderHarness) {
     fixture = await buildHarness(provider, 'loop-clarify')
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 15_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 15_000)
 
   test('loop(maxIter=3) ∋ {agent, clarify}: only 1 clarify_session, wrapper awaiting_human, progress.iteration=0', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -291,7 +276,7 @@ function registerLoopCases(provider: ProviderHarness) {
     expect(agentRuns.length).toBe(1)
     expect(agentRuns[0]?.iteration).toBe(0)
     expect(agentRuns[0]?.status).toBe('done')
-  })
+  }, 15_000)
 
   test('resume after answer: wrapper reuses node_run, agent reruns with clarifyIteration=1', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -447,7 +432,7 @@ function registerLoopCases(provider: ProviderHarness) {
     expect(gateRuns.map((r) => r.status)).toEqual(['done'])
     expect(gateRuns[0]?.containerRunId).toBe(wrapperRunIdBefore)
     expect(gateRuns[0]?.iteration).toBe(0)
-  })
+  }, 15_000)
 }
 
 describeEachProvider(
@@ -471,14 +456,14 @@ function registerGitCases(provider: ProviderHarness) {
     fixture = await buildHarness(provider, 'git-clarify')
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 15_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 15_000)
 
   test('agent inside wrapper-git asks clarify → no git_diff written, baseline persisted', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -549,7 +534,7 @@ function registerGitCases(provider: ProviderHarness) {
     // Task chip parked on awaiting_human.
     const taskRow = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(taskRow?.status).toBe('awaiting_human')
-  })
+  }, 15_000)
 
   test('resume after answer: wrapper-git reuses the same row, writes git_diff once', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -664,7 +649,7 @@ function registerGitCases(provider: ProviderHarness) {
       .where(and(eq(nodeRuns.taskId, taskId), eq(nodeRuns.nodeId, 'c')))
     expect(gateRuns.map((r) => r.status)).toEqual(['done'])
     expect(gateRuns[0]?.containerRunId).toBe(gwRunIdBefore)
-  })
+  }, 15_000)
 }
 
 describeEachProvider(
@@ -688,14 +673,14 @@ function registerNestedCases(provider: ProviderHarness) {
     fixture = await buildHarness(provider, 'nested')
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 15_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 15_000)
 
   test('inner loop bubble propagates through outer git wrapper — both park, no diff', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -776,7 +761,7 @@ function registerNestedCases(provider: ProviderHarness) {
     // Only 1 clarify_session despite nested wrappers.
     const sessions = await h.db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId))
     expect(sessions.length).toBe(1)
-  })
+  }, 15_000)
 }
 
 describeEachProvider('RFC-040 nested wrapper-git ∋ wrapper-loop ∋ {agent, clarify}', (provider) => {

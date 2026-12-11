@@ -22,6 +22,7 @@ import {
 
 interface Q3BoundaryCase {
   readonly key: string
+  readonly phase: EpochSwitchPhase
   readonly restore: boolean
   readonly side: 'before' | 'after'
   readonly title: string
@@ -142,16 +143,32 @@ async function runBoundaryCase(
   }
 }
 
-export function describeQ3PhaseBoundary(phase: EpochSwitchPhase): void {
+function registerQ3PhaseCases(
+  phases: readonly EpochSwitchPhase[],
+  beforeAllTimeoutMs: number,
+): void {
+  if (phases.length === 0) throw new Error('describeQ3PhaseBoundaries requires at least one phase')
+  const seen = new Set<EpochSwitchPhase>()
+  for (const phase of phases) {
+    if (!EPOCH_SWITCH_PHASES.includes(phase)) {
+      throw new Error(`unknown Q3 epoch-switch phase ${String(phase)}`)
+    }
+    if (seen.has(phase)) throw new Error(`duplicate Q3 epoch-switch phase ${phase}`)
+    seen.add(phase)
+  }
+
   const cases: Q3BoundaryCase[] = []
-  for (const restore of [false, true]) {
-    for (const side of ['before', 'after'] as const) {
-      cases.push({
-        key: `${restore ? 'restore' : 'switch'}:${side}`,
-        restore,
-        side,
-        title: `${restore ? 'restore' : 'switch'} ${side} ${phase}: one run, generation and complete receipt`,
-      })
+  for (const phase of phases) {
+    for (const restore of [false, true]) {
+      for (const side of ['before', 'after'] as const) {
+        cases.push({
+          key: `${phase}:${restore ? 'restore' : 'switch'}:${side}`,
+          phase,
+          restore,
+          side,
+          title: `${restore ? 'restore' : 'switch'} ${side} ${phase}: one run, generation and complete receipt`,
+        })
+      }
     }
   }
 
@@ -178,7 +195,7 @@ export function describeQ3PhaseBoundary(phase: EpochSwitchPhase): void {
           while (queue.length > 0) {
             const entry = queue.shift()!
             try {
-              await runBoundaryCase(sharedSource!, phase, entry.restore, entry.side)
+              await runBoundaryCase(sharedSource!, entry.phase, entry.restore, entry.side)
               outcomes.set(entry.key, { ok: true })
             } catch (error) {
               outcomes.set(entry.key, { ok: false, error })
@@ -186,7 +203,7 @@ export function describeQ3PhaseBoundary(phase: EpochSwitchPhase): void {
           }
         }
         await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, runWorker))
-      }, 180_000)
+      }, beforeAllTimeoutMs)
 
       afterAll(async () => {
         const current = sharedSource
@@ -205,4 +222,16 @@ export function describeQ3PhaseBoundary(phase: EpochSwitchPhase): void {
       }
     })
   }
+}
+
+export function describeQ3PhaseBoundary(phase: EpochSwitchPhase): void {
+  registerQ3PhaseCases([phase], 180_000)
+}
+
+/**
+ * RFC-691 T3b: registers multiple Q-3 durable phase boundaries against one shared read-only
+ * `Q3SharedSource` per provider (`beforeAll(420_000)` to cover up to 16 cases across 8 PG waves).
+ */
+export function describeQ3PhaseBoundaries(phases: readonly EpochSwitchPhase[]): void {
+  registerQ3PhaseCases(phases, 420_000)
 }

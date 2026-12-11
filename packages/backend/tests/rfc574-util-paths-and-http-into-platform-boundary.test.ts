@@ -19,6 +19,8 @@ import ts from 'typescript'
 import { appHome, Paths } from '../src/platform/configuration/installationPaths'
 import { RFC574_RULE } from './helpers/rfc624MigrationReferenceRules'
 import { resolveMigrationSpecifiers } from './helpers/rfc624MigrationSpecifiers'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const BACKEND = resolve(import.meta.dir, '..')
 
@@ -153,8 +155,8 @@ describe('RFC-574 —— 安装目录与两条迁移链的位置', () => {
   })
 
   afterEach(() => {
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
+    if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
   })
 
   test('两条迁移链解析到 backend 包根下的 db/，都有迁移日志', () => {
@@ -165,7 +167,7 @@ describe('RFC-574 —— 安装目录与两条迁移链的位置', () => {
   })
 
   test('安装目录与它下面的文件跟随 AGENT_WORKFLOW_HOME', () => {
-    process.env.AGENT_WORKFLOW_HOME = join(BACKEND, 'probe-home')
+    scopedEnv.set('AGENT_WORKFLOW_HOME', join(BACKEND, 'probe-home'))
     expect(appHome()).toBe(join(BACKEND, 'probe-home'))
     expect(Paths.root).toBe(join(BACKEND, 'probe-home'))
     expect(Paths.config).toBe(join(BACKEND, 'probe-home', 'config.json'))

@@ -284,196 +284,200 @@ const moved = (table: string, key: string, foreignKey: string, references: strin
   archive: expect.stringMatching(ARCHIVE),
 })
 
-describeV3Providers('RFC-626 trace: rows finalize moved to the archive', (h) => {
-  async function finalized(sound: boolean) {
-    const f = await convertedSource(h, runsSource(sound), runsRules)
-    const report = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
-    expect(report.violations).toEqual([])
-    return { f, report }
-  }
+describeV3Providers(
+  'RFC-626 trace: rows finalize moved to the archive',
+  (h) => {
+    async function finalized(sound: boolean) {
+      const f = await convertedSource(h, runsSource(sound), runsRules)
+      const report = await fixtureHandle(h).finalize({ runId: f.runId, dangling })
+      expect(report.violations).toEqual([])
+      return { f, report }
+    }
 
-  test('a row kept as it is takes the short way; its moved target is listed as absent with the archive', async () => {
-    const { f, report } = await finalized(false)
-    expect(report.dispositions).toHaveLength(3)
-    // No replay port at all: these rows must not need one.
-    const trace = tracing(h, f)
+    test('a row kept as it is takes the short way; its moved target is listed as absent with the archive', async () => {
+      const { f, report } = await finalized(false)
+      expect(report.dispositions).toHaveLength(3)
+      // No replay port at all: these rows must not need one.
+      const trace = tracing(h, f)
 
-    const gone = await trace('maintenance_state', 'run-gone')
-    const key = targetKey('fx_runs', 'run-gone')
-    expect(gone).toEqual<unknown>({
-      runId: f.runId,
-      sourceTable: 'maintenance_state',
-      sourcePhase: 'current',
-      sourceKey: sourceKey('maintenance_state', 'run-gone'),
-      proof: 'unit-range',
-      class: 'preserved',
-      dispositions: [],
-      unit: expect.objectContaining({ rule: { id: 'fixture/kept-as-is', version: 1 } }),
-      targets: [
+      const gone = await trace('maintenance_state', 'run-gone')
+      const key = targetKey('fx_runs', 'run-gone')
+      expect(gone).toEqual<unknown>({
+        runId: f.runId,
+        sourceTable: 'maintenance_state',
+        sourcePhase: 'current',
+        sourceKey: sourceKey('maintenance_state', 'run-gone'),
+        proof: 'unit-range',
+        class: 'preserved',
+        dispositions: [],
+        unit: expect.objectContaining({ rule: { id: 'fixture/kept-as-is', version: 1 } }),
+        targets: [
+          {
+            table: 'fx_runs',
+            key,
+            probed: true,
+            present: false,
+            finalized: [moved('fx_runs', key, 'fx_runs_task_fk', 'fx_tasks')],
+          },
+        ],
+        artifacts: [],
+        restrictions: [],
+        blocks: [],
+        archive: null,
+      })
+      // The archive it names is the one finalize stored.
+      const ref = gone.targets[0]!.finalized![0]!.archive!
+      expect(await f.meta.archive({ runId: f.runId, ref })).not.toBeNull()
+
+      // A row of the same unit whose target is still there is traced as it always was.
+      const stays = await trace('maintenance_state', 'run-kept')
+      expect(stays).toMatchObject({ proof: 'unit-range', class: 'preserved' })
+      expect(stays.targets).toStrictEqual([
+        { table: 'fx_runs', key: targetKey('fx_runs', 'run-kept'), probed: true, present: true },
+      ])
+      expect(stays).not.toHaveProperty('settlement')
+    })
+
+    test('a row whose targets have keys of their own is replayed, and the finalize record is laid over the result', async () => {
+      const { f } = await finalized(false)
+      const asked: string[] = []
+      const trace = tracing(h, f, replaying(f, asked))
+
+      // The run itself is still there; its input waited on a run that was moved away.
+      const body = await trace('recovery_events', 'run-body')
+      const input = targetKey('fx_run_inputs', 'run-body', 'in')
+      expect(body).toMatchObject({ proof: 'replay', class: 'converted', dispositions: [] })
+      expect(body.targets).toEqual<unknown>([
+        { table: 'fx_runs', key: targetKey('fx_runs', 'run-body'), probed: true, present: true },
         {
-          table: 'fx_runs',
-          key,
+          table: 'fx_run_inputs',
+          key: input,
           probed: true,
           present: false,
-          finalized: [moved('fx_runs', key, 'fx_runs_task_fk', 'fx_tasks')],
+          finalized: [moved('fx_run_inputs', input, 'fx_run_inputs_upstream_fk', 'fx_runs')],
         },
-      ],
-      artifacts: [],
-      restrictions: [],
-      blocks: [],
-      archive: null,
-    })
-    // The archive it names is the one finalize stored.
-    const ref = gone.targets[0]!.finalized![0]!.archive!
-    expect(await f.meta.archive({ runId: f.runId, ref })).not.toBeNull()
-
-    // A row of the same unit whose target is still there is traced as it always was.
-    const stays = await trace('maintenance_state', 'run-kept')
-    expect(stays).toMatchObject({ proof: 'unit-range', class: 'preserved' })
-    expect(stays.targets).toStrictEqual([
-      { table: 'fx_runs', key: targetKey('fx_runs', 'run-kept'), probed: true, present: true },
-    ])
-    expect(stays).not.toHaveProperty('settlement')
-  })
-
-  test('a row whose targets have keys of their own is replayed, and the finalize record is laid over the result', async () => {
-    const { f } = await finalized(false)
-    const asked: string[] = []
-    const trace = tracing(h, f, replaying(f, asked))
-
-    // The run itself is still there; its input waited on a run that was moved away.
-    const body = await trace('recovery_events', 'run-body')
-    const input = targetKey('fx_run_inputs', 'run-body', 'in')
-    expect(body).toMatchObject({ proof: 'replay', class: 'converted', dispositions: [] })
-    expect(body.targets).toEqual<unknown>([
-      { table: 'fx_runs', key: targetKey('fx_runs', 'run-body'), probed: true, present: true },
-      {
-        table: 'fx_run_inputs',
-        key: input,
-        probed: true,
-        present: false,
-        finalized: [moved('fx_run_inputs', input, 'fx_run_inputs_upstream_fk', 'fx_runs')],
-      },
-    ])
-    expect(body.targets[0]).not.toHaveProperty('finalized')
-
-    // Replayed as well, because only a replay knows all of its targets; nothing was moved.
-    const plain = await trace('recovery_events', 'run-plain')
-    expect(plain.proof).toBe('replay')
-    expect(plain.targets).toStrictEqual([
-      { table: 'fx_runs', key: targetKey('fx_runs', 'run-plain'), probed: true, present: true },
-      {
-        table: 'fx_run_inputs',
-        key: targetKey('fx_run_inputs', 'run-plain', 'in'),
-        probed: true,
-        present: true,
-      },
-    ])
-
-    // Rows kept as they are never asked for a replay.
-    await trace('maintenance_state', 'run-gone')
-    await trace('maintenance_state', 'task-ok')
-    expect(asked).toEqual([
-      sourceKey('recovery_events', 'run-body'),
-      sourceKey('recovery_events', 'run-plain'),
-    ])
-  })
-
-  test('without a replay port such a row cannot be explained: v3-trace-replay-required', async () => {
-    const { f } = await finalized(false)
-    await expect(tracing(h, f)('recovery_events', 'run-body')).rejects.toThrow(
-      'v3-trace-replay-required',
-    )
-  })
-
-  test('a run without finalize records is traced exactly as before', async () => {
-    // Every reference is satisfied: finalize resolves nothing and records nothing.
-    const { f, report } = await finalized(true)
-    expect(report.dispositions).toEqual([])
-    const asked: string[] = []
-    const trace = tracing(h, f, replaying(f, asked))
-    const unit = {
-      unitId: expect.any(String),
-      receiptDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
-      groups: null,
-    }
-    /** The fields a trace result had before this RFC, and no other — not even an empty one. */
-    const expectFormerShape = (result: MigrationTraceResult): void => {
-      expect(Object.keys(result).sort()).toEqual([
-        'archive',
-        'artifacts',
-        'blocks',
-        'class',
-        'dispositions',
-        'proof',
-        'restrictions',
-        'runId',
-        'sourceKey',
-        'sourcePhase',
-        'sourceTable',
-        'targets',
-        'unit',
       ])
-      for (const target of result.targets)
-        expect(Object.keys(target).sort()).toEqual(['key', 'present', 'probed', 'table'])
-    }
+      expect(body.targets[0]).not.toHaveProperty('finalized')
 
-    const keptRow = await trace('maintenance_state', 'run-kept')
-    expectFormerShape(keptRow)
-    expect(keptRow).toEqual<unknown>({
-      runId: f.runId,
-      sourceTable: 'maintenance_state',
-      sourcePhase: 'current',
-      sourceKey: sourceKey('maintenance_state', 'run-kept'),
-      proof: 'unit-range',
-      class: 'preserved',
-      dispositions: [],
-      unit: {
-        ...unit,
-        rule: { id: 'fixture/kept-as-is', version: 1 },
-        range: {
-          firstKey: expect.stringMatching(/^mk1:/),
-          lastKey: expect.stringMatching(/^mk1:/),
+      // Replayed as well, because only a replay knows all of its targets; nothing was moved.
+      const plain = await trace('recovery_events', 'run-plain')
+      expect(plain.proof).toBe('replay')
+      expect(plain.targets).toStrictEqual([
+        { table: 'fx_runs', key: targetKey('fx_runs', 'run-plain'), probed: true, present: true },
+        {
+          table: 'fx_run_inputs',
+          key: targetKey('fx_run_inputs', 'run-plain', 'in'),
+          probed: true,
+          present: true,
         },
-      },
-      targets: [
-        { table: 'fx_runs', key: targetKey('fx_runs', 'run-kept'), probed: true, present: true },
-      ],
-      artifacts: [],
-      restrictions: [],
-      blocks: [],
-      archive: null,
+      ])
+
+      // Rows kept as they are never asked for a replay.
+      await trace('maintenance_state', 'run-gone')
+      await trace('maintenance_state', 'task-ok')
+      expect(asked).toEqual([
+        sourceKey('recovery_events', 'run-body'),
+        sourceKey('recovery_events', 'run-plain'),
+      ])
     })
-    // The short way, as before: the target that keeps the source key, and no replay.
-    const derivedRow = await trace('recovery_events', 'run-body')
-    expectFormerShape(derivedRow)
-    expect(derivedRow).toEqual<unknown>({
-      runId: f.runId,
-      sourceTable: 'recovery_events',
-      sourcePhase: 'current',
-      sourceKey: sourceKey('recovery_events', 'run-body'),
-      proof: 'unit-range',
-      class: 'converted',
-      dispositions: [],
-      unit: {
-        ...unit,
-        rule: { id: 'fixture/derived', version: 1 },
-        range: {
-          firstKey: sourceKey('recovery_events', 'run-body'),
-          lastKey: sourceKey('recovery_events', 'run-plain'),
+
+    test('without a replay port such a row cannot be explained: v3-trace-replay-required', async () => {
+      const { f } = await finalized(false)
+      await expect(tracing(h, f)('recovery_events', 'run-body')).rejects.toThrow(
+        'v3-trace-replay-required',
+      )
+    })
+
+    test('a run without finalize records is traced exactly as before', async () => {
+      // Every reference is satisfied: finalize resolves nothing and records nothing.
+      const { f, report } = await finalized(true)
+      expect(report.dispositions).toEqual([])
+      const asked: string[] = []
+      const trace = tracing(h, f, replaying(f, asked))
+      const unit = {
+        unitId: expect.any(String),
+        receiptDigest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+        groups: null,
+      }
+      /** The fields a trace result had before this RFC, and no other — not even an empty one. */
+      const expectFormerShape = (result: MigrationTraceResult): void => {
+        expect(Object.keys(result).sort()).toEqual([
+          'archive',
+          'artifacts',
+          'blocks',
+          'class',
+          'dispositions',
+          'proof',
+          'restrictions',
+          'runId',
+          'sourceKey',
+          'sourcePhase',
+          'sourceTable',
+          'targets',
+          'unit',
+        ])
+        for (const target of result.targets)
+          expect(Object.keys(target).sort()).toEqual(['key', 'present', 'probed', 'table'])
+      }
+
+      const keptRow = await trace('maintenance_state', 'run-kept')
+      expectFormerShape(keptRow)
+      expect(keptRow).toEqual<unknown>({
+        runId: f.runId,
+        sourceTable: 'maintenance_state',
+        sourcePhase: 'current',
+        sourceKey: sourceKey('maintenance_state', 'run-kept'),
+        proof: 'unit-range',
+        class: 'preserved',
+        dispositions: [],
+        unit: {
+          ...unit,
+          rule: { id: 'fixture/kept-as-is', version: 1 },
+          range: {
+            firstKey: expect.stringMatching(/^mk1:/),
+            lastKey: expect.stringMatching(/^mk1:/),
+          },
         },
-      },
-      targets: [
-        { table: 'fx_runs', key: targetKey('fx_runs', 'run-body'), probed: true, present: true },
-      ],
-      artifacts: [],
-      restrictions: [],
-      blocks: [],
-      archive: null,
+        targets: [
+          { table: 'fx_runs', key: targetKey('fx_runs', 'run-kept'), probed: true, present: true },
+        ],
+        artifacts: [],
+        restrictions: [],
+        blocks: [],
+        archive: null,
+      })
+      // The short way, as before: the target that keeps the source key, and no replay.
+      const derivedRow = await trace('recovery_events', 'run-body')
+      expectFormerShape(derivedRow)
+      expect(derivedRow).toEqual<unknown>({
+        runId: f.runId,
+        sourceTable: 'recovery_events',
+        sourcePhase: 'current',
+        sourceKey: sourceKey('recovery_events', 'run-body'),
+        proof: 'unit-range',
+        class: 'converted',
+        dispositions: [],
+        unit: {
+          ...unit,
+          rule: { id: 'fixture/derived', version: 1 },
+          range: {
+            firstKey: sourceKey('recovery_events', 'run-body'),
+            lastKey: sourceKey('recovery_events', 'run-plain'),
+          },
+        },
+        targets: [
+          { table: 'fx_runs', key: targetKey('fx_runs', 'run-body'), probed: true, present: true },
+        ],
+        artifacts: [],
+        restrictions: [],
+        blocks: [],
+        archive: null,
+      })
+      expect(asked).toEqual([])
     })
-    expect(asked).toEqual([])
-  })
-})
+  },
+  { sourceMode: 'none' },
+)
 
 describeV3Providers(
   'RFC-626 trace: a unit that set a row aside beside rows kept as they are',
@@ -530,57 +534,67 @@ describeV3Providers(
       ])
     })
   },
+  { sourceMode: 'none' },
 )
 
-describeV3Providers('RFC-626 trace: rows of a task the upgrade ended', (h) => {
-  test('the ordinary trace and the replayed one both carry what ending the task rewrote', async () => {
-    const f = await convertedSource(h, endedSource(), endedRules, { resolution: 'automatic' })
-    expect(f.plan.settlements).toEqual([
-      {
-        taskId: 't-broken',
-        cause: 'unprovable-records',
-        originalStatus: 'interrupted',
-        blockCodes: ['fixture-run-unprovable'],
-        parentTaskId: null,
-      },
-    ])
-    const asked: string[] = []
-    const trace = tracing(h, f, replaying(f, asked))
-
-    // The task row keeps its key: the short way. Source says interrupted, target canceled.
-    const ended = await trace('tasks', 't-broken')
-    expect(ended).toMatchObject({
-      proof: 'unit-range',
-      class: 'converted',
-      targets: [
-        { table: 'fx_tasks', key: targetKey('fx_tasks', 't-broken'), probed: true, present: true },
-      ],
-    })
-    expect(ended.settlement).toEqual<unknown>(taskRewrite)
-    expect(asked).toEqual([])
-
-    // The run has a key of its own in the target, so it is replayed; the note is there too.
-    const endedRun = await trace('node_runs', 'r-broken')
-    expect(endedRun).toMatchObject({
-      proof: 'replay',
-      class: 'converted',
-      targets: [
+describeV3Providers(
+  'RFC-626 trace: rows of a task the upgrade ended',
+  (h) => {
+    test('the ordinary trace and the replayed one both carry what ending the task rewrote', async () => {
+      const f = await convertedSource(h, endedSource(), endedRules, { resolution: 'automatic' })
+      expect(f.plan.settlements).toEqual([
         {
-          table: 'fx_runs',
-          key: targetKey('fx_runs', 'converted-r-broken'),
-          probed: true,
-          present: true,
+          taskId: 't-broken',
+          cause: 'unprovable-records',
+          originalStatus: 'interrupted',
+          blockCodes: ['fixture-run-unprovable'],
+          parentTaskId: null,
         },
-      ],
-    })
-    expect(endedRun.settlement).toEqual<unknown>(runRewrite)
-    expect(asked).toEqual([sourceKey('node_runs', 'r-broken')])
+      ])
+      const asked: string[] = []
+      const trace = tracing(h, f, replaying(f, asked))
 
-    // Rows of a task nobody ended say nothing about a rewrite.
-    expect(await trace('tasks', 't-sound')).not.toHaveProperty('settlement')
-    expect(await trace('node_runs', 'r-sound')).not.toHaveProperty('settlement')
-  })
-})
+      // The task row keeps its key: the short way. Source says interrupted, target canceled.
+      const ended = await trace('tasks', 't-broken')
+      expect(ended).toMatchObject({
+        proof: 'unit-range',
+        class: 'converted',
+        targets: [
+          {
+            table: 'fx_tasks',
+            key: targetKey('fx_tasks', 't-broken'),
+            probed: true,
+            present: true,
+          },
+        ],
+      })
+      expect(ended.settlement).toEqual<unknown>(taskRewrite)
+      expect(asked).toEqual([])
+
+      // The run has a key of its own in the target, so it is replayed; the note is there too.
+      const endedRun = await trace('node_runs', 'r-broken')
+      expect(endedRun).toMatchObject({
+        proof: 'replay',
+        class: 'converted',
+        targets: [
+          {
+            table: 'fx_runs',
+            key: targetKey('fx_runs', 'converted-r-broken'),
+            probed: true,
+            present: true,
+          },
+        ],
+      })
+      expect(endedRun.settlement).toEqual<unknown>(runRewrite)
+      expect(asked).toEqual([sourceKey('node_runs', 'r-broken')])
+
+      // Rows of a task nobody ended say nothing about a rewrite.
+      expect(await trace('tasks', 't-sound')).not.toHaveProperty('settlement')
+      expect(await trace('node_runs', 'r-sound')).not.toHaveProperty('settlement')
+    })
+  },
+  { sourceMode: 'none' },
+)
 
 describe('RFC-626 replay: explaining a source row', () => {
   const explain = (table: string, id: string, resolution?: 'automatic') =>

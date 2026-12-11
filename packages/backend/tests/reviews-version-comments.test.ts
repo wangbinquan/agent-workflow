@@ -37,6 +37,8 @@ import type { DbClient } from '../src/db/client'
 import { getDocVersionDetail } from '@/modules/collaboration/infrastructure/review'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 interface Seed<Database extends PersistenceDb = DbClient> {
   db: Database
@@ -380,7 +382,7 @@ describeEachProvider(
         s = await seedForProvider(harness.db)
         // Route's appHomeFor() resolves to Paths.root which honors this env var.
         prevHome = process.env.AGENT_WORKFLOW_HOME
-        process.env.AGENT_WORKFLOW_HOME = s.appHome
+        scopedEnv.set('AGENT_WORKFLOW_HOME', s.appHome)
       })
 
       async function app(): Promise<Hono> {
@@ -398,8 +400,8 @@ describeEachProvider(
           await application?.dispose()
         } finally {
           application = undefined
-          if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-          else process.env.AGENT_WORKFLOW_HOME = prevHome
+          if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+          else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
           if (s !== undefined) s?.cleanup()
         }
       })
@@ -446,7 +448,7 @@ describeEachProvider(
         s = await seedForProvider(harness.db)
         // Route's appHomeFor() resolves to Paths.root which honors this env var.
         prevHome = process.env.AGENT_WORKFLOW_HOME
-        process.env.AGENT_WORKFLOW_HOME = s.appHome
+        scopedEnv.set('AGENT_WORKFLOW_HOME', s.appHome)
       })
 
       async function app(): Promise<Hono> {
@@ -464,8 +466,8 @@ describeEachProvider(
           await application?.dispose()
         } finally {
           application = undefined
-          if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-          else process.env.AGENT_WORKFLOW_HOME = prevHome
+          if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+          else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
           if (s !== undefined) s?.cleanup()
         }
       })

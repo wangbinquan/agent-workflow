@@ -45,133 +45,140 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-describeV2Providers('RFC-395 boot repository URLs', (h) => {
-  test.each([
-    'escrow',
-    'sealed-missing-display',
-    'missing-key',
-    'wrong-key',
-    'malformed-escrow',
-    'converged',
-    'error-only',
-  ] as const)(
-    '%s is decided from source facts on both providers',
-    async (mode) => {
-      await h.install()
-      const url = 'https://user:token@example.test/repo.git?access_token=original'
-      const box = createSecretBoxFromKey(Buffer.alloc(32, 7))
-      const original = ['sealed-missing-display', 'wrong-key', 'converged', 'error-only'].includes(
-        mode,
-      )
-        ? box.seal(url)
-        : mode === 'malformed-escrow'
-          ? 'aw-legacy-url-hex-v1:zz'
-          : `aw-legacy-url-hex-v1:${Buffer.from(url).toString('hex')}`
-      await h.write('cached_repos', [
-        frozenValues('cached_repos', {
-          id: 'cache',
-          url_hash: gitUrlCacheKeyWith(parseGitUrl(url)!, sha1Hex).hash,
-          url_enc: original,
-          url_redacted: mode === 'converged' || mode === 'error-only' ? redactGitUrl(url) : null,
-          last_submodule_sync_error: mode === 'error-only' ? `failed ${url}` : null,
-        }),
-      ])
-      const input = await h.input([conversion])
-      const artifacts = new Map<string, Uint8Array>()
-      let seals = 0
-      const selectedBox = mode === 'wrong-key' ? createSecretBoxFromKey(Buffer.alloc(32, 8)) : box
-      const environment = repositoryUrlEnvironment({
-        async open() {
-          return mode === 'missing-key'
-            ? null
-            : {
-                identity: 'fixture',
-                fingerprint: 'key-7',
-                box: {
-                  unseal: selectedBox.unseal,
-                  seal(text) {
-                    seals++
-                    return selectedBox.seal(text)
+describeV2Providers(
+  'RFC-395 boot repository URLs',
+  (h) => {
+    test.each([
+      'escrow',
+      'sealed-missing-display',
+      'missing-key',
+      'wrong-key',
+      'malformed-escrow',
+      'converged',
+      'error-only',
+    ] as const)(
+      '%s is decided from source facts on both providers',
+      async (mode) => {
+        await h.install()
+        const url = 'https://user:token@example.test/repo.git?access_token=original'
+        const box = createSecretBoxFromKey(Buffer.alloc(32, 7))
+        const original = [
+          'sealed-missing-display',
+          'wrong-key',
+          'converged',
+          'error-only',
+        ].includes(mode)
+          ? box.seal(url)
+          : mode === 'malformed-escrow'
+            ? 'aw-legacy-url-hex-v1:zz'
+            : `aw-legacy-url-hex-v1:${Buffer.from(url).toString('hex')}`
+        await h.write('cached_repos', [
+          frozenValues('cached_repos', {
+            id: 'cache',
+            url_hash: gitUrlCacheKeyWith(parseGitUrl(url)!, sha1Hex).hash,
+            url_enc: original,
+            url_redacted: mode === 'converged' || mode === 'error-only' ? redactGitUrl(url) : null,
+            last_submodule_sync_error: mode === 'error-only' ? `failed ${url}` : null,
+          }),
+        ])
+        const input = await h.input([conversion])
+        const artifacts = new Map<string, Uint8Array>()
+        let seals = 0
+        const selectedBox = mode === 'wrong-key' ? createSecretBoxFromKey(Buffer.alloc(32, 8)) : box
+        const environment = repositoryUrlEnvironment({
+          async open() {
+            return mode === 'missing-key'
+              ? null
+              : {
+                  identity: 'fixture',
+                  fingerprint: 'key-7',
+                  box: {
+                    unseal: selectedBox.unseal,
+                    seal(text) {
+                      seals++
+                      return selectedBox.seal(text)
+                    },
                   },
-                },
-              }
-        },
-      })
-      const capture: BootUpgradeCaptureInput = {
-        stage: 'plan',
-        source: {
-          reader: input.source,
-          preflight: input.preflight,
-          preUpgrade: null,
-          watermark: input.preflight.watermark,
-          evidenceRoot: null,
-          close: async () => {},
-        },
-        root: {
-          kind: 'app-home',
-          root: h.sourceHarness.operationRoot,
-          runsSupplied: false,
-          objects: 'none',
-        },
-        content: emptyV2Content,
-        manifest: {
-          version: 1,
-          roots: [],
-          files: [],
-          objects: [],
-          databaseTrees: [],
-          digest: valueDigest([]),
-        },
-        readArtifact: async (name) => artifacts.get(name) ?? null,
-        writeArtifact: async (name, bytes) => {
-          artifacts.set(name, bytes)
-        },
-      }
-      try {
-        const first = createBootUpgradeFacts(await environment.capture(capture))
-        const frozen = createBootUpgradeFacts(
-          await environment.capture({ ...capture, stage: 'freeze' }),
-        )
-        expect(frozen).toEqual(first)
-        const sink = new V2MemorySink(),
-          summary = await runConversion({ ...input, bootUpgradeFacts: first }, sink)
-        const succeeds = ['escrow', 'sealed-missing-display', 'converged', 'error-only'].includes(
-          mode,
-        )
-        expect(summary.status).toBe(succeeds ? 'converted' : 'blocked')
-        if (succeeds) {
-          const row = sink.rows('cached_repos')[0]!
-          expect(box.unseal(String(row.url_enc))).toBe(url)
-          expect(String(row.url_redacted)).not.toContain('original')
-          expect(seals).toBe(mode === 'escrow' ? 1 : 0)
-          expect(bootUpgradeEffectsFromRecords(summary.records)[0]).toMatchObject({
-            disposition: mode === 'converged' ? 'copied' : 'transformed',
-            sourceTable: 'cached_repos',
-          })
-          expect(row.last_submodule_sync_error).toBe(
-            mode === 'error-only' ? redactSensitiveString(`failed ${url}`) : null,
+                }
+          },
+        })
+        const capture: BootUpgradeCaptureInput = {
+          stage: 'plan',
+          source: {
+            reader: input.source,
+            preflight: input.preflight,
+            preUpgrade: null,
+            watermark: input.preflight.watermark,
+            evidenceRoot: null,
+            close: async () => {},
+          },
+          root: {
+            kind: 'app-home',
+            root: h.sourceHarness.operationRoot,
+            runsSupplied: false,
+            objects: 'none',
+          },
+          content: emptyV2Content,
+          manifest: {
+            version: 1,
+            roots: [],
+            files: [],
+            objects: [],
+            databaseTrees: [],
+            digest: valueDigest([]),
+          },
+          readArtifact: async (name) => artifacts.get(name) ?? null,
+          writeArtifact: async (name, bytes) => {
+            artifacts.set(name, bytes)
+          },
+        }
+        try {
+          const first = createBootUpgradeFacts(await environment.capture(capture))
+          const frozen = createBootUpgradeFacts(
+            await environment.capture({ ...capture, stage: 'freeze' }),
           )
-          if (mode === 'error-only')
-            expect(bootUpgradeEffectsFromRecords(summary.records)[0]!.after).toMatchObject({
-              error: redactSensitiveString(`failed ${url}`),
-              fields: ['last_submodule_sync_error'],
+          expect(frozen).toEqual(first)
+          const sink = new V2MemorySink(),
+            summary = await runConversion({ ...input, bootUpgradeFacts: first }, sink)
+          const succeeds = ['escrow', 'sealed-missing-display', 'converged', 'error-only'].includes(
+            mode,
+          )
+          expect(summary.status).toBe(succeeds ? 'converted' : 'blocked')
+          if (succeeds) {
+            const row = sink.rows('cached_repos')[0]!
+            expect(box.unseal(String(row.url_enc))).toBe(url)
+            expect(String(row.url_redacted)).not.toContain('original')
+            expect(seals).toBe(mode === 'escrow' ? 1 : 0)
+            expect(bootUpgradeEffectsFromRecords(summary.records)[0]).toMatchObject({
+              disposition: mode === 'converged' ? 'copied' : 'transformed',
+              sourceTable: 'cached_repos',
             })
-          const replay = new V2MemorySink()
-          expect(await runConversion({ ...input, bootUpgradeFacts: frozen }, replay)).toEqual(
-            summary,
-          )
-          expect(replay.rows('cached_repos')).toEqual(sink.rows('cached_repos'))
-        } else expect(sink.rows('cached_repos')).toEqual([])
-        expect(
-          (await input.source.readChunk('cached_repos', null, 100)).decodedRows[0]!.url_enc,
-        ).toBe(original)
-      } finally {
-        await input.source.close()
-      }
-    },
-    180_000,
-  )
-})
+            expect(row.last_submodule_sync_error).toBe(
+              mode === 'error-only' ? redactSensitiveString(`failed ${url}`) : null,
+            )
+            if (mode === 'error-only')
+              expect(bootUpgradeEffectsFromRecords(summary.records)[0]!.after).toMatchObject({
+                error: redactSensitiveString(`failed ${url}`),
+                fields: ['last_submodule_sync_error'],
+              })
+            const replay = new V2MemorySink()
+            expect(await runConversion({ ...input, bootUpgradeFacts: frozen }, replay)).toEqual(
+              summary,
+            )
+            expect(replay.rows('cached_repos')).toEqual(sink.rows('cached_repos'))
+          } else expect(sink.rows('cached_repos')).toEqual([])
+          expect(
+            (await input.source.readChunk('cached_repos', null, 100)).decodedRows[0]!.url_enc,
+          ).toBe(original)
+        } finally {
+          await input.source.close()
+        }
+      },
+      180_000,
+    )
+  },
+  { initialSourceVersion: 'head' },
+)
 
 test.each(['tasks', 'task_repos', 'scheduled_tasks'] as const)(
   'raw query bytes in %s select the original cache before display projection; colliding displays keep distinct IDs',

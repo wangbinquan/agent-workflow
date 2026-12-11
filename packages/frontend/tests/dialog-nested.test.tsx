@@ -120,7 +120,7 @@ describe('nested Dialog — open-dialog stack (RFC-099 freeze regression)', () =
 describe('concurrent Dialog — shared body scroll lock', () => {
   test('closing the older dialog first stays locked until the final owner restores the first value', () => {
     const beforeTest = document.body.style.overflow
-    document.body.style.overflow = 'clip'
+    document.body.style.setProperty('overflow', 'clip')
     try {
       const { rerender } = render(<ConcurrentHarness firstOpen secondOpen />)
       expect(document.body.style.overflow).toBe('hidden')
@@ -135,7 +135,8 @@ describe('concurrent Dialog — shared body scroll lock', () => {
       expect(document.body.style.overflow).toBe('clip')
     } finally {
       cleanup()
-      document.body.style.overflow = beforeTest
+      if (beforeTest) document.body.style.setProperty('overflow', beforeTest)
+      else document.body.style.removeProperty('overflow')
     }
   })
 
@@ -143,7 +144,7 @@ describe('concurrent Dialog — shared body scroll lock', () => {
     const beforeTest = document.body.style.overflow
     let releaseFirst: (() => void) | undefined
     let releaseSecond: (() => void) | undefined
-    document.body.style.overflow = 'scroll'
+    document.body.style.setProperty('overflow', 'scroll')
     try {
       const { rerender, unmount } = render(
         <StrictMode>
@@ -178,7 +179,8 @@ describe('concurrent Dialog — shared body scroll lock', () => {
       releaseFirst?.()
       releaseSecond?.()
       cleanup()
-      document.body.style.overflow = beforeTest
+      if (beforeTest) document.body.style.setProperty('overflow', beforeTest)
+      else document.body.style.removeProperty('overflow')
     }
   })
 })

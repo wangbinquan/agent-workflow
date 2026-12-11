@@ -380,11 +380,7 @@ describe('WorkgroupRoom — message stream', () => {
           ? { ...message, triggerMessageId: '01B' }
           : message,
     )
-    const scrollTo = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
-      configurable: true,
-      value: scrollTo,
-    })
+    const scrollTo = vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(() => {})
     vi.stubGlobal(
       'matchMedia',
       vi.fn(() => ({ matches: false })),
@@ -484,11 +480,7 @@ describe('WorkgroupRoom — message stream', () => {
     room.messages = room.messages.map((message) =>
       message.id === '01D' ? { ...message, triggerMessageId: '01B' } : message,
     )
-    const scrollTo = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
-      configurable: true,
-      value: scrollTo,
-    })
+    const scrollTo = vi.spyOn(Element.prototype, 'scrollTo').mockImplementation(() => {})
     vi.stubGlobal(
       'matchMedia',
       vi.fn(() => ({ matches: true })),

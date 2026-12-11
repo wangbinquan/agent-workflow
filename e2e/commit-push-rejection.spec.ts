@@ -18,19 +18,17 @@
 //   modules/source-control/application/workspaceChangePublication.ts:491-506     auth ⇒ commit-local-auth，不重试
 //   modules/source-control/application/workspaceChangePublication.ts:520-556     非快进 ⇒ fetch + merge 后重推
 
-import { expect, test } from '@playwright/test'
+import { expect, sharedCommitTest as test, type DaemonHandle } from './shared-commit-fixture'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initBareGitRepo, initGitRepo, repoRemoteUrl, runGit } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 
 let daemon: DaemonHandle
-let agentId: string
 let workflowId: string
 const cleanups: string[] = []
 
@@ -58,48 +56,64 @@ interface CommitRow {
   } | null
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'commit' })
-  agentId = (
-    await api<{ id: string }>('/api/agents', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'rfc319-repo18-writer',
-        description: 'RFC-319 REPO-18 writer',
-        outputs: ['answer'],
-        readonly: false,
-        bodyMd: '',
-      }),
-    })
-  ).id
-  workflowId = (
-    await api<{ id: string }>('/api/workflows', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'rfc319-repo18-wf',
-        description: 'RFC-319 REPO-18',
-        definition: {
-          $schema_version: 3,
-          inputs: [],
-          nodes: [
-            {
-              id: 'w',
-              kind: 'agent-single',
-              agentId,
-              agentName: 'rfc319-repo18-writer',
-              promptTemplate: 'Do the work.',
-              position: { x: 0, y: 0 },
+const repo18SeedByDaemon = new WeakMap<
+  DaemonHandle,
+  Promise<{ agentId: string; workflowId: string }>
+>()
+
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
+  let pending = repo18SeedByDaemon.get(sharedDaemon)
+  if (!pending) {
+    pending = (async () => {
+      const seededAgentId = (
+        await api<{ id: string }>('/api/agents', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: 'rfc319-repo18-writer',
+            description: 'RFC-319 REPO-18 writer',
+            outputs: ['answer'],
+            readonly: false,
+            bodyMd: '',
+          }),
+        })
+      ).id
+      const seededWorkflowId = (
+        await api<{ id: string }>('/api/workflows', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: 'rfc319-repo18-wf',
+            description: 'RFC-319 REPO-18',
+            definition: {
+              $schema_version: 3,
+              inputs: [],
+              nodes: [
+                {
+                  id: 'w',
+                  kind: 'agent-single',
+                  agentId: seededAgentId,
+                  agentName: 'rfc319-repo18-writer',
+                  promptTemplate: 'Do the work.',
+                  position: { x: 0, y: 0 },
+                },
+              ],
+              edges: [],
             },
-          ],
-          edges: [],
-        },
-      }),
+          }),
+        })
+      ).id
+      return { agentId: seededAgentId, workflowId: seededWorkflowId }
+    })().catch((error) => {
+      repo18SeedByDaemon.delete(sharedDaemon)
+      throw error
     })
-  ).id
+    repo18SeedByDaemon.set(sharedDaemon, pending)
+  }
+  const seeded = await pending
+  workflowId = seeded.workflowId
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   for (const path of cleanups) {
     try {
       rmSync(path, { recursive: true, force: true })

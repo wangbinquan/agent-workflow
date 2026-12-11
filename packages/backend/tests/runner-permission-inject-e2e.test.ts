@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { runNode } from './helpers/runner'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -98,21 +99,6 @@ async function insertNodeRun(db: PersistenceDb, taskId: string): Promise<string>
   const id = ulid()
   await nodeRunFixture(db, { id, taskId, nodeId: 'n1', status: 'pending' })
   return id
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 /** Spawn the mock opencode via runNode and return the RAW config string it saw. */

@@ -9,7 +9,7 @@
 // ⑤MR 投影：approvalHold/targetSha 读不到就不产 cell（indeterminate 让规则
 // 老实停，不伪造 known false）；mergeable/terminalState 词表映射照 catalog。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import type { FeedbackLedgerRow } from '../src/modules/development-automation/application/ports/missionStore'
@@ -23,8 +23,6 @@ import { projectMrCells } from '../src/modules/development-automation/domain/mrF
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 
 import { describeEachProvider } from './helpers/eachProvider'
-
-setDefaultTimeout(120_000)
 
 const HEAD_A = 'aa'.repeat(20)
 const HEAD_B = 'bb'.repeat(20)
@@ -164,7 +162,7 @@ describeEachProvider('rfc310 pr7 T73 — feedback ledger store', (harness) => {
     expect(final.find((r) => r.threadRef === 'thread-2')!.state).toBe('observed')
     // 幂等：再跑无行可打。
     expect(await store.obsoleteFeedbackForOtherHeads(missionId, HEAD_B, Date.now())).toBe(0)
-  })
+  }, 120_000)
 })
 
 describe('rfc310 pr7 T73 — pure judgements', () => {
@@ -241,7 +239,7 @@ describe('rfc310 pr7 T73 — pure judgements', () => {
       { threadRef: 't-3', revision: 'r-1' },
       { threadRef: 't-2', revision: 'r-1' },
     ])
-  })
+  }, 120_000)
 })
 
 describe('rfc310 pr7 T72 — MR facts projection', () => {
@@ -299,5 +297,5 @@ describe('rfc310 pr7 T72 — MR facts projection', () => {
     expect(sparse['mr.terminalState']).toMatchObject({ value: 'merged' })
     expect(sparse['__mr.mergedCommitSha']).toMatchObject({ value: 'cc'.repeat(20) })
     expect(sparse['__mr.mergedAt']).toMatchObject({ value: '2026-08-18T00:00:00+00:00' })
-  })
+  }, 120_000)
 })

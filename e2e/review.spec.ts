@@ -19,12 +19,13 @@
 //   - Workflow-level review nodes inside multi-process or loop wrappers
 //     (deferred to PR-B T14 / T15 follow-ups)
 
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { initGitRepo, repoRemoteUrl } from './command'
 
 interface CreatedFixtures {
@@ -38,8 +39,8 @@ let daemon: DaemonHandle
 let repoDir: string
 let fixtures: CreatedFixtures
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-review-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# review e2e fixture\n', 'utf-8')
@@ -54,7 +55,6 @@ test.afterAll(async () => {
   } catch {
     /* ignore */
   }
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function setupViaApi(d: DaemonHandle, repoPath: string): Promise<CreatedFixtures> {

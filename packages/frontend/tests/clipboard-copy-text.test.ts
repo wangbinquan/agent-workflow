@@ -7,23 +7,14 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { copyText } from '../src/lib/clipboard'
 
 function setClipboard(value: unknown): void {
-  Object.defineProperty(navigator, 'clipboard', { value, configurable: true, writable: true })
+  vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(value as Clipboard)
 }
 
-// jsdom does not implement document.execCommand, so define it as a mock the
-// tests can control (vi.spyOn would throw "execCommand does not exist").
-function setExecCommand(fn: (cmd: string) => boolean): ReturnType<typeof vi.fn> {
-  const mock = vi.fn(fn)
-  Object.defineProperty(document, 'execCommand', {
-    value: mock,
-    configurable: true,
-    writable: true,
-  })
-  return mock
+function setExecCommand(fn: (cmd: string) => boolean) {
+  return vi.spyOn(document, 'execCommand').mockImplementation(fn)
 }
 
 afterEach(() => {
-  setClipboard(undefined)
   vi.restoreAllMocks()
 })
 

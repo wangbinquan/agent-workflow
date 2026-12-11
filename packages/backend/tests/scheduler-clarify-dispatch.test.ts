@@ -59,6 +59,7 @@ import {
 import { setNodeClarifyDirective } from './helpers/clarifyDirectives'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // RFC-132 (PR-C): the unified flat injector (buildClarifyQueueContext) reads DISPATCHED
 // task_questions — not clarify_rounds directly. These tests synthesize an answered round
@@ -248,21 +249,6 @@ async function seedWorkflowAndTask(
       : {}),
   })
   return { workflowId, taskId }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 const CLARIFY_BODY = JSON.stringify({

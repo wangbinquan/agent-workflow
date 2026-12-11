@@ -3,19 +3,16 @@
 // the current account grant set while preserving the PAT system-domain boundary.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 import { describeBlocking } from './axe-blocking'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function request(token: string, path: string, init: RequestInit = {}): Promise<Response> {
@@ -258,83 +255,98 @@ test('390px create/edit catalog, OCC, dark mode and live script authority', asyn
   expect(regularUserConfigWrites).toEqual([])
 
   await setTheme('dark')
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await page.getByTestId(`user-manage-${created.id}`).click()
-  dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await expectNoHorizontalOverflow(dialog, 'dark edit dialog')
-  await expectNoHorizontalOverflow(dialog.locator('.dialog__body'), 'dark edit body')
-  await expectNoHorizontalOverflow(page.locator('html'), 'dark document')
-  await expectAxeClean(page, '.dialog__panel', 'dark edit permission dialog')
+  try {
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.getByTestId(`user-manage-${created.id}`).click()
+    dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expectNoHorizontalOverflow(dialog, 'dark edit dialog')
+    await expectNoHorizontalOverflow(dialog.locator('.dialog__body'), 'dark edit body')
+    await expectNoHorizontalOverflow(page.locator('html'), 'dark document')
+    await expectAxeClean(page, '.dialog__panel', 'dark edit permission dialog')
 
-  const targetGainedCodeHost = nextMeWith(targetPage, ['scripts:author', 'code-host-calls:author'])
-  const concurrent = await request(daemon.token, `/api/users/${created.id}`, {
-    method: 'PATCH',
-    body: JSON.stringify({
-      access: {
-        role: 'user',
-        additionalPermissions: ['scripts:author', 'code-host-calls:author'],
-        expectedRevision: 0,
-      },
-    }),
-  })
-  expect(concurrent.status).toBe(200)
-  await targetGainedCodeHost
+    const targetGainedCodeHost = nextMeWith(targetPage, [
+      'scripts:author',
+      'code-host-calls:author',
+    ])
+    const concurrent = await request(daemon.token, `/api/users/${created.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        access: {
+          role: 'user',
+          additionalPermissions: ['scripts:author', 'code-host-calls:author'],
+          expectedRevision: 0,
+        },
+      }),
+    })
+    expect(concurrent.status).toBe(200)
+    await targetGainedCodeHost
 
-  await dialog.getByTestId('user-permission-search').fill('repos:update')
-  const staleDraft = dialog.getByTestId('user-permission-repos:update')
-  await staleDraft.check()
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(dialog.getByText('Permissions changed elsewhere')).toBeVisible()
-  await expect(staleDraft).toBeChecked()
+    await dialog.getByTestId('user-permission-search').fill('repos:update')
+    const staleDraft = dialog.getByTestId('user-permission-repos:update')
+    await staleDraft.check()
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog.getByText('Permissions changed elsewhere')).toBeVisible()
+    await expect(staleDraft).toBeChecked()
 
-  await dialog.getByRole('button', { name: 'Reload latest', exact: true }).click()
-  await expect(dialog.getByTestId('user-permission-code-host-calls:author')).toBeChecked()
-  await dialog.getByTestId('users-edit-role-manager').click()
-  await expect(dialog.getByTestId('user-permission-scripts:author')).toBeChecked()
-  await expect(dialog.getByTestId('user-permission-scripts:author')).toBeDisabled()
-  await dialog.getByTestId('users-edit-role-user').click()
-  await expect(dialog.getByTestId('user-permission-scripts:author')).not.toBeChecked()
-  await expect(dialog.getByTestId('user-permission-code-host-calls:author')).not.toBeChecked()
-  await dialog.getByTestId('user-permission-scripts:author').check()
+    await dialog.getByRole('button', { name: 'Reload latest', exact: true }).click()
+    await expect(dialog.getByTestId('user-permission-code-host-calls:author')).toBeChecked()
+    await dialog.getByTestId('users-edit-role-manager').click()
+    await expect(dialog.getByTestId('user-permission-scripts:author')).toBeChecked()
+    await expect(dialog.getByTestId('user-permission-scripts:author')).toBeDisabled()
+    await dialog.getByTestId('users-edit-role-user').click()
+    await expect(dialog.getByTestId('user-permission-scripts:author')).not.toBeChecked()
+    await expect(dialog.getByTestId('user-permission-code-host-calls:author')).not.toBeChecked()
+    await dialog.getByTestId('user-permission-scripts:author').check()
 
-  const targetLostCodeHost = nextMeWith(targetPage, ['scripts:author'], ['code-host-calls:author'])
-  const savedResponsePromise = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'PATCH' &&
-      new URL(response.url()).pathname === `/api/users/${created.id}`,
-  )
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
-  expect((await savedResponsePromise).status()).toBe(200)
-  await targetLostCodeHost
-  await expect(dialog).toHaveCount(0)
+    const targetLostCodeHost = nextMeWith(
+      targetPage,
+      ['scripts:author'],
+      ['code-host-calls:author'],
+    )
+    const savedResponsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        new URL(response.url()).pathname === `/api/users/${created.id}`,
+    )
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    expect((await savedResponsePromise).status()).toBe(200)
+    await targetLostCodeHost
+    await expect(dialog).toHaveCount(0)
 
-  await page.getByTestId(`user-manage-${created.id}`).click()
-  dialog = page.getByRole('dialog')
-  await dialog.getByTestId('user-permission-search').fill('scripts:author')
-  await dialog.getByTestId('user-permission-scripts:author').uncheck()
-  const targetLostScript = nextMeWith(targetPage, [], ['scripts:author', 'code-host-calls:author'])
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
-  await targetLostScript
+    await page.getByTestId(`user-manage-${created.id}`).click()
+    dialog = page.getByRole('dialog')
+    await dialog.getByTestId('user-permission-search').fill('scripts:author')
+    await dialog.getByTestId('user-permission-scripts:author').uncheck()
+    const targetLostScript = nextMeWith(
+      targetPage,
+      [],
+      ['scripts:author', 'code-host-calls:author'],
+    )
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await targetLostScript
 
-  const denied = await createScriptWorkflow(userToken, 'rfc305-revoked-script')
-  expect(denied.status).toBe(403)
-  expect(await denied.json()).toMatchObject({ code: 'script-author-forbidden' })
+    const denied = await createScriptWorkflow(userToken, 'rfc305-revoked-script')
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toMatchObject({ code: 'script-author-forbidden' })
 
-  // Authoring is a save-time capability. Revocation must not turn an already
-  // saved, owned workflow into an unexecutable artifact.
-  const execution = await request(userToken, '/api/tasks', {
-    method: 'POST',
-    body: JSON.stringify({
-      workflowId,
-      name: 'rfc305-existing-script-after-revoke',
-      scratch: true,
-      inputs: {},
-    }),
-  })
-  expect(execution.status).toBe(201)
-  await targetContext.close()
+    // Authoring is a save-time capability. Revocation must not turn an already
+    // saved, owned workflow into an unexecutable artifact.
+    const execution = await request(userToken, '/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify({
+        workflowId,
+        name: 'rfc305-existing-script-after-revoke',
+        scratch: true,
+        inputs: {},
+      }),
+    })
+    expect(execution.status).toBe(201)
+  } finally {
+    await targetContext.close()
+    await setTheme('light')
+  }
 })
 
 test('real daemon PAT range/resource cap follows grant revoke and regrant', async () => {

@@ -12,13 +12,15 @@ import { dbCompactCommand } from '@/cli/dbCompact'
 import { applyConfigPatch, loadConfig } from '@/config'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const roots: string[] = []
 const savedHome = process.env.AGENT_WORKFLOW_HOME
 
 afterEach(() => {
-  if (savedHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = savedHome
+  if (savedHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -26,7 +28,7 @@ describe('RFC-349 db compact provider dispatch', () => {
   test('reports a missing SQLite database without materializing default config', () => {
     const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-no-database-'))
     roots.push(appHome)
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
     expect(dbCompactCommand(getLogicalSchemaContract())).toEqual({
       status: 'no-db',
@@ -38,7 +40,7 @@ describe('RFC-349 db compact provider dispatch', () => {
   test('leaves the retained SQLite file untouched when PostgreSQL is live', () => {
     const appHome = mkdtempSync(join(tmpdir(), 'rfc349-db-compact-provider-'))
     roots.push(appHome)
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
     const configPath = join(appHome, 'config.json')
     loadConfig(configPath)

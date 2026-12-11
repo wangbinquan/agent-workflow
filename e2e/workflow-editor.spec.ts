@@ -23,15 +23,16 @@
 //   * A live wrapper drop preview grows the xyflow shell in place and moves
 //     its connected edge before pointer-up.
 
-import { test, expect, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { createWorkflowEditorSuite } from './helpers/workflowEditor'
 
 const suite = createWorkflowEditorSuite()
 
 test.setTimeout(60_000)
 
-test.beforeAll(async () => {
-  await suite.setup()
+test.beforeAll(async ({ daemon }) => {
+  await suite.setup(daemon)
 })
 
 // RFC-199 autosaves every canvas mutation. Each interaction case therefore

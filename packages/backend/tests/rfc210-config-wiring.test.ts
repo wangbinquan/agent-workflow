@@ -23,6 +23,8 @@ import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/
 import { syncSubmodules } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 import { materializeWorktree } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 let home = ''
 let prevHome: string | undefined
@@ -44,12 +46,12 @@ function argvSpy() {
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'aw-rfc210-wire-'))
   prevHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 
 afterEach(() => {
-  if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = prevHome
+  if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
   if (home !== '') rmSync(home, { recursive: true, force: true })
 })
 

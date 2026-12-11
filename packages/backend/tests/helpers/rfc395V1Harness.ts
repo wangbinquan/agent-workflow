@@ -4,7 +4,7 @@ import type { Database } from 'bun:sqlite'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describeR2Providers, type R2Harness } from './rfc395R2Harness'
+import { describeR2Providers, type R2Harness, type SourceFixtureMode } from './rfc395R2Harness'
 import type { FixtureResetStrategy } from './rfc395FixtureGeneration'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
@@ -70,6 +70,7 @@ export async function openV1Epoch1SourceReader(
 export interface V1FixtureOptions {
   readonly initialSourceVersion?: 'head' | 'pre-seq' | 'root'
   readonly resetStrategy?: FixtureResetStrategy
+  readonly sourceMode?: SourceFixtureMode
 }
 
 /** Cache only the declared allocation key; every installation still admits the source afresh. */
@@ -138,11 +139,70 @@ export function describeV1Providers(
   body: (h: V1Harness) => void,
   options: V1FixtureOptions = {},
 ): void {
-  const fixtures = createV1FixtureResolver(options.initialSourceVersion, frozenFixture)
+  const sourceMode: SourceFixtureMode = options.sourceMode ?? 'eager'
+  if (sourceMode === 'none' && options.initialSourceVersion !== undefined) {
+    throw new Error(
+      "RFC-395 fixture options cannot combine sourceMode: 'none' with initialSourceVersion",
+    )
+  }
+  const fixtures = createV1FixtureResolver(
+    sourceMode === 'none' ? undefined : options.initialSourceVersion,
+    frozenFixture,
+  )
   describeR2Providers(
     name,
     (h) => {
       const provider = h.provider
+      if (sourceMode === 'none') {
+        const disabled = (member: string): never => {
+          throw new Error(
+            `V1 source fixture is disabled (sourceMode: 'none'); cannot access '${member}'`,
+          )
+        }
+        const disabledAsync = (member: string): Promise<never> =>
+          Promise.reject(
+            new Error(
+              `V1 source fixture is disabled (sourceMode: 'none'); cannot call '${member}'`,
+            ),
+          )
+        body({
+          get operationRoot() {
+            return disabled('operationRoot')
+          },
+          source: () => disabledAsync('source'),
+          get provider() {
+            return provider
+          },
+          get native() {
+            return disabled('native')
+          },
+          get sqlite() {
+            return disabled('sqlite')
+          },
+          get sqlitePath() {
+            return disabled('sqlitePath')
+          },
+          get runtime() {
+            return disabled('runtime')
+          },
+          get pool() {
+            return disabled('pool')
+          },
+          get cache() {
+            return disabled('cache')
+          },
+          table: h.table,
+          apply: () => disabledAsync('apply'),
+          admit: () => disabledAsync('admit'),
+          transaction: () => disabledAsync('transaction'),
+          manifest: () => disabledAsync('manifest'),
+          install: () => disabledAsync('install'),
+          fingerprint: () => disabledAsync('fingerprint'),
+          seed: () => disabledAsync('seed'),
+          backup: () => disabledAsync('backup'),
+        })
+        return
+      }
       let operationRoot: string
       beforeEach(() => {
         operationRoot = mkdtempSync(join(tmpdir(), 'aw-v1-operation-'))
@@ -374,5 +434,6 @@ export function describeV1Providers(
     },
     fixtures.initialKey,
     options.resetStrategy ?? 'truncate',
+    sourceMode,
   )
 }

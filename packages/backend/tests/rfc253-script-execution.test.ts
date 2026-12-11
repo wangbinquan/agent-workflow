@@ -15,6 +15,7 @@ import { SCRIPT_ATTEMPT_SOURCE } from './helpers/executionMechanismSources'
 //     declared "no network" node into a networked one is an escalation (D23).
 
 import { describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
@@ -163,17 +164,12 @@ describe('environment assembly', () => {
 
   test('inherits the daemon environment before applying product keys', () => {
     const key = 'RFC276_NATURAL_SCRIPT_ENV'
-    const before = process.env[key]
-    process.env[key] = 'visible'
-    try {
+    withScopedEnv({ RFC276_NATURAL_SCRIPT_ENV: 'visible' }, () => {
       const { env } = assembleScriptEnv({ ...common, ...fromNode(node({ language: 'python' })) })
       expect(env[key]).toBe('visible')
       expect(env.AW_PORT_REPORT).toBe('hello')
       expect(env.AW_OUTPUT_MODE).toBe('stdout')
-    } finally {
-      if (before === undefined) delete process.env[key]
-      else process.env[key] = before
-    }
+    })
   })
 })
 

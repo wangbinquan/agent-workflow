@@ -49,6 +49,8 @@ import {
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 /** 用户指定的新默认值：1 小时。 */
 const ONE_HOUR_MS = 3_600_000
@@ -56,7 +58,7 @@ const ONE_HOUR_MS = 3_600_000
 function createContext(db: PersistenceDb) {
   const previousHome = process.env.AGENT_WORKFLOW_HOME
   const root = mkdtempSync(join(tmpdir(), 'memory-distill-timeout-'))
-  process.env.AGENT_WORKFLOW_HOME = root
+  scopedEnv.set('AGENT_WORKFLOW_HOME', root)
   return {
     store: new DrizzleMemoryDistillWorkStore(
       db,
@@ -76,8 +78,8 @@ function createContext(db: PersistenceDb) {
       createFileReviewArtifactContent(root),
     ),
     cleanup() {
-      if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousHome
+      if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
       rmSync(root, { recursive: true, force: true })
     },
   }

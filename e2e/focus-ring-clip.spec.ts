@@ -19,9 +19,9 @@
 //
 // See design/RFC-206-focus-ring-clip-elimination/design.md for the full model.
 
-import { test, expect, type Page, type CDPSession } from '@playwright/test'
+import { type Page, type CDPSession } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -43,6 +43,17 @@ let seededReviewId = ''
 let seededWorkgroupTaskId = ''
 let seededWorkgroupId = ''
 
+interface FocusRingSeeds {
+  readonly seededAgentId: string
+  readonly seededWorkflowId: string
+  readonly seededTaskId: string
+  readonly seededReviewId: string
+  readonly seededWorkgroupTaskId: string
+  readonly seededWorkgroupId: string
+}
+
+const focusRingSeedsByDaemon = new WeakMap<DaemonHandle, Promise<FocusRingSeeds>>()
+
 async function api(path: string, body: unknown): Promise<Response> {
   return fetch(`${daemon.baseUrl}${path}`, {
     method: 'POST',
@@ -54,232 +65,252 @@ async function api(path: string, body: unknown): Promise<Response> {
   })
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-  const res = await api('/api/agents', {
-    name: SEEDED_AGENT,
-    description: 'RFC-206 focus-ring clip audit fixture',
-    outputs: ['answer'],
-    // markdown kind is required by the review node's inputSource check, and it
-    // also makes the task detail output pane render its rich (not raw) view.
-    outputKinds: { answer: 'markdown' },
-    readonly: true,
-    bodyMd: '',
-  })
-  expect(res.ok, `failed to seed agent (${res.status})`).toBe(true)
-  seededAgentId = ((await res.json()) as { id: string }).id
+async function ensureFocusRingSeeds(sharedDaemon: DaemonHandle): Promise<void> {
+  daemon = sharedDaemon
+  let pending = focusRingSeedsByDaemon.get(sharedDaemon)
+  if (!pending) {
+    pending = (async (): Promise<FocusRingSeeds> => {
+      const res = await api('/api/agents', {
+        name: SEEDED_AGENT,
+        description: 'RFC-206 focus-ring clip audit fixture',
+        outputs: ['answer'],
+        // markdown kind is required by the review node's inputSource check, and it
+        // also makes the task detail output pane render its rich (not raw) view.
+        outputKinds: { answer: 'markdown' },
+        readonly: true,
+        bodyMd: '',
+      })
+      expect(res.ok, `failed to seed agent (${res.status})`).toBe(true)
+      seededAgentId = ((await res.json()) as { id: string }).id
 
-  // Parallelize independent workflow, review-workflow, and workgroup creation
-  // followed by parallel launch + terminal/parked polling.
-  const [wfRes, revWfRes, wgRes] = await Promise.all([
-    api('/api/workflows', {
-      name: 'focus-ring-audit-workflow',
-      description: 'RFC-206 focus-ring clip audit fixture',
-      definition: {
-        $schema_version: 1,
-        inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
-        nodes: [
-          { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
-          {
-            id: 'agent_1',
-            kind: 'agent-single',
-            agentId: seededAgentId,
-            agentName: SEEDED_AGENT,
-            promptTemplate: 'Explain {{topic}} briefly.',
-            position: { x: 320, y: 0 },
+      // Parallelize independent workflow, review-workflow, and workgroup creation
+      // followed by parallel launch + terminal/parked polling.
+      const [wfRes, revWfRes, wgRes] = await Promise.all([
+        api('/api/workflows', {
+          name: 'focus-ring-audit-workflow',
+          description: 'RFC-206 focus-ring clip audit fixture',
+          definition: {
+            $schema_version: 1,
+            inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
+            nodes: [
+              { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
+              {
+                id: 'agent_1',
+                kind: 'agent-single',
+                agentId: seededAgentId,
+                agentName: SEEDED_AGENT,
+                promptTemplate: 'Explain {{topic}} briefly.',
+                position: { x: 320, y: 0 },
+              },
+              {
+                id: 'out_1',
+                kind: 'output',
+                ports: [{ name: 'answer', bind: { nodeId: 'agent_1', portName: 'answer' } }],
+                position: { x: 640, y: 0 },
+              },
+            ],
+            edges: [
+              {
+                id: 'e_in_agent',
+                source: { nodeId: 'in_1', portName: 'topic' },
+                target: { nodeId: 'agent_1', portName: 'topic' },
+              },
+              {
+                id: 'e_agent_out',
+                source: { nodeId: 'agent_1', portName: 'answer' },
+                target: { nodeId: 'out_1', portName: 'answer' },
+              },
+            ],
           },
-          {
-            id: 'out_1',
-            kind: 'output',
-            ports: [{ name: 'answer', bind: { nodeId: 'agent_1', portName: 'answer' } }],
-            position: { x: 640, y: 0 },
+        }),
+        api('/api/workflows', {
+          name: 'focus-ring-audit-review-wf',
+          description: 'RFC-206 review-surface fixture',
+          definition: {
+            $schema_version: 2,
+            inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
+            nodes: [
+              { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
+              {
+                id: 'agent_1',
+                kind: 'agent-single',
+                agentId: seededAgentId,
+                agentName: SEEDED_AGENT,
+                promptTemplate: 'Write a design for {{topic}}.',
+                position: { x: 320, y: 0 },
+              },
+              {
+                id: 'review_1',
+                kind: 'review',
+                title: 'focus ring audit review',
+                description: '',
+                inputSource: { nodeId: 'agent_1', portName: 'answer' },
+                rerunnableOnReject: [],
+                rerunnableOnIterate: [],
+                rollbackFilesOnReject: false,
+                rollbackFilesOnIterate: false,
+                position: { x: 640, y: 0 },
+              },
+              {
+                id: 'out_1',
+                kind: 'output',
+                ports: [{ name: 'doc', bind: { nodeId: 'review_1', portName: 'approved_doc' } }],
+                position: { x: 960, y: 0 },
+              },
+            ],
+            edges: [
+              {
+                id: 'e1',
+                source: { nodeId: 'in_1', portName: 'topic' },
+                target: { nodeId: 'agent_1', portName: 'topic' },
+              },
+              {
+                id: 'e2',
+                source: { nodeId: 'agent_1', portName: 'answer' },
+                target: { nodeId: 'review_1', portName: '__review_input__' },
+              },
+              {
+                id: 'e3',
+                source: { nodeId: 'review_1', portName: 'approved_doc' },
+                target: { nodeId: 'out_1', portName: 'doc' },
+              },
+            ],
           },
-        ],
-        edges: [
-          {
-            id: 'e_in_agent',
-            source: { nodeId: 'in_1', portName: 'topic' },
-            target: { nodeId: 'agent_1', portName: 'topic' },
-          },
-          {
-            id: 'e_agent_out',
-            source: { nodeId: 'agent_1', portName: 'answer' },
-            target: { nodeId: 'out_1', portName: 'answer' },
-          },
-        ],
-      },
-    }),
-    api('/api/workflows', {
-      name: 'focus-ring-audit-review-wf',
-      description: 'RFC-206 review-surface fixture',
-      definition: {
-        $schema_version: 2,
-        inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
-        nodes: [
-          { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
-          {
-            id: 'agent_1',
-            kind: 'agent-single',
-            agentId: seededAgentId,
-            agentName: SEEDED_AGENT,
-            promptTemplate: 'Write a design for {{topic}}.',
-            position: { x: 320, y: 0 },
-          },
-          {
-            id: 'review_1',
-            kind: 'review',
-            title: 'focus ring audit review',
-            description: '',
-            inputSource: { nodeId: 'agent_1', portName: 'answer' },
-            rerunnableOnReject: [],
-            rerunnableOnIterate: [],
-            rollbackFilesOnReject: false,
-            rollbackFilesOnIterate: false,
-            position: { x: 640, y: 0 },
-          },
-          {
-            id: 'out_1',
-            kind: 'output',
-            ports: [{ name: 'doc', bind: { nodeId: 'review_1', portName: 'approved_doc' } }],
-            position: { x: 960, y: 0 },
-          },
-        ],
-        edges: [
-          {
-            id: 'e1',
-            source: { nodeId: 'in_1', portName: 'topic' },
-            target: { nodeId: 'agent_1', portName: 'topic' },
-          },
-          {
-            id: 'e2',
-            source: { nodeId: 'agent_1', portName: 'answer' },
-            target: { nodeId: 'review_1', portName: '__review_input__' },
-          },
-          {
-            id: 'e3',
-            source: { nodeId: 'review_1', portName: 'approved_doc' },
-            target: { nodeId: 'out_1', portName: 'doc' },
-          },
-        ],
-      },
-    }),
-    api('/api/workgroups', {
-      name: 'focus-ring-audit-wg',
-      description: '',
-      instructions: '',
-      mode: 'leader_worker',
-      leaderDisplayName: 'Lead',
-      maxRounds: 2,
-      completionGate: false,
-      members: [
-        { memberType: 'agent', agentId: seededAgentId, displayName: 'Lead' },
-        { memberType: 'agent', agentId: seededAgentId, displayName: 'Member' },
-      ],
-    }),
-  ])
+        }),
+        api('/api/workgroups', {
+          name: 'focus-ring-audit-wg',
+          description: '',
+          instructions: '',
+          mode: 'leader_worker',
+          leaderDisplayName: 'Lead',
+          maxRounds: 2,
+          completionGate: false,
+          members: [
+            { memberType: 'agent', agentId: seededAgentId, displayName: 'Lead' },
+            { memberType: 'agent', agentId: seededAgentId, displayName: 'Member' },
+          ],
+        }),
+      ])
 
-  expect(wfRes.ok, `failed to seed workflow (${wfRes.status})`).toBe(true)
-  expect(revWfRes.ok, `failed to seed review workflow (${revWfRes.status})`).toBe(true)
-  expect(wgRes.ok, `failed to seed workgroup (${wgRes.status})`).toBe(true)
+      expect(wfRes.ok, `failed to seed workflow (${wfRes.status})`).toBe(true)
+      expect(revWfRes.ok, `failed to seed review workflow (${revWfRes.status})`).toBe(true)
+      expect(wgRes.ok, `failed to seed workgroup (${wgRes.status})`).toBe(true)
 
-  seededWorkflowId = ((await wfRes.json()) as { id: string }).id
-  const revWfId = ((await revWfRes.json()) as { id: string }).id
-  seededWorkgroupId = ((await wgRes.json()) as { id: string }).id
+      seededWorkflowId = ((await wfRes.json()) as { id: string }).id
+      const revWfId = ((await revWfRes.json()) as { id: string }).id
+      seededWorkgroupId = ((await wgRes.json()) as { id: string }).id
 
-  const [taskRes, revTaskRes, wgTaskRes] = await Promise.all([
-    api('/api/tasks', {
-      workflowId: seededWorkflowId,
-      name: 'Focus ring audit task',
-      scratch: true,
-      inputs: { topic: 'clipped focus rings' },
-    }),
-    api('/api/tasks', {
-      workflowId: revWfId,
-      name: 'Focus ring audit review task',
-      scratch: true,
-      inputs: { topic: 'focus rings' },
-    }),
-    api(`/api/workgroups/${seededWorkgroupId}/tasks`, {
-      name: 'Focus ring audit workgroup task',
-      goal: 'audit the focus rings',
-      scratch: true,
-    }),
-  ])
+      const [taskRes, revTaskRes, wgTaskRes] = await Promise.all([
+        api('/api/tasks', {
+          workflowId: seededWorkflowId,
+          name: 'Focus ring audit task',
+          scratch: true,
+          inputs: { topic: 'clipped focus rings' },
+        }),
+        api('/api/tasks', {
+          workflowId: revWfId,
+          name: 'Focus ring audit review task',
+          scratch: true,
+          inputs: { topic: 'focus rings' },
+        }),
+        api(`/api/workgroups/${seededWorkgroupId}/tasks`, {
+          name: 'Focus ring audit workgroup task',
+          goal: 'audit the focus rings',
+          scratch: true,
+        }),
+      ])
 
-  expect(taskRes.ok, `failed to seed task (${taskRes.status})`).toBe(true)
-  expect(revTaskRes.ok, `failed to launch review task (${revTaskRes.status})`).toBe(true)
-  expect(wgTaskRes.ok, `failed to launch workgroup task (${wgTaskRes.status})`).toBe(true)
+      expect(taskRes.ok, `failed to seed task (${taskRes.status})`).toBe(true)
+      expect(revTaskRes.ok, `failed to launch review task (${revTaskRes.status})`).toBe(true)
+      expect(wgTaskRes.ok, `failed to launch workgroup task (${wgTaskRes.status})`).toBe(true)
 
-  seededTaskId = ((await taskRes.json()) as { id: string }).id
-  const revTaskId = ((await revTaskRes.json()) as { id: string }).id
-  seededWorkgroupTaskId = ((await wgTaskRes.json()) as { id: string }).id
+      seededTaskId = ((await taskRes.json()) as { id: string }).id
+      const revTaskId = ((await revTaskRes.json()) as { id: string }).id
+      seededWorkgroupTaskId = ((await wgTaskRes.json()) as { id: string }).id
 
-  await Promise.all([
-    (async () => {
-      const deadline = Date.now() + 60_000
-      for (;;) {
-        const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededTaskId}`, {
-          headers: { Authorization: `Bearer ${daemon.token}` },
-        })
-        if (r.ok) {
-          const { status } = (await r.json()) as { status: string }
-          if (['done', 'failed', 'canceled', 'interrupted'].includes(status)) break
-        }
-        expect(Date.now() < deadline, 'seeded task never reached a terminal state').toBe(true)
-        await new Promise((resolve) => setTimeout(resolve, 100))
-      }
-    })(),
-    (async () => {
-      const revDeadline = Date.now() + 60_000
-      while (Date.now() < revDeadline) {
-        const r = await fetch(`${daemon.baseUrl}/api/reviews?status=pending`, {
-          headers: { Authorization: `Bearer ${daemon.token}` },
-        })
-        if (r.ok) {
-          const rows = (await r.json()) as Array<{
-            taskId: string
-            nodeRunId: string
-            awaitingReview: boolean
-          }>
-          const row = rows.find((x) => x.taskId === revTaskId && x.awaitingReview)
-          if (row) {
-            seededReviewId = row.nodeRunId
-            break
+      await Promise.all([
+        (async () => {
+          const deadline = Date.now() + 60_000
+          for (;;) {
+            const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededTaskId}`, {
+              headers: { Authorization: `Bearer ${daemon.token}` },
+            })
+            if (r.ok) {
+              const { status } = (await r.json()) as { status: string }
+              if (['done', 'failed', 'canceled', 'interrupted'].includes(status)) break
+            }
+            expect(Date.now() < deadline, 'seeded task never reached a terminal state').toBe(true)
+            await new Promise((resolve) => setTimeout(resolve, 100))
           }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100))
+        })(),
+        (async () => {
+          const revDeadline = Date.now() + 60_000
+          while (Date.now() < revDeadline) {
+            const r = await fetch(`${daemon.baseUrl}/api/reviews?status=pending`, {
+              headers: { Authorization: `Bearer ${daemon.token}` },
+            })
+            if (r.ok) {
+              const rows = (await r.json()) as Array<{
+                taskId: string
+                nodeRunId: string
+                awaitingReview: boolean
+              }>
+              const row = rows.find((x) => x.taskId === revTaskId && x.awaitingReview)
+              if (row) {
+                seededReviewId = row.nodeRunId
+                break
+              }
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+          expect(seededReviewId, 'review task never parked at awaiting_review').not.toBe('')
+        })(),
+        (async () => {
+          const wgDeadline = Date.now() + 90_000
+          while (Date.now() < wgDeadline) {
+            const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededWorkgroupTaskId}`, {
+              headers: { Authorization: `Bearer ${daemon.token}` },
+            })
+            if (r.ok) {
+              const { status } = (await r.json()) as { status: string }
+              if (
+                [
+                  'done',
+                  'failed',
+                  'canceled',
+                  'interrupted',
+                  'awaiting_review',
+                  'awaiting_human',
+                ].includes(status)
+              )
+                break
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+        })(),
+      ])
+      return {
+        seededAgentId,
+        seededWorkflowId,
+        seededTaskId,
+        seededReviewId,
+        seededWorkgroupTaskId,
+        seededWorkgroupId,
       }
-      expect(seededReviewId, 'review task never parked at awaiting_review').not.toBe('')
-    })(),
-    (async () => {
-      const wgDeadline = Date.now() + 90_000
-      while (Date.now() < wgDeadline) {
-        const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededWorkgroupTaskId}`, {
-          headers: { Authorization: `Bearer ${daemon.token}` },
-        })
-        if (r.ok) {
-          const { status } = (await r.json()) as { status: string }
-          if (
-            [
-              'done',
-              'failed',
-              'canceled',
-              'interrupted',
-              'awaiting_review',
-              'awaiting_human',
-            ].includes(status)
-          )
-            break
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100))
-      }
-    })(),
-  ])
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
-})
+    })().catch((error) => {
+      focusRingSeedsByDaemon.delete(sharedDaemon)
+      throw error
+    })
+    focusRingSeedsByDaemon.set(sharedDaemon, pending)
+  }
+  const seeds = await pending
+  seededAgentId = seeds.seededAgentId
+  seededWorkflowId = seeds.seededWorkflowId
+  seededTaskId = seeds.seededTaskId
+  seededReviewId = seeds.seededReviewId
+  seededWorkgroupTaskId = seeds.seededWorkgroupTaskId
+  seededWorkgroupId = seeds.seededWorkgroupId
+}
 
 // CDP (`CSS.forcePseudoState`) is Chrome-only. The default PR-gating project is
 // chromium; webkit is opt-in nightly (playwright.config.ts), so skipping there
@@ -1009,8 +1040,9 @@ async function waitForRouteContent(page: Page): Promise<void> {
   await waitForSettledPaint(page)
 }
 
-test('focus rings are not clipped anywhere', async ({ page }) => {
+test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon }) => {
   test.setTimeout(240_000)
+  await ensureFocusRingSeeds(sharedDaemon)
   const context = page.context()
   await context.addInitScript(
     ({ baseUrl, token }) => {
@@ -1026,10 +1058,10 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
   )
   await context.addInitScript(AUDIT_ENGINE)
 
-  // RFC-632 / RFC-634: split static ROUTES across concurrent pages alongside the seeded-detail
-  // page and dialog/narrow page. On 2-vCPU Linux runners, cap total concurrent tabs at 4 (2 route
-  // pages + 2 detail/dialog pages) to avoid Chromium CPU thrash; keep 6 tabs on macOS/Windows.
-  const routeWorkerCount = process.platform === 'linux' ? 2 : 4
+  // RFC-632 / RFC-634 / RFC-691 T2b: split static ROUTES across concurrent pages alongside the
+  // seeded-detail page and dialog/narrow page. Cap route workers at 2 on Linux (2 vCPU) AND macOS
+  // (3 vCPU — 6 concurrent CDP tabs caused 97.8s thrashing); keep 4 on Windows.
+  const routeWorkerCount = process.platform === 'linux' || process.platform === 'darwin' ? 2 : 4
   const extraPages = await Promise.all(
     Array.from({ length: routeWorkerCount + 1 }, () => context.newPage()),
   )

@@ -8,14 +8,13 @@
 // createApp harness 读 Paths.root，AGENT_WORKFLOW_HOME 必须先于 import 就位
 // （journey 同款）。
 
-import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 
 const HOME = mkdtempSync(resolve(tmpdir(), 'rfc310-pr6-read-home-'))
-process.env.AGENT_WORKFLOW_HOME = HOME
 
 import type { Hono } from 'hono'
 
@@ -37,8 +36,11 @@ import { EvidenceStore } from '../src/modules/development-automation/infrastruct
 import { createFileEvidenceContentQueries } from '../src/modules/development-automation/infrastructure/local/fileEvidenceContentQueries'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
-
-setDefaultTimeout(120_000)
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', HOME)
+})
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -121,7 +123,7 @@ describe('rfc310 pr6 T67 — readEvidenceRange', () => {
         { sha256: 'x', offsetBytes: 0, limitBytes: 4 },
       ),
     ).toEqual({ ok: false, code: 'evidence-file-missing' })
-  })
+  }, 120_000)
 })
 
 // RFC-359 AC-6：两个引擎各跑一遍。
@@ -253,7 +255,7 @@ describeEachProviderHttpApplication(
         now: missionNow,
       })
       await store.occUpdate(missionId, 0, 0, { requirementBundleRef: snapshotId })
-    })
+    }, 120_000)
 
     test('manifest whitelist, missing-collection 404, ranged headers', async () => {
       // 白名单命中：区间读 + 截断头。
@@ -324,6 +326,6 @@ describeEachProviderHttpApplication(
         `/api/code/missions/${missionId}/pipeline-evidence/${logSha}?offset=-3`,
       )
       expect(bad.status).toBe(422)
-    })
+    }, 120_000)
   },
 )

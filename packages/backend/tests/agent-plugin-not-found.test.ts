@@ -26,6 +26,8 @@ import {
 import { resetNpmProbeCacheForTests } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 import { createAgent, updateAgent } from './helpers/model/resourceWrites'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -34,12 +36,12 @@ let pluginsDir = ''
 beforeEach(async () => {
   pluginsDir = await mkdtemp(join(tmpdir(), 'rfc031-guard-'))
   resetNpmProbeCacheForTests()
-  process.env.FAKE_NPM_MODE = 'success'
+  scopedEnv.set('FAKE_NPM_MODE', 'success')
 })
 
 afterEach(async () => {
   await rm(pluginsDir, { recursive: true, force: true }).catch(() => undefined)
-  delete process.env.FAKE_NPM_MODE
+  scopedEnv.unset('FAKE_NPM_MODE')
 })
 
 const opts = () => ({ pluginsDir, npmBin: FAKE_NPM })

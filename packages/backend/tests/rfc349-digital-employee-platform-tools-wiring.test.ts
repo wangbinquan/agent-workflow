@@ -24,6 +24,8 @@ import { developmentEmployeeTypePackage } from '../src/modules/development-autom
 import { ensureDigitalEmployeeAgentTemplates } from '../src/modules/development-automation/application/digitalEmployeeAgentTemplates'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 const backendRoot = resolve(import.meta.dir, '..')
 
 describeEachProvider('RFC-349 digital employee platform tool wiring', (harness) => {
@@ -38,7 +40,7 @@ describeEachProvider('RFC-349 digital employee platform tool wiring', (harness) 
   beforeEach(async () => {
     db = harness.db
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc349-platform-tools-'))
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const templates = composeDigitalEmployeeAgentTemplateCatalogFor(
       db,
       composeDigitalEmployeeAgentTemplateCatalogParticipant,

@@ -41,22 +41,17 @@ function fakeTrigger(rect: Partial<DOMRect>): HTMLElement {
 
 beforeEach(() => {
   // Deterministic scroll offsets.
-  Object.defineProperty(window, 'scrollX', { value: 100, configurable: true })
-  Object.defineProperty(window, 'scrollY', { value: 200, configurable: true })
+  vi.spyOn(window, 'scrollX', 'get').mockReturnValue(100)
+  vi.spyOn(window, 'scrollY', 'get').mockReturnValue(200)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  // An own property set by a test hides the element's real (zero in this DOM) width.
-  delete (document.documentElement as unknown as { clientWidth?: number }).clientWidth
 })
 
 /** The layout viewport's width, as a browser reports it on the root element. */
 function viewportWidth(width: number): void {
-  Object.defineProperty(document.documentElement, 'clientWidth', {
-    value: width,
-    configurable: true,
-  })
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(width)
 }
 
 describe('usePopoverPosition', () => {
@@ -75,7 +70,7 @@ describe('usePopoverPosition', () => {
   })
 
   test('flips a measured popover above a trigger when the viewport has no room below', () => {
-    Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true })
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(844)
     const triggerRef = createRef<HTMLElement>()
     triggerRef.current = fakeTrigger({ left: 29, top: 760, bottom: 800, width: 332 })
     const popoverRef = createRef<HTMLElement>()
@@ -215,7 +210,7 @@ describe('usePopoverPosition — the popover stays inside the viewport sideways'
   })
 
   test('where the root reports no width, the window is the viewport', () => {
-    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true })
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1280)
     const triggerRef = createRef<HTMLElement>()
     triggerRef.current = fakeTrigger(onlyTrigger)
     const popoverRef = createRef<HTMLElement>()
@@ -245,7 +240,7 @@ describe('usePopoverPosition — the popover stays inside the viewport sideways'
   })
 
   test('a list above its trigger that gets shorter stays next to the trigger', () => {
-    Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true })
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(844)
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0)
     const triggerRef = createRef<HTMLElement>()
     triggerRef.current = fakeTrigger({ left: 29, right: 361, top: 760, bottom: 800, width: 332 })

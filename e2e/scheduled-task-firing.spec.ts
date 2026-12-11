@@ -24,10 +24,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 // 最坏情况 60s（interval 下限）+ 30s（tick）+ 启动与执行余量。
 test.setTimeout(240_000)
@@ -35,15 +36,14 @@ test.setTimeout(240_000)
 let daemon: DaemonHandle
 let repoDir: string
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-sched-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 scheduled fixture\n', 'utf-8')
   initGitRepo(repoDir)
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   try {
     rmSync(repoDir, { recursive: true, force: true })
   } catch {
@@ -129,46 +129,53 @@ test('RFC-319 EVENT-42: an enabled schedule fires by itself — the claim advanc
     }),
     'create scheduled task',
   )
-  expect(
-    created.nextRunAt,
-    '新建的定时任务没有排下一次运行时间 ⇒ 它永远不会被 pollAndClaim 选中',
-  ).not.toBeNull()
-  const firstSlot = created.nextRunAt!
+  try {
+    expect(
+      created.nextRunAt,
+      '新建的定时任务没有排下一次运行时间 ⇒ 它永远不会被 pollAndClaim 选中',
+    ).not.toBeNull()
+    const firstSlot = created.nextRunAt!
 
-  const read = async (): Promise<ScheduledTaskRow> =>
-    jsonOf<ScheduledTaskRow>(await req(`/api/scheduled-tasks/${created.id}`), 'read scheduled task')
+    const read = async (): Promise<ScheduledTaskRow> =>
+      jsonOf<ScheduledTaskRow>(
+        await req(`/api/scheduled-tasks/${created.id}`),
+        'read scheduled task',
+      )
 
-  // 等它自己跑。判据是 lastTaskId 被写上——那是「真的启动了一个任务」的唯一凭据，
-  // 只看 lastStatus 会把「认领了但启动失败」也当成成功。
-  const deadline = Date.now() + 170_000
-  let row = created
-  while (Date.now() < deadline) {
-    row = await read()
-    if (row.lastTaskId !== null) break
-    await new Promise((r) => setTimeout(r, 1000))
+    // 等它自己跑。判据是 lastTaskId 被写上——那是「真的启动了一个任务」的唯一凭据，
+    // 只看 lastStatus 会把「认领了但启动失败」也当成成功。
+    const deadline = Date.now() + 170_000
+    let row = created
+    while (Date.now() < deadline) {
+      row = await read()
+      if (row.lastTaskId !== null) break
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    expect(
+      row.lastTaskId,
+      `到点了却没有自己开工（lastStatus=${row.lastStatus} lastError=${row.lastError}）⇒ ` +
+        '界面上这条规则还写着「已启用」，只是再也不会跑了，而无人值守的东西没人会去盯',
+    ).not.toBeNull()
+    expect(row.lastStatus, `触发被记成 ${row.lastStatus}`).toBe('launched')
+    expect(row.lastRunAt, 'lastRunAt 没写 ⇒ 界面上「上次运行」永远空着').not.toBeNull()
+
+    // 认领必须把下一个槽**向前推**。不推的话同一行会被每个 tick 重复选中，
+    // 变成一个每 30 秒开一次任务的循环——这正是 CAS 认领存在的理由。
+    expect(
+      row.nextRunAt,
+      '触发之后下一次运行时间没有前移 ⇒ 同一行会被每个 tick 反复认领，无限开工',
+    ).toBeGreaterThan(firstSlot)
+
+    // 真的产生了一个任务，而且就是这个工作流的。
+    const task = await jsonOf<{ id: string; workflowId?: string; status: string }>(
+      await req(`/api/tasks/${row.lastTaskId}`),
+      'read the launched task',
+    )
+    expect(task.id).toBe(row.lastTaskId)
+
+    // 规则本身仍处于启用态：一次成功的触发不该把它关掉。
+    expect(row.enabled, '触发一次之后规则被关掉了 ⇒ 定时变成了一次性').toBe(true)
+  } finally {
+    await req(`/api/scheduled-tasks/${created.id}`, { method: 'DELETE' }).catch(() => undefined)
   }
-  expect(
-    row.lastTaskId,
-    `到点了却没有自己开工（lastStatus=${row.lastStatus} lastError=${row.lastError}）⇒ ` +
-      '界面上这条规则还写着「已启用」，只是再也不会跑了，而无人值守的东西没人会去盯',
-  ).not.toBeNull()
-  expect(row.lastStatus, `触发被记成 ${row.lastStatus}`).toBe('launched')
-  expect(row.lastRunAt, 'lastRunAt 没写 ⇒ 界面上「上次运行」永远空着').not.toBeNull()
-
-  // 认领必须把下一个槽**向前推**。不推的话同一行会被每个 tick 重复选中，
-  // 变成一个每 30 秒开一次任务的循环——这正是 CAS 认领存在的理由。
-  expect(
-    row.nextRunAt,
-    '触发之后下一次运行时间没有前移 ⇒ 同一行会被每个 tick 反复认领，无限开工',
-  ).toBeGreaterThan(firstSlot)
-
-  // 真的产生了一个任务，而且就是这个工作流的。
-  const task = await jsonOf<{ id: string; workflowId?: string; status: string }>(
-    await req(`/api/tasks/${row.lastTaskId}`),
-    'read the launched task',
-  )
-  expect(task.id).toBe(row.lastTaskId)
-
-  // 规则本身仍处于启用态：一次成功的触发不该把它关掉。
-  expect(row.enabled, '触发一次之后规则被关掉了 ⇒ 定时变成了一次性').toBe(true)
 })

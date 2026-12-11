@@ -11,9 +11,10 @@
 // 对账 job 在第一次拿到全绿分片后把它点了出来——「新挂了端点却没有任何 e2e
 // 打它」。补覆盖优于记债，这正是那套棘轮存在的目的。
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -23,12 +24,8 @@ const PASSWORD = 'Rfc319ProfilePass!1'
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit, token?: string): Promise<Response> {

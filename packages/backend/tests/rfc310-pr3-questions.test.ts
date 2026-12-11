@@ -11,7 +11,7 @@
 // 另锁 questionSet domain 编解码：dup id / 单选选项 / correlate / exact
 // revision 的排序不敏感性。
 
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   startRequirementProviderMock,
@@ -29,8 +29,6 @@ import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
-
-setDefaultTimeout(120_000)
 
 /** 规则含 clarificationState 谓词：答案未提交前动作不可达。 */
 const CLARIFYING_RULES = [
@@ -68,11 +66,11 @@ describeEachProvider('rfc310 pr3 — requirement-source clarification loop', (ha
         },
       ],
     })
-  })
+  }, 120_000)
 
   afterAll(async () => {
     await mock.close()
-  })
+  }, 120_000)
 
   test('publish → poll (durable wake) → answers seeded → committed with exact revision → action unlocked', async () => {
     const fx = await buildPr3Fixture({
@@ -158,7 +156,7 @@ describeEachProvider('rfc310 pr3 — requirement-source clarification loop', (ha
     )
     const actionRound = await runMissionReconcile(deps, missionId)
     expect(actionRound.kind === 'decided' && actionRound.handled).toBe('action-launched')
-  })
+  }, 120_000)
 })
 
 describeEachProvider('rfc310 pr3 — platform clarification channel', (harness) => {
@@ -251,7 +249,7 @@ describeEachProvider('rfc310 pr3 — platform clarification channel', (harness) 
     expect(cells['requirement.clarificationState']).toMatchObject({
       value: 'answers-committed',
     })
-  })
+  }, 120_000)
 })
 
 describe('rfc310 pr3 — questionSet domain codec', () => {
@@ -284,7 +282,7 @@ describe('rfc310 pr3 — questionSet domain codec', () => {
         questions: [{ questionId: 'q1', text: 'a', answerKind: 'text', choices: ['x'] }],
       }).success,
     ).toBe(false)
-  })
+  }, 120_000)
 
   test('correlateAnswers: unknown/duplicate/choice-outside-list violations; complete only when every question answered', () => {
     const qs = questionSetV1Schema.parse({
@@ -313,7 +311,7 @@ describe('rfc310 pr3 — questionSet domain codec', () => {
         { questionId: 'q2', answer: 'yes' },
       ]).complete,
     ).toBe(true)
-  })
+  }, 120_000)
 
   test('answerRevisionOf is order-insensitive (exact revision semantics)', () => {
     const a = answerRevisionOf([
@@ -330,5 +328,5 @@ describe('rfc310 pr3 — questionSet domain codec', () => {
     ])
     expect(a).toBe(b)
     expect(a).not.toBe(c)
-  })
+  }, 120_000)
 })

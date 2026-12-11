@@ -79,6 +79,8 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
@@ -502,7 +504,7 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
     db = createInMemoryDb()
     await seedValidOpencodeRuntime(db)
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc165-kinds-'))
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     writeFileSync(join(appHome, 'config.json'), JSON.stringify({ $schema_version: 1 }))
     ownerId = await seedOwner(db)
   })
@@ -681,7 +683,7 @@ describe('RFC-165 §9b — N1-r3 permission matrix over HTTP (K6)', () => {
   beforeEach(async () => {
     db = createInMemoryDb()
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc165-kinds-http-'))
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     app = (
       await openTestApplication(
         { provider: 'sqlite', db },

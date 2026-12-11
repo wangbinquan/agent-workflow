@@ -74,13 +74,14 @@ import { liveSqlitePath } from './storage'
 // `route.fetch()`；要回源的真实响应一律在 Node 侧用测试自己的 API helper 预取
 // （`docs/dev-gotchas.md` 锁 A），`afterEach` 统一 `unrouteAll({ behavior: 'wait' })`（锁 B）。
 
-import { expect, test, type Page, type Request } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { expect, type Page, type Request } from '@playwright/test'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, querySqlite, repoRemoteUrl, runGit } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(240_000)
 
@@ -382,8 +383,8 @@ function countTasksNamed(name: string): number {
   )
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   fixtureRepoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-wizard-repo-'))
   writeFileSync(join(fixtureRepoDir, 'README.md'), '# rfc-319 wizard fixture\n', 'utf-8')
@@ -433,7 +434,15 @@ test.afterEach(async ({ page }) => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
+  for (const dir of [fixtureRepoDir, vendorRepoDir]) {
+    if (dir.length > 0) {
+      try {
+        rmSync(dir, { recursive: true, force: true })
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 })
 
 // ---------------------------------------------------------------------------

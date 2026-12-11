@@ -6,12 +6,13 @@
 // actually click through: /auth, the workflow list, the launcher form, and
 // the task detail page.
 
-import { test, expect, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { cloneBareGitRepo, initGitRepo, repoRemoteUrl } from './command'
 
 interface CreatedFixtures {
@@ -26,8 +27,8 @@ let daemon: DaemonHandle
 let repoDir: string
 let fixtures: CreatedFixtures
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   // Build a throwaway git repo for the launcher. The daemon clones it into
   // a worktree at task launch time; the stub agent never reads it but the
@@ -45,7 +46,6 @@ test.afterAll(async () => {
   } catch {
     // ignore
   }
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function setupViaApi(d: DaemonHandle, repoPath: string): Promise<CreatedFixtures> {
@@ -722,7 +722,7 @@ test('RFC-027: NodeDetailDrawer Session tab renders the agent conversation', asy
     headers,
     body: JSON.stringify({
       workflowId: fixtures.workflowId,
-      name: 'e2e-fixture-task',
+      name: 'e2e-main-fixture-task',
       inputs: { topic: 'rfc-027' },
       repoUrl: repoRemoteUrl(fixtures.repoPath),
       ref: 'main',
@@ -793,7 +793,7 @@ test('RFC-029: Runtime Inventory section renders on the Session tab', async ({ p
     headers,
     body: JSON.stringify({
       workflowId: fixtures.workflowId,
-      name: 'e2e-fixture-task',
+      name: 'e2e-main-fixture-task',
       inputs: { topic: 'rfc-029' },
       repoUrl: repoRemoteUrl(fixtures.repoPath),
       ref: 'main',

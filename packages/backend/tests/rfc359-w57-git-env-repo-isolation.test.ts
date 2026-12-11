@@ -22,6 +22,7 @@
 // 必须仍是 target。第二条钉住 `opts.env` 的注入面没被误伤——`snapshotFullState` 靠它
 // 传 `GIT_INDEX_FILE` 做临时索引（RFC-130 D25），那是**调用方显式指定**、必须继续生效。
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,10 +40,10 @@ const HIJACK_VARS = [
   'GIT_NAMESPACE',
 ] as const
 
+const scopedEnv = useScopedEnv()
 let root: string
 let decoy: string
 let target: string
-const saved = new Map<string, string | undefined>()
 
 beforeEach(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'aw-git-env-')))
@@ -51,20 +52,14 @@ beforeEach(async () => {
   for (const dir of [decoy, target]) {
     await runGit(root, ['init', '-q', '-b', 'main', dir])
   }
-  for (const name of HIJACK_VARS) saved.set(name, process.env[name])
 })
 
 afterEach(() => {
-  for (const [name, value] of saved) {
-    if (value === undefined) delete process.env[name]
-    else process.env[name] = value
-  }
-  saved.clear()
   rmSync(root, { recursive: true, force: true })
 })
 
 test('环境里的 GIT_DIR 劫持不了 runGit：仓库仍是调用方指定的那个', async () => {
-  process.env['GIT_DIR'] = join(decoy, '.git')
+  scopedEnv.set('GIT_DIR', join(decoy, '.git'))
   const resolved = await runGit(target, ['rev-parse', '--absolute-git-dir'])
   expect(resolved.exitCode, resolved.stderr).toBe(0)
   expect(
@@ -75,7 +70,16 @@ test('环境里的 GIT_DIR 劫持不了 runGit：仓库仍是调用方指定的�
 })
 
 test('GIT_WORK_TREE / GIT_INDEX_FILE 等同族变量一并清掉', async () => {
-  for (const name of HIJACK_VARS) process.env[name] = join(decoy, '.git')
+  const decoyGit = join(decoy, '.git')
+  scopedEnv.apply({
+    GIT_DIR: decoyGit,
+    GIT_WORK_TREE: decoyGit,
+    GIT_INDEX_FILE: decoyGit,
+    GIT_OBJECT_DIRECTORY: decoyGit,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: decoyGit,
+    GIT_COMMON_DIR: decoyGit,
+    GIT_NAMESPACE: decoyGit,
+  })
   const env = nonInteractiveGitEnv()
   for (const name of HIJACK_VARS) {
     expect(env[name], `${name} 会改写 git 认定的仓库 / 工作区 / 索引，必须从继承的环境里清掉`).toBe(

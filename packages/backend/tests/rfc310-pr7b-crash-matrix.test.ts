@@ -9,7 +9,7 @@
 // （同 key 重放不产生第二条评论——fake 计数锁）。每条都用「第一轮注入
 // crash、第二轮换正常端口」模拟 daemon 重启（deps 重建 = 新进程装配）。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,8 +32,6 @@ import { createAutomationPolicy, publishAutomationPolicy } from './helpers/digit
 import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-
-setDefaultTimeout(120_000)
 
 const TREE = 'ab'.repeat(20)
 const COMMIT = 'cd'.repeat(20)
@@ -300,7 +298,7 @@ describeEachProvider('rfc310 pr7b T83 — crash matrix converges after restart',
     expect(commits).toHaveLength(1) // crash 轮没打到端口；重放轮恰一次
     expect(pushes).toHaveLength(1)
     expect(ensures).toHaveLength(1)
-  })
+  }, 120_000)
 
   // 悬挂 effect 的**第二个**窗口：`prepared`（已预留、markEffectDispatched 之前就死）。
   //
@@ -358,7 +356,7 @@ describeEachProvider('rfc310 pr7b T83 — crash matrix converges after restart',
     expect(r1).not.toMatchObject({ kind: 'deduped' })
     expect(await fx.store.listUnsettledEffects(missionId)).toEqual([])
     expect(commits).toHaveLength(1)
-  })
+  }, 120_000)
 
   test('mr-ensure confirmed → crash before claim/cells → restart adopts the same MR (no duplicate)', async () => {
     const { fx, policyId } = await fixtureWithNeverPolicy(harness.db)
@@ -404,7 +402,7 @@ describeEachProvider('rfc310 pr7b T83 — crash matrix converges after restart',
     expect(after.mrClaimId).not.toBeNull()
     expect(after.status).toBe('watching')
     expect(ensures).toHaveLength(1) // already-confirmed 分派只重查一次
-  })
+  }, 120_000)
 
   test('reply dispatched → crash → restart replays once, ledger settles, no duplicate note', async () => {
     const { fx, policyId } = await fixtureWithNeverPolicy(harness.db)
@@ -520,5 +518,5 @@ describeEachProvider('rfc310 pr7b T83 — crash matrix converges after restart',
     const row = (await fx.store.listFeedback(missionId)).find((x) => x.id === 'fb-z')!
     expect(row.state).toBe('addressed')
     expect(await fx.store.listUnsettledEffects(missionId)).toEqual([])
-  })
+  }, 120_000)
 })

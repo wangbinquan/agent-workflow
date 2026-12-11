@@ -30,7 +30,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,10 +41,9 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
-
-setDefaultTimeout(60_000)
 
 interface Harness {
   db: DbClient
@@ -134,21 +133,6 @@ async function seedTask(h: Harness, definition: WorkflowDefinition): Promise<str
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 /**
  * judge → { fix chain → output_fix, ok chain → output_ok }.
  *
@@ -222,8 +206,8 @@ describe('RFC-306 — a closed branch skips its subgraph', () => {
   let h: Harness
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('AC-1/AC-2/AC-12: fix chain runs, ok chain is skipped, task is done', async () => {
     await seedAgent(h.db, 'judge', ['need_fix', 'all_clear'], ['need_fix', 'all_clear'])
@@ -278,7 +262,7 @@ describe('RFC-306 — a closed branch skips its subgraph', () => {
       scope: { taskId },
     })
     expect(inv.openAlerts.filter((a) => a.rule === 'T3')).toHaveLength(0)
-  })
+  }, 60_000)
 
   test('AC-3 GOLDEN LOCK: no declared branch ports ⇒ both chains run, as before RFC-306', async () => {
     // Same graph, same agent outputs — the ONLY difference is that no port is
@@ -311,7 +295,7 @@ describe('RFC-306 — a closed branch skips its subgraph', () => {
     expect(st.get('greeter')).toBe('done')
     expect(st.get('out_ok')).toBe('done')
     expect([...st.values()]).not.toContain('skipped')
-  })
+  }, 60_000)
 
   test('AC-4: marking an UNDECLARED port fails the node instead of silently running the branch', async () => {
     // `all_clear` is a normal output here (not declared as a branch port), so the
@@ -363,15 +347,15 @@ describe('RFC-306 — a closed branch skips its subgraph', () => {
     expect(
       followupPrompts.some((p) => p.includes('Declared branch ports on this agent: `need_fix`')),
     ).toBe(true)
-  })
+  }, 60_000)
 })
 
 describe('RFC-306 — join semantics at a merge point', () => {
   let h: Harness
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test("AC-5: joinMode 'any' (default) runs the merge on one live branch", async () => {
     await seedAgent(h.db, 'judge', ['need_fix', 'all_clear'], ['all_clear'])
@@ -399,7 +383,7 @@ describe('RFC-306 — join semantics at a merge point', () => {
     expect(st.get('greeter')).toBe('skipped')
     expect(st.get('merge')).toBe('done') // one live leg is enough
     expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
-  })
+  }, 60_000)
 
   test("AC-5: joinMode 'all' propagates the skip through the merge", async () => {
     await seedAgent(h.db, 'judge', ['need_fix', 'all_clear'], ['all_clear'])
@@ -428,15 +412,15 @@ describe('RFC-306 — join semantics at a merge point', () => {
     expect(st.get('greeter')).toBe('skipped')
     expect(st.get('merge')).toBe('skipped') // one dead leg is enough
     expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
-  })
+  }, 60_000)
 })
 
 describe('RFC-306 — human gates on a closed branch', () => {
   let h: Harness
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('AC-9: a review node whose source branch is closed is skipped, not parked', async () => {
     await seedAgent(h.db, 'judge', ['need_fix', 'all_clear'], ['all_clear'])
@@ -475,5 +459,5 @@ describe('RFC-306 — human gates on a closed branch', () => {
     // The whole point: nobody is waiting on a human.
     expect([...st.values()]).not.toContain('awaiting_review')
     expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
-  })
+  }, 60_000)
 })

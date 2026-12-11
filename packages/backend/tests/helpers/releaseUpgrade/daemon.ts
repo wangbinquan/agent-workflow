@@ -15,39 +15,19 @@ import { REPO_ROOT } from '../../../../../scripts/release-upgrade/lib/io'
 import type { ApiExpectation } from '../../../../../scripts/release-upgrade/lib/seed-model'
 import { fixtureFileDigest, materializeTestFixture } from '../testFixtureCache'
 import type { BuiltRelease } from './build'
+import {
+  BACKEND_CLI_BINARY_ENV,
+  RELEASE_MOCK_OPENCODE_BINARY_ENV,
+  resolveBackendCliCommand,
+  resolveReleaseMockOpencodeBinary,
+} from './cliCommand'
 import { equal, invariant, type Row } from './data'
 
-const main = join(REPO_ROOT, 'packages/backend/src/main.ts')
-export const BACKEND_CLI_BINARY_ENV = 'AW_BACKEND_CLI_BINARY'
-
-/**
- * RFC-690 P1-8 / P1-10: Use a pre-compiled `IS_EMBEDDED=true` backend CLI binary when
- * `AW_BACKEND_CLI_BINARY` points to an existing file, eliminating cold Bun TS transpilation on
- * every matrix daemon / doctor / resume child process.
- *
- * Fail-closed guard: whenever `forceSource` is true OR `AW_RELEASE_UPGRADE_START_INPUT` is set
- * (the `AW_RELEASE_UPGRADE_MODE=start` preload harness in `startMode.ts`), ALWAYS run from
- * source (`bun run packages/backend/src/main.ts`) so `bunfig.toml` `startPreload.ts` executes.
- */
-export function resolveBackendCliCommand(
-  options: {
-    readonly forceSource?: boolean
-    readonly env?: Readonly<Record<string, string | undefined>>
-  } = {},
-): readonly [string, ...string[]] {
-  const sourceEnv = options.env ?? globalThis.process.env
-  if (
-    options.forceSource === true ||
-    sourceEnv.AW_RELEASE_UPGRADE_START_INPUT !== undefined ||
-    globalThis.process.env.AW_RELEASE_UPGRADE_START_INPUT !== undefined
-  ) {
-    return [globalThis.process.execPath, 'run', main]
-  }
-  const configured = sourceEnv[BACKEND_CLI_BINARY_ENV]?.trim() ?? ''
-  if (configured.length > 0 && existsSync(configured)) {
-    return [configured]
-  }
-  return [globalThis.process.execPath, 'run', main]
+export {
+  BACKEND_CLI_BINARY_ENV,
+  RELEASE_MOCK_OPENCODE_BINARY_ENV,
+  resolveBackendCliCommand,
+  resolveReleaseMockOpencodeBinary,
 }
 
 export function sourceCli(
@@ -88,52 +68,69 @@ export async function installMockRuntime(
   built: BuiltRelease,
   snapshot?: Awaited<ReturnType<BuiltRelease['snapshotTarget']>>,
 ): Promise<string> {
-  const outfile = join(built.home, `matrix-opencode${process.platform === 'win32' ? '.exe' : ''}`)
-  const fixture = join(REPO_ROOT, 'packages/backend/tests/fixtures/mock-opencode.ts')
-  const entrySource = `if (process.argv.includes('--version')) { console.log('1.17.5'); } else { await import(${JSON.stringify(fixture)}); }\n`
-  const fixtureSha256 = await fixtureFileDigest(fixture)
-  await materializeTestFixture({
-    kind: 'matrix-mock-opencode',
-    executable: true,
-    inputs: {
-      format: 1,
-      entrySource,
-      fixture,
-      fixtureSha256,
-      bunVersion: Bun.version,
-      bunRevision: Bun.revision,
-      platform: process.platform,
-      arch: process.arch,
-    },
-    destination: outfile,
-    build: async (destination) => {
-      // Compile inside a sibling temporary directory of `destination` so `.bun-build` cannot leak
-      // into the repo root, `renameSync` stays on the exact same filesystem/drive (no EXDEV on
-      // Windows or tmpfs containers), and platform-suffixed outfiles match Windows `.exe`.
-      const buildDir = mkdtempSync(join(dirname(destination), '.aw-matrix-mock-build-'))
-      try {
-        const entry = join(buildDir, 'matrix-mock-entry.ts')
-        const compiled = join(
-          buildDir,
-          `matrix-opencode${process.platform === 'win32' ? '.exe' : ''}`,
-        )
-        writeFileSync(entry, entrySource)
-        const compile = Bun.spawn(
-          [process.execPath, 'build', entry, '--compile', '--target', 'bun', '--outfile', compiled],
-          { cwd: buildDir, stdout: 'pipe', stderr: 'pipe' },
-        )
-        const [code, compileOutput] = await Promise.all([
-          compile.exited,
-          new Response(compile.stderr).text(),
-          new Response(compile.stdout).text(),
-        ])
-        invariant(code === 0, `compile mock runtime: ${compileOutput}`)
-        renameSync(compiled, destination)
-      } finally {
-        rmSync(buildDir, { recursive: true, force: true })
-      }
-    },
-  })
+  const precompiled = Object.hasOwn(built.env, RELEASE_MOCK_OPENCODE_BINARY_ENV)
+    ? resolveReleaseMockOpencodeBinary(built.env)
+    : resolveReleaseMockOpencodeBinary(globalThis.process.env)
+  let outfile: string
+  if (precompiled) {
+    outfile = precompiled
+  } else {
+    outfile = join(built.home, `matrix-opencode${process.platform === 'win32' ? '.exe' : ''}`)
+    const fixture = join(REPO_ROOT, 'packages/backend/tests/fixtures/mock-opencode.ts')
+    const entrySource = `if (process.argv.includes('--version')) { console.log('1.17.5'); } else { await import(${JSON.stringify(fixture)}); }\n`
+    const fixtureSha256 = await fixtureFileDigest(fixture)
+    await materializeTestFixture({
+      kind: 'matrix-mock-opencode',
+      executable: true,
+      inputs: {
+        format: 1,
+        entrySource,
+        fixture,
+        fixtureSha256,
+        bunVersion: Bun.version,
+        bunRevision: Bun.revision,
+        platform: process.platform,
+        arch: process.arch,
+      },
+      destination: outfile,
+      build: async (destination) => {
+        // Compile inside a sibling temporary directory of `destination` so `.bun-build` cannot leak
+        // into the repo root, `renameSync` stays on the exact same filesystem/drive (no EXDEV on
+        // Windows or tmpfs containers), and platform-suffixed outfiles match Windows `.exe`.
+        const buildDir = mkdtempSync(join(dirname(destination), '.aw-matrix-mock-build-'))
+        try {
+          const entry = join(buildDir, 'matrix-mock-entry.ts')
+          const compiled = join(
+            buildDir,
+            `matrix-opencode${process.platform === 'win32' ? '.exe' : ''}`,
+          )
+          writeFileSync(entry, entrySource)
+          const compile = Bun.spawn(
+            [
+              process.execPath,
+              'build',
+              entry,
+              '--compile',
+              '--target',
+              'bun',
+              '--outfile',
+              compiled,
+            ],
+            { cwd: buildDir, stdout: 'pipe', stderr: 'pipe' },
+          )
+          const [code, compileOutput] = await Promise.all([
+            compile.exited,
+            new Response(compile.stderr).text(),
+            new Response(compile.stdout).text(),
+          ])
+          invariant(code === 0, `compile mock runtime: ${compileOutput}`)
+          renameSync(compiled, destination)
+        } finally {
+          rmSync(buildDir, { recursive: true, force: true })
+        }
+      },
+    })
+  }
   built.env.AGENT_WORKFLOW_OPENCODE_BIN = outfile
   built.env.MOCK_OPENCODE_OUTPUTS = JSON.stringify({
     document: '# Matrix acceptance\nPreserved workflow completed.\n',

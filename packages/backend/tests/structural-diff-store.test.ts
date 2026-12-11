@@ -3,21 +3,24 @@
 // RFC-453: the two standalone-file helpers (`writeStoredDiff` / `readStoredDiff`, only used here) were deleted;
 // the same round trip runs through the standalone artifact store they wrapped (generation `null`).
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { composeLocalCodeReviewArtifacts } from '../src/modules/workspace-insight/composition/codeReviewArtifacts'
 import { isTerminalTaskStatus } from '../src/modules/workspace-insight/domain/structuralDiff/terminalStatus'
 import { computeSummary, type StructuralDiff } from '@agent-workflow/shared'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 let home: string
 beforeAll(() => {
   home = mkdtempSync(join(tmpdir(), 'aw-sd-store-'))
-  process.env.AGENT_WORKFLOW_HOME = home
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 afterAll(() => {
-  delete process.env.AGENT_WORKFLOW_HOME
   rmSync(home, { recursive: true, force: true })
 })
 

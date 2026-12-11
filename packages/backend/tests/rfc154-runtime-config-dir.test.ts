@@ -55,6 +55,8 @@ import { stageSkills } from '../src/modules/runtime-management/infrastructure/dr
 import { createLogger } from '../src/platform/logging/logger'
 import { assembleOpencodeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
 import { assembleClaudeBusinessSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const log = createLogger('rfc154-test')
 
@@ -345,7 +347,7 @@ describe('RFC-154 spawn — frozen config-dir profile lands in the runtime-nativ
     // child sees BOTH keys and a fork that still consults the default one lands
     // in a stale dir. (Without the poison this assertion passes vacuously.)
     const prevEnv = process.env.OPENCODE_CONFIG_DIR
-    process.env.OPENCODE_CONFIG_DIR = '/stale/daemon/value'
+    scopedEnv.set('OPENCODE_CONFIG_DIR', '/stale/daemon/value')
     try {
       const ctx = mkSpawnCtx(runRoot, {
         opencodeCmd: ['oc'],
@@ -360,8 +362,8 @@ describe('RFC-154 spawn — frozen config-dir profile lands in the runtime-nativ
       expect(existsSync(join(runRoot, '.foo', 'skills'))).toBe(true)
       expect(existsSync(join(runRoot, '.opencode'))).toBe(false)
     } finally {
-      if (prevEnv === undefined) delete process.env.OPENCODE_CONFIG_DIR
-      else process.env.OPENCODE_CONFIG_DIR = prevEnv
+      if (prevEnv === undefined) scopedEnv.unset('OPENCODE_CONFIG_DIR')
+      else scopedEnv.set('OPENCODE_CONFIG_DIR', prevEnv)
       rmSync(runRoot, { recursive: true, force: true })
     }
   })
@@ -388,8 +390,8 @@ describe('RFC-154 spawn — frozen config-dir profile lands in the runtime-nativ
     // configDir.name instead selects the project discovery path in the worktree.
     const prevEnv = process.env.CLAUDE_CONFIG_DIR
     const prevCustomEnv = process.env.BAR_DIR
-    process.env.CLAUDE_CONFIG_DIR = '/stale/daemon/value'
-    delete process.env.BAR_DIR
+    scopedEnv.set('CLAUDE_CONFIG_DIR', '/stale/daemon/value')
+    scopedEnv.unset('BAR_DIR')
     try {
       const ctx = mkSpawnCtx(runRoot, {
         runtimeCmd: ['cc'],
@@ -408,10 +410,10 @@ describe('RFC-154 spawn — frozen config-dir profile lands in the runtime-nativ
       await plan.cleanup?.()
       expect(existsSync(projected)).toBe(false)
     } finally {
-      if (prevEnv === undefined) delete process.env.CLAUDE_CONFIG_DIR
-      else process.env.CLAUDE_CONFIG_DIR = prevEnv
-      if (prevCustomEnv === undefined) delete process.env.BAR_DIR
-      else process.env.BAR_DIR = prevCustomEnv
+      if (prevEnv === undefined) scopedEnv.unset('CLAUDE_CONFIG_DIR')
+      else scopedEnv.set('CLAUDE_CONFIG_DIR', prevEnv)
+      if (prevCustomEnv === undefined) scopedEnv.unset('BAR_DIR')
+      else scopedEnv.set('BAR_DIR', prevCustomEnv)
       rmSync(runRoot, { recursive: true, force: true })
     }
   })
@@ -422,7 +424,7 @@ describe('RFC-154 spawn — frozen config-dir profile lands in the runtime-nativ
     mkdirSync(skillSource, { recursive: true })
     writeFileSync(join(skillSource, 'SKILL.md'), 'managed')
     const prevEnv = process.env.CLAUDE_CONFIG_DIR
-    delete process.env.CLAUDE_CONFIG_DIR
+    scopedEnv.unset('CLAUDE_CONFIG_DIR')
     try {
       const ctx = mkSpawnCtx(runRoot, {
         runtimeCmd: ['cc'],
@@ -436,8 +438,8 @@ describe('RFC-154 spawn — frozen config-dir profile lands in the runtime-nativ
       await plan.cleanup?.()
       expect(existsSync(projected)).toBe(false)
     } finally {
-      if (prevEnv === undefined) delete process.env.CLAUDE_CONFIG_DIR
-      else process.env.CLAUDE_CONFIG_DIR = prevEnv
+      if (prevEnv === undefined) scopedEnv.unset('CLAUDE_CONFIG_DIR')
+      else scopedEnv.set('CLAUDE_CONFIG_DIR', prevEnv)
       rmSync(runRoot, { recursive: true, force: true })
     }
   })

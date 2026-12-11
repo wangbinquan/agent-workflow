@@ -32,7 +32,7 @@ import {
 
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -53,6 +53,7 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // RFC-132 (PR-C/PR-B): the unified flat injector (buildClarifyQueueContext) reads DISPATCHED
 // task_questions. Answers below go through the REAL unified driver (autoDispatchClarifyRound =
@@ -174,21 +175,6 @@ async function seedWorkflowAndTask(
   return { taskId }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 function readCapturedArgvLines(path: string): Array<{ agent: string; argv: string[] }> {
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8')
@@ -256,7 +242,6 @@ function defaultDef(): WorkflowDefinition {
 
 // RFC-254: each dispatch spawns a real agent (bun run <mock>), slow on Windows; a
 // cross-clarify round of several exceeds the default 5s. 60s headroom (POSIX unaffected).
-setDefaultTimeout(60_000)
 
 function registerProviderCases1(provider: ProviderHarness) {
   let h: Harness
@@ -272,14 +257,14 @@ function registerProviderCases1(provider: ProviderHarness) {
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 60_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 60_000)
 
   test('questioner agent emits clarify → task awaiting_human, cross_clarify_session created, questioner node_run done', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -394,7 +379,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     const crossRun = runs.find((r) => r.nodeId === 'cross1' && r.status === 'awaiting_human')
     expect(qRun?.status).toBe('done')
     expect(crossRun?.status).toBe('awaiting_human')
-  })
+  }, 60_000)
 
   test('cross-clarify mode lifts the 5-question cap (RFC-056 §4.1)', async () => {
     await seedAgent(h.db, 'questioner', ['main'])
@@ -466,7 +451,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     expect(sessions.length).toBe(1)
     const qs = JSON.parse(sessions[0]?.questionsJson ?? '[]') as unknown[]
     expect(qs.length).toBe(7) // RFC-023 path would have truncated to 5.
-  })
+  }, 60_000)
 
   test('persistent stop short-circuits dispatch on the next pass: cross-clarify node_run goes done without parking', async () => {
     await seedAgent(h.db, 'questioner', ['main'])
@@ -586,7 +571,7 @@ function registerProviderCases1(provider: ProviderHarness) {
       await h.db.select(nodeRunFixtureColumns(h.db)).from(nodeRuns).where(eq(nodeRuns.id, nrId))
     )[0]
     expect(fresh?.status).toBe('done')
-  })
+  }, 60_000)
 
   test('designer rerun (clarify_iteration > 0) prompt contains ## External Feedback section', async () => {
     await seedAgent(h.db, 'designer', ['design'])
@@ -717,7 +702,7 @@ function registerProviderCases1(provider: ProviderHarness) {
       '## External Feedback',
     )
     expect(readNodeRunPrompt(designerRow, join(h.appHome, 'runs')) ?? '').toContain('Why?')
-  })
+  }, 60_000)
 
   // RFC-074 PR-C regression lock — bad case from production task
   // 01KSHB1YHMZWFX85SHQ4KM2HKX. A cross-clarify QUESTIONER that sits DOWNSTREAM
@@ -853,7 +838,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     expect(readNodeRunPrompt(rerun, join(h.appHome, 'runs')) ?? '').toContain(
       'CCQ_TITLE_MARKER_为何',
     )
-  })
+  }, 60_000)
 }
 
 describeEachProvider('RFC-056 scheduler cross-clarify dispatch', (provider) => {
@@ -868,6 +853,159 @@ describeEachProvider('RFC-056 scheduler cross-clarify dispatch', (provider) => {
 // isolated → no `--session`. Building blocks (resolveCrossClarifySessionMode +
 // the RFC-026 fallback) are unit-tested in cross-clarify-inline-fallback.test.ts;
 // this locks the scheduler WIRING end-to-end.
+// input → questioner → cross1 → designer (external feedback). The questioner
+// asks; the user answers with stop; the questioner stop-rerun
+// (cause='cross-clarify-questioner-rerun') finalizes. Whether that rerun
+// resumes the prior opencode session is driven SOLELY by sessionModeForQuestioner.
+function questionerInlineDef(
+  mode: 'isolated' | 'inline',
+  opts: { selfClarifyEdgeFirst?: boolean } = {},
+): WorkflowDefinition {
+  // Codex review #3: when selfClarifyEdgeFirst, the questioner ALSO wires a
+  // self-clarify `__clarify__` edge listed BEFORE the cross edge. The scheduler
+  // must still resolve the CROSS node's sessionModeForQuestioner — not the self
+  // node's — even though findClarifyNodeForAgent would return the self node.
+  const selfNodes = opts.selfClarifyEdgeFirst ? [{ id: 'cs1', kind: 'clarify', title: 'self' }] : []
+  const selfEdges = opts.selfClarifyEdgeFirst
+    ? [
+        {
+          id: 'e_q_self',
+          source: { nodeId: 'questioner', portName: '__clarify__' },
+          target: { nodeId: 'cs1', portName: 'questions' },
+        },
+      ]
+    : []
+  return {
+    $schema_version: 4,
+    inputs: [{ kind: 'text', key: 'req', label: 'r' }],
+    nodes: [
+      { id: 'in1', kind: 'input', inputKey: 'req' },
+      {
+        id: 'questioner',
+        kind: 'agent-single',
+        agentId: 'agent-questioner',
+        agentName: 'questioner',
+      },
+      { id: 'cross1', kind: 'clarify-cross-agent', sessionModeForQuestioner: mode },
+      {
+        id: 'designer',
+        kind: 'agent-single',
+        agentId: 'agent-designer',
+        agentName: 'designer',
+      },
+      ...selfNodes,
+    ],
+    edges: [
+      {
+        id: 'e_in_q',
+        source: { nodeId: 'in1', portName: 'req' },
+        target: { nodeId: 'questioner', portName: 'req' },
+      },
+      // The self-clarify edge (if any) is listed FIRST among the `__clarify__`
+      // edges so findClarifyNodeForAgent returns the self node — the scheduler
+      // must look past it to the cross node.
+      ...selfEdges,
+      {
+        id: 'e_q_cross',
+        source: { nodeId: 'questioner', portName: '__clarify__' },
+        target: { nodeId: 'cross1', portName: 'questions' },
+      },
+      {
+        id: 'e_cross_q',
+        source: { nodeId: 'cross1', portName: 'to_questioner' },
+        target: { nodeId: 'questioner', portName: '__clarify_response__' },
+      },
+      {
+        id: 'e_cross_d',
+        source: { nodeId: 'cross1', portName: 'to_designer' },
+        target: { nodeId: 'designer', portName: '__external_feedback__' },
+      },
+    ],
+    outputs: [],
+  } as WorkflowDefinition
+}
+
+async function questionerSpawns(
+  h: Harness,
+  runTask: ProviderTaskExecutionTestTopology['runTask'],
+  mode: 'isolated' | 'inline',
+  opts: { selfClarifyEdgeFirst?: boolean } = {},
+): Promise<Array<{ agent: string; argv: string[] }>> {
+  const argvPath = join(h.appHome, `argv-${mode}.jsonl`)
+  await seedAgent(h.db, 'questioner', ['main'])
+  await seedAgent(h.db, 'designer', ['design'])
+  const { taskId } = await seedWorkflowAndTask(h, questionerInlineDef(mode, opts), {
+    req: 'pick',
+  })
+  const clarifyBody = JSON.stringify({
+    questions: [{ id: 'q1', title: 'Why?', kind: 'single', options: ['a', 'b'] }],
+  })
+
+  // Round 0: questioner asks + reports opencode session id opc_Q0.
+  await withEnv(
+    {
+      MOCK_OPENCODE_CLARIFY_BODY: clarifyBody,
+      MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_Q0',
+      MOCK_OPENCODE_EMIT_SESSION_AGENT: 'questioner',
+      MOCK_OPENCODE_CAPTURE_ARGV_TO: argvPath,
+    },
+    () =>
+      runTask({
+        taskId,
+        db: h.db,
+        appHome: h.appHome,
+        binaryOverride: ['bun', 'run', MOCK_OPENCODE],
+        // RFC-313: 本用例会让节点**跑满重试**（clarify-required / review 重做链都属
+        // 可续跑失败），而 attempt 上限现在是 (1+defaultNodeRetries)×(1+sessionRestartBudget)。
+        // 默认的会话重启预算把次数翻倍、耗时显著上抬，满载时越过单例超时硬顶。本文件锁的
+        // 不是重试形状，置 0 保持原有次数——断言一字未改。
+        sessionRestartBudget: 0,
+      }),
+  )
+  const { clarifyRounds } = tablesOf(h.db)
+  const sess = (await h.db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId)))[0]!
+  expect(sess.status).toBe('awaiting_human')
+
+  // Answer with stop → questioner stop-rerun (cross-clarify-questioner-rerun) via the unified
+  // dispatch (stop suppresses designer entries; only the questioner rerun mints).
+  await autoDispatchClarifyRound({
+    taskExecutionParticipants,
+    db: h.db,
+    memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(h.db),
+    originNodeRunId: sess.intermediaryNodeRunId,
+    answers: [
+      { questionId: 'q1', selectedOptionIndices: [0], selectedOptionLabels: [], customText: '' },
+    ],
+    directive: 'stop',
+    actor,
+  })
+  // RFC-097: runTask's entry CAS only claims pending tasks (test stand-in for resumeTask).
+  await patchTaskFixture(h.db, { id: taskId }, { status: 'pending' })
+
+  // Round 1: questioner stop-rerun spawns + finalizes (outputs).
+  await withEnv(
+    {
+      MOCK_OPENCODE_OUTPUTS: JSON.stringify({ main: 'done' }),
+      MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_Q0',
+      MOCK_OPENCODE_EMIT_SESSION_AGENT: 'questioner',
+      MOCK_OPENCODE_CAPTURE_ARGV_TO: argvPath,
+    },
+    () =>
+      runTask({
+        taskId,
+        db: h.db,
+        appHome: h.appHome,
+        binaryOverride: ['bun', 'run', MOCK_OPENCODE],
+        // RFC-313: 本用例会让节点**跑满重试**（clarify-required / review 重做链都属
+        // 可续跑失败），而 attempt 上限现在是 (1+defaultNodeRetries)×(1+sessionRestartBudget)。
+        // 默认的会话重启预算把次数翻倍、耗时显著上抬，满载时越过单例超时硬顶。本文件锁的
+        // 不是重试形状，置 0 保持原有次数——断言一字未改。
+        sessionRestartBudget: 0,
+      }),
+  )
+  return readCapturedArgvLines(argvPath).filter((l) => l.agent === 'questioner')
+}
+
 function registerProviderCases2(provider: ProviderHarness) {
   let h: Harness
   let fixture: Harness | undefined
@@ -882,172 +1020,17 @@ function registerProviderCases2(provider: ProviderHarness) {
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 60_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
-
-  // input → questioner → cross1 → designer (external feedback). The questioner
-  // asks; the user answers with stop; the questioner stop-rerun
-  // (cause='cross-clarify-questioner-rerun') finalizes. Whether that rerun
-  // resumes the prior opencode session is driven SOLELY by sessionModeForQuestioner.
-  function questionerInlineDef(
-    mode: 'isolated' | 'inline',
-    opts: { selfClarifyEdgeFirst?: boolean } = {},
-  ): WorkflowDefinition {
-    // Codex review #3: when selfClarifyEdgeFirst, the questioner ALSO wires a
-    // self-clarify `__clarify__` edge listed BEFORE the cross edge. The scheduler
-    // must still resolve the CROSS node's sessionModeForQuestioner — not the self
-    // node's — even though findClarifyNodeForAgent would return the self node.
-    const selfNodes = opts.selfClarifyEdgeFirst
-      ? [{ id: 'cs1', kind: 'clarify', title: 'self' }]
-      : []
-    const selfEdges = opts.selfClarifyEdgeFirst
-      ? [
-          {
-            id: 'e_q_self',
-            source: { nodeId: 'questioner', portName: '__clarify__' },
-            target: { nodeId: 'cs1', portName: 'questions' },
-          },
-        ]
-      : []
-    return {
-      $schema_version: 4,
-      inputs: [{ kind: 'text', key: 'req', label: 'r' }],
-      nodes: [
-        { id: 'in1', kind: 'input', inputKey: 'req' },
-        {
-          id: 'questioner',
-          kind: 'agent-single',
-          agentId: 'agent-questioner',
-          agentName: 'questioner',
-        },
-        { id: 'cross1', kind: 'clarify-cross-agent', sessionModeForQuestioner: mode },
-        {
-          id: 'designer',
-          kind: 'agent-single',
-          agentId: 'agent-designer',
-          agentName: 'designer',
-        },
-        ...selfNodes,
-      ],
-      edges: [
-        {
-          id: 'e_in_q',
-          source: { nodeId: 'in1', portName: 'req' },
-          target: { nodeId: 'questioner', portName: 'req' },
-        },
-        // The self-clarify edge (if any) is listed FIRST among the `__clarify__`
-        // edges so findClarifyNodeForAgent returns the self node — the scheduler
-        // must look past it to the cross node.
-        ...selfEdges,
-        {
-          id: 'e_q_cross',
-          source: { nodeId: 'questioner', portName: '__clarify__' },
-          target: { nodeId: 'cross1', portName: 'questions' },
-        },
-        {
-          id: 'e_cross_q',
-          source: { nodeId: 'cross1', portName: 'to_questioner' },
-          target: { nodeId: 'questioner', portName: '__clarify_response__' },
-        },
-        {
-          id: 'e_cross_d',
-          source: { nodeId: 'cross1', portName: 'to_designer' },
-          target: { nodeId: 'designer', portName: '__external_feedback__' },
-        },
-      ],
-      outputs: [],
-    } as WorkflowDefinition
-  }
-
-  async function questionerSpawns(
-    mode: 'isolated' | 'inline',
-    opts: { selfClarifyEdgeFirst?: boolean } = {},
-  ): Promise<Array<{ agent: string; argv: string[] }>> {
-    const argvPath = join(h.appHome, `argv-${mode}.jsonl`)
-    await seedAgent(h.db, 'questioner', ['main'])
-    await seedAgent(h.db, 'designer', ['design'])
-    const { taskId } = await seedWorkflowAndTask(h, questionerInlineDef(mode, opts), {
-      req: 'pick',
-    })
-    const clarifyBody = JSON.stringify({
-      questions: [{ id: 'q1', title: 'Why?', kind: 'single', options: ['a', 'b'] }],
-    })
-
-    // Round 0: questioner asks + reports opencode session id opc_Q0.
-    await withEnv(
-      {
-        MOCK_OPENCODE_CLARIFY_BODY: clarifyBody,
-        MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_Q0',
-        MOCK_OPENCODE_EMIT_SESSION_AGENT: 'questioner',
-        MOCK_OPENCODE_CAPTURE_ARGV_TO: argvPath,
-      },
-      () =>
-        runTask({
-          taskId,
-          db: h.db,
-          appHome: h.appHome,
-          binaryOverride: ['bun', 'run', MOCK_OPENCODE],
-          // RFC-313: 本用例会让节点**跑满重试**（clarify-required / review 重做链都属
-          // 可续跑失败），而 attempt 上限现在是 (1+defaultNodeRetries)×(1+sessionRestartBudget)。
-          // 默认的会话重启预算把次数翻倍、耗时显著上抬，满载时越过单例超时硬顶。本文件锁的
-          // 不是重试形状，置 0 保持原有次数——断言一字未改。
-          sessionRestartBudget: 0,
-        }),
-    )
-    const { clarifyRounds } = tablesOf(h.db)
-    const sess = (
-      await h.db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId))
-    )[0]!
-    expect(sess.status).toBe('awaiting_human')
-
-    // Answer with stop → questioner stop-rerun (cross-clarify-questioner-rerun) via the unified
-    // dispatch (stop suppresses designer entries; only the questioner rerun mints).
-    await autoDispatchClarifyRound({
-      taskExecutionParticipants,
-      db: h.db,
-      memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(h.db),
-      originNodeRunId: sess.intermediaryNodeRunId,
-      answers: [
-        { questionId: 'q1', selectedOptionIndices: [0], selectedOptionLabels: [], customText: '' },
-      ],
-      directive: 'stop',
-      actor,
-    })
-    // RFC-097: runTask's entry CAS only claims pending tasks (test stand-in for resumeTask).
-    await patchTaskFixture(h.db, { id: taskId }, { status: 'pending' })
-
-    // Round 1: questioner stop-rerun spawns + finalizes (outputs).
-    await withEnv(
-      {
-        MOCK_OPENCODE_OUTPUTS: JSON.stringify({ main: 'done' }),
-        MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_Q0',
-        MOCK_OPENCODE_EMIT_SESSION_AGENT: 'questioner',
-        MOCK_OPENCODE_CAPTURE_ARGV_TO: argvPath,
-      },
-      () =>
-        runTask({
-          taskId,
-          db: h.db,
-          appHome: h.appHome,
-          binaryOverride: ['bun', 'run', MOCK_OPENCODE],
-          // RFC-313: 本用例会让节点**跑满重试**（clarify-required / review 重做链都属
-          // 可续跑失败），而 attempt 上限现在是 (1+defaultNodeRetries)×(1+sessionRestartBudget)。
-          // 默认的会话重启预算把次数翻倍、耗时显著上抬，满载时越过单例超时硬顶。本文件锁的
-          // 不是重试形状，置 0 保持原有次数——断言一字未改。
-          sessionRestartBudget: 0,
-        }),
-    )
-    return readCapturedArgvLines(argvPath).filter((l) => l.agent === 'questioner')
-  }
+  }, 60_000)
 
   test('sessionModeForQuestioner=inline → questioner rerun spawn carries --session <prior-id>', async () => {
-    const qSpawns = await questionerSpawns('inline')
+    const qSpawns = await questionerSpawns(h, runTask, 'inline')
     expect(qSpawns.length).toBeGreaterThanOrEqual(2)
     // Round 0 (first run) never resumes.
     expect(qSpawns[0]!.argv).not.toContain('--session')
@@ -1055,13 +1038,13 @@ function registerProviderCases2(provider: ProviderHarness) {
     const rerun = qSpawns[qSpawns.length - 1]!
     expect(rerun.argv).toContain('--session')
     expect(rerun.argv[rerun.argv.indexOf('--session') + 1]).toBe('opc_Q0')
-  })
+  }, 60_000)
 
   test('sessionModeForQuestioner=isolated → questioner rerun never carries --session', async () => {
-    const qSpawns = await questionerSpawns('isolated')
+    const qSpawns = await questionerSpawns(h, runTask, 'isolated')
     expect(qSpawns.length).toBeGreaterThanOrEqual(2)
     for (const s of qSpawns) expect(s.argv).not.toContain('--session')
-  })
+  }, 60_000)
 
   // Codex review #3 regression: a questioner wired with BOTH a self-clarify edge
   // (listed FIRST) AND a cross-clarify edge. findClarifyNodeForAgent returns the
@@ -1070,13 +1053,13 @@ function registerProviderCases2(provider: ProviderHarness) {
   // sessionModeForQuestioner='inline'. The fix resolves the cross node via
   // findCrossClarifyNodeForQuestioner, so inline still takes effect (--session).
   test('cross inline resolves from the cross edge even when a self-clarify edge is wired first', async () => {
-    const qSpawns = await questionerSpawns('inline', { selfClarifyEdgeFirst: true })
+    const qSpawns = await questionerSpawns(h, runTask, 'inline', { selfClarifyEdgeFirst: true })
     expect(qSpawns.length).toBeGreaterThanOrEqual(2)
     expect(qSpawns[0]!.argv).not.toContain('--session')
     const rerun = qSpawns[qSpawns.length - 1]!
     expect(rerun.argv).toContain('--session')
     expect(rerun.argv[rerun.argv.indexOf('--session') + 1]).toBe('opc_Q0')
-  })
+  }, 60_000)
 }
 
 describeEachProvider('RFC-056 A16 — cross-clarify questioner inline session resume', (provider) => {
@@ -1115,5 +1098,5 @@ describe('RFC-217 T9 跟修（Codex impl-gate P2-3）— 调度器尊重短路�
     const broadcastIdx = branch.indexOf('broadcastNodeStatus(taskId, stopRunId')
     expect(raceIdx).toBeGreaterThan(-1)
     expect(broadcastIdx).toBeGreaterThan(raceIdx) // done 广播在竞态分支 return 之后
-  })
+  }, 60_000)
 })

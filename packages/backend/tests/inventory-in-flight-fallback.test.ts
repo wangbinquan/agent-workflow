@@ -16,7 +16,7 @@
 //          original plugin failure surface stays visible.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,6 +35,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -139,15 +141,14 @@ function makeCapturedSnapshot(label = 'coder'): InventorySnapshot {
 }
 
 let appHomeOverride: string
-const originalAppHome = process.env.AGENT_WORKFLOW_HOME
 
 beforeAll(() => {
   appHomeOverride = mkdtempSync(join(tmpdir(), 'aw-rfc062-'))
-  process.env.AGENT_WORKFLOW_HOME = appHomeOverride
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHomeOverride)
 })
 afterAll(() => {
-  if (originalAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = originalAppHome
   rmSync(appHomeOverride, { recursive: true, force: true })
 })
 

@@ -22,10 +22,11 @@
 //    change; the composed application's own publishers reach `opened.realtimeTopics.tasksList` and no other set;
 // ④ negative controls: forged platform vocabulary, a second construction and mis-wired publishers are reported.
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import ts from 'typescript'
+import { backendUnits } from './architecture/census'
 import { ulid } from 'ulid'
 import type { ServerWebSocket } from 'bun'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -64,8 +65,7 @@ import {
 } from './helpers/realtimeRuntime'
 import { createUser } from './helpers/userFixture'
 
-const SRC = resolve(import.meta.dir, '..', 'src')
-const rel = (path: string) => relative(SRC, path).replaceAll('\\', '/')
+const REPO_ROOT = resolve(import.meta.dir, '../../..')
 
 const OWNER = 'modules/task-execution/infrastructure/realtimeTopics.ts'
 const TOPICS_ROOT = 'bootstrap/realtimeTopics.ts'
@@ -126,16 +126,6 @@ const RETIRED_PLATFORM_NAMES = [
 ]
 /** What registry.ts may still take from the shared contracts: the transport's control frames and the permission name. */
 const REGISTRY_SHARED_IMPORTS = ['Permission', 'WsControlMessage']
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? walk(join(dir, entry.name))
-      : /\.tsx?$/.test(entry.name)
-        ? [join(dir, entry.name)]
-        : [],
-  )
-}
 
 interface Unit {
   readonly path: string
@@ -660,11 +650,13 @@ export function wiringFindings(units: readonly Unit[]): string[] {
   return findings.sort()
 }
 
-const platformUnits = () =>
-  walk(join(SRC, 'platform/websocket')).map((path) =>
-    unit(`platform/websocket/${rel(path).split('/').pop()}`, readFileSync(path, 'utf8')),
-  )
-const sourceUnits = () => walk(SRC).map((path) => unit(rel(path), readFileSync(path, 'utf8')))
+const sourceUnits = (): Unit[] =>
+  backendUnits(REPO_ROOT).map((u) => ({
+    path: u.path.replace(/^packages\/backend\/src\//, ''),
+    source: u.source,
+  }))
+const platformUnits = (): Unit[] =>
+  sourceUnits().filter((u) => u.path.startsWith('platform/websocket/'))
 
 describe('RFC-671 ① platform/websocket meets the S18 exit gate (WebSocket half)', () => {
   test('no channel key, delivery-context type, instance or reset hook; registry.ts is generic', () => {

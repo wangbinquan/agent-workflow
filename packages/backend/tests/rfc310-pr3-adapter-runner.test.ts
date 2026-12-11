@@ -8,7 +8,7 @@
 // 坏 envelope/未声明操作各自映射 closed failure。T38 refresh 用 mock 换
 // revision 实测 preview/apply 两段。
 
-import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -25,8 +25,6 @@ import {
 } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
-
-setDefaultTimeout(120_000)
 
 let mock: StartedRequirementProviderMock
 
@@ -70,11 +68,11 @@ describeEachProvider(
     beforeAll(async () => {
       mock = await startRequirementProviderMock()
       seedReq1('r1')
-    })
+    }, 120_000)
 
     afterAll(async () => {
       await mock.close()
-    })
+    }, 120_000)
 
     async function externalFixture(extra?: {
       operations?: readonly ('acquire' | 'questions.writeback' | 'answers.collect')[]
@@ -139,7 +137,7 @@ describeEachProvider(
       expect(round2.kind === 'decided' && round2.selected.kind).toBe('collect-repository-facts')
       const round3 = await runMissionReconcile(deps, missionId)
       expect(round3.kind === 'decided' && round3.handled).toBe('action-launched')
-    })
+    }, 120_000)
 
     test('unknown external id ⇒ business-failure (adapter exit 4), typed block via reconciler', async () => {
       const fx = await externalFixture()
@@ -148,7 +146,7 @@ describeEachProvider(
       expect(outcome.kind === 'decided' && outcome.handled).toBe('blocked')
       const mission = (await fx.store.getMission(missionId))!
       expect(mission.blockCode).toBe('requirement-acquire-failed:adapter-exit-4')
-    })
+    }, 120_000)
 
     test('escape write lands outside the sink: not preventable (no OS sandbox by ruling) but never imported', async () => {
       const fx = await externalFixture({ extraEnv: { AW_ADAPTER_EVIL: 'escape' } })
@@ -166,7 +164,7 @@ describeEachProvider(
       }
       // 逃逸文件确实落在 sink 外（stagingRoot 层）——裁决边界的如实呈现。
       expect(existsSync(join(fx.stagingRoot, 'escaped.txt'))).toBe(true)
-    })
+    }, 120_000)
 
     test('symlink inside the sink ⇒ safe import rejects the whole bundle (contract-violation)', async () => {
       const fx = await externalFixture({ extraEnv: { AW_ADAPTER_EVIL: 'symlink' } })
@@ -182,7 +180,7 @@ describeEachProvider(
         expect(out.failure.category).toBe('contract-violation')
         expect(out.failure.retryability).toBe('never')
       }
-    })
+    }, 120_000)
 
     test('garbage stdout ⇒ contract-violation adapter-envelope-not-json', async () => {
       const fx = await externalFixture({ extraEnv: { AW_ADAPTER_EVIL: 'bad-envelope' } })
@@ -194,7 +192,7 @@ describeEachProvider(
       })
       expect(out.ok).toBe(false)
       if (!out.ok) expect(out.failure.code).toBe('adapter-envelope-not-json')
-    })
+    }, 120_000)
 
     test('timeout ⇒ SIGKILL ⇒ transient adapter-timeout (retryable same-input)', async () => {
       const fx = await externalFixture({
@@ -213,7 +211,7 @@ describeEachProvider(
         expect(out.failure.category).toBe('transient')
         expect(out.failure.retryability).toBe('same-input')
       }
-    })
+    }, 120_000)
 
     test('undeclared operation is refused at the adapter seam (configuration failure)', async () => {
       const fx = await externalFixture({ operations: ['acquire'] })
@@ -246,7 +244,7 @@ describeEachProvider(
         expect(denied.failure.code).toBe('operation-not-declared')
         expect(denied.failure.category).toBe('configuration')
       }
-    })
+    }, 120_000)
 
     test('T38 refresh: preview detects source revision change; apply lands a new generation and resets cells', async () => {
       const fx = await externalFixture()
@@ -279,6 +277,6 @@ describeEachProvider(
       } finally {
         seedReq1('r1')
       }
-    })
+    }, 120_000)
   },
 )

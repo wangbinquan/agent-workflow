@@ -14,6 +14,7 @@
 // that env, these assertions go red on ANY machine (the author reverts to ambient).
 
 import { describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,36 +72,29 @@ describe('RFC-130 — internal git commits use a fixed identity (ubuntu iso-setu
     // Neutralize the ambient identity exactly like a bare CI runner: empty global +
     // system config, and disable git's user@host auto-detection on this repo, and
     // clear any GIT_* identity env. Without the fix, commit-tree would fail here.
-    const prev: Record<string, string | undefined> = {}
-    const clear = [
-      'GIT_AUTHOR_NAME',
-      'GIT_AUTHOR_EMAIL',
-      'GIT_COMMITTER_NAME',
-      'GIT_COMMITTER_EMAIL',
-    ]
-    for (const k of clear) {
-      prev[k] = process.env[k]
-      delete process.env[k]
-    }
-    prev.GIT_CONFIG_GLOBAL = process.env.GIT_CONFIG_GLOBAL
-    prev.GIT_CONFIG_SYSTEM = process.env.GIT_CONFIG_SYSTEM
-    process.env.GIT_CONFIG_GLOBAL = '/dev/null'
-    process.env.GIT_CONFIG_SYSTEM = '/dev/null'
     try {
-      // Remove the local identity + forbid auto-detect → no identity source at all
-      // except the fix's injected env.
-      await runGit(repo, ['config', '--unset-all', 'user.email'])
-      await runGit(repo, ['config', '--unset-all', 'user.name'])
-      await runGit(repo, ['config', 'user.useConfigOnly', 'true'])
-      writeFileSync(join(repo, 'c.txt'), 'C\n')
-      const sha = await snapshotFullState(repo) // must NOT throw "identity unknown"
-      expect(sha).toMatch(/^[0-9a-f]{40}$/)
-      expect(await author(repo, sha)).toBe('agent-workflow <agent-workflow@localhost>')
+      await withScopedEnv(
+        {
+          GIT_AUTHOR_NAME: undefined,
+          GIT_AUTHOR_EMAIL: undefined,
+          GIT_COMMITTER_NAME: undefined,
+          GIT_COMMITTER_EMAIL: undefined,
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_CONFIG_SYSTEM: '/dev/null',
+        },
+        async () => {
+          // Remove the local identity + forbid auto-detect → no identity source at all
+          // except the fix's injected env.
+          await runGit(repo, ['config', '--unset-all', 'user.email'])
+          await runGit(repo, ['config', '--unset-all', 'user.name'])
+          await runGit(repo, ['config', 'user.useConfigOnly', 'true'])
+          writeFileSync(join(repo, 'c.txt'), 'C\n')
+          const sha = await snapshotFullState(repo) // must NOT throw "identity unknown"
+          expect(sha).toMatch(/^[0-9a-f]{40}$/)
+          expect(await author(repo, sha)).toBe('agent-workflow <agent-workflow@localhost>')
+        },
+      )
     } finally {
-      for (const k of Object.keys(prev)) {
-        if (prev[k] === undefined) delete process.env[k]
-        else process.env[k] = prev[k]
-      }
       rmSync(repo, { recursive: true, force: true })
     }
   })

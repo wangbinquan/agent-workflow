@@ -20,9 +20,9 @@
 //    `opened.realtimeTopics.task` and nowhere else;
 // ④ negative controls: forged platform vocabulary, a second construction and mis-wired publishers are reported.
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import ts from 'typescript'
+import { backendUnits } from './architecture/census'
 import { ulid } from 'ulid'
 import type { ServerWebSocket } from 'bun'
 import type { TaskWsMessage } from '@agent-workflow/shared'
@@ -76,8 +76,7 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 
-const SRC = resolve(import.meta.dir, '..', 'src')
-const rel = (path: string) => relative(SRC, path).replaceAll('\\', '/')
+const REPO_ROOT = resolve(import.meta.dir, '../../..')
 
 const OWNER = 'modules/task-execution/infrastructure/realtimeTopics.ts'
 const TOPICS_ROOT = 'bootstrap/realtimeTopics.ts'
@@ -87,16 +86,6 @@ const TASK_BUNDLE = 'bootstrap/daemonModules/taskExecution.ts'
 const HTTP = 'bootstrap/daemonHttpComposition.ts'
 const TE = 'modules/task-execution/'
 const COLLABORATION = 'modules/collaboration/'
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? walk(join(dir, entry.name))
-      : /\.tsx?$/.test(entry.name)
-        ? [join(dir, entry.name)]
-        : [],
-  )
-}
 
 interface Unit {
   readonly path: string
@@ -527,11 +516,13 @@ export function wiringFindings(units: readonly Unit[]): string[] {
   return findings.sort()
 }
 
-const platformUnits = () =>
-  walk(join(SRC, 'platform/websocket')).map((path) =>
-    unit(`platform/websocket/${rel(path).split('/').pop()}`, readFileSync(path, 'utf8')),
-  )
-const sourceUnits = () => walk(SRC).map((path) => unit(rel(path), readFileSync(path, 'utf8')))
+const sourceUnits = (): Unit[] =>
+  backendUnits(REPO_ROOT).map((u) => ({
+    path: u.path.replace(/^packages\/backend\/src\//, ''),
+    source: u.source,
+  }))
+const platformUnits = (): Unit[] =>
+  sourceUnits().filter((u) => u.path.startsWith('platform/websocket/'))
 
 describe('RFC-669 ① platform/websocket holds no task channel', () => {
   test('no task key or instance; no module-level instance at all (RFC-671)', () => {
@@ -807,18 +798,23 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
       occurredAt: 1_700_000_000_000,
     })
     expect(delivered()).toBe(6)
-    const now = Date.now
-    Date.now = () => 1_700_000_000_001
-    try {
-      createClarifyFollowupEvents(topics.task).changed({
-        taskId: TASK,
-        nodeRunId: 'nr-7',
-        roundId: 'r-7',
-      })
-    } finally {
-      Date.now = now
-    }
-    expect(socket.raw).toEqual([...GOLDEN_TASK_FRAMES])
+    const before = Date.now()
+    createClarifyFollowupEvents(topics.task).changed({
+      taskId: TASK,
+      nodeRunId: 'nr-7',
+      roundId: 'r-7',
+    })
+    const after = Date.now()
+    const normalizedFrames = [...socket.raw]
+    const lastFrame = JSON.parse(normalizedFrames[normalizedFrames.length - 1]!) as { ts: number }
+    expect(Number.isInteger(lastFrame.ts)).toBe(true)
+    expect(lastFrame.ts).toBeGreaterThanOrEqual(before)
+    expect(lastFrame.ts).toBeLessThanOrEqual(after)
+    normalizedFrames[normalizedFrames.length - 1] = JSON.stringify({
+      ...lastFrame,
+      ts: 1_700_000_000_001,
+    })
+    expect(normalizedFrames).toEqual([...GOLDEN_TASK_FRAMES])
     // The channel table keys the task channel through the same topic.
     expect(table.task.channelKeyOf({ kind: 'task', taskId: TASK })).toBe(topics.task.keyOf(TASK))
     expect(topics.task.keyOf(TASK)).toBe('task:t-669')

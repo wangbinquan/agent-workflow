@@ -1,15 +1,16 @@
 // RFC-238 — real-browser coverage for the MCP multi-turn runtime playground.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 let mcpId: string
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   const mcp = await requestJson<{ id: string }>('/api/mcps', {
     method: 'POST',
     body: {
@@ -25,10 +26,6 @@ test.beforeAll(async () => {
     },
   })
   mcpId = mcp.id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function requestJson<T>(
@@ -158,8 +155,15 @@ test('offers both runtimes, remains usable at 390px, restores focus, and renders
     method: 'PUT',
     body: { theme: 'dark' },
   })
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await openRuntimeDialog(page)
-  await expectDialogAxeClean(page)
+  try {
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await openRuntimeDialog(page)
+    await expectDialogAxeClean(page)
+  } finally {
+    await requestJson('/api/config', {
+      method: 'PUT',
+      body: { theme: 'light' },
+    })
+  }
 })

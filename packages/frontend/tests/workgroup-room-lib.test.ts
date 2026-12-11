@@ -5,7 +5,7 @@
 // behaviors sit in workgroup-room.test.tsx; this file locks the branches
 // without a DOM.
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { WorkgroupMemberCurrentRun, WorkgroupRunEntry } from '@agent-workflow/shared'
 import {
   WORKGROUP_ASSIGNMENT_STATUS_KIND,
@@ -525,13 +525,11 @@ describe('sendChordModLabel', () => {
   })
 
   test('mac platform → ⌘', () => {
-    const orig = Object.getOwnPropertyDescriptor(navigator, 'platform')
-    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+    const spy = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     try {
       expect(sendChordModLabel()).toBe('⌘')
     } finally {
-      if (orig !== undefined) Object.defineProperty(navigator, 'platform', orig)
-      else Object.defineProperty(navigator, 'platform', { value: '', configurable: true })
+      spy.mockRestore()
     }
   })
 })

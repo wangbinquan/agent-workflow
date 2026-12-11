@@ -19,7 +19,7 @@
 // 过 bump 子仓。这正是 gitSubmoduleRemote 默认关闭要避免的漂移。
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,21 +28,21 @@ import { runCommitPush } from '@/modules/task-execution/infrastructure/commitPus
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { composeSqliteCommitPushDeps } from './helpers/commitPush'
 import { describeEachProvider } from './helpers/eachProvider'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const created: string[] = []
-let prevGitGlobal: string | undefined
 const gitCfgDir = mkdtempSync(join(tmpdir(), 'aw-rfc210-cpu-cfg-'))
 
 beforeAll(() => {
   const cfg = join(gitCfgDir, 'gitconfig')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n')
-  prevGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+})
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', join(gitCfgDir, 'gitconfig'))
 })
 
 afterAll(() => {
-  if (prevGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGitGlobal
   rmSync(gitCfgDir, { recursive: true, force: true })
   for (const d of created) {
     try {

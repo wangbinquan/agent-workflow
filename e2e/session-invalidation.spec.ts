@@ -17,10 +17,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -31,15 +32,14 @@ let daemon: DaemonHandle
 let repoDir: string
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-session-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 session fixture\n', 'utf-8')
   initGitRepo(repoDir)
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   try {
     rmSync(repoDir, { recursive: true, force: true })
   } catch {

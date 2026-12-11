@@ -33,6 +33,8 @@ import {
 } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { pluginOperationConfigHashOf } from '../src/modules/resource-catalog/domain/pluginOperationRevision'
 import { ConflictError } from '../src/platform/errors/domainErrors'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -45,10 +47,10 @@ const deps = () => ({ pluginsDir, npmBin: FAKE_NPM })
 /** 只要插件存储目录与 fake-npm 环境的那一档：整块不碰库的用例用它，别白建一个库。 */
 async function setupPluginsDirFixture(): Promise<void> {
   pluginsDir = await mkdtemp(join(tmpdir(), 'rfc201-plugin-'))
-  process.env.FAKE_NPM_MODE = 'success'
-  process.env.FAKE_NPM_VERSION = '1.0.0'
-  delete process.env.FAKE_NPM_COMMIT
-  delete process.env.FAKE_NPM_COUNTER_FILE
+  scopedEnv.set('FAKE_NPM_MODE', 'success')
+  scopedEnv.set('FAKE_NPM_VERSION', '1.0.0')
+  scopedEnv.unset('FAKE_NPM_COMMIT')
+  scopedEnv.unset('FAKE_NPM_COUNTER_FILE')
   resetNpmProbeCacheForTests()
 }
 
@@ -60,10 +62,10 @@ async function setupProviderFixture(database: PersistenceDb): Promise<void> {
 
 afterEach(async () => {
   await rm(pluginsDir, { recursive: true, force: true })
-  delete process.env.FAKE_NPM_MODE
-  delete process.env.FAKE_NPM_VERSION
-  delete process.env.FAKE_NPM_COMMIT
-  delete process.env.FAKE_NPM_COUNTER_FILE
+  scopedEnv.unset('FAKE_NPM_MODE')
+  scopedEnv.unset('FAKE_NPM_VERSION')
+  scopedEnv.unset('FAKE_NPM_COMMIT')
+  scopedEnv.unset('FAKE_NPM_COUNTER_FILE')
 })
 
 describeEachProvider('immutable generation publication', (harness) => {
@@ -83,10 +85,10 @@ describeEachProvider('immutable generation publication', (harness) => {
 
   test('successive available upgrades publish distinct cached paths and exact hashes', async () => {
     const created = await createPlugin(binding, { name: 'same', spec: 'same@1' })
-    process.env.FAKE_NPM_VERSION = '2.0.0'
+    scopedEnv.set('FAKE_NPM_VERSION', '2.0.0')
     resetNpmProbeCacheForTests()
     const first = await reinstallPlugin(binding, created.id)
-    process.env.FAKE_NPM_VERSION = '3.0.0'
+    scopedEnv.set('FAKE_NPM_VERSION', '3.0.0')
     resetNpmProbeCacheForTests()
     const second = await reinstallPlugin(binding, created.id)
     expect(first.resolvedVersion).toBe('2.0.0')
@@ -99,7 +101,7 @@ describeEachProvider('immutable generation publication', (harness) => {
 
   test('failed install never changes the current DB/cache generation', async () => {
     const created = await createPlugin(binding, { name: 'safe', spec: 'safe@1' })
-    process.env.FAKE_NPM_MODE = 'fail'
+    scopedEnv.set('FAKE_NPM_MODE', 'fail')
     await expect(updatePlugin(binding, created.id, { spec: 'safe@2' })).rejects.toThrow()
     const current = await getPlugin(binding, created.id)
     expect(current?.cachedPath).toBe(created.cachedPath)
@@ -147,9 +149,9 @@ describeEachProvider('source identity update checks', (harness) => {
   beforeEach(() => setupProviderFixture(harness.db))
 
   test('same package version at a new Git commit is update-ready', async () => {
-    process.env.FAKE_NPM_COMMIT = '1111111111111111111111111111111111111111'
+    scopedEnv.set('FAKE_NPM_COMMIT', '1111111111111111111111111111111111111111')
     const created = await createPlugin(binding, { name: 'git-source', spec: 'github:org/repo' })
-    process.env.FAKE_NPM_COMMIT = '2222222222222222222222222222222222222222'
+    scopedEnv.set('FAKE_NPM_COMMIT', '2222222222222222222222222222222222222222')
     const checked = await checkForUpdate(created.id, created.spec, created.cachedPath, deps())
     expect(checked.identityStatus).toBe('known')
     expect(checked.available).toBe(true)

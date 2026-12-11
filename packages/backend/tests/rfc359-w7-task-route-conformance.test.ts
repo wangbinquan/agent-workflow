@@ -38,7 +38,7 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
@@ -83,6 +83,8 @@ import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infra
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const ulid = monotonicFactory()
 
@@ -90,17 +92,15 @@ const WRITER = 'writer'
 const REVIEW = 'rv'
 
 let APP_HOME = ''
-let PREVIOUS_HOME: string | undefined
 
 beforeAll(() => {
   APP_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc359-w7-taskroute-'))
-  PREVIOUS_HOME = process.env['AGENT_WORKFLOW_HOME']
-  process.env['AGENT_WORKFLOW_HOME'] = APP_HOME
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', APP_HOME)
 })
 
 afterAll(() => {
-  if (PREVIOUS_HOME === undefined) delete process.env['AGENT_WORKFLOW_HOME']
-  else process.env['AGENT_WORKFLOW_HOME'] = PREVIOUS_HOME
   if (APP_HOME !== '') rmSync(APP_HOME, { recursive: true, force: true })
 })
 

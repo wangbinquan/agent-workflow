@@ -769,6 +769,9 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
       detail: err instanceof Error ? err.message : String(err),
     })
   } finally {
+    if (liveTurnAborts.get(input.sessionId) === controller) {
+      liveTurnAborts.delete(input.sessionId)
+    }
     try {
       forgetRetainedContents?.()
     } catch (error) {

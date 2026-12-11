@@ -40,6 +40,8 @@ import {
   isClaudeRuleExpressible,
   renderClaudeBoundary,
 } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/boundary'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const CTX: BoundaryCtx = {
   taskMounts: ['/home/aw/iso/T1/R1'],
@@ -226,12 +228,12 @@ describe('machineSkillRoots — re-allow what opencode itself whitelists (impl-g
   // reads a sibling script and gets denied: a half-working skill.
   const ORIG = process.env['XDG_CONFIG_HOME']
   afterEach(() => {
-    if (ORIG === undefined) delete process.env['XDG_CONFIG_HOME']
-    else process.env['XDG_CONFIG_HOME'] = ORIG
+    if (ORIG === undefined) scopedEnv.unset('XDG_CONFIG_HOME')
+    else scopedEnv.set('XDG_CONFIG_HOME', ORIG)
   })
 
   test('covers the claude/agents external roots and the opencode config roots', () => {
-    delete process.env['XDG_CONFIG_HOME']
+    scopedEnv.unset('XDG_CONFIG_HOME')
     expect(machineSkillRoots('/home/u')).toEqual([
       '/home/u/.claude/skills',
       '/home/u/.agents/skills',
@@ -243,7 +245,7 @@ describe('machineSkillRoots — re-allow what opencode itself whitelists (impl-g
   })
 
   test('honors XDG_CONFIG_HOME for the opencode config roots', () => {
-    process.env['XDG_CONFIG_HOME'] = '/cfg'
+    scopedEnv.set('XDG_CONFIG_HOME', '/cfg')
     const roots = machineSkillRoots('/home/u')
     expect(roots).toContain('/cfg/opencode/skills')
     expect(roots).not.toContain('/home/u/.config/opencode/skills')
@@ -268,22 +270,22 @@ describe('opencodeDataDir — matches opencode’s own XDG data resolution', () 
   // re-allow it or a large-file read trips the fence (§0).
   const ORIG = process.env['XDG_DATA_HOME']
   afterEach(() => {
-    if (ORIG === undefined) delete process.env['XDG_DATA_HOME']
-    else process.env['XDG_DATA_HOME'] = ORIG
+    if (ORIG === undefined) scopedEnv.unset('XDG_DATA_HOME')
+    else scopedEnv.set('XDG_DATA_HOME', ORIG)
   })
 
   test('falls back to ~/.local/share/opencode', () => {
-    delete process.env['XDG_DATA_HOME']
+    scopedEnv.unset('XDG_DATA_HOME')
     expect(opencodeDataDir('/home/u')).toBe('/home/u/.local/share/opencode')
   })
 
   test('honors XDG_DATA_HOME when set', () => {
-    process.env['XDG_DATA_HOME'] = '/custom/xdg'
+    scopedEnv.set('XDG_DATA_HOME', '/custom/xdg')
     expect(opencodeDataDir('/home/u')).toBe('/custom/xdg/opencode')
   })
 
   test('an empty XDG_DATA_HOME is treated as unset', () => {
-    process.env['XDG_DATA_HOME'] = ''
+    scopedEnv.set('XDG_DATA_HOME', '')
     expect(opencodeDataDir('/home/u')).toBe('/home/u/.local/share/opencode')
   })
 })
@@ -670,12 +672,12 @@ describe('toolchainCacheDirs — 构建型节点不再撞死（检视 P2-2，用
 
   test('XDG_CACHE_HOME 被尊重', () => {
     const prev = process.env['XDG_CACHE_HOME']
-    process.env['XDG_CACHE_HOME'] = '/xdgcache'
+    scopedEnv.set('XDG_CACHE_HOME', '/xdgcache')
     try {
       expect(toolchainCacheDirs('/home/u')).toContain('/xdgcache/pip')
     } finally {
-      if (prev === undefined) delete process.env['XDG_CACHE_HOME']
-      else process.env['XDG_CACHE_HOME'] = prev
+      if (prev === undefined) scopedEnv.unset('XDG_CACHE_HOME')
+      else scopedEnv.set('XDG_CACHE_HOME', prev)
     }
   })
 

@@ -9,7 +9,7 @@
 // → 下一轮规则命中 implement——「Agent 提供认知结果，不提供 template id」
 // （§8.2 polyglot 两阶段路由，无循环）。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { agentOutcomeEnvelopeSchema } from '../src/modules/development-automation/domain/agentEnvelope'
 import { projectAnalysisCells } from '../src/modules/development-automation/domain/requirementAnalysis'
@@ -24,8 +24,6 @@ import { makeManifest } from './helpers/rfc310Pr4Manifest'
 import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
-
-setDefaultTimeout(120_000)
 
 const HEADER = {
   protocolVersion: 1,
@@ -61,7 +59,7 @@ describe('rfc310 pr5 T54 — completed envelope schema', () => {
         completedEnvelope({ scopeDisposition: 'needs-information' }),
       ).success,
     ).toBe(false)
-  })
+  }, 120_000)
 
   test('header/result capability mismatch is rejected at schema level', () => {
     const forged = {
@@ -69,13 +67,13 @@ describe('rfc310 pr5 T54 — completed envelope schema', () => {
       capabilityId: 'change.review',
     }
     expect(agentOutcomeEnvelopeSchema.safeParse(forged).success).toBe(false)
-  })
+  }, 120_000)
 
   test('unknown platform-fact fields stay rejected on the completed branch too', () => {
     expect(
       agentOutcomeEnvelopeSchema.safeParse(completedEnvelope({ changedPaths: ['a'] })).success,
     ).toBe(false)
-  })
+  }, 120_000)
 })
 
 describe('rfc310 pr5 T54 — semantic validator', () => {
@@ -97,7 +95,7 @@ describe('rfc310 pr5 T54 — semantic validator', () => {
         { requirementItemRefs: ['item-1'], repositoryModuleIds: ['core', 'api'] },
       ),
     ).toEqual({ ok: false, code: 'module-ref-outside-catalog' })
-  })
+  }, 120_000)
 
   test('coverage must be a bijection over the requirement index', () => {
     expect(
@@ -109,7 +107,7 @@ describe('rfc310 pr5 T54 — semantic validator', () => {
         { requirementItemRefs: ['item-1'], repositoryModuleIds: ['core'] },
       ),
     ).toEqual({ ok: false, code: 'coverage-unknown-item' })
-  })
+  }, 120_000)
 
   test("scopeDisposition 'ready' with an empty module set is not an analysis", () => {
     expect(
@@ -118,14 +116,14 @@ describe('rfc310 pr5 T54 — semantic validator', () => {
         { requirementItemRefs: ['item-1'], repositoryModuleIds: ['core'] },
       ),
     ).toEqual({ ok: false, code: 'analysis-empty-modules' })
-  })
+  }, 120_000)
 
   test('missing closed sets are configuration failures, never agent blame', () => {
     expect(verdictOf({}, { requirementItemRefs: ['item-1'] })).toEqual({
       ok: false,
       code: 'validator-input-missing',
     })
-  })
+  }, 120_000)
 
   test('write capability using completed is rejected (and the happy path passes)', () => {
     const writeManifest = makeManifest({ capabilityId: 'change.implement' })
@@ -151,7 +149,7 @@ describe('rfc310 pr5 T54 — semantic validator', () => {
       }).success,
     ).toBe(false)
     expect(writeManifest.capabilityId).toBe('change.implement')
-  })
+  }, 120_000)
 
   test('projection turns a validated result into agent-validated cells', () => {
     const parsed = agentOutcomeEnvelopeSchema.parse(completedEnvelope())
@@ -168,7 +166,7 @@ describe('rfc310 pr5 T54 — semantic validator', () => {
         sourceRevision: 'attempt-9',
       },
     })
-  })
+  }, 120_000)
 })
 
 describeEachProvider('rfc310 pr5 T54 — analyze → implement chain (end to end)', (harness) => {
@@ -313,7 +311,7 @@ describeEachProvider('rfc310 pr5 T54 — analyze → implement chain (end to end
     const implementRound = await runMissionReconcile(deps, missionId)
     expect(implementRound.kind === 'decided' && implementRound.handled).toBe('action-launched')
     expect(scripted.capabilities).toEqual(['requirement.analyze', 'change.implement'])
-  })
+  }, 120_000)
 
   test('module refs outside the catalog make analyze retry, not silently pass', async () => {
     const fx = await buildPr3Fixture({
@@ -386,5 +384,5 @@ describeEachProvider('rfc310 pr5 T54 — analyze → implement chain (end to end
     expect(JSON.parse(attempts[0]!.rejectionJson!)).toMatchObject({
       code: 'module-ref-outside-catalog',
     })
-  })
+  }, 120_000)
 })

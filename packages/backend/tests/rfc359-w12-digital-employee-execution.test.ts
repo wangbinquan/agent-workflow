@@ -23,6 +23,9 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+
+const scopedEnv = useScopedEnv()
 import { eq } from 'drizzle-orm'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -116,15 +119,11 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
         executionNonce,
         summary: `${kind} completed through the selected database`,
       })
-      const overrides = {
+      scopedEnv.apply({
         AGENT_WORKFLOW_HOME: appHome,
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ [DIGITAL_EMPLOYEE_RESULT_PORT]: output }),
         MOCK_OPENCODE_CAPTURE_ARGV_TO: capture,
-      }
-      const previous = Object.fromEntries(
-        Object.keys(overrides).map((key) => [key, process.env[key]]),
-      )
-      Object.assign(process.env, overrides)
+      })
       let execution: Awaited<ReturnType<typeof createEachProviderTaskExecution>> | undefined
       try {
         mkdirSync(workspacePath)
@@ -408,10 +407,7 @@ describeEachProvider('RFC-359 W12 Digital Employee real execution', (harness) =>
         expect(existsSync(join(workspacePath, 'README.md'))).toBe(true)
       } finally {
         execution?.shutdown()
-        for (const [key, value] of Object.entries(previous)) {
-          if (value === undefined) delete process.env[key]
-          else process.env[key] = value
-        }
+        scopedEnv.restore()
         rmSync(appHome, { recursive: true, force: true })
       }
     }, 60_000)

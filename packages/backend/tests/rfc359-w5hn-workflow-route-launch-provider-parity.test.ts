@@ -15,7 +15,7 @@
 // 实测把 SQLite 路由的 payload `name` 缀一截（`{ ...task, name: \`${task.name}_MUT\` }`）
 // 当场红在行级比对上。
 import { readTaskFixtures } from './helpers/model'
-import { beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 
@@ -26,7 +26,6 @@ import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixtur
 
 // Every test launches through both engines over HTTP; on a busy machine a PostgreSQL body ran past bun's 5 s default
 // (28 s including the hook below) while CI takes under a second. Budget the tests as well as the hook.
-setDefaultTimeout(30_000)
 
 const TOKEN = 'j'.repeat(64)
 
@@ -225,7 +224,7 @@ describeEachProviderHttpApplication(
         launched.get('postgresql'),
         '两个引擎的工作流 JSON 路由启动响应体不一致（plan §5hn 批次二 ④）',
       ).toEqual(launched.get('sqlite'))
-    })
+    }, 30_000)
 
     test('call 目标改名后启动：两个引擎以**同一个错误契约**拒掉', async () => {
       const suffix = ulid().slice(-8).toLowerCase()
@@ -304,7 +303,7 @@ describeEachProviderHttpApplication(
         body.details?.issues?.some((issue) => issue.code === 'call-workflow-ref-missing'),
         'issues[] 必须点名是哪条 call-node 规则——编辑器靠它定位节点',
       ).toBe(true)
-    })
+    }, 30_000)
 
     // RFC-359 AC-1（plan §5hn 批次二 ④）—— **启动输入契约**在两个引擎上是同一道门。
     //
@@ -396,6 +395,6 @@ describeEachProviderHttpApplication(
         inputContract.get('postgresql'),
         '两个引擎的启动输入契约不一致（plan §5hn 批次二 ④：修 627290a94 推的红时才发现 PG 一直没这道门）',
       ).toEqual(inputContract.get('sqlite'))
-    })
+    }, 30_000)
   },
 )

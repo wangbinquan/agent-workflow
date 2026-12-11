@@ -34,6 +34,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
 // these service-level tests' original full-visibility expectations.
@@ -62,15 +64,15 @@ async function buildProviderSkillHarness(
 ): Promise<ProviderSkillHarness> {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-skills-'))
   const prev = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
   let application: ProviderHttpApplication | undefined
   const cleanup = async (): Promise<void> => {
     try {
       await application?.dispose()
     } finally {
       rmSync(appHome, { recursive: true, force: true })
-      if (prev === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = prev
+      if (prev === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', prev)
     }
   }
   try {

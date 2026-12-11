@@ -6,7 +6,7 @@
 // 进内容寻址 blob，receipt 只持 ref；⑤`repo:` resolver 拒越界/缺失，路径
 // 逃逸不可达。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,8 +17,6 @@ import {
   runVerificationProfile,
 } from './helpers/developmentVerificationRunner'
 import type { VerificationProfileContent } from '../src/modules/development-automation/domain/verificationProfile'
-
-setDefaultTimeout(120_000)
 
 function makeWorkspace(scripts: Record<string, string>): string {
   const ws = mkdtempSync(join(tmpdir(), 'rfc310-verify-ws-'))
@@ -72,7 +70,7 @@ describe('rfc310 pr5 T57 — verification runner', () => {
     const tailRef = receipt.steps[0]!.outputTailRef
     expect(tailRef).toMatch(/^[0-9a-f]{64}$/)
     expect(readFileSync(evidence.blobPath(tailRef!), 'utf8')).toContain('ALL TESTS PASSED')
-  })
+  }, 120_000)
 
   test('success path collects file-glob artifacts into content-addressed evidence', async () => {
     const ws = makeWorkspace({
@@ -97,7 +95,7 @@ describe('rfc310 pr5 T57 — verification runner', () => {
     expect(files[0]).toMatchObject({ path: 'reports/unit.xml' })
     expect(readFileSync(evidence.blobPath(files[0]!.sha256), 'utf8')).toBe('<junit/>\n')
     expect(receipt.receiptDigest).toMatch(/^[0-9a-f]{64}$/)
-  })
+  }, 120_000)
 
   test('timeout kills the process and fails the step', async () => {
     const ws = makeWorkspace({
@@ -162,7 +160,7 @@ describe('rfc310 pr5 T57 — verification runner', () => {
       },
     )
     expect(tolerant.ok).toBe(true)
-  })
+  }, 120_000)
 
   test('repo: resolver refuses traversal, absolute, backslash and missing programs', () => {
     const ws = makeWorkspace({ 'ok.sh': '#!/bin/sh\nexit 0\n' })
@@ -177,7 +175,7 @@ describe('rfc310 pr5 T57 — verification runner', () => {
     expect(resolve('repo:missing.sh')).toBeNull()
     expect(resolve('managed:whatever@1')).toBeNull()
     // 解析失败的 step 判 fail（不 spawn 任何东西）。
-  })
+  }, 120_000)
 
   test('unresolvable program fails the step without spawning', async () => {
     const receipt = await runVerificationProfile(
@@ -189,5 +187,5 @@ describe('rfc310 pr5 T57 — verification runner', () => {
     )
     expect(receipt.ok).toBe(false)
     expect(receipt.steps[0]).toMatchObject({ ok: false, exitCode: null })
-  })
+  }, 120_000)
 })

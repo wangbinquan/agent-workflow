@@ -18,9 +18,9 @@
 //    root's projection of a real session lease);
 // ④ negative controls: forged vocabulary, a second construction and a mis-wired publisher are reported.
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import ts from 'typescript'
+import { backendUnits } from './architecture/census'
 import type { ServerWebSocket } from 'bun'
 import type { DirectRequestAuthority } from '@/modules/identity-access/public/participants'
 import { createRealtimeTopics } from '@/bootstrap/realtimeTopics'
@@ -57,8 +57,7 @@ import { eventually } from './helpers/eventually'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createUser } from './helpers/userFixture'
 
-const SRC = resolve(import.meta.dir, '..', 'src')
-const rel = (path: string) => relative(SRC, path).replaceAll('\\', '/')
+const REPO_ROOT = resolve(import.meta.dir, '../../..')
 
 /** The eleven channels this step moved, with the key HEAD used for each (the pre-registry strings). */
 const KEYS = {
@@ -153,16 +152,6 @@ const WIRED = [
   'workflows',
   'workgroups',
 ]
-
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-    entry.isDirectory()
-      ? walk(join(dir, entry.name))
-      : /\.tsx?$/.test(entry.name)
-        ? [join(dir, entry.name)]
-        : [],
-  )
-}
 
 interface Unit {
   readonly path: string
@@ -361,11 +350,13 @@ export function wiringFindings(units: readonly Unit[]): string[] {
   return findings.sort()
 }
 
-const platformUnits = () =>
-  walk(join(SRC, 'platform/websocket')).map((path) =>
-    unit(`platform/websocket/${rel(path).split('/').pop()}`, readFileSync(path, 'utf8')),
-  )
-const sourceUnits = () => walk(SRC).map((path) => unit(rel(path), readFileSync(path, 'utf8')))
+const sourceUnits = (): Unit[] =>
+  backendUnits(REPO_ROOT).map((u) => ({
+    path: u.path.replace(/^packages\/backend\/src\//, ''),
+    source: u.source,
+  }))
+const platformUnits = (): Unit[] =>
+  sourceUnits().filter((u) => u.path.startsWith('platform/websocket/'))
 
 describe('RFC-668 ① platform/websocket keeps only the mechanism', () => {
   test('no key, context type or instance of the eleven channels; no module-level instance at all (RFC-671)', () => {

@@ -6,36 +6,32 @@
 // split/table/form/dialog surfaces, the workflow deep-create transaction,
 // and explicit/system theme precedence.
 
-import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 import { routePopulatedInbox } from './inbox-fixtures'
 import { routeTaskOperationsFixture } from './task-operations-fixtures'
 
 const FIXTURE_AGENT = 'ux-fixture-agent'
 const FIXTURE_WORKFLOW = 'ux-fixture-workflow'
 
-interface UxLightEnv {
-  daemon: DaemonHandle
-  fixtureAgentId: string
-}
+const uxFixtureAgentByDaemon = new WeakMap<DaemonHandle, Promise<string>>()
 
-const test = base.extend<Record<string, never>, { uxLightEnv: UxLightEnv }>({
-  uxLightEnv: [
-    // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
-      const handle = await startDaemon()
-      try {
-        await setDaemonTheme(handle, 'light')
-        const fixtureAgentId = await seedRepresentativeResources(handle)
-        await use({ daemon: handle, fixtureAgentId })
-      } finally {
-        await handle.stop()
-      }
-    },
-    { scope: 'worker' },
-  ],
-})
+function ensureUxLightEnv(d: DaemonHandle): Promise<string> {
+  let pending = uxFixtureAgentByDaemon.get(d)
+  if (!pending) {
+    pending = (async () => {
+      await setDaemonTheme(d, 'light')
+      await setDaemonLanguage(d, 'en-US')
+      return seedRepresentativeResources(d)
+    })().catch((error) => {
+      uxFixtureAgentByDaemon.delete(d)
+      throw error
+    })
+    uxFixtureAgentByDaemon.set(d, pending)
+  }
+  return pending
+}
 
 type AppTheme = 'system' | 'light' | 'dark'
 
@@ -348,8 +344,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('RFC-340 reviewer deep link loads, assigns an active user, and saves on a narrow screen', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     const taskId = 'ux-reviewer-task'
     const reviewer = {
       id: 'ux-reviewer-user',
@@ -440,8 +437,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('all settings sections expose their semantic cards without page overflow', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await primeAuth(page, daemon)
 
     const sections = [
@@ -495,8 +493,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('1280 light covers home, gallery, side-by-side split, table, and settings form', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.emulateMedia({ colorScheme: 'dark' })
     await primeAuth(page, daemon)
 
@@ -554,8 +553,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('1081 to 1080 split resize hands off only hidden-list focus and preserves detail draft focus', async ({
     page,
-    uxLightEnv: { daemon, fixtureAgentId },
+    daemon,
   }) => {
+    const fixtureAgentId = await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 1081, height: 800 })
     await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents/${fixtureAgentId}`)
@@ -613,8 +613,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('640x400 keeps ResourceSplit actions fixed while the active detail panel owns scrolling', async ({
     page,
-    uxLightEnv: { daemon, fixtureAgentId },
+    daemon,
   }) => {
+    const fixtureAgentId = await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 640, height: 400 })
     await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents/${fixtureAgentId}`)
@@ -643,8 +644,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('640x400 settings keeps its selector, purpose, field, and final action reachable', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 640, height: 400 })
     await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/settings?tab=network`)
@@ -662,8 +664,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('1024 keeps the desktop shell while resource split uses one full-height pane and table scroll stays internal', async ({
     page,
-    uxLightEnv: { daemon, fixtureAgentId },
+    daemon,
   }) => {
+    const fixtureAgentId = await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 1024, height: 768 })
     await primeAuth(page, daemon)
     await openAgents(page, daemon)
@@ -693,8 +696,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('901/900 is the single shell boundary and resize never focuses hidden chrome', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 901, height: 800 })
     await primeAuth(page, daemon)
     await openAgents(page, daemon)
@@ -732,8 +736,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('Inbox follows desktop, tablet, and mobile placement with focus restoration', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await routePopulatedInbox(page, { rows: 6 })
     await primeAuth(page, daemon)
 
@@ -780,8 +785,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('200% zoom-equivalent CSS viewport keeps navigation and the primary action reachable', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     // Browser zoom turns a 1280x800 physical viewport into an approximately
     // 640x400 CSS viewport at 200%. Playwright has no cross-browser zoom API,
     // so this uses that exact CSS viewport equivalence in Chromium and WebKit.
@@ -808,8 +814,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('reduced motion makes overflowing TabBar controls scroll instantly', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await primeAuth(page, daemon)
@@ -844,8 +851,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('768 compact shell keeps split actions and form fields at usable widths', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 768, height: 1024 })
     await routeTaskFixture(page)
     await primeAuth(page, daemon)
@@ -878,8 +886,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('721/720 changes content and form while compact resource split stays route-owned', async ({
     page,
-    uxLightEnv: { daemon, fixtureAgentId },
+    daemon,
   }) => {
+    const fixtureAgentId = await ensureUxLightEnv(daemon)
     await primeAuth(page, daemon)
 
     await page.setViewportSize({ width: 721, height: 800 })
@@ -934,8 +943,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('390 light keeps mobile navigation, split focus, and tasks table reachable', async ({
     page,
-    uxLightEnv: { daemon, fixtureAgentId },
+    daemon,
   }) => {
+    const fixtureAgentId = await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 390, height: 844 })
     await routeTaskFixture(page)
     await primeAuth(page, daemon)
@@ -1017,8 +1027,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('390 workflow deep-create is one-shot and import dialog fits with focus restoration', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 390, height: 844 })
     await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents`)
@@ -1084,8 +1095,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('390 OIDC table and ConfirmDialog keep overflow and focus inside their owners', async ({
     page,
-    uxLightEnv: { daemon },
+    daemon,
   }) => {
+    await ensureUxLightEnv(daemon)
     await page.setViewportSize({ width: 390, height: 844 })
     await routeOidcFixture(page)
     await primeAuth(page, daemon)
@@ -1160,13 +1172,19 @@ test.describe('RFC-198 global UX browser matrix (stateful theme, language, and a
   let statefulDaemon: DaemonHandle
   let statefulAgentId = ''
 
-  test.beforeAll(async () => {
-    statefulDaemon = await startDaemon()
-    statefulAgentId = await seedRepresentativeResources(statefulDaemon)
+  test.beforeAll(async ({ daemon }) => {
+    statefulDaemon = daemon
+    statefulAgentId = await ensureUxLightEnv(daemon)
   })
 
-  test.afterAll(async () => {
-    if (statefulDaemon !== undefined) await statefulDaemon.stop()
+  test.afterEach(async ({ daemon }) => {
+    await setDaemonTheme(daemon, 'light')
+    await setDaemonLanguage(daemon, 'en-US')
+  })
+
+  test.afterAll(async ({ daemon }) => {
+    await setDaemonTheme(daemon, 'light')
+    await setDaemonLanguage(daemon, 'en-US')
   })
 
   test('a single enabled runtime stays visible and round-trips inherit and explicit pin', async ({

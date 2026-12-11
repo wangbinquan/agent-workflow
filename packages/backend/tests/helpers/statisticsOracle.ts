@@ -2104,8 +2104,8 @@ export async function projectAll(input: {
       now: clock(),
       leaseMs: 120_000,
       throttleMs: 0,
-      live: 200,
-      background: 200,
+      live: 1_000,
+      background: 1_000,
     })
     if (claimed.length === 0) break
     const result = await projector.project(claimed)

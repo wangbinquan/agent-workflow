@@ -16,14 +16,15 @@
 // a jsdom unit test PASSED on that broken version because jsdom doesn't exercise
 // the same re-render path. Hence this browser lock.
 
-import { expect, test, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 let seededAgentId = ''
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   // The launch/create-task segment of the tour needs a real agent to launch.
   const res = await fetch(`${daemon.baseUrl}/api/agents`, {
     method: 'POST',
@@ -38,10 +39,6 @@ test.beforeAll(async () => {
   })
   expect(res.ok, `failed to seed agent (${res.status})`).toBe(true)
   seededAgentId = ((await res.json()) as { id: string }).id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 /** Auth + seed the spotlight tour directly at a given step, before first paint. */

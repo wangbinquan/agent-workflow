@@ -14,6 +14,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -38,7 +40,7 @@ function buildWithPorts<TDb extends PersistenceDb, TApp>(
 ): H<TDb, TApp> {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-zip-http-'))
   const prev = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
   const db = createDatabase()
   const app = compose(
     {
@@ -56,8 +58,8 @@ function buildWithPorts<TDb extends PersistenceDb, TApp>(
     appHome,
     cleanup: () => {
       rmSync(appHome, { recursive: true, force: true })
-      if (prev === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = prev
+      if (prev === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', prev)
     },
   }
 }

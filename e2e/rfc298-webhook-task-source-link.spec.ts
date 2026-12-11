@@ -6,10 +6,11 @@ import { liveSqlitePath } from './storage'
 // the all-invalid no-link result, at desktop and 390px widths.
 
 import { patchTaskFixtureSql } from './fixtures/model'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { runSqlite } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 const GITLAB_PROJECT_URL = 'https://gitlab.example/platform/api'
 const GITLAB_MR_URL = `${GITLAB_PROJECT_URL}/-/merge_requests/42`
@@ -236,8 +237,8 @@ function sourceTaskId(key: string): string {
   return taskId
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   const workflow = await postJson<{ id: string }>('/api/workflows', {
     name: 'RFC-298 source-link fixture',
     description: 'Empty deterministic workflow for task detail rendering',
@@ -281,10 +282,6 @@ test.beforeAll(async () => {
   // read: a deferred WAL snapshot cannot upgrade after a daemon write commits,
   // even with busy_timeout configured by sqlite-exec.
   runSqlite(liveSqlitePath(daemon.home), `BEGIN IMMEDIATE;\n${updates.join('\n')}\nCOMMIT;`)
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 for (const sourceCase of SOURCE_CASES) {

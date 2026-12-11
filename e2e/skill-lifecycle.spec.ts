@@ -10,21 +10,18 @@
 // 私有化没生效导致技能内容泄露、PAT 读回未脱敏的密钥。所以判据放在合同层
 // （编译后的 daemon + 真 SQLite + 真技能目录），而不是只测 UI 能不能点。
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(90_000)
 
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit, token?: string): Promise<Response> {

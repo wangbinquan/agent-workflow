@@ -17,6 +17,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -243,7 +245,7 @@ function registerProviderApplication(register: () => void): void {
           async () => {
             ownedHome = mkdtempSync(join(tmpdir(), 'rfc359-w51-repos-'))
             previousHome = process.env.AGENT_WORKFLOW_HOME
-            process.env.AGENT_WORKFLOW_HOME = ownedHome
+            scopedEnv.set('AGENT_WORKFLOW_HOME', ownedHome)
             homeAssigned = true
             application = await createProviderHttpApplication(harness, {
               token: TOKEN,
@@ -262,8 +264,8 @@ function registerProviderApplication(register: () => void): void {
         } finally {
           application = undefined
           if (homeAssigned) {
-            if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-            else process.env.AGENT_WORKFLOW_HOME = previousHome
+            if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+            else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
           }
           homeAssigned = false
           if (ownedHome !== undefined) rmSync(ownedHome, { recursive: true, force: true })

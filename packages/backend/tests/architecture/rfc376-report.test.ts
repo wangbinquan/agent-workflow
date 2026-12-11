@@ -6,7 +6,6 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import { sourceUnit, importEdges, type SourceUnit } from './census'
 import {
-  readReportSource,
   buildArchitectureReport,
   buildNodeRunInsertSites,
   renderReportStatus,
@@ -20,6 +19,7 @@ import {
   workspaceExports,
   unconsumedPublicSymbols,
 } from './architectureReport'
+import { readReportSource } from './architectureReportGitSource'
 import {
   TASK_EXECUTION_DURABLE_TABLES,
   TASK_EFFECT_OBSERVER_CALLEES,
@@ -472,6 +472,7 @@ describe('RFC-376 committed report contract', () => {
   test('report modules import neither production modules nor the retired generator/depcheck executable', () => {
     const files = [
       'architectureReport.ts',
+      'architectureReportGitSource.ts',
       'rfc328TaskExecutionLedger.ts',
       'rfc294Gates.ts',
       'rfc294Target.ts',

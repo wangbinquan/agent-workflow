@@ -7,6 +7,7 @@
 
 import { afterAll, afterEach, beforeEach } from 'bun:test'
 import { readdirSync } from 'node:fs'
+import { getActiveWithScopedEnvDepth, restoreAllUseScopedEnv } from './helpers/scopedEnv'
 
 // The optimized local gate runs several complete Bun shards in parallel. Keep
 // a hidden per-process baseline so a test file that deliberately deletes
@@ -89,9 +90,16 @@ afterEach(() => {
   envAtTestStart = undefined
   cwdAtTestStart = undefined
   cwdEntriesAtTestStart = undefined
+  const danglingScopedEnvDepth = getActiveWithScopedEnvDepth()
+  restoreAllUseScopedEnv()
   if (env !== undefined) restoreEnv(env)
   if (cwd !== undefined && process.cwd() !== cwd) process.chdir(cwd)
   getSharedPoolResetFn()?.()
+  if (danglingScopedEnvDepth > 0) {
+    throw new Error(
+      `Test exited with ${danglingScopedEnvDepth} active withScopedEnv(...) scope(s) still open; await every async withScopedEnv call.`,
+    )
+  }
 
   // Working-directory leak invariant.
   //

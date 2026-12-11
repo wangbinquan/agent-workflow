@@ -39,6 +39,8 @@ const RUNTIME_DRIVER_MATERIAL_FILES = new Set([
 import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { assembleOpencodePersonaSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
 import type { AgentSpawnContext } from '../src/modules/runtime-management/infrastructure/drivers/types'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const SRC = (rel: string) =>
   rel === 'bootstrap/daemonStart.ts'
@@ -390,8 +392,8 @@ describe('RFC-143 (D) PR-4 业务/smoke spawn 收口 + 旁路清零终锁', () =
   describe('opencode buildSpawn 的 AGENT_WORKFLOW_OPENCODE_BIN 回退（原 distiller 专属分支）', () => {
     const ORIG = process.env.AGENT_WORKFLOW_OPENCODE_BIN
     afterEach(() => {
-      if (ORIG === undefined) delete process.env.AGENT_WORKFLOW_OPENCODE_BIN
-      else process.env.AGENT_WORKFLOW_OPENCODE_BIN = ORIG
+      if (ORIG === undefined) scopedEnv.unset('AGENT_WORKFLOW_OPENCODE_BIN')
+      else scopedEnv.set('AGENT_WORKFLOW_OPENCODE_BIN', ORIG)
     })
 
     const CTX = {
@@ -403,7 +405,7 @@ describe('RFC-143 (D) PR-4 业务/smoke spawn 收口 + 旁路清零终锁', () =
     }
 
     it('无显式 binary 时回退 env 覆盖；显式 runtimeBinary 优先', async () => {
-      process.env.AGENT_WORKFLOW_OPENCODE_BIN = '/opt/env-oc'
+      scopedEnv.set('AGENT_WORKFLOW_OPENCODE_BIN', '/opt/env-oc')
       expect((await assembleOpencodePersonaSpawn({ ...CTX })).cmd[0]).toBe('/opt/env-oc')
       expect(
         (await assembleOpencodePersonaSpawn({ ...CTX, runtimeBinary: '/opt/fork-oc' })).cmd[0],
@@ -411,7 +413,7 @@ describe('RFC-143 (D) PR-4 业务/smoke spawn 收口 + 旁路清零终锁', () =
     })
 
     it('env 未设时保持内建名 opencode（历史行为）', async () => {
-      delete process.env.AGENT_WORKFLOW_OPENCODE_BIN
+      scopedEnv.unset('AGENT_WORKFLOW_OPENCODE_BIN')
       expect((await assembleOpencodePersonaSpawn({ ...CTX })).cmd[0]).toBe('opencode')
     })
   })

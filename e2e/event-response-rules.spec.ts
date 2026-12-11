@@ -16,9 +16,10 @@
 //   角色分层（schemas/permission.ts）：user 只有 `event-automation-rules:read`；
 //     manager 另有 create/update/delete；`:override-owner` 只在管理档。
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -26,12 +27,8 @@ test.setTimeout(120_000)
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 const PASSWORD = 'Rfc319EventRulePass!1'

@@ -15,6 +15,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -38,7 +40,7 @@ describeEachProvider('cached-repos HTTP RFC-034 submodule telemetry', (harness) 
       tmp = mkdtempSync(join(tmpdir(), 'aw-rfc034-http-'))
       const appHome = join(tmp, 'home')
       mkdirSync(appHome, { recursive: true })
-      process.env.AGENT_WORKFLOW_HOME = appHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
       application = await createProviderHttpApplication(harness, {
         token: TOKEN,
         configPath: join(tmp, 'config.json'),
@@ -53,8 +55,8 @@ describeEachProvider('cached-repos HTTP RFC-034 submodule telemetry', (harness) 
       try {
         await application?.dispose()
       } finally {
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+        if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+        else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
         if (tmp !== undefined) rmSync(tmp, { recursive: true, force: true })
       }
     })

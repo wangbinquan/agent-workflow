@@ -21,6 +21,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const HEADERS = { Authorization: 'Bearer tok' }
 
@@ -140,7 +142,7 @@ function describeProviderPortArtifacts(
           },
           async createApp(appHome) {
             previousHome = process.env.AGENT_WORKFLOW_HOME
-            process.env.AGENT_WORKFLOW_HOME = appHome
+            scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
             homeAssigned = true
             application = await createProviderHttpApplication(harness, {
               token: 'tok',
@@ -163,8 +165,8 @@ function describeProviderPortArtifacts(
           } finally {
             cleanup = undefined
             if (homeAssigned) {
-              if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-              else process.env.AGENT_WORKFLOW_HOME = previousHome
+              if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+              else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
             }
             homeAssigned = false
           }

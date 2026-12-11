@@ -46,6 +46,7 @@ import type { NodeKind, WorkflowDefinition } from '@agent-workflow/shared'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { deriveFrontier } from './helpers/frontierSelection'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // 同毫秒多行排序确定化（先例：scheduler-clarify-dispatch.test.ts:33-40）——freshest
 // 判定是纯 ULID id 序，monotonicFactory 保证后铸的行恒为 latest。
@@ -188,21 +189,6 @@ describe('S-22（纯函数面）— retryNode 后的行集：目标可跑、canc
 // ---------------------------------------------------------------------------
 // DB 面：retryNode 对 canceled 任务放行（设计内 UI 流）+ 复活后端到端跑到 done
 // ---------------------------------------------------------------------------
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
 
 // retryNode 尾部 void runTask 在后台推进——确定化等待任务离开 pending/running
 // （有限次 × 小间隔，轮询模式参考 scheduler-clarify-dispatch.test.ts 的集成先例）。

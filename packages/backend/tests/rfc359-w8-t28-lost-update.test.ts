@@ -45,7 +45,7 @@ import { o2Ports } from './helpers/o2Closure'
 
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
 
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { type Column, type Table, eq } from 'drizzle-orm'
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -84,22 +84,22 @@ import { memoryCatalogOf } from './helpers/memoryCatalog'
 import type { StatementRecording } from './helpers/statementRecorder'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const NOW = 1_788_364_800_000
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
 let appHome: string
-let previousHome: string | undefined
 
 beforeAll(() => {
-  previousHome = process.env.AGENT_WORKFLOW_HOME
   appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-w8-t28-'))
-  process.env.AGENT_WORKFLOW_HOME = appHome
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 })
 
 afterAll(() => {
-  if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousHome
   rmSync(appHome, { recursive: true, force: true })
 })
 

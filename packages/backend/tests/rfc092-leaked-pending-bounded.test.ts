@@ -40,6 +40,7 @@ import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { deriveFrontier } from './helpers/frontierSelection'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // 同毫秒内多次铸行时保证 id 单调（freshness 是纯 id-order）。
 const ulid = monotonicFactory()
@@ -227,21 +228,6 @@ async function seedWorkflowAndTask(h: Harness, definition: WorkflowDefinition): 
     startedAt: Date.now(),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 describe('RFC-092 集成层 — 泄漏 pending 行在真实 runTask 下有界终结', () => {

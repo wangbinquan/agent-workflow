@@ -56,6 +56,7 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 import type { TaskRealtimeTopic } from '../src/modules/task-execution/composition'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // 同毫秒多行 id 排序确定化（先例：scheduler-clarify-dispatch.test.ts:33-40）。
 const ulid = monotonicFactory()
@@ -209,21 +210,6 @@ async function seedWorkflowAndTask(
     startedAt: Date.now(),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 /**

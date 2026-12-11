@@ -22,13 +22,14 @@ import { docVersionFixtureSql } from './fixtures/model'
 // `sqlite3` is universally available on CI runners (apt installs by
 // default on ubuntu, ships in macOS).
 
-import { nodeRunFixtureSql } from './fixtures/model'
-import { test, expect, type Page } from '@playwright/test'
+import { nodeRunFixtureSql, deleteNodeRunFixturesSql } from './fixtures/model'
+import { expect, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { initGitRepo, runSqlite, repoRemoteUrl } from './command'
 
 interface Fixtures {
@@ -43,8 +44,8 @@ let repoDir: string
 let fixtures: Fixtures
 let taskId: string
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-lifecycle-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# e2e lifecycle fixture\n', 'utf-8')
@@ -56,12 +57,23 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
+  if (daemon !== undefined && taskId !== undefined && taskId.length > 0) {
+    try {
+      runSqlite(
+        dbPath(),
+        `DELETE FROM lifecycle_alerts WHERE task_id='${taskId}';
+         DELETE FROM doc_versions WHERE task_id='${taskId}' AND review_node_id='rev_stuck';
+         ${deleteNodeRunFixturesSql({ taskId, nodeId: 'rev_stuck' })};`,
+      )
+    } catch {
+      /* ignore */
+    }
+  }
   try {
     rmSync(repoDir, { recursive: true, force: true })
   } catch {
     /* ignore */
   }
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function setupViaApi(d: DaemonHandle, repoPath: string): Promise<Fixtures> {

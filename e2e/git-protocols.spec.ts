@@ -36,9 +36,10 @@
 // single assertion. The premise it recorded ("needs daemon changes to thread
 // a custom GIT_SSH_COMMAND through to git clone") was simply wrong.
 
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 const RUN_GIT_PROTOCOLS = process.env.RUN_GIT_PROTOCOLS === '1'
 const GITEA_BASE_URL = process.env.GITEA_BASE_URL ?? ''
@@ -48,17 +49,12 @@ const SKIP = !RUN_GIT_PROTOCOLS || !GITEA_BASE_URL || !GITEA_REPO_HTTPS_URL
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  if (SKIP) return
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
-})
-
 test.describe('RFC-054 W3-4 — git protocols against real Gitea', () => {
   test.skip(SKIP, 'gitea fixture not configured (see scripts/git-protocols/README.md)')
+
+  test.beforeAll(async ({ daemon: sharedDaemon }) => {
+    daemon = sharedDaemon
+  })
 
   test('HTTPS: daemon can clone a public repo via a credentialed URL + persisted repoUrl is redacted', async () => {
     // POST a task targeting the gitea URL. The daemon's gitRepoCache

@@ -6,7 +6,7 @@
 // 是全新 ActionRun（rerunSeq 从 0 起）；③无 in-flight 动作时 no-op；④原渠道
 // （collect-requirement-answers 收齐）同一收束路径。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { invalidateInFlightAction } from '../src/modules/development-automation/application/actionInvalidation'
 import { submitMissionAnswers } from '../src/modules/development-automation/application/commands/submitMissionAnswers'
@@ -19,8 +19,6 @@ import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
-
-setDefaultTimeout(120_000)
 
 const repoCollector: RepositoryFactsCollectorPort = {
   async collect() {
@@ -131,7 +129,7 @@ describeEachProvider('rfc310 pr5 T55 — answers invalidate in-flight actions', 
     expect(fresh.currentActionRunId).not.toBe(actionRunId)
     const newAttempts = await fx.store.listAttempts(fresh.currentActionRunId!)
     expect(newAttempts[0]).toMatchObject({ rerunSeq: 0, attemptSeq: 0 })
-  })
+  }, 120_000)
 
   test('no in-flight action → helper is a no-op', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -143,7 +141,7 @@ describeEachProvider('rfc310 pr5 T55 — answers invalidate in-flight actions', 
       'input-invalidated',
     )
     expect(out).toBe(false)
-  })
+  }, 120_000)
 
   test('cancel failure does not block local settlement (ledger is authoritative)', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -176,5 +174,5 @@ describeEachProvider('rfc310 pr5 T55 — answers invalidate in-flight actions', 
     expect(out).toBe(true)
     expect((await fx.store.getActionRun(actionRunId))!.status).toBe('failed')
     expect((await fx.store.getMission(missionId))!.currentActionRunId).toBeNull()
-  })
+  }, 120_000)
 })

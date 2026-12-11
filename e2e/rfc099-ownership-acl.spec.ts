@@ -13,9 +13,10 @@
 // pins the browser-visible wiring: panel mounts, picker search round-trip,
 // list filtering after ACL changes.
 
-import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -112,12 +113,8 @@ async function openAgentAcl(page: Page): Promise<void> {
 
 const AGENT_NAME = 'rfc099-secret-agent'
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('RFC-099: private agent disappears for strangers; granting via AclPanel restores read-only access', async ({

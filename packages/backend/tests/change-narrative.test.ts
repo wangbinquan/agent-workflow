@@ -24,7 +24,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { triggerChangeNarrative as triggerSelectedNarrative } from '@/modules/workspace-insight/application/changeNarrative'
 import { createLogger } from '@/platform/logging/logger'
 import { computeSummary, type StructuralDiff, type Task } from '@agent-workflow/shared'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import {
   existsSync,
@@ -65,6 +65,8 @@ import { taskFixture, workflowFixture } from './helpers/model'
 import { resolveInternalAgentRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { createUser } from './helpers/userFixture'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const buildNarrativeInput = (db: PersistenceDb, task: Task) =>
   buildNarrativeInputWithPort(localCodeReviewReads(createTaskCodeWorkspaceQueries(db)), task)
@@ -77,10 +79,11 @@ const getChangeNarrativeStatus = (taskId: string) =>
 let home: string
 beforeAll(() => {
   home = mkdtempSync(join(tmpdir(), 'aw-narrative-'))
-  process.env.AGENT_WORKFLOW_HOME = home
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 afterAll(() => {
-  delete process.env.AGENT_WORKFLOW_HOME
   rmSync(home, { recursive: true, force: true })
 })
 afterEach(() => {

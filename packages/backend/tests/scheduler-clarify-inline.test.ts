@@ -19,7 +19,7 @@ import { agentFixture, taskFixture, workflowFixture, readNodeRunFixtures } from 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,10 +38,10 @@ import {
 } from './helpers/providerTaskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // Multi-round runTask with mock-opencode and real git took about 1.7 s per PostgreSQL case on CI before
 // RFC-395 II-b; epoch-2 overhead pushed a CI-equivalent local run to 6541.03 ms. Allow 15 s.
-setDefaultTimeout(15_000)
 
 const actor = { userId: 'u1', role: 'owner' as const }
 
@@ -179,21 +179,6 @@ async function seedWorkflowAndTask(
   return { taskId }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 function readCapturedArgvLines(path: string): Array<{ agent: string; argv: string[] }> {
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8')
@@ -240,14 +225,14 @@ function registerCases(provider: ProviderHarness) {
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 15_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 15_000)
 
   test('opencode session id is persisted to node_runs.opencode_session_id after a normal clarify-channel run', async () => {
     const agentId = await seedAgent(h.db, 'designer')
@@ -270,7 +255,7 @@ function registerCases(provider: ProviderHarness) {
       .filter((r) => r.nodeId === 'd')
       .sort((a, b) => (a.id < b.id ? -1 : 1))[0]
     expect(designerRun?.opencodeSessionId).toBe('opc_first_round')
-  })
+  }, 15_000)
 
   test('inline mode + answered prior round → next spawn carries `--session <id>` and emits info event', async () => {
     const agentId = await seedAgent(h.db, 'designer')
@@ -376,7 +361,7 @@ function registerCases(provider: ProviderHarness) {
     expect(infoEvents.length).toBe(1)
     expect(infoEvents[0]!.payload).toContain('clarify-session-resumed')
     expect(infoEvents[0]!.payload).toContain('opc_R0')
-  })
+  }, 15_000)
 
   test('inline multi-round prompts carry only the new Q&A delta already absent from the resumed session', async () => {
     const agentId = await seedAgent(h.db, 'designer')
@@ -483,7 +468,7 @@ function registerCases(provider: ProviderHarness) {
     expect(
       readCapturedArgvLines(h.argvCapturePath).filter((line) => line.argv.includes('--session')),
     ).toHaveLength(2)
-  })
+  }, 15_000)
 
   test('isolated mode (default) never passes --session — RFC-023 byte-for-byte path preserved', async () => {
     const agentId = await seedAgent(h.db, 'designer')
@@ -554,7 +539,7 @@ function registerCases(provider: ProviderHarness) {
     expect(rerun?.promptText ?? '').toContain('## Clarify Q&A')
     expect(rerun?.promptText ?? '').not.toContain('Prior Rounds (Answers)')
     expect(rerun?.promptText ?? '').not.toContain('User Answers (Current Round)')
-  })
+  }, 15_000)
 
   test('inline mode + prior round did NOT capture session id → fallback warning + no --session', async () => {
     const agentId = await seedAgent(h.db, 'designer')
@@ -632,7 +617,7 @@ function registerCases(provider: ProviderHarness) {
     // RFC-132 (PR-C): fell back to isolated → flat `## Clarify Q&A` block (no round-grouped dump).
     expect(rerun.promptText ?? '').toContain('## Clarify Q&A')
     expect(rerun.promptText ?? '').not.toContain('Prior Rounds (Answers)')
-  })
+  }, 15_000)
 }
 
 describeEachProvider('RFC-026 scheduler clarify inline-mode', (provider) => {

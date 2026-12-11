@@ -1,19 +1,17 @@
 // RFC-398 §7.6 / AC-4 (design §10 `rfc398-auto-upgrade-resume`): every durable boundary uses real
 // start -> auto children and SIGKILL of the child, the parent or both, then `start` again.
 //
-// Each interruption point registers from its own test file. The whole matrix needs about 26 CI
-// minutes, beyond one 15-minute backend shard (CI run 41287820486: shard 24/36 was cancelled while
-// the single combined file was still running). Bun shards by file, so one point per file spreads
-// the cases. `rfc398-split-test-coverage.test.ts` requires every point exactly once.
-import { expect, test } from 'bun:test'
+// RFC-691 T3a: the 18 SQLite interruption points are grouped into 6 phase-family files (3 points
+// each, bounded concurrency = 3) with zero transitive PostgreSQL import so they run in the pure
+// SQLite migration lane instead of `--pg-workers=3`. `rfc398-split-test-coverage.test.ts` requires
+// every point exactly once.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isProcessAlive } from '@/platform/execution/local/process'
 import { autoUpgradeFixture, type AutoUpgradeFixture } from './rfc398AutoUpgrade'
-import { postgresqlAutoUpgradeFixture } from './rfc398AutoUpgradePostgresql'
-import { describeRfc398Postgresql } from './rfc398Postgresql'
-import { frozenValues } from './rfc395V2/contentFixtures'
+import { frozenValues } from './rfc395V2/frozenValues'
 
 const ordinary = [
   'intent',
@@ -140,123 +138,159 @@ async function atPoint(f: AutoUpgradeFixture, point: string) {
   return { parent, child: reached.pid }
 }
 
+type ResumeVictim = (typeof victims)[number]
+type ResumeCaseOutcome = { readonly ok: true } | { readonly ok: false; readonly error: unknown }
+
+const SQLITE_RESUME_CONCURRENCY = 3
+
+async function runResumeCase(
+  point: string,
+  victim: ResumeVictim,
+  activeFixtures?: Set<AutoUpgradeFixture>,
+): Promise<void> {
+  const f = await autoUpgradeFixture()
+  activeFixtures?.add(f)
+  try {
+    const negative = point === 'acceptance-unpublished' || committed.includes(point)
+    if (negative) f.flag('negative-health')
+    const { parent, child } = await atPoint(f, point)
+    if (point === 'intent') expect(f.journals()).toHaveLength(0)
+    const firstId = f.sessions()[0]!.operationId
+    const sourceBefore = readFileSync(join(f.home, 'db.sqlite'))
+    const verifyCalls = f.events().filter((e) => e.point === 'verify-called').length
+    if (victim !== 'parent') f.kill(child)
+    if (victim !== 'child') f.kill(parent.process.pid)
+    await parent.exited
+    f.flag('negative-health', false)
+    f.flag('source-changed', false)
+    f.release(point)
+    if (point === 'refused') {
+      await f.wait(() =>
+        !isProcessAlive(child) ||
+        !existsSync(join(f.home, 'database-migrations/auto-upgrade/active.json'))
+          ? true
+          : null,
+      )
+      expect(f.sessions()[0]!.records.at(-1)).toMatchObject({
+        kind: 'refused',
+        data: { reason: 'plan-blocked' },
+      })
+      clearTarget(f)
+    }
+    const next = f.start()
+    // Killing P alone does not interrupt C's already computed negative result. C must
+    // publish it and roll back. Killing C before publication allows a new healthy verify.
+    const mustRollback =
+      committed.includes(point) || (point === 'acceptance-unpublished' && victim === 'parent')
+    if (mustRollback) {
+      expect(await next.exited).toBe(1)
+      expect(f.sessions()[0]).toMatchObject({
+        operationId: firstId,
+        outcome: 'failed',
+        verificationFailed: true,
+      })
+      expect(f.journals()[0]!.payload.status).toBe('rolled-back')
+      expect(readFileSync(join(f.home, 'db.sqlite'))).toEqual(sourceBefore)
+      expect(f.events().filter((e) => e.point === 'verify-called')).toHaveLength(verifyCalls)
+      expect(existsSync(join(f.home, 'database-generation.json'))).toBe(false)
+      expect(next.error).toContain('--retry')
+    } else {
+      await f.ready()
+      expect(f.sessions()[0]).toMatchObject({
+        operationId: firstId,
+        outcome: 'completed',
+        verificationFailed: false,
+      })
+      expect(f.journals()[0]!.payload.phase).toBe('verified')
+      expect(f.sessions()[0]!.records.some((r) => r.kind === 'verify-failed')).toBe(false)
+      if (point === 'failure-source-changed') expect(f.journals()[0]!.payload.run!.ordinal).toBe(1)
+      if (point === 'acceptance-unpublished')
+        expect(f.events().filter((e) => e.point === 'verify-called').length).toBeGreaterThan(
+          verifyCalls,
+        )
+    }
+    expect(f.sessions()).toHaveLength(1)
+    expect(f.journals()).toHaveLength(1)
+  } finally {
+    try {
+      await f.close()
+    } finally {
+      activeFixtures?.delete(f)
+    }
+  }
+}
+
 /** SQLite: SIGKILL child / parent / both at `point`, then `start` again. */
 export function registerResumePoint(point: string): void {
   if (!RESUME_POINTS.includes(point)) throw new Error(`unknown RFC-398 resume point ${point}`)
   for (const victim of victims) {
     test.concurrent(
       `${point}: SIGKILL ${victim} preserves one operation and the durable acceptance decision`,
-      async () => {
-        const f = await autoUpgradeFixture()
-        try {
-          const negative = point === 'acceptance-unpublished' || committed.includes(point)
-          if (negative) f.flag('negative-health')
-          const { parent, child } = await atPoint(f, point)
-          if (point === 'intent') expect(f.journals()).toHaveLength(0)
-          const firstId = f.sessions()[0]!.operationId
-          const sourceBefore = readFileSync(join(f.home, 'db.sqlite'))
-          const verifyCalls = f.events().filter((e) => e.point === 'verify-called').length
-          if (victim !== 'parent') f.kill(child)
-          if (victim !== 'child') f.kill(parent.process.pid)
-          await parent.exited
-          f.flag('negative-health', false)
-          f.flag('source-changed', false)
-          f.release(point)
-          if (point === 'refused') {
-            await f.wait(() =>
-              !isProcessAlive(child) ||
-              !existsSync(join(f.home, 'database-migrations/auto-upgrade/active.json'))
-                ? true
-                : null,
-            )
-            expect(f.sessions()[0]!.records.at(-1)).toMatchObject({
-              kind: 'refused',
-              data: { reason: 'plan-blocked' },
-            })
-            clearTarget(f)
-          }
-          const next = f.start()
-          // Killing P alone does not interrupt C's already computed negative result. C must
-          // publish it and roll back. Killing C before publication allows a new healthy verify.
-          const mustRollback =
-            committed.includes(point) || (point === 'acceptance-unpublished' && victim === 'parent')
-          if (mustRollback) {
-            expect(await next.exited).toBe(1)
-            expect(f.sessions()[0]).toMatchObject({
-              operationId: firstId,
-              outcome: 'failed',
-              verificationFailed: true,
-            })
-            expect(f.journals()[0]!.payload.status).toBe('rolled-back')
-            expect(readFileSync(join(f.home, 'db.sqlite'))).toEqual(sourceBefore)
-            expect(f.events().filter((e) => e.point === 'verify-called')).toHaveLength(verifyCalls)
-            expect(existsSync(join(f.home, 'database-generation.json'))).toBe(false)
-            expect(next.error).toContain('--retry')
-          } else {
-            await f.ready()
-            expect(f.sessions()[0]).toMatchObject({
-              operationId: firstId,
-              outcome: 'completed',
-              verificationFailed: false,
-            })
-            expect(f.journals()[0]!.payload.phase).toBe('verified')
-            expect(f.sessions()[0]!.records.some((r) => r.kind === 'verify-failed')).toBe(false)
-            if (point === 'failure-source-changed')
-              expect(f.journals()[0]!.payload.run!.ordinal).toBe(1)
-            if (point === 'acceptance-unpublished')
-              expect(f.events().filter((e) => e.point === 'verify-called').length).toBeGreaterThan(
-                verifyCalls,
-              )
-          }
-          expect(f.sessions()).toHaveLength(1)
-          expect(f.journals()).toHaveLength(1)
-        } finally {
-          await f.close()
-        }
-      },
+      () => runResumeCase(point, victim),
       240_000,
     )
   }
 }
 
-/** PostgreSQL: the same interruption keeps the session's database allocations. */
-export function registerPostgresqlResumePoint(point: string): void {
-  if (!POSTGRESQL_RESUME_POINTS.includes(point))
-    throw new Error(`unknown RFC-398 PostgreSQL resume point ${point}`)
-  describeRfc398Postgresql('PostgreSQL interrupted sessions retain allocations', () => {
-    for (const victim of victims)
-      test.concurrent(
-        `${point}: kill ${victim}; same operation/run never creates another database`,
-        async () => {
-          const f = await postgresqlAutoUpgradeFixture()
+/**
+ * SQLite phase-family batch: runs `points.length × 3` independent `(point, victim)` cases under a
+ * bounded concurrency pool (`concurrency = 3`) in `beforeAll(600_000)`, capturing per-case results
+ * so every test reports exact individual attribution and `afterAll` force-closes any active child.
+ */
+export function registerResumePoints(points: readonly string[]): void {
+  if (points.length === 0) throw new Error('registerResumePoints requires at least one point')
+  const seen = new Set<string>()
+  for (const point of points) {
+    if (!RESUME_POINTS.includes(point)) throw new Error(`unknown RFC-398 resume point ${point}`)
+    if (seen.has(point)) throw new Error(`duplicate RFC-398 resume point ${point}`)
+    seen.add(point)
+  }
+
+  const cases = points.flatMap((point) =>
+    victims.map((victim) => ({
+      key: `${point}:${victim}`,
+      point,
+      victim,
+      title: `${point}: SIGKILL ${victim} preserves one operation and the durable acceptance decision`,
+    })),
+  )
+
+  describe(`RFC-398 auto-upgrade resume (${points.join(', ')})`, () => {
+    const outcomes = new Map<string, ResumeCaseOutcome>()
+    const activeFixtures = new Set<AutoUpgradeFixture>()
+
+    beforeAll(async () => {
+      const queue = [...cases]
+      const worker = async () => {
+        while (queue.length > 0) {
+          const entry = queue.shift()!
           try {
-            if (point === 'acceptance-published') f.flag('negative-health')
-            f.barriers([point])
-            const parent = f.start()
-            const child = await f.reached(point)
-            const allocations = f.allocations()
-            expect(allocations).toHaveLength(2)
-            if (victim !== 'parent') f.kill(child.pid)
-            if (victim !== 'child') f.kill(parent.process.pid)
-            await parent.exited
-            f.flag('negative-health', false)
-            f.release(point)
-            const next = f.start()
-            if (point === 'acceptance-published') {
-              expect(await next.exited).toBe(1)
-              expect(f.sessions()[0]!.outcome).toBe('failed')
-              expect(f.journals()[0]!.payload.status).toBe('rolled-back')
-            } else {
-              await f.ready()
-              expect(f.sessions()[0]!.outcome).toBe('completed')
-            }
-            expect(f.allocations()).toEqual(allocations)
-            expect(f.journals()).toHaveLength(1)
-          } finally {
-            await f.close()
+            await runResumeCase(entry.point, entry.victim, activeFixtures)
+            outcomes.set(entry.key, { ok: true })
+          } catch (error) {
+            outcomes.set(entry.key, { ok: false, error })
           }
-        },
-        300_000,
+        }
+      }
+      await Promise.all(
+        Array.from({ length: Math.min(SQLITE_RESUME_CONCURRENCY, queue.length) }, worker),
       )
+    }, 600_000)
+
+    afterAll(async () => {
+      const lingering = [...activeFixtures]
+      activeFixtures.clear()
+      await Promise.all(lingering.map((fixture) => fixture.close().catch(() => undefined)))
+    }, 60_000)
+
+    for (const entry of cases) {
+      test(entry.title, () => {
+        const outcome = outcomes.get(entry.key)
+        if (!outcome) {
+          throw new Error(`RFC-398 resume case ${entry.key} did not execute during beforeAll`)
+        }
+        if (!outcome.ok) throw outcome.error
+      })
+    }
   })
 }

@@ -23,6 +23,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -109,12 +111,12 @@ function registerProviderRepoGroupHttpCases(provider: ProviderHarness): void {
     const previousAppHome = process.env.AGENT_WORKFLOW_HOME
     cleanup = () => {
       rmSync(tmp, { recursive: true, force: true })
-      if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+      if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
     }
     const appHome = join(tmp, 'home')
     mkdirSync(appHome, { recursive: true })
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     application = await createProviderHttpApplication(provider, {
       token: TOKEN,
       configPath: join(tmp, 'config.json'),

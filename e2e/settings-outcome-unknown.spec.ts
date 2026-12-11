@@ -19,20 +19,17 @@
 // 用例用 `page.route` 把保存请求**中途掐断**（不是回错误码——错误码是"已知失败"，
 // 那是另一条路径），精确复现"响应丢失"。
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(120_000)
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function primeToken(page: Page): Promise<void> {

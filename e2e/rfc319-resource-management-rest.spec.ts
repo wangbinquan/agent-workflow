@@ -99,12 +99,13 @@
 // 一次 `page.route` 都不用：所有拒绝分支都由**真的**被拒动作产生——真 schema、真事务、
 // 真安装器、真 zip。
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { defaultSystemMockToolPath, startDaemon, type DaemonHandle } from './harness'
+import { defaultSystemMockToolPath, type DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(150_000)
 
@@ -363,8 +364,8 @@ async function exportPackageToDisk(
   return suggested
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   systemMockTool = defaultSystemMockToolPath()
   fixtureDir = mkdtempSync(join(tmpdir(), 'rfc319-res-rest-'))
   // 刻意**不创建**这个文件：它就是「插件路径敲错了」的那一条 spec。
@@ -404,7 +405,6 @@ test.afterEach(async ({ page }) => {
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   if (fixtureDir !== undefined) rmSync(fixtureDir, { recursive: true, force: true })
 })
 

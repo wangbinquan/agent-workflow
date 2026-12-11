@@ -45,6 +45,8 @@ import {
 import { mkdtempSync as createFixtureDirectory, rmSync as removeFixtureDirectory } from 'node:fs'
 import { tmpdir as fixtureTmpDirectory } from 'node:os'
 import { join as joinFixturePath } from 'node:path'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const ROUTE_TOKEN = 'a'.repeat(64)
 const NOW = 1_700_000_000_000
@@ -394,8 +396,8 @@ describeEachProvider('RFC-309 — the template routes', (harness) => {
       } finally {
         application = undefined
         if (homeAssigned) {
-          if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-          else process.env.AGENT_WORKFLOW_HOME = previousHome
+          if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+          else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
         }
         if (ownedHome !== undefined)
           removeFixtureDirectory(ownedHome, { recursive: true, force: true })
@@ -413,7 +415,7 @@ describeEachProvider('RFC-309 — the template routes', (harness) => {
         joinFixturePath(fixtureTmpDirectory(), 'rfc359-w49-template-'),
       )
       previousHome = process.env.AGENT_WORKFLOW_HOME
-      process.env.AGENT_WORKFLOW_HOME = ownedHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', ownedHome)
       homeAssigned = true
       application = await createProviderHttpApplication(harness, {
         token: TOKEN,

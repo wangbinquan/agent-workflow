@@ -17,12 +17,13 @@
 // cookie / localStorage token and the WS subscribe handshake is the
 // new attack surface.
 
-import { test, expect, type BrowserContext } from '@playwright/test'
+import { expect, type BrowserContext } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { initGitRepo, repoRemoteUrl } from './command'
 
 let daemon: DaemonHandle
@@ -201,16 +202,15 @@ async function primeAuthForContext(ctx: BrowserContext, user: SeededUser): Promi
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   seededCollabAgentId = ''
-  daemon = await startDaemon()
+  daemon = sharedDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-collab-'))
   writeFileSync(join(repoDir, 'README.md'), '# collab fixture\n', 'utf-8')
   initGitRepo(repoDir)
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   if (repoDir !== undefined) {
     try {
       rmSync(repoDir, { recursive: true, force: true })

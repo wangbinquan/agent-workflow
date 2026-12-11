@@ -11,9 +11,10 @@
 //
 // ③④ 依赖 ACL 写入后 WS 的 `resource-acl.changed` 帧让三张列表重取（useWebSocket.ts）。
 
-import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { DEVELOPMENT_TYPE_REF as TYPE_REF } from './development-type-ref'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -84,12 +85,8 @@ function templateCard(page: Page) {
   return page.locator('article.employee-summary-card', { hasText: TEMPLATE_NAME })
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('RFC-330: 岗位模版默认私有；只读 / 可编辑档位不刷新页面即在卡片上收敛；工具 /acl 同形', async ({

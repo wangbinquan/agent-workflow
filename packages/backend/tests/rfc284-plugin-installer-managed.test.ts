@@ -17,6 +17,8 @@ import {
   PluginInstallFailedError,
   PluginInstallTimeoutError,
 } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -28,7 +30,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(pluginsDir, { recursive: true, force: true }).catch(() => undefined)
-  delete process.env.FAKE_NPM_MODE
+  scopedEnv.unset('FAKE_NPM_MODE')
 })
 
 async function installErr(opts: { npmBin?: string; timeoutMs?: number } = {}): Promise<unknown> {
@@ -44,7 +46,7 @@ async function installErr(opts: { npmBin?: string; timeoutMs?: number } = {}): P
 
 describe('rfc284 T16: pluginInstaller → runManagedProcess（C7 对拍锁）', () => {
   test('C7-1: >64KB stderr 的失败详情 = 头 2KB 切片（HEAD 在、TAIL 不在）', async () => {
-    process.env.FAKE_NPM_MODE = 'huge-stderr'
+    scopedEnv.set('FAKE_NPM_MODE', 'huge-stderr')
     const err = await installErr()
     expect(err).toBeInstanceOf(PluginInstallFailedError)
     const failed = err as PluginInstallFailedError
@@ -55,7 +57,7 @@ describe('rfc284 T16: pluginInstaller → runManagedProcess（C7 对拍锁）', 
   })
 
   test('C7-2: 信号死 → PluginInstallFailedError（非超时、非 spawn 错）', async () => {
-    process.env.FAKE_NPM_MODE = 'self-kill'
+    scopedEnv.set('FAKE_NPM_MODE', 'self-kill')
     const err = await installErr()
     expect(err).toBeInstanceOf(PluginInstallFailedError)
     const failed = err as PluginInstallFailedError
@@ -66,7 +68,7 @@ describe('rfc284 T16: pluginInstaller → runManagedProcess（C7 对拍锁）', 
   })
 
   test('C7-3: 超时 → PluginInstallTimeoutError（树杀真死后报错）', async () => {
-    process.env.FAKE_NPM_MODE = 'timeout'
+    scopedEnv.set('FAKE_NPM_MODE', 'timeout')
     const err = await installErr({ timeoutMs: 400 })
     expect(err).toBeInstanceOf(PluginInstallTimeoutError)
     expect((err as PluginInstallTimeoutError).timeoutMs).toBe(400)

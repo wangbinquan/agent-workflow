@@ -49,6 +49,8 @@ import { mkdtempSync as createFixtureDirectory, rmSync as removeFixtureDirectory
 import { tmpdir as fixtureTmpDirectory } from 'node:os'
 import { join as joinFixturePath } from 'node:path'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 /** RFC-669: the task topic the projection harness publishes on (the module singleton's role before). */
 const taskTopic = testTaskRealtimeTopic()
@@ -454,7 +456,7 @@ describeEachProvider('RFC-009-T1 PATCH /api/reviews/:nodeRunId/comments/:id rout
         joinFixturePath(fixtureTmpDirectory(), 'rfc359-w49-review-'),
       )
       previousHome = process.env.AGENT_WORKFLOW_HOME
-      process.env.AGENT_WORKFLOW_HOME = ownedHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', ownedHome)
       homeAssigned = true
       application = await createProviderHttpApplication(harness, {
         token: input.token,
@@ -477,8 +479,8 @@ describeEachProvider('RFC-009-T1 PATCH /api/reviews/:nodeRunId/comments/:id rout
       } finally {
         application = undefined
         if (homeAssigned) {
-          if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-          else process.env.AGENT_WORKFLOW_HOME = previousHome
+          if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+          else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
         }
         if (ownedHome !== undefined)
           removeFixtureDirectory(ownedHome, { recursive: true, force: true })

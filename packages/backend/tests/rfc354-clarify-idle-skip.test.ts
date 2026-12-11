@@ -45,6 +45,7 @@ import { buildScopeUpstreams } from '../src/modules/task-execution/engine/scope/
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -349,21 +350,6 @@ async function seedWorkflowAndTask(
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 describe('RFC-354 D7 — runtime: an untriggered clarify gate settles as one skipped row', () => {
   let h: Harness
   beforeEach(async () => {
@@ -371,16 +357,14 @@ describe('RFC-354 D7 — runtime: an untriggered clarify gate settles as one ski
   })
   afterEach(() => h.cleanup())
 
-  async function run(taskId: string, env: Record<string, string>): Promise<void> {
-    await withEnv(env, () =>
-      runTask({
-        taskId,
-        db: h.db,
-        appHome: h.appHome,
-        binaryOverride: ['bun', 'run', MOCK_OPENCODE],
-        sessionRestartBudget: 0,
-      }),
-    )
+  async function run(taskId: string): Promise<void> {
+    await runTask({
+      taskId,
+      db: h.db,
+      appHome: h.appHome,
+      binaryOverride: ['bun', 'run', MOCK_OPENCODE],
+      sessionRestartBudget: 0,
+    })
   }
 
   async function statusByNode(taskId: string): Promise<Map<string, string[]>> {
@@ -396,7 +380,7 @@ describe('RFC-354 D7 — runtime: an untriggered clarify gate settles as one ski
   test('unwired self gate: nobody can ask → one skipped row (clarify-gate-idle), task done', async () => {
     await seedAgent(h.db, 'designer', ['design'])
     const taskId = await seedWorkflowAndTask(h, SELF_UNWIRED_DEF, { req: 'pick' })
-    await run(taskId, { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ design: 'D' }) })
+    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ design: 'D' }) }, () => run(taskId))
 
     const { nodeRuns } = tablesOf(h.db)
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
@@ -417,13 +401,16 @@ describe('RFC-354 D7 — runtime: an untriggered clarify gate settles as one ski
     await seedAgent(h.db, 'judge', ['go'], ['go'])
     await seedAgent(h.db, 'designer', ['design'])
     const taskId = await seedWorkflowAndTask(h, SELF_BRANCH_DEF, { req: 'pick' })
-    await run(taskId, {
-      MOCK_OPENCODE_OUTPUTS_BY_AGENT: JSON.stringify({
-        judge: { go: 'not today' },
-        designer: { design: 'D' },
-      }),
-      MOCK_OPENCODE_INACTIVE_PORTS: JSON.stringify({ judge: ['go'] }),
-    })
+    await withEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS_BY_AGENT: JSON.stringify({
+          judge: { go: 'not today' },
+          designer: { design: 'D' },
+        }),
+        MOCK_OPENCODE_INACTIVE_PORTS: JSON.stringify({ judge: ['go'] }),
+      },
+      () => run(taskId),
+    )
 
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('done')
@@ -437,13 +424,16 @@ describe('RFC-354 D7 — runtime: an untriggered clarify gate settles as one ski
     await seedAgent(h.db, 'designer', ['design'], ['design'])
     await seedAgent(h.db, 'questioner', ['summary'])
     const taskId = await seedWorkflowAndTask(h, CROSS_DEF, { topic: 't' })
-    await run(taskId, {
-      MOCK_OPENCODE_OUTPUTS_BY_AGENT: JSON.stringify({
-        designer: { design: 'D' },
-        questioner: { summary: 'S' },
-      }),
-      MOCK_OPENCODE_INACTIVE_PORTS: JSON.stringify({ designer: ['design'] }),
-    })
+    await withEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS_BY_AGENT: JSON.stringify({
+          designer: { design: 'D' },
+          questioner: { summary: 'S' },
+        }),
+        MOCK_OPENCODE_INACTIVE_PORTS: JSON.stringify({ designer: ['design'] }),
+      },
+      () => run(taskId),
+    )
 
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('done')

@@ -23,12 +23,13 @@
 //   routes/resourcePackages.ts:343-410   commit 逐条重算 allowedActions
 //   components/ResourcePackageImportDialog.tsx:1120-1210  逐项 Segmented + 目标选择
 
-import { expect, test, type Page } from '@playwright/test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { expect, type Page } from '@playwright/test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -67,8 +68,8 @@ const listAgents = (): Promise<AgentRow[]> => api<AgentRow[]>('/api/agents')
 const listSkills = (): Promise<Array<{ id: string; name: string }>> =>
   api<Array<{ id: string; name: string }>>('/api/skills')
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   workDir = mkdtempSync(join(tmpdir(), 'rfc319-res39-'))
 
   sourceSkillId = (
@@ -106,7 +107,13 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+  if (workDir !== undefined) {
+    try {
+      rmSync(workDir, { recursive: true, force: true })
+    } catch {
+      /* ignore */
+    }
+  }
 })
 
 async function openImportTab(page: Page): Promise<void> {

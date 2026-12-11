@@ -10,7 +10,7 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,13 +24,13 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
 import ts from 'typescript'
 import { inverseRfc372ClarifyRootBinding } from './helpers/rfc372ClarifyRootInverse'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_RUNTIME = resolve(import.meta.dir, 'fixtures', 'rfc372-native-runtime.ts')
 
 // Each self/cross × runtime × session-mode case drives actual scheduler rounds
 // and native mock processes. Allow process startup and continuation on busy CI
 // hosts; assertions still require the original Task to reach its real terminal state.
-setDefaultTimeout(60_000)
 
 // A provider-neutral store alone is insufficient: both real HTTP bootstrap
 // roots must supply the generator, or PostgreSQL responds "unavailable".
@@ -59,7 +59,7 @@ test('both daemon bootstraps bind follow-up generation into the original clarify
       ),
     ).toThrow('clarify root inverse unreviewed')
   }
-})
+}, 60_000)
 
 async function buildHarness() {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc026-parity-'))
@@ -176,21 +176,6 @@ async function setup(
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 const CLARIFY_BODY = JSON.stringify({
   questions: [
     {
@@ -207,8 +192,8 @@ describe('RFC-372 mindmap uses the original TaskEngine continuation', () => {
   let h: Awaited<ReturnType<typeof buildHarness>>
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
   for (const protocol of ['opencode', 'claude-code'] as const)
     for (const sessionMode of ['isolated', 'inline'] as const)
       for (const cross of [false, true]) {
@@ -223,10 +208,21 @@ describe('RFC-372 mindmap uses the original TaskEngine continuation', () => {
             binaryOverride: cmd,
             sessionRestartBudget: 0,
           }
-          const capture = { [`${prefix}_CAPTURE_ARGV_TO`]: h.argvPath }
-          await withEnv({ ...capture, [`${prefix}_CLARIFY_BODY`]: CLARIFY_BODY }, () =>
-            runTask(common),
-          )
+          await (prefix === 'MOCK_OPENCODE'
+            ? withEnv(
+                {
+                  MOCK_OPENCODE_CAPTURE_ARGV_TO: h.argvPath,
+                  MOCK_OPENCODE_CLARIFY_BODY: CLARIFY_BODY,
+                },
+                () => runTask(common),
+              )
+            : withEnv(
+                {
+                  MOCK_CLAUDE_CAPTURE_ARGV_TO: h.argvPath,
+                  MOCK_CLAUDE_CLARIFY_BODY: CLARIFY_BODY,
+                },
+                () => runTask(common),
+              ))
           const { clarifyRounds } = tablesOf(h.db)
           const round = (
             await h.db.select().from(clarifyRounds).where(eq(clarifyRounds.taskId, taskId))
@@ -255,10 +251,21 @@ describe('RFC-372 mindmap uses the original TaskEngine continuation', () => {
             actor: { userId: 'u1', role: 'owner' },
           })
           await reenterScheduler(h.db, taskId)
-          await withEnv(
-            { ...capture, [`${prefix}_OUTPUTS`]: JSON.stringify({ design: 'ok' }) },
-            () => runTask(common),
-          )
+          await (prefix === 'MOCK_OPENCODE'
+            ? withEnv(
+                {
+                  MOCK_OPENCODE_CAPTURE_ARGV_TO: h.argvPath,
+                  MOCK_OPENCODE_OUTPUTS: JSON.stringify({ design: 'ok' }),
+                },
+                () => runTask(common),
+              )
+            : withEnv(
+                {
+                  MOCK_CLAUDE_CAPTURE_ARGV_TO: h.argvPath,
+                  MOCK_CLAUDE_OUTPUTS: JSON.stringify({ design: 'ok' }),
+                },
+                () => runTask(common),
+              ))
           expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
           expect(
             (await h.db.select().from(clarifyRounds).where(eq(clarifyRounds.id, round.id)))[0]
@@ -277,7 +284,7 @@ describe('RFC-372 mindmap uses the original TaskEngine continuation', () => {
               expect(argv).not.toContain('--session')
               expect(argv).not.toContain('--resume')
             }
-        })
+        }, 60_000)
       }
 })
 
@@ -288,4 +295,4 @@ test('the common daemon graph routes the selected observation and task bundle th
     expect(source).toContain('observation: observationModules')
     expect(source).toContain('taskExecution: taskExecutionModules')
   }
-})
+}, 60_000)

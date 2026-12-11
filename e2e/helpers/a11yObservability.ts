@@ -174,21 +174,36 @@ export interface ObservationScanScope {
   readonly search: string
 }
 
-/** "All", one workflow and one of its tasks — seeded once per observability spec daemon. */
-export async function seedObservationScopes(
+const observationScopesByDaemon = new WeakMap<
+  DaemonHandle,
+  Promise<readonly ObservationScanScope[]>
+>()
+
+/** "All", one workflow and one of its tasks — seeded once per worker daemon (idempotent WeakMap). */
+export function seedObservationScopes(
   daemon: DaemonHandle,
 ): Promise<readonly ObservationScanScope[]> {
-  const taskId = await seedTerminalTask(daemon, 'observations')
-  const response = await fetch(`${daemon.baseUrl}/api/tasks/${taskId}`, {
-    headers: { Authorization: `Bearer ${daemon.token}` },
-  })
-  expect(response.ok).toBe(true)
-  const { workflowId } = (await response.json()) as { workflowId: string }
-  return [
-    { label: 'all', search: 'aspect=overview' },
-    { label: 'workflow', search: `type=workflow&cap=${workflowId}` },
-    { label: 'task', search: `type=workflow&unit=${taskId}` },
-  ]
+  let pending = observationScopesByDaemon.get(daemon)
+  if (!pending) {
+    pending = (async () => {
+      const taskId = await seedTerminalTask(daemon, 'observations')
+      const response = await fetch(`${daemon.baseUrl}/api/tasks/${taskId}`, {
+        headers: { Authorization: `Bearer ${daemon.token}` },
+      })
+      expect(response.ok).toBe(true)
+      const { workflowId } = (await response.json()) as { workflowId: string }
+      return [
+        { label: 'all', search: 'aspect=overview' },
+        { label: 'workflow', search: `type=workflow&cap=${workflowId}` },
+        { label: 'task', search: `type=workflow&unit=${taskId}` },
+      ] as const
+    })().catch((error) => {
+      observationScopesByDaemon.delete(daemon)
+      throw error
+    })
+    observationScopesByDaemon.set(daemon, pending)
+  }
+  return pending
 }
 
 async function scanOneObservationScope(

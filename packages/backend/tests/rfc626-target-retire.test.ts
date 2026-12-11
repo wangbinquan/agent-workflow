@@ -34,135 +34,139 @@ setDefaultTimeout(60_000)
 
 const RETIRED_AT = 999
 
-describeV3Providers('RFC-626 retiring a target generation by its stored identity', (h) => {
-  /**
-   * The port of a binary whose target contract is not the one this generation was built
-   * with: the product schema, while the generation holds the synthetic one.
-   */
-  function port() {
-    return createTargetGenerationPort({
-      appHome: h.appHome,
-      registry: persistenceSchema,
-      head: h.head,
-      catalogCache: h.catalogCache,
-      now: () => RETIRED_AT,
-      postgresql: {
-        open: async () => openConversionTarget({ runtime: h.runtime }),
-        preflight: async () => {
-          throw new Error('unused-preflight')
+describeV3Providers(
+  'RFC-626 retiring a target generation by its stored identity',
+  (h) => {
+    /**
+     * The port of a binary whose target contract is not the one this generation was built
+     * with: the product schema, while the generation holds the synthetic one.
+     */
+    function port() {
+      return createTargetGenerationPort({
+        appHome: h.appHome,
+        registry: persistenceSchema,
+        head: h.head,
+        catalogCache: h.catalogCache,
+        now: () => RETIRED_AT,
+        postgresql: {
+          open: async () => openConversionTarget({ runtime: h.runtime }),
+          preflight: async () => {
+            throw new Error('unused-preflight')
+          },
         },
-      },
+      })
+    }
+    const identity = (generationId: string = h.generationId) => ({
+      generationId,
+      provider: h.targetProvider,
+      location: h.targetLocation,
     })
-  }
-  const identity = (generationId: string = h.generationId) => ({
-    generationId,
-    provider: h.targetProvider,
-    location: h.targetLocation,
-  })
-  /** The generation row a target port writes when it creates the target. */
-  async function register(
-    meta: MigrationMetaStore,
-    options: { readonly runId?: string; readonly provider?: DatabaseProvider } = {},
-  ): Promise<void> {
-    await h.target.transaction((tx) =>
-      meta.withConnection(tx).insert('generations', {
-        generationId: h.generationId,
-        schemaEpoch: 2,
-        role: 'converted',
-        state: 'prepared',
-        provider: options.provider ?? h.targetProvider,
-        operationId: h.operationId,
-        runId: options.runId ?? null,
-        sourceGenerationId: 'dbg_rfc626_fixture_source',
+    /** The generation row a target port writes when it creates the target. */
+    async function register(
+      meta: MigrationMetaStore,
+      options: { readonly runId?: string; readonly provider?: DatabaseProvider } = {},
+    ): Promise<void> {
+      await h.target.transaction((tx) =>
+        meta.withConnection(tx).insert('generations', {
+          generationId: h.generationId,
+          schemaEpoch: 2,
+          role: 'converted',
+          state: 'prepared',
+          provider: options.provider ?? h.targetProvider,
+          operationId: h.operationId,
+          runId: options.runId ?? null,
+          sourceGenerationId: 'dbg_rfc626_fixture_source',
+          contractDigest: fixtureHead.contract.contract.digest,
+          planDigest: fixtureHead[h.targetProvider].digest,
+          activationReceiptDigest: null,
+          createdAt: 123,
+          activatedAt: null,
+          retiredAt: null,
+        }),
+      )
+    }
+    const generation = async (meta: MigrationMetaStore) =>
+      (await meta.select('generations', { generationId: h.generationId }))[0]!
+
+    test('a generation built for another target contract cannot be opened and can be retired', async () => {
+      const f = await convertedTarget(h, seedRows)
+      await register(f.meta, { runId: f.runId })
+      expect(fixtureHead.contract.contract.digest).not.toBe(h.head.contract.contract.digest)
+      await expect(port().open(identity())).rejects.toThrow('v3-target-generation-mismatch')
+
+      expect(await port().retire(identity())).toBe('retired')
+      expect(await generation(f.meta)).toMatchObject({
+        state: 'retired',
+        retiredAt: RETIRED_AT,
+        // What the generation was built with stays on record.
         contractDigest: fixtureHead.contract.contract.digest,
         planDigest: fixtureHead[h.targetProvider].digest,
-        activationReceiptDigest: null,
-        createdAt: 123,
-        activatedAt: null,
-        retiredAt: null,
-      }),
-    )
-  }
-  const generation = async (meta: MigrationMetaStore) =>
-    (await meta.select('generations', { generationId: h.generationId }))[0]!
+      })
+      // Its run is retired with it; business rows are not touched.
+      expect((await f.meta.migrationRun(f.runId))?.state).toBe('retired')
+      expect(await targetIds(h, 'fx_users')).toEqual([SYSTEM_USER])
+      expect(await fixtureHandle(h).firstLiveWriteAt()).toBeNull()
 
-  test('a generation built for another target contract cannot be opened and can be retired', async () => {
-    const f = await convertedTarget(h, seedRows)
-    await register(f.meta, { runId: f.runId })
-    expect(fixtureHead.contract.contract.digest).not.toBe(h.head.contract.contract.digest)
-    await expect(port().open(identity())).rejects.toThrow('v3-target-generation-mismatch')
-
-    expect(await port().retire(identity())).toBe('retired')
-    expect(await generation(f.meta)).toMatchObject({
-      state: 'retired',
-      retiredAt: RETIRED_AT,
-      // What the generation was built with stays on record.
-      contractDigest: fixtureHead.contract.contract.digest,
-      planDigest: fixtureHead[h.targetProvider].digest,
+      // Asked again — after a restart, say — it says so and changes nothing.
+      expect(await port().retire(identity())).toBe('already-retired')
+      expect(await generation(f.meta)).toMatchObject({ state: 'retired', retiredAt: RETIRED_AT })
     })
-    // Its run is retired with it; business rows are not touched.
-    expect((await f.meta.migrationRun(f.runId))?.state).toBe('retired')
-    expect(await targetIds(h, 'fx_users')).toEqual([SYSTEM_USER])
-    expect(await fixtureHandle(h).firstLiveWriteAt()).toBeNull()
 
-    // Asked again — after a restart, say — it says so and changes nothing.
-    expect(await port().retire(identity())).toBe('already-retired')
-    expect(await generation(f.meta)).toMatchObject({ state: 'retired', retiredAt: RETIRED_AT })
-  })
+    test('it is the retirement an opened handle runs', async () => {
+      const meta = await installFixtureTarget(h)
+      await register(meta)
+      expect(await fixtureHandle(h).retireIfUnwritten()).toBe('retired')
+      expect(await port().retire(identity())).toBe('already-retired')
+    })
 
-  test('it is the retirement an opened handle runs', async () => {
-    const meta = await installFixtureTarget(h)
-    await register(meta)
-    expect(await fixtureHandle(h).retireIfUnwritten()).toBe('retired')
-    expect(await port().retire(identity())).toBe('already-retired')
-  })
+    test('a generation that has taken its first write is not retired', async () => {
+      const meta = await installFixtureTarget(h)
+      await register(meta)
+      await h.target.transaction((tx) => markFirstLiveWrite(tx, h.generationId, 456))
+      expect(await port().retire(identity())).toBe('written')
+      expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
+    })
 
-  test('a generation that has taken its first write is not retired', async () => {
-    const meta = await installFixtureTarget(h)
-    await register(meta)
-    await h.target.transaction((tx) => markFirstLiveWrite(tx, h.generationId, 456))
-    expect(await port().retire(identity())).toBe('written')
-    expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
-  })
+    test('a generation the database does not hold is absent', async () => {
+      const meta = await installFixtureTarget(h)
+      await register(meta)
+      expect(await port().retire(identity('dbg_rfc626_never_built'))).toBe('absent')
+      expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
+    })
 
-  test('a generation the database does not hold is absent', async () => {
-    const meta = await installFixtureTarget(h)
-    await register(meta)
-    expect(await port().retire(identity('dbg_rfc626_never_built'))).toBe('absent')
-    expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
-  })
+    // The target contract and plan are not compared; the kind of database still is.
+    test('a generation stored for the other kind of database is not the one asked for', async () => {
+      const other: DatabaseProvider = h.targetProvider === 'sqlite' ? 'postgresql' : 'sqlite'
+      const meta = await installFixtureTarget(h)
+      await register(meta, { provider: other })
+      await expect(port().retire(identity())).rejects.toThrow('v3-target-generation-mismatch')
+      expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
+      // A location that does not belong to the provider named is refused before anything is opened.
+      await expect(port().retire({ ...identity(), provider: other })).rejects.toThrow(
+        'v3-target-provider-mismatch',
+      )
+    })
 
-  // The target contract and plan are not compared; the kind of database still is.
-  test('a generation stored for the other kind of database is not the one asked for', async () => {
-    const other: DatabaseProvider = h.targetProvider === 'sqlite' ? 'postgresql' : 'sqlite'
-    const meta = await installFixtureTarget(h)
-    await register(meta, { provider: other })
-    await expect(port().retire(identity())).rejects.toThrow('v3-target-generation-mismatch')
-    expect(await generation(meta)).toMatchObject({ state: 'prepared', retiredAt: null })
-    // A location that does not belong to the provider named is refused before anything is opened.
-    await expect(port().retire({ ...identity(), provider: other })).rejects.toThrow(
-      'v3-target-provider-mismatch',
+    test.skipIf(h.targetProvider !== 'sqlite')(
+      'no database at the stored location: absent, and none is created',
+      async () => {
+        const relativePath = 'databases/dbg_rfc626_never_created/db.sqlite'
+        expect(
+          await port().retire({
+            generationId: 'dbg_rfc626_never_created',
+            provider: 'sqlite',
+            location: { kind: 'sqlite-file', relativePath },
+          }),
+        ).toBe('absent')
+        expect(existsSync(join(h.appHome, relativePath))).toBe(false)
+      },
     )
-  })
 
-  test.skipIf(h.targetProvider !== 'sqlite')(
-    'no database at the stored location: absent, and none is created',
-    async () => {
-      const relativePath = 'databases/dbg_rfc626_never_created/db.sqlite'
-      expect(
-        await port().retire({
-          generationId: 'dbg_rfc626_never_created',
-          provider: 'sqlite',
-          location: { kind: 'sqlite-file', relativePath },
-        }),
-      ).toBe('absent')
-      expect(existsSync(join(h.appHome, relativePath))).toBe(false)
-    },
-  )
-
-  // The database was created and the process died before the install transaction committed:
-  // the location exists and holds nothing, so the generation the journal names is not there.
-  test('a database that was created and never installed holds no such generation: absent', async () => {
-    expect(await port().retire(identity())).toBe('absent')
-  })
-})
+    // The database was created and the process died before the install transaction committed:
+    // the location exists and holds nothing, so the generation the journal names is not there.
+    test('a database that was created and never installed holds no such generation: absent', async () => {
+      expect(await port().retire(identity())).toBe('absent')
+    })
+  },
+  { sourceMode: 'none' },
+)

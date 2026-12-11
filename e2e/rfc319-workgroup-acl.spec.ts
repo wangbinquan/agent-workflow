@@ -123,14 +123,14 @@
 
 import {
   expect,
-  test,
   type Browser,
   type BrowserContext,
   type Locator,
   type Page,
 } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(180_000)
 
@@ -499,12 +499,8 @@ async function expectNoAclWriteControls(page: Page, who: string): Promise<void> 
   ).toHaveCount(0)
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 // ---------------------------------------------------------------------------

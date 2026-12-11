@@ -6,7 +6,7 @@ import { patchTaskFixture, taskFixture, workflowFixture, readTaskFixtures } from
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawRows } from '@/platform/persistence/queryHelpers'
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { sql, SQL, StringChunk } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -29,7 +29,6 @@ import { workflowNameExpression } from '@/modules/resource-catalog/infrastructur
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 // Slowest case took 3.03 s on CI run 40433510287 including hooks (1.01 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
 
 const VIEWER: TaskListViewer = { userId: 'w21-owner', canReadAllTasks: true }
 const OPTIONS = { catalogVisibility: 'public' } as const
@@ -244,7 +243,7 @@ describeEachProvider('RFC-359 W21 non-view CTE inlining', (harness) => {
         orderBy: [{ field: 'id', direction: 'asc' }],
       }),
     ).toEqual(storedBefore)
-  })
+  }, 20_000)
 
   test('both SQL forms read the transaction row and rollback leaves every stored byte unchanged', async () => {
     await seed(harness.db)
@@ -272,7 +271,7 @@ describeEachProvider('RFC-359 W21 non-view CTE inlining', (harness) => {
     expect(await compareSql(harness, harness.db, { q: 'transaction only', limit: '3' })).toEqual(
       expected,
     )
-  })
+  }, 20_000)
 })
 
 test('the actual PG client compiles the old/new page and EXPLAIN forms with identical bindings', async () => {
@@ -351,4 +350,4 @@ test('the actual PG client compiles the old/new page and EXPLAIN forms with iden
   } finally {
     await runtime.close()
   }
-})
+}, 20_000)

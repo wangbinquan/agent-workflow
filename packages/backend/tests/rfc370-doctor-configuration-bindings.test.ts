@@ -15,6 +15,8 @@ import {
 import { loadConfig } from '@/config'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { Paths } from '@/platform/configuration/installationPaths'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 function barrier() {
   let resolve!: () => void
@@ -52,12 +54,12 @@ describe('RFC-370 doctor configuration selection', () => {
   beforeEach(() => {
     previousHome = process.env.AGENT_WORKFLOW_HOME
     home = mkdtempSync(join(tmpdir(), 'rfc370-doctor-config-'))
-    process.env.AGENT_WORKFLOW_HOME = home
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home)
   })
 
   afterEach(() => {
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
+    if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
     rmSync(home, { recursive: true, force: true })
   })
 

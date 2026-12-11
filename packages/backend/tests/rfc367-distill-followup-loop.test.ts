@@ -45,6 +45,8 @@ import {
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const NONCE = 'deadbeefcafe0001'
 
@@ -77,12 +79,12 @@ describeEachProvider('RFC-367 runDistill follow-up loop', (harness) => {
     db = harness.db
     previousHome = process.env.AGENT_WORKFLOW_HOME
     temporaryHome = mkdtempSync(join(tmpdir(), 'aw-rfc367-'))
-    process.env.AGENT_WORKFLOW_HOME = temporaryHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', temporaryHome)
   })
 
   afterEach(() => {
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
+    if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
     rmSync(temporaryHome, { recursive: true, force: true })
   })
 

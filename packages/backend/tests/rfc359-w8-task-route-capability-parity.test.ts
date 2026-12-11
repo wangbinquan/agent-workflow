@@ -72,7 +72,7 @@ import {
   workflowFixture,
 } from './helpers/model'
 
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -119,6 +119,8 @@ import { workflowNameExpression } from '@/modules/resource-catalog/infrastructur
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const ulid = monotonicFactory()
 const log = createLogger('test.rfc359-w8')
@@ -127,19 +129,17 @@ const OWNER = 'u_owner'
 const WRITER = 'w'
 
 let APP_HOME = ''
-let PREVIOUS_HOME: string | undefined
 /** 每个用例自己的临时目录（工作树 / 仓库），afterEach 统一回收。 */
 const SCRATCH: string[] = []
 
 beforeAll(() => {
   APP_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc359-w8-'))
-  PREVIOUS_HOME = process.env['AGENT_WORKFLOW_HOME']
-  process.env['AGENT_WORKFLOW_HOME'] = APP_HOME
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', APP_HOME)
 })
 
 afterAll(() => {
-  if (PREVIOUS_HOME === undefined) delete process.env['AGENT_WORKFLOW_HOME']
-  else process.env['AGENT_WORKFLOW_HOME'] = PREVIOUS_HOME
   if (APP_HOME !== '') rmSync(APP_HOME, { recursive: true, force: true })
 })
 

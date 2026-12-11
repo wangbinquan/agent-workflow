@@ -28,7 +28,7 @@ import { readTaskFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as pjoin } from 'node:path'
@@ -89,8 +89,6 @@ function createFusion(
     launchInitiator,
   )
 }
-
-setDefaultTimeout(60_000)
 
 const adminActor: Actor = {
   user: {
@@ -196,8 +194,8 @@ function approvedGlobalMemory(db: DbClient, title: string): string {
 
 describe('RFC-319 —— 融合结果清单穿越隔离边界', () => {
   let h: Harness
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('融合任务把结果清单登记进 force-include 名册（否则 merge-back 会按 ignore 丢掉它）', async () => {
     await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
@@ -256,5 +254,5 @@ describe('RFC-319 —— 融合结果清单穿越隔离边界', () => {
       '名册的消费端（createNodeIso / snapshotNodeIsoFinal 的 force-include 清单）' +
         '必须真的看到这条路径——只写进任务行而消费端读不到，等于没登记',
     ).toContain(PLATFORM_FUSION_MANIFEST)
-  })
+  }, 60_000)
 })

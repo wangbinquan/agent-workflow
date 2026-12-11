@@ -26,6 +26,7 @@ import {
   collectTransitiveSharedBatchPurity,
   collectTransitiveSqliteInMemoryBatchPurity,
   collectTransitiveSqliteMigrationBatchPurity,
+  computeBackendSharedPools,
   FS_WRITE_NAMES,
   isProcessEnvExpr,
   makeBackendImportResolver,
@@ -1277,7 +1278,7 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
       )
     }
     const migrationPgHelperPattern =
-      /(?:^|[^\w/])(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\s*\(/
+      /(?:^|[^\w/])(?:describeQ3PhaseBoundar(?:y|ies)|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\s*\(/
     for (const file of BACKEND_FRONTEND_FAST_PATH_TESTS) {
       expect(existsSync(resolve(REPO_ROOT, file)), `missing fast-path file: ${file}`).toBe(true)
       if (!file.startsWith('packages/backend/tests/architecture/')) {
@@ -2699,6 +2700,123 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ).violations,
     ).toEqual([])
 
+    // RFC-691 T1c / M2: exact single-key literal `{ providers: ['sqlite'] }` is allowed,
+    // while extra keys or postgresql providers remain rejected.
+    expect(
+      analyzeSqliteInMemoryBatchPurity(
+        'packages/backend/tests/clean-sqlite-only.test.ts',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('clean', () => {}, { providers: ['sqlite'] })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteInMemoryBatchPurity(
+        'packages/backend/tests/bad-extra-key-sqlite.test.ts',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('bad', () => {}, { providers: ['sqlite'], resetBetweenTests: false })`,
+        mockResolve,
+      ).violations,
+    ).toContain('provider-override:describeEachProvider')
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/clean-app-sqlite-only.test.ts',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('clean', () => {}, { providers: ['sqlite'] })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-app-extra-key-sqlite.test.ts',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('bad', () => {}, { providers: ['sqlite'], sqliteMigrationsFolder: '/tmp' })`,
+        mockResolve,
+      ).violations,
+    ).toContain('provider-override')
+
+    // RFC-691 T1b-3 / H3: pure read-only `allRouteMeta` is allowed in app pool,
+    // while `registerRoute` and `resetRouteMetaRegistry` remain strictly banned.
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/clean-route-meta.test.ts',
+        `import { allRouteMeta } from '@/platform/http/routeRegistry'\nexport const n = () => allRouteMeta().length`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-route-reset.test.ts',
+        `import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'\nexport const f = () => resetRouteMetaRegistry()`,
+        mockResolve,
+      ).violations.some((v) => v.includes('resetRouteMetaRegistry')),
+    ).toBe(true)
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-route-register.test.ts',
+        `import { registerRoute } from '@/platform/http/routeRegistry'\nexport const f = () => registerRoute({} as never)`,
+        mockResolve,
+      ).violations.some((v) => v.includes('registerRoute')),
+    ).toBe(true)
+
+    // RFC-691 T1b-5 / H4: fail-closed static checks for `useScopedEnv` / `withScopedEnv`.
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/clean-scoped-env.test.ts',
+        `import { beforeEach, test } from 'bun:test'\nimport { useScopedEnv, withScopedEnv } from './helpers/scopedEnv'\nconst env = useScopedEnv()\nbeforeEach(() => { env.set('AGENT_WORKFLOW_HOME', '/tmp/a') })\ntest('ok', async () => { await withScopedEnv({ MOCK_OPENCODE_EXIT_CODE: '1' }, async () => {}) })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    const badScopedEnvCases: readonly [string, string, string][] = [
+      [
+        'reserved AW_TEST_ prefix',
+        `import { test } from 'bun:test'\nimport { useScopedEnv } from './helpers/scopedEnv'\nconst env = useScopedEnv()\ntest('bad', () => { env.set('AW_TEST_PROVIDERS', 'sqlite') })`,
+        'scoped-env:reserved-key:AW_TEST_PROVIDERS',
+      ],
+      [
+        'reserved PATH key',
+        `import { test } from 'bun:test'\nimport { withScopedEnv } from './helpers/scopedEnv'\ntest('bad', () => { withScopedEnv({ PATH: '/tmp' }, () => {}) })`,
+        'scoped-env:reserved-key:PATH',
+      ],
+      [
+        'reserved AW_RELEASE_ prefix',
+        `import { test } from 'bun:test'\nimport { withScopedEnv } from './helpers/scopedEnv'\ntest('bad', () => { withScopedEnv({ AW_RELEASE_MOCK_OPENCODE_BINARY: '/tmp/x' }, () => {}) })`,
+        'scoped-env:reserved-key:AW_RELEASE_MOCK_OPENCODE_BINARY',
+      ],
+      [
+        'non-literal variable key',
+        `import { test } from 'bun:test'\nimport { useScopedEnv } from './helpers/scopedEnv'\nconst env = useScopedEnv()\ntest('bad', () => { const k = 'FOO'; env.set(k, '1') })`,
+        'scoped-env:non-literal-key',
+      ],
+      [
+        'spread in patch',
+        `import { test } from 'bun:test'\nimport { withScopedEnv } from './helpers/scopedEnv'\ntest('bad', () => { const p = { FOO: '1' }; withScopedEnv({ ...p }, () => {}) })`,
+        'scoped-env:patch-spread',
+      ],
+      [
+        'beforeAll mutation disallowed',
+        `import { beforeAll } from 'bun:test'\nimport { useScopedEnv } from './helpers/scopedEnv'\nconst env = useScopedEnv()\nbeforeAll(() => { env.set('AGENT_WORKFLOW_HOME', '/tmp/a') })`,
+        'scoped-env:disallowed-scope',
+      ],
+      [
+        'module top-level mutation disallowed',
+        `import { useScopedEnv } from './helpers/scopedEnv'\nconst env = useScopedEnv()\nenv.set('AGENT_WORKFLOW_HOME', '/tmp/a')`,
+        'scoped-env:disallowed-scope',
+      ],
+      [
+        'test.concurrent disallowed with scopedEnv',
+        `import { test } from 'bun:test'\nimport { useScopedEnv } from './helpers/scopedEnv'\nconst env = useScopedEnv()\ntest.concurrent('bad', () => { env.set('FOO', '1') })`,
+        'scoped-env:concurrent-disallowed',
+      ],
+    ]
+    for (const [label, code, expectedFragment] of badScopedEnvCases) {
+      const res = analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-scoped-env.test.ts',
+        code,
+        mockResolve,
+      )
+      expect(
+        res.violations.some((v) => v.includes(expectedFragment)),
+        `${label}: got ${JSON.stringify(res.violations)}`,
+      ).toBe(true)
+    }
+
     // Frontend source-guards purity: rejects react/RTL/runtime i18n/vi.mock/process.env write; allows static locale dictionaries.
     expect(
       analyzeFrontendSourceGuardPurity(
@@ -3077,6 +3195,18 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(invalidMig).toEqual([])
   }, 60_000)
 
+  test('RFC-690 P0-7c / RFC-691 T1c: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 8 pools', () => {
+    const computed = computeBackendSharedPools(REPO_ROOT)
+    expect(computed.sharedBatchPoolFiles).toEqual([...SHARED_BATCH_POOL_FILES])
+    expect(computed.sharedCorpusClusterFiles).toEqual([...SHARED_CORPUS_CLUSTER_FILES])
+    expect(computed.sqliteMigrationBatchPoolFiles).toEqual([...SQLITE_MIGRATION_BATCH_POOL_FILES])
+    expect(computed.sqliteInMemoryBatchPoolFiles).toEqual([...SQLITE_INMEMORY_BATCH_POOL_FILES])
+    expect(computed.sqliteAppBatchPoolFiles).toEqual([...SQLITE_APP_BATCH_POOL_FILES])
+    expect(computed.sqliteAppCorpusClusterFiles).toEqual([...SQLITE_APP_CORPUS_CLUSTER_FILES])
+    expect(computed.pureSqliteUnitBatchFiles).toEqual([...PURE_SQLITE_UNIT_BATCH_FILES])
+    expect(computed.pureSqliteMigrationTestFiles).toEqual([...PURE_SQLITE_MIGRATION_TEST_FILES])
+  }, 60_000)
+
   test('IMPORTED_BACKEND_TEST_FILES and IMPORTED_FRONTEND_TEST_FILES match exact AST import graphs', () => {
     const resolveBackend = makeBackendImportResolver(REPO_ROOT)
     const allScanFiles = [
@@ -3161,7 +3291,7 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
 
     const metaSet = new Set<string>(BACKEND_TEST_META_GUARD_FILES)
     const pgOnlyHarnessPattern =
-      /(?:^|[^\w/])(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\s*\(/
+      /(?:^|[^\w/])(?:describeQ3PhaseBoundar(?:y|ies)|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\s*\(/
     for (const file of BACKEND_TEST_META_GUARD_FILES) {
       expect(existsSync(resolve(REPO_ROOT, file)), file).toBe(true)
       const text = readCachedRepoFile(file) ?? ''

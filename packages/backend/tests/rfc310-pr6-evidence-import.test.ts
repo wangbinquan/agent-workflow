@@ -7,7 +7,7 @@
 // importStagedTree 单点锁，已有测试覆盖）；⑥manifest schema 自检 + canonical
 // manifestDigest + manifest 本体内容寻址入池。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,8 +17,6 @@ import {
   importPipelineEvidence,
   type PipelineCollectEnvelopeLike,
 } from './helpers/developmentPipelineEvidenceImport'
-
-setDefaultTimeout(120_000)
 
 const HEAD = 'a1'.repeat(20)
 const TARGET = 'b2'.repeat(20)
@@ -109,7 +107,7 @@ describe('rfc310 pr6 T65 — pipeline evidence import', () => {
       manifestDigest: string
     }
     expect(persisted.manifestDigest).toBe(manifest.manifestDigest)
-  })
+  }, 120_000)
 
   test('contract violations reject wholesale: missing referenced file, conflicting fileIds, budget', async () => {
     const evidence = store()
@@ -161,7 +159,7 @@ describe('rfc310 pr6 T65 — pipeline evidence import', () => {
       },
     )
     expect(overBudget).toMatchObject({ ok: false, code: 'pipeline-evidence-import-failed' })
-  })
+  }, 120_000)
 
   test('provider without head binding is forced partial; head/target fall back to expected', async () => {
     const evidence = store()
@@ -180,5 +178,5 @@ describe('rfc310 pr6 T65 — pipeline evidence import', () => {
     expect(out.manifest.completeness).toBe('partial')
     expect(out.manifest.headSha).toBe(HEAD)
     expect(out.manifest.targetSha).toBe(TARGET)
-  })
+  }, 120_000)
 })

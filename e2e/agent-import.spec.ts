@@ -3,8 +3,9 @@
 // remain responsive, and never confuse draft mutation with backend creation.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -47,13 +48,9 @@ async function seedPortableReferences(): Promise<void> {
   })
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   await seedPortableReferences()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function primeAuth(page: Page): Promise<void> {

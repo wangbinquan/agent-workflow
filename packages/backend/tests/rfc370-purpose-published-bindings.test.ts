@@ -1,4 +1,4 @@
-import { expect, test, setDefaultTimeout } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { DevelopmentAdapterContent } from '@/modules/integration/domain/developmentAdapterDefinition'
@@ -43,8 +43,6 @@ const definition = (
   outputBudget: budget,
   timeoutMs: 1000,
 })
-
-setDefaultTimeout(60_000)
 
 describeEachProvider('RFC-370 published purpose programs and coherent staging', (harness) => {
   test('all nine selected operations resolve published content; manifest ACK, cleanup and reconstructed approval stay on the same receivers', async () => {
@@ -449,5 +447,5 @@ describeEachProvider('RFC-370 published purpose programs and coherent staging', 
         force: true,
       })
     }
-  })
+  }, 60_000)
 })

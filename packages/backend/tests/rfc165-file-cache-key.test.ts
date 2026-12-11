@@ -15,7 +15,7 @@ import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspace
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync } from 'node:fs'
 import { removeTempDirSync } from './fixtures/tempDir'
@@ -58,7 +58,6 @@ async function seedRepo(name: string): Promise<string> {
 }
 
 // RFC-254: file:// clone is slow on Windows; default 5s timeout kills the in-flight clone.
-setDefaultTimeout(60_000)
 
 describe('RFC-165 T4 — file cache key v2 + verified lazy re-key', () => {
   beforeEach(() => {
@@ -70,7 +69,7 @@ describe('RFC-165 T4 — file cache key v2 + verified lazy re-key', () => {
     // ubuntu, unreproducible locally). Uppercase in the path pins new ≠ legacy.
     tmp = mkdtempSync(join(tmpdir(), 'aw-RFC165-Key-'))
     appHome = mkdtempSync(join(tmpdir(), 'aw-RFC165-KeyHome-'))
-  })
+  }, 60_000)
 
   test('K1 new canonicalization preserves case + .git; legacy folds both', () => {
     const a = parseGitUrl('file:///tmp/Foo')!
@@ -85,7 +84,7 @@ describe('RFC-165 T4 — file cache key v2 + verified lazy re-key', () => {
     expect(gitUrlLegacyFileCacheKeyWith(c, sha1)!.hash).toBe(la)
     // Non-file URLs have no legacy form.
     expect(gitUrlLegacyFileCacheKeyWith(parseGitUrl('https://x/a.git')!, sha1)).toBe(null)
-  })
+  }, 60_000)
 })
 
 describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', (harness) => {
@@ -101,7 +100,7 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     // ubuntu, unreproducible locally). Uppercase in the path pins new ≠ legacy.
     tmp = mkdtempSync(join(tmpdir(), 'aw-RFC165-Key-'))
     appHome = mkdtempSync(join(tmpdir(), 'aw-RFC165-KeyHome-'))
-  })
+  }, 60_000)
 
   test('K2 pre-165 row is verified + re-keyed in place — no second clone', async () => {
     const repo = await seedRepo('repo-a')
@@ -143,7 +142,7 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     expect(rows[0]!.urlHash).toBe(newHash)
     removeTempDirSync(tmp)
     removeTempDirSync(appHome)
-  })
+  }, 60_000)
 
   test('K3 lossy collision is not adopted — the other repo stays, ours cold-clones', async () => {
     // Two REAL repos whose legacy keys collide: `x` and `x.git`.
@@ -192,5 +191,5 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     expect(hashes).toContain(gitUrlCacheKeyWith(parsedPlain, sha1).hash)
     removeTempDirSync(tmp)
     removeTempDirSync(appHome)
-  })
+  }, 60_000)
 })

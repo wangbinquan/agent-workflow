@@ -48,6 +48,8 @@ import { materializeActionWorkspace } from '@/modules/development-automation/app
 import type { EvidenceArtifactPort } from '@/modules/development-automation/application/ports/evidenceArtifacts'
 import { createHostedEmployeeCaseWorkspaceOperations } from '@/modules/source-control/infrastructure/crewstation/employeeCaseWorkspace'
 import { hostedWorkspaceReference } from '@/modules/source-control/infrastructure/crewstation/workspaceReference'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'aw-hosted-content-'))
@@ -362,7 +364,7 @@ for (const decision of ['resolved', 'unresolved', 'unreaped'] as const) {
       config,
       '[protocol "file"]\n\tallow = always\n[user]\n\tname = Fixture\n\temail = fixture@example.test\n',
     )
-    process.env.GIT_CONFIG_GLOBAL = config
+    scopedEnv.set('GIT_CONFIG_GLOBAL', config)
     const git = async (path: string, args: string[]) => {
       const result = await runGit(path, args)
       if (result.exitCode !== 0) throw new Error(result.stderr)
@@ -466,8 +468,8 @@ for (const decision of ['resolved', 'unresolved', 'unreaped'] as const) {
         for (const name of ['first', 'second'])
           expect(readFileSync(join(baseline, name, 'file.txt'), 'utf8')).toBe('canonical\n')
     } finally {
-      if (previousConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL
-      else process.env.GIT_CONFIG_GLOBAL = previousConfig
+      if (previousConfig === undefined) scopedEnv.unset('GIT_CONFIG_GLOBAL')
+      else scopedEnv.set('GIT_CONFIG_GLOBAL', previousConfig)
       f.close()
     }
   }, 90_000)

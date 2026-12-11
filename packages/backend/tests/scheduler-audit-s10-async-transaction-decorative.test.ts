@@ -23,7 +23,7 @@
 // review 三步序列红绿对照）见 rfc093-db-tx-sync.test.ts。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -37,7 +37,6 @@ import {
 } from './helpers/rfc629SharedProgramRules'
 
 // Building the cached whole-source TypeScript semantic graph take about 7 s per CI-scaled case; allow 30 s.
-setDefaultTimeout(30000)
 
 // ---------------------------------------------------------------------------
 // 行为证明层
@@ -74,7 +73,7 @@ describe('S-10 platform semantics: drizzle + bun:sqlite async transaction is dec
     expect(observed.inTxAtBodyStart).toBe(true)
     expect(observed.inTxAfterFirstAwait).toBe(false) // ← S-10 的核心事实
     expect((await db.select().from(t)).length).toBe(2)
-  })
+  }, 30000)
 
   test('throw after the first await rejects the promise but does NOT roll back already-run statements', async () => {
     const { db } = makeDb()
@@ -92,7 +91,7 @@ describe('S-10 platform semantics: drizzle + bun:sqlite async transaction is dec
     // 正是 lifecycleRepair R2 规则（RFC-052 approve 半提交）的事故根因类。
     const rows = await db.select().from(t)
     expect(rows.length).toBe(2)
-  })
+  }, 30000)
 
   test('the safe primitive WP-7 will wrap: raw bun:sqlite SYNCHRONOUS transaction does roll back on throw', () => {
     const { raw } = makeDb()
@@ -106,7 +105,7 @@ describe('S-10 platform semantics: drizzle + bun:sqlite async transaction is dec
     expect(() => txFn()).toThrow('sync failure')
     const count = raw.query('SELECT COUNT(*) AS n FROM t').get() as { n: number }
     expect(count.n).toBe(0) // 同步回调形态：真回滚
-  })
+  }, 30000)
 })
 
 // ---------------------------------------------------------------------------
@@ -165,7 +164,7 @@ test('S-10 resolves the real async target contract while retaining raw and unkno
   expect(filtered).toContain('function shadow(target: Database) { target.transaction(async')
   expect(filtered).not.toContain('nested.target.transaction(')
   expect(filtered).not.toContain('alias.transaction(')
-})
+}, 30000)
 
 describe('RFC-317 T37（CC-04）—— 原始事务账本元数据校核', () => {
   // RFC-351 —— 只答「回调体是同步的」不够：那只关闭 S-10，没关闭 RFC-338 AC-2。
@@ -176,12 +175,12 @@ describe('RFC-317 T37（CC-04）—— 原始事务账本元数据校核', () =>
         /IMMEDIATE|BUSY_SNAPSHOT|预占/,
       )
     }
-  })
+  }, 30000)
 
   test('账本里的文件都还在（文件没了 ⇒ 这一行是空白许可证，必须删）', () => {
     const gone = Object.keys(RAW_TRANSACTION_SITES).filter(
       (rel) => !existsSync(join(BACKEND_SRC, rel)),
     )
     expect(gone, '死条目会让该路径下未来新增的直调事务被静默放过').toEqual([])
-  })
+  }, 30000)
 })

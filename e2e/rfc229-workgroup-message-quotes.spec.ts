@@ -7,10 +7,11 @@ import { liveSqlitePath } from './storage'
 // transient highlight, and remains contained on a narrow viewport.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { runSqlite } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 let taskId = ''
@@ -106,8 +107,8 @@ async function waitForTaskToSettle(): Promise<void> {
   throw new Error('RFC-229 fixture task did not settle in 30s')
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   const leadAgent = await postJson<{ id: string }>('/api/agents', {
     name: 'rfc229-browser-lead',
     description: 'RFC-229 browser fixture leader',
@@ -184,7 +185,8 @@ test.beforeAll(async () => {
   ]
   runSqlite(
     liveSqlitePath(daemon.home),
-    `PRAGMA foreign_keys=ON;
+    `PRAGMA busy_timeout=5000;
+     PRAGMA foreign_keys=ON;
      BEGIN IMMEDIATE;
      INSERT INTO workgroup_messages (
        id, task_id, round, author_kind, author_member_id, author_user_id,
@@ -192,10 +194,6 @@ test.beforeAll(async () => {
      ) VALUES ${rows.join(',')};
      COMMIT;`,
   )
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 test('quote preview jumps to, focuses, and highlights the triggering message', async ({ page }) => {
@@ -252,32 +250,36 @@ test('quote preview jumps to, focuses, and highlights the triggering message', a
 test('quote stays contained at 390px without widening the chat bubble', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setDaemonTheme('dark')
-  await primeAuth(page)
-  await page.goto(`${daemon.baseUrl}/tasks/${taskId}?tab=chatroom`)
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  try {
+    await primeAuth(page)
+    await page.goto(`${daemon.baseUrl}/tasks/${taskId}?tab=chatroom`)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
-  const reference = page.getByTestId(`wg-msg-reference-${childMessageId}`)
-  const child = page.getByTestId(`wg-msg-${childMessageId}`)
-  await expect(reference).toBeVisible()
-  const geometry = await reference.evaluate((element) => {
-    const parent = element.parentElement
-    const rect = element.getBoundingClientRect()
-    const parentRect = parent?.getBoundingClientRect()
-    const body = element.querySelector<HTMLElement>('.message-reference__body')
-    return {
-      width: rect.width,
-      parentWidth: parentRect?.width ?? 0,
-      overflow: element.scrollWidth - element.clientWidth,
-      lineClamp: body === null ? '' : getComputedStyle(body).webkitLineClamp,
-    }
-  })
-  expect(geometry.width).toBeLessThanOrEqual(geometry.parentWidth)
-  expect(geometry.overflow).toBeLessThanOrEqual(1)
-  expect(geometry.lineClamp).toBe('2')
-  expect(
-    await child.evaluate((element) => element.scrollWidth - element.clientWidth),
-  ).toBeLessThanOrEqual(1)
-  await expectQuoteAxeClean(page)
+    const reference = page.getByTestId(`wg-msg-reference-${childMessageId}`)
+    const child = page.getByTestId(`wg-msg-${childMessageId}`)
+    await expect(reference).toBeVisible()
+    const geometry = await reference.evaluate((element) => {
+      const parent = element.parentElement
+      const rect = element.getBoundingClientRect()
+      const parentRect = parent?.getBoundingClientRect()
+      const body = element.querySelector<HTMLElement>('.message-reference__body')
+      return {
+        width: rect.width,
+        parentWidth: parentRect?.width ?? 0,
+        overflow: element.scrollWidth - element.clientWidth,
+        lineClamp: body === null ? '' : getComputedStyle(body).webkitLineClamp,
+      }
+    })
+    expect(geometry.width).toBeLessThanOrEqual(geometry.parentWidth)
+    expect(geometry.overflow).toBeLessThanOrEqual(1)
+    expect(geometry.lineClamp).toBe('2')
+    expect(
+      await child.evaluate((element) => element.scrollWidth - element.clientWidth),
+    ).toBeLessThanOrEqual(1)
+    await expectQuoteAxeClean(page)
+  } finally {
+    await setDaemonTheme('light')
+  }
 })
 
 test('keyboard jump is immediate when reduced motion is requested', async ({ page }) => {

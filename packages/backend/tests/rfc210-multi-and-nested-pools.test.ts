@@ -18,7 +18,7 @@
 // 这里锁两个形状：平级两个子仓（且节点动的是排序靠后的那个，确保它不是被当作
 // "第一个池"的那一个），以及一层嵌套。
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,25 +29,25 @@ import {
 } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc210-mp-home-'))
 const created: string[] = []
 
 // Must be set in THIS file: `bun test` shares one process locally (so a sibling
 // file's setting leaks and everything looks green) while CI runs --isolate.
-let prevGitGlobal: string | undefined
 const gitCfgDir = mkdtempSync(join(tmpdir(), 'aw-rfc210-mp-gitcfg-'))
 
 beforeAll(() => {
   const cfg = join(gitCfgDir, 'gitconfig')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n')
-  prevGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+})
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', join(gitCfgDir, 'gitconfig'))
 })
 
 afterAll(() => {
-  if (prevGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGitGlobal
   rmSync(gitCfgDir, { recursive: true, force: true })
   for (const d of created) rmSync(d, { recursive: true, force: true })
   rmSync(appHome, { recursive: true, force: true })

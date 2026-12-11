@@ -222,42 +222,49 @@ test('an accepting-writes pointer needs no recovery lock, but a recorded failure
   expect(f.events).toEqual([])
 })
 
-describeV3Providers('provider move recovery probes a real target generation', (h) => {
-  if (h.targetProvider !== 'postgresql') return
-  for (const state of ['prepared', 'active'] as const)
-    test(`a crash before pointer publication resumes only the matching active target: ${state}`, async () => {
-      const f = fixture('switched')
-      await h.installHead()
-      const pool = h.runtime.providerPool()
-      await pool.unsafe(
-        "INSERT INTO agent_workflow_meta.generations (generation_id,schema_epoch,role,state,provider,operation_id,source_generation_id,contract_digest,plan_digest,created_at) VALUES ($1,2,'converted',$2,'postgresql',$3,$4,$5,$6,1)",
-        [
-          targetGenerationId,
-          state,
-          operationId,
-          sourceGenerationId,
-          h.head.contract.contract.digest,
-          h.head.postgresql.digest,
-        ],
-      )
-      await pool.unsafe(
-        "INSERT INTO agent_workflow_meta.generations (generation_id,schema_epoch,role,state,provider,operation_id,contract_digest,plan_digest,created_at) VALUES ('dbg_unrelated_active',2,'converted','active','postgresql','dbm_unrelated_operation',$1,$2,1)",
-        [h.head.contract.contract.digest, h.head.postgresql.digest],
-      )
-      const before = f.manifestBytes()
-      await recoverEpoch2ProviderMove({ ...f.options, postgresqlPoolFactory: () => pool }, f.resume)
-      // The production probe owns and closes the actual target pool on both outcomes.
-      await expect(pool.reserve()).rejects.toThrow()
-      expect(f.events).toEqual(state === 'active' ? ['lock', 'resume'] : [])
-      if (state === 'prepared') expect(f.manifestBytes()).toEqual(before)
-      expect(readGenerationPointerV2(f.options.generationPointerPath).payload.generationId).toBe(
-        state === 'active' ? targetGenerationId : sourceGenerationId,
-      )
-      expect(f.control.get(operationId).phase).toBe(
-        state === 'active' ? 'accepting-writes' : 'switched',
-      )
-    })
-})
+describeV3Providers(
+  'provider move recovery probes a real target generation',
+  (h) => {
+    if (h.targetProvider !== 'postgresql') return
+    for (const state of ['prepared', 'active'] as const)
+      test(`a crash before pointer publication resumes only the matching active target: ${state}`, async () => {
+        const f = fixture('switched')
+        await h.installHead()
+        const pool = h.runtime.providerPool()
+        await pool.unsafe(
+          "INSERT INTO agent_workflow_meta.generations (generation_id,schema_epoch,role,state,provider,operation_id,source_generation_id,contract_digest,plan_digest,created_at) VALUES ($1,2,'converted',$2,'postgresql',$3,$4,$5,$6,1)",
+          [
+            targetGenerationId,
+            state,
+            operationId,
+            sourceGenerationId,
+            h.head.contract.contract.digest,
+            h.head.postgresql.digest,
+          ],
+        )
+        await pool.unsafe(
+          "INSERT INTO agent_workflow_meta.generations (generation_id,schema_epoch,role,state,provider,operation_id,contract_digest,plan_digest,created_at) VALUES ('dbg_unrelated_active',2,'converted','active','postgresql','dbm_unrelated_operation',$1,$2,1)",
+          [h.head.contract.contract.digest, h.head.postgresql.digest],
+        )
+        const before = f.manifestBytes()
+        await recoverEpoch2ProviderMove(
+          { ...f.options, postgresqlPoolFactory: () => pool },
+          f.resume,
+        )
+        // The production probe owns and closes the actual target pool on both outcomes.
+        await expect(pool.reserve()).rejects.toThrow()
+        expect(f.events).toEqual(state === 'active' ? ['lock', 'resume'] : [])
+        if (state === 'prepared') expect(f.manifestBytes()).toEqual(before)
+        expect(readGenerationPointerV2(f.options.generationPointerPath).payload.generationId).toBe(
+          state === 'active' ? targetGenerationId : sourceGenerationId,
+        )
+        expect(f.control.get(operationId).phase).toBe(
+          state === 'active' ? 'accepting-writes' : 'switched',
+        )
+      })
+  },
+  { sourceMode: 'none' },
+)
 
 test('invalid target environment is rejected before retained-source access or any admission effect', async () => {
   const f = fixture('switched', true)

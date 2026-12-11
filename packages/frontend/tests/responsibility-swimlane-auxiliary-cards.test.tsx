@@ -8,20 +8,13 @@
 // inventing a second executable WorkItem.
 
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { ResponsibilitySwimlaneMap } from '../src/components/digital-employees/ResponsibilitySwimlaneMap'
 import type {
   EmployeeTypePackage,
   ToolRegistration,
 } from '../src/components/digital-employees/types'
-
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
-    configurable: true,
-    value: () => [],
-  })
-})
 
 afterEach(cleanup)
 

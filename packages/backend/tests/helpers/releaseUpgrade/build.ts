@@ -1,7 +1,16 @@
 // RFC-398 §7.2: released receipt bytes, per-migration seeds, native PG baselines and epoch-2 installation.
 import { SQL } from 'bun'
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { persistenceHistory } from '@/bootstrap/persistenceHead'
@@ -569,9 +578,99 @@ async function ensureReleasePostgresqlBaselineTemplate(
   return templateName
 }
 
+export interface SqliteSentinelRewriteTarget {
+  readonly table: string
+  readonly column: string
+  readonly isWithoutRowid: boolean
+  readonly pkCols: readonly string[]
+}
+
+export interface SqliteSentinelSidecar {
+  readonly version: 1
+  readonly artifactSha256: string
+  readonly sentinel: string
+  readonly targets: readonly SqliteSentinelRewriteTarget[]
+}
+
+export function readSqliteSentinelSidecar(
+  sidecarPath: string,
+  expectedArtifactSha256: string,
+  expectedSentinel: string,
+): readonly SqliteSentinelRewriteTarget[] | null {
+  if (!existsSync(sidecarPath)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(sidecarPath, 'utf8')) as Partial<SqliteSentinelSidecar>
+    if (
+      parsed.version !== 1 ||
+      parsed.artifactSha256 !== expectedArtifactSha256 ||
+      parsed.sentinel !== expectedSentinel ||
+      !Array.isArray(parsed.targets)
+    ) {
+      return null
+    }
+    const validated: SqliteSentinelRewriteTarget[] = []
+    for (const item of parsed.targets) {
+      if (
+        typeof item !== 'object' ||
+        item === null ||
+        typeof item.table !== 'string' ||
+        item.table.length === 0 ||
+        typeof item.column !== 'string' ||
+        item.column.length === 0 ||
+        typeof item.isWithoutRowid !== 'boolean' ||
+        !Array.isArray(item.pkCols) ||
+        !item.pkCols.every((pk: unknown): pk is string => typeof pk === 'string' && pk.length > 0)
+      ) {
+        return null
+      }
+      validated.push({
+        table: item.table,
+        column: item.column,
+        isWithoutRowid: item.isWithoutRowid,
+        pkCols: [...item.pkCols],
+      })
+    }
+    return validated
+  } catch {
+    return null
+  }
+}
+
+export function writeSqliteSentinelSidecarAtomic(
+  sidecarPath: string,
+  sidecar: SqliteSentinelSidecar,
+): void {
+  const tmpPath = `${sidecarPath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    writeFileSync(tmpPath, JSON.stringify(sidecar), 'utf8')
+    renameSync(tmpPath, sidecarPath)
+  } catch {
+    try {
+      rmSync(tmpPath, { force: true })
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function readCachedArtifactSha256(cacheRoot: string, key: string): string | null {
+  const manifestPath = join(cacheRoot, `${RELEASE_SQLITE_TEMPLATE_KIND}-${key}`, 'manifest.json')
+  if (!existsSync(manifestPath)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as { sha256?: unknown }
+    return typeof parsed.sha256 === 'string' && /^[a-f0-9]{64}$/.test(parsed.sha256)
+      ? parsed.sha256
+      : null
+  } catch {
+    return null
+  }
+}
+
 /**
- * RFC-635 B4: Rewrites sentinel paths in a copied SQLite epoch-1 release baseline template
- * without triggering immutability/observation BEFORE UPDATE triggers or foreign-key checks.
+ * RFC-635 B4 / RFC-691 T1a: Rewrites sentinel paths in a copied SQLite epoch-1 release baseline
+ * template without triggering immutability/observation BEFORE UPDATE triggers or foreign-key
+ * checks. Keeps the 3-argument signature backward-compatible (`rfc635:732,774`) while supporting
+ * optional precomputed `(table, column)` targets bound to the immutable template artifact's sha256.
  * NOTE: `PRAGMA foreign_keys = OFF/ON` are no-ops inside a SQLite transaction, so they MUST
  * wrap the transaction from outside.
  */
@@ -579,9 +678,17 @@ export function rewriteSqliteReleaseBaselineSentinel(
   dbPath: string,
   sentinel: string,
   targetHome: string,
+  options?: {
+    readonly precomputedTargets?: readonly SqliteSentinelRewriteTarget[]
+    readonly onComputedTargets?: (targets: readonly SqliteSentinelRewriteTarget[]) => void
+  },
 ): void {
+  if (options?.precomputedTargets !== undefined && options.precomputedTargets.length === 0) {
+    return
+  }
   const jsonEscapedHome = JSON.stringify(targetHome).slice(1, -1)
   const db = new Database(dbPath)
+  const discoveredTargets: SqliteSentinelRewriteTarget[] = []
   try {
     db.exec('PRAGMA foreign_keys = OFF')
     try {
@@ -595,66 +702,85 @@ export function rewriteSqliteReleaseBaselineSentinel(
         for (const trigger of triggers) {
           db.exec(`DROP TRIGGER ${q(trigger.name)}`)
         }
-        const tables = db
-          .query<
-            { name: string; sql: string | null },
-            []
-          >("SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-          .all()
-        for (const table of tables) {
-          const cols = db
-            .query<{ name: string; pk: number }, []>(`PRAGMA table_info(${q(table.name)})`)
-            .all()
-          const isWithoutRowid = /\bWITHOUT\s+ROWID\b/i.test(table.sql ?? '')
-          const pkCols = cols
-            .filter((col) => col.pk > 0)
-            .sort((a, b) => a.pk - b.pk)
-            .map((col) => col.name)
-          for (const col of cols) {
-            if (!isWithoutRowid) {
-              const matches = db
-                .query<
-                  { rowid: number | bigint; val: string },
-                  [string]
-                >(`SELECT rowid, ${q(col.name)} AS val FROM ${q(table.name)} WHERE typeof(${q(col.name)}) = 'text' AND instr(${q(col.name)}, ?) > 0`)
-                .all(sentinel)
-              if (matches.length === 0) continue
-              const update = db.query(
-                `UPDATE ${q(table.name)} SET ${q(col.name)} = ? WHERE rowid = ?`,
-              )
-              for (const row of matches) {
-                let nextVal: string
-                try {
-                  JSON.parse(row.val)
-                  nextVal = row.val.replaceAll(sentinel, jsonEscapedHome)
-                } catch {
-                  nextVal = row.val.replaceAll(sentinel, targetHome)
-                }
-                update.run(nextVal, row.rowid)
+        const rewriteColumn = (target: SqliteSentinelRewriteTarget): boolean => {
+          if (!target.isWithoutRowid) {
+            const matches = db
+              .query<
+                { rowid: number | bigint; val: string },
+                [string]
+              >(`SELECT rowid, ${q(target.column)} AS val FROM ${q(target.table)} WHERE typeof(${q(target.column)}) = 'text' AND instr(${q(target.column)}, ?) > 0`)
+              .all(sentinel)
+            if (matches.length === 0) return false
+            const update = db.query(
+              `UPDATE ${q(target.table)} SET ${q(target.column)} = ? WHERE rowid = ?`,
+            )
+            for (const row of matches) {
+              let nextVal: string
+              try {
+                JSON.parse(row.val)
+                nextVal = row.val.replaceAll(sentinel, jsonEscapedHome)
+              } catch {
+                nextVal = row.val.replaceAll(sentinel, targetHome)
               }
-            } else if (pkCols.length > 0) {
-              const pkSelect = pkCols.map((pk) => q(pk)).join(', ')
-              const pkWhere = pkCols.map((pk) => `${q(pk)} = ?`).join(' AND ')
-              const matches = db
-                .query<
-                  Record<string, SQLQueryBindings>,
-                  [string]
-                >(`SELECT ${pkSelect}, ${q(col.name)} AS __aw_val FROM ${q(table.name)} WHERE typeof(${q(col.name)}) = 'text' AND instr(${q(col.name)}, ?) > 0`)
-                .all(sentinel)
-              if (matches.length === 0) continue
-              const update = db.query(
-                `UPDATE ${q(table.name)} SET ${q(col.name)} = ? WHERE ${pkWhere}`,
-              )
-              for (const row of matches) {
-                const raw = String(row['__aw_val'])
-                let nextVal: string
-                try {
-                  JSON.parse(raw)
-                  nextVal = raw.replaceAll(sentinel, jsonEscapedHome)
-                } catch {
-                  nextVal = raw.replaceAll(sentinel, targetHome)
-                }
-                update.run(nextVal, ...pkCols.map((pk) => row[pk]!))
+              update.run(nextVal, row.rowid)
+            }
+            return true
+          }
+          if (target.pkCols.length === 0) return false
+          const pkSelect = target.pkCols.map((pk) => q(pk)).join(', ')
+          const pkWhere = target.pkCols.map((pk) => `${q(pk)} = ?`).join(' AND ')
+          const matches = db
+            .query<
+              Record<string, SQLQueryBindings>,
+              [string]
+            >(`SELECT ${pkSelect}, ${q(target.column)} AS __aw_val FROM ${q(target.table)} WHERE typeof(${q(target.column)}) = 'text' AND instr(${q(target.column)}, ?) > 0`)
+            .all(sentinel)
+          if (matches.length === 0) return false
+          const update = db.query(
+            `UPDATE ${q(target.table)} SET ${q(target.column)} = ? WHERE ${pkWhere}`,
+          )
+          for (const row of matches) {
+            const raw = String(row['__aw_val'])
+            let nextVal: string
+            try {
+              JSON.parse(raw)
+              nextVal = raw.replaceAll(sentinel, jsonEscapedHome)
+            } catch {
+              nextVal = raw.replaceAll(sentinel, targetHome)
+            }
+            update.run(nextVal, ...target.pkCols.map((pk) => row[pk]!))
+          }
+          return true
+        }
+        if (options?.precomputedTargets !== undefined) {
+          for (const target of options.precomputedTargets) {
+            rewriteColumn(target)
+          }
+        } else {
+          const tables = db
+            .query<
+              { name: string; sql: string | null },
+              []
+            >("SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+            .all()
+          for (const table of tables) {
+            const cols = db
+              .query<{ name: string; pk: number }, []>(`PRAGMA table_info(${q(table.name)})`)
+              .all()
+            const isWithoutRowid = /\bWITHOUT\s+ROWID\b/i.test(table.sql ?? '')
+            const pkCols = cols
+              .filter((col) => col.pk > 0)
+              .sort((a, b) => a.pk - b.pk)
+              .map((col) => col.name)
+            for (const col of cols) {
+              const target: SqliteSentinelRewriteTarget = {
+                table: table.name,
+                column: col.name,
+                isWithoutRowid,
+                pkCols,
+              }
+              if (rewriteColumn(target)) {
+                discoveredTargets.push(target)
               }
             }
           }
@@ -670,6 +796,9 @@ export function rewriteSqliteReleaseBaselineSentinel(
     equal(fkViolations, [], 'sqlite baseline sentinel rewrite FK integrity')
   } finally {
     db.close()
+  }
+  if (options?.precomputedTargets === undefined) {
+    options?.onComputedTargets?.(discoveredTargets)
   }
 }
 
@@ -697,7 +826,7 @@ async function tryLoadSqliteBaselineFromTemplate(built: BuiltRelease): Promise<b
     seedsDigest: fixtureDigest(JSON.stringify(built.seeds)),
     exemptionsDigest: fixtureDigest(JSON.stringify(exemptions)),
   }
-  await materializeTestFixture({
+  const materialized = await materializeTestFixture({
     kind: RELEASE_SQLITE_TEMPLATE_KIND,
     inputs,
     destination: built.sourcePath,
@@ -729,10 +858,32 @@ async function tryLoadSqliteBaselineFromTemplate(built: BuiltRelease): Promise<b
       }
     },
   })
+  const artifactSha256 = readCachedArtifactSha256(cacheRoot, materialized.key)
+  const sidecarPath = join(
+    cacheRoot,
+    `${RELEASE_SQLITE_TEMPLATE_KIND}-${materialized.key}.sentinel-targets.v1.json`,
+  )
+  const precomputedTargets = artifactSha256
+    ? readSqliteSentinelSidecar(sidecarPath, artifactSha256, RELEASE_SQLITE_TEMPLATE_SENTINEL)
+    : null
   rewriteSqliteReleaseBaselineSentinel(
     built.sourcePath,
     RELEASE_SQLITE_TEMPLATE_SENTINEL,
     built.home,
+    precomputedTargets !== null
+      ? { precomputedTargets }
+      : {
+          onComputedTargets(targets) {
+            if (artifactSha256) {
+              writeSqliteSentinelSidecarAtomic(sidecarPath, {
+                version: 1,
+                artifactSha256,
+                sentinel: RELEASE_SQLITE_TEMPLATE_SENTINEL,
+                targets,
+              })
+            }
+          },
+        },
   )
   for (const seed of built.seeds) materializeSeedContent(seed, built.home)
   invariant(

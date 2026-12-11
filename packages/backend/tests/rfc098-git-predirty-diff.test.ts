@@ -46,6 +46,7 @@ import {
   gitBlobHashes,
 } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // Runtime-generated shim opencode（s04 同款骨架；SHIM_WRITES 提供显式
 // per-agent {filename: content} 写入控制，'__DELETE__' 哨兵表示删除）。
@@ -116,21 +117,6 @@ async function buildHarness(): Promise<Harness> {
     shimPath,
     cleanup: () => rmSync(appHome, { recursive: true, force: true }),
   }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 describe('RFC-098 B3 (S-4) — pre-dirty 差集按 blob hash / deleted 哨兵判定', () => {

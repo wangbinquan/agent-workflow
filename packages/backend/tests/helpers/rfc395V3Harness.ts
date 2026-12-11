@@ -53,6 +53,7 @@ import {
 } from '@/platform/persistence/migration/freeze/sourceManifest'
 import { describeV2Providers, type V2Harness } from './rfc395V2Harness'
 import type { V1FixtureOptions } from './rfc395V1Harness'
+import type { SourceFixtureMode } from './rfc395R2Harness'
 import { integrationInput } from './rfc395V2/integration'
 import { seedFrozenPostgresqlSource } from './rfc395V3/sourceSeeds'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
@@ -665,11 +666,12 @@ export function describeV3Providers(
   body: (harness: V3Harness) => void,
   options?: V1FixtureOptions,
 ): void {
+  const sourceMode: SourceFixtureMode = options?.sourceMode ?? 'eager'
   describeV2Providers(
     name,
     (source) => {
       describe('same-provider target', () =>
-        withV3Target(source, source.sourceHarness.provider, body))
+        withV3Target(source, source.sourceHarness.provider, body, sourceMode))
     },
     options,
   )
@@ -681,12 +683,13 @@ export function describeV3CrossProvider(
   options?: V1FixtureOptions,
 ): void {
   if (!resolveTestProviders(process.env).includes('postgresql')) return
+  const sourceMode: SourceFixtureMode = options?.sourceMode ?? 'eager'
   describeV2Providers(
     name,
     (source) => {
       if (source.sourceHarness.provider === 'sqlite')
         describe('SQLite source to PostgreSQL target', () =>
-          withV3Target(source, 'postgresql', body))
+          withV3Target(source, 'postgresql', body, sourceMode))
     },
     options,
   )
@@ -696,16 +699,20 @@ function withV3Target(
   source: V2Harness,
   provider: DatabaseProvider,
   body: (h: V3Harness) => void,
+  sourceMode: SourceFixtureMode = 'eager',
 ): void {
-  const seededSource: V2Harness = {
-    ...source,
-    async install(which) {
-      const version = await source.install(which)
-      if (source.sourceHarness.provider === 'postgresql')
-        await seedFrozenPostgresqlSource(source, version)
-      return version
-    },
-  }
+  const sourceProvider = source.sourceHarness.provider
+  const seededSource: V2Harness | undefined =
+    sourceMode === 'none'
+      ? undefined
+      : {
+          ...source,
+          async install(which) {
+            const version = await source.install(which)
+            if (sourceProvider === 'postgresql') await seedFrozenPostgresqlSource(source, version)
+            return version
+          },
+        }
   const operationId = 'dbm_e2_v3_contract_fixture'
   const generationId = 'dbg_v3_target_fixture'
   const relativePath = `databases/${generationId}/db.sqlite`
@@ -734,10 +741,29 @@ function withV3Target(
         readonly businessTables: readonly string[]
         readonly metaTables: readonly string[]
         readonly schemaHistoryHash: string
+        readonly baselineFkConstraints: ReadonlySet<string>
       }
     | undefined
 
   const quotePgIdent = (identifier: string): string => `"${identifier.replaceAll('"', '""')}"`
+
+  const queryAgentWorkflowFkConstraints = async (
+    pool: PostgresqlPool,
+  ): Promise<Array<{ table: string; conname: string; key: string }>> => {
+    const rows = await pool.unsafe(
+      `SELECT c.relname AS table_name, con.conname
+       FROM pg_catalog.pg_constraint con
+       JOIN pg_catalog.pg_class c ON c.oid = con.conrelid
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'agent_workflow' AND con.contype = 'f'
+       ORDER BY c.relname COLLATE "C", con.conname COLLATE "C"`,
+    )
+    return rows.map((row) => {
+      const table = String(row['table_name'])
+      const conname = String(row['conname'])
+      return { table, conname, key: `${table}\0${conname}` }
+    })
+  }
 
   const computeSchemaHistoryHash = async (pool: PostgresqlPool): Promise<string> => {
     const rows = await pool.unsafe(
@@ -1044,8 +1070,15 @@ function withV3Target(
     )
   }, 90000)
   body({
-    source: seededSource,
-    sourceProvider: source.sourceHarness.provider,
+    get source(): V2Harness {
+      if (!seededSource) {
+        throw new Error(
+          "V3 source fixture is disabled (sourceMode: 'none'); cannot access 'source'",
+        )
+      }
+      return seededSource
+    },
+    sourceProvider,
     targetProvider: provider,
     operationId,
     generationId,
@@ -1176,8 +1209,11 @@ function withV3Target(
         (statement) => statement.kind === 'constraint' && statement.logicalId.includes(':fk:'),
       )
 
-      // RFC-635 B3: Reuse intact canonical conversion target DB via TRUNCATE instead of
-      // DROP SCHEMA + DROP DATABASE + CREATE DATABASE TEMPLATE when DDL and schema_history match.
+      // RFC-635 B3 / RFC-691 T3c (M4): Reuse intact canonical conversion target DB via TRUNCATE
+      // instead of DROP DATABASE + CREATE DATABASE TEMPLATE. When schema_history matches but the
+      // previous test finalized deferred FKs, drop ONLY non-baseline `contype = 'f'` FKs in
+      // `agent_workflow` in one transaction and fail-closed re-verify `ddlFingerprint` BEFORE
+      // truncating; any mismatch falls back to a fresh cluster template clone.
       if (targetDbState === 'conv-template' && convBaseline && rawRuntime) {
         try {
           const pool = rawRuntime.providerPool()
@@ -1185,103 +1221,125 @@ function withV3Target(
             computePgDdlFingerprint(pool),
             computeSchemaHistoryHash(pool),
           ])
-          if (
-            currentDdl.ddlFingerprint === convBaseline.ddlFingerprint &&
-            currentSchemaHistoryHash === convBaseline.schemaHistoryHash
-          ) {
-            const [dirtyTableRows, allSeqRows] = await Promise.all([
-              pool.unsafe(
-                `SELECT n.nspname, c.relname
-                 FROM pg_class c
-                 JOIN pg_namespace n ON n.oid = c.relnamespace
-                 WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta')
-                   AND c.relkind IN ('r', 'p')
-                   AND pg_relation_size(c.oid) > 0`,
-              ),
-              pool.unsafe(
-                `SELECT s.schemaname, s.sequencename, s.start_value::text AS start_value,
-                        tn.nspname AS owner_schema, tc.relname AS owner_table
-                 FROM pg_sequences s
-                 JOIN pg_namespace sn ON sn.nspname = s.schemaname
-                 JOIN pg_class sc ON sc.relnamespace = sn.oid AND sc.relname = s.sequencename AND sc.relkind = 'S'
-                 LEFT JOIN pg_depend d ON d.objid = sc.oid AND d.deptype IN ('a', 'i')
-                 LEFT JOIN pg_class tc ON tc.oid = d.refobjid
-                 LEFT JOIN pg_namespace tn ON tn.oid = tc.relnamespace
-                 WHERE s.schemaname IN ('agent_workflow', 'agent_workflow_meta')`,
-              ),
-            ])
-            const tablesToTruncate = new Set<string>()
-            for (const row of dirtyTableRows) {
-              const schema = String(row['nspname'])
-              const rel = String(row['relname'])
-              if (schema === 'agent_workflow_meta' && rel === 'schema_history') continue
-              tablesToTruncate.add(`${quotePgIdent(schema)}.${quotePgIdent(rel)}`)
-            }
-            const unownedSequences: string[] = []
-            if (allSeqRows.length > 0) {
-              const seqParts = allSeqRows.map((row) => {
-                const schema = String(row['schemaname'])
-                const name = String(row['sequencename'])
-                const key = `${schema}.${name}`
-                return (
-                  `SELECT '${key.replaceAll("'", "''")}' AS seq_key, ` +
-                  `last_value::text AS last_value, is_called ` +
-                  `FROM ${quotePgIdent(schema)}.${quotePgIdent(name)}`
-                )
-              })
-              const seqStateRows = await pool.unsafe(seqParts.join(' UNION ALL '))
-              const seqStates = new Map<string, { lastValue: string; isCalled: boolean }>()
-              for (const row of seqStateRows) {
-                seqStates.set(String(row['seq_key']), {
-                  lastValue: String(row['last_value']),
-                  isCalled: Boolean(row['is_called']),
-                })
-              }
-              for (const row of allSeqRows) {
-                const schema = String(row['schemaname'])
-                const name = String(row['sequencename'])
-                const startValue = String(row['start_value'])
-                const state = seqStates.get(`${schema}.${name}`)
-                if (state && state.lastValue === startValue && !state.isCalled) continue
-                const ownerSchema = row['owner_schema'] ? String(row['owner_schema']) : null
-                const ownerTable = row['owner_table'] ? String(row['owner_table']) : null
-                if (ownerSchema && ownerTable) {
-                  if (ownerSchema === 'agent_workflow_meta' && ownerTable === 'schema_history') {
-                    unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
-                    continue
-                  }
-                  tablesToTruncate.add(`${quotePgIdent(ownerSchema)}.${quotePgIdent(ownerTable)}`)
-                } else {
-                  unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+          if (currentSchemaHistoryHash === convBaseline.schemaHistoryHash) {
+            let ddlMatches = currentDdl.ddlFingerprint === convBaseline.ddlFingerprint
+            if (!ddlMatches) {
+              const currentFks = await queryAgentWorkflowFkConstraints(pool)
+              const extraFks = currentFks.filter(
+                (fk) => !convBaseline!.baselineFkConstraints.has(fk.key),
+              )
+              if (extraFks.length > 0) {
+                const rawTargetForFkDrop = openConversionTarget({ runtime: rawRuntime })
+                try {
+                  await rawTargetForFkDrop.transaction(async (tx) => {
+                    for (const fk of extraFks) {
+                      await tx.execute(
+                        `ALTER TABLE "agent_workflow".${quotePgIdent(fk.table)} DROP CONSTRAINT IF EXISTS ${quotePgIdent(fk.conname)}`,
+                      )
+                    }
+                  })
+                } finally {
+                  await rawTargetForFkDrop.close()
                 }
+                const recheckedDdl = await computePgDdlFingerprint(pool)
+                ddlMatches = recheckedDdl.ddlFingerprint === convBaseline.ddlFingerprint
               }
             }
-            tablesToTruncate.add('"agent_workflow_meta"."first_write"')
-            tablesToTruncate.add('"agent_workflow_meta"."schema_migrations"')
-            const rawTarget = openConversionTarget({ runtime: rawRuntime })
-            try {
-              await rawTarget.transaction(async (tx) => {
-                if (tablesToTruncate.size > 0) {
-                  await tx.execute(
-                    `TRUNCATE TABLE ${[...tablesToTruncate].join(', ')} RESTART IDENTITY CASCADE`,
+            if (ddlMatches) {
+              const [dirtyTableRows, allSeqRows] = await Promise.all([
+                pool.unsafe(
+                  `SELECT n.nspname, c.relname
+                   FROM pg_class c
+                   JOIN pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta')
+                     AND c.relkind IN ('r', 'p')
+                     AND (c.relkind = 'p' OR pg_relation_size(c.oid) > 0)`,
+                ),
+                pool.unsafe(
+                  `SELECT s.schemaname, s.sequencename, s.start_value::text AS start_value,
+                          tn.nspname AS owner_schema, tc.relname AS owner_table
+                   FROM pg_sequences s
+                   JOIN pg_namespace sn ON sn.nspname = s.schemaname
+                   JOIN pg_class sc ON sc.relnamespace = sn.oid AND sc.relname = s.sequencename AND sc.relkind = 'S'
+                   LEFT JOIN pg_depend d ON d.objid = sc.oid AND d.deptype IN ('a', 'i')
+                   LEFT JOIN pg_class tc ON tc.oid = d.refobjid
+                   LEFT JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+                   WHERE s.schemaname IN ('agent_workflow', 'agent_workflow_meta')`,
+                ),
+              ])
+              const tablesToTruncate = new Set<string>()
+              for (const row of dirtyTableRows) {
+                const schema = String(row['nspname'])
+                const rel = String(row['relname'])
+                if (schema === 'agent_workflow_meta' && rel === 'schema_history') continue
+                tablesToTruncate.add(`${quotePgIdent(schema)}.${quotePgIdent(rel)}`)
+              }
+              const unownedSequences: string[] = []
+              if (allSeqRows.length > 0) {
+                const seqParts = allSeqRows.map((row) => {
+                  const schema = String(row['schemaname'])
+                  const name = String(row['sequencename'])
+                  const key = `${schema}.${name}`
+                  return (
+                    `SELECT '${key.replaceAll("'", "''")}' AS seq_key, ` +
+                    `last_value::text AS last_value, is_called ` +
+                    `FROM ${quotePgIdent(schema)}.${quotePgIdent(name)}`
                   )
+                })
+                const seqStateRows = await pool.unsafe(seqParts.join(' UNION ALL '))
+                const seqStates = new Map<string, { lastValue: string; isCalled: boolean }>()
+                for (const row of seqStateRows) {
+                  seqStates.set(String(row['seq_key']), {
+                    lastValue: String(row['last_value']),
+                    isCalled: Boolean(row['is_called']),
+                  })
                 }
-                for (const seq of unownedSequences) {
-                  await tx.execute(`ALTER SEQUENCE ${seq} RESTART`)
+                for (const row of allSeqRows) {
+                  const schema = String(row['schemaname'])
+                  const name = String(row['sequencename'])
+                  const startValue = String(row['start_value'])
+                  const state = seqStates.get(`${schema}.${name}`)
+                  if (state && state.lastValue === startValue && !state.isCalled) continue
+                  const ownerSchema = row['owner_schema'] ? String(row['owner_schema']) : null
+                  const ownerTable = row['owner_table'] ? String(row['owner_table']) : null
+                  if (ownerSchema && ownerTable) {
+                    if (ownerSchema === 'agent_workflow_meta' && ownerTable === 'schema_history') {
+                      unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+                      continue
+                    }
+                    tablesToTruncate.add(`${quotePgIdent(ownerSchema)}.${quotePgIdent(ownerTable)}`)
+                  } else {
+                    unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+                  }
                 }
-                await initializeFirstWriteMarker(tx, request.generationId)
-                await installTargetSentinel(tx)
-                await tx.execute(
-                  'UPDATE "agent_workflow_meta"."schema_history" SET applied_at = $1',
-                  [request.now],
-                )
-              })
-            } finally {
-              await rawTarget.close()
+              }
+              tablesToTruncate.add('"agent_workflow_meta"."first_write"')
+              tablesToTruncate.add('"agent_workflow_meta"."schema_migrations"')
+              const rawTarget = openConversionTarget({ runtime: rawRuntime })
+              try {
+                await rawTarget.transaction(async (tx) => {
+                  if (tablesToTruncate.size > 0) {
+                    await tx.execute(
+                      `TRUNCATE TABLE ${[...tablesToTruncate].join(', ')} RESTART IDENTITY CASCADE`,
+                    )
+                  }
+                  for (const seq of unownedSequences) {
+                    await tx.execute(`ALTER SEQUENCE ${seq} RESTART`)
+                  }
+                  await initializeFirstWriteMarker(tx, request.generationId)
+                  await installTargetSentinel(tx)
+                  await tx.execute(
+                    'UPDATE "agent_workflow_meta"."schema_history" SET applied_at = $1',
+                    [request.now],
+                  )
+                })
+              } finally {
+                await rawTarget.close()
+              }
+              needsEmptyBeforeRawUse = false
+              targetDbState = 'conv-template'
+              return { deferred }
             }
-            needsEmptyBeforeRawUse = false
-            targetDbState = 'conv-template'
-            return { deferred }
           }
         } catch {
           // Fail closed: fall through to fresh clone from cluster template.
@@ -1331,9 +1389,19 @@ function withV3Target(
       if (!convBaseline) {
         try {
           const pool = rawRuntime.providerPool()
-          const [{ ddlFingerprint, businessTables, metaTables }, schemaHistoryHash] =
-            await Promise.all([computePgDdlFingerprint(pool), computeSchemaHistoryHash(pool)])
-          convBaseline = { ddlFingerprint, businessTables, metaTables, schemaHistoryHash }
+          const [{ ddlFingerprint, businessTables, metaTables }, schemaHistoryHash, baselineFks] =
+            await Promise.all([
+              computePgDdlFingerprint(pool),
+              computeSchemaHistoryHash(pool),
+              queryAgentWorkflowFkConstraints(pool),
+            ])
+          convBaseline = {
+            ddlFingerprint,
+            businessTables,
+            metaTables,
+            schemaHistoryHash,
+            baselineFkConstraints: new Set(baselineFks.map((fk) => fk.key)),
+          }
         } catch {
           convBaseline = undefined
         }
@@ -1354,6 +1422,9 @@ function withV3Target(
             metaTables: EPOCH2_META_TABLES,
           }),
     async input(options = {}) {
+      if (sourceMode === 'none') {
+        throw new Error("V3 source fixture is disabled (sourceMode: 'none'); cannot call 'input'")
+      }
       const input = await integrationInput(source, options)
       readers.add(input.source)
       return {

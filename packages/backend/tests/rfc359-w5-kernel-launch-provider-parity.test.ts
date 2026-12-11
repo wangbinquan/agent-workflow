@@ -27,13 +27,15 @@ import { ulid } from 'ulid'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecution'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 describeEachProvider('RFC-359 —— 启动内核在两个引擎上各真启动一次', (harness) => {
   test('kernel.launch 落 task 行、返回 id 与库内一致、并把驱动请求交给协调器', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-kernel-launch-'))
     const workspacePath = join(appHome, 'workspace')
     const previousHome = process.env.AGENT_WORKFLOW_HOME
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     try {
       mkdirSync(workspacePath)
       await runGit(workspacePath, ['init', '-q', '-b', 'main'])
@@ -146,8 +148,8 @@ describeEachProvider('RFC-359 —— 启动内核在两个引擎上各真启动�
         '启动提交后应当把驱动请求交给协调器；没有说明提交后的那一段在这个引擎上断了',
       ).toEqual([launched.taskId])
     } finally {
-      if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousHome
+      if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
       rmSync(appHome, { recursive: true, force: true })
     }
   }, 120_000)

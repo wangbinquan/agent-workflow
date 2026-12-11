@@ -127,10 +127,11 @@
 // `scripts:author` / `code-host-calls:author` 放在 manager 预设里，`user` 基线
 // 没有它们，正是这条用例要的那个视角。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(180_000)
 
@@ -468,8 +469,8 @@ async function runValidation(page: Page): Promise<void> {
   await expect(page.getByTestId('workflow-validation-overlay')).toBeVisible({ timeout: 30_000 })
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   await seedAgent('rfc319-wfi-alpha', ['answer'])
   await seedAgent('rfc319-wfi-beta', ['notes'])
 })
@@ -477,10 +478,6 @@ test.beforeAll(async () => {
 // `page.route` 的锁 B：先摘掉全部 handler，再趁 page 还活着把在飞的等完。
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'wait' })
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 // ---------------------------------------------------------------------------

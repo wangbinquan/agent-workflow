@@ -9,7 +9,7 @@
 // ④needs-information → agent 问题集入台账 → 澄清闭环接管。
 // 真实文件系统/子进程面归 rfc310-pr4-journey 与 fork J/K 专项。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { runMissionReconcile } from '../src/modules/development-automation/application/missionReconciler'
 import { launchAgentAttempt } from '../src/modules/development-automation/application/agentActionOrchestrator'
@@ -27,8 +27,6 @@ import {
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { createActionTemplatePersistence } from '../src/modules/development-automation/infrastructure/configResourceStore'
-
-setDefaultTimeout(120_000)
 
 const repoCollector: RepositoryFactsCollectorPort = {
   async collect() {
@@ -198,7 +196,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (launch half)', (harn
     expect(scripted.platformInputPaths).toHaveLength(1)
     expect(scripted.platformInputPaths[0]).toHaveLength(1)
     expect(scripted.platformInputPaths[0]![0]).toMatch(/^\.agent-workflow\/inputs\/requirements\//)
-  })
+  }, 120_000)
 
   test('an action the platform cannot prepare is a typed block (not a silent skip)', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -230,7 +228,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (launch half)', (harn
     expect(scripted.launched).toEqual([])
     // launch 失败清 currentActionRunId：mission 可经 retry 走出，不留悬挂动作。
     expect((await fx.store.getMission(missionId))!.currentActionRunId).toBeNull()
-  })
+  }, 120_000)
 })
 
 describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (harness) => {
@@ -276,7 +274,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
     expect(cells['action.lastOutcome']).toMatchObject({ state: 'known', value: 'changed' })
     expect(cells['__action.candidateState']).toMatchObject({ state: 'known', value: 'derived' })
     expect(cells['__action.candidateRef']).toMatchObject({ state: 'known', value: 'c'.repeat(64) })
-  })
+  }, 120_000)
 
   test('protocol failure → fresh rerun with new nonce; budget exhaustion → agent-contract-exhausted', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -337,7 +335,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
     expect(mission.blockCode).toBe('agent-contract-exhausted')
     expect(mission.currentActionRunId).toBeNull()
     expect((await fx.store.getActionRun(actionRunId))!.status).toBe('failed')
-  })
+  }, 120_000)
 
   test('feedback protocol retry rebuilds from the exact frozen comment body', async () => {
     const fx = await buildPr3Fixture({ db: harness.db, feedbackRoute: true })
@@ -467,7 +465,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
     )
     expect(feedbackPrompts[1]).toContain('previous attempt rejection')
     expect(feedbackPrompts[1]).toContain('frame-missing')
-  })
+  }, 120_000)
 
   test('boundary violation → attempt discarded (never same-session) + fresh rerun', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -502,7 +500,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
     const attempts = await fx.store.listAttempts(actionRunId)
     expect(attempts[0]!.status).toBe('discarded')
     expect(JSON.parse(attempts[0]!.rejectionJson!)).toMatchObject({ code: 'protected-root-write' })
-  })
+  }, 120_000)
 
   test('needs-information → agent question set enters the clarification loop', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -545,7 +543,7 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
       'publish-requirement-questions',
     )
     expect((await fx.store.getMission(missionId))!.status).toBe('awaiting-information')
-  })
+  }, 120_000)
 
   test('execution not-found → runtime-transient fresh rerun path', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -561,5 +559,5 @@ describeEachProvider('rfc310 pr4 — attempt orchestration (collect half)', (har
     if (outcome.kind !== 'action-collect') return
     expect(outcome.result).toMatchObject({ kind: 'action-retry', rerunSeq: 1 })
     expect((await fx.store.listAttempts(actionRunId))[0]!.status).toBe('rejected')
-  })
+  }, 120_000)
 })

@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { nonInteractiveGitEnv } from '@/platform/execution/local/gitProcess'
 import { envRecordGet } from '@agent-workflow/shared'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 describe('nonInteractiveGitEnv()', () => {
   test('forces ssh BatchMode + accept-new and disables git terminal prompt', () => {
@@ -29,14 +31,14 @@ describe('nonInteractiveGitEnv()', () => {
   test('layers on top of caller-provided GIT_SSH_COMMAND, not replaces it', () => {
     const prev = process.env.GIT_SSH_COMMAND
     try {
-      process.env.GIT_SSH_COMMAND = 'ssh -i /tmp/custom_id'
+      scopedEnv.set('GIT_SSH_COMMAND', 'ssh -i /tmp/custom_id')
       const env = nonInteractiveGitEnv()
       expect(env.GIT_SSH_COMMAND).toContain('/tmp/custom_id')
       expect(env.GIT_SSH_COMMAND).toContain('BatchMode=yes')
       expect(env.GIT_SSH_COMMAND).toContain('StrictHostKeyChecking=accept-new')
     } finally {
-      if (prev === undefined) delete process.env.GIT_SSH_COMMAND
-      else process.env.GIT_SSH_COMMAND = prev
+      if (prev === undefined) scopedEnv.unset('GIT_SSH_COMMAND')
+      else scopedEnv.set('GIT_SSH_COMMAND', prev)
     }
   })
 

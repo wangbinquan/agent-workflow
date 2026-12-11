@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 let prevHome: string | undefined
 let homeDir: string
 
@@ -55,12 +57,12 @@ async function createUserCommandFixture() {
 beforeEach(() => {
   prevHome = process.env.AGENT_WORKFLOW_HOME
   homeDir = mkdtempSync(join(tmpdir(), 'aw-cli-'))
-  process.env.AGENT_WORKFLOW_HOME = homeDir
+  scopedEnv.set('AGENT_WORKFLOW_HOME', homeDir)
 })
 
 afterEach(() => {
-  if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = prevHome
+  if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
   removeTempDirSync(homeDir)
 })
 

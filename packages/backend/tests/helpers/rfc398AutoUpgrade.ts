@@ -18,9 +18,9 @@ import { parseEpochSwitchJournal } from '@/modules/system-operations/domain/epoc
 import { readAutoUpgradeSessions } from '@/modules/system-operations/infrastructure/local/autoUpgradeState'
 import { readDaemonInfoFile } from '@/modules/system-operations/infrastructure/local/fileDaemonRuntimeQueries'
 import { isProcessAlive } from '@/platform/execution/local/process'
-import { frozenValues } from './rfc395V2/contentFixtures'
+import { frozenValues } from './rfc395V2/frozenValues'
 import { materializeFrozenEpoch1Sqlite } from './rfc398FrozenSqliteFixture'
-import { resolveBackendCliCommand } from './releaseUpgrade/daemon'
+import { resolveBackendCliCommand } from './releaseUpgrade/cliCommand'
 
 /** A reader may already have opened the old file when the next checkpoint is published. */
 export function publishAutoUpgradeBarriers(hooks: string, points: readonly string[]): void {

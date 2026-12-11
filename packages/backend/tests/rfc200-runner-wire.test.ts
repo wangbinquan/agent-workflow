@@ -18,6 +18,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacyNodeRunMint'
 import { runNode } from './helpers/runner'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -74,20 +75,6 @@ async function buildHarness(__db: PersistenceDb): Promise<Harness> {
     startedAt: Date.now(),
   })
   return { db, appHome, worktreePath, taskId }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const previous: Record<string, string | undefined> = {}
-  for (const [key, value] of Object.entries(env)) {
-    previous[key] = process.env[key]
-    process.env[key] = value
-  }
-  return body().finally(() => {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  })
 }
 
 describeEachProvider('RFC-200 runner production wiring', (harness) => {

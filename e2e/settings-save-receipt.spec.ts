@@ -11,20 +11,17 @@
 // `{success !== null && <span className="form-actions__ok">{t('common.saved')}</span>}`，
 // 其 `success` 由 `save.isSuccess && save.error === null` 驱动（:537 等处）。
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(120_000)
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function primeToken(page: Page): Promise<void> {
@@ -72,25 +69,39 @@ test('RFC-319 CFG-04: saving a settings section shows an explicit receipt, and t
   await expect(saveButton, '改动之后保存按钮仍是灰的').toBeEnabled()
 
   await saveButton.click()
+  try {
+    // ① 明确回执。"没有报错" 和 "什么都没发生" 长得一模一样，所以必须要有这句。
+    await expect(
+      receipt,
+      '保存成功却没有任何回执 ⇒ 用户以为存上了，带着一个从未生效的配置继续往下走',
+    ).toBeVisible({ timeout: 20_000 })
+    await expect(receipt).toHaveText('Saved')
 
-  // ① 明确回执。"没有报错" 和 "什么都没发生" 长得一模一样，所以必须要有这句。
-  await expect(
-    receipt,
-    '保存成功却没有任何回执 ⇒ 用户以为存上了，带着一个从未生效的配置继续往下走',
-  ).toBeVisible({ timeout: 20_000 })
-  await expect(receipt).toHaveText('Saved')
+    // ② 回执背后真的落库了。只渲染一句 Saved 而后端没收到，比没有回执更坏。
+    await expect
+      .poll(async () => Number((await readConfig())['webhookDeliveryBodyRetentionDays']), {
+        timeout: 20_000,
+        message: '界面报了保存成功，服务端配置却没变 ⇒ 回执在撒谎',
+      })
+      .toBe(nextValue)
 
-  // ② 回执背后真的落库了。只渲染一句 Saved 而后端没收到，比没有回执更坏。
-  await expect
-    .poll(async () => Number((await readConfig())['webhookDeliveryBodyRetentionDays']), {
-      timeout: 20_000,
-      message: '界面报了保存成功，服务端配置却没变 ⇒ 回执在撒谎',
+    // ③ 重新加载后仍是新值——回执不该只对应一次内存态的乐观更新。
+    await page.reload()
+    await expect(page.getByTestId('settings-webhook-body-retention')).toHaveValue(
+      String(nextValue),
+      {
+        timeout: 30_000,
+      },
+    )
+  } finally {
+    const restore = await fetch(`${daemon.baseUrl}/api/config`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${daemon.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ webhookDeliveryBodyRetentionDays: currentValue }),
     })
-    .toBe(nextValue)
-
-  // ③ 重新加载后仍是新值——回执不该只对应一次内存态的乐观更新。
-  await page.reload()
-  await expect(page.getByTestId('settings-webhook-body-retention')).toHaveValue(String(nextValue), {
-    timeout: 30_000,
-  })
+    expect(restore.ok, `restore webhookDeliveryBodyRetentionDays: ${restore.status}`).toBe(true)
+  }
 })

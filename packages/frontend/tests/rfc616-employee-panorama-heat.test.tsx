@@ -17,7 +17,7 @@
 //      token pair per step, declared after every state / hover / selection rule.
 
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import {
   EmployeeCapabilityPanorama,
@@ -34,15 +34,6 @@ import {
   parseRules,
   readStyles,
 } from './rfc616-heat.helpers'
-
-beforeAll(() => {
-  // The map cancels running lane animations in a layout effect; the test DOM
-  // has no Web Animations API.
-  Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
-    configurable: true,
-    value: () => [],
-  })
-})
 
 afterEach(cleanup)
 

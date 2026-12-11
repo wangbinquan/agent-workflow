@@ -20,16 +20,7 @@ import {
   createFrozenEpoch1Db,
   FROZEN_MIGRATIONS,
 } from './migration-freeze'
-import {
-  setDefaultTimeout,
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  test,
-} from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { createHash } from 'node:crypto'
@@ -48,7 +39,6 @@ import {
 import { SourceBlockedError } from '@/platform/persistence/migration/sourceTypes'
 
 // Identifying canonical and shipped receipts builds the full frozen prefix catalog (~11 s on CI); allow 35 s.
-setDefaultTimeout(35000)
 
 const MIGRATIONS = resolve(FROZEN_MIGRATIONS)
 const TAG = '0111_rfc223_agent_refs_to_id'
@@ -62,13 +52,13 @@ describe('migration 0111 (RFC-223) — fresh install is a no-op', () => {
     const db = createFrozenEpoch1Db(MIGRATIONS)
     const rows = db.$client.query('SELECT COUNT(*) AS n FROM agents').all() as { n: number }[]
     expect(rows[0]!.n).toBe(0)
-  })
+  }, 35000)
 
   test('orders rows before aggregation instead of requiring aggregate ORDER BY syntax', () => {
     const sql = readFileSync(CANONICAL_SQL, 'utf-8')
     expect(sql).not.toMatch(/json_group_array\([^\n]*\bORDER BY\b/u)
     expect(sql.match(/^\s+ORDER BY je\.key$/gmu)).toHaveLength(4)
-  })
+  }, 35000)
 })
 
 describe('migration 0111 (RFC-223) — name→id backfill (frozen at 0110)', () => {
@@ -142,7 +132,7 @@ describe('migration 0111 (RFC-223) — name→id backfill (frozen at 0110)', () 
     expect(agentRefs('consumer', 'mcp')).toEqual([mBId, mAId]) // order preserved, ghost dropped
     expect(agentRefs('consumer', 'plugins')).toEqual([pAId])
     expect(agentRefs('consumer', 'depends_on')).toEqual([depId])
-  })
+  }, 35000)
 
   test('skills: managed name → {managed, skillId}; unknown name → {project, name}', () => {
     const lintId = ulid()
@@ -159,7 +149,7 @@ describe('migration 0111 (RFC-223) — name→id backfill (frozen at 0110)', () 
       { kind: 'managed', skillId: lintId },
       { kind: 'project', name: 'proj-only' },
     ])
-  })
+  }, 35000)
 
   test('empty reference arrays stay []', () => {
     insertAgent('empty', {
@@ -173,7 +163,7 @@ describe('migration 0111 (RFC-223) — name→id backfill (frozen at 0110)', () 
     expect(agentRefs('empty', 'plugins')).toEqual([])
     expect(agentRefs('empty', 'depends_on')).toEqual([])
     expect(agentRefs('empty', 'skills')).toEqual([])
-  })
+  }, 35000)
 
   test('a second agent referencing the SAME managed skill resolves to the same id (cross-agent determinism)', () => {
     const shId = ulid()
@@ -185,7 +175,7 @@ describe('migration 0111 (RFC-223) — name→id backfill (frozen at 0110)', () 
     apply0111()
     expect(agentRefs('a1', 'skills')).toEqual([{ kind: 'managed', skillId: shId }])
     expect(agentRefs('a2', 'skills')).toEqual([{ kind: 'managed', skillId: shId }])
-  })
+  }, 35000)
 })
 
 // 2026-09-02 regression — this migration's bytes were amended AFTER it had
@@ -275,7 +265,7 @@ describe('migration 0111 (RFC-223) — databases that ran the shipped bytes stil
     const shipped = sha256(SHIPPED_SQL)
     expect(LEGACY_MIGRATION_HASHES[TAG]).toEqual([shipped])
     expect(sha256(CANONICAL_SQL)).not.toBe(shipped)
-  })
+  }, 35000)
 
   test('the shipped bytes and the canonical bytes leave the same rows behind', () => {
     if (!supportsAggregateOrderBy()) {
@@ -285,7 +275,7 @@ describe('migration 0111 (RFC-223) — databases that ran the shipped bytes stil
       return
     }
     expect(backfill(SHIPPED_SQL)).toEqual(backfill(CANONICAL_SQL))
-  })
+  }, 35000)
 
   test('the frozen source reader accepts only the canonical and shipped 0111 receipts', async () => {
     const history = await loadFrozenEpoch1History()
@@ -309,5 +299,5 @@ describe('migration 0111 (RFC-223) — databases that ran the shipped bytes stil
     admit(sha256(SHIPPED_SQL))
     admit(sha256(CANONICAL_SQL))
     expect(() => admit(`${'0'.repeat(63)}1`)).toThrow(SourceBlockedError)
-  })
+  }, 35000)
 })

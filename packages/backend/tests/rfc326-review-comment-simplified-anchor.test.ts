@@ -51,6 +51,8 @@ import { REVIEW_WRITE_BODY_MAX_BYTES } from '../src/modules/collaboration/inboun
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createProviderHttpApplication } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const HEADERS = { Authorization: 'Bearer tok', 'content-type': 'application/json' }
 
@@ -110,9 +112,8 @@ async function buildFixture(
   const tmp = mkdtempSync(join(tmpdir(), 'aw-rfc326-rest-'))
   const appHome = join(tmp, 'appHome')
   mkdirSync(join(appHome, 'doc_versions'), { recursive: true })
-  const previousAppHome = process.env.AGENT_WORKFLOW_HOME
   // The route resolves doc_version bodies under Paths.root (AGENT_WORKFLOW_HOME).
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
   const db = provider.db
   const workflowId = ulid()
@@ -214,8 +215,6 @@ async function buildFixture(
 
   const cleanupFiles = () => {
     rmSync(tmp, { recursive: true, force: true })
-    if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousAppHome
   }
   const application = await createProviderHttpApplication(provider, {
     token: 'tok',
@@ -279,14 +278,12 @@ function resolved(
 
 registerProviderFixture('RFC-326 AC-11 / AC-12 — simplified anchors over REST', (harness) => {
   let f: ProviderFixture
-  const buildFixture = (mode: Mode, bodies?: string[]) =>
-    buildFixtureOnProvider(harness, mode, bodies)
   afterEach(async () => {
     await f?.cleanup()
   })
 
   test('quote → 201; the stored anchor is the resolver output field-by-field; GET hands it back', async () => {
-    f = await buildFixture('single')
+    f = await buildFixtureOnProvider(harness, 'single')
     const expected = resolved(SINGLE_BODY, { quote: 'partially_refunded' })
     const { status, json } = await postJson(f, commentsPath(f), {
       quote: 'partially_refunded',
@@ -317,7 +314,7 @@ registerProviderFixture('RFC-326 AC-11 / AC-12 — simplified anchors over REST'
   })
 
   test('occurrence / section narrow a repeated quote; both name the same occurrence', async () => {
-    f = await buildFixture('single')
+    f = await buildFixtureOnProvider(harness, 'single')
     const expected = resolved(SINGLE_BODY, { quote: 'enum', occurrence: 2 })
     const bySection = await postJson(f, commentsPath(f), {
       quote: 'enum',
@@ -337,7 +334,7 @@ registerProviderFixture('RFC-326 AC-11 / AC-12 — simplified anchors over REST'
   })
 
   test('no locator at all = document-level comment on the title', async () => {
-    f = await buildFixture('single')
+    f = await buildFixtureOnProvider(harness, 'single')
     const expected = resolved(SINGLE_BODY, {})
     const { status, json } = await postJson(f, commentsPath(f), { commentText: 'overall: fine' })
     expect(status).toBe(201)
@@ -346,7 +343,7 @@ registerProviderFixture('RFC-326 AC-11 / AC-12 — simplified anchors over REST'
   })
 
   test('the web form still works and its offsets are canonicalised', async () => {
-    f = await buildFixture('single')
+    f = await buildFixtureOnProvider(harness, 'single')
     const second = SINGLE_BODY.indexOf('enum is also')
     const posted: ReviewCommentAnchor = {
       sectionPath: '## Notes',
@@ -372,7 +369,7 @@ registerProviderFixture('RFC-326 AC-11 / AC-12 — simplified anchors over REST'
   })
 
   test('warnings ride on the 201: code block / spans blocks / no rendered projection', async () => {
-    f = await buildFixture('single')
+    f = await buildFixtureOnProvider(harness, 'single')
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ quote: 'const x = 1' }, 'quote-in-code-block'],
       [{ quote: 'partially_refunded.\n\n## Notes' }, 'quote-spans-blocks'],
@@ -406,14 +403,12 @@ registerProviderFixture(
   'RFC-326 AC-11 / AC-16 — refusals are 422s and write nothing',
   (harness) => {
     let f: ProviderFixture
-    const buildFixture = (mode: Mode, bodies?: string[]) =>
-      buildFixtureOnProvider(harness, mode, bodies)
     afterEach(async () => {
       await f?.cleanup()
     })
 
     test('exclusivity, dangling occurrence/section, and the three length caps', async () => {
-      f = await buildFixture('single')
+      f = await buildFixtureOnProvider(harness, 'single')
       const anchor = resolved(SINGLE_BODY, { quote: 'enum', occurrence: 1 }).anchor
       const bodies: Array<Record<string, unknown>> = [
         { anchor, quote: 'enum', commentText: 'both' },
@@ -442,14 +437,12 @@ registerProviderFixture(
   'RFC-326 AC-11 / AC-16 — refusals are 422s and write nothing',
   (harness) => {
     let f: ProviderFixture
-    const buildFixture = (mode: Mode, bodies?: string[]) =>
-      buildFixtureOnProvider(harness, mode, bodies)
     afterEach(async () => {
       await f?.cleanup()
     })
 
     test('resolver refusals: not-found carries suggestions, ambiguous carries candidates + exact total', async () => {
-      f = await buildFixture('single')
+      f = await buildFixtureOnProvider(harness, 'single')
       const notFound = await postJson(f, commentsPath(f), {
         quote: 'ENUM SHOULD include',
         commentText: 'x',
@@ -477,7 +470,7 @@ registerProviderFixture(
     })
 
     test('AC-16: a made-up web selectedText is a 422 anchor-selection-not-found, not a 500', async () => {
-      f = await buildFixture('single')
+      f = await buildFixtureOnProvider(harness, 'single')
       const { status, json } = await postJson(f, commentsPath(f), {
         anchor: {
           sectionPath: '',
@@ -501,14 +494,15 @@ registerProviderFixture(
 // RFC-359 AC-6：这一组此前只跑 native（SQLite）夹具，改成与上面同一个双引擎注册器。
 registerProviderFixture('RFC-326 AC-13 — multi-document rounds name their document', (harness) => {
   let f: ProviderFixture
-  const buildFixture = (mode: Mode, bodies?: string[]) =>
-    buildFixtureOnProvider(harness, mode, bodies)
   afterEach(async () => {
     await f?.cleanup()
   })
 
   test('two pending items: docVersionId omitted → 422; wrong ids → 404; right id → 201', async () => {
-    f = await buildFixture('multi-path', ['# A\n\nalpha text\n', '# B\n\nbeta text\n'])
+    f = await buildFixtureOnProvider(harness, 'multi-path', [
+      '# A\n\nalpha text\n',
+      '# B\n\nbeta text\n',
+    ])
     const omitted = await postJson(f, commentsPath(f), { quote: 'alpha', commentText: 'x' })
     expect(omitted.status).toBe(422)
     expect(omitted.json.code).toBe('review-doc-version-required')
@@ -543,14 +537,12 @@ registerProviderFixture('RFC-326 AC-13 — multi-document rounds name their docu
 
 registerProviderFixture('RFC-326 AC-13 — multi-document rounds name their document', (harness) => {
   let f: ProviderFixture
-  const buildFixture = (mode: Mode, bodies?: string[]) =>
-    buildFixtureOnProvider(harness, mode, bodies)
   afterEach(async () => {
     await f?.cleanup()
   })
 
   test('a ONE-item multi-document round is still multi-document (item_index set)', async () => {
-    f = await buildFixture('multi-inline', ['# Only\n\nsolo text\n'])
+    f = await buildFixtureOnProvider(harness, 'multi-inline', ['# Only\n\nsolo text\n'])
     const omitted = await postJson(f, commentsPath(f), { quote: 'solo', commentText: 'x' })
     expect(omitted.status).toBe(422)
     expect(omitted.json.code).toBe('review-doc-version-required')
@@ -567,14 +559,12 @@ registerProviderFixture('RFC-326 AC-13 — multi-document rounds name their docu
 // RFC-359 AC-6：这一组此前只跑 native（SQLite）夹具，改成与上面同一个双引擎注册器。
 registerProviderFixture('RFC-326 AC-13 — multi-document rounds name their document', (harness) => {
   let f: ProviderFixture
-  const buildFixture = (mode: Mode, bodies?: string[]) =>
-    buildFixtureOnProvider(harness, mode, bodies)
   afterEach(async () => {
     await f?.cleanup()
   })
 
   test('single-document rounds keep the implicit target; a foreign docVersionId is still a 404', async () => {
-    f = await buildFixture('single')
+    f = await buildFixtureOnProvider(harness, 'single')
     const foreign = await postJson(f, commentsPath(f), {
       quote: 'enum',
       occurrence: 1,
@@ -598,8 +588,6 @@ registerProviderFixture(
   'RFC-326 P10 — verified body limit on both review write routes',
   (harness) => {
     let f: ProviderFixture
-    const buildFixture = (mode: Mode, bodies?: string[]) =>
-      buildFixtureOnProvider(harness, mode, bodies)
     afterEach(async () => {
       await f?.cleanup()
     })
@@ -644,7 +632,7 @@ registerProviderFixture(
     }
 
     test('honest oversized Content-Length fails fast; understated / malformed / chunked are cut at the limit', async () => {
-      f = await buildFixture('single')
+      f = await buildFixtureOnProvider(harness, 'single')
       const paths = [commentsPath(f), `/api/reviews/${f.reviewRunId}/decision`]
       for (const path of paths) {
         // This stream never yields a byte: only the declaration can produce the 413.
@@ -668,7 +656,7 @@ registerProviderFixture(
     })
 
     test('a body just under the limit still reaches the handler', async () => {
-      f = await buildFixture('single')
+      f = await buildFixtureOnProvider(harness, 'single')
       const padding = 'p'.repeat(REVIEW_WRITE_BODY_MAX_BYTES - 200)
       const { status, json } = await postJson(f, commentsPath(f), {
         quote: 'partially_refunded',

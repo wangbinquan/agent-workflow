@@ -6,6 +6,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyConfigPatch, loadConfig } from '@/config'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const roots: string[] = []
 
@@ -56,7 +58,7 @@ describe('RFC-349 database provider config switching', () => {
   test('only the environment-variable name is persisted, never its secret value', () => {
     const path = configPath()
     const secret = 'postgresql://user:password@example.invalid/database'
-    process.env.AW_RFC349_TEST_DATABASE_URL = secret
+    scopedEnv.set('AW_RFC349_TEST_DATABASE_URL', secret)
     try {
       loadConfig(path)
       applyConfigPatch(path, {
@@ -73,7 +75,7 @@ describe('RFC-349 database provider config switching', () => {
       expect(stored).toContain('AW_RFC349_TEST_DATABASE_URL')
       expect(stored).not.toContain(secret)
     } finally {
-      delete process.env.AW_RFC349_TEST_DATABASE_URL
+      scopedEnv.unset('AW_RFC349_TEST_DATABASE_URL')
     }
   })
 })

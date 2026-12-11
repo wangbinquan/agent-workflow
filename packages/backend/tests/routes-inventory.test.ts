@@ -5,7 +5,7 @@
 // (corrupt JSON) / 404 task / 404 node-run / 410 non-agent kind.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 import type {
@@ -19,7 +19,6 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 // 预算，不是性能门：每条用例都经 `describeEachProviderHttpApplication` 打开一整个 provider 应用，PostgreSQL 那半边在分片并行下
 // 偶尔超过 bun 默认的 5 秒（CI run 44159454316 的 backend 分片 42/44：一条 5,255ms，同文件其余 0.6～1.1 秒；本机高负载下
 // PostgreSQL 的 11 条在 HEAD 与改动后同样 5.7～6.1 秒）。做法见 docs/dev-gotchas.md「给它一个说得出理由的显式预算」。
-setDefaultTimeout(30_000)
 
 const TOKEN = 'a'.repeat(64)
 
@@ -159,7 +158,7 @@ describe('RFC-297 GET /inventory — claude-code 运行时', () => {
       expect(faces.skills?.map((s) => s.key)).toEqual(['lint', 'never-loaded'])
       expect(faces.tools?.map((t) => t.key)).toEqual(['Read', 'Write'])
       expect(faces.mcps?.map((m) => [m.key, m.status])).toEqual([['rag', 'connected']])
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -181,7 +180,7 @@ describe('RFC-297 GET /inventory — claude-code 运行时', () => {
       )
       // declared.tools === null（本轮未约束工具集）→ 工具全部算 ambient，不产生缺失。
       expect(faces.tools?.every((t) => t.provenance === 'ambient')).toBe(true)
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -198,7 +197,7 @@ describe('RFC-297 GET /inventory — claude-code 运行时', () => {
       // claude 只按名字报告，富字段整列不该出现在界面上。
       expect(body.declaration.agents.fields.mode).toBe('unsupported')
       expect(body.declaration.mcps.fields.status).toBe('supported')
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -217,7 +216,7 @@ describe('RFC-297 GET /inventory — claude-code 运行时', () => {
         // 旧行为会给出 'file-missing'（→「插件可能加载失败」）。
         expect(body.observation.reason).not.toBe('file-missing')
       }
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -232,7 +231,7 @@ describe('RFC-297 GET /inventory — claude-code 运行时', () => {
         expect(body.observation.reason).toBe('file-missing')
       }
       expect(body.declaration.tools.support).toBe('unsupported')
-    })
+    }, 30_000)
   })
 })
 
@@ -269,7 +268,7 @@ describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
       // RFC-297：响应同时带上该 run 所用运行时的静态表态，前端据此选列。
       expect(body.declaration.plugins.support).toBe('supported')
       expect(body.declaration.tools.support).toBe('unsupported')
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -283,7 +282,7 @@ describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
       if (body.observation.state === 'unavailable') {
         expect(body.observation.reason).toBe('file-missing')
       }
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -297,7 +296,7 @@ describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
       if (body.observation.state === 'malformed') {
         expect(body.observation.reason).toBe('parse-failed')
       }
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -306,7 +305,7 @@ describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
       const { nodeRunId } = await seed(db)
       const res = await req(app, `/api/tasks/no_such_task/node-runs/${nodeRunId}/inventory`)
       expect(res.status).toBe(404)
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -316,7 +315,7 @@ describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
       const otherId = ulid()
       const res = await req(app, `/api/tasks/${taskId}/node-runs/${otherId}/inventory`)
       expect(res.status).toBe(404)
-    })
+    }, 30_000)
   })
 
   registerProviderApplication((buildApp, seed) => {
@@ -327,7 +326,7 @@ describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
         const res = await req(app, `/api/tasks/${taskId}/node-runs/${nodeRunId}/inventory`)
         expect(res.status).toBe(410)
       }
-    })
+    }, 30_000)
   })
 })
 

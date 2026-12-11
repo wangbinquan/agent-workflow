@@ -46,6 +46,7 @@ import {
   wgHostRolePorts,
 } from '../src/modules/task-execution/domain/workgroup/protocol'
 import type { Logger } from '../src/platform/logging/logger'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -233,20 +234,6 @@ async function insertNodeRun(db: PersistenceDb, taskId: string): Promise<string>
     reviewIteration: 0,
   })
   return id
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      if (prev[k] === undefined) delete process.env[k]
-      else process.env[k] = prev[k]
-    }
-  })
 }
 
 function runLeader(

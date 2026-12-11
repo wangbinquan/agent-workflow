@@ -53,19 +53,21 @@ import { startDaemon, type DaemonHandle } from './harness'
 test.setTimeout(300_000)
 
 // ---------------------------------------------------------------------------
-// 三个守护进程，因为三种 stub 行为互斥（都是 daemon 级 env）：
-//   commitDaemon —— `commit` 模式：agent 真的往工作树写文件，自动提交才有内容；
-//   runDaemon    —— `slow` 模式、退出码 0：任务正常收尾且**不写任何文件**；
-//   failDaemon   —— `slow` 模式、退出码 1：任务必然 failed，才有可 resume 的行。
+// 两个守护进程（RFC-691 T2c：将原 runDaemon + failDaemon 合为单个 runtime-scenario 守护进程）：
+//   commitDaemon —— `commit` 模式：agent 真的往工作树写文件，自动提交才有内容（仅 @nightly 启动）；
+//   runDaemon / failDaemon —— 同一台 `runtime-scenario` 守护进程，按 agent 名分流三种确定性行为：
+//     · `rfc319wt-run-writer`：立即退出 0 且不写文件；
+//     · `rfc319wt-hold-writer`：写 trace 后等待 `release-hold` 门控文件（专供 REPO-38b 取消测试）；
+//     · `rfc319wt-fail-writer`：退出码 1（配 defaultNodeRetries=0，专供 REPO-38c 失败恢复测试）。
 // ---------------------------------------------------------------------------
 
 let commitDaemon: DaemonHandle
 let runDaemon: DaemonHandle
 let failDaemon: DaemonHandle
 
-/** `slow` stub 的 hold 文件（存在即挂住这一回合）；只有取消那条用例会创建它。 */
-let holdDir = ''
-let holdFile = ''
+let scenarioDir = ''
+let scenarioPlanFile = ''
+let scenarioStateDir = ''
 
 const cleanupPaths: string[] = []
 
@@ -78,11 +80,11 @@ interface AgentWorkflow {
 
 let commitFixtures: AgentWorkflow
 let runFixtures: AgentWorkflow
+let holdFixtures: AgentWorkflow
 let failFixtures: AgentWorkflow
 
 let commitDaemonReady: Promise<void> | undefined
-let runDaemonReady: Promise<void> | undefined
-let failDaemonReady: Promise<void> | undefined
+let scenarioDaemonReady: Promise<void> | undefined
 
 function ensureCommitDaemon(): Promise<void> {
   return (commitDaemonReady ??= (async () => {
@@ -91,37 +93,54 @@ function ensureCommitDaemon(): Promise<void> {
   })())
 }
 
-function ensureRunDaemon(): Promise<void> {
-  return (runDaemonReady ??= (async () => {
-    runDaemon = await startDaemon({
-      stubMode: 'slow',
-      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile },
+function ensureScenarioDaemon(): Promise<void> {
+  return (scenarioDaemonReady ??= (async () => {
+    const scenarioDaemon = await startDaemon({
+      stubMode: 'runtime-scenario',
+      extraEnv: { SCENARIO_PLAN_FILE: scenarioPlanFile, SCENARIO_STATE_DIR: scenarioStateDir },
+      configOverrides: { defaultNodeRetries: 0, sessionRestartBudget: 0 },
     })
-    runFixtures = await seedAgentAndWorkflow(runDaemon, 'rfc319wt-run')
+    runDaemon = scenarioDaemon
+    failDaemon = scenarioDaemon
+    runFixtures = await seedAgentAndWorkflow(scenarioDaemon, 'rfc319wt-run')
+    holdFixtures = await seedAgentAndWorkflow(scenarioDaemon, 'rfc319wt-hold')
+    failFixtures = await seedAgentAndWorkflow(scenarioDaemon, 'rfc319wt-fail')
   })())
+}
+
+function ensureRunDaemon(): Promise<void> {
+  return ensureScenarioDaemon()
 }
 
 function ensureFailDaemon(): Promise<void> {
-  return (failDaemonReady ??= (async () => {
-    failDaemon = await startDaemon({
-      stubMode: 'slow',
-      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_EXIT_CODE: '1' },
-      configOverrides: { defaultNodeRetries: 0, sessionRestartBudget: 0 },
-    })
-    failFixtures = await seedAgentAndWorkflow(failDaemon, 'rfc319wt-fail')
-  })())
+  return ensureScenarioDaemon()
 }
 
 test.beforeAll(async () => {
-  holdDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-wt-hold-'))
-  holdFile = join(holdDir, 'turn-hold')
-  cleanupPaths.push(holdDir)
+  scenarioDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-wt-scenario-'))
+  scenarioPlanFile = join(scenarioDir, 'plan.json')
+  scenarioStateDir = join(scenarioDir, 'state')
+  mkdirSync(scenarioStateDir, { recursive: true })
+  writeFileSync(
+    scenarioPlanFile,
+    JSON.stringify({
+      version: 1,
+      agents: {
+        'rfc319wt-run-writer': [{ output: { answer: 'ok' } }],
+        'rfc319wt-hold-writer': [{ waitForFile: 'release-hold', output: { answer: 'ok' } }],
+        'rfc319wt-fail-writer': [{ exitCode: 1 }],
+      },
+    }),
+    'utf-8',
+  )
+  cleanupPaths.push(scenarioDir)
 })
 
 test.afterAll(async () => {
-  await Promise.allSettled([commitDaemonReady, runDaemonReady, failDaemonReady])
-  for (const daemon of [commitDaemon, runDaemon, failDaemon]) {
-    if (daemon !== undefined) await daemon.stop()
+  await Promise.allSettled([commitDaemonReady, scenarioDaemonReady])
+  const uniqueDaemons = new Set([commitDaemon, runDaemon, failDaemon].filter(Boolean))
+  for (const daemon of uniqueDaemons) {
+    await daemon.stop()
   }
   for (const path of cleanupPaths) {
     try {
@@ -225,7 +244,7 @@ async function seedAgentAndWorkflow(daemon: DaemonHandle, prefix: string): Promi
             kind: 'agent-single',
             agentId: agent.id,
             agentName: `${prefix}-writer`,
-            promptTemplate: 'Do the work.',
+            promptTemplate: 'AW_SCENARIO_TASK={{__task_id__}}\nAW_SCENARIO_NODE=w\nDo the work.',
             position: { x: 0, y: 0 },
           },
         ],
@@ -415,26 +434,27 @@ test('RFC-319 REPO-38b: 取消任务之后工作树连同内容仍在 worktrees/
   await ensureRunDaemon()
   const repo = seedPlainRepo('cancel')
 
-  // hold 文件把「这一回合还在飞」做成确定性的：stub 起来后落 `<hold>.started`，
-  // 并在文件被删掉之前一直不返回（packages/system-mocks/src/runtime/mode-slow.ts:62-77）。
-  //
-  // `.started` **每次调用都会写**（那段逻辑不看 hold 文件在不在），所以本文件里
-  // 同一个 daemon 上先跑过的用例已经留下过一枚——不先删掉，这里会立刻读到陈旧标记，
-  // 在工作树还没物化出来（RFC-287 G7：准备窗口内 worktreePath 是空串）时就往下走。
-  const startedMarker = `${holdFile}.started`
-  rmSync(startedMarker, { force: true })
-  writeFileSync(holdFile, '')
+  // runtime-scenario 门控：hold agent 先将调用落盘至 trace.jsonl，随后在 release-hold
+  // 文件出现前保持挂起，确保任务在被取消前已确定性进入运行中状态。
+  const traceFile = join(scenarioStateDir, 'trace.jsonl')
+  const releaseHoldFile = join(scenarioStateDir, 'release-hold')
+  rmSync(releaseHoldFile, { force: true })
   let taskId = ''
   try {
-    taskId = await launchTask(runDaemon, runFixtures, {
+    taskId = await launchTask(runDaemon, holdFixtures, {
       name: 'rfc319-repo38b',
       repoUrl: repoRemoteUrl(repo),
     })
     await expect
-      .poll(() => existsSync(startedMarker), {
-        timeout: 120_000,
-        message: 'stub 一直没起来 ⇒ 任务没有真的进入「在跑」，取消的就不是一个活任务',
-      })
+      .poll(
+        () =>
+          existsSync(traceFile) &&
+          readFileSync(traceFile, 'utf-8').includes('"agent":"rfc319wt-hold-writer"'),
+        {
+          timeout: 120_000,
+          message: 'stub 一直没起来 ⇒ 任务没有真的进入「在跑」，取消的就不是一个活任务',
+        },
+      )
       .toBe(true)
     await expect
       .poll(async () => (await getTask(runDaemon, taskId)).worktreePath !== '', {
@@ -490,8 +510,7 @@ test('RFC-319 REPO-38b: 取消任务之后工作树连同内容仍在 worktrees/
     ).toContain('README.md')
   } finally {
     // 放行 stub：即便上面断言炸了也不要把一个挂住的子进程留给后面的用例。
-    rmSync(holdFile, { force: true })
-    rmSync(startedMarker, { force: true })
+    writeFileSync(releaseHoldFile, 'release\n', 'utf-8')
   }
 })
 

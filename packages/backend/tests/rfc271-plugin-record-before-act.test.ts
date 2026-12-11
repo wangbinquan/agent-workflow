@@ -25,6 +25,8 @@ import {
   installPlugin,
   plannedGenerationDir,
 } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -32,11 +34,11 @@ let pluginsDir = ''
 
 beforeEach(async () => {
   pluginsDir = await mkdtemp(join(tmpdir(), 'rfc271-plugin-'))
-  process.env.FAKE_NPM_MODE = 'success'
+  scopedEnv.set('FAKE_NPM_MODE', 'success')
 })
 
 afterEach(async () => {
-  delete process.env.FAKE_NPM_MODE
+  scopedEnv.unset('FAKE_NPM_MODE')
   await rm(pluginsDir, { recursive: true, force: true })
 })
 
@@ -91,7 +93,7 @@ describe('两端必须对得上 —— 预告的路径就是 installer 真的创
     const pluginId = ulid()
     const generationId = ulid()
     const planned = plannedGenerationDir(pluginId, 'left-pad@1.0.0', generationId, pluginsDir)!
-    process.env.FAKE_NPM_MODE = 'fail'
+    scopedEnv.set('FAKE_NPM_MODE', 'fail')
     await expect(
       installPlugin(pluginId, 'left-pad@1.0.0', {
         pluginsDir,

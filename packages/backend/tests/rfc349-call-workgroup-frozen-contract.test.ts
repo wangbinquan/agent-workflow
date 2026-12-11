@@ -26,6 +26,8 @@ import { createUser } from './helpers/userFixture'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { FrozenWorkgroupGroupSchema } from '../src/modules/resource-catalog/domain/callClosure'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 // RFC-359 AC-6：两个引擎各跑一遍。
 describeEachProviderHttpApplication(
@@ -46,7 +48,7 @@ describeEachProviderHttpApplication(
       db = scope.harness.db
       await seedTestDefaultOpencodeRuntime(db)
       appHome = mkdtempSync(join(tmpdir(), 'aw-rfc349-callwg-'))
-      process.env.AGENT_WORKFLOW_HOME = appHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
       app = (await scope.open()).app
       const admin = await createUser(db, {
         username: 'callwg_admin',

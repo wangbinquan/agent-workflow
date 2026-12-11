@@ -88,9 +88,25 @@ export function describeV2Providers(
   body: (h: V2Harness) => void,
   options?: V1FixtureOptions,
 ): void {
+  const sourceMode = options?.sourceMode ?? 'eager'
   describeV1Providers(
     name,
-    (h) =>
+    (h) => {
+      if (sourceMode === 'none') {
+        const disabledAsync = (member: string): Promise<never> =>
+          Promise.reject(
+            new Error(
+              `V2 source fixture is disabled (sourceMode: 'none'); cannot call '${member}'`,
+            ),
+          )
+        body({
+          sourceHarness: h,
+          install: () => disabledAsync('install'),
+          write: () => disabledAsync('write'),
+          input: () => disabledAsync('input'),
+        })
+        return
+      }
       body({
         sourceHarness: h,
         install: h.install,
@@ -121,7 +137,8 @@ export function describeV2Providers(
             ...overrides,
           }
         },
-      }),
+      })
+    },
     options,
   )
 }

@@ -52,6 +52,7 @@ import { monotonicFactory } from 'ulid'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const ulid = monotonicFactory()
 
@@ -214,21 +215,6 @@ async function seedSingleRepoTask(h: Harness, agentId: string): Promise<string> 
     // No explicit repos — single-root repository path throughout.
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 interface Manifest {

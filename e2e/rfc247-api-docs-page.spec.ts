@@ -10,8 +10,9 @@
 //     overflows horizontally is unreadable on a phone, and the failure is
 //     invisible on a desktop run.
 
-import { test, expect, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -31,12 +32,8 @@ async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
   )
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test.describe('RFC-247 — /docs/api', () => {

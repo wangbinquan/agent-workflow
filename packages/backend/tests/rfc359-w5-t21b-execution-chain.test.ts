@@ -14,6 +14,9 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { WORKFLOW_SCHEMA_VERSION, type WorkflowDefinition } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+
+const scopedEnv = useScopedEnv()
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,15 +36,11 @@ describeEachProvider(
       const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-execution-chain-'))
       const workspacePath = join(appHome, 'workspace')
       const capture = join(appHome, 'agent-invocations.jsonl')
-      const overrides = {
+      scopedEnv.apply({
         AGENT_WORKFLOW_HOME: appHome,
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'executed on the selected database' }),
         MOCK_OPENCODE_CAPTURE_ARGV_TO: capture,
-      }
-      const previous = Object.fromEntries(
-        Object.keys(overrides).map((key) => [key, process.env[key]]),
-      )
-      Object.assign(process.env, overrides)
+      })
       let execution: Awaited<ReturnType<typeof createEachProviderTaskExecution>> | undefined
       try {
         mkdirSync(workspacePath)
@@ -188,10 +187,7 @@ describeEachProvider(
         expect(intents).toEqual([{ kind: 'launch', state: 'completed' }])
       } finally {
         execution?.shutdown()
-        for (const [key, value] of Object.entries(previous)) {
-          if (value === undefined) delete process.env[key]
-          else process.env[key] = value
-        }
+        scopedEnv.restore()
         rmSync(appHome, { recursive: true, force: true })
       }
     }, 60_000)

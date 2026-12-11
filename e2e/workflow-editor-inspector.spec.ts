@@ -2,15 +2,16 @@
 // filtering, responsive 4-mode geometry, zoom placement, axe sweeps and delete
 // CAS run in parallel with core canvas interaction tests.
 
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { createWorkflowEditorSuite } from './helpers/workflowEditor'
 
 const suite = createWorkflowEditorSuite()
 
 test.setTimeout(60_000)
 
-test.beforeAll(async () => {
-  await suite.setup()
+test.beforeAll(async ({ daemon }) => {
+  await suite.setup(daemon)
 })
 
 test.beforeEach(async () => {
@@ -506,46 +507,48 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
       body: JSON.stringify({ theme: 'dark' }),
     })
     expect(dark.ok).toBe(true)
-    await page.reload()
-    await expect(page.locator('.workflow-canvas')).toBeVisible()
-    await page.getByTestId('workflow-more-actions').click()
-    dialog = page.getByTestId('workflow-actions-dialog')
-    await suite.expectEditorAxeClean(page, '390 dark editor More actions dialog')
-    const copyResponsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === `/api/workflows/${workflowId}/copy`,
-    )
-    const copyAction = dialog.getByTestId('workflow-copy-action')
-    await copyAction.focus()
-    await page.keyboard.press('Enter')
-    const copyResponse = await copyResponsePromise
-    expect(copyResponse.status()).toBe(201)
-    const copied = (await copyResponse.json()) as {
-      id: string
-      name: string
-      description: string
-      version: number
-      visibility: string
+    try {
+      await page.reload()
+      await expect(page.locator('.workflow-canvas')).toBeVisible()
+      await page.getByTestId('workflow-more-actions').click()
+      dialog = page.getByTestId('workflow-actions-dialog')
+      await suite.expectEditorAxeClean(page, '390 dark editor More actions dialog')
+      const copyResponsePromise = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === `/api/workflows/${workflowId}/copy`,
+      )
+      const copyAction = dialog.getByTestId('workflow-copy-action')
+      await copyAction.focus()
+      await page.keyboard.press('Enter')
+      const copyResponse = await copyResponsePromise
+      expect(copyResponse.status()).toBe(201)
+      const copied = (await copyResponse.json()) as {
+        id: string
+        name: string
+        description: string
+        version: number
+        visibility: string
+      }
+      expect(copied).toMatchObject({
+        description: 'W2-3 fixture',
+        version: 1,
+        visibility: 'private',
+      })
+      expect(copied.name.endsWith('-copy')).toBe(true)
+      await expect(page).toHaveURL(`${daemon.baseUrl}/workflows/${copied.id}`)
+      await expect(page.getByRole('heading', { name: copied.name, exact: true })).toBeVisible()
+    } finally {
+      const light = await fetch(`${daemon.baseUrl}/api/config`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${daemon.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ theme: 'light' }),
+      })
+      expect(light.ok).toBe(true)
     }
-    expect(copied).toMatchObject({
-      description: 'W2-3 fixture',
-      version: 1,
-      visibility: 'private',
-    })
-    expect(copied.name.endsWith('-copy')).toBe(true)
-    await expect(page).toHaveURL(`${daemon.baseUrl}/workflows/${copied.id}`)
-    await expect(page.getByRole('heading', { name: copied.name, exact: true })).toBeVisible()
-
-    const light = await fetch(`${daemon.baseUrl}/api/config`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${daemon.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ theme: 'light' }),
-    })
-    expect(light.ok).toBe(true)
   })
 
   // ⚠️ RFC-319 T31 —— 删除确认、版本 CAS 与真删

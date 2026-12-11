@@ -36,6 +36,7 @@ import {
   type ProviderTaskExecutionTestTopology,
 } from './helpers/providerTaskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const SCENARIO_OPENCODE = resolve(import.meta.dir, 'fixtures', 'scenario-opencode.ts')
 
@@ -140,20 +141,6 @@ async function seedTask(
       : {}),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const previous: Record<string, string | undefined> = {}
-  for (const [key, value] of Object.entries(env)) {
-    previous[key] = process.env[key]
-    process.env[key] = value
-  }
-  return body().finally(() => {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  })
 }
 
 async function waitForFile(path: string, timeoutMs: number): Promise<boolean> {

@@ -8,7 +8,7 @@
 // gate 不开（seed 必须走发布链）且 confirm 防御复检也拒；④gate 未挂起 /
 // 非 awaiting 状态的确认被 typed 拒；⑤program-proof 模式不开人工 gate。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { confirmNoChange } from '../src/modules/development-automation/application/commands/confirmNoChange'
 import { submitMissionAnswers } from '../src/modules/development-automation/application/commands/submitMissionAnswers'
@@ -17,8 +17,6 @@ import type { RepositoryFactsCollectorPort } from '../src/modules/development-au
 import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
-
-setDefaultTimeout(120_000)
 
 const repoCollector: RepositoryFactsCollectorPort = {
   async collect() {
@@ -107,7 +105,7 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
         answers: [{ questionId: 'q1', answer: 'a'.repeat(8001) }],
       }),
     ).rejects.toMatchObject({ category: 'validation', code: 'mission-input-invalid' })
-  })
+  }, 120_000)
 
   test('human-confirmation policy: gate redispatch → awaiting-information → confirm → completed-no-change', async () => {
     // 规则用默认链形态（implement 读 scopeDisposition）：no-change 后该 fact
@@ -157,7 +155,7 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
     // 终态吸收：再次 reconcile 是 noop。
     const after = await runMissionReconcile(deps, missionId)
     expect(after.kind).toBe('terminal-noop')
-  })
+  }, 120_000)
 
   test('program-proof policy (default) never opens the human gate', async () => {
     const fx = await buildPr3Fixture({
@@ -178,7 +176,7 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
     const round = await runMissionReconcile(deps, missionId)
     expect(round.kind === 'decided' && round.selected.kind).not.toBe('request-human-decision')
     expect((await fx.store.getMission(missionId))!.status).not.toBe('awaiting-information')
-  })
+  }, 120_000)
 
   test('created/replaced upload entries keep the gate shut and the confirm command refuses', async () => {
     const fx = await buildPr3Fixture({
@@ -269,7 +267,7 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
           : Promise.reject(new Error('unreachable')),
       ),
     ).toBe('no-change-uploads-pending')
-  })
+  }, 120_000)
 
   test('confirm without a pending gate / outside awaiting-information is typed-refused', async () => {
     const fx = await buildPr3Fixture({
@@ -302,5 +300,5 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
     expect(await codeOf(confirmNoChange(deps, { missionId, receiptNote: 'x' }))).toBe(
       'no-change-gate-not-pending',
     )
-  })
+  }, 120_000)
 })

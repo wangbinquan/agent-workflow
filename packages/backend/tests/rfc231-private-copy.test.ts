@@ -58,6 +58,8 @@ import {
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const BACKEND_SRC = resolve(import.meta.dir, '..', 'src')
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
@@ -241,7 +243,7 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
     const alice = actor('alice')
     const appHome = await mkdtemp(join(tmpdir(), 'rfc231-private-'))
     resetNpmProbeCacheForTests()
-    process.env.FAKE_NPM_MODE = 'success'
+    scopedEnv.set('FAKE_NPM_MODE', 'success')
     try {
       const createdAgent = await createAgent(
         db,
@@ -305,7 +307,7 @@ describeEachProvider('RFC-231 private create invariant', (harness) => {
         })
       }
     } finally {
-      delete process.env.FAKE_NPM_MODE
+      scopedEnv.unset('FAKE_NPM_MODE')
       await rm(appHome, { recursive: true, force: true })
     }
   })

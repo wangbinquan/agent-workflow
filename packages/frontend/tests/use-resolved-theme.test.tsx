@@ -24,10 +24,9 @@ let mqlListeners: Array<() => void> = []
 function installMatchMedia(matches: boolean) {
   systemMatches = matches
   mqlListeners = []
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    writable: true,
-    value: vi.fn().mockImplementation((q: string) => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((q: string) => {
       const mql: MediaQueryList = {
         matches: q.includes('dark') ? systemMatches : !systemMatches,
         media: q,
@@ -44,7 +43,7 @@ function installMatchMedia(matches: boolean) {
       }
       return mql
     }),
-  })
+  )
 }
 
 describe('useResolvedTheme', () => {

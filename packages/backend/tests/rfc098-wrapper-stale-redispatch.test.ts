@@ -49,6 +49,7 @@ import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionT
 import { allocateNodeRunSeq } from './helpers/rfc374Fixtures'
 import { decodeWrapperProgress } from '../src/modules/task-execution/domain/wrapperProgress'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const ulid = monotonicFactory()
 
@@ -125,21 +126,6 @@ async function seedWorkflowAndTask(h: Harness, definition: WorkflowDefinition): 
     startedAt: Date.now(),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 /** 复刻 resumeTask 的 DB 侧动作后直接 await runTask（s18-s19 同款）。 */
@@ -221,7 +207,6 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
       ],
     }
     const taskId = await seedWorkflowAndTask(h, def)
-    const env = { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ doc: 'v1', findings: '' }) }
     const runOpts = {
       taskId,
       db: h.db,
@@ -230,7 +215,9 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
     }
 
     // ---- run 1：consumed 绑到 up 的第一代 done 行。----
-    await withEnv(env, () => runTask(runOpts))
+    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ doc: 'v1', findings: '' }) }, () =>
+      runTask(runOpts),
+    )
     expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
     const upRun1 = (await rowsOf(h, taskId, 'up')).find((r) => r.status === 'done')!
     const loopGen1 = await rowsOf(h, taskId, 'loop')
@@ -243,7 +230,9 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
     // ---- 上游 rerun + resume。----
     const upRun2Id = await mintFresherUpstreamDone(h, taskId, 'up', 'doc', 'v2')
     await resetTaskToPending(h, taskId)
-    await withEnv(env, () => runTask(runOpts))
+    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ doc: 'v1', findings: '' }) }, () =>
+      runTask(runOpts),
+    )
 
     // ---- 后果链断言：done∧stale → 重派 → 全新 wrapper 代（done 是 terminal，
     // findResumableWrapperRun 不复用旧行），新代 consumed 绑到 up 的新行。----
@@ -280,7 +269,6 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
       ],
     }
     const taskId = await seedWorkflowAndTask(h, def)
-    const env = { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ doc: 'v1', summary: 'ok' }) }
     const runOpts = {
       taskId,
       db: h.db,
@@ -289,7 +277,9 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
     }
 
     // ---- run 1。----
-    await withEnv(env, () => runTask(runOpts))
+    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ doc: 'v1', summary: 'ok' }) }, () =>
+      runTask(runOpts),
+    )
     expect((await readTaskFixtures(h.db, { id: taskId }))[0]?.status).toBe('done')
     const head1 = (await runGit(h.worktreePath, ['rev-parse', 'HEAD'])).stdout.trim()
     const upRun1 = (await rowsOf(h, taskId, 'up')).find((r) => r.status === 'done')!
@@ -307,7 +297,9 @@ describe('RFC-098 B3 (S-7) — 上游 rerun 后 loop/git wrapper 判 stale 重�
     expect(head2).not.toBe(head1)
     const upRun2Id = await mintFresherUpstreamDone(h, taskId, 'up', 'doc', 'v2')
     await resetTaskToPending(h, taskId)
-    await withEnv(env, () => runTask(runOpts))
+    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ doc: 'v1', summary: 'ok' }) }, () =>
+      runTask(runOpts),
+    )
 
     // ---- 后果链断言：新 wrapper 代重抓 baseline = 新 HEAD（不是沿用旧
     // baseline——那会把代际间的真实 commit 误算进第二代 git_diff）。----

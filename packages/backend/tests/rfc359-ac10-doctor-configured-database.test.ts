@@ -33,6 +33,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { checkConfiguredDatabase } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const homes: string[] = []
 let previousHome: string | undefined
@@ -41,12 +43,12 @@ beforeEach(() => {
   previousHome = process.env.AGENT_WORKFLOW_HOME
   const home = mkdtempSync(join(tmpdir(), 'aw-rfc359-ac10-doctor-'))
   homes.push(home)
-  process.env.AGENT_WORKFLOW_HOME = home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 
 afterEach(() => {
-  if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousHome
+  if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
 })
 

@@ -9,19 +9,18 @@
 // the frontend guard test; the value here is real daemon + real git push +
 // real opencode-stub spawn + the scheduler trigger, wired together.
 
-import { test, expect } from '@playwright/test'
+import { expect, sharedCommitTest as test, type DaemonHandle } from './shared-commit-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
 import { initBareGitRepo, initGitRepo, runGit, repoRemoteUrl } from './command'
 
 let daemon: DaemonHandle
 let repo: string
 let remote: string
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   // A writable bare remote seeded from a working repo. RFC-165: the launch
   // clones the bare remote via its file:// URL, so the framework's `git push`
   // from the task worktree lands straight on the bare remote.
@@ -33,11 +32,10 @@ test.beforeAll(async () => {
   runGit(['remote', 'add', 'origin', remote], repo)
   runGit(['push', '-q', '-u', 'origin', 'main'], repo)
 
-  daemon = await startDaemon({ stubMode: 'commit' })
+  daemon = sharedDaemon
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   if (repo !== undefined) rmSync(repo, { recursive: true, force: true })
   if (remote !== undefined) rmSync(remote, { recursive: true, force: true })
 })

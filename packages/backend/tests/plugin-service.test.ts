@@ -44,6 +44,8 @@ import type { PluginCatalogModule } from '@/modules/resource-catalog/application
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -85,8 +87,8 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
   beforeEach(async () => {
     pluginsDir = await mkdtemp(join(tmpdir(), 'rfc031-svc-'))
     resetNpmProbeCacheForTests()
-    process.env.FAKE_NPM_MODE = 'success'
-    delete process.env.FAKE_NPM_VERSION
+    scopedEnv.set('FAKE_NPM_MODE', 'success')
+    scopedEnv.unset('FAKE_NPM_VERSION')
     db = harness.db
     catalog = composeTestPluginCatalog(db)
     binding = serviceBinding(catalog)
@@ -94,8 +96,8 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
 
   afterEach(async () => {
     await rm(pluginsDir, { recursive: true, force: true }).catch(() => undefined)
-    delete process.env.FAKE_NPM_MODE
-    delete process.env.FAKE_NPM_VERSION
+    scopedEnv.unset('FAKE_NPM_MODE')
+    scopedEnv.unset('FAKE_NPM_VERSION')
   })
 
   const opts = () => ({ pluginsDir, npmBin: FAKE_NPM })
@@ -150,7 +152,7 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
 
   describe('PluginCatalog CRUD', () => {
     test('create + list + get by stable id (name is not an identity selector)', async () => {
-      process.env.FAKE_NPM_VERSION = '1.2.3'
+      scopedEnv.set('FAKE_NPM_VERSION', '1.2.3')
       const p = await createPlugin(binding, {
         name: 'dd-trace',
         spec: '@mycorp/dd-trace@1.2.3',
@@ -230,16 +232,16 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
     })
 
     test('install failure leaves no DB row', async () => {
-      process.env.FAKE_NPM_MODE = 'fail'
+      scopedEnv.set('FAKE_NPM_MODE', 'fail')
       await expect(createPlugin(binding, { name: 'broken', spec: 'nope@99' })).rejects.toThrow()
       const list = await listPlugins(binding)
       expect(list).toHaveLength(0)
     })
 
     test('update spec triggers re-install + refreshes resolvedVersion', async () => {
-      process.env.FAKE_NPM_VERSION = '1.0.0'
+      scopedEnv.set('FAKE_NPM_VERSION', '1.0.0')
       const p = await createPlugin(binding, { name: 'p', spec: 'pkg@1.0.0' })
-      process.env.FAKE_NPM_VERSION = '2.0.0'
+      scopedEnv.set('FAKE_NPM_VERSION', '2.0.0')
       const updated = await updatePlugin(binding, p.id, { spec: 'pkg@2.0.0' })
       expect(updated.spec).toBe('pkg@2.0.0')
       expect(updated.resolvedVersion).toBe('2.0.0')
@@ -247,9 +249,9 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
     })
 
     test('update without spec does NOT re-install (resolvedVersion unchanged)', async () => {
-      process.env.FAKE_NPM_VERSION = '1.0.0'
+      scopedEnv.set('FAKE_NPM_VERSION', '1.0.0')
       const p = await createPlugin(binding, { name: 'p2', spec: 'pkg@1.0.0' })
-      process.env.FAKE_NPM_VERSION = '9.9.9' // would change if we re-install
+      scopedEnv.set('FAKE_NPM_VERSION', '9.9.9') // would change if we re-install
       const updated = await updatePlugin(binding, p.id, { enabled: false })
       expect(updated.enabled).toBe(false)
       expect(updated.resolvedVersion).toBe('1.0.0')

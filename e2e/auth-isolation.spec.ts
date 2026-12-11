@@ -28,12 +28,13 @@
 //   7. a minted PAT holds exactly its matrix                  → 201, then 200/201/403
 //   8. an mcp_only PAT is refused on the REST channel         → 403 token-mcp-only
 
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { initGitRepo, repoRemoteUrl } from './command'
 
 test.describe.configure({ mode: 'serial' })
@@ -266,19 +267,17 @@ function requireSuite(): { daemon: DaemonHandle; repo: RepoFixture; wf: Workflow
   return { daemon: sharedDaemon, repo: sharedRepo, wf: sharedWorkflow }
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon }) => {
   sharedRepo = makeFixtureRepo()
-  sharedDaemon = await startDaemon({ stubMode: 'basic' })
+  sharedDaemon = daemon
   sharedWorkflow = await seedWorkflow(sharedDaemon)
 })
 
 test.afterAll(async () => {
-  const daemon = sharedDaemon
   const repo = sharedRepo
   sharedDaemon = undefined
   sharedRepo = undefined
   sharedWorkflow = undefined
-  if (daemon) await daemon.stop()
   if (repo) repo.cleanup()
 })
 

@@ -41,6 +41,8 @@ import {
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 // RFC-366 起 LoadedSourceEvents 有五路源；本文件只断言语言指令，五路全空。
 const EMPTY_EVENTS = { clarify: [], review: [], feedback: [], agentRun: [], taskRun: [] }
@@ -101,11 +103,11 @@ describe('RFC-050 buildDistillerUserPrompt — output language directive', () =>
     beforeEach(() => {
       previousHome = process.env.AGENT_WORKFLOW_HOME
       root = mkdtempSync(join(tmpdir(), 'memory-language-provider-'))
-      process.env.AGENT_WORKFLOW_HOME = root
+      scopedEnv.set('AGENT_WORKFLOW_HOME', root)
     })
     afterEach(() => {
-      if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousHome
+      if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
       rmSync(root, { recursive: true, force: true })
     })
     test('D3: runDistill reads outputLang from the job row (mid-batch config flip is ignored)', async () => {

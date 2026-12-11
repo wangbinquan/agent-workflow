@@ -28,6 +28,8 @@ import { ulid } from 'ulid'
 import { FIXTURE_RUNTIME_DIAGNOSTICS } from './helpers/runtimeOpencodeFixture'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { stillParkedAfterBarrier } from './helpers/stillParked'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 // opencode protocol has NO credential bridge, so the route /probe test (which
@@ -378,8 +380,8 @@ describeEachProviderHttpApplication(
     test.skipIf(process.platform === 'win32')(
       'POST /api/runtimes/probe deep-smokes a mock binary → conforms',
       async () => {
-        process.env.MOCK_OPENCODE_ECHO_PROMPT = '1'
-        process.env.MOCK_OPENCODE_EMIT_SESSION_ID = '1'
+        scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+        scopedEnv.set('MOCK_OPENCODE_EMIT_SESSION_ID', '1')
         try {
           const res = await reqAs(h.app, DAEMON_TOKEN, '/api/runtimes/probe', {
             method: 'POST',
@@ -394,8 +396,8 @@ describeEachProviderHttpApplication(
           expect(json.smoke.outcome).toBe('conforms')
           expect(json.smoke.conforms).toBe(true)
         } finally {
-          delete process.env.MOCK_OPENCODE_ECHO_PROMPT
-          delete process.env.MOCK_OPENCODE_EMIT_SESSION_ID
+          scopedEnv.unset('MOCK_OPENCODE_ECHO_PROMPT')
+          scopedEnv.unset('MOCK_OPENCODE_EMIT_SESSION_ID')
         }
       },
       30_000,

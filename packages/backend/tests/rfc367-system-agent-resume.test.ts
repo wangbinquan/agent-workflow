@@ -20,21 +20,17 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createNativeSystemAgentRun } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { localNativeSystemAgentRunProviders } from '@/bootstrap/runFamilyProviders'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 // RFC-491: the native system-agent run over bootstrap's providers (runtime-management's driver, material
 // workspace and material definition) — the original `runSystemAgent`.
 const runSystemAgent = createNativeSystemAgentRun(localNativeSystemAgentRunProviders)
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
-const SET_ENV_KEYS = [
-  'MOCK_OPENCODE_ECHO_PROMPT',
-  'MOCK_OPENCODE_EMIT_SESSION_ID',
-  'MOCK_OPENCODE_CAPTURE_ARGV_TO',
-  'MOCK_OPENCODE_SESSION_ID_FOLLOWS_RESUME',
-]
 
 afterEach(() => {
-  for (const k of SET_ENV_KEYS) delete process.env[k]
+  scopedEnv.restore()
 })
 
 const baseOpts = (scratchParent: string) => ({
@@ -59,8 +55,8 @@ describe('RFC-367 — runSystemAgent resume pass-through', () => {
   test('no resumeSessionId → no --session flag (pre-RFC-367 callers unchanged)', async () => {
     const scratchParent = mkdtempSync(join(tmpdir(), 'aw-rfc367-noresume-'))
     const argvPath = join(scratchParent, 'argv.jsonl')
-    process.env.MOCK_OPENCODE_CAPTURE_ARGV_TO = argvPath
-    process.env.MOCK_OPENCODE_EMIT_SESSION_ID = 'ses_fresh'
+    scopedEnv.set('MOCK_OPENCODE_CAPTURE_ARGV_TO', argvPath)
+    scopedEnv.set('MOCK_OPENCODE_EMIT_SESSION_ID', 'ses_fresh')
 
     const r = await runSystemAgent({ ...baseOpts(scratchParent), scratchName: 'round-0' })
 
@@ -74,11 +70,11 @@ describe('RFC-367 — runSystemAgent resume pass-through', () => {
   test('resumeSessionId reaches argv as `--session <id>`', async () => {
     const scratchParent = mkdtempSync(join(tmpdir(), 'aw-rfc367-resume-'))
     const argvPath = join(scratchParent, 'argv.jsonl')
-    process.env.MOCK_OPENCODE_CAPTURE_ARGV_TO = argvPath
-    process.env.MOCK_OPENCODE_EMIT_SESSION_ID = '1'
+    scopedEnv.set('MOCK_OPENCODE_CAPTURE_ARGV_TO', argvPath)
+    scopedEnv.set('MOCK_OPENCODE_EMIT_SESSION_ID', '1')
     // Make the mock behave like a real runtime: echo the resumed id back
     // instead of minting a new one.
-    process.env.MOCK_OPENCODE_SESSION_ID_FOLLOWS_RESUME = '1'
+    scopedEnv.set('MOCK_OPENCODE_SESSION_ID_FOLLOWS_RESUME', '1')
 
     const r = await runSystemAgent({
       ...baseOpts(scratchParent),
@@ -100,8 +96,8 @@ describe('RFC-367 — runSystemAgent resume pass-through', () => {
   test('an empty resumeSessionId is treated as absent', async () => {
     const scratchParent = mkdtempSync(join(tmpdir(), 'aw-rfc367-empty-'))
     const argvPath = join(scratchParent, 'argv.jsonl')
-    process.env.MOCK_OPENCODE_CAPTURE_ARGV_TO = argvPath
-    process.env.MOCK_OPENCODE_EMIT_SESSION_ID = 'ses_fresh_2'
+    scopedEnv.set('MOCK_OPENCODE_CAPTURE_ARGV_TO', argvPath)
+    scopedEnv.set('MOCK_OPENCODE_EMIT_SESSION_ID', 'ses_fresh_2')
 
     const r = await runSystemAgent({
       ...baseOpts(scratchParent),

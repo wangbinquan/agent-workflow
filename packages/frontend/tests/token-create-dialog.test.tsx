@@ -614,8 +614,8 @@ describe('RFC-247 — the secret is shown once', () => {
     // Both copy paths unavailable: no async Clipboard API, and the dialog-safe
     // execCommand fallback explicitly reports failure. Manual selection remains
     // the final recovery path.
-    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
-    Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true })
+    vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard)
+    vi.spyOn(document, 'execCommand').mockReturnValue(false)
 
     await renderDialog('admin')
     fireEvent.change(screen.getByTestId('token-create-name'), { target: { value: 'ci' } })

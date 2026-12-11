@@ -44,21 +44,49 @@ test.afterAll(async () => {
 
 test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
   test('clean light routes pass a11y across 3 concurrent tabs', async ({ browser }) => {
-    const cleanLightScans: Array<(page: Page) => Promise<void>> = [
-      // Visit /auth WITHOUT priming auth — the gate page itself must pass a11y.
-      async (page) => {
+    // RFC-691 T2b / H7: Share ONE authenticated BrowserContext (HTTP + V8 bytecode cache)
+    // across the 8 read-only authenticated routes (3 reusable Page workers), while keeping
+    // `/auth` (unauthenticated) and `/onboarding` (clicks guide-start-first-task which writes
+    // `aw-tour` / `aw-tour-seen` to localStorage) in dedicated isolated BrowserContexts so
+    // SpotlightTour overlays can never pollute sibling pages.
+    // All literal `page.goto(\`${daemon.baseUrl}/...\`)` callsites are preserved verbatim for
+    // `rfc319-ui-sweep-coverage.test.ts`.
+    const runAuthPageScan = async () => {
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      try {
+        // Visit /auth WITHOUT priming auth — the gate page itself must pass a11y.
         await page.goto(`${daemon.baseUrl}/auth`)
         await expect(page.getByRole('heading', { name: /sign in|connect/i }).first()).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/auth')
-      },
-      async (page) => {
+      } finally {
+        await context.close()
+      }
+    }
+
+    const runOnboardingTourScan = async () => {
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      try {
         await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/onboarding`)
+        await expect(page.getByTestId('guide-page')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (launcher)')
+        await page.getByTestId('guide-start-first-task').click()
+        await expect(page.getByTestId('spotlight-tour-bubble')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (guided tour)')
+      } finally {
+        await context.close()
+      }
+    }
+
+    const readOnlyAuthedScans: Array<(page: Page) => Promise<void>> = [
+      async (page) => {
         await page.goto(`${daemon.baseUrl}/agents`)
         await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/agents')
       },
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/agents/new`)
         await expect(page.getByRole('tab', { name: 'Basics', exact: true })).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new')
@@ -78,31 +106,26 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
         await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new (Resources picker open)')
       },
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/workflows`)
         await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/workflows')
       },
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/repos`)
         await expect(page.getByRole('heading', { name: /repos/i }).first()).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/repos')
       },
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/memory`)
         await expect(page.getByRole('heading', { name: /memor/i }).first()).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/memory')
       },
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/settings`)
         await expect(page.getByRole('heading', { name: /settings/i }).first()).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/settings')
       },
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/skills/new`)
         await expect(page.getByRole('tab', { name: 'Manual creation', exact: true })).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (manual)')
@@ -111,38 +134,49 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
       },
       // Clean daemon `/` renders first-run Onboarding before seeded dashboard runs below.
       async (page) => {
-        await primeAuth(page, daemon)
         await page.goto(`${daemon.baseUrl}/`)
         await expect(page.getByTestId('onboarding-hero')).toBeVisible()
         await expectNoCriticalOrSeriousAxeViolations(page, '/ (onboarding)')
       },
-      async (page) => {
-        await primeAuth(page, daemon)
-        await page.goto(`${daemon.baseUrl}/onboarding`)
-        await expect(page.getByTestId('guide-page')).toBeVisible()
-        await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (launcher)')
-        await page.getByTestId('guide-start-first-task').click()
-        await expect(page.getByTestId('spotlight-tour-bubble')).toBeVisible()
-        await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (guided tour)')
-      },
     ]
 
-    let nextIndex = 0
-    await Promise.all(
-      Array.from({ length: 3 }, async () => {
-        while (true) {
-          const index = nextIndex++
-          if (index >= cleanLightScans.length) return
-          const context = await browser.newContext()
-          const page = await context.newPage()
+    const sharedContext = await browser.newContext()
+    try {
+      await sharedContext.addInitScript(
+        ({ baseUrl, token }) => {
           try {
-            await cleanLightScans[index]!(page)
-          } finally {
-            await context.close()
+            window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
+            window.localStorage.setItem('agent-workflow.token', token)
+            window.localStorage.setItem('aw-language', 'en-US')
+          } catch {
+            /* ignore */
           }
+        },
+        { baseUrl: daemon.baseUrl, token: daemon.token },
+      )
+      let nextIndex = 0
+      const runSharedWorker = async () => {
+        const page = await sharedContext.newPage()
+        try {
+          while (true) {
+            const index = nextIndex++
+            if (index >= readOnlyAuthedScans.length) return
+            await readOnlyAuthedScans[index]!(page)
+          }
+        } finally {
+          await page.close()
         }
-      }),
-    )
+      }
+      await Promise.all([
+        runAuthPageScan(),
+        runOnboardingTourScan(),
+        runSharedWorker(),
+        runSharedWorker(),
+        runSharedWorker(),
+      ])
+    } finally {
+      await sharedContext.close()
+    }
   })
 
   test('/agents inbox dialog open passes a11y', async ({ page }) => {

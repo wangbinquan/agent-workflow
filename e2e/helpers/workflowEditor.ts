@@ -11,7 +11,7 @@ import { startDaemon, type DaemonHandle } from '../harness'
 import { initGitRepo } from '../command'
 
 export interface WorkflowEditorSuite {
-  setup(): Promise<void>
+  setup(sharedDaemon?: DaemonHandle): Promise<void>
   beforeEach(): Promise<void>
   teardown(): Promise<void>
   getDaemon(): DaemonHandle
@@ -114,19 +114,25 @@ export async function useLargeAgentCatalog(page: Page, total = 50): Promise<void
   })
 }
 
+interface SharedWorkflowEditorState {
+  readonly agentAIdPromise: Promise<string>
+  workflowSequence: number
+}
+
+const sharedEditorStateByDaemon = new WeakMap<DaemonHandle, SharedWorkflowEditorState>()
+
 export function createWorkflowEditorSuite(): WorkflowEditorSuite {
   let daemon: DaemonHandle | undefined
+  let ownsDaemon = false
   let repoDir: string | undefined
   let workflowId = ''
-  let workflowSequence = 0
   let seededAgentAId = ''
 
-  async function seedAgent(name: string): Promise<string> {
-    if (daemon === undefined) throw new Error('workflow editor daemon not started')
-    const res = await fetch(`${daemon.baseUrl}/api/agents`, {
+  async function seedAgent(targetDaemon: DaemonHandle, name: string): Promise<string> {
+    const res = await fetch(`${targetDaemon.baseUrl}/api/agents`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${daemon.token}`,
+        Authorization: `Bearer ${targetDaemon.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -138,11 +144,28 @@ export function createWorkflowEditorSuite(): WorkflowEditorSuite {
         bodyMd: '',
       }),
     })
-    if (!res.ok && res.status !== 409) {
-      throw new Error(`seedAgent ${name}: ${res.status}`)
+    if (res.ok) {
+      return ((await res.json()) as { id: string }).id
     }
-    if (!res.ok) throw new Error(`seedAgent ${name}: duplicate fixture`)
-    return ((await res.json()) as { id: string }).id
+    if (res.status === 409) {
+      const listRes = await fetch(`${targetDaemon.baseUrl}/api/agents`, {
+        headers: { Authorization: `Bearer ${targetDaemon.token}` },
+      })
+      if (listRes.ok) {
+        const list = (await listRes.json()) as Array<{ id: string; name: string }>
+        const existing = list.find((item) => item.name === name)
+        if (existing) return existing.id
+      }
+      throw new Error(`seedAgent ${name}: duplicate fixture`)
+    }
+    throw new Error(`seedAgent ${name}: ${res.status}`)
+  }
+
+  function nextWorkflowSequence(targetDaemon: DaemonHandle): number {
+    const state = sharedEditorStateByDaemon.get(targetDaemon)
+    if (!state) throw new Error('workflow editor state not initialized for daemon')
+    state.workflowSequence += 1
+    return state.workflowSequence
   }
 
   async function seedWorkflow(definition?: Record<string, unknown>): Promise<string> {
@@ -180,6 +203,7 @@ export function createWorkflowEditorSuite(): WorkflowEditorSuite {
         },
       ],
     }
+    const seq = nextWorkflowSequence(daemon)
     const res = await fetch(`${daemon.baseUrl}/api/workflows`, {
       method: 'POST',
       headers: {
@@ -187,7 +211,7 @@ export function createWorkflowEditorSuite(): WorkflowEditorSuite {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        name: `w2-3-editor-workflow-${++workflowSequence}`,
+        name: `w2-3-editor-workflow-${seq}`,
         description: 'W2-3 fixture',
         definition: persistedDefinition,
       }),
@@ -198,19 +222,40 @@ export function createWorkflowEditorSuite(): WorkflowEditorSuite {
   }
 
   return {
-    async setup(): Promise<void> {
-      daemon = await startDaemon()
+    async setup(sharedDaemon?: DaemonHandle): Promise<void> {
+      if (sharedDaemon !== undefined) {
+        daemon = sharedDaemon
+        ownsDaemon = false
+      } else {
+        daemon = await startDaemon()
+        ownsDaemon = true
+      }
       repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-editor-'))
       writeFileSync(join(repoDir, 'README.md'), '# w2-3 fixture\n', 'utf-8')
       initGitRepo(repoDir)
-      seededAgentAId = await seedAgent('w2-3-agent-a')
-      await seedAgent('w2-3-agent-b')
+      let state = sharedEditorStateByDaemon.get(daemon)
+      if (!state) {
+        const targetDaemon = daemon
+        state = {
+          agentAIdPromise: (async () => {
+            const aId = await seedAgent(targetDaemon, 'w2-3-agent-a')
+            await seedAgent(targetDaemon, 'w2-3-agent-b')
+            return aId
+          })().catch((error) => {
+            sharedEditorStateByDaemon.delete(targetDaemon)
+            throw error
+          }),
+          workflowSequence: 0,
+        }
+        sharedEditorStateByDaemon.set(daemon, state)
+      }
+      seededAgentAId = await state.agentAIdPromise
     },
     async beforeEach(): Promise<void> {
       workflowId = await seedWorkflow()
     },
     async teardown(): Promise<void> {
-      if (daemon !== undefined) await daemon.stop()
+      if (ownsDaemon && daemon !== undefined) await daemon.stop()
       if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
     },
     getDaemon(): DaemonHandle {

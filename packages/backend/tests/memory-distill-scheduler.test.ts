@@ -69,6 +69,8 @@ import {
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 /**
  * RFC-366: `enqueueDistillJob` now returns null when the admission gate declines
@@ -83,7 +85,7 @@ function admitted<T>(result: T | null): T {
 function createMemoryDistillTestContext(db: PersistenceDb) {
   const previousHome = process.env.AGENT_WORKFLOW_HOME
   const root = mkdtempSync(join(tmpdir(), 'memory-distill-provider-'))
-  process.env.AGENT_WORKFLOW_HOME = root
+  scopedEnv.set('AGENT_WORKFLOW_HOME', root)
   return {
     store: new DrizzleMemoryDistillWorkStore(
       db,
@@ -103,8 +105,8 @@ function createMemoryDistillTestContext(db: PersistenceDb) {
       createFileReviewArtifactContent(root),
     ),
     cleanup() {
-      if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousHome
+      if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
       rmSync(root, { recursive: true, force: true })
     },
   }

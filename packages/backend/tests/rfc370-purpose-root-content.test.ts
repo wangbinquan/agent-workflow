@@ -1,5 +1,5 @@
 // RFC-370: actual SQLite/PG roots keep selected program writes and document reads coherent.
-import { expect, test, setDefaultTimeout } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,8 +16,6 @@ import { createProviderHttpApplication } from './helpers/providerHttpApplication
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { held, MemoryPurposeContent, PurposeEffects } from './helpers/developmentPurpose'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
-
-setDefaultTimeout(60_000)
 
 describeEachProvider('RFC-370 real purpose root content', (harness) => {
   test('external acquire writes readable content; rebuilt HTTP root preview uses the same selected program and awaits staging ACK', async () => {
@@ -172,5 +170,5 @@ describeEachProvider('RFC-370 real purpose root content', (harness) => {
         force: true,
       })
     }
-  })
+  }, 60_000)
 })

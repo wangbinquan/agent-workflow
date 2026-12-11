@@ -10,6 +10,9 @@ import {
   discoverBackendTests,
   filterBackendTestsByTier,
 } from '../../../../scripts/ci/backend-shards'
+import { isReservedScopedEnvKey } from './scopedEnv'
+
+export const SCOPED_ENV_HELPER_FILE = 'packages/backend/tests/helpers/scopedEnv.ts'
 
 export const REPO_ROOT = resolve(import.meta.dir, '../../../..')
 
@@ -431,11 +434,490 @@ export interface SharedBatchFileAnalysis {
   usesCorpus: boolean
 }
 
+function isExactSqliteOnlyProviderOption(expr: ts.Expression): boolean {
+  const obj = unwrapExpr(expr)
+  if (!ts.isObjectLiteralExpression(obj) || obj.properties.length !== 1) return false
+  const prop = obj.properties[0]!
+  if (!ts.isPropertyAssignment(prop) || ts.isComputedPropertyName(prop.name)) return false
+  const keyName =
+    ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null
+  if (keyName !== 'providers') return false
+  const arr = unwrapExpr(prop.initializer)
+  if (!ts.isArrayLiteralExpression(arr) || arr.elements.length !== 1) return false
+  const only = unwrapExpr(arr.elements[0]!)
+  return (
+    (ts.isStringLiteral(only) || ts.isNoSubstitutionTemplateLiteral(only)) && only.text === 'sqlite'
+  )
+}
+
+function isScopedEnvSpecifier(
+  relPath: string,
+  spec: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): boolean {
+  const resolved = resolveImport(relPath, spec)
+  if (resolved === SCOPED_ENV_HELPER_FILE) return true
+  return /(?:^|\/)scopedEnv(?:\.ts)?$/.test(spec)
+}
+
+function getCalleeKind(
+  call: ts.CallExpression,
+): 'describe' | 'test' | 'beforeEach' | 'afterEach' | 'beforeAll' | 'afterAll' | null {
+  const expr = unwrapExpr(call.expression)
+  if (ts.isIdentifier(expr)) {
+    if (expr.text === 'describe') return 'describe'
+    if (expr.text === 'test' || expr.text === 'it') return 'test'
+    if (expr.text === 'beforeEach') return 'beforeEach'
+    if (expr.text === 'afterEach') return 'afterEach'
+    if (expr.text === 'beforeAll') return 'beforeAll'
+    if (expr.text === 'afterAll') return 'afterAll'
+    return null
+  }
+  if (ts.isCallExpression(expr)) {
+    return getCalleeKind(expr)
+  }
+  if (ts.isPropertyAccessExpression(expr)) {
+    const base = unwrapExpr(expr.expression)
+    const prop = expr.name.text
+    if (ts.isIdentifier(base)) {
+      if (base.text === 'describe' && prop !== 'concurrent') return 'describe'
+      if ((base.text === 'test' || base.text === 'it') && prop !== 'concurrent') return 'test'
+    }
+    if (ts.isCallExpression(base)) {
+      return getCalleeKind(base)
+    }
+  }
+  return null
+}
+
+function isModuleOrDescribeBody(node: ts.Node): boolean {
+  let curr: ts.Node | undefined = node.parent
+  while (curr) {
+    if (ts.isSourceFile(curr)) return true
+    if (
+      ts.isArrowFunction(curr) ||
+      ts.isFunctionExpression(curr) ||
+      ts.isFunctionDeclaration(curr) ||
+      ts.isMethodDeclaration(curr)
+    ) {
+      if (
+        (ts.isArrowFunction(curr) || ts.isFunctionExpression(curr)) &&
+        curr.parent &&
+        ts.isCallExpression(curr.parent) &&
+        getCalleeKind(curr.parent) === 'describe'
+      ) {
+        return true
+      }
+      return false
+    }
+    curr = curr.parent
+  }
+  return false
+}
+
+function validateScopedEnvKeyExpr(expr: ts.Expression | undefined, violations: Set<string>): void {
+  if (!expr) {
+    violations.add('scoped-env:missing-key')
+    return
+  }
+  const unwrapped = unwrapExpr(expr)
+  if (!ts.isStringLiteral(unwrapped) && !ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+    violations.add('scoped-env:non-literal-key')
+    return
+  }
+  if (unwrapped.text.length === 0 || isReservedScopedEnvKey(unwrapped.text)) {
+    violations.add(`scoped-env:reserved-key:${unwrapped.text}`)
+  }
+}
+
+function validateScopedEnvPatchExpr(
+  expr: ts.Expression | undefined,
+  violations: Set<string>,
+): void {
+  if (!expr) {
+    violations.add('scoped-env:missing-patch')
+    return
+  }
+  const unwrapped = unwrapExpr(expr)
+  if (!ts.isObjectLiteralExpression(unwrapped)) {
+    violations.add('scoped-env:dynamic-patch')
+    return
+  }
+  for (const prop of unwrapped.properties) {
+    if (ts.isSpreadAssignment(prop)) {
+      violations.add('scoped-env:patch-spread')
+      continue
+    }
+    if (ts.isPropertyAssignment(prop)) {
+      if (ts.isComputedPropertyName(prop.name)) {
+        violations.add('scoped-env:non-literal-key')
+        continue
+      }
+      const key =
+        ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null
+      if (!key) {
+        violations.add('scoped-env:non-literal-key')
+      } else if (isReservedScopedEnvKey(key)) {
+        violations.add(`scoped-env:reserved-key:${key}`)
+      }
+      continue
+    }
+    if (ts.isShorthandPropertyAssignment(prop)) {
+      const key = prop.name.text
+      if (isReservedScopedEnvKey(key)) {
+        violations.add(`scoped-env:reserved-key:${key}`)
+      }
+      continue
+    }
+    violations.add('scoped-env:invalid-patch-member')
+  }
+}
+
+function validateScopedEnvUsage(
+  relPath: string,
+  source: ts.SourceFile,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  violations: Set<string>,
+): void {
+  const useScopedEnvNames = new Set<string>()
+  const withScopedEnvNames = new Set<string>()
+  let importsScopedEnv = false
+  let hasConcurrent = false
+
+  // Pass 1: collect imports of scopedEnv and detect `.concurrent` calls.
+  const scanImportsAndConcurrent = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && isScopedEnvSpecifier(relPath, node.moduleSpecifier.text, resolveImport)) {
+        importsScopedEnv = true
+        if (clause?.name) violations.add('scoped-env:default-import-disallowed')
+        if (clause?.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            violations.add('scoped-env:namespace-import-disallowed')
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              const local = el.name.text
+              if (orig === 'useScopedEnv') useScopedEnvNames.add(local)
+              else if (orig === 'withScopedEnv') withScopedEnvNames.add(local)
+              else violations.add(`scoped-env:banned-import-symbol:${orig}`)
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      isScopedEnvSpecifier(relPath, node.moduleSpecifier.text, resolveImport)
+    ) {
+      violations.add('scoped-env:reexport-disallowed')
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
+      node.arguments.length >= 1
+    ) {
+      const arg = unwrapExpr(node.arguments[0]!)
+      if (
+        (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+        isScopedEnvSpecifier(relPath, arg.text, resolveImport)
+      ) {
+        violations.add('scoped-env:dynamic-import-disallowed')
+      }
+    } else if (ts.isPropertyAccessExpression(node) && node.name.text === 'concurrent') {
+      const base = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(base) &&
+        (base.text === 'test' || base.text === 'it' || base.text === 'describe')
+      ) {
+        hasConcurrent = true
+      }
+    }
+    ts.forEachChild(node, scanImportsAndConcurrent)
+  }
+  scanImportsAndConcurrent(source)
+
+  if (!importsScopedEnv) return
+  if (hasConcurrent) violations.add('scoped-env:concurrent-disallowed')
+
+  // Pass 2: collect declared `const <handle> = useScopedEnv()` bindings and top-level/describe local helpers.
+  const handleNames = new Set<string>()
+  const handleDeclIdNodes = new Set<ts.Identifier>()
+  const localHelpers = new Map<
+    string,
+    { node: ts.FunctionLikeDeclaration; exported: boolean; mutatesEnv: boolean }
+  >()
+  const helperDeclIdNodes = new Set<ts.Identifier>()
+
+  const registerLocalHelper = (
+    name: ts.Identifier,
+    fn: ts.FunctionLikeDeclaration,
+    exported: boolean,
+  ) => {
+    if (!localHelpers.has(name.text)) {
+      localHelpers.set(name.text, { node: fn, exported, mutatesEnv: false })
+      helperDeclIdNodes.add(name)
+    }
+  }
+
+  const collectBindings = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name && isModuleOrDescribeBody(node)) {
+      const exported = Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+      registerLocalHelper(node.name, node, exported)
+    } else if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      isModuleOrDescribeBody(node.parent.parent)
+    ) {
+      const init = unwrapExpr(node.initializer)
+      if (
+        ts.isCallExpression(init) &&
+        ts.isIdentifier(unwrapExpr(init.expression)) &&
+        useScopedEnvNames.has((unwrapExpr(init.expression) as ts.Identifier).text)
+      ) {
+        const declList = node.parent
+        const isConst =
+          ts.isVariableDeclarationList(declList) &&
+          (declList.flags & ts.NodeFlags.Const) === ts.NodeFlags.Const
+        if (!isConst || init.arguments.length !== 0) {
+          violations.add('scoped-env:invalid-useScopedEnv-declaration')
+        } else {
+          if (handleNames.has(node.name.text)) {
+            violations.add('scoped-env:duplicate-handle-name')
+          }
+          handleNames.add(node.name.text)
+          handleDeclIdNodes.add(node.name)
+        }
+      } else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+        const stmt = node.parent.parent
+        const exported = Boolean(
+          ts.isVariableStatement(stmt) &&
+          stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+        )
+        registerLocalHelper(node.name, init, exported)
+      }
+    }
+    ts.forEachChild(node, collectBindings)
+  }
+  collectBindings(source)
+
+  // Classify the immediate execution scope of any AST node.
+  type ExecScope =
+    | { kind: 'allowed-hook-or-test' }
+    | { kind: 'disallowed' }
+    | { kind: 'local-helper'; helperName: string }
+
+  const helperNodeToName = new Map<ts.FunctionLikeDeclaration, string>()
+  for (const [name, info] of localHelpers) helperNodeToName.set(info.node, name)
+
+  const classifyExecScope = (node: ts.Node): ExecScope => {
+    let curr: ts.Node | undefined = node.parent
+    while (curr) {
+      if (
+        ts.isArrowFunction(curr) ||
+        ts.isFunctionExpression(curr) ||
+        ts.isFunctionDeclaration(curr) ||
+        ts.isMethodDeclaration(curr)
+      ) {
+        const helperName = helperNodeToName.get(curr)
+        if (helperName !== undefined) {
+          return { kind: 'local-helper', helperName }
+        }
+        if (
+          (ts.isArrowFunction(curr) || ts.isFunctionExpression(curr)) &&
+          curr.parent &&
+          ts.isCallExpression(curr.parent)
+        ) {
+          const calleeKind = getCalleeKind(curr.parent)
+          if (calleeKind === 'test' || calleeKind === 'beforeEach' || calleeKind === 'afterEach') {
+            return { kind: 'allowed-hook-or-test' }
+          }
+          if (
+            calleeKind === 'beforeAll' ||
+            calleeKind === 'afterAll' ||
+            calleeKind === 'describe'
+          ) {
+            return { kind: 'disallowed' }
+          }
+        }
+      }
+      if (ts.isSourceFile(curr)) return { kind: 'disallowed' }
+      curr = curr.parent
+    }
+    return { kind: 'disallowed' }
+  }
+
+  const isImportOrTypeIdentifier = (id: ts.Identifier): boolean => {
+    const p = id.parent
+    if (!p) return false
+    if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true
+    if (ts.isPropertyAccessExpression(p) && p.name === id) return true
+    if (ts.isPropertyAssignment(p) && p.name === id) return true
+    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p)) return true
+    return false
+  }
+
+  // Pass 3: validate all references to useScopedEnv, withScopedEnv, and handle names,
+  // and build local helper call graph.
+  const helperCallers = new Map<string, Set<ExecScope>>()
+  const escapedHelpers = new Set<string>()
+
+  const checkUsage = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && !isImportOrTypeIdentifier(node)) {
+      if (useScopedEnvNames.has(node.text)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        const isValidDeclCall =
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.expression === node &&
+          parent.arguments.length === 0 &&
+          grand &&
+          ts.isVariableDeclaration(grand) &&
+          grand.initializer === parent &&
+          ts.isIdentifier(grand.name) &&
+          handleDeclIdNodes.has(grand.name)
+        if (!isValidDeclCall) {
+          violations.add('scoped-env:useScopedEnv-invalid-call')
+        }
+      } else if (withScopedEnvNames.has(node.text)) {
+        const parent = node.parent
+        if (!parent || !ts.isCallExpression(parent) || parent.expression !== node) {
+          violations.add('scoped-env:withScopedEnv-escape')
+        } else {
+          if (parent.arguments.length !== 2) {
+            violations.add('scoped-env:withScopedEnv-arity')
+          }
+          validateScopedEnvPatchExpr(parent.arguments[0], violations)
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') {
+            violations.add('scoped-env:disallowed-scope')
+          } else if (scope.kind === 'local-helper') {
+            localHelpers.get(scope.helperName)!.mutatesEnv = true
+          }
+        }
+      } else if (handleNames.has(node.text) && !handleDeclIdNodes.has(node)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        if (
+          !parent ||
+          !ts.isPropertyAccessExpression(parent) ||
+          parent.expression !== node ||
+          !grand ||
+          !ts.isCallExpression(grand) ||
+          grand.expression !== parent
+        ) {
+          violations.add('scoped-env:handle-escape')
+        } else {
+          const method = parent.name.text
+          if (method === 'set' || method === 'unset') {
+            validateScopedEnvKeyExpr(grand.arguments[0], violations)
+          } else if (method === 'apply') {
+            validateScopedEnvPatchExpr(grand.arguments[0], violations)
+          } else if (method === 'restore') {
+            // idempotent restore allowed in allowed scopes or local helpers
+          } else {
+            violations.add(`scoped-env:unknown-method:${method}`)
+          }
+          const scope = classifyExecScope(grand)
+          if (scope.kind === 'disallowed') {
+            violations.add('scoped-env:disallowed-scope')
+          } else if (scope.kind === 'local-helper') {
+            localHelpers.get(scope.helperName)!.mutatesEnv = true
+          }
+        }
+      } else if (localHelpers.has(node.text) && !helperDeclIdNodes.has(node)) {
+        const parent = node.parent
+        if (parent && ts.isCallExpression(parent) && parent.expression === node) {
+          const scope = classifyExecScope(parent)
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add(scope)
+        } else if (
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.arguments[0] === node &&
+          (getCalleeKind(parent) === 'beforeEach' || getCalleeKind(parent) === 'afterEach')
+        ) {
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add({ kind: 'allowed-hook-or-test' })
+        } else {
+          escapedHelpers.add(node.text)
+        }
+      }
+    }
+    ts.forEachChild(node, checkUsage)
+  }
+  checkUsage(source)
+
+  // Propagate `mutatesEnv` backwards across local helpers and fail-closed on disallowed/escaped callers.
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [calleeName, info] of localHelpers) {
+      if (!info.mutatesEnv) continue
+      const callers = helperCallers.get(calleeName)
+      if (!callers) continue
+      for (const caller of callers) {
+        if (caller.kind === 'local-helper') {
+          const callerInfo = localHelpers.get(caller.helperName)
+          if (callerInfo && !callerInfo.mutatesEnv) {
+            callerInfo.mutatesEnv = true
+            changed = true
+          }
+        }
+      }
+    }
+  }
+
+  for (const [name, info] of localHelpers) {
+    if (!info.mutatesEnv) continue
+    if (info.exported || escapedHelpers.has(name)) {
+      violations.add('scoped-env:helper-escape')
+      continue
+    }
+    const callers = helperCallers.get(name)
+    if (!callers || callers.size === 0) {
+      violations.add('scoped-env:uncalled-mutating-helper')
+      continue
+    }
+    for (const caller of callers) {
+      if (caller.kind === 'disallowed') {
+        violations.add('scoped-env:disallowed-scope')
+      }
+    }
+  }
+}
+
 export function analyzeSharedBatchPurity(
   relPath: string,
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): SharedBatchFileAnalysis {
+  if (relPath === SCOPED_ENV_HELPER_FILE) {
+    return { violations: [], valueImports: [], usesCorpus: false }
+  }
   const checkIoVectors = !SHARED_BATCH_AUDITED_READONLY_LEAVES.has(relPath)
   const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
@@ -714,6 +1196,9 @@ export function analyzeSharedBatchPurity(
     ts.forEachChild(node, visit)
   }
   visit(source)
+  if (relPath.startsWith('packages/backend/tests/')) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+  }
 
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -794,6 +1279,7 @@ export const BANNED_SQLITE_MIGRATION_PG_HELPERS = new Set([
   'describeV3Providers',
   'describeV3CrossProvider',
   'describeQ3PhaseBoundary',
+  'describeQ3PhaseBoundaries',
   'describeRfc398Postgresql',
 ])
 
@@ -802,6 +1288,9 @@ export function analyzeSqliteMigrationBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
+  if (relPath === SCOPED_ENV_HELPER_FILE) {
+    return { violations: [], valueImports: [] }
+  }
   const isAuditedSupport = SQLITE_MIGRATION_AUDITED_SUPPORT_FILES.has(relPath)
   const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
@@ -1018,6 +1507,9 @@ export function analyzeSqliteMigrationBatchPurity(
     ts.forEachChild(node, visit)
   }
   visit(source)
+  if (relPath.startsWith('packages/backend/tests/') && !isAuditedSupport) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+  }
 
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -1094,6 +1586,9 @@ export function analyzeSqliteInMemoryBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
+  if (relPath === SCOPED_ENV_HELPER_FILE) {
+    return { violations: [], valueImports: [] }
+  }
   const isAuditedSupport = SQLITE_INMEMORY_AUDITED_SUPPORT_FILES.has(relPath)
   const isTestSide = relPath.startsWith('packages/backend/tests/')
   const source = parseCachedSourceFile(relPath, text)
@@ -1251,7 +1746,9 @@ export function analyzeSqliteInMemoryBatchPurity(
           }
           if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
             const third = unwrapExpr(node.arguments[2]!)
-            if (ts.isObjectLiteralExpression(third)) {
+            if (isExactSqliteOnlyProviderOption(third)) {
+              // RFC-691 T1c: Exact single-key literal `{ providers: ['sqlite'] }` is SQLite-only safe.
+            } else if (ts.isObjectLiteralExpression(third)) {
               for (const prop of third.properties) {
                 if (ts.isSpreadAssignment(prop)) {
                   violations.add('provider-override:describeEachProvider-spread-options')
@@ -1359,6 +1856,9 @@ export function analyzeSqliteInMemoryBatchPurity(
     ts.forEachChild(node, visit)
   }
   visit(source)
+  if (isTestSide && !isAuditedSupport) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+  }
 
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -1412,6 +1912,7 @@ export const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
+  'packages/backend/src/modules/intent/application/turnEngine.ts',
 ])
 
 export const SQLITE_APP_UNRESETTABLE_SINGLETONS = new Set(
@@ -1434,7 +1935,6 @@ export const SQLITE_APP_BANNED_TEST_SYMBOLS = new Set([
   'startGitHttpRemote',
   'createPostgresqlTestDb',
   'registerRoute',
-  'allRouteMeta',
   'resetRouteMetaRegistry',
   'assertOperationCatalogClosed',
   'configureLogger',
@@ -1447,6 +1947,9 @@ export function analyzeSqliteAppBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
+  if (relPath === SCOPED_ENV_HELPER_FILE) {
+    return { violations: [], valueImports: [] }
+  }
   const isAudited = SQLITE_APP_AUDITED_SUPPORT_FILES.has(relPath)
   const isTestSide = relPath.startsWith('packages/backend/tests/')
   const source = parseCachedSourceFile(relPath, text)
@@ -1513,7 +2016,9 @@ export function analyzeSqliteAppBatchPurity(
         }
         if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
           const third = unwrapExpr(node.arguments[2]!)
-          if (ts.isObjectLiteralExpression(third)) {
+          if (isExactSqliteOnlyProviderOption(third)) {
+            // RFC-691 T1c: Exact single-key literal `{ providers: ['sqlite'] }` is SQLite-only safe.
+          } else if (ts.isObjectLiteralExpression(third)) {
             for (const p of third.properties) {
               if (ts.isSpreadAssignment(p)) violations.add('provider-override:spread')
               else if (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) {
@@ -1590,6 +2095,9 @@ export function analyzeSqliteAppBatchPurity(
     ts.forEachChild(node, visit)
   }
   visit(source)
+  if (isTestSide && !isAudited) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+  }
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
     valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
@@ -1654,6 +2162,7 @@ export const ZERO_PG_IDENTIFIERS = new Set([
   'describeV3Providers',
   'describeV3CrossProvider',
   'describeQ3PhaseBoundary',
+  'describeQ3PhaseBoundaries',
   'describeRfc398Postgresql',
   'describeRfc395R2',
   'openPostgresqlDatabaseRuntime',

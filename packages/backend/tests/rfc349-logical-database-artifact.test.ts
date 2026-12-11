@@ -1,5 +1,5 @@
 // Frozen epoch-1 artifact/operation protocol; native provider moves are covered by rfc349-database-migration-coordinator.integration.
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -27,7 +27,6 @@ import type {
 
 // 这条流式汇总在 hosted macOS runner 上实测 9.9s（CI run 35613835974 shard 1/6），
 // 撞 bun 的 5000ms 隐式默认而红。它是一次纯计算，不是被测行为——给扫描量级的预算。
-setDefaultTimeout(60_000)
 
 const roots: string[] = []
 const DIGEST = `sha256:${'a'.repeat(64)}`
@@ -103,7 +102,7 @@ const CONTRACT: LogicalSchemaContract = {
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
-})
+}, 60_000)
 
 describe('RFC-349 provider-neutral logical artifact', () => {
   test('opens durable temporary files write-capable before syncing them', () => {
@@ -132,7 +131,7 @@ describe('RFC-349 provider-neutral logical artifact', () => {
     expect(openedPath?.startsWith(`${output}.tmp-`)).toBe(true)
     expect(openedFlags).toBe('r+')
     expect(calls).toEqual(['open', 'fsync:349', 'close:349'])
-  })
+  }, 60_000)
 
   test('round-trips lossless scalar tags without JS integer coercion', () => {
     const integer = encodeLogicalValue(
@@ -175,7 +174,7 @@ describe('RFC-349 provider-neutral logical artifact', () => {
         [{ type: 'integer', value: '1' }],
       ),
     ).toThrow('incompatible scalar types')
-  })
+  }, 60_000)
 
   // RFC-349 —— 表级 artifact entry 必须能**逐块折叠**出来，不许把整张表攒在内存里。
   //
@@ -254,7 +253,7 @@ describe('RFC-349 provider-neutral logical artifact', () => {
     const copyLoop = runner.slice(runner.indexOf('const summary = createLogicalTableChunkSummary'))
     expect(copyLoop).not.toMatch(/chunks\.push\(/)
     expect(copyLoop).not.toMatch(/summarizeLogicalTableChunks\(/)
-  })
+  }, 60_000)
 
   test('binds chunk and manifest digests to exact row order and bytes', () => {
     const row = encodeLogicalRow(TABLE, {
@@ -297,5 +296,5 @@ describe('RFC-349 provider-neutral logical artifact', () => {
     })
     const manifestPath = writeLogicalArtifactManifest(root, manifest)
     expect(readLogicalArtifactManifest(manifestPath)).toEqual(manifest)
-  })
+  }, 60_000)
 })

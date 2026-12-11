@@ -9,7 +9,7 @@
 // 注意 bun test --randomize 会打乱同 describe 内 test 顺序：链式推进收在
 // 单个 test 内串行走轮。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,8 +45,6 @@ import { createMissionPersistence } from '../src/modules/development-automation/
 import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { reconcilerPortsFor } from './helpers/developmentAutomation'
 import { describeEachProvider } from './helpers/eachProvider'
-
-setDefaultTimeout(120_000)
 
 const TREE = 't'.repeat(40)
 const COMMIT = 'c'.repeat(40)
@@ -392,7 +390,7 @@ describe('rfc310 pr5 — delivery chain redispatch (pure)', () => {
       reason: 'mr-care-not-wired',
     })
     expect(redispatchDelivery(claimed, pushed, policy, action)).toEqual(action)
-  })
+  }, 120_000)
 })
 
 // ----------------------------------------------- ② verification handler 直调
@@ -553,7 +551,7 @@ describeEachProvider('rfc310 pr5 — verification arm', (harness) => {
         release()
         await pending.catch(() => undefined)
       }
-    })
+    }, 120_000)
   }
 
   test('pass records treeOid-bound progress; fail blocks typed; tree drift blocks', async () => {
@@ -600,7 +598,7 @@ describeEachProvider('rfc310 pr5 — verification arm', (harness) => {
     const d = await seedDeliveredMission(fx)
     const badRef = await runArm(fx, d.missionId, { verifyOk: true, profileRef: 'unit' })
     expect(badRef.blocks[0]!.code).toBe('verification-profile-ref-invalid:unit')
-  })
+  }, 120_000)
 
   // 回归锁（RFC-310 PR-11/12 多步说明书）：candidate 的现场必须绑在**产出它的
   // 那个 run** 上。`__action.runId` 是"最近一次动作"，read-only 动作
@@ -623,7 +621,7 @@ describeEachProvider('rfc310 pr5 — verification arm', (harness) => {
     expect((await currentCells(fx, seeded.missionId))['__delivery.verifiedTreeOid']).toMatchObject({
       value: TREE,
     })
-  })
+  }, 120_000)
 })
 
 // -------------------------------------- ③ 完整轮次：commit → push → MR → wait
@@ -701,7 +699,7 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
 
     // effect 台账：全部 confirmed（无悬挂），且只有发布链三类。
     expect(await fx.store.listUnsettledEffects(seeded.missionId)).toEqual([])
-  })
+  }, 120_000)
 
   test('dispatched effect from a crashed round is replayed by idempotency key, not stuck', async () => {
     const fx = await buildPr3Fixture({ db: harness.db, rules: NEVER_MATCH_RULES })
@@ -748,7 +746,7 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
     expect((await currentCells(fx, seeded.missionId))['__delivery.publishState']).toMatchObject({
       value: 'committed',
     })
-  })
+  }, 120_000)
 
   test('intent drift on an existing effect row fails the effect and blocks the mission', async () => {
     const fx = await buildPr3Fixture({ db: harness.db, rules: NEVER_MATCH_RULES })
@@ -778,7 +776,7 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
     expect(after.status).toBe('blocked')
     expect(after.blockCode).toBe('delivery-intent-drift:candidate-commit')
     expect((await fx.store.getEffect(prepared.effect.id))!.state).toBe('failed')
-  })
+  }, 120_000)
 
   test('push CAS refusal (remote-head-changed) fails the effect and blocks typed', async () => {
     const fx = await buildPr3Fixture({ db: harness.db, rules: NEVER_MATCH_RULES })
@@ -806,5 +804,5 @@ describeEachProvider('rfc310 pr5 — publish chain through reconcile rounds', (h
         (e) => e.state === 'dispatched',
       ),
     ).toEqual([])
-  })
+  }, 120_000)
 })

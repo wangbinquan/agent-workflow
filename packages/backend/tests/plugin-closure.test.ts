@@ -31,6 +31,8 @@ import {
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -92,7 +94,7 @@ describeEachProvider('loadPluginsByIds', (harness) => {
     db = harness.db
     pluginsDir = await mkdtemp(join(tmpdir(), 'rfc031-cls-'))
     resetNpmProbeCacheForTests()
-    process.env.FAKE_NPM_MODE = 'success'
+    scopedEnv.set('FAKE_NPM_MODE', 'success')
     const actor = buildActor({
       user: {
         id: 'plugin-test-admin',
@@ -144,7 +146,7 @@ describeEachProvider('loadPluginsByIds', (harness) => {
   })
   afterEach(async () => {
     await rm(pluginsDir, { recursive: true, force: true }).catch(() => undefined)
-    delete process.env.FAKE_NPM_MODE
+    scopedEnv.unset('FAKE_NPM_MODE')
   })
 
   test('empty input → [] without hitting DB', async () => {

@@ -13,9 +13,10 @@
 //
 // 这条用例只需要融合**行存在**，不需要它跑完：隔离面在 `running` 阶段就已成立。
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(150_000)
@@ -26,12 +27,8 @@ const NEVER_EXISTED = '01JZZZZZZZZZZZZZZZZZZZZZZZ'
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit, token?: string): Promise<Response> {

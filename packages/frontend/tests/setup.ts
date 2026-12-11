@@ -56,6 +56,16 @@ if (typeof globalThis.window !== 'undefined') {
 if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => {}
 }
+if (typeof Element !== 'undefined' && typeof Element.prototype.getAnimations !== 'function') {
+  Element.prototype.getAnimations = () => []
+}
+if (typeof document !== 'undefined' && typeof document.execCommand !== 'function') {
+  Object.defineProperty(document, 'execCommand', {
+    value: () => false,
+    writable: true,
+    configurable: true,
+  })
+}
 
 type StorageSnapshot = Array<[string, string]>
 type AttributeSnapshot = Array<[string, string]>

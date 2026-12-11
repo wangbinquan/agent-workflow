@@ -22,6 +22,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const PLUGIN_PATH = resolve(
   import.meta.dir,
@@ -72,12 +74,12 @@ beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), 'aw-inv-plugin-rt-'))
   outPath = join(tmpDir, 'inventory.json')
   prevOut = process.env.OPENCODE_AW_INVENTORY_OUT
-  process.env.OPENCODE_AW_INVENTORY_OUT = outPath
+  scopedEnv.set('OPENCODE_AW_INVENTORY_OUT', outPath)
 })
 
 afterEach(() => {
-  if (prevOut === undefined) delete process.env.OPENCODE_AW_INVENTORY_OUT
-  else process.env.OPENCODE_AW_INVENTORY_OUT = prevOut
+  if (prevOut === undefined) scopedEnv.unset('OPENCODE_AW_INVENTORY_OUT')
+  else scopedEnv.set('OPENCODE_AW_INVENTORY_OUT', prevOut)
   rmSync(tmpDir, { recursive: true, force: true })
 })
 
@@ -508,7 +510,7 @@ describe('aw-inventory-dump runtime: hooks integration', () => {
 
 describe('aw-inventory-dump runtime: OPENCODE_AW_INVENTORY_OUT guard', () => {
   test('env unset → server() resolves without writing a file (graceful no-op)', async () => {
-    delete process.env.OPENCODE_AW_INVENTORY_OUT
+    scopedEnv.unset('OPENCODE_AW_INVENTORY_OUT')
     const plugin = await loadPlugin()
     await plugin.server(makeV2Client())
     await flushMicrotasks()
@@ -522,7 +524,7 @@ describe('aw-inventory-dump runtime: OPENCODE_AW_INVENTORY_OUT guard', () => {
   })
 
   test('env empty string → server() does not write', async () => {
-    process.env.OPENCODE_AW_INVENTORY_OUT = ''
+    scopedEnv.set('OPENCODE_AW_INVENTORY_OUT', '')
     const plugin = await loadPlugin()
     await plugin.server(makeV2Client())
     await flushMicrotasks()
@@ -551,7 +553,7 @@ describe('aw-inventory-dump runtime: dump-plugin-internal-error path', () => {
     // mkdir-p semantics this fails loudly so the framework adds its own
     // mkdir.
     const nested = join(tmpDir, 'no-such-dir', 'inventory.json')
-    process.env.OPENCODE_AW_INVENTORY_OUT = nested
+    scopedEnv.set('OPENCODE_AW_INVENTORY_OUT', nested)
     const plugin = await loadPlugin()
     await plugin.server(makeV2Client())
     // The plugin dumps fire-and-forget; on macOS APFS the mkdir-p + write can

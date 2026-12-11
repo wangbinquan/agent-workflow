@@ -33,7 +33,7 @@ import { o2Ports } from './helpers/o2Closure'
 //       整笔回滚——`workspace_pruned_at` 仍为空、认领仍停在 io-complete。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -59,22 +59,22 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 const NOW = 1_788_364_800_000
 
 let appHome: string
-let previousHome: string | undefined
 
 beforeAll(() => {
-  previousHome = process.env.AGENT_WORKFLOW_HOME
   appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-w7-cutover-'))
-  process.env.AGENT_WORKFLOW_HOME = appHome
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 })
 
 afterAll(() => {
-  if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousHome
   rmSync(appHome, { recursive: true, force: true })
 })
 

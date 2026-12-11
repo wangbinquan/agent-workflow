@@ -8,17 +8,14 @@
 //   5. Card refreshes with new tag (WS memory.updated round-trip).
 //   6. Approve → All tab → new approved row carries the edited tag.
 
-import { test, expect, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {

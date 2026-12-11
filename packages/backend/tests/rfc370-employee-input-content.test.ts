@@ -2,7 +2,7 @@
 // Actual authoring/runtime/codec and provider persistence are used; no worker is started.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,10 +21,9 @@ import { ExecutionContractService } from '@/modules/execution-contract/applicati
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 
 const roots: string[] = []
-setDefaultTimeout(30_000)
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true })
-})
+}, 30_000)
 
 describeEachProvider('RFC-370 selected employee input presence', (harness) => {
   for (const result of ['present', 'missing', 'failure'] as const) {
@@ -269,6 +268,6 @@ describeEachProvider('RFC-370 selected employee input presence', (harness) => {
         release.resolve()
         await pending
       }
-    })
+    }, 30_000)
   }
 })

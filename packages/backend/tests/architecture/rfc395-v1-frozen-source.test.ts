@@ -1,5 +1,5 @@
 // RFC-395 II-b V1: freeze parity until activation and prohibit runtime imports; includes negative controls.
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync, cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, posix, join } from 'node:path'
@@ -33,7 +33,6 @@ import { packageSrcUnits, sourceUnit, type SourceUnit } from './census'
 
 // Parsing every backend source took 5.52 s and timed out at the 5 s default on
 // backend-macos-nightly run 40859820668 (shard 6/12, 2026-10-29). allow 20 s.
-setDefaultTimeout(20_000)
 
 const root = resolve(import.meta.dir, '../../../..')
 const migration = 'platform/persistence/migration/'
@@ -145,7 +144,7 @@ describe('RFC-395 V1 frozen source guard', () => {
     expect(permissionCodec(history.postgresql.versions.at(-2)!.contract), maintenance).toBe(
       'json-text',
     )
-  })
+  }, 20_000)
   test('resolved SQL bytes and file set are checked even after activation, with changed/missing/extra negative fixtures', async () => {
     const original = await resolveFrozenEpoch1Folders()
     const root = mkdtempSync(join(tmpdir(), 'v1-provenance-'))
@@ -169,7 +168,7 @@ describe('RFC-395 V1 frozen source guard', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
-  })
+  }, 20_000)
   test('all 222 source tables have exactly one decision and exact business or migration-record destinations', () => {
     const names = frozenEpoch1Contract.tables.map((table) => table.id).sort()
     expect(names, maintenance).toHaveLength(222)
@@ -223,7 +222,7 @@ describe('RFC-395 V1 frozen source guard', () => {
         )
       }
     }
-  })
+  }, 20_000)
   test('frozen readers use isolated epoch-1 formats, not mutable runtime paths', () => {
     const units = packageSrcUnits(root, 'backend').filter((unit) =>
       unit.path.startsWith(`packages/backend/src/${migration}`),
@@ -254,7 +253,7 @@ describe('RFC-395 V1 frozen source guard', () => {
       units.filter((unit) => /migrationRole/.test(unit.text)).map((unit) => unit.path),
       maintenance,
     ).toEqual([])
-  })
+  }, 20_000)
   test('no production consumer outside migration can import frozen schemas or activate V1', () => {
     const units = packageSrcUnits(root, 'backend')
     expect(units.length).toBeGreaterThan(1000)
@@ -290,5 +289,5 @@ describe('RFC-395 V1 frozen source guard', () => {
       'modules/system-operations/infrastructure/epochSwitchLike.ts',
     ])
       expect(violations(sourceUnit(`packages/backend/src/${path}`, sourceTypes))).toHaveLength(1)
-  })
+  }, 20_000)
 })

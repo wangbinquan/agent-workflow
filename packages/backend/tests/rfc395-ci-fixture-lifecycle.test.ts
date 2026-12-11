@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { SQL } from 'bun'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 import { Rfc395FixtureGeneration } from './helpers/rfc395FixtureGeneration'
-import { createV1FixtureResolver } from './helpers/rfc395V1Harness'
+import { createV1FixtureResolver, describeV1Providers } from './helpers/rfc395V1Harness'
 import {
   createRfc395FixtureDatabase,
   type FixtureDatabase,
@@ -472,3 +472,201 @@ for (const provider of resolveTestProviders(process.env))
       })
     }
   })
+
+describe('RFC-691 T3c truncate pool reuse and fail-closed guards', () => {
+  test("sourceMode: 'none' rejects combination with initialSourceVersion", () => {
+    expect(() =>
+      describeV1Providers('invalid-combo', () => {}, {
+        sourceMode: 'none',
+        initialSourceVersion: 'head',
+      }),
+    ).toThrow("cannot combine sourceMode: 'none' with initialSourceVersion")
+  })
+
+  if (resolveTestProviders(process.env).includes('postgresql') && sourceUrl) {
+    describe('PostgreSQL persistent pool reuse and session cleanliness [postgresql]', () => {
+      let root: string
+      let generation: Rfc395FixtureGeneration
+      const key = 'rfc691-truncate-reuse-baseline'
+
+      const installEmptyBusinessSchema = async (gen: Rfc395FixtureGeneration) => {
+        await gen.native.execute('CREATE SCHEMA agent_workflow')
+        await gen.native.execute('CREATE SCHEMA agent_workflow_meta')
+        await gen.native.execute(
+          'CREATE TABLE agent_workflow.items (id serial PRIMARY KEY, label text NOT NULL)',
+        )
+        await gen.native.execute(
+          'CREATE TABLE agent_workflow_meta.marker (id integer PRIMARY KEY, note text NOT NULL)',
+        )
+        await gen.native.execute("INSERT INTO agent_workflow_meta.marker VALUES (1, 'baseline')")
+      }
+
+      beforeAll(() => {
+        root = mkdtempSync(join(tmpdir(), 'aw-r691-truncate-reuse-'))
+        generation = new Rfc395FixtureGeneration(
+          'postgresql',
+          root,
+          sourceUrl,
+          createRfc395FixtureDatabase,
+          'truncate',
+        )
+      }, 15_000)
+
+      afterAll(async () => {
+        try {
+          await generation.close()
+        } finally {
+          rmSync(root, { recursive: true, force: true })
+        }
+      }, 30_000)
+
+      const clientPids = async (): Promise<number[]> => {
+        const rows = await generation.native.execute(
+          `SELECT pid FROM pg_catalog.pg_stat_activity
+           WHERE datname = current_database() AND backend_type = 'client backend'
+           ORDER BY pid`,
+        )
+        return rows.map((row) => Number(row.pid))
+      }
+
+      test('reuses DB and backend PID cleanly across normal tests while resetting rows and sequences, and fails closed on temp tables, advisory locks, explicit close, and meta mutations', async () => {
+        // Cold install of empty business schema + populated meta table.
+        await generation.reset(key)
+        await generation.install(key, () => installEmptyBusinessSchema(generation))
+        const dbName1 = String(
+          (await generation.native.execute('SELECT current_database() AS name'))[0]!.name,
+        )
+        const pids1 = await clientPids()
+        expect(pids1.length).toBeGreaterThanOrEqual(1)
+        await generation.native.execute("INSERT INTO agent_workflow.items (label) VALUES ('dirty')")
+        await generation.closeCurrent()
+
+        // 1. Positive control: clean reuse preserves DB name AND exact pool backend PIDs while resetting rows & sequence.
+        await generation.reset(key)
+        await generation.install(key, () => {
+          throw new Error('warm truncate reuse must not replay install')
+        })
+        const dbName2 = String(
+          (await generation.native.execute('SELECT current_database() AS name'))[0]!.name,
+        )
+        const pids2 = await clientPids()
+        expect(dbName2).toBe(dbName1)
+        expect(pids2).toEqual(pids1)
+        expect(await generation.native.execute('SELECT * FROM agent_workflow.items')).toEqual([])
+        const nextId = Number(
+          (
+            await generation.native.execute(
+              "INSERT INTO agent_workflow.items (label) VALUES ('after-reset') RETURNING id",
+            )
+          )[0]!.id,
+        )
+        expect(nextId).toBe(1)
+
+        // 2. Negative control: CREATE TEMP TABLE forces fail-closed pool close & recreate.
+        await generation.native.execute('CREATE TEMP TABLE r691_temp_leak (id integer)')
+        await generation.closeCurrent()
+        await generation.reset(key)
+        await generation.install(key, () => {
+          throw new Error('temp table pool recycle must still reuse intact DB')
+        })
+        const pidsAfterTemp = await clientPids()
+        expect(pidsAfterTemp.some((pid) => pids2.includes(pid))).toBe(false)
+        await expect(generation.native.execute('SELECT * FROM r691_temp_leak')).rejects.toThrow()
+
+        // 3. Negative control: session advisory lock forces fail-closed pool close & recreate.
+        await generation.native.execute(
+          "SELECT pg_advisory_lock(hashtextextended('rfc691-advisory-leak', 0))",
+        )
+        await generation.closeCurrent()
+        await generation.reset(key)
+        await generation.install(key, () => {
+          throw new Error('advisory lock pool recycle must still reuse intact DB')
+        })
+        const pidsAfterLock = await clientPids()
+        expect(pidsAfterLock.some((pid) => pidsAfterTemp.includes(pid))).toBe(false)
+        const observerUrl = new URL(sourceUrl)
+        observerUrl.pathname = `/${dbName1}`
+        const observer = new SQL(observerUrl.toString(), { max: 1, idleTimeout: 0 })
+        try {
+          expect(
+            (
+              await observer.unsafe(
+                "SELECT pg_try_advisory_lock(hashtextextended('rfc691-advisory-leak', 0)) AS ok",
+              )
+            )[0]!.ok,
+          ).toBe(true)
+        } finally {
+          await observer.close()
+        }
+
+        // 4. Negative control: explicit runtime.close() forces fail-closed pool recreate.
+        await generation.runtime.close()
+        await generation.closeCurrent()
+        await generation.reset(key)
+        await generation.install(key, () => {
+          throw new Error('explicit runtime.close() must recycle pool cleanly')
+        })
+        const pidsAfterClose = await clientPids()
+        expect(pidsAfterClose.some((pid) => pidsAfterLock.includes(pid))).toBe(false)
+        expect(await generation.native.execute('SELECT 1 AS alive')).toEqual([{ alive: 1 }])
+
+        // 5. Negative control: mutating agent_workflow_meta NEVER truncates meta — falls back to fresh DB clone.
+        await generation.native.execute(
+          "UPDATE agent_workflow_meta.marker SET note = 'mutated' WHERE id = 1",
+        )
+        await generation.closeCurrent()
+        await generation.reset(key)
+        await generation.install(key, () => {
+          throw new Error('meta drift fallback must clone immutable template')
+        })
+        const dbNameAfterMetaDrift = String(
+          (await generation.native.execute('SELECT current_database() AS name'))[0]!.name,
+        )
+        expect(dbNameAfterMetaDrift).not.toBe(dbName1)
+        expect(
+          await generation.native.execute(
+            'SELECT note FROM agent_workflow_meta.marker WHERE id = 1',
+          ),
+        ).toEqual([{ note: 'baseline' }])
+
+        // 6. Negative control: non-sha256 key is NOT shared across independent generation instances.
+        const secondGen = new Rfc395FixtureGeneration(
+          'postgresql',
+          root,
+          sourceUrl,
+          createRfc395FixtureDatabase,
+          'truncate',
+        )
+        try {
+          await secondGen.reset(key)
+          await secondGen.install(key, async () => {
+            await secondGen.native.execute('CREATE SCHEMA agent_workflow')
+            await secondGen.native.execute(
+              'CREATE TABLE agent_workflow.different_table (id integer PRIMARY KEY)',
+            )
+            await secondGen.native.execute('INSERT INTO agent_workflow.different_table VALUES (42)')
+          })
+          const secondDb1 = String(
+            (await secondGen.native.execute('SELECT current_database() AS name'))[0]!.name,
+          )
+          await secondGen.closeCurrent()
+          await secondGen.reset(key)
+          await secondGen.install(key, () => {
+            throw new Error(
+              'second non-empty template must clone instead of reusing first baseline',
+            )
+          })
+          const secondDb2 = String(
+            (await secondGen.native.execute('SELECT current_database() AS name'))[0]!.name,
+          )
+          expect(secondDb2).not.toBe(secondDb1)
+          expect(
+            await secondGen.native.execute('SELECT id FROM agent_workflow.different_table'),
+          ).toEqual([{ id: 42 }])
+        } finally {
+          await secondGen.close()
+        }
+      }, 60_000)
+    })
+  }
+})

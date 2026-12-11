@@ -50,7 +50,7 @@ import {
   partitionSystemMockTests,
 } from '../../../scripts/ci/run-system-mocks-tests'
 import { parseBuildBinaryArgs, renderGenerated } from '../../../scripts/build-binary'
-import { computeBackendSharedPools } from './helpers/backendBatchPurityAnalyzer'
+import { renderBackendSharedPoolModule } from '../../../scripts/sync-backend-shared-pool'
 import {
   describeEachProvider,
   isPostgresqlDdlMutation,
@@ -58,7 +58,7 @@ import {
   resolvePostgresqlSharedBatchPrefix,
 } from './helpers/eachProvider'
 import { resolveReleaseSqliteTemplateCacheDir } from './helpers/releaseUpgrade/build'
-import { resolveBackendCliCommand } from './helpers/releaseUpgrade/daemon'
+import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 import {
   CORPUS_ENUMERATION_CALLEES,
   backendTestUnits,
@@ -181,23 +181,44 @@ describe('RFC-690 Wave 1 — T1/T2/T3 tier narrowing, quick fixes & macOS merge'
     expect(overridden.AW_TEST_PROVIDERS).toBe('sqlite,postgresql')
   })
 
-  test('T2c (P0-7c): backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 8 pools', () => {
+  test('T2c (P0-7c): sync-backend-shared-pool renderer emits deterministic 8-pool module and corpus cluster stays a subset of app pool', () => {
     expect(existsSync(resolve(REPO_ROOT, 'scripts/sync-backend-shared-pool.ts'))).toBe(true)
-    const computed = computeBackendSharedPools(REPO_ROOT)
-    expect(computed.sharedBatchPoolFiles).toEqual([...SHARED_BATCH_POOL_FILES])
-    expect(computed.sharedCorpusClusterFiles).toEqual([...SHARED_CORPUS_CLUSTER_FILES])
-    expect(computed.sqliteMigrationBatchPoolFiles).toEqual([...SQLITE_MIGRATION_BATCH_POOL_FILES])
-    expect(computed.sqliteInMemoryBatchPoolFiles).toEqual([...SQLITE_INMEMORY_BATCH_POOL_FILES])
-    expect(computed.sqliteAppBatchPoolFiles).toEqual([...SQLITE_APP_BATCH_POOL_FILES])
-    expect(computed.sqliteAppCorpusClusterFiles).toEqual([...SQLITE_APP_CORPUS_CLUSTER_FILES])
-    expect(computed.pureSqliteUnitBatchFiles).toEqual([...PURE_SQLITE_UNIT_BATCH_FILES])
-    expect(computed.pureSqliteMigrationTestFiles).toEqual([...PURE_SQLITE_MIGRATION_TEST_FILES])
-
+    const rendered = renderBackendSharedPoolModule({
+      sharedBatchPoolFiles: ['packages/backend/tests/a.test.ts'],
+      sharedCorpusClusterFiles: ['packages/backend/tests/a.test.ts'],
+      sqliteMigrationBatchPoolFiles: ['packages/backend/tests/migration-0001.test.ts'],
+      sqliteInMemoryBatchPoolFiles: ['packages/backend/tests/b.test.ts'],
+      sqliteAppBatchPoolFiles: ['packages/backend/tests/c.test.ts'],
+      sqliteAppCorpusClusterFiles: ['packages/backend/tests/c.test.ts'],
+      pureSqliteUnitBatchFiles: ['packages/backend/tests/b.test.ts'],
+      pureSqliteMigrationTestFiles: [
+        'packages/backend/tests/release-upgrade-matrix-00-sqlite.test.ts',
+      ],
+    })
+    for (const exportName of [
+      'SHARED_BATCH_POOL_FILES',
+      'SHARED_CORPUS_CLUSTER_FILES',
+      'SQLITE_MIGRATION_BATCH_POOL_FILES',
+      'SQLITE_INMEMORY_BATCH_POOL_FILES',
+      'SQLITE_APP_BATCH_POOL_FILES',
+      'SQLITE_APP_CORPUS_CLUSTER_FILES',
+      'PURE_SQLITE_UNIT_BATCH_FILES',
+      'PURE_SQLITE_MIGRATION_TEST_FILES',
+    ]) {
+      expect(rendered).toContain(`export const ${exportName} = Object.freeze([`)
+    }
+    // Full-repo 8-pool AST parity runs inside rfc629-ci-optimization-invariants.test.ts (reusing its cached ASTs).
     const appSet = new Set<string>(SQLITE_APP_BATCH_POOL_FILES)
+    expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThan(0)
+    expect(SHARED_CORPUS_CLUSTER_FILES.length).toBeGreaterThan(0)
+    expect(SQLITE_MIGRATION_BATCH_POOL_FILES.length).toBeGreaterThan(0)
+    expect(SQLITE_INMEMORY_BATCH_POOL_FILES.length).toBeGreaterThan(0)
+    expect(PURE_SQLITE_UNIT_BATCH_FILES.length).toBeGreaterThan(0)
+    expect(PURE_SQLITE_MIGRATION_TEST_FILES.length).toBeGreaterThan(0)
     for (const file of SQLITE_APP_CORPUS_CLUSTER_FILES) {
       expect(appSet.has(file), `${file} must be a subset of SQLITE_APP_BATCH_POOL_FILES`).toBe(true)
     }
-  }, 90_000)
+  })
 
   test('T3 (P0-6): macOS build + e2e are merged into self-contained single-shard e2e-macos using executable run-e2e-shard.sh', () => {
     const ciWork = parseYaml(
@@ -557,8 +578,8 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
       sharedAppPool: true,
       pgSharedBatch: true,
     })
-    expect(matrixUnits).toHaveLength(2) // 8 files / batchSize 6 => 2 chunks
-    expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 6)).toBe(true)
+    expect(matrixUnits).toHaveLength(3) // 8 files / batchSize 3 => 3 chunks (RFC-691 T1a)
+    expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 3)).toBe(true)
 
     // Verify deterministic prefix cleanup runs on BOTH workers=1 and workers=3 even on failure.
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc690-shard-cleanup-'))

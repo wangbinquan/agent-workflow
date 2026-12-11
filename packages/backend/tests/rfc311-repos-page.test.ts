@@ -37,6 +37,8 @@ import {
   composeRepositoryWorkspaceStore,
   type RepositoryWorkspaceStore,
 } from '../src/modules/source-control/composition'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -411,7 +413,7 @@ describeEachProvider('RFC-311 T28 — /api/cached-repos C7 双形状', (harness)
       tmp = mkdtempSync(join(tmpdir(), 'aw-rfc311-repos-'))
       const appHome = join(tmp, 'home')
       mkdirSync(appHome, { recursive: true })
-      process.env.AGENT_WORKFLOW_HOME = appHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
       db = harness.db
       await seed(db)
       application = await createProviderHttpApplication(harness, {
@@ -427,8 +429,8 @@ describeEachProvider('RFC-311 T28 — /api/cached-repos C7 双形状', (harness)
       try {
         await application?.dispose()
       } finally {
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+        if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+        else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
         if (tmp !== undefined) rmSync(tmp, { recursive: true, force: true })
       }
     })

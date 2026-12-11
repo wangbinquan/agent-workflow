@@ -10,7 +10,7 @@ import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
 //   - multi-repo isolates + merges per-repo (AC-13)
 //   - failed node (no merge-back) leaves canonical untouched (AC-6/I-5)
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +31,6 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 // test's children mid-`git`, and the fallout gets reported as a git defect
 // (see fusion-engine.test.ts for the case where that cost a wrong P1). Budget is
 // deliberately generous: nothing here gets slower except by doing more git.
-setDefaultTimeout(60_000)
 
 async function initCanon(seed: Record<string, string> = { 'base.txt': 'base\n' }): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'aw-iso-canon-'))
@@ -78,7 +77,7 @@ describe('RFC-130 node isolation lifecycle', () => {
     await discardNodeIso(nativeIsolationCleanup(), handle)
     expect(existsSync(iso)).toBe(false)
     rmSync(canon, { recursive: true, force: true })
-  })
+  }, 60_000)
 
   test('two concurrent nodes from same base → canonical UNION of non-overlapping edits (AC-5)', async () => {
     const canon = await initCanon({ 'a.txt': 'A\n', 'b.txt': 'B\n' })
@@ -105,7 +104,7 @@ describe('RFC-130 node isolation lifecycle', () => {
     await discardNodeIso(nativeIsolationCleanup(), hA)
     await discardNodeIso(nativeIsolationCleanup(), hB)
     rmSync(canon, { recursive: true, force: true })
-  })
+  }, 60_000)
 
   test('overlapping edits → conflict, canonical for that repo left clean (D27)', async () => {
     const canon = await initCanon({ 'c.txt': 'L1\nL2\nL3\n' })
@@ -135,7 +134,7 @@ describe('RFC-130 node isolation lifecycle', () => {
     await discardNodeIso(nativeIsolationCleanup(), hA)
     await discardNodeIso(nativeIsolationCleanup(), hB)
     rmSync(canon, { recursive: true, force: true })
-  })
+  }, 60_000)
 
   test('multi-repo: isolate + merge-back per repo independently (AC-13)', async () => {
     const r1 = await initCanon({ 'x.txt': 'x\n' })
@@ -154,7 +153,7 @@ describe('RFC-130 node isolation lifecycle', () => {
     await discardNodeIso(nativeIsolationCleanup(), h)
     rmSync(r1, { recursive: true, force: true })
     rmSync(r2, { recursive: true, force: true })
-  })
+  }, 60_000)
 
   test('failed node: no merge-back → canonical untouched (AC-6/I-5)', async () => {
     const canon = await initCanon({ 'f.txt': 'orig\n' })
@@ -171,5 +170,5 @@ describe('RFC-130 node isolation lifecycle', () => {
     expect(readFileSync(join(canon, 'f.txt'), 'utf8')).toBe('orig\n')
     expect((await runGit(canon, ['status', '--porcelain'])).stdout.trim()).toBe('')
     rmSync(canon, { recursive: true, force: true })
-  })
+  }, 60_000)
 })

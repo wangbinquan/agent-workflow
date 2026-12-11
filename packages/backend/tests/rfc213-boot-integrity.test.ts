@@ -21,6 +21,8 @@ import type { Database } from 'bun:sqlite'
 import { ulid } from 'ulid'
 import { openDb, DbCorruptionError, type DbClient } from '../src/db/client'
 import { quickCheckDbFile } from '../src/db/integrity'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const tmps: string[] = []
 function tmp(): string {
@@ -128,13 +130,13 @@ describe('RFC-213 boot integrity gate (fail-closed)', () => {
 describe('RFC-213 doctor DB-integrity check (AC-10, read-only)', () => {
   const savedHome = process.env.AGENT_WORKFLOW_HOME
   afterEach(() => {
-    if (savedHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = savedHome
+    if (savedHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
   })
 
   test('reports ok for a healthy DB and FAILS with restore guidance for a corrupt one', async () => {
     const home = tmp()
-    process.env.AGENT_WORKFLOW_HOME = home
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home)
     const dbPath = join(home, 'db.sqlite')
     const rootPage = await seedManyPages(dbPath)
 

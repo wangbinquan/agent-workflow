@@ -1,6 +1,6 @@
 import type { V2Harness } from '../rfc395V2Harness'
 import { fixtureLookup } from '../rfc395V2Harness'
-import { frozenEpoch1Registry } from '@/platform/persistence/migration/epoch1/definitions'
+import { frozenValues } from './frozenValues'
 import {
   canonicalValue,
   encodeMigrationKey,
@@ -36,38 +36,7 @@ export const contentBytes = new TextEncoder().encode(contentText)
 export const contentDigest = bytesDigest(contentBytes).slice(7)
 export const objectId = '12345678-1234-4234-8234-123456789abc'
 
-/** Frozen physical defaults only; inserts always pass through h.write's raw epoch-1 writer. */
-export function frozenValues(table: string, overrides: DecodedSourceRow = {}): DecodedSourceRow {
-  const definition = frozenEpoch1Registry.tables.find((value) => value.id === table)!
-  const values = Object.fromEntries(
-    Object.values(definition.columns).map((column) => {
-      const value =
-        column.default.kind === 'literal'
-          ? column.default.value
-          : column.nullable
-            ? null
-            : column.codec === 'bool'
-              ? false
-              : column.codec === 'enum'
-                ? column.enumValues![0]!
-                : ['int', 'identity', 'epochMs', 'durationMs', 'seq', 'real'].includes(column.codec)
-                  ? 123
-                  : column.codec === 'bigint'
-                    ? 123n
-                    : column.codec === 'bytes'
-                      ? new Uint8Array([1])
-                      : ['jsonText', 'jsonDoc', 'rawJson'].includes(column.codec)
-                        ? '{}'
-                        : `fixture-${column.name}`
-      return [column.name, value]
-    }),
-  )
-  return {
-    ...values,
-    ...(table === 'memories' ? { scope_type: 'global', scope_id: null } : {}),
-    ...overrides,
-  }
-}
+export { frozenValues }
 
 export async function seedContentParents(h: V2Harness): Promise<void> {
   await h.write('workflows', [

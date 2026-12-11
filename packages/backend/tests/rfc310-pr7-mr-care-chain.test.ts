@@ -8,7 +8,7 @@
 // effect 台账（idempotencyKey）+ 台账 state 推进（addressed/needs-human），
 // 正文只回复绝不 resolve。多轮推进收单 test 防 --randomize。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import { runMissionReconcile } from '../src/modules/development-automation/application/missionReconciler'
@@ -36,8 +36,6 @@ import { createAutomationPolicy, publishAutomationPolicy } from './helpers/digit
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
-
-setDefaultTimeout(120_000)
 
 const MR_HEAD = 'cd'.repeat(20)
 
@@ -146,7 +144,7 @@ describeEachProvider('rfc310 pr7 — mr care redispatch (pure with store)', (har
       state: 'observed',
       actionRunId: null,
     })
-  })
+  }, 120_000)
 
   // T78：conflict repair 的三条 policy 边界。它们都不在 takeover 里——规则命中
   // conflict.repair 时 selected 根本不是静止态，放进 takeover 就永远轮不到。
@@ -283,7 +281,7 @@ describeEachProvider('rfc310 pr7 — mr care redispatch (pure with store)', (har
         { now: now + 3 },
       ),
     ).toMatchObject({ kind: 'wait', reason: 'conflict-repair-not-routed' })
-  })
+  }, 120_000)
 
   test('takeover, staleness, reply dispatch, feedback wait, readiness push', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -432,7 +430,7 @@ describeEachProvider('rfc310 pr7 — mr care redispatch (pure with store)', (har
         { now },
       ),
     ).toEqual({ kind: 'publish-readiness' })
-  })
+  }, 120_000)
 })
 
 describeEachProvider('rfc310 pr7 — collect-mr-facts arm ledger integration', (harness) => {
@@ -695,5 +693,5 @@ describeEachProvider('rfc310 pr7 — collect-mr-facts arm ledger integration', (
       status: 'ready-to-merge',
       humanHolds: [],
     })
-  })
+  }, 120_000)
 })

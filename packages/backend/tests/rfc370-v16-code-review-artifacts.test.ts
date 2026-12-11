@@ -14,7 +14,7 @@ import { existingTaskIds } from '@/modules/task-execution/composition'
 //   - the hosted owner sweep releases the artifacts of deleted tasks only,
 //     against real task rows on both database providers.
 import { taskFixture, workflowFixture } from './helpers/model'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,20 +28,20 @@ import {
 import type { HostedCodeReviewPublications } from '@/modules/workspace-insight/infrastructure/crewstation/objectCodeReviewArtifacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 let home: string
-let previousHome: string | undefined
 beforeAll(() => {
-  previousHome = process.env.AGENT_WORKFLOW_HOME
   home = mkdtempSync(join(tmpdir(), 'aw-v16-artifacts-'))
-  process.env.AGENT_WORKFLOW_HOME = home
+})
+beforeEach(() => {
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 afterEach(() => {
-  process.env.AGENT_WORKFLOW_HOME = home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 afterAll(() => {
-  if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousHome
   rmSync(home, { recursive: true, force: true })
 })
 

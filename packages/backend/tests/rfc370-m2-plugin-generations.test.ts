@@ -5,7 +5,7 @@
 // hosted object maintenance job unpins them.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { createHostedBackupReleaseHorizon } from '@/modules/system-operations/infrastructure/crewstation/backupReleaseHorizon'
 import { createHostedObjectPublications } from '@/platform/content/infrastructure/hostedObjectPublications'
@@ -24,7 +24,6 @@ import { objectFixture } from './helpers/rfc370Objects'
 // cases took 1–5.7 s and two crossed bun's default 5000 ms (the PostgreSQL
 // variants right after ran at normal speed). See docs/dev-gotchas.md on tests
 // that need an explicit budget under shared-runner load.
-setDefaultTimeout(15_000)
 
 describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
   const fixture = () => {
@@ -163,7 +162,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     )
     f.tamper('body')
     await expect(f.create().read(publication.cachedPath)).rejects.toThrow()
-  })
+  }, 15_000)
 
   test('current and journal-referenced generations survive GC; lost release acknowledgement resumes from the database', async () => {
     const f = fixture()
@@ -208,7 +207,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     await expect(f.create().installGeneration('plugin', 'fixture@1', 'gen')).rejects.toThrow(
       'retired',
     )
-  })
+  }, 15_000)
 
   test('lost authority prevents generation publication; externally managed plugins are never installed by update checks', async () => {
     const f = fixture()
@@ -225,7 +224,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     expect(await harness.db.select().from(pluginArtifactGenerations)).toHaveLength(0)
     expect(await harness.db.select().from(contentPublications)).toHaveLength(0)
     expect(f.pins).toHaveLength(0)
-  })
+  }, 15_000)
 
   test('cold GC reconciles pre-index pins without rerunning installation and never reaps the active lease installer', async () => {
     const f = fixture()
@@ -247,7 +246,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
     await expect(f.create().installGeneration('plugin', 'fixture@1', 'gen')).rejects.toThrow(
       'retired',
     )
-  })
+  }, 15_000)
 
   test('GC rechecks journals in its claim transaction and publication rejects a generation after retirement begins', async () => {
     const f = fixture()
@@ -277,7 +276,7 @@ describeEachProvider('RFC-370 durable hosted plugin generations', (harness) => {
       ),
     ).rejects.toThrow('owner-mismatch')
     expect(f.releases).toHaveLength(0)
-  })
+  }, 15_000)
 })
 
 test('plugin tree rejects link cycles, missing targets, path aliasing and writes through symlink ancestors', () => {
@@ -296,4 +295,4 @@ test('plugin tree rejects link cycles, missing targets, path aliasing and writes
     [{ kind: 'file' as const, path: 'a/../b' }],
   ])
     expect(() => validatePluginMaterialTree(files, '.')).toThrow()
-})
+}, 15_000)

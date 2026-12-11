@@ -1,8 +1,9 @@
 // RFC-372: author a real nested clarify configuration through the workflow editor,
 // persist it via the original save path, then reopen and undo without flattening.
-import { test, expect, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import recording from '../packages/system-mocks/src/runtime/fixtures/rfc372-real-directions.json' with { type: 'json' }
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 test.setTimeout(90_000)
@@ -15,11 +16,8 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   expect(response.ok, `${path}: ${response.status}`).toBe(true)
   return (await response.json()) as T
 }
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-test.afterAll(async () => {
-  await daemon?.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 async function openGate(page: Page) {
   await page.locator('.react-flow__node[data-id="clarify"]').click()

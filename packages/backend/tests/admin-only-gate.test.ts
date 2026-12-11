@@ -19,6 +19,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -85,11 +87,11 @@ describeEachProvider(
       const previousAppHome = process.env.AGENT_WORKFLOW_HOME
       cleanup = () => {
         rmSync(tmp, { recursive: true, force: true })
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+        if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+        else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
       }
       const appHome = join(tmp, 'home')
-      process.env.AGENT_WORKFLOW_HOME = appHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
       const built = await buildHarness(provider, appHome, join(tmp, 'config.json'))
       h = built.harness
       application = built.application
@@ -247,11 +249,11 @@ describeEachProvider(
       const previousAppHome = process.env.AGENT_WORKFLOW_HOME
       cleanup = () => {
         rmSync(tmp, { recursive: true, force: true })
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+        if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+        else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
       }
       const appHome = join(tmp, 'home')
-      process.env.AGENT_WORKFLOW_HOME = appHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
       const built = await buildHarness(provider, appHome, join(tmp, 'config.json'))
       h = built.harness
       application = built.application
@@ -308,11 +310,11 @@ describeEachProvider('PAT-bearing actor cannot escape role limits', (provider) =
     const previousAppHome = process.env.AGENT_WORKFLOW_HOME
     cleanup = () => {
       rmSync(tmp, { recursive: true, force: true })
-      if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+      if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
     }
     const appHome = join(tmp, 'home')
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const built = await buildHarness(provider, appHome, join(tmp, 'config.json'))
     h = built.harness
     application = built.application

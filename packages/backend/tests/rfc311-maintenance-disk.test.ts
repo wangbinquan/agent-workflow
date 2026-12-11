@@ -36,6 +36,8 @@ import {
   cleanupRetiredStores,
   reportDiskReclaimable,
 } from '@/modules/system-operations/infrastructure/local/systemMaintenanceDisk'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 function seedRetiredStores(home: string): void {
   const dir = join(home, 'opencode-stores', 'abcdef', 'storage')
@@ -154,7 +156,7 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
     const home = mkdtempSync(join(tmpdir(), 'aw-rfc311-compact-'))
     const prevHome = process.env.AGENT_WORKFLOW_HOME
     try {
-      process.env.AGENT_WORKFLOW_HOME = home
+      scopedEnv.set('AGENT_WORKFLOW_HOME', home)
       const installed = await prepareEpoch2DatabaseProviderRuntime({
         liveSchema: persistenceSchemaBinding,
         config: { provider: 'sqlite' },
@@ -179,8 +181,8 @@ describe('RFC-311 T20 — reclaimable disk report and cleanup', () => {
       expect(ok.status).toBe('ok')
       expect(ok.output).toContain('compacted')
     } finally {
-      if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = prevHome
+      if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+      else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
       rmSync(home, { recursive: true, force: true })
     }
   })

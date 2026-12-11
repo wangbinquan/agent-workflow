@@ -88,16 +88,25 @@ export interface R2TargetHarness extends R2Harness {
     options?: Partial<Omit<InstallHistoryHeadOptions, 'version'>>,
   ): Promise<void>
 }
+export type SourceFixtureMode = 'eager' | 'none'
+
+export interface R2FixtureOptions {
+  readonly initialFixtureKey?: () => Promise<string>
+  readonly resetStrategy?: FixtureResetStrategy
+  readonly sourceMode?: SourceFixtureMode
+}
+
 export function describeR2Providers(
   name: string,
   body: (harness: R2TargetHarness) => void,
   initialFixtureKey?: () => Promise<string>,
   resetStrategy: FixtureResetStrategy = 'clone',
+  sourceMode: SourceFixtureMode = 'eager',
 ): void {
   for (const provider of resolveTestProviders(process.env))
     describe(`${name} [${provider}]`, () =>
       describe('empty target generation', () =>
-        body(createR2TargetHarness(provider, initialFixtureKey, resetStrategy))))
+        body(createR2TargetHarness(provider, initialFixtureKey, resetStrategy, sourceMode))))
 }
 
 /** Existing application/target parity tests still own their application harness. */
@@ -137,7 +146,100 @@ function createR2TargetHarness(
   selection: DatabaseProvider | (() => DatabaseProvider),
   initialFixtureKey?: () => Promise<string>,
   resetStrategy: FixtureResetStrategy = 'clone',
+  sourceMode: SourceFixtureMode = 'eager',
 ): R2TargetHarness {
+  if (sourceMode === 'none') {
+    const provider: DatabaseProvider = typeof selection === 'string' ? selection : selection()
+    const cleanups: (() => Promise<void>)[] = []
+    const disabled = (member: string): never => {
+      throw new Error(
+        `R2 source fixture is disabled (sourceMode: 'none'); cannot access '${member}'`,
+      )
+    }
+    afterEach(async () => {
+      const results = await Promise.allSettled(cleanups.map((cleanup) => cleanup()))
+      const errors = results.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason as unknown] : [],
+      )
+      if (errors.length) throw new AggregateError(errors, 'R2 fixture cleanup')
+    }, 30_000)
+    return {
+      get provider() {
+        return provider
+      },
+      get native() {
+        return disabled('native')
+      },
+      get sqlite() {
+        return disabled('sqlite')
+      },
+      get sqlitePath() {
+        return disabled('sqlitePath')
+      },
+      get runtime() {
+        return disabled('runtime')
+      },
+      get pool() {
+        return disabled('pool')
+      },
+      get referencePool() {
+        return disabled('referencePool')
+      },
+      ensureReferencePool() {
+        return Promise.reject(
+          new Error(
+            "R2 source fixture is disabled (sourceMode: 'none'); cannot call 'ensureReferencePool'",
+          ),
+        )
+      },
+      get referenceIdentityUrl() {
+        return undefined
+      },
+      get cache() {
+        return disabled('cache')
+      },
+      installFixture() {
+        return Promise.reject(
+          new Error(
+            "R2 source fixture is disabled (sourceMode: 'none'); cannot call 'installFixture'",
+          ),
+        )
+      },
+      afterTest(cleanup) {
+        cleanups.push(cleanup)
+      },
+      table: (name) => (provider === 'sqlite' ? `"${name}"` : `"agent_workflow"."${name}"`),
+      catalog() {
+        return Promise.reject(
+          new Error("R2 source fixture is disabled (sourceMode: 'none'); cannot call 'catalog'"),
+        )
+      },
+      installHead() {
+        return Promise.reject(
+          new Error(
+            "R2 source fixture is disabled (sourceMode: 'none'); cannot call 'installHead'",
+          ),
+        )
+      },
+      apply() {
+        return Promise.reject(
+          new Error("R2 source fixture is disabled (sourceMode: 'none'); cannot call 'apply'"),
+        )
+      },
+      admit() {
+        return Promise.reject(
+          new Error("R2 source fixture is disabled (sourceMode: 'none'); cannot call 'admit'"),
+        )
+      },
+      transaction() {
+        return Promise.reject(
+          new Error(
+            "R2 source fixture is disabled (sourceMode: 'none'); cannot call 'transaction'",
+          ),
+        )
+      },
+    }
+  }
   let provider: DatabaseProvider = typeof selection === 'string' ? selection : undefined!
   let root: string
   let generation: Rfc395FixtureGeneration

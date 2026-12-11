@@ -13,7 +13,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,6 +31,7 @@ import {
 } from './helpers/providerTaskExecutionTestTopology'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -141,24 +142,8 @@ async function seedWorkflowAndTask(
   return { workflowId, taskId }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 // RFC-254: each iteration/merge spawns a real agent (bun run <mock>), slow on Windows;
 // a loop/merge of several exceeds the default 5s. 60s headroom (POSIX unaffected).
-setDefaultTimeout(60_000)
 
 function registerProviderCases1(provider: ProviderHarness) {
   let h: Harness
@@ -174,14 +159,14 @@ function registerProviderCases1(provider: ProviderHarness) {
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 60_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 60_000)
 
   test('input -> agent-single happy path', async () => {
     await seedAgent(h.db, 'auditor', ['findings'])
@@ -235,7 +220,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     // RFC-004: input node's output port name === inputKey, not 'out'.
     expect(inOutputs[0]?.portName).toBe('requirement')
     expect(inOutputs[0]?.content).toBe('do the thing')
-  })
+  }, 60_000)
 
   test('agent name unknown -> task fails with agent-not-found', async () => {
     const def: WorkflowDefinition = {
@@ -264,7 +249,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     expect(t?.status).toBe('failed')
     expect(t?.errorSummary).toContain('no-such-agent')
     expect(t?.failedNodeId).toBe('a1')
-  })
+  }, 60_000)
 
   test('empty wrapper fails the task with a node-anchored error', async () => {
     // Historically this locked the M3-era kind whitelist ("wrapper kinds
@@ -288,7 +273,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('failed')
     expect(t?.errorSummary).toContain('wrapper-git')
-  })
+  }, 60_000)
 
   test('cycle in workflow -> task fails with cycle error', async () => {
     await seedAgent(h.db, 'a', ['out'])
@@ -323,7 +308,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('failed')
     expect(t?.errorSummary).toContain('cycle')
-  })
+  }, 60_000)
 
   test('上线前加固：legacy snapshot with duplicate node ids fails explicitly, not as a cycle', async () => {
     await seedAgent(h.db, 'a', ['out'])
@@ -350,7 +335,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     expect(task?.errorMessage).toContain("node id 'dup' appears 2 times")
     expect(task?.errorMessage).not.toContain('cycle')
     expect(await h.db.select().from(nodeRuns).where(eq(nodeRuns.taskId, taskId))).toHaveLength(0)
-  })
+  }, 60_000)
 
   test('node runner failure halts task at that node', async () => {
     await seedAgent(h.db, 'broken', ['summary'])
@@ -373,7 +358,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     expect(t?.status).toBe('failed')
     expect(t?.failedNodeId).toBe('a1')
     expect(t?.errorMessage).toContain('exited with code 5')
-  })
+  }, 60_000)
 }
 
 describeEachProvider('runTask: linear DAG (M1)', (provider) => {
@@ -384,8 +369,8 @@ function registerNativeCases2() {
   let h: Harness<DbClient>
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('output nodes mint a virtual done node_run + snapshot bound port content', async () => {
     // RFC-053 T3 alignment (see lifecycleInvariants.ts §T3). Previously the
@@ -439,7 +424,7 @@ function registerNativeCases2() {
       scope: { taskId },
     })
     expect(inv.openAlerts.filter((a) => a.rule === 'T3')).toHaveLength(0)
-  })
+  }, 60_000)
 
   test('signal aborted before scheduling -> task status=canceled', async () => {
     await seedAgent(h.db, 'a', ['summary'])
@@ -462,7 +447,7 @@ function registerNativeCases2() {
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('canceled')
     expect(t?.errorSummary).toContain('canceled')
-  })
+  }, 60_000)
 
   test('signal aborted mid-run -> runner result=canceled propagates', async () => {
     await seedAgent(h.db, 'slow', ['summary'])
@@ -491,7 +476,7 @@ function registerNativeCases2() {
     )
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('canceled')
-  })
+  }, 60_000)
 }
 
 describe('runTask: linear DAG (M1)', registerNativeCases2)
@@ -510,14 +495,14 @@ function registerProviderCases3(provider: ProviderHarness) {
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 60_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 60_000)
 
   test('multiple edges to same target port are concatenated', async () => {
     // Two input nodes both feed agent.requirement port. Scheduler should
@@ -572,7 +557,7 @@ function registerProviderCases3(provider: ProviderHarness) {
     expect(readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('AAA')
     expect(readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('BBB')
     expect(readNodeRunPrompt(aRun, join(h.appHome, 'runs'))).toContain('---')
-  })
+  }, 60_000)
 
   test('two read-only agents at the same level run in parallel under the global semaphore', async () => {
     // No edges between r1 and r2 → same level → eligible for parallel.
@@ -622,7 +607,7 @@ function registerProviderCases3(provider: ProviderHarness) {
     const overlapStart = Math.max(r1!.startedAt!, r2!.startedAt!)
     const overlapEnd = Math.min(r1!.finishedAt!, r2!.finishedAt!)
     expect(overlapEnd).toBeGreaterThan(overlapStart) // windows overlap → ran in parallel
-  })
+  }, 60_000)
 
   test('node with retries=2 fails twice then succeeds', async () => {
     await seedReadonlyAgent(h.db, 'flaky', ['summary'])
@@ -665,7 +650,7 @@ function registerProviderCases3(provider: ProviderHarness) {
     expect(a1runs[0]?.status).toBe('failed')
     expect(a1runs[1]?.status).toBe('failed')
     expect(a1runs[2]?.status).toBe('done')
-  })
+  }, 60_000)
 
   test('node with retries=1 exhausts retries → task fails', async () => {
     await seedReadonlyAgent(h.db, 'persistent', ['summary'])
@@ -712,7 +697,7 @@ function registerProviderCases3(provider: ProviderHarness) {
     // retries=1 → 2 attempts total.
     expect(runs.length).toBe(2)
     expect(runs.every((r) => r.status === 'failed')).toBe(true)
-  })
+  }, 60_000)
 
   // RFC-060 PR-E: agent-multi removed; the per-file fan-out + shard-key
   // ordering invariant is now exercised end-to-end via
@@ -789,7 +774,7 @@ process.exit(0)
     // unified diff. Assert the modified file appears in the list.
     const paths = (diffPort?.content ?? '').split('\n').filter((p) => p.length > 0)
     expect(paths).toContain('src.txt')
-  })
+  }, 60_000)
 
   // RFC-060 PR-E: agent-multi removed; the empty-sourcePort short-circuit is
   // now exercised in scheduler-wrapper-fanout-e2e.test.ts case 1 ("empty
@@ -845,7 +830,7 @@ process.exit(0)
       expect(r?.status).toBe('done')
       expect(r?.mergeState).toBe('merged')
     }
-  })
+  }, 60_000)
 }
 
 describeEachProvider('runTask: linear DAG (M1)', (provider) => {
@@ -866,14 +851,14 @@ function registerProviderCases4(provider: ProviderHarness) {
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
-  })
+  }, 60_000)
   afterEach(async () => {
     try {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
     }
-  })
+  }, 60_000)
 
   test('loop exits on iteration 0 when port-empty satisfied', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['findings'])
@@ -926,7 +911,7 @@ function registerProviderCases4(provider: ProviderHarness) {
       .where(and(eq(nodeRuns.taskId, taskId), eq(nodeRuns.nodeId, 'audit')))
     expect(auditRuns.length).toBe(1)
     expect(auditRuns[0]?.iteration).toBe(0)
-  })
+  }, 60_000)
 
   test('loop exhausted when exit condition never satisfied', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['findings'])
@@ -973,7 +958,7 @@ function registerProviderCases4(provider: ProviderHarness) {
       .where(and(eq(nodeRuns.taskId, taskId), eq(nodeRuns.nodeId, 'audit')))
     expect(auditRuns.length).toBe(2)
     expect(new Set(auditRuns.map((r) => r.iteration))).toEqual(new Set([0, 1]))
-  })
+  }, 60_000)
 
   test('loop can publish the last iteration and continue downstream at the iteration limit', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['findings'])
@@ -1035,7 +1020,7 @@ function registerProviderCases4(provider: ProviderHarness) {
     const auditRuns = runs.filter((run) => run.nodeId === 'audit')
     expect(auditRuns).toHaveLength(2)
     expect(new Set(auditRuns.map((run) => run.iteration))).toEqual(new Set([0, 1]))
-  })
+  }, 60_000)
 
   test('loop rejects a malformed continueOnMaxIterations snapshot before side effects', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['findings'])
@@ -1070,7 +1055,7 @@ function registerProviderCases4(provider: ProviderHarness) {
     expect(t?.errorMessage).toContain('wrapper-loop-continue-on-max-iterations')
     const runs = await readNodeRunFixtures(h.db, { taskId })
     expect(runs.filter((run) => run.nodeId === 'loop' || run.nodeId === 'audit')).toHaveLength(0)
-  })
+  }, 60_000)
 
   test('loop continuation policy does not swallow an inner failure', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['findings'])
@@ -1108,7 +1093,7 @@ function registerProviderCases4(provider: ProviderHarness) {
     expect(
       runs.filter((run) => run.nodeId === 'audit').some((run) => run.status === 'failed'),
     ).toBe(true)
-  })
+  }, 60_000)
 
   test('port-count-lt exit condition triggers when token count is below n', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['findings'])
@@ -1154,7 +1139,7 @@ function registerProviderCases4(provider: ProviderHarness) {
       .where(and(eq(nodeRuns.taskId, taskId), eq(nodeRuns.nodeId, 'audit')))
     // Single iteration since exit condition met immediately.
     expect(auditRuns.length).toBe(1)
-  })
+  }, 60_000)
 
   test('port-equals exit condition matches exact value', async () => {
     await seedReadonlyAgent(h.db, 'auditor', ['decision'])
@@ -1190,7 +1175,7 @@ function registerProviderCases4(provider: ProviderHarness) {
     )
     const t = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t?.status).toBe('done')
-  })
+  }, 60_000)
 
   test('nested wrapper-git inside wrapper-loop runs per iteration', async () => {
     // git-in-loop: inner wrapper-git is the only inner of the loop. Each
@@ -1244,7 +1229,7 @@ function registerProviderCases4(provider: ProviderHarness) {
     expect(wgRuns.length).toBe(1)
     expect(wgRuns[0]?.status).toBe('done')
     expect(wgRuns[0]?.iteration).toBe(0)
-  })
+  }, 60_000)
 }
 
 describeEachProvider('runTask: loop wrapper (M4 P-4-01 / P-4-03)', (provider) => {

@@ -15,7 +15,7 @@
 //    该次 CI 未输出事实引用，不能据其最后一行独占归因于本机制。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { ulid } from 'ulid'
 
@@ -30,8 +30,6 @@ import { createMissionPersistence } from '../src/modules/development-automation/
 import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { describeEachProvider } from './helpers/eachProvider'
-
-setDefaultTimeout(60_000)
 
 const SUBMISSION = { title: 'Add feature', body: 'do the thing', uploads: [] as const }
 
@@ -69,7 +67,7 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
         (row) => row.missionId === missionId && row.purpose === 'direct-submission',
       ),
     ).toHaveLength(1)
-  })
+  }, 60_000)
 
   test('full direct chain: materialize → platform manifest → repo facts → action launch', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -134,7 +132,7 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
     expect(round3.kind === 'decided' && round3.selected.kind).toBe('run-agent-action')
     expect(round3.kind === 'decided' && round3.handled).toBe('action-launched')
     expect(launches).toEqual(['change.implement'])
-  })
+  }, 60_000)
 
   test.each([1, 8])(
     'materialized requirement facts survive %i competing reconciles',
@@ -204,6 +202,7 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
         SUBMISSION.body,
       )
     },
+    60_000,
   )
 
   test('requirement write merges the cells committed by the competing writer', async () => {
@@ -245,7 +244,7 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
       'requirement.bundleComplete': { state: 'known', value: true },
       'requirement.clarificationState': { state: 'known', value: 'none' },
     })
-  })
+  }, 60_000)
 
   test.each(['before-write', 'after-peer-write'] as const)(
     'requirement write stops when the mission epoch changes %s',
@@ -281,6 +280,7 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
       expect(after.requirementBundleRef).toBeNull()
       expect(writeResults).toEqual(['epoch-conflict'])
     },
+    60_000,
   )
 
   test('materialize failure blocks with attempt cells; retry-blocked genuinely re-runs the arm', async () => {
@@ -310,7 +310,7 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
     expect(round2.kind === 'decided' && round2.selected.kind).toBe('materialize-direct-requirement')
     expect(round2.kind === 'decided' && round2.handled).toBe('collected')
     expect((await fx.store.getMission(missionId))!.status).toBe('working')
-  })
+  }, 60_000)
 
   test('empty-body direct submission materializes to an empty (but valid) bundle', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
@@ -333,5 +333,5 @@ describeEachProvider('rfc310 pr3 — direct requirement materialization', (harne
       const manifest = (await fx.materializer.getRequirementManifest(missionId))!
       expect(manifest.totals.files).toBe(1)
     }
-  })
+  }, 60_000)
 })

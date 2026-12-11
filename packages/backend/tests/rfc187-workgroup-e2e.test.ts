@@ -34,6 +34,8 @@ import {
 } from './helpers/participantLaunch'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const SCENARIO_STUB = resolve(import.meta.dir, 'fixtures', 'scenario-opencode.ts')
 
@@ -59,16 +61,16 @@ function harness(): Harness {
     planFile,
     cleanup: () => {
       rmSync(tmp, { recursive: true, force: true })
-      delete process.env.SCENARIO_PLAN_FILE
-      delete process.env.SCENARIO_STATE_DIR
+      scopedEnv.unset('SCENARIO_PLAN_FILE')
+      scopedEnv.unset('SCENARIO_STATE_DIR')
     },
   }
 }
 
 function writePlan(h: Harness, plan: Record<string, unknown[]>): void {
   writeFileSync(h.planFile, JSON.stringify(plan))
-  process.env.SCENARIO_PLAN_FILE = h.planFile
-  process.env.SCENARIO_STATE_DIR = h.stateDir
+  scopedEnv.set('SCENARIO_PLAN_FILE', h.planFile)
+  scopedEnv.set('SCENARIO_STATE_DIR', h.stateDir)
 }
 
 const opencodeCmd = (): string[] => ['bun', 'run', SCENARIO_STUB]

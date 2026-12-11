@@ -26,7 +26,7 @@
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { Hono } from 'hono'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -60,6 +60,8 @@ import { buildWorkflowValidationContext } from '../src/modules/resource-catalog/
 import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent } from './helpers/model/resourceWrites'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -67,8 +69,6 @@ const TOKEN = 'a'.repeat(64)
 
 const SPEC = { kind: 'daily', at: '09:00', timezone: 'UTC' } as const
 const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
-
-setDefaultTimeout(30_000)
 
 const AGENT_FIELDS = {
   description: '',
@@ -122,7 +122,7 @@ let previousAppHome: string | undefined
 beforeEach(() => {
   cleanupDirs = []
   previousAppHome = process.env.AGENT_WORKFLOW_HOME
-})
+}, 30_000)
 
 afterEach(async () => {
   const taskIds = abortAllActiveTasks('rfc218-cleanup')
@@ -131,9 +131,9 @@ afterEach(async () => {
     await Bun.sleep(20)
   }
   for (const dir of cleanupDirs.reverse()) rmSync(dir, { recursive: true, force: true })
-  if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousAppHome
-})
+  if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
+}, 30_000)
 
 function makeTempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix))
@@ -154,7 +154,7 @@ describe('B1/B2 — host snapshot shapes', () => {
   beforeEach(async () => {
     db = createInMemoryDb()
     await seedValidOpencodeRuntime(db)
-  })
+  }, 30_000)
 
   test('B1 ported snapshot: per-port input nodes/edges + envelope template; validates', async () => {
     const ported = await createAgent(db, { ...AGENT_FIELDS, name: 'ported', inputs: [...PORTS] })
@@ -200,7 +200,7 @@ describe('B1/B2 — host snapshot shapes', () => {
     ])
     const ctx = await buildWorkflowValidationContext(db)
     expect(validateWorkflowDef(def, ctx).ok).toBe(true)
-  })
+  }, 30_000)
 
   test('B2 zero-port agents keep the RFC-165 legacy literal (plus RFC-223 agentId)', () => {
     expect(buildAgentHostSnapshot({ id: 'solo-id', name: 'solo' }, true)).toEqual({
@@ -249,7 +249,7 @@ describe('B1/B2 — host snapshot shapes', () => {
         },
       ],
     })
-  })
+  }, 30_000)
 })
 
 describe('B3 — validateAgentLaunchShape matrix', () => {
@@ -266,7 +266,7 @@ describe('B3 — validateAgentLaunchShape matrix', () => {
     expect(validateAgentLaunchShape(undefined, { description: 'd' }, { multipart: false })).toBe(
       null,
     )
-  })
+  }, 30_000)
 
   test('ported: description rejected, inputs required, unknown keys rejected', () => {
     expect(() =>
@@ -282,7 +282,7 @@ describe('B3 — validateAgentLaunchShape matrix', () => {
         { multipart: false },
       ),
     ).toThrow(/undeclared port keys/)
-  })
+  }, 30_000)
 
   test('ported: required text port must be non-blank; optional may be absent', () => {
     expect(() =>
@@ -297,7 +297,7 @@ describe('B3 — validateAgentLaunchShape matrix', () => {
       { multipart: false },
     )
     expect(form?.inputs.map((d) => d.key)).toEqual(['goal', 'notes'])
-  })
+  }, 30_000)
 
   test('blockers: signal port / reserved name refuse the launch', () => {
     expect(() =>
@@ -314,7 +314,7 @@ describe('B3 — validateAgentLaunchShape matrix', () => {
         { multipart: false },
       ),
     ).toThrow(/blocked input ports/)
-  })
+  }, 30_000)
 
   test('upload ports are multipart-only (JSON path forgery closed)', () => {
     expect(() =>
@@ -332,7 +332,7 @@ describe('B3 — validateAgentLaunchShape matrix', () => {
       { multipart: true },
     )
     expect(form?.inputs[0]?.kind).toBe('upload')
-  })
+  }, 30_000)
 })
 
 describe('B4 — startAgentTask ported happy path (scratch)', () => {
@@ -375,7 +375,7 @@ describe('B4 — startAgentTask ported happy path (scratch)', () => {
     expect(task.inputs.description).toBeUndefined()
     const snapshot = task.workflowSnapshot as { nodes: Array<{ id: string }> }
     expect(snapshot.nodes.some((n) => n.id === '__agent_input_0__')).toBe(true)
-  })
+  }, 30_000)
 
   test('zero-port agents still launch exactly as RFC-165 (description port)', async () => {
     const db = createInMemoryDb()
@@ -398,7 +398,7 @@ describe('B4 — startAgentTask ported happy path (scratch)', () => {
       StartAgentTaskSchema.parse({ name: 't', description: 'fix it', scratch: true }),
     )
     expect(task.inputs.description).toBe('fix it')
-  })
+  }, 30_000)
 })
 
 // --- route-level multipart harness -----------------------------------------
@@ -413,7 +413,7 @@ interface Harness {
 async function buildHarness(): Promise<Harness> {
   const tmp = makeTempDir('aw-rfc218-http-')
   const home = join(tmp, 'home')
-  process.env.AGENT_WORKFLOW_HOME = home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
   const db = createInMemoryDb()
   await seedValidOpencodeRuntime(db)
   const agent = await createAgent(db, {
@@ -479,7 +479,7 @@ describe('B5/B6 — multipart agent launch route', () => {
       readFileSync(join(body.worktreePath, '.agent-workflow/inputs/agent/docs/a.md'), 'utf8'),
     ).toBe('# alpha')
     expect(existsSync(join(body.worktreePath, '.agent-workflow/inputs/agent/docs/b.md'))).toBe(true)
-  })
+  }, 30_000)
 
   test('JSON launch for an upload-port agent → 422 (multipart-only)', async () => {
     const h = await buildHarness()
@@ -495,7 +495,7 @@ describe('B5/B6 — multipart agent launch route', () => {
     expect(res.status).toBe(422)
     const body = (await res.json()) as { code: string }
     expect(body.code).toBe('agent-launch-invalid')
-  })
+  }, 30_000)
 
   test('multipart file bound to an undeclared port → 422 unknown input', async () => {
     const h = await buildHarness()
@@ -510,7 +510,7 @@ describe('B5/B6 — multipart agent launch route', () => {
     expect(res.status).toBe(422)
     const body = (await res.json()) as { code: string }
     expect(body.code).toBe('task-multipart-unknown-input')
-  })
+  }, 30_000)
 
   test('B6 preflight OCC failure writes nothing under app home', async () => {
     const h = await buildHarness()
@@ -532,7 +532,7 @@ describe('B5/B6 — multipart agent launch route', () => {
     expect(res.status).toBe(409)
     const after = existsSync(h.home) ? readdirSync(h.home).sort() : null
     expect(after).toEqual(before)
-  })
+  }, 30_000)
 })
 
 describe('B7 — scheduled save gate (design P2-2)', () => {
@@ -548,7 +548,7 @@ describe('B7 — scheduled save gate (design P2-2)', () => {
       password: 'longEnoughPassword',
     })
     ownerId = owner.id
-  })
+  }, 30_000)
 
   function actor(): Actor {
     return buildActor({
@@ -576,7 +576,7 @@ describe('B7 — scheduled save gate (design P2-2)', () => {
         { actor: actor() },
       ),
     ).rejects.toMatchObject({ code: 'agent-launch-invalid' })
-  })
+  }, 30_000)
 
   test('upload-port agent cannot be scheduled (fires are JSON-only)', async () => {
     const pathy = await createAgent(db, {
@@ -597,7 +597,7 @@ describe('B7 — scheduled save gate (design P2-2)', () => {
         { actor: actor() },
       ),
     ).rejects.toMatchObject({ code: 'agent-launch-invalid' })
-  })
+  }, 30_000)
 
   test('disabled PUT that replaces the payload still validates (impl-gate P2-5)', async () => {
     const ported = await createAgent(db, {
@@ -633,7 +633,7 @@ describe('B7 — scheduled save gate (design P2-2)', () => {
         { actor: actor() },
       ),
     ).rejects.toMatchObject({ code: 'agent-launch-invalid' })
-  })
+  }, 30_000)
 
   test('text-port payload saves and stamps inputs into the envelope', async () => {
     const ported = await createAgent(db, {
@@ -660,5 +660,5 @@ describe('B7 — scheduled save gate (design P2-2)', () => {
     expect((created.launchPayload as { inputs?: Record<string, string> }).inputs).toEqual({
       report: 'weekly',
     })
-  })
+  }, 30_000)
 })

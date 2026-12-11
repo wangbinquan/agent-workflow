@@ -2,6 +2,9 @@
 // regressions cover optional capabilities, original receiver/Promise/error
 // identity, logical capture epochs and actual native inventory/transcripts.
 import { describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+
+const scopedEnv = useScopedEnv()
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -332,11 +335,10 @@ describe('RFC-370 selected material evidence', () => {
 
   test('actual OpenCode rich inventory and final-event gates are unchanged; Claude absence stays absent', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rfc370-evidence-inventory-'))
-    const previousPure = process.env.OPENCODE_PURE
     const driver = getRuntimeDriver('opencode')
     const evidence = bindNativeAgentMaterialEvidence(driver, { ...scope, runContent: () => root })
     try {
-      delete process.env.OPENCODE_PURE
+      scopedEnv.unset('OPENCODE_PURE')
       writeFileSync(
         join(root, 'inventory.json'),
         JSON.stringify({
@@ -376,11 +378,11 @@ describe('RFC-370 selected material evidence', () => {
       expect(await evidence.drainFinalEvents!({ nodeKind: 'wrapper-git', freshRun: true })).toEqual(
         [],
       )
-      process.env.OPENCODE_PURE = '1'
+      scopedEnv.set('OPENCODE_PURE', '1')
       expect(
         await evidence.drainFinalEvents!({ nodeKind: 'agent-single', freshRun: true }),
       ).toEqual([])
-      delete process.env.OPENCODE_PURE
+      scopedEnv.unset('OPENCODE_PURE')
       writeFileSync(join(root, 'inventory.json'), '{broken')
       expect(
         await evidence.drainFinalEvents!({ nodeKind: 'agent-single', freshRun: true }),
@@ -391,16 +393,14 @@ describe('RFC-370 selected material evidence', () => {
       expect(claude.startLiveCapture).toBeUndefined()
       expect(claude.captureSessionsToSink).toBeUndefined()
     } finally {
-      if (previousPure === undefined) delete process.env.OPENCODE_PURE
-      else process.env.OPENCODE_PURE = previousPure
+      scopedEnv.restore()
       rmSync(root, { recursive: true, force: true })
     }
   })
 
   test('actual Claude native capture uses the selected profile and preserves resumed logical root', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rfc370-evidence-claude-'))
-    const envName = 'AW_RFC370_EVIDENCE_CLAUDE_ROOT',
-      previous = process.env[envName]
+    const envName = 'AW_RFC370_EVIDENCE_CLAUDE_ROOT'
     const worktree = join(root, 'worktree'),
       config = join(root, '.custom-claude')
     const subdir = join(config, 'projects', cwdSlug(worktree), 'epoch-root', 'subagents')
@@ -432,7 +432,7 @@ describe('RFC-370 selected material evidence', () => {
       }),
     })
     try {
-      process.env[envName] = config
+      scopedEnv.set('AW_RFC370_EVIDENCE_CLAUDE_ROOT', config)
       await evidence.captureSessions({
         rootSessionId: 'epoch-root',
         logicalRootSessionId: 'final-root',
@@ -446,8 +446,7 @@ describe('RFC-370 selected material evidence', () => {
       expect(events[0]?.parentSessionId).toBe('final-root')
       expect(events[0]?.payload).toContain('selected transcript')
     } finally {
-      if (previous === undefined) delete process.env[envName]
-      else process.env[envName] = previous
+      scopedEnv.restore()
       rmSync(root, { recursive: true, force: true })
     }
   })

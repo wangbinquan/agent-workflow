@@ -19,7 +19,7 @@ import { nodeRunFixture, patchTaskFixture, readTaskFixtures } from './helpers/mo
 import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { queryWrite, queryRows, first } from '@/platform/persistence/queryHelpers'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
   existsSync,
   mkdirSync,
@@ -125,7 +125,6 @@ function createFusion(
 // in the same log. Keep the budget generous: nothing here gets slower except by
 // doing more real work, and a test sitting near its own deadline eventually
 // turns into a false bug report about git.
-setDefaultTimeout(60_000)
 
 // Use the migration-seeded '__system__' admin user so task-membership inserts
 // (which FK to users.id) succeed.
@@ -307,18 +306,18 @@ describe('isValidFusionTransition', () => {
     expect(isValidFusionTransition('awaiting_approval', 'applying')).toBe(true)
     expect(isValidFusionTransition('awaiting_approval', 'running')).toBe(true) // reject re-run
     expect(isValidFusionTransition('applying', 'done')).toBe(true)
-  })
+  }, 60_000)
   test('illegal transitions', async () => {
     expect(isValidFusionTransition('done', 'running')).toBe(false)
     expect(isValidFusionTransition('running', 'done')).toBe(false) // must pass awaiting_approval
     expect(isValidFusionTransition('canceled', 'running')).toBe(false)
-  })
+  }, 60_000)
 })
 
 describe('createFusion preconditions', () => {
   let h: H
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('rejects a non-approved memory', async () => {
     await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
@@ -342,7 +341,7 @@ describe('createFusion preconditions', () => {
       code = (err as { code?: string }).code
     }
     expect(code).toBe('fusion-memory-not-approved')
-  })
+  }, 60_000)
 
   test('seedWorktree git failure removes the owned root before startTask handoff', async () => {
     await createManagedSkill(h.db, { appHome: h.appHome } as SkillFsOptions, {
@@ -370,13 +369,13 @@ describe('createFusion preconditions', () => {
     expect(await readTaskFixtures(h.db)).toHaveLength(0)
     expect(queryRows(h.db.select().from(fusions))).toHaveLength(0)
     expect(fusionWorkRoots(h.appHome)).toEqual([])
-  })
+  }, 60_000)
 })
 
 describe('launch → reconcile → approve', () => {
   let h: H
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('full happy path: skill bumps + incorporated memory fused', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -444,7 +443,7 @@ describe('launch → reconcile → approve', () => {
     expect(
       readFileSync(pjoin(h.appHome, 'skills', createdSkill.id, 'files', 'SKILL.md'), 'utf-8'),
     ).toContain('fused body')
-  })
+  }, 60_000)
 
   test('OCC: approve fails if the skill changed since the fusion started', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -495,7 +494,7 @@ describe('launch → reconcile → approve', () => {
     const stale = await getFusion(h.deps, fusion.id)
     expect(stale!.status).toBe('awaiting_approval') // preserved, not 'failed'
     expect(statusOf(h.db, mem)).toBe('approved') // not fused
-  })
+  }, 60_000)
 
   test('reconcile fails when the manifest omits a selected memory (Codex P2 #5)', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -527,7 +526,7 @@ describe('launch → reconcile → approve', () => {
     const f = await getFusion(h.deps, fusion.id)
     expect(f!.status).toBe('failed')
     expect(f!.error).toContain(memB)
-  })
+  }, 60_000)
 })
 
 // RFC-170 T6 — the fusion captures the target skill's composite precondition
@@ -537,8 +536,8 @@ describe('launch → reconcile → approve', () => {
 // are all rejected with ZERO side effects, forcing the user to re-initiate.
 describe('RFC-170 T6 — fusion precondition token', () => {
   let h: H
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   /** Drive a fresh fusion to awaiting_approval (agent worktree edit simulated). */
   async function toAwaitingApproval(skillName: string, memId: string) {
@@ -586,7 +585,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
       'api',
     )
     expect(tokenOf(fusion.id)).not.toBeNull()
-  })
+  }, 60_000)
 
   test('approve on a LEGACY (null-token) fusion is fail-closed (409), status preserved', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -609,7 +608,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     )
     expect((await getFusion(h.deps, fusion.id))!.status).toBe('awaiting_approval')
     expect(statusOf(h.db, mem)).toBe('approved') // not fused
-  })
+  }, 60_000)
 
   test('re-run (reject) on a drifted skill is a zero-side-effect 409 (no new task)', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -642,7 +641,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     expect(after!.status).toBe('awaiting_approval')
     expect(after!.iteration).toBe(1)
     expect(after!.currentTaskId).toBe(taskBefore)
-  })
+  }, 60_000)
 
   test('rejectFusion pre-startTask failure removes the next-iteration owned root', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -668,7 +667,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     expect(await readTaskFixtures(h.db)).toHaveLength(taskCountBefore)
     expect(existsSync(pjoin(h.appHome, 'fusions', fusion.id, 'iter2', 'work'))).toBe(false)
     expect((await getFusion(h.deps, fusion.id))!.status).toBe('failed')
-  })
+  }, 60_000)
 
   test('happy path: an unchanged skill still approves (token matches)', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -684,7 +683,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     const done = await approveFusion(h.deps, fusion.id, adminActor)
     expect(done.status).toBe('done')
     expect(statusOf(h.db, mem)).toBe('fused')
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex F4/F5) — the atomic status claim serialises decisions: once
   // a fusion leaves awaiting_approval, no second decision can proceed (the loser's
@@ -704,7 +703,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     await expect(approveFusion(h.deps, fusion.id, adminActor)).rejects.toThrow(/awaiting/i)
     expect((await getFusion(h.deps, fusion.id))!.status).toBe('done') // not overwritten
     expect(statusOf(h.db, mem)).toBe('fused') // fused exactly once
-  })
+  }, 60_000)
 
   test('reject after a decision already moved the fusion is rejected (atomic claim)', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -724,7 +723,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
       /awaiting/i,
     )
     expect((await getFusion(h.deps, fusion.id))!.iteration).toBe(2) // only one re-run
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex F4/F5) — a managed ACL transfer does NOT drift the token, so
   // both decision paths must independently re-check CURRENT skill write access
@@ -755,7 +754,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     // 沿用融合发起时的那次判定（发起后 owner 可能已转移、授权可能已撤销）。
     expect(src).toMatch(/const access = await persistence\.loadSkillAccess\(actor, skillId\)/)
     expect(src).toMatch(/access\.access !== 'write' && access\.access !== 'own'/)
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex re-review F8): the owner recheck is ALSO folded into the
   // claim tx (a managed transfer doesn't drift the token, so an out-of-tx check is
@@ -783,7 +782,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     )
     expect(adapter).toMatch(/if \(!canEditFusionSkill\(access\)\)/)
     expect(adapter).toMatch(/assertClaimSkill\(tx, skillRows, row, command\.actor\)/)
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex re-review F10): a null precondition token at create time
   // (skill vanished / unpublished) is rejected BEFORE any worktree/task is made.
@@ -802,7 +801,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     )
     // The null check sits between the token capture and the memory/seed/startTask.
     expect(src).toMatch(/if \(preconditionToken === null\)/)
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex re-review F7): every fusion status writer is a generation-CAS
   // on (status, currentTaskId) — no writer clobbers a concurrent decision.
@@ -823,7 +822,7 @@ describe('RFC-170 T6 — fusion precondition token', () => {
       /cancelable|terminal/i,
     )
     expect((await getFusion(h.deps, fusion.id))!.status).toBe('applying') // not canceled
-  })
+  }, 60_000)
 
   test('reconcile + reject-attach + cancel all write via casFusionStatus (source lock)', async () => {
     const src = readFileSync(
@@ -846,15 +845,15 @@ describe('RFC-170 T6 — fusion precondition token', () => {
     expect(casCalls.length).toBeGreaterThanOrEqual(5) // reconcile(×3) + reject(×2) + cancel + approve
     expect(src).toMatch(/expectCurrentTaskId: taskId/) // reconcile keys on the task it read
     expect(src).toMatch(/expectCurrentTaskId: null/) // reject attach keys on the null intermediate
-  })
+  }, 60_000)
 })
 
 // RFC-170 T6 (Codex re-review F9) — boot recovery for fusion decision half-states
 // left by a daemon crash mid-approve / mid-reject.
 describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
   let h: H
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   beforeEach(async () => {
     // A real 'lint' skill so skill_versions FK inserts succeed.
@@ -864,7 +863,7 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
       bodyMd: 'orig',
       frontmatterExtra: {},
     })
-  })
+  }, 60_000)
 
   function seedFusion(
     id: string,
@@ -922,7 +921,7 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
     const r = await recoverFusionDecisions(h.deps.operations.persistence)
     expect(r.rolledForward).toBe(1)
     expect(rawStatus('fz-fwd')).toBe('done')
-  })
+  }, 60_000)
 
   test("'applying' with duplicate same-skill fusion ledgers fails closed", async () => {
     seedFusion('fz-duplicate', { status: 'applying', currentTaskId: null })
@@ -950,7 +949,7 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
     expect(r.rolledForward).toBe(0)
     expect(r.rolledBack).toBe(1)
     expect(rawStatus('fz-duplicate')).toBe('failed')
-  })
+  }, 60_000)
 
   test("'applying' with a conflicting stored applied version fails closed", async () => {
     seedFusion('fz-applied-mismatch', {
@@ -976,28 +975,28 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
     expect(r.rolledForward).toBe(0)
     expect(r.rolledBack).toBe(1)
     expect(rawStatus('fz-applied-mismatch')).toBe('failed')
-  })
+  }, 60_000)
 
   test("'applying' with NO committed version rolls BACK to failed", async () => {
     seedFusion('fz-back', { status: 'applying', currentTaskId: null })
     const r = await recoverFusionDecisions(h.deps.operations.persistence)
     expect(r.rolledBack).toBe(1)
     expect(rawStatus('fz-back')).toBe('failed')
-  })
+  }, 60_000)
 
   test("'running' with currentTaskId=null (reject that never attached) → failed", async () => {
     seedFusion('fz-rej', { status: 'running', currentTaskId: null })
     const r = await recoverFusionDecisions(h.deps.operations.persistence)
     expect(r.rejectFailed).toBe(1)
     expect(rawStatus('fz-rej')).toBe('failed')
-  })
+  }, 60_000)
 
   test('a normal running fusion (task in flight) is NOT touched', async () => {
     seedFusion('fz-live', { status: 'running', currentTaskId: 'task-live' })
     const r = await recoverFusionDecisions(h.deps.operations.persistence)
     expect(r.rolledForward + r.rolledBack + r.rejectFailed).toBe(0)
     expect(rawStatus('fz-live')).toBe('running')
-  })
+  }, 60_000)
 })
 
 // RFC-170 T6 (Codex re-review F10) — a fusion worktree is seeded from the token's
@@ -1006,8 +1005,8 @@ describe('RFC-170 T6 F9 — recoverFusionDecisions (crash recovery)', () => {
 // different generation's content.
 describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', () => {
   let h: H
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('createFusion seeds from versions/v1, ignoring tampered live files', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -1033,7 +1032,7 @@ describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', 
     const seeded = readFileSync(pjoin(task!.worktreePath, 'SKILL.md'), 'utf8')
     expect(seeded).toContain('SNAPSHOT-BODY') // from the immutable v1 snapshot
     expect(seeded).not.toContain('LIVE-TAMPERED') // NOT from the mutated live dir
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex re-review F11): the seed is keyed to the token's skillId
   // (not just name+version), and fails closed with no live fallback.
@@ -1063,7 +1062,7 @@ describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', 
       code = (err as { code?: string }).code
     }
     expect(code).toBe('fusion-skill-unversioned') // fail-closed, NOT empty/live seed
-  })
+  }, 60_000)
 
   test('seedFusionFromSnapshot verifies the token skillId around the copy (source lock)', async () => {
     const src = readFileSync(
@@ -1082,7 +1081,7 @@ describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', 
     expect(src).toMatch(/identity\.id === skillId && identity\.contentVersion === contentVersion/)
     // No live fallback remains.
     expect(src).not.toMatch(/return existsSync\(snapshot\) \? snapshot : live/)
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex re-review F11-deeper): the token is bound to the AUTHORIZED
   // skill row's immutable id, not a by-name re-read that a same-name recreate could
@@ -1103,15 +1102,15 @@ describe('RFC-170 T6 F10 — fusion seeds from the version snapshot, not live', 
     expect(src).toMatch(/operations\.persistence\.loadSkillAccess\(actor, input\.skillId\)/)
     expect(src).toMatch(/const preconditionToken = skillAccess\.preconditionToken/)
     expect(src).not.toMatch(/loadSkillAccess\(actor, input\.skillName\)/) // no by-name re-read
-  })
+  }, 60_000)
 })
 
 // RFC-170 T6 (Codex re-review F12) — cancel captures the CURRENT task in its CAS
 // and terminalizes parked (awaiting_human) engine tasks so nothing is orphaned.
 describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', () => {
   let h: H
-  beforeEach(async () => (h = await build()))
-  afterEach(() => h.cleanup())
+  beforeEach(async () => (h = await build()), 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('cancelFusion terminalizes the parked engine task (F12 parked handling)', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -1134,7 +1133,7 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
     // The parked engine task was terminalized (not orphaned in the clarify inbox).
     const task = await getTask(h.db, taskId)
     expect(task!.status).toBe('canceled')
-  })
+  }, 60_000)
 
   test('awaiting_review engine cancel queues behind the shared review/cancel coordinator', async () => {
     const fsOpts: SkillFsOptions = { appHome: h.appHome }
@@ -1252,7 +1251,7 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
       await holder
       uninstallAfterCommitPump()
     }
-  })
+  }, 60_000)
 
   test('cancel claim captures currentTaskId in the CAS (source lock)', async () => {
     const src = readFileSync(
@@ -1282,7 +1281,7 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
     // The cancel claim reads + returns currentTaskId, then cancels THAT exact task.
     expect(adapter).toMatch(/return \{ ok: true as const, taskId: row\.currentTaskId \}/)
     expect(src).toMatch(/if \(claim\.taskId !== null\) await cancelFusionEngineTask/)
-  })
+  }, 60_000)
 
   // RFC-170 T6 (Codex re-review F12-deeper): cancelFusionEngineTask RE-READS and
   // retries until the task is terminal — a state flip between read and cancel no
@@ -1303,5 +1302,5 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
     // A bounded retry loop that returns only on a gone/terminal task.
     expect(src).toMatch(/for \(let attempt = 0; attempt < 8; attempt\+\+\)/)
     expect(src).toMatch(/if \(task === null \|\| TERMINAL_TASK\.has\(task\.status\)\) return/)
-  })
+  }, 60_000)
 })

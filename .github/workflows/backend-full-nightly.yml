@@ -113,14 +113,33 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/aw-release-sqlite-templates
-          key: release-sqlite-templates-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/tests/fixtures/release-upgrade/**', 'scripts/release-upgrade/**', 'packages/backend/db/migrations/**', 'packages/backend/tests/helpers/releaseUpgrade/**') }}
-          restore-keys: release-sqlite-templates-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-
+          key: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-nightly-s${{ matrix.shard }}of${{ matrix.shards }}-${{ hashFiles('packages/backend/tests/fixtures/release-upgrade/**', 'scripts/release-upgrade/**', 'packages/backend/db/migrations/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/tests/helpers/releaseUpgrade/build.ts', 'packages/backend/tests/helpers/releaseUpgrade/effects.ts', 'packages/backend/tests/helpers/releaseUpgrade/data.ts') }}
+          restore-keys: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-nightly-s${{ matrix.shard }}of${{ matrix.shards }}-
 
       - name: Prepare release SQLite template cache dir
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/aw-release-sqlite-templates"
           echo "AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR=$RUNNER_TEMP/aw-release-sqlite-templates" >> "$GITHUB_ENV"
+
+      - name: Cache compiled release mock opencode binary
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-release-mock-opencode
+          key: release-mock-opencode-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/tests/fixtures/mock-opencode.ts', 'packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts', 'packages/backend/tests/helpers/releaseUpgrade/daemon.ts', 'bun.lock') }}
+
+      - name: Build or activate compiled release mock opencode binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mock_dir="$RUNNER_TEMP/aw-release-mock-opencode"
+          mkdir -p "$mock_dir"
+          mock_bin="$mock_dir/matrix-opencode"
+          if [ ! -x "$mock_bin" ]; then
+            bun build packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts --compile --target bun --outfile "$mock_bin"
+          fi
+          chmod +x "$mock_bin"
+          echo "AW_RELEASE_MOCK_OPENCODE_BINARY=$mock_bin" >> "$GITHUB_ENV"
 
       - name: Cache compiled backend CLI binary
         id: backend-cli-cache

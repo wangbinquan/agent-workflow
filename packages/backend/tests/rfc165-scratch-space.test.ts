@@ -46,6 +46,8 @@ import { WORKSPACE_ORPHAN_MIN_AGE_MS } from '@/modules/source-control/applicatio
 import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 interface Harness {
   db: DbClient
@@ -232,7 +234,7 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     writeFileSync(preCommit, '#!/bin/sh\nexit 1\n')
     chmodSync(preCommit, 0o755)
     const previousTemplate = process.env.GIT_TEMPLATE_DIR
-    process.env.GIT_TEMPLATE_DIR = template
+    scopedEnv.set('GIT_TEMPLATE_DIR', template)
 
     let thrown: unknown
     try {
@@ -254,8 +256,8 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     } catch (error) {
       thrown = error
     } finally {
-      if (previousTemplate === undefined) delete process.env.GIT_TEMPLATE_DIR
-      else process.env.GIT_TEMPLATE_DIR = previousTemplate
+      if (previousTemplate === undefined) scopedEnv.unset('GIT_TEMPLATE_DIR')
+      else scopedEnv.set('GIT_TEMPLATE_DIR', previousTemplate)
     }
 
     expect(thrown).toMatchObject({

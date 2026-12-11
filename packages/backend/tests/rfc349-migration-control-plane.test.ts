@@ -22,6 +22,8 @@ import {
   databaseMigrationStartIdentityFromOverview,
 } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const roots: string[] = []
 const SCHEMA_DIGEST = `sha256:${'a'.repeat(64)}`
@@ -378,7 +380,7 @@ describe('RFC-349 migration control plane', () => {
   test('status remains readable without either business DB and manifest never contains a URL secret', () => {
     const { root, control, store } = fixture()
     const secret = 'postgresql://user:password@example.invalid/database'
-    process.env.AW_DATABASE_URL = secret
+    scopedEnv.set('AW_DATABASE_URL', secret)
     try {
       start(control)
       expect(control.get('dbm_operation_0001').targetUrlEnv).toBe('AW_DATABASE_URL')
@@ -387,7 +389,7 @@ describe('RFC-349 migration control plane', () => {
       expect(bytes).not.toContain('password')
       expect(store.list()).toHaveLength(1)
     } finally {
-      delete process.env.AW_DATABASE_URL
+      scopedEnv.unset('AW_DATABASE_URL')
     }
   })
 

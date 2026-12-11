@@ -36,6 +36,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { runNode } from './helpers/runner'
 import { AGENT_MECHANICS_SOURCE } from './helpers/executionMechanismSources'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -106,21 +107,6 @@ async function insertPendingNodeRun(db: PersistenceDb, taskId: string): Promise<
   return id
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 const CLARIFY_BODY = JSON.stringify({
   questions: [
     {
@@ -133,24 +119,22 @@ const CLARIFY_BODY = JSON.stringify({
   ],
 })
 
-function runOptionalNode(h: Harness, nodeRunId: string, env: Record<string, string>) {
-  return withEnv(env, () =>
-    runNode({
-      memorySnapshots: composeTaskMemorySnapshotPort(),
-      taskId: h.taskId,
-      nodeRunId,
-      nodeId: 'asker',
-      agent: makeAgent(),
-      inputs: {},
-      worktreePath: h.worktreePath,
-      templateMeta: { repoPath: '/tmp/repo', baseBranch: 'main', taskId: h.taskId },
-      skills: [],
-      appHome: h.appHome,
-      binaryOverride: ['bun', 'run', MOCK_OPENCODE],
-      db: h.db,
-      clarifyChannel: { kind: 'self', directive: 'optional', injectStopNotice: false },
-    }),
-  )
+function runOptionalNode(h: Harness, nodeRunId: string) {
+  return runNode({
+    memorySnapshots: composeTaskMemorySnapshotPort(),
+    taskId: h.taskId,
+    nodeRunId,
+    nodeId: 'asker',
+    agent: makeAgent(),
+    inputs: {},
+    worktreePath: h.worktreePath,
+    templateMeta: { repoPath: '/tmp/repo', baseBranch: 'main', taskId: h.taskId },
+    skills: [],
+    appHome: h.appHome,
+    binaryOverride: ['bun', 'run', MOCK_OPENCODE],
+    db: h.db,
+    clarifyChannel: { kind: 'self', directive: 'optional', injectStopNotice: false },
+  })
 }
 
 describeEachProvider('RFC-165 O1 — runner accepts either envelope under optional', (harness) => {
@@ -162,9 +146,10 @@ describeEachProvider('RFC-165 O1 — runner accepts either envelope under option
 
   test('O1a <workflow-output> finalizes (mandatory gate must not fire)', async () => {
     const nodeRunId = await insertPendingNodeRun(h.db, h.taskId)
-    const result = await runOptionalNode(h, nodeRunId, {
-      MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'all clear, done directly' }),
-    })
+    const result = await withEnv(
+      { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'all clear, done directly' }) },
+      () => runOptionalNode(h, nodeRunId),
+    )
     expect(result.status).toBe('done')
     expect(result.errorMessage ?? '').not.toMatch(/clarify-required/)
     expect(result.clarify).toBeUndefined()
@@ -173,9 +158,9 @@ describeEachProvider('RFC-165 O1 — runner accepts either envelope under option
 
   test('O1b <workflow-clarify> opens a round (stopped gate must not fire)', async () => {
     const nodeRunId = await insertPendingNodeRun(h.db, h.taskId)
-    const result = await runOptionalNode(h, nodeRunId, {
-      MOCK_OPENCODE_CLARIFY_BODY: CLARIFY_BODY,
-    })
+    const result = await withEnv({ MOCK_OPENCODE_CLARIFY_BODY: CLARIFY_BODY }, () =>
+      runOptionalNode(h, nodeRunId),
+    )
     expect(result.status).toBe('done')
     expect(result.errorMessage ?? '').not.toMatch(/clarify-forbidden/)
     expect(result.clarify).toBeDefined()
@@ -184,10 +169,13 @@ describeEachProvider('RFC-165 O1 — runner accepts either envelope under option
 
   test('O1c BOTH envelopes stays rejected (exactly-one invariant survives optional)', async () => {
     const nodeRunId = await insertPendingNodeRun(h.db, h.taskId)
-    const result = await runOptionalNode(h, nodeRunId, {
-      MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'x' }),
-      MOCK_OPENCODE_CLARIFY_BODY: CLARIFY_BODY,
-    })
+    const result = await withEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'x' }),
+        MOCK_OPENCODE_CLARIFY_BODY: CLARIFY_BODY,
+      },
+      () => runOptionalNode(h, nodeRunId),
+    )
     expect(result.status).toBe('failed')
     expect(result.errorMessage ?? '').toMatch(/both/i)
   })

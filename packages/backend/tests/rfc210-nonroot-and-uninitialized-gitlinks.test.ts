@@ -22,7 +22,7 @@
 // 判据用 `existsSync(<sub>/.git)` —— `expandSubmodulePaths` 早就在用同一条。
 
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,6 +34,8 @@ import {
 import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
 import { materializeTree } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc210-np-home-'))
 const created: string[] = []
@@ -42,19 +44,17 @@ const created: string[] = []
 // throwaway global config, and it must be set HERE — `bun test` shares one
 // process locally (so a sibling file's setting leaks and everything looks
 // green) while CI runs --isolate, where each file starts clean.
-let prevGitGlobal: string | undefined
 const gitCfgDir = mkdtempSync(join(tmpdir(), 'aw-rfc210-np-gitcfg-'))
 
 beforeAll(() => {
   const cfg = join(gitCfgDir, 'gitconfig')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n')
-  prevGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+})
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', join(gitCfgDir, 'gitconfig'))
 })
 
 afterAll(() => {
-  if (prevGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGitGlobal
   rmSync(gitCfgDir, { recursive: true, force: true })
   for (const d of created) rmSync(d, { recursive: true, force: true })
   rmSync(appHome, { recursive: true, force: true })

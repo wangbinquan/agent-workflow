@@ -1,6 +1,6 @@
 // RFC-398 §7.6 / AC-4 (PostgreSQL): kill child / parent / both at `run-returned`; the session keeps its
 // database allocations. One interruption point per file keeps each backend CI shard inside its
-// budget; the shared body lives in helpers/rfc398AutoUpgradeResume.ts.
-import { registerPostgresqlResumePoint } from './helpers/rfc398AutoUpgradeResume'
+// budget; the shared body lives in helpers/rfc398AutoUpgradeResumePostgresql.ts.
+import { registerPostgresqlResumePoint } from './helpers/rfc398AutoUpgradeResumePostgresql'
 
 registerPostgresqlResumePoint('run-returned')

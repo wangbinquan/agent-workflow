@@ -13,12 +13,14 @@ import type {
   PostgresqlPool,
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const savedHome = process.env.AGENT_WORKFLOW_HOME
 
 afterEach(() => {
-  if (savedHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = savedHome
+  if (savedHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
 })
 
 function rows(value: readonly Record<string, unknown>[]): SqlRows {

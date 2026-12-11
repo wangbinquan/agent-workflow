@@ -19,6 +19,8 @@ import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
 import { assembleOpencodePersonaSpawn } from '../src/modules/runtime-management/infrastructure/drivers/opencode/driver'
 import { assembleClaudePersonaSpawn } from '../src/modules/runtime-management/infrastructure/drivers/claudeCode/driver'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const BASE: SystemAgentSpawnContext = {
   agentName: 'aw-memory-distiller',
@@ -100,11 +102,11 @@ describe('opencodeDriver.buildSpawn (RFC-117 system agent)', () => {
   // OpenCode environment contract.
   test('does NOT inject the Claude-only IS_SANDBOX compatibility marker', async () => {
     const prev = process.env.IS_SANDBOX
-    delete process.env.IS_SANDBOX
+    scopedEnv.unset('IS_SANDBOX')
     try {
       expect((await assembleOpencodePersonaSpawn(BASE)).env.IS_SANDBOX).toBeUndefined()
     } finally {
-      if (prev !== undefined) process.env.IS_SANDBOX = prev
+      if (prev !== undefined) scopedEnv.set('IS_SANDBOX', prev)
     }
   })
 })
@@ -187,15 +189,15 @@ describe('claudeCodeDriver.buildSpawn (RFC-117 system agent)', () => {
   test('env: IS_SANDBOX is default-off, scrubs ambient state, and explicit-on injects 1', async () => {
     await withTmp(async (dir) => {
       const prev = process.env.IS_SANDBOX
-      process.env.IS_SANDBOX = 'ambient'
+      scopedEnv.set('IS_SANDBOX', 'ambient')
       try {
         const off = await assembleClaudePersonaSpawn({ ...BASE, runDir: dir })
         expect(off.env.IS_SANDBOX).toBeUndefined()
         const on = await assembleClaudePersonaSpawn({ ...BASE, runDir: dir, isSandbox: true })
         expect(on.env.IS_SANDBOX).toBe('1')
       } finally {
-        if (prev === undefined) delete process.env.IS_SANDBOX
-        else process.env.IS_SANDBOX = prev
+        if (prev === undefined) scopedEnv.unset('IS_SANDBOX')
+        else scopedEnv.set('IS_SANDBOX', prev)
       }
     })
   })

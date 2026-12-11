@@ -24,7 +24,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { queryWrite } from '@/platform/persistence/queryHelpers'
-import { setDefaultTimeout, afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -35,7 +35,6 @@ import { getReviewDetail, listReviewSummaries } from '@/modules/collaboration/in
 import { describeEachProvider } from './helpers/eachProvider'
 
 // Seeding all 600 unrelated reviews with required run identities take about 6 s per CI-scaled case; allow 20 s.
-setDefaultTimeout(20000)
 
 async function seedTaskAndWorkflow(db: PersistenceDb): Promise<{ taskId: string }> {
   const wfId = ulid()
@@ -179,7 +178,7 @@ describeEachProvider(
       expect(detail.summary.nodeRunId).toBe(targetRun)
       expect(detail.currentVersion.versionIndex).toBe(1)
       expect(detail.currentBody).toBe('# target body')
-    })
+    }, 20000)
 
     test('RFC-395 history-only review remains listed and its decided body opens', async () => {
       const { taskId } = await seedTaskAndWorkflow(db)
@@ -209,7 +208,7 @@ describeEachProvider(
       const detail = await getReviewDetail(db, taskExecutionParticipants, appHome, run)
       expect(detail.summary.nodeRunId).toBe(run)
       expect(detail.currentBody).toBe('# historical decision')
-    })
+    }, 20000)
 
     test('R6: single-doc review with a MISSING body file renders body="" (no doc-version-body-missing throw)', async () => {
       const { taskId } = await seedTaskAndWorkflow(db)
@@ -224,6 +223,6 @@ describeEachProvider(
       const detail = await getReviewDetail(db, taskExecutionParticipants, appHome, run)
       expect(detail.summary.nodeRunId).toBe(run)
       expect(detail.currentBody).toBe('')
-    })
+    }, 20000)
   },
 )

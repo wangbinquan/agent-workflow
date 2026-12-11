@@ -43,6 +43,8 @@ import { stripWorkflowNodeAgentIds } from '../src/modules/resource-catalog/infra
 import { createUser } from './helpers/userFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, renameAgent, createWorkgroup } from './helpers/model/resourceWrites'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const SPEC = { kind: 'daily', at: '09:00', timezone: 'UTC' } as const
 const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
@@ -210,7 +212,7 @@ describe('RFC-223 PR-7 — workgroup member writes and launch target use canonic
     db = createInMemoryDb()
     await seedValidOpencodeRuntime(db)
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc223pr2-'))
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     writeFileSync(join(appHome, 'config.json'), JSON.stringify({ $schema_version: 1 }))
     await seedOwner(db)
   })

@@ -4,8 +4,9 @@
 // below must stay bound to the selected stable id: navigation, edit, probe,
 // and delete. The sibling row is checked through both the UI and the API.
 
-import { expect, test, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -90,12 +91,8 @@ async function primeAdmin(page: Page): Promise<void> {
   )
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('admin same-name MCP actions remain bound to the selected tenant id', async ({ page }) => {

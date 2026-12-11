@@ -48,6 +48,7 @@ import { DESIGNER, freshTaskId, seedTask } from './helpers/questionDispatchFixtu
 import { held, callablePromise, MemoryPortArtifactContent } from './helpers/portArtifactContent'
 import { runNode } from './helpers/runner'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 async function fixture(db: PersistenceDb) {
   const taskId = freshTaskId(),
@@ -93,20 +94,6 @@ function agent(): Agent {
     updatedAt: 1,
   }
 }
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const previous: Record<string, string | undefined> = {}
-  for (const key of Object.keys(env)) {
-    previous[key] = process.env[key]
-    process.env[key] = env[key]
-  }
-  return body().finally(() => {
-    for (const key of Object.keys(env)) {
-      const value = previous[key]
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  })
-}
 const usageEvent = {
   type: 'step_finish',
   sessionID: 'artifact-session',
@@ -114,10 +101,6 @@ const usageEvent = {
     id: 'artifact-step',
     tokens: { input: 100, output: 10, reasoning: 0, cache: { read: 20, write: 0 } },
   },
-}
-const mockEnv = {
-  MOCK_OPENCODE_OUTPUTS: JSON.stringify({ report: './report.md' }),
-  MOCK_OPENCODE_EVENTS: JSON.stringify([usageEvent]),
 }
 
 function invoke(
@@ -160,7 +143,13 @@ describeEachProvider('RFC-370 real port artifact consumers', (harness) => {
     )
     content.put({ workspaceRef: h.worktreePath, relativePath: 'report.md' }, bytes)
     let settled = false
-    const pending = withEnv(mockEnv, () => invoke(db, h, content)).then((result) => {
+    const pending = withEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS: JSON.stringify({ report: './report.md' }),
+        MOCK_OPENCODE_EVENTS: JSON.stringify([usageEvent]),
+      },
+      () => invoke(db, h, content),
+    ).then((result) => {
       settled = true
       return result
     })
@@ -249,7 +238,13 @@ describeEachProvider('RFC-370 real port artifact consumers', (harness) => {
         )
         content.put({ workspaceRef: h.worktreePath, relativePath: 'report.md' }, bytes)
         try {
-          const result = await withEnv(mockEnv, () => invoke(db, h, content))
+          const result = await withEnv(
+            {
+              MOCK_OPENCODE_OUTPUTS: JSON.stringify({ report: './report.md' }),
+              MOCK_OPENCODE_EVENTS: JSON.stringify([usageEvent]),
+            },
+            () => invoke(db, h, content),
+          )
           expect(result).toMatchObject({
             status: 'failed',
             exitCode: 0,

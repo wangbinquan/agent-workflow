@@ -20,6 +20,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 interface Harness {
   db: PersistenceDb
@@ -131,10 +133,10 @@ describeEachProvider('GET /api/worktree-files/:taskId/* — RFC-005 T13', (harne
       const previousHome = process.env.AGENT_WORKFLOW_HOME
       appHome = mkdtempSync(join(tmpdir(), 'rfc359-w50-proxy-'))
       restoreHome = () => {
-        if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousHome
+        if (previousHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+        else scopedEnv.set('AGENT_WORKFLOW_HOME', previousHome)
       }
-      process.env.AGENT_WORKFLOW_HOME = appHome
+      scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
       h = await buildHarness(
         () => harness.db,
         async (input) => {

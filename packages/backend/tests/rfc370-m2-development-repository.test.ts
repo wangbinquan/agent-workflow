@@ -18,6 +18,8 @@ import { executeWorkspaceTaskImageOperation } from '@/bootstrap/workspaceTaskIma
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 describeEachProvider('RFC-370 canonical development repository volume', (harness) => {
   test('unknown refresh reuses the original command before publishing the prepared owner reference', async () => {
@@ -105,7 +107,7 @@ test('task-image baseline refresh fast-forwards its canonical branch and preserv
       config,
       `[user]\n name = Fixture\n email = fixture@example.test\n[protocol "file"]\n allow = always\n[url "${remote.replace(/\\/g, '/')}"]\n insteadOf = https://fixture.invalid/repo.git\n`,
     )
-    process.env.GIT_CONFIG_GLOBAL = config
+    scopedEnv.set('GIT_CONFIG_GLOBAL', config)
     await git(remote, ['init', '--bare', '--initial-branch=main'])
     await git(source, ['init', '-b', 'main'])
     await git(source, ['remote', 'add', 'origin', remote])
@@ -143,8 +145,8 @@ test('task-image baseline refresh fast-forwards its canonical branch and preserv
     await expect(prepare()).rejects.toThrow('non-fast-forward')
     expect(await git(initial.path, ['rev-parse', 'HEAD'])).toBe(divergent)
   } finally {
-    if (oldConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL
-    else process.env.GIT_CONFIG_GLOBAL = oldConfig
+    if (oldConfig === undefined) scopedEnv.unset('GIT_CONFIG_GLOBAL')
+    else scopedEnv.set('GIT_CONFIG_GLOBAL', oldConfig)
     rmSync(root, { recursive: true, force: true })
   }
 }, 30_000)

@@ -583,7 +583,7 @@ export function splitMemoryHeavyUnits(
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
 const SQLITE_APP_CHUNK_TARGET_FILES = 35
 const SHARED_PG_BATCH_TARGET_FILES = 14
-const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 6
+export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 3
 
 export function isPureSqliteReleaseMatrixFile(file: string): boolean {
   return isKnownPureSqliteBackendTest(file) && PURE_SQLITE_RELEASE_MATRIX_RE.test(file)

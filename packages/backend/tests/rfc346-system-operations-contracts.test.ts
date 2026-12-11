@@ -1,7 +1,7 @@
 // RFC-346 — locks the System Operations application boundary independently of
 // HTTP/catalog wiring, so Cohort A can develop while RFC-344 closes out.
 
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
@@ -28,7 +28,6 @@ import { createSystemOperationDescriptors } from '@/modules/system-operations/ap
 // It reads every backend source unit; on the macOS nightly it took 20.1 s against the 20 s this
 // had (run 46898864471, shard 2/6), while the 7 GB runner was paging under a 4.5 GB shared unit
 // (see `splitMemoryHeavyUnits` in scripts/ci/run-backend-shard.ts). Allow 60 s.
-setDefaultTimeout(60_000)
 
 const SOURCE_ROOT = join(import.meta.dirname, '../src')
 const REPO_ROOT = join(import.meta.dirname, '../../..')
@@ -131,7 +130,7 @@ describe('RFC-346 System Operations contracts', () => {
     expect(() =>
       recoveryStatusViewSchema.parse({ pending: null, failed: [], extra: true }),
     ).toThrow()
-  })
+  }, 60_000)
 
   test('authority contexts stay on executable contracts instead of DTO aliases', () => {
     const publicRoot = join(SOURCE_ROOT, 'modules/system-operations/public')
@@ -157,7 +156,7 @@ describe('RFC-346 System Operations contracts', () => {
     )
     expect(ports).toContain('execute(context: QueryContext): RecoveryStatusView')
     expect(queries).not.toContain('type SystemOperationQueryContext')
-  })
+  }, 60_000)
 
   test('exports exactly four primary operation ids and four one-to-one legacy aliases', () => {
     expect(SYSTEM_OPERATION_ALIASES.map((entry) => String(entry.target))).toEqual([
@@ -196,7 +195,7 @@ describe('RFC-346 System Operations contracts', () => {
     ])
     expect(new Set(SYSTEM_OPERATION_ALIASES.map((entry) => entry.alias)).size).toBe(4)
     expect(new Set(SYSTEM_OPERATION_ALIASES.map((entry) => entry.target)).size).toBe(4)
-  })
+  }, 60_000)
 
   test('effect descriptors preserve established conflict errors without widening reads', () => {
     const application = createSystemOperationsApplication(fakePorts([]))
@@ -227,7 +226,7 @@ describe('RFC-346 System Operations contracts', () => {
       'validation-failed',
       'internal-error',
     ])
-  })
+  }, 60_000)
 
   test('all six use cases call only the two narrow coordinator ports', async () => {
     const log: string[] = []
@@ -290,7 +289,7 @@ describe('RFC-346 System Operations contracts', () => {
       'status',
       'cancel',
     ])
-  })
+  }, 60_000)
 
   test('domain/public/application layers have no legacy mechanism or transport imports', () => {
     const root = join(import.meta.dirname, '../src/modules/system-operations')
@@ -308,7 +307,7 @@ describe('RFC-346 System Operations contracts', () => {
       'queries.ts',
       'types.ts',
     ])
-  })
+  }, 60_000)
 
   test('matcher self-check: the two forbidden-import matchers recognise every listed target and pass the public contracts', () => {
     for (const fabricated of [
@@ -336,7 +335,7 @@ describe('RFC-346 System Operations contracts', () => {
       expect(FORBIDDEN_INNER_LAYER_IMPORTS.test(legitimate), legitimate).toBe(false)
       expect(FORBIDDEN_ROUTE_IMPORTS.test(legitimate), legitimate).toBe(false)
     }
-  })
+  }, 60_000)
 
   test('HTTP routes are thin descriptor adapters and bootstrap composes one module root', () => {
     // RFC-576: the two bindings moved from routes/ into the module's inbound layer.
@@ -375,7 +374,7 @@ describe('RFC-346 System Operations contracts', () => {
       'mountRestoreRoutes(app, input.system.restore.operations, input.system.restore.identityAccess)',
     )
     expect(server).toContain('for (const alias of SYSTEM_OPERATION_ALIASES)')
-  })
+  }, 60_000)
 
   test('both coordinator ports have production consumers, composition and provider adapters', () => {
     const units = backendUnits(REPO_ROOT)
@@ -421,7 +420,7 @@ describe('RFC-346 System Operations contracts', () => {
           /\/identity-access\/public\/(?:types|participants)\.ts$/.test(edge.target),
       ),
     ).toBe(true)
-  })
+  }, 60_000)
 
   test('required-port import scanning detects a missing consumer and resolves type-only relative edges', () => {
     const target = 'packages/backend/src/modules/probe/application/ports/port.ts'
@@ -460,7 +459,7 @@ describe('RFC-346 System Operations contracts', () => {
         'Port',
       ),
     ).toEqual([])
-  })
+  }, 60_000)
 })
 
 function walk(dir: string): string[] {

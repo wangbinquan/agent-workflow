@@ -24,7 +24,7 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { TaskOperationsListItem } from '@agent-workflow/shared'
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import {
   taskFixture,
   taskRepoFixture,
@@ -47,7 +47,6 @@ import { listTaskOperationsPage } from './helpers/taskListPage'
 
 // Slowest case took 5.17 s and timed out on CI run 40797439867 (PostgreSQL, filters 3 for bob);
 // passing runs 40790250549 / 40796655662 took 1.6–4.4 s per case. allow 20 s.
-setDefaultTimeout(20_000)
 
 type Db = PersistenceDb
 
@@ -293,6 +292,7 @@ describeEachProvider('RFC-311 G1 — filtered fast path === exhaustive pipeline'
       )
       expect(fast.cursors.length).toBeGreaterThan(1)
     },
+    20_000,
   )
 
   test('RFC-615 duplicate open alerts cannot multiply prefix matches or facet counts', async () => {
@@ -334,7 +334,7 @@ describeEachProvider('RFC-311 G1 — filtered fast path === exhaustive pipeline'
     expect(fast.facets).toEqual(oracle.facets)
     expect(fast.cursors).toEqual(oracle.cursors)
     expect(fast.items.map((item) => item.id)).toEqual(['r615-alert-1', 'r615-alert-0'])
-  })
+  }, 20_000)
 
   test('every filter combination matches page-for-page, for every actor', async () => {
     // Share one seeded 70-row read-only forest across all 3 actors × 27 filter
@@ -424,7 +424,7 @@ describeEachProvider('RFC-311 G1 — filtered fast path === exhaustive pipeline'
     expect(rootRow!.listContext.matchingDescendantCount).toBe(1)
     // 直接子 mid 自身不匹配,但它是匹配行 leaf 的祖先 ⇒ 属于合格集,计入。
     expect(rootRow!.listContext.qualifyingChildCount).toBe(1)
-  })
+  }, 20_000)
 
   // 快路径把 root_task_id 当分组键。任何**没落根**的行（绕过服务层的裸 SQL 插入、
   // 或将来某条迁移漏了回填）都会被当成自己的根静默挂错分支——用户看到的是「某个
@@ -468,7 +468,7 @@ describeEachProvider('RFC-311 G1 — filtered fast path === exhaustive pipeline'
     expect(auto.items).toEqual(slow.items)
     // 判据不是「相等」而已——没有闸门时这一行会作为**自己的 root** 冒出来。
     expect(auto.items.some((i) => i.id === 'orphan')).toBe(false)
-  })
+  }, 20_000)
 
   test('the filtered fast path is actually the one under test (not a silent fallback)', () => {
     const admin = actor('admin', 'admin')
@@ -485,5 +485,5 @@ describeEachProvider('RFC-311 G1 — filtered fast path === exhaustive pipeline'
     expect(isDefaultView(taskListViewerOf(admin), filters)).toBe(false)
     expect(canUseFilteredFastPath(taskListViewerOf(admin))).toBe(true)
     expect(canUseFilteredFastPath(taskListViewerOf(user))).toBe(false)
-  })
+  }, 20_000)
 })

@@ -14,9 +14,10 @@
 // （`ux-consistency.spec.ts:826`）、从不点击——所有 e2e 的代理都是 API 播种的，
 // 「用户填表创建」这条路从未被走过。
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 let sequence = 0
@@ -51,12 +52,8 @@ async function primeAuth(page: Page): Promise<void> {
   )
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 // ---------------------------------------------------------------------------

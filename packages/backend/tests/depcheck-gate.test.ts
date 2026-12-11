@@ -39,6 +39,8 @@ import {
   type CruiseResult,
   type KnownViolation,
 } from '../../../scripts/depcheck'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const read = (rel: string): string => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
@@ -286,14 +288,14 @@ describe('depcheck — 接线与反悔防护', () => {
     expect(cfg).toContain('throw new Error')
     // 静态断言不够——真的 require 一次，确认它抛而不是退回某个默认值。
     const prev = process.env.DEPCRUISE_TSCONFIG
-    delete process.env.DEPCRUISE_TSCONFIG
+    scopedEnv.unset('DEPCRUISE_TSCONFIG')
     try {
       expect(() => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         require(resolve(REPO_ROOT, '.dependency-cruiser.cjs'))
       }).toThrow(/DEPCRUISE_TSCONFIG/)
     } finally {
-      if (prev !== undefined) process.env.DEPCRUISE_TSCONFIG = prev
+      if (prev !== undefined) scopedEnv.set('DEPCRUISE_TSCONFIG', prev)
     }
   })
 

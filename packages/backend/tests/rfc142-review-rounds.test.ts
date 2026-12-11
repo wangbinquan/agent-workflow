@@ -65,6 +65,8 @@ import {
 import { createUser } from './helpers/userFixture'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -632,7 +634,7 @@ describe('RFC-142 — /rounds 路由 ACL', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'aw-rfc142-http-'))
     appHome = join(tmp, 'appHome')
     mkdirSync(appHome, { recursive: true })
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     app = (
       await openTestApplication(
         { provider: 'sqlite', db },

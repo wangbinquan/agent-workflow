@@ -9,7 +9,7 @@ import { createLocalEvidenceStagingNamespace } from '../src/modules/development-
 // 永远 wait，不交 repair；⑤全过放行（readiness/PR-7 的输入）。多轮推进收单
 // test 防 --randomize。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,8 +43,6 @@ import { createAutomationPolicy, publishAutomationPolicy } from './helpers/digit
 import { createAttemptContextStore } from '../src/modules/development-automation/infrastructure/attemptSupport'
 import { buildPr3Fixture, type ProviderPr3Fixture as Pr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
-
-setDefaultTimeout(120_000)
 
 const MR_HEAD = 'ad'.repeat(20)
 const TARGET = 'main'
@@ -311,7 +309,7 @@ describe('rfc310 pr6 — pipeline redispatch (pure)', () => {
         ctx(manifestOf([{}])),
       ),
     ).toEqual(WAIT_MR_CARE)
-  })
+  }, 120_000)
 })
 
 // ---------------------------------------------------- 集成：真 reconcile 多轮
@@ -587,7 +585,7 @@ describeEachProvider('rfc310 pr6 — pipeline chain through reconcile rounds', (
       kind: 'publish-readiness',
     })
     expect(PIPELINE_EFFECT_KINDS.has('pipeline-trigger')).toBe(true)
-  })
+  }, 120_000)
 
   test('head race between the two fence reads discards the snapshot and backs off, never blocks', async () => {
     const { fx, policyId } = await fixtureWithPipelinePolicy()
@@ -642,5 +640,5 @@ describeEachProvider('rfc310 pr6 — pipeline chain through reconcile rounds', (
       kind: 'wait',
       reason: 'pipeline-fence-backoff',
     })
-  })
+  }, 120_000)
 })

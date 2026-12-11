@@ -54,6 +54,8 @@ import {
   createReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 function createMemoryDistillTestContext(db: PersistenceDb, root = appHome()) {
   return {
@@ -345,12 +347,12 @@ describeEachProvider('loadSourceEvents — review body', (harness) => {
     db = harness.db
     tmpHome = mkdtempSync(join(tmpdir(), 'rfc044-'))
     prevHome = process.env.AGENT_WORKFLOW_HOME
-    process.env.AGENT_WORKFLOW_HOME = tmpHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', tmpHome)
     memory = createMemoryDistillTestContext(db, tmpHome)
   })
   afterEach(() => {
-    if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = prevHome
+    if (prevHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', prevHome)
   })
 
   async function seedReview(

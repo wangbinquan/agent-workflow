@@ -3,11 +3,11 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import {
   buildArchitectureReport,
-  readReportSource,
   renderGateBaselines,
   renderReportStatus,
   stableJson,
 } from '../packages/backend/tests/architecture/architectureReport'
+import { readReportSource } from '../packages/backend/tests/architecture/architectureReportGitSource'
 
 export interface ReportOptions {
   readonly sourceRef: string

@@ -15,6 +15,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 
@@ -28,7 +30,7 @@ async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harnes
   const tmp = mkdtempSync(join(tmpdir(), 'aw-batch-http-'))
   const appHome = join(tmp, 'home')
   mkdirSync(appHome, { recursive: true })
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
   const db = scope.harness.db
   const app = (await scope.open()).app
   return { db, app, tmp }
@@ -56,7 +58,7 @@ function registerProviderBatchHttpCases(provider: ProviderHarness): void {
     tmp = mkdtempSync(join(tmpdir(), 'aw-batch-http-'))
     const appHome = join(tmp, 'home')
     mkdirSync(appHome, { recursive: true })
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     application = await createProviderHttpApplication(provider, {
       token: TOKEN,
       configPath: join(tmp, 'config.json'),

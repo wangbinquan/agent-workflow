@@ -943,7 +943,9 @@ export function scanTransactionEffects(
     if (fn.body === undefined) continue
     const parameters = new Map<string, number>()
     fn.parameters.forEach((parameter, index) => {
-      if (ts.isIdentifier(parameter.name)) parameters.set(parameter.name.text, index)
+      if (ts.isIdentifier(parameter.name) && isCallableParameter(parameter)) {
+        parameters.set(parameter.name.text, index)
+      }
     })
     if (parameters.size === 0) continue
     const visit = (node: ts.Node): void => {
@@ -1174,13 +1176,16 @@ export function scanTransactionEffects(
   }
   const callersOf = new Map<ts.Node, Set<FnLike>>()
   for (const fn of followed) {
-    const { own, ports } = bindings(fn)
+    let fnBindings: ReturnType<typeof bindings> | undefined
     for (const call of ownCalls(fn)) {
       const direct = directTarget(call)
       if (direct !== null) {
+        fnBindings ??= bindings(fn)
         const tag = { category: direct.row.category, next: null, target: direct.declaration }
-        for (const declaration of own) setTag(declaration, { ...tag, throughPort: false })
-        for (const declaration of ports) setTag(declaration, { ...tag, throughPort: true })
+        for (const declaration of fnBindings.own)
+          setTag(declaration, { ...tag, throughPort: false })
+        for (const declaration of fnBindings.ports)
+          setTag(declaration, { ...tag, throughPort: true })
       }
       const reached = [
         ...targetsOf(call),

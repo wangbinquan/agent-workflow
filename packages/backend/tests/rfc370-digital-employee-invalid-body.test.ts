@@ -2,13 +2,11 @@
 // v0.6.26「数字员工创作接口非法请求体返回 500」；同因见 docs/audit-backlog.md RFC-319 DE-41 第 2 项。
 // 两个 provider 经真实创作、发布与案例 HTTP 链，覆盖 route / service 解析和 null body。
 
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
-
-setDefaultTimeout(120_000)
 
 describeEachProviderHttpApplication(
   'RFC-370 digital employee invalid request bodies',
@@ -250,6 +248,6 @@ describeEachProviderHttpApplication(
         state: 'terminal',
         terminalKind: 'canceled',
       })
-    })
+    }, 120_000)
   },
 )

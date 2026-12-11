@@ -422,164 +422,172 @@ async function liveFixture(
   }
 }
 
-describeV3Providers('RFC-349 live epoch-2 PostgreSQL logical target finalization', (h) => {
-  if (h.targetProvider !== 'postgresql') return
-  // RFC-349: copied rows need planner statistics before serving traffic.
-  test('analyzes every active target table once the schema is finalized', async () => {
-    const fake = await liveFixture(h)
-    const target = await fake.open()
-    try {
-      await target.finalizeSchema(10, LIVE_EXPECTED)
-      const analyze = fake.statements.filter((sql) => sql.startsWith('ANALYZE '))
-      expect(analyze).toEqual(
-        getLogicalSchemaContract().tables.map(
-          (table) => `ANALYZE "agent_workflow"."${table.providerTables.postgresql}"`,
-        ),
-      )
-      for (const sql of analyze)
-        expect(fake.statements.indexOf(sql)).toBeGreaterThan(fake.statements.lastIndexOf('COMMIT'))
-    } finally {
-      await target.close()
-    }
-  })
-
-  test('re-analyzes on the resume path, where finalization already committed', async () => {
-    const fake = await liveFixture(h)
-    const target = await fake.open()
-    try {
-      await target.finalizeSchema(10, LIVE_EXPECTED)
-      const first = fake.statements.length
-      await target.finalizeSchema(11, LIVE_EXPECTED)
-      expect(fake.statements.slice(first).filter((sql) => sql.startsWith('ANALYZE '))).toEqual(
-        getLogicalSchemaContract().tables.map(
-          (table) => `ANALYZE "agent_workflow"."${table.providerTables.postgresql}"`,
-        ),
-      )
-    } finally {
-      await target.close()
-    }
-  })
-
-  test('projects every live provider-specific physical table mapping', () => {
-    expect(LIVE_PLAN.schemaEpoch).toBe(2)
-    expect(LIVE_PLAN.digest).toBe(persistenceHead().postgresql.digest)
-    for (const table of getLogicalSchemaContract().tables)
-      expect(
-        LIVE_PLAN.statements.find(
-          (statement) => statement.kind === 'table' && statement.logicalId === table.id,
-        )?.sql,
-      ).toContain(`"agent_workflow"."${table.providerTables.postgresql}"`)
-  })
-
-  test('blocks schema finalization when final target row coverage differs', async () => {
-    const fake = await liveFixture(h, { rowCount: 3 })
-    const target = await fake.open()
-    try {
-      await expect(target.finalizeSchema(10, LIVE_EXPECTED)).rejects.toMatchObject({
-        code: 'postgresql-target-verification',
-      })
-      expect(fake.statements).toContain('ROLLBACK')
-      expect(LIVE_FOREIGN_KEYS.length).toBeGreaterThan(0)
-      for (const statement of LIVE_FOREIGN_KEYS)
-        expect(fake.statements).not.toContain(statement.sql)
-    } finally {
-      await target.close()
-    }
-    expect(fake.releases).toBe(1)
-  })
-
-  test('blocks finalization when the application schema gains an extra table', async () => {
-    const fake = await liveFixture(h, { extraTable: true })
-    const target = await fake.open()
-    try {
-      await expect(target.finalizeSchema(10, LIVE_EXPECTED)).rejects.toMatchObject({
-        code: 'postgresql-target-schema-finalize',
-        cause: { code: 'physical-drift' },
-      })
-      expect(fake.statements).toContain('ROLLBACK')
-      expect(fake.statements.some((sql) => sql.startsWith('ANALYZE '))).toBeFalse()
-      expect(
-        fake.statements.some((sql) => sql.startsWith('UPDATE "agent_workflow_meta"."generations"')),
-      ).toBeFalse()
-    } finally {
-      await target.close()
-    }
-  })
-
-  test('blocks finalization when copy receipts name a non-active table', async () => {
-    // All active rows and receipts are empty and agree. Only the orphan receipt is invalid.
-    const fake = await liveFixture(h, { rowCount: 0, receiptTable: 'legacy_omitted' })
-    const target = await fake.open()
-    try {
-      await expect(
-        target.finalizeSchema(
-          10,
-          LIVE_EXPECTED.map((table) => ({ ...table, rowCount: 0, chunkCount: 0 })),
-        ),
-      ).rejects.toBeInstanceOf(PostgresqlLogicalTargetError)
-      expect(fake.statements).toContain('ROLLBACK')
-      for (const statement of LIVE_FOREIGN_KEYS)
-        expect(fake.statements).not.toContain(statement.sql)
-    } finally {
-      await target.close()
-    }
-  })
-
-  test('observes a committed finalization idempotently without replaying DDL', async () => {
-    const fake = await liveFixture(h)
-    const first = await fake.open()
-    try {
-      await first.finalizeSchema(10, LIVE_EXPECTED)
-    } finally {
-      await first.close()
-    }
-    const resumed = await fake.open()
-    try {
-      await resumed.finalizeSchema(11, LIVE_EXPECTED)
-      expect(LIVE_FOREIGN_KEYS.length).toBeGreaterThan(0)
-      for (const statement of LIVE_FOREIGN_KEYS)
-        expect(fake.statements.filter((sql) => sql === statement.sql)).toHaveLength(1)
-      expect(
-        fake.statements.filter((sql) =>
-          sql.startsWith('INSERT INTO "agent_workflow_meta"."migration_records"'),
-        ),
-      ).toHaveLength(1)
-    } finally {
-      await resumed.close()
-    }
-    expect(fake.releases).toBe(2)
-    expect(fake.reservations).toBe(2)
-  })
-
-  test('checks cutover readiness on the advisory-lock session', async () => {
-    const fake = await liveFixture(h, { stage: 'activated' })
-    const target = await fake.open()
-    try {
-      await target.assertReady('dbg_target_0001')
-      expect(fake.statements).toContain(
-        `SELECT generation_id FROM "agent_workflow_meta"."generations" WHERE generation_id=$1 AND state='active'`,
-      )
-      expect(fake.statements).toContain(
-        `SELECT record_json, record_digest FROM "agent_workflow_meta"."migration_records" WHERE run_id=$1 AND unit_id='epoch2-copy' AND ordinal=0`,
-      )
-      expect(fake.reservations).toBe(1)
-    } finally {
-      await target.close()
-    }
-    expect(fake.releases).toBe(1)
-    for (const input of [
-      { active: false, stage: 'activated' as const },
-      { stage: 'prepared' as const },
-    ]) {
-      const blocked = await liveFixture(h, input)
-      const target = await blocked.open()
+describeV3Providers(
+  'RFC-349 live epoch-2 PostgreSQL logical target finalization',
+  (h) => {
+    if (h.targetProvider !== 'postgresql') return
+    // RFC-349: copied rows need planner statistics before serving traffic.
+    test('analyzes every active target table once the schema is finalized', async () => {
+      const fake = await liveFixture(h)
+      const target = await fake.open()
       try {
-        await expect(target.assertReady('dbg_target_0001')).rejects.toMatchObject({
-          code: 'postgresql-target-generation-fence',
-        })
+        await target.finalizeSchema(10, LIVE_EXPECTED)
+        const analyze = fake.statements.filter((sql) => sql.startsWith('ANALYZE '))
+        expect(analyze).toEqual(
+          getLogicalSchemaContract().tables.map(
+            (table) => `ANALYZE "agent_workflow"."${table.providerTables.postgresql}"`,
+          ),
+        )
+        for (const sql of analyze)
+          expect(fake.statements.indexOf(sql)).toBeGreaterThan(
+            fake.statements.lastIndexOf('COMMIT'),
+          )
       } finally {
         await target.close()
       }
-    }
-  })
-})
+    })
+
+    test('re-analyzes on the resume path, where finalization already committed', async () => {
+      const fake = await liveFixture(h)
+      const target = await fake.open()
+      try {
+        await target.finalizeSchema(10, LIVE_EXPECTED)
+        const first = fake.statements.length
+        await target.finalizeSchema(11, LIVE_EXPECTED)
+        expect(fake.statements.slice(first).filter((sql) => sql.startsWith('ANALYZE '))).toEqual(
+          getLogicalSchemaContract().tables.map(
+            (table) => `ANALYZE "agent_workflow"."${table.providerTables.postgresql}"`,
+          ),
+        )
+      } finally {
+        await target.close()
+      }
+    })
+
+    test('projects every live provider-specific physical table mapping', () => {
+      expect(LIVE_PLAN.schemaEpoch).toBe(2)
+      expect(LIVE_PLAN.digest).toBe(persistenceHead().postgresql.digest)
+      for (const table of getLogicalSchemaContract().tables)
+        expect(
+          LIVE_PLAN.statements.find(
+            (statement) => statement.kind === 'table' && statement.logicalId === table.id,
+          )?.sql,
+        ).toContain(`"agent_workflow"."${table.providerTables.postgresql}"`)
+    })
+
+    test('blocks schema finalization when final target row coverage differs', async () => {
+      const fake = await liveFixture(h, { rowCount: 3 })
+      const target = await fake.open()
+      try {
+        await expect(target.finalizeSchema(10, LIVE_EXPECTED)).rejects.toMatchObject({
+          code: 'postgresql-target-verification',
+        })
+        expect(fake.statements).toContain('ROLLBACK')
+        expect(LIVE_FOREIGN_KEYS.length).toBeGreaterThan(0)
+        for (const statement of LIVE_FOREIGN_KEYS)
+          expect(fake.statements).not.toContain(statement.sql)
+      } finally {
+        await target.close()
+      }
+      expect(fake.releases).toBe(1)
+    })
+
+    test('blocks finalization when the application schema gains an extra table', async () => {
+      const fake = await liveFixture(h, { extraTable: true })
+      const target = await fake.open()
+      try {
+        await expect(target.finalizeSchema(10, LIVE_EXPECTED)).rejects.toMatchObject({
+          code: 'postgresql-target-schema-finalize',
+          cause: { code: 'physical-drift' },
+        })
+        expect(fake.statements).toContain('ROLLBACK')
+        expect(fake.statements.some((sql) => sql.startsWith('ANALYZE '))).toBeFalse()
+        expect(
+          fake.statements.some((sql) =>
+            sql.startsWith('UPDATE "agent_workflow_meta"."generations"'),
+          ),
+        ).toBeFalse()
+      } finally {
+        await target.close()
+      }
+    })
+
+    test('blocks finalization when copy receipts name a non-active table', async () => {
+      // All active rows and receipts are empty and agree. Only the orphan receipt is invalid.
+      const fake = await liveFixture(h, { rowCount: 0, receiptTable: 'legacy_omitted' })
+      const target = await fake.open()
+      try {
+        await expect(
+          target.finalizeSchema(
+            10,
+            LIVE_EXPECTED.map((table) => ({ ...table, rowCount: 0, chunkCount: 0 })),
+          ),
+        ).rejects.toBeInstanceOf(PostgresqlLogicalTargetError)
+        expect(fake.statements).toContain('ROLLBACK')
+        for (const statement of LIVE_FOREIGN_KEYS)
+          expect(fake.statements).not.toContain(statement.sql)
+      } finally {
+        await target.close()
+      }
+    })
+
+    test('observes a committed finalization idempotently without replaying DDL', async () => {
+      const fake = await liveFixture(h)
+      const first = await fake.open()
+      try {
+        await first.finalizeSchema(10, LIVE_EXPECTED)
+      } finally {
+        await first.close()
+      }
+      const resumed = await fake.open()
+      try {
+        await resumed.finalizeSchema(11, LIVE_EXPECTED)
+        expect(LIVE_FOREIGN_KEYS.length).toBeGreaterThan(0)
+        for (const statement of LIVE_FOREIGN_KEYS)
+          expect(fake.statements.filter((sql) => sql === statement.sql)).toHaveLength(1)
+        expect(
+          fake.statements.filter((sql) =>
+            sql.startsWith('INSERT INTO "agent_workflow_meta"."migration_records"'),
+          ),
+        ).toHaveLength(1)
+      } finally {
+        await resumed.close()
+      }
+      expect(fake.releases).toBe(2)
+      expect(fake.reservations).toBe(2)
+    })
+
+    test('checks cutover readiness on the advisory-lock session', async () => {
+      const fake = await liveFixture(h, { stage: 'activated' })
+      const target = await fake.open()
+      try {
+        await target.assertReady('dbg_target_0001')
+        expect(fake.statements).toContain(
+          `SELECT generation_id FROM "agent_workflow_meta"."generations" WHERE generation_id=$1 AND state='active'`,
+        )
+        expect(fake.statements).toContain(
+          `SELECT record_json, record_digest FROM "agent_workflow_meta"."migration_records" WHERE run_id=$1 AND unit_id='epoch2-copy' AND ordinal=0`,
+        )
+        expect(fake.reservations).toBe(1)
+      } finally {
+        await target.close()
+      }
+      expect(fake.releases).toBe(1)
+      for (const input of [
+        { active: false, stage: 'activated' as const },
+        { stage: 'prepared' as const },
+      ]) {
+        const blocked = await liveFixture(h, input)
+        const target = await blocked.open()
+        try {
+          await expect(target.assertReady('dbg_target_0001')).rejects.toMatchObject({
+            code: 'postgresql-target-generation-fence',
+          })
+        } finally {
+          await target.close()
+        }
+      }
+    })
+  },
+  { sourceMode: 'none' },
+)

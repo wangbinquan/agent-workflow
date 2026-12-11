@@ -36,6 +36,173 @@ interface PgTruncateBaseline {
   readonly metaHash: string
 }
 
+/**
+ * RFC-691 T3c (B5): Process-local baseline cache strictly for content-addressed cluster templates
+ * (`key.startsWith('sha256:')`). Caches both baseline objects and `null` results keyed by
+ * `(sourceUrl host:port, key)` so non-content-addressed keys never collide across suites.
+ */
+const pgTruncateBaselineCache = new Map<string, PgTruncateBaseline | null>()
+
+function pgTruncateBaselineCacheKey(sourceUrl: string, key: string): string {
+  const parsed = new URL(sourceUrl)
+  return `${parsed.host}\0${key}`
+}
+
+async function inspectPgSessionCleanliness(pool: {
+  unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+}): Promise<{
+  tempTables: number
+  advisoryLocks: number
+  externalBackends: number
+  busyOtherBackends: number
+  ownBackends: number
+}> {
+  const [row] = await pool.unsafe(
+    `SELECT
+       (SELECT count(*)::int FROM pg_catalog.pg_class WHERE relpersistence = 't') AS temp_tables,
+       (SELECT count(*)::int
+        FROM pg_catalog.pg_locks l
+        JOIN pg_catalog.pg_stat_activity a ON a.pid = l.pid
+        WHERE a.datname = current_database() AND l.locktype = 'advisory') AS advisory_locks,
+       (SELECT count(*)::int
+        FROM pg_catalog.pg_stat_activity
+        WHERE datname = current_database()
+          AND backend_type = 'client backend'
+          AND application_name <> current_setting('application_name')) AS external_backends,
+       (SELECT count(*)::int
+        FROM pg_catalog.pg_stat_activity
+        WHERE datname = current_database()
+          AND backend_type = 'client backend'
+          AND pid <> pg_backend_pid()
+          AND state <> 'idle') AS busy_other_backends,
+       (SELECT count(*)::int
+        FROM pg_catalog.pg_stat_activity
+        WHERE datname = current_database()
+          AND backend_type = 'client backend'
+          AND application_name = current_setting('application_name')) AS own_backends`,
+  )
+  return {
+    tempTables: Number(row?.['temp_tables'] ?? 1),
+    advisoryLocks: Number(row?.['advisory_locks'] ?? 1),
+    externalBackends: Number(row?.['external_backends'] ?? 1),
+    busyOtherBackends: Number(row?.['busy_other_backends'] ?? 1),
+    ownBackends: Number(row?.['own_backends'] ?? 0),
+  }
+}
+
+async function discardAllPooledSessions(
+  pool: {
+    reserve(): Promise<{
+      unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+      release(): void
+    }>
+  },
+  count: number,
+): Promise<void> {
+  const reserved: Array<{
+    unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+    release(): void
+  }> = []
+  try {
+    for (let i = 0; i < count; i += 1) {
+      reserved.push(await pool.reserve())
+    }
+    for (const conn of reserved) {
+      await conn.unsafe('DISCARD ALL')
+    }
+  } finally {
+    for (const conn of reserved) {
+      try {
+        conn.release()
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+async function truncateDirtyAgentWorkflowTablesAndSequences(pool: {
+  unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+}): Promise<void> {
+  // Run sequentially on the single warm connection so Bun.SQL does not open a 2nd pooled backend
+  // (keeping `pg_stat_activity` backends === 1 for strict fail-closed session reuse).
+  const dirtyTableRows = await pool.unsafe(
+    `SELECT c.relname
+     FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'agent_workflow'
+       AND c.relkind IN ('r', 'p')
+       AND (c.relkind = 'p' OR pg_catalog.pg_relation_size(c.oid) > 0)`,
+  )
+  const allSeqRows = await pool.unsafe(
+    `SELECT s.schemaname, s.sequencename, s.start_value::text AS start_value,
+            tn.nspname AS owner_schema, tc.relname AS owner_table
+     FROM pg_catalog.pg_sequences s
+     JOIN pg_catalog.pg_namespace sn ON sn.nspname = s.schemaname
+     JOIN pg_catalog.pg_class sc ON sc.relnamespace = sn.oid AND sc.relname = s.sequencename AND sc.relkind = 'S'
+     LEFT JOIN pg_catalog.pg_depend d ON d.objid = sc.oid AND d.deptype IN ('a', 'i')
+     LEFT JOIN pg_catalog.pg_class tc ON tc.oid = d.refobjid
+     LEFT JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
+     WHERE s.schemaname = 'agent_workflow'`,
+  )
+
+  const tablesToTruncate = new Set<string>()
+  for (const row of dirtyTableRows) {
+    tablesToTruncate.add(`"agent_workflow".${quotePgIdent(String(row['relname']))}`)
+  }
+
+  const unownedSequences: string[] = []
+  if (allSeqRows.length > 0) {
+    const seqParts = allSeqRows.map((row) => {
+      const schema = String(row['schemaname'])
+      const name = String(row['sequencename'])
+      const key = `${schema}.${name}`
+      return (
+        `SELECT '${key.replaceAll("'", "''")}' AS seq_key, ` +
+        `last_value::text AS last_value, is_called ` +
+        `FROM ${quotePgIdent(schema)}.${quotePgIdent(name)}`
+      )
+    })
+    const seqStateRows = await pool.unsafe(seqParts.join(' UNION ALL '))
+    const seqStates = new Map<string, { lastValue: string; isCalled: boolean }>()
+    for (const row of seqStateRows) {
+      seqStates.set(String(row['seq_key']), {
+        lastValue: String(row['last_value']),
+        isCalled: Boolean(row['is_called']),
+      })
+    }
+    for (const row of allSeqRows) {
+      const schema = String(row['schemaname'])
+      const name = String(row['sequencename'])
+      const startValue = String(row['start_value'])
+      const state = seqStates.get(`${schema}.${name}`)
+      if (state && state.lastValue === startValue && !state.isCalled) continue
+      const ownerSchema = row['owner_schema'] ? String(row['owner_schema']) : null
+      const ownerTable = row['owner_table'] ? String(row['owner_table']) : null
+      if (ownerSchema === 'agent_workflow' && ownerTable) {
+        tablesToTruncate.add(`"agent_workflow".${quotePgIdent(ownerTable)}`)
+      } else {
+        unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+      }
+    }
+  }
+
+  if (tablesToTruncate.size > 0) {
+    const tableList = [...tablesToTruncate].join(', ')
+    for (let attempt = 0; attempt < POSTGRESQL_SERIALIZATION_ATTEMPTS; attempt += 1) {
+      try {
+        await pool.unsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`)
+        break
+      } catch (error) {
+        if (!(await retryPostgresqlSerialization(attempt, error))) throw error
+      }
+    }
+  }
+  for (const seq of unownedSequences) {
+    await pool.unsafe(`ALTER SEQUENCE ${seq} RESTART`)
+  }
+}
+
 function quotePgIdent(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`
 }
@@ -47,56 +214,55 @@ export async function computePgDdlFingerprint(pool: {
   businessTables: string[]
   metaTables: string[]
 }> {
-  const [classes, attributes, constraints, indexes, triggers] = await Promise.all([
-    pool.unsafe(
-      `SELECT n.nspname, c.relname, c.relkind::text AS relkind
-       FROM pg_class c
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-         AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", c.relkind::text COLLATE "C"`,
-    ),
-    pool.unsafe(
-      `SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod) AS typ,
-              a.attnotnull, a.atthasdef, a.attgenerated::text AS attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
-       FROM pg_attribute a
-       JOIN pg_class c ON c.oid = a.attrelid
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-         AND c.relkind IN ('r', 'p')
-         AND a.attnum > 0
-         AND NOT a.attisdropped
-       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", a.attnum`,
-    ),
-    pool.unsafe(
-      `SELECT n.nspname, c.relname, con.conname, con.contype::text AS contype, pg_get_constraintdef(con.oid, true) AS condef
-       FROM pg_constraint con
-       JOIN pg_class c ON c.oid = con.conrelid
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", con.conname COLLATE "C"`,
-    ),
-    pool.unsafe(
-      `SELECT n.nspname, tc.relname AS table_name, ic.relname AS index_name,
-              i.indisunique, i.indisprimary, pg_get_indexdef(i.indexrelid) AS idxdef
-       FROM pg_index i
-       JOIN pg_class tc ON tc.oid = i.indrelid
-       JOIN pg_class ic ON ic.oid = i.indexrelid
-       JOIN pg_namespace n ON n.oid = tc.relnamespace
-       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-       ORDER BY n.nspname COLLATE "C", tc.relname COLLATE "C", ic.relname COLLATE "C"`,
-    ),
-    pool.unsafe(
-      `SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) AS tgdef
-       FROM pg_trigger t
-       JOIN pg_class c ON c.oid = t.tgrelid
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE NOT t.tgisinternal
-         AND n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", t.tgname COLLATE "C"`,
-    ),
-  ])
+  // Run sequentially on one warm connection so pool-reuse health checks keep `backends === 1`.
+  const classes = await pool.unsafe(
+    `SELECT n.nspname, c.relname, c.relkind::text AS relkind
+     FROM pg_class c
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", c.relkind::text COLLATE "C"`,
+  )
+  const attributes = await pool.unsafe(
+    `SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod) AS typ,
+            a.attnotnull, a.atthasdef, a.attgenerated::text AS attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
+     FROM pg_attribute a
+     JOIN pg_class c ON c.oid = a.attrelid
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       AND c.relkind IN ('r', 'p')
+       AND a.attnum > 0
+       AND NOT a.attisdropped
+     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", a.attnum`,
+  )
+  const constraints = await pool.unsafe(
+    `SELECT n.nspname, c.relname, con.conname, con.contype::text AS contype, pg_get_constraintdef(con.oid, true) AS condef
+     FROM pg_constraint con
+     JOIN pg_class c ON c.oid = con.conrelid
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", con.conname COLLATE "C"`,
+  )
+  const indexes = await pool.unsafe(
+    `SELECT n.nspname, tc.relname AS table_name, ic.relname AS index_name,
+            i.indisunique, i.indisprimary, pg_get_indexdef(i.indexrelid) AS idxdef
+     FROM pg_index i
+     JOIN pg_class tc ON tc.oid = i.indrelid
+     JOIN pg_class ic ON ic.oid = i.indexrelid
+     JOIN pg_namespace n ON n.oid = tc.relnamespace
+     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+     ORDER BY n.nspname COLLATE "C", tc.relname COLLATE "C", ic.relname COLLATE "C"`,
+  )
+  const triggers = await pool.unsafe(
+    `SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) AS tgdef
+     FROM pg_trigger t
+     JOIN pg_class c ON c.oid = t.tgrelid
+     JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE NOT t.tgisinternal
+       AND n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", t.tgname COLLATE "C"`,
+  )
 
   const ddlFingerprint = createHash('sha256')
     .update(JSON.stringify({ classes, attributes, constraints, indexes, triggers }))
@@ -149,8 +315,19 @@ async function capturePgTruncateBaseline(
 ): Promise<PgTruncateBaseline | null> {
   const { ddlFingerprint, businessTables, metaHash } = await computePgStructureAndMeta(pool)
   if (businessTables.length === 0) return null
-  // Verify every `agent_workflow` business table starts strictly empty so TRUNCATE restores exact baseline state.
-  for (const table of businessTables) {
+  // Verify every `agent_workflow` business table starts strictly empty so TRUNCATE restores exact
+  // baseline state. A single pg_relation_size scan replaces ~105 serial SELECT 1 LIMIT 1 roundtrips
+  // on empty templates; any non-zero regular table or partitioned parent ('p') is still checked.
+  const candidateRows = await pool.unsafe(
+    `SELECT c.relname
+     FROM pg_catalog.pg_class c
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'agent_workflow'
+       AND c.relkind IN ('r', 'p')
+       AND (c.relkind = 'p' OR pg_catalog.pg_relation_size(c.oid) > 0)`,
+  )
+  for (const row of candidateRows) {
+    const table = String(row['relname'])
     const rows = await pool.unsafe(
       `SELECT 1 AS present FROM "agent_workflow".${quotePgIdent(table)} LIMIT 1`,
     )
@@ -414,7 +591,44 @@ export class Rfc395FixtureGeneration {
       ) {
         this.truncatePreserved = false
         try {
-          this.openPostgresql()
+          if (this.runtimeValue) {
+            let needsFreshPool = false
+            try {
+              const preservedPool = this.runtimeValue.providerPool()
+              const cleanliness = await inspectPgSessionCleanliness(preservedPool)
+              if (
+                cleanliness.tempTables === 0 &&
+                cleanliness.advisoryLocks === 0 &&
+                cleanliness.externalBackends === 0 &&
+                cleanliness.busyOtherBackends === 0 &&
+                cleanliness.ownBackends >= 1 &&
+                cleanliness.ownBackends <= 2
+              ) {
+                await discardAllPooledSessions(preservedPool, cleanliness.ownBackends)
+              } else {
+                needsFreshPool = true
+              }
+            } catch {
+              needsFreshPool = true
+            }
+            if (needsFreshPool) {
+              await this.runtimeValue.close().catch(() => undefined)
+              this.runtimeValue = undefined
+              this.openPostgresql()
+              const freshState = await inspectPgSessionCleanliness(
+                this.runtimeValue!.providerPool(),
+              )
+              if (
+                freshState.tempTables > 0 ||
+                freshState.advisoryLocks > 0 ||
+                freshState.externalBackends > 0
+              ) {
+                throw new Error('RFC-395 fixture database still holds external session state')
+              }
+            }
+          } else {
+            this.openPostgresql()
+          }
           const pool = this.runtimeValue!.providerPool()
           const current = await computePgStructureAndMeta(pool)
           const baseline = this.truncateBaseline
@@ -423,17 +637,7 @@ export class Rfc395FixtureGeneration {
             current.metaHash === baseline.metaHash &&
             baseline.businessTables.length > 0
           ) {
-            const tableList = baseline.businessTables
-              .map((table) => `"agent_workflow".${quotePgIdent(table)}`)
-              .join(', ')
-            for (let attempt = 0; attempt < POSTGRESQL_SERIALIZATION_ATTEMPTS; attempt += 1) {
-              try {
-                await pool.unsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`)
-                break
-              } catch (error) {
-                if (!(await retryPostgresqlSerialization(attempt, error))) throw error
-              }
-            }
+            await truncateDirtyAgentWorkflowTablesAndSequences(pool)
             this.assertRunning()
             this.initialTemplate = { key: initialTemplateKey, prepared: true }
             this.installed = false
@@ -500,8 +704,16 @@ export class Rfc395FixtureGeneration {
     if (this.resetStrategy !== 'truncate' || this.provider !== 'postgresql' || !this.runtimeValue)
       return
     if (this.truncateBaseline?.key === key) return
+    const cacheKey = this.canUseSharedClusterTemplate(key)
+      ? pgTruncateBaselineCacheKey(this.sourceUrl!, key)
+      : undefined
+    if (cacheKey !== undefined && pgTruncateBaselineCache.has(cacheKey)) {
+      this.truncateBaseline = pgTruncateBaselineCache.get(cacheKey) ?? undefined
+      return
+    }
     try {
       const captured = await capturePgTruncateBaseline(this.runtimeValue.providerPool(), key)
+      if (cacheKey !== undefined) pgTruncateBaselineCache.set(cacheKey, captured)
       this.truncateBaseline = captured ?? undefined
     } catch {
       this.truncateBaseline = undefined
@@ -618,17 +830,11 @@ export class Rfc395FixtureGeneration {
       this.installedKey !== undefined &&
       this.truncateBaseline?.key === this.installedKey
     ) {
-      const closed = await Promise.allSettled([this.runtimeValue?.close()])
-      this.runtimeValue = undefined
-      const errors = closed.flatMap((result) =>
-        result.status === 'rejected' ? [result.reason as unknown] : [],
-      )
-      if (errors.length === 0) {
-        this.truncatePreserved = true
-        return
-      }
-      await this.disposeCurrent().catch(() => undefined)
-      throw new AggregateError(errors, 'RFC-395 current fixture cleanup')
+      // RFC-691 T3c (H8): keep the PG runtime pool alive across tests on the same truncate DB.
+      // Next `reset(key)` runs strict cleanliness/health checks (`DISCARD ALL`, zero temp tables,
+      // zero advisory locks) and fails closed by closing and recreating the pool on any anomaly.
+      this.truncatePreserved = true
+      return
     }
     this.stopping = true
     // Setup may be between CREATE DATABASE and assigning the result. Drain it before DROP.

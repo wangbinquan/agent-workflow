@@ -89,12 +89,13 @@
 // HTTP 面，以及一台在临时目录里现写的、真说 MCP stdio 协议的服务器——daemon 走的是完整的
 // StdioClientTransport + 真握手 + 真 list 调用，只是这台服务器故意不实现 prompts/list。
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { defaultSystemMockToolPath, startDaemon, type DaemonHandle } from './harness'
+import { defaultSystemMockToolPath, type DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(150_000)
 
@@ -408,8 +409,8 @@ async function openProbeTab(page: Page, mcpId: string): Promise<void> {
   await page.getByTestId('mcp-tab-probe').click()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   systemMockTool = defaultSystemMockToolPath()
   fixtureDir = mkdtempSync(join(tmpdir(), 'rfc319-mcp-'))
   partialServerPath = join(fixtureDir, 'partial-mcp-server.cjs')
@@ -419,7 +420,6 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   if (fixtureDir !== undefined) rmSync(fixtureDir, { recursive: true, force: true })
 })
 

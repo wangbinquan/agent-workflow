@@ -17,7 +17,7 @@ import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackup
 
 import { workflowFixture } from './helpers/model'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { setDefaultTimeout, afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -47,9 +47,10 @@ import { readFileSync } from 'node:fs'
 import { restoreCommand } from '../src/cli/restore'
 import { composeLocalSystemOperations } from '../src/modules/system-operations/composition'
 import { composeStandaloneLocalSystemOperationsSelection } from './helpers/systemOperations'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 // Slowest case took 4.16 s on CI run 40433510287 including hooks (1.46 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
 
 const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
 
@@ -61,7 +62,7 @@ function tmp(): string {
 }
 afterEach(() => {
   for (const d of tmps.splice(0)) removeTempDirSync(d)
-})
+}, 20_000)
 
 function sqliteOf(db: DbClient): Database {
   return (db as unknown as { $client: Database }).$client
@@ -121,7 +122,7 @@ describe('RFC-213 staged restore', () => {
     expect(applied).toBe(true)
     expect(countWorkflows(dbPath)).toBe(2) // reverted to state A
     expect(hasPendingRestore(appHome)).toBe(false) // marker cleared
-  })
+  }, 20_000)
 
   test('is idempotent: a second boot does not re-apply', async () => {
     const appHome = tmp()
@@ -154,7 +155,7 @@ describe('RFC-213 staged restore', () => {
         migrationsFolder: MIGRATIONS,
       }),
     ).toBe(false)
-  })
+  }, 20_000)
 
   // Impl-gate P0-1 (Codex 2026-07-22): a failure AFTER the DB swap must fail
   // closed (rethrow) — the live DB is already the restored generation, so
@@ -200,7 +201,7 @@ describe('RFC-213 staged restore', () => {
     expect(hasPendingRestore(appHome)).toBe(false)
     expect(existsSync(join(appHome, '.restore-pending.failed-3'))).toBe(true)
     expect(listFailedRestores(appHome).length).toBeGreaterThan(0)
-  })
+  }, 20_000)
 
   // Impl-gate P0-3 (Codex 2026-07-22): the old unconditional rm+recreate raced two
   // concurrent stagers into a spliced state (B's tarball + A's marker/options).
@@ -233,7 +234,7 @@ describe('RFC-213 staged restore', () => {
     // After an explicit cancel, staging works again.
     clearPendingRestore(appHome)
     expect(() => stagePendingRestore(backup.path, { appHome, now: 4 })).not.toThrow()
-  })
+  }, 20_000)
 
   test('a marker whose staged tarball is gone is treated as already-consumed', async () => {
     const appHome = tmp()
@@ -261,7 +262,7 @@ describe('RFC-213 staged restore', () => {
     })
     expect(applied).toBe(false)
     expect(hasPendingRestore(appHome)).toBe(false)
-  })
+  }, 20_000)
 
   test('no pending marker → no-op', async () => {
     const appHome = tmp()
@@ -273,19 +274,19 @@ describe('RFC-213 staged restore', () => {
         migrationsFolder: MIGRATIONS,
       }),
     ).toBe(false)
-  })
+  }, 20_000)
 })
 
 describe('restore --stage CLI', () => {
   const savedHome = process.env.AGENT_WORKFLOW_HOME
   afterEach(() => {
-    if (savedHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = savedHome
-  })
+    if (savedHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
+  }, 20_000)
 
   test('stages a valid backup (does not require the daemon stopped)', async () => {
     const appHome = tmp()
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const dbPath = join(appHome, 'db.sqlite')
     const db = openDb({ path: dbPath })
     await addWorkflows(db, 1)
@@ -309,7 +310,7 @@ describe('restore --stage CLI', () => {
     expect(r.status).toBe('ok')
     expect(r.output).toContain('STAGED')
     expect(hasPendingRestore(appHome)).toBe(true)
-  })
+  }, 20_000)
 })
 
 // ---------------------------------------------------------------------------
@@ -456,7 +457,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
         migrationsFolder: MIGRATIONS,
       }),
     ).rejects.toThrow(RestoreDowngradeError)
-  })
+  }, 20_000)
 })
 
 describe('impl-gate P1-1 — a failed staged apply self-heals instead of bricking boot', () => {
@@ -493,7 +494,7 @@ describe('impl-gate P1-1 — a failed staged apply self-heals instead of brickin
       migrationsFolder: MIGRATIONS,
     })
     expect(again).toBe(false)
-  })
+  }, 20_000)
 })
 
 describe('impl-gate P1-5 — pending visibility + cancel primitives', () => {
@@ -512,5 +513,5 @@ describe('impl-gate P1-5 — pending visibility + cancel primitives', () => {
     expect(clearPendingRestore(home)).toBe(true)
     expect(hasPendingRestore(home)).toBe(false)
     expect(readPendingRestore(home)).toBeNull()
-  })
+  }, 20_000)
 })

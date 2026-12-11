@@ -17,7 +17,7 @@ import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
 // The second test keeps the pre-existing fail-soft contract: a hard
 // `merge-tree` error (exit > 1, e.g. an unreadable base) is not something an
 // agent can fix — the repo is withheld instead of the merge-back throwing.
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,10 +30,11 @@ import {
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import { type CanonRepo, type MergeBackConflict } from '@/platform/contracts/isolationWorkspace'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const appHome = mkdtempSync(join(tmpdir(), 'aw-v3-subagent-home-'))
 const created: string[] = [appHome]
-let previousGitGlobal: string | undefined
 const gitConfigDir = mkdtempSync(join(tmpdir(), 'aw-v3-subagent-cfg-'))
 
 beforeAll(() => {
@@ -43,13 +44,12 @@ beforeAll(() => {
     config,
     '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n',
   )
-  previousGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = config
+})
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', join(gitConfigDir, 'gitconfig'))
 })
 
 afterAll(() => {
-  if (previousGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = previousGitGlobal
   rmSync(gitConfigDir, { recursive: true, force: true })
   for (const dir of created) rmSync(dir, { recursive: true, force: true })
 })

@@ -13,9 +13,10 @@
 // 为假时 `requestedTab === 'distill-jobs'` 被改写成 `'all'`）与同文件
 // :117-125 的 `showUnavailableNotice`。
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -25,12 +26,8 @@ const PASSWORD = 'Rfc319DistillGatePass!1'
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit): Promise<Response> {

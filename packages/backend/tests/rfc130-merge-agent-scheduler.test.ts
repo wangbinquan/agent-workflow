@@ -25,7 +25,7 @@ import {
   readNodeRunFixtures,
 } from './helpers/model'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,6 +33,7 @@ import { ulid } from 'ulid'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 interface Harness {
   db: DbClient
@@ -158,31 +159,15 @@ async function seedTask(h: Harness, def: WorkflowDefinition): Promise<string> {
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 // RFC-254: each iteration/merge spawns a real agent (bun run <mock>), slow on Windows;
 // a loop/merge of several exceeds the default 5s. 60s headroom (POSIX unaffected).
-setDefaultTimeout(60_000)
 
 describe('RFC-130 §6.2 — merge agent scheduler wiring (real conflict, real dispatch)', () => {
   let h: Harness
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   test('sibling writer conflict → merge agent resolves → both merged, task done, resolution materialized', async () => {
     const w1Id = await seedWriter(h.db, 'w1')

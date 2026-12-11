@@ -44,6 +44,7 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { createAgent } from './helpers/model/resourceWrites'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const ulid = monotonicFactory()
 
@@ -103,21 +104,6 @@ async function buildHarness(): Promise<Harness> {
     repoPath,
     cleanup: () => rmSync(appHome, { recursive: true, force: true }),
   }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 const run = (h: Harness, taskId: string) =>

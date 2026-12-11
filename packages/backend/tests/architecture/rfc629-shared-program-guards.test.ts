@@ -116,14 +116,42 @@ interface LoadedFrontendProgram {
   readonly frontendChecker: ts.TypeChecker
 }
 
+// RFC-691 T1c / H5: Cache only immutable file text and file-existence probes across the two
+// concurrent TypeScript programs. Mutable `ts.SourceFile` objects are NEVER shared between
+// `backendSharedProgram` and `frontendProgram` because `bindSourceFile` mutates `.symbol`/`.locals`.
+const SHARED_TEXT_CACHE = new Map<string, string | undefined>()
+const SHARED_EXISTS_CACHE = new Map<string, boolean>()
+
+function createTextCachedCompilerHost(options: ts.CompilerOptions): ts.CompilerHost {
+  const base = ts.createCompilerHost(options)
+  const originalFileExists = base.fileExists.bind(base)
+  const originalReadFile = base.readFile.bind(base)
+  base.fileExists = (fileName) => {
+    const cached = SHARED_EXISTS_CACHE.get(fileName)
+    if (cached !== undefined) return cached
+    const exists = originalFileExists(fileName)
+    SHARED_EXISTS_CACHE.set(fileName, exists)
+    return exists
+  }
+  base.readFile = (fileName) => {
+    if (SHARED_TEXT_CACHE.has(fileName)) return SHARED_TEXT_CACHE.get(fileName)
+    const text = originalReadFile(fileName)
+    SHARED_TEXT_CACHE.set(fileName, text)
+    return text
+  }
+  return base
+}
+
 let loadedBackend: LoadedBackendProgram | undefined
 let loadedFrontend: LoadedFrontendProgram | undefined
 
 function requireBackendLoaded(): LoadedBackendProgram {
   if (loadedBackend === undefined) {
+    const options = readCompilerOptions(BACKEND_ROOT)
     const backendSharedProgram = ts.createProgram(
       [...BACKEND_FILES, ...SHARED_FILES],
-      readCompilerOptions(BACKEND_ROOT),
+      options,
+      createTextCachedCompilerHost(options),
     )
     loadedBackend = {
       backendSharedProgram,
@@ -135,7 +163,12 @@ function requireBackendLoaded(): LoadedBackendProgram {
 
 function requireFrontendLoaded(): LoadedFrontendProgram {
   if (loadedFrontend === undefined) {
-    const frontendProgram = ts.createProgram(FRONTEND_FILES, readCompilerOptions(FRONTEND_ROOT))
+    const options = readCompilerOptions(FRONTEND_ROOT)
+    const frontendProgram = ts.createProgram(
+      FRONTEND_FILES,
+      options,
+      createTextCachedCompilerHost(options),
+    )
     loadedFrontend = {
       frontendProgram,
       frontendChecker: frontendProgram.getTypeChecker(),

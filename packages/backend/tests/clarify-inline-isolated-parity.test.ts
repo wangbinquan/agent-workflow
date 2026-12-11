@@ -13,7 +13,7 @@ import { agentFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,6 +24,7 @@ import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -43,7 +44,6 @@ const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 // test's whole job is to prove `--session` never reaches the isolated spawn, so
 // a timeout reads as "RFC-026 bled inline behaviour into the isolated path" —
 // a far more alarming claim than "the host was busy".
-setDefaultTimeout(60_000)
 
 async function buildHarness() {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc026-parity-'))
@@ -138,21 +138,6 @@ async function setup(
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 const CLARIFY_BODY = JSON.stringify({
   questions: [{ id: 'q1', title: 'A?', kind: 'single', recommended: true, options: ['x', 'y'] }],
 })
@@ -161,8 +146,8 @@ describe('RFC-026 regression — isolated mode never resumes', () => {
   let h: Awaited<ReturnType<typeof buildHarness>>
   beforeEach(async () => {
     h = await buildHarness()
-  })
-  afterEach(() => h.cleanup())
+  }, 60_000)
+  afterEach(() => h.cleanup(), 60_000)
 
   // Run BOTH "no sessionMode field" and "explicit isolated" through the same
   // end-to-end flow: round-0 clarify → user answers → round-1 rerun. Each
@@ -242,6 +227,6 @@ describe('RFC-026 regression — isolated mode never resumes', () => {
       for (const line of lines) {
         expect(line.argv).not.toContain('--session')
       }
-    })
+    }, 60_000)
   }
 })

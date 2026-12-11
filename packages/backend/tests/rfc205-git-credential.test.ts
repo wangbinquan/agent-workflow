@@ -39,6 +39,8 @@ import {
   runGitCredentialSubcommand,
   type GitCredentialLeasePayloadV1,
 } from '../src/platform/execution/local/gitCredentialLease'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const tmps: string[] = []
 function tmp(): string {
@@ -47,7 +49,7 @@ function tmp(): string {
   return d
 }
 afterEach(() => {
-  delete process.env.AW_GIT_CRED_FILE
+  scopedEnv.unset('AW_GIT_CRED_FILE')
   for (const d of tmps.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
@@ -263,7 +265,7 @@ describe('__git-credential exact target binding (P0-2)', () => {
   test('runGitCredentialSubcommand: exact target answers; sibling paths + store/erase yield nothing', () => {
     const home = tmp()
     const lease = leaseGitCredential('https://bob:pw123@good.example/r.git', home)!
-    process.env.AW_GIT_CRED_FILE = lease.env.AW_GIT_CRED_FILE
+    scopedEnv.set('AW_GIT_CRED_FILE', lease.env.AW_GIT_CRED_FILE)
     // get + matching target → creds.
     expect(
       runGitCredentialSubcommand('get', 'protocol=https\nhost=good.example\npath=r.git\n\n'),

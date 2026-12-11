@@ -26,6 +26,8 @@ import {
 } from '../src/modules/system-operations/infrastructure/local/filePendingRestore'
 import { mountRestoreRoutes } from '../src/modules/system-operations/inbound/http/restoreRoutes'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
 
@@ -37,8 +39,8 @@ function tmp(): string {
   return d
 }
 afterEach(() => {
-  if (savedHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = savedHome
+  if (savedHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
   for (const d of tmps.splice(0)) removeTempDirSync(d)
 })
 
@@ -110,7 +112,7 @@ async function appWithRoute(role: 'admin' | 'user' = 'admin'): Promise<Hono> {
 describe('POST /api/restore', () => {
   test('stages an uploaded backup for next-boot apply', async () => {
     const appHome = tmp()
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const backup = await createBackup({
       contract: getLogicalSchemaContract(),
@@ -131,7 +133,7 @@ describe('POST /api/restore', () => {
   })
 
   test('rejects a request with no file', async () => {
-    process.env.AGENT_WORKFLOW_HOME = tmp()
+    scopedEnv.set('AGENT_WORKFLOW_HOME', tmp())
     const app = await appWithRoute()
     const res = await app.request('/api/restore', {
       method: 'POST',
@@ -142,7 +144,7 @@ describe('POST /api/restore', () => {
 
   test('preserves the established repeated-stage 400 body and releases the upload', async () => {
     const appHome = tmp()
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const backup = await createBackup({
       contract: getLogicalSchemaContract(),
@@ -174,7 +176,7 @@ describe('POST /api/restore', () => {
 describe('impl-gate P1-1 — stage-depth validation at the door', () => {
   test('a tarball with no db.sqlite is rejected 400 and nothing is staged', async () => {
     const appHome = tmp()
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     // any .tar.gz that is NOT a backup (here: garbage bytes → extract fails, or
     // a tar without db.sqlite → validation fails); both must 400, never stage.
     const form = new FormData()
@@ -188,7 +190,7 @@ describe('impl-gate P1-1 — stage-depth validation at the door', () => {
 
 describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
   test('all three endpoints refuse non-admin with 403', async () => {
-    process.env.AGENT_WORKFLOW_HOME = tmp()
+    scopedEnv.set('AGENT_WORKFLOW_HOME', tmp())
     const app = await appWithRoute('user')
     const post = await app.request('/api/restore', { method: 'POST', body: new FormData() })
     expect(post.status).toBe(403)
@@ -200,7 +202,7 @@ describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
 
   test('GET reflects a staged restore; DELETE cancels it', async () => {
     const appHome = tmp()
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const app = await appWithRoute()
 
     const empty = (await (await app.request('/api/restore/pending')).json()) as {

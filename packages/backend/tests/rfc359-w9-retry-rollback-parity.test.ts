@@ -30,7 +30,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //     后两条证明本条确实有预言力，不是「因为都没跑到所以都绿」。
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -60,7 +60,6 @@ import { minimalNodeOfKind } from './helpers/nodeKindFixtures'
 
 // 逐 NodeKind 的双引擎矩阵在 RFC-395 II-b 的 epoch-2 PostgreSQL 上 CI 实测约 2.8s（运行 40298205725；
 // 激活前约 1.1s），CI 等价的本机全量跑到 5373.91ms 超时；给 10s。
-setDefaultTimeout(10_000)
 
 /** 良构但**任何对象库里都不存在**的 sha——被 gc 剪掉的快照的确定性替身。 */
 const PRUNED_SNAPSHOT = 'deadbeef'.repeat(5)
@@ -238,7 +237,7 @@ describeEachProvider('RFC-359 W9 —— retry 撞上已丢的 pre_snapshot', (ha
   afterEach(() => {
     fixture?.cleanup()
     fixture = undefined
-  })
+  }, 10_000)
 
   test('错误码与事后的任务状态', async () => {
     fixture = await seedFixture(harness.db)
@@ -273,7 +272,7 @@ describeEachProvider('RFC-359 W9 —— retry 撞上已丢的 pre_snapshot', (ha
       status: 'failed',
       errorSummary: 'snapshot-lost',
     })
-  })
+  }, 10_000)
 })
 
 describeEachProvider('RFC-359 W9 —— retry 的级联与尝试铸造', (harness) => {
@@ -281,7 +280,7 @@ describeEachProvider('RFC-359 W9 —— retry 的级联与尝试铸造', (harnes
   afterEach(() => {
     fixture?.cleanup()
     fixture = undefined
-  })
+  }, 10_000)
 
   // 级联是 retry 的核心语义（RFC-052 / RFC-053 PR-C：按 `NODE_KIND_BEHAVIORS[kind].retryCascade`
   // 给下游铸 placeholder）。两份实现各 485 / 259 行，谁也没跟谁比过这一格。
@@ -318,7 +317,7 @@ describeEachProvider('RFC-359 W9 —— retry 的级联与尝试铸造', (harnes
     expect(shape, '级联重试后两个引擎落下的 node_run 组成不同').toBe(
       'a#0:failed | a#1:failed | b#0:done | b#1:failed',
     )
-  })
+  }, 10_000)
 })
 
 // 三格的变异实证（各在不同侧、不同机制，证明本组确有预言力）：
@@ -330,7 +329,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
   afterEach(() => {
     fixture?.cleanup()
     fixture = undefined
-  })
+  }, 10_000)
 
   test('cascade:false 只动被点的那个节点', async () => {
     fixture = await seedFixture(harness.db, {
@@ -352,7 +351,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
     expect(await runShape(harness.db, fixture.taskId), '不级联却动了下游').toBe(
       'a#0:failed | a#1:failed | b#0:done',
     )
-  })
+  }, 10_000)
 
   // RFC-074 / RFC-052：铸出的尝试必须落在**同一个 loop / 评审轮 / 分片帧**里，
   // 否则调度器会把它当成另一帧的行，重跑落在错的上下文上。
@@ -394,7 +393,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
     expect(minted, '新尝试没有落在原来那一帧里').toEqual([
       { iteration: 2, reviewIteration: 1, shardKey: 'shard-b' },
     ])
-  })
+  }, 10_000)
 
   test('重试之后任务回到 pending，且失败现场被清干净', async () => {
     fixture = await seedFixture(harness.db, {
@@ -435,7 +434,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
       failedNodeId: null,
       finishedAt: null,
     })
-  })
+  }, 10_000)
 })
 
 // RFC-099 审计（2026-07-15）锁的那条门序：**校验 nodeRunId 归属必须早于准入 CAS**。
@@ -452,7 +451,7 @@ describeEachProvider('RFC-359 W9 —— retry 的 nodeRunId 归属门早于 CAS'
   afterEach(() => {
     fixture?.cleanup()
     fixture = undefined
-  })
+  }, 10_000)
 
   test('伪造的 nodeRunId：404 且任务一个字段都没动', async () => {
     fixture = await seedFixture(harness.db, {
@@ -505,7 +504,7 @@ describeEachProvider('RFC-359 W9 —— retry 的 nodeRunId 归属门早于 CAS'
       finishedAt: before?.finishedAt,
       errorSummary: before?.errorSummary,
     })
-  })
+  }, 10_000)
 
   test('跨任务的 nodeRunId：同样 404 且两个任务都没动', async () => {
     fixture = await seedFixture(harness.db, {
@@ -556,7 +555,7 @@ describeEachProvider('RFC-359 W9 —— retry 的 nodeRunId 归属门早于 CAS'
       mine: 'done',
       theirs: 'failed',
     })
-  })
+  }, 10_000)
 })
 
 // RFC-052 / RFC-053 T1d 的级联矩阵：**每种 NodeKind 在上游被重试时，要不要给它铸占位行**。
@@ -572,7 +571,7 @@ describeEachProvider('RFC-359 W9 —— retry 级联的 kind 矩阵', (harness) 
   afterEach(() => {
     for (const item of fixtures) item.cleanup()
     fixtures.length = 0
-  })
+  }, 10_000)
 
   test('每种可构造的 NodeKind，两个引擎的铸/跳判断都与共享表一致', async () => {
     // `code-round` 由 `startCodeRoundTask` 合成、校验器拒绝出现在用户定义里，
@@ -628,7 +627,7 @@ describeEachProvider('RFC-359 W9 —— retry 级联的 kind 矩阵', (harness) 
     }
 
     expect(observed, '某一侧的级联判断没有按共享表办事').toEqual(expected)
-  })
+  }, 10_000)
 })
 
 // RFC-095 / RFC-098 B3 的**豁免**：被点的那一行如果是一个 wrapper 自己的
@@ -641,7 +640,7 @@ describeEachProvider('RFC-359 W9 —— 被点的 wrapper 自己的取消行是�
   afterEach(() => {
     for (const item of fixtures) item.cleanup()
     fixtures.length = 0
-  })
+  }, 10_000)
 
   const WRAPPER_DEFINITION = {
     $schema_version: 5,
@@ -676,7 +675,7 @@ describeEachProvider('RFC-359 W9 —— 被点的 wrapper 自己的取消行是�
         rows.filter((row) => row.nodeId === 'wrap').map((row) => row.retryIndex),
         `wrapper 的 ${status} 行被铸了占位行 ⇒ 它会从第 0 轮重来而不是接着跑`,
       ).toEqual([0])
-    })
+    }, 10_000)
   }
 })
 
@@ -694,7 +693,7 @@ describeEachProvider('RFC-359 W9 —— 级联取消撞上已终态的子任务'
   afterEach(() => {
     for (const item of fixtures) item.cleanup()
     fixtures.length = 0
-  })
+  }, 10_000)
 
   const CALL_DEFINITION = {
     $schema_version: 5,
@@ -753,7 +752,7 @@ describeEachProvider('RFC-359 W9 —— 级联取消撞上已终态的子任务'
       status: 'pending',
       summary: null,
     })
-  })
+  }, 10_000)
 })
 
 // RFC-287 G7 / AC-11 + AC-16 —— `__repo_prep__` 那条**自己的**重试路径上的三道门。
@@ -767,7 +766,7 @@ describeEachProvider('RFC-359 W9 —— 仓库准备行的三道重试门', (har
   afterEach(() => {
     for (const item of fixtures) item.cleanup()
     fixtures.length = 0
-  })
+  }, 10_000)
 
   const PREP_DEFINITION = {
     $schema_version: 5,
@@ -804,7 +803,7 @@ describeEachProvider('RFC-359 W9 —— 仓库准备行的三道重试门', (har
     })
     fixtures.push(fixture)
     expect(await retryCode(fixture, fixture.nodeRunId)).toBe('repo-prep-not-retryable')
-  })
+  }, 10_000)
 
   test('任务已经有工作树时，准备行不可重跑', async () => {
     const fixture = await seedFixture(harness.db, {
@@ -815,5 +814,5 @@ describeEachProvider('RFC-359 W9 —— 仓库准备行的三道重试门', (har
     fixtures.push(fixture)
     // `seedFixture` 建的任务 worktreePath 就是那棵真仓库——正是「已经准备好了」的形态。
     expect(await retryCode(fixture, fixture.nodeRunId)).toBe('repo-prep-already-complete')
-  })
+  }, 10_000)
 })

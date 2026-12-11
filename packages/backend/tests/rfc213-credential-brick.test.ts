@@ -22,6 +22,8 @@ import { openDb, type DbClient } from '../src/db/client'
 import { checkSealedCredentials } from '../src/modules/system-operations/infrastructure/local/doctorDiagnostics'
 import { sealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 import { listSealedRepositoryUrls } from '../src/modules/source-control/composition/sealedRepositoryUrls'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 // RFC-664: the doctor reads the sealed URLs through source control's read (bootstrap binds the same function).
 const repositories = { listSealedUrls: listSealedRepositoryUrls }
@@ -41,8 +43,8 @@ const savedHome = process.env.AGENT_WORKFLOW_HOME
 // error re-thrown AFTER the loop so a POSIX host that cannot delete its own
 // temp dir still fails loudly.
 afterEach(() => {
-  if (savedHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = savedHome
+  if (savedHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+  else scopedEnv.set('AGENT_WORKFLOW_HOME', savedHome)
   let first: unknown
   for (const d of tmps.splice(0)) {
     try {
@@ -56,7 +58,7 @@ afterEach(() => {
 
 /** Seed a DB with one cached_repos row sealed by the key at appHome/secret.key. */
 function seed(appHome: string): void {
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
   const keyPath = join(appHome, 'secret.key')
   const box = createSecretBox(keyPath)
   const db: DbClient = openDb({ path: join(appHome, 'db.sqlite') })
@@ -105,7 +107,7 @@ describe('RFC-213 AC-12 sealed-credential decryptability', () => {
 
   test('no sealed credentials → ok', async () => {
     const appHome = tmp()
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const s = (db as unknown as { $client: Database }).$client
     s.exec('PRAGMA wal_checkpoint(TRUNCATE);') // fold migrations into the base (immutable read)

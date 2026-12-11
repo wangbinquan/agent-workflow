@@ -64,6 +64,8 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { openDb } from '@/db/client'
 import type { Database } from 'bun:sqlite'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
@@ -784,11 +786,11 @@ describeEachProvider('RFC-664 — the doctor’s report over the owner’s read'
   beforeEach(() => {
     previous = process.env.AGENT_WORKFLOW_HOME
     home = mkdtempSync(join(tmpdir(), 'rfc664-doctor-'))
-    process.env.AGENT_WORKFLOW_HOME = home
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home)
   })
   afterEach(() => {
-    if (previous === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previous
+    if (previous === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', previous)
     rmSync(home, { recursive: true, force: true })
   })
 

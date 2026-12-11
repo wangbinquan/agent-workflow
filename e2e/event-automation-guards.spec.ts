@@ -13,21 +13,18 @@
 // 判据必须**逐条**打这五个端点：只测其中一个不能说明另外四个还在（它们是五段各自
 // 独立的 `if (!actor.permissions.has(...))`，删掉任何一段都不会影响其余四段）。
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 test.setTimeout(90_000)
 
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit, token?: string): Promise<Response> {

@@ -23,7 +23,7 @@ import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
 // 时恢复）；iso 创建后按 base snapshot 对齐 gitlink 并重采拓扑；所有「本仓真实
 // 拓扑」消费点改走 listEffectiveSubmodules（index gitlink ∪ 已声明且已挂载）。
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,25 +44,25 @@ import {
   snapshotFullState,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc210-ns-home-'))
 const created: string[] = []
 
 // Must be set in THIS file: `bun test` shares one process locally (so a sibling
 // file's setting leaks and everything looks green) while CI runs --isolate.
-let prevGitGlobal: string | undefined
 const gitCfgDir = mkdtempSync(join(tmpdir(), 'aw-rfc210-ns-gitcfg-'))
 
 beforeAll(() => {
   const cfg = join(gitCfgDir, 'gitconfig')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n')
-  prevGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+})
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', join(gitCfgDir, 'gitconfig'))
 })
 
 afterAll(() => {
-  if (prevGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGitGlobal
   rmSync(gitCfgDir, { recursive: true, force: true })
   for (const d of created) rmSync(d, { recursive: true, force: true })
   rmSync(appHome, { recursive: true, force: true })
@@ -336,12 +336,12 @@ describe('RFC-210 — review-round hardening', () => {
     const strictCfg = join(gitCfgDir, 'gitconfig-strict')
     writeFileSync(strictCfg, '[user]\n\tname = t\n\temail = t@e.com\n')
     const prev = process.env.GIT_CONFIG_GLOBAL
-    process.env.GIT_CONFIG_GLOBAL = strictCfg
+    scopedEnv.set('GIT_CONFIG_GLOBAL', strictCfg)
     try {
       const res = await mergeBackNodeIso(handle, trees)
       expect(res.clean).toBe(true)
     } finally {
-      process.env.GIT_CONFIG_GLOBAL = prev
+      scopedEnv.set('GIT_CONFIG_GLOBAL', prev)
     }
     expect((await runGit(join(canon, 'newsub'), ['rev-parse', 'HEAD'])).stdout.trim()).toBe(
       agentSha,

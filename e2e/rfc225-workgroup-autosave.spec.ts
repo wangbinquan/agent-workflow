@@ -6,9 +6,10 @@
 // and the same header/status composition stays usable at 390px.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 let workgroup: { id: string; name: string; version: number }
@@ -73,8 +74,8 @@ async function expectAxeClean(page: Page, label: string): Promise<void> {
   ).toEqual([])
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   const agent = await postJson<{ id: string }>('/api/agents', {
     name: AGENT_NAME,
     description: 'RFC-225 browser fixture',
@@ -109,10 +110,6 @@ test.beforeAll(async () => {
       },
     ],
   })
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 test('autosaves a real edit and keeps workflow-parity header/actions usable at desktop and 390px', async ({
@@ -262,35 +259,38 @@ test('autosaves a real edit and keeps workflow-parity header/actions usable at d
   await expect(header.getByTestId('workgroup-more-actions')).toBeVisible()
 
   await setDaemonTheme('dark')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await page.getByTestId('workgroup-more-actions').click()
-  await expectAxeClean(page, '390px dark workgroup editor actions')
-  const copyResponsePromise = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === `/api/workgroups/${workgroup.id}/copy`,
-  )
-  const copyAction = actionsDialog.getByTestId('workgroup-copy-action')
-  await copyAction.focus()
-  await page.keyboard.press('Enter')
-  const copyResponse = await copyResponsePromise
-  expect(copyResponse.status()).toBe(201)
-  const copied = (await copyResponse.json()) as {
-    id: string
-    name: string
-    instructions: string
-    version: number
-    visibility: string
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await page.getByTestId('workgroup-more-actions').click()
+    await expectAxeClean(page, '390px dark workgroup editor actions')
+    const copyResponsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/workgroups/${workgroup.id}/copy`,
+    )
+    const copyAction = actionsDialog.getByTestId('workgroup-copy-action')
+    await copyAction.focus()
+    await page.keyboard.press('Enter')
+    const copyResponse = await copyResponsePromise
+    expect(copyResponse.status()).toBe(201)
+    const copied = (await copyResponse.json()) as {
+      id: string
+      name: string
+      instructions: string
+      version: number
+      visibility: string
+    }
+    expect(copied).toMatchObject({
+      name: `${WORKGROUP_NAME}-copy`,
+      instructions: 'Saved automatically by RFC-225',
+      version: 1,
+      visibility: 'private',
+    })
+    await expect(page).toHaveURL(`${daemon.baseUrl}/workgroups/${copied.id}`)
+    await expect(page.getByRole('heading', { name: copied.name, exact: true })).toBeVisible()
+  } finally {
+    await setDaemonTheme('light')
   }
-  expect(copied).toMatchObject({
-    name: `${WORKGROUP_NAME}-copy`,
-    instructions: 'Saved automatically by RFC-225',
-    version: 1,
-    visibility: 'private',
-  })
-  await expect(page).toHaveURL(`${daemon.baseUrl}/workgroups/${copied.id}`)
-  await expect(page.getByRole('heading', { name: copied.name, exact: true })).toBeVisible()
-  await setDaemonTheme('light')
 })

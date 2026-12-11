@@ -11,7 +11,7 @@
 // 再 bump epoch 回 active；admissibility 拒非 tracking。④HTTP 面 permission
 // 三新点 + typed 错误码。命令层多断言收单 test 防 --randomize。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import {
@@ -30,8 +30,6 @@ import { createUser } from './helpers/userFixture'
 import { buildPr3Fixture, type ProviderPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-
-setDefaultTimeout(120_000)
 
 async function seedMission(
   store: MissionPersistence,
@@ -141,7 +139,7 @@ describe('rfc310 pr7b — handoff command', () => {
         code: 'mission-input-invalid',
         message: 'reason: Invalid input: expected string, received number',
       })
-    })
+    }, 120_000)
 
     test('fences, revokes in-flight action, invalidates prepared effects; dispatched effects keep the fence pending', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
@@ -228,7 +226,7 @@ describe('rfc310 pr7b — handoff command', () => {
       await expect(handoffMission(handoverDeps(fx), { missionId: busy })).rejects.toThrow(
         'transition-pending',
       )
-    })
+    }, 120_000)
   })
 })
 
@@ -239,7 +237,7 @@ describe('rfc310 pr7b — attach command', () => {
       await expect(
         attachMergeRequest(handoverDeps(fx), { missionId: 'missing', mrIid: '' }),
       ).rejects.toMatchObject({ category: 'validation', code: 'mission-input-invalid' })
-    })
+    }, 120_000)
 
     test('binds an open MR (adopt + claim + cells); merged MR settles terminal with honest fulfillment; typed refusals', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
@@ -355,7 +353,7 @@ describe('rfc310 pr7b — attach command', () => {
       expect(mergedRow.terminalKind).toBe('merged')
       // plan 在、无 publication receipt → unfulfilled（不是 success，只是被外部合入截断）。
       expect(mergedRow.terminalUploadFulfillment).toBe('unfulfilled')
-    })
+    }, 120_000)
   })
 })
 
@@ -367,7 +365,7 @@ describe('rfc310 pr7b — resume command', () => {
         category: 'validation',
         code: 'mission-input-invalid',
       })
-    })
+    }, 120_000)
 
     test('marks facts stale, bumps epoch, returns to active; refuses non-tracking missions', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
@@ -385,7 +383,7 @@ describe('rfc310 pr7b — resume command', () => {
       await expect(resumeMission(handoverDeps(fx), { missionId: active })).rejects.toThrow(
         'not-tracking-only',
       )
-    })
+    }, 120_000)
   })
 })
 
@@ -472,6 +470,6 @@ describeEachProviderHttpApplication(
       const missing = await post(`/api/code/missions/does-not-exist/handoff`)
       expect(missing.status).toBe(404)
       expect(((await missing.json()) as { code: string }).code).toBe('mission-not-found')
-    })
+    }, 120_000)
   },
 )

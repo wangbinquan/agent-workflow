@@ -31,6 +31,8 @@ import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const TOKEN = 'a'.repeat(64)
 const T0 = 1_700_000_000_000
@@ -140,7 +142,7 @@ describeEachProvider('RFC-311 — mission list paging === the legacy full listin
     const previousAppHome = process.env.AGENT_WORKFLOW_HOME
     let application: ProviderHttpApplication | undefined
     try {
-      process.env.AGENT_WORKFLOW_HOME = home
+      scopedEnv.set('AGENT_WORKFLOW_HOME', home)
       const db = harness.db
       await seed(db, 12)
       application = await createProviderHttpApplication(harness, {
@@ -207,8 +209,8 @@ describeEachProvider('RFC-311 — mission list paging === the legacy full listin
       try {
         await application?.dispose()
       } finally {
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+        if (previousAppHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+        else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAppHome)
         rmSync(home, { recursive: true, force: true })
       }
     }

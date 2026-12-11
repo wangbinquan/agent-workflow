@@ -12,17 +12,14 @@
 // The workflow-arm chain is covered by main.spec.ts (editor deep link +
 // legacy-URL redirect), so it is not repeated here.
 
-import { test, expect, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle | undefined
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 function authHeaders(d: DaemonHandle): Record<string, string> {
@@ -286,15 +283,22 @@ test.describe('RFC-165 — /tasks/new wizard', () => {
     expect(sched).toBeDefined()
     expect(sched!.launchKind).toBe('agent')
 
-    const runRes = await fetch(`${d.baseUrl}/api/scheduled-tasks/${sched!.id}/run-now`, {
-      method: 'POST',
-      headers: authHeaders(d),
-    })
-    expectOk(runRes, 'run-now')
-    const run = (await runRes.json()) as { taskId: string }
-    expect(run.taskId).toBeTruthy()
+    try {
+      const runRes = await fetch(`${d.baseUrl}/api/scheduled-tasks/${sched!.id}/run-now`, {
+        method: 'POST',
+        headers: authHeaders(d),
+      })
+      expectOk(runRes, 'run-now')
+      const run = (await runRes.json()) as { taskId: string }
+      expect(run.taskId).toBeTruthy()
 
-    const final = await pollUntilTerminal(d, run.taskId, 60_000)
-    expect(final.status).toBe('done')
+      const final = await pollUntilTerminal(d, run.taskId, 60_000)
+      expect(final.status).toBe('done')
+    } finally {
+      await fetch(`${d.baseUrl}/api/scheduled-tasks/${sched!.id}`, {
+        method: 'DELETE',
+        headers: authHeaders(d),
+      })
+    }
   })
 })

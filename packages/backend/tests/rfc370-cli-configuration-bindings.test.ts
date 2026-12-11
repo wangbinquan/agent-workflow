@@ -12,6 +12,8 @@ import {
   mergeValidatedConfigurationPatch,
   validateConfigurationPatch,
 } from '@/platform/configuration/configurationValues'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 function barrier() {
   let resolve!: () => void
@@ -69,13 +71,13 @@ describe('RFC-370 CLI configuration selected storage', () => {
   beforeEach(() => {
     previousAwHome = process.env.AGENT_WORKFLOW_HOME
     directory = mkdtempSync(join(tmpdir(), 'aw-cli-selected-config-'))
-    process.env.AGENT_WORKFLOW_HOME = directory
+    scopedEnv.set('AGENT_WORKFLOW_HOME', directory)
     fileText = JSON.stringify({ ...DEFAULT_CONFIG, maxConcurrentNodes: 23, theme: 'dark' })
     writeFileSync(join(directory, 'config.json'), fileText)
   })
   afterEach(() => {
-    if (previousAwHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousAwHome
+    if (previousAwHome === undefined) scopedEnv.unset('AGENT_WORKFLOW_HOME')
+    else scopedEnv.set('AGENT_WORKFLOW_HOME', previousAwHome)
     rmSync(directory, { recursive: true, force: true })
   })
 

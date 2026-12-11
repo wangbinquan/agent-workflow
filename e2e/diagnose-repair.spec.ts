@@ -24,12 +24,13 @@ import { docVersionFixtureSql } from './fixtures/model'
 // Direct DB injection (sqlite3 CLI) — matches lifecycle-diagnose.spec.ts.
 
 import { nodeRunFixtureSql, patchTaskFixtureSql, deleteNodeRunFixturesSql } from './fixtures/model'
-import { test, expect, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 import { initGitRepo, runSqlite, repoRemoteUrl } from './command'
 
 interface Fixtures {
@@ -44,8 +45,8 @@ let repoDir: string
 let fixtures: Fixtures
 let taskId: string
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-repair-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# e2e repair fixture\n', 'utf-8')
@@ -61,7 +62,6 @@ test.afterAll(async () => {
   } catch {
     /* ignore */
   }
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function setupViaApi(d: DaemonHandle, repoPath: string): Promise<Fixtures> {

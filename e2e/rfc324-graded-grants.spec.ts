@@ -18,8 +18,9 @@
 // 重新解析、`canUpdate` 收敛这一整条链。链上任何一环断掉，被降档的人都会一直停在
 // 可编辑的界面上直到他自己刷新——而他没有任何理由去刷新。
 
-import { test, expect, type BrowserContext, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 let daemon: DaemonHandle
 
@@ -79,12 +80,8 @@ async function openWorkflowAcl(page: Page) {
   return dialog
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('RFC-324: 只读授权者的编辑器是只读的且零自动保存；升档与降档都不需要刷新页面', async ({

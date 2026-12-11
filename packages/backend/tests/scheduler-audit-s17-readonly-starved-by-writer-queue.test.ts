@@ -49,6 +49,7 @@ import {
   type ProviderTaskExecutionTestTopology,
 } from './helpers/providerTaskExecutionTestTopology'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
+import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 const ulid = monotonicFactory()
 
@@ -141,21 +142,6 @@ async function seedAgent(db: PersistenceDb, name: string): Promise<void> {
     bodyMd: '',
     createdAt: Date.now(),
     updatedAt: Date.now(),
-  })
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
   })
 }
 

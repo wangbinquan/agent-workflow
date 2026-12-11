@@ -10,6 +10,7 @@ import { o2Ports } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -243,32 +244,25 @@ describeEachProvider('提交并推送执行器（双引擎）', (harness) => {
       // operations, outranking whatever it inherited.
       f = await build(harness)
       writeFileSync(join(f.repo, 'b.txt'), 'x\n')
-      const prev = { ...process.env }
-      process.env.GIT_AUTHOR_NAME = 'Evil Ambient'
-      process.env.GIT_AUTHOR_EMAIL = 'evil@ambient'
-      process.env.GIT_COMMITTER_NAME = 'Evil Ambient'
-      process.env.GIT_COMMITTER_EMAIL = 'evil@ambient'
-      try {
-        const { meta } = await runCommitPush(
-          baseParams(f, { gitUserName: null, gitUserEmail: null }),
-          composeSqliteCommitPushDeps(f.db),
-        )
-        expect(meta.pushOutcome).toBe('pushed')
-        const author = await runGit(f.repo, ['log', '-1', '--format=%an <%ae> %cn <%ce>'])
-        expect(author.stdout.trim()).toBe(
-          'agent-workflow <agent-workflow@localhost> agent-workflow <agent-workflow@localhost>',
-        )
-      } finally {
-        for (const k of [
-          'GIT_AUTHOR_NAME',
-          'GIT_AUTHOR_EMAIL',
-          'GIT_COMMITTER_NAME',
-          'GIT_COMMITTER_EMAIL',
-        ]) {
-          if (prev[k] === undefined) delete process.env[k]
-          else process.env[k] = prev[k]
-        }
-      }
+      await withScopedEnv(
+        {
+          GIT_AUTHOR_NAME: 'Evil Ambient',
+          GIT_AUTHOR_EMAIL: 'evil@ambient',
+          GIT_COMMITTER_NAME: 'Evil Ambient',
+          GIT_COMMITTER_EMAIL: 'evil@ambient',
+        },
+        async () => {
+          const { meta } = await runCommitPush(
+            baseParams(f, { gitUserName: null, gitUserEmail: null }),
+            composeSqliteCommitPushDeps(f.db),
+          )
+          expect(meta.pushOutcome).toBe('pushed')
+          const author = await runGit(f.repo, ['log', '-1', '--format=%an <%ae> %cn <%ce>'])
+          expect(author.stdout.trim()).toBe(
+            'agent-workflow <agent-workflow@localhost> agent-workflow <agent-workflow@localhost>',
+          )
+        },
+      )
     })
 
     test('no changes → skipped-empty, no commit', async () => {

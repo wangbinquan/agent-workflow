@@ -61,10 +61,11 @@
 //
 // 所有「服务端到底存了什么」的断言一律回读 GET /api/workgroups/{id}，不只信回执。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { WorkgroupDetail } from '@agent-workflow/shared'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedBasicTest as test } from './shared-basic-fixture'
 
 // 不用 serial：五条用例各自 seed 自己的工作组、互不依赖。serial 会在第一条红掉时
 // 把后面几条标成 skipped，CI 上就只能看到一条失败、其余全被藏起来。
@@ -228,8 +229,8 @@ async function pickAgentInSelect(page: Page, agentName: string): Promise<void> {
   await page.getByRole('option').filter({ hasText: agentName }).first().click()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   for (const name of [LEAD_AGENT_NAME, WORKER_AGENT_NAME]) {
     const agent = await api<{ id: string }>('/api/agents', {
       method: 'POST',
@@ -271,10 +272,6 @@ test.beforeAll(async () => {
     method: 'PATCH',
     body: JSON.stringify({ status: 'disabled' }),
   })
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 // ---------------------------------------------------------------------------

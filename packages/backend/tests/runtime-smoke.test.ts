@@ -12,6 +12,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { smokeRuntime } from './helpers/nativeRuntimeSmoke'
+import { useScopedEnv } from './helpers/scopedEnv'
+const scopedEnv = useScopedEnv()
 
 const MOCK_CLAUDE = resolve(import.meta.dir, 'fixtures', 'mock-claude.ts')
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
@@ -38,25 +40,8 @@ function nonProtocolCmd(): readonly string[] {
   return [process.execPath, 'run', f]
 }
 
-const SET_ENV_KEYS = [
-  'MOCK_CLAUDE_CAPTURE_ARGV_TO',
-  'MOCK_CLAUDE_ECHO_PROMPT',
-  'MOCK_CLAUDE_SESSION_ID',
-  'MOCK_CLAUDE_NON_INIT_SESSION_ID',
-  'MOCK_CLAUDE_RESET_SESSION_ID',
-  'MOCK_CLAUDE_DUPLICATE_RESET',
-  'MOCK_CLAUDE_STOP_AFTER_RESET',
-  'MOCK_CLAUDE_SKIP_ENVELOPE',
-  'MOCK_CLAUDE_OUTPUTS',
-  'MOCK_CLAUDE_IS_ERROR',
-  'MOCK_CLAUDE_RESULT_TEXT',
-  'MOCK_CLAUDE_EXIT_CODE',
-  'MOCK_OPENCODE_ECHO_PROMPT',
-  'MOCK_OPENCODE_EMIT_SESSION_ID',
-  'MOCK_OPENCODE_REQUIRE_CONFIG_DIR_EXISTS',
-]
 afterEach(() => {
-  for (const k of SET_ENV_KEYS) delete process.env[k]
+  scopedEnv.restore()
 })
 
 // RFC-280 T4 — the smoke-local reap/cleanup barrier (finalizeSmokeAttempt)
@@ -76,8 +61,8 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude binary that echoes the prompt + emits a session → conforms',
     async () => {
-      process.env.MOCK_CLAUDE_ECHO_PROMPT = '1'
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-cc'
+      scopedEnv.set('MOCK_CLAUDE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-cc')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -95,9 +80,9 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude root identity contradiction without reset → stream-nonconforming',
     async () => {
-      process.env.MOCK_CLAUDE_ECHO_PROMPT = '1'
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-root-a'
-      process.env.MOCK_CLAUDE_NON_INIT_SESSION_ID = 'smoke-root-b'
+      scopedEnv.set('MOCK_CLAUDE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-root-a')
+      scopedEnv.set('MOCK_CLAUDE_NON_INIT_SESSION_ID', 'smoke-root-b')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -113,10 +98,10 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude reset without a replacement never advertises the stale resume id',
     async () => {
-      process.env.MOCK_CLAUDE_ECHO_PROMPT = '1'
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-reset-old'
-      process.env.MOCK_CLAUDE_RESET_SESSION_ID = 'smoke-reset-new'
-      process.env.MOCK_CLAUDE_STOP_AFTER_RESET = '1'
+      scopedEnv.set('MOCK_CLAUDE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-reset-old')
+      scopedEnv.set('MOCK_CLAUDE_RESET_SESSION_ID', 'smoke-reset-new')
+      scopedEnv.set('MOCK_CLAUDE_STOP_AFTER_RESET', '1')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -132,10 +117,10 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude duplicate reset boundaries fail protocol conformance',
     async () => {
-      process.env.MOCK_CLAUDE_ECHO_PROMPT = '1'
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-reset-old'
-      process.env.MOCK_CLAUDE_RESET_SESSION_ID = 'smoke-reset-new'
-      process.env.MOCK_CLAUDE_DUPLICATE_RESET = '1'
+      scopedEnv.set('MOCK_CLAUDE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-reset-old')
+      scopedEnv.set('MOCK_CLAUDE_RESET_SESSION_ID', 'smoke-reset-new')
+      scopedEnv.set('MOCK_CLAUDE_DUPLICATE_RESET', '1')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -151,8 +136,8 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'opencode binary that echoes the prompt + emits a session → conforms',
     async () => {
-      process.env.MOCK_OPENCODE_ECHO_PROMPT = '1'
-      process.env.MOCK_OPENCODE_EMIT_SESSION_ID = '1'
+      scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_OPENCODE_EMIT_SESSION_ID', '1')
       const r = await smokeRuntime({
         protocol: 'opencode',
         binaryPath: wrapperFor(MOCK_OPENCODE),
@@ -175,9 +160,9 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'opencode whose startup writes into OPENCODE_CONFIG_DIR → conforms (smoke must create the runDir)',
     async () => {
-      process.env.MOCK_OPENCODE_ECHO_PROMPT = '1'
-      process.env.MOCK_OPENCODE_EMIT_SESSION_ID = '1'
-      process.env.MOCK_OPENCODE_REQUIRE_CONFIG_DIR_EXISTS = '1'
+      scopedEnv.set('MOCK_OPENCODE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_OPENCODE_EMIT_SESSION_ID', '1')
+      scopedEnv.set('MOCK_OPENCODE_REQUIRE_CONFIG_DIR_EXISTS', '1')
       const r = await smokeRuntime({
         protocol: 'opencode',
         binaryPath: wrapperFor(MOCK_OPENCODE),
@@ -194,8 +179,8 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
     'a binary that emits events + a session but never the nonce → stream-nonconforming',
     async () => {
       // session emitted, but envelope suppressed + no echo → no nonce, no envelope.
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-x'
-      process.env.MOCK_CLAUDE_SKIP_ENVELOPE = '1'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-x')
+      scopedEnv.set('MOCK_CLAUDE_SKIP_ENVELOPE', '1')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -214,8 +199,8 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
       // envelope present (sawEnvelope) but no prompt echo → the nonce never
       // round-trips. The old (sawNonce ∨ sawEnvelope) gate would have FALSELY
       // passed this; conformance now requires the nonce.
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-env'
-      process.env.MOCK_CLAUDE_OUTPUTS = '{"ok":"done"}'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-env')
+      scopedEnv.set('MOCK_CLAUDE_OUTPUTS', '{"ok":"done"}')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -239,11 +224,13 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude that emits a 403 region/proxy block on stdout → network-blocked (not auth-missing)',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-netblock'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT =
-        'Failed to authenticate. API Error: 403 Request not allowed'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-netblock')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set(
+        'MOCK_CLAUDE_RESULT_TEXT',
+        'Failed to authenticate. API Error: 403 Request not allowed',
+      )
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -261,10 +248,10 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude that emits a genuine auth error (no network signal) on stdout → auth-missing',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-autherr'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT = 'Invalid API key · Please run /login'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-autherr')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set('MOCK_CLAUDE_RESULT_TEXT', 'Invalid API key · Please run /login')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -285,10 +272,10 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude that fails with an UNRECOGNIZED error text → stream-nonconforming with the text surfaced in detail',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-unclassified'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT = 'Claude AI usage limit reached — resets 3am'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-unclassified')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set('MOCK_CLAUDE_RESULT_TEXT', 'Claude AI usage limit reached — resets 3am')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -311,10 +298,10 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'a long error result line still surfaces its HEAD (error text) in detail',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-longresult'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT = `GATEWAY_ERR_HEAD ${'x'.repeat(600)}`
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-longresult')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set('MOCK_CLAUDE_RESULT_TEXT', `GATEWAY_ERR_HEAD ${'x'.repeat(600)}`)
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -334,9 +321,9 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
     async () => {
       const captureDir = mkdtempSync(join(tmpdir(), 'aw-smoke-argv-'))
       const captureFile = join(captureDir, 'argv.json')
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-extra-args'
-      process.env.MOCK_CLAUDE_ECHO_PROMPT = '1'
-      process.env.MOCK_CLAUDE_CAPTURE_ARGV_TO = captureFile
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-extra-args')
+      scopedEnv.set('MOCK_CLAUDE_ECHO_PROMPT', '1')
+      scopedEnv.set('MOCK_CLAUDE_CAPTURE_ARGV_TO', captureFile)
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -369,11 +356,13 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'gateway model-permission error (CJK) → model-call-failed + verbatim text + no-model hint',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-glm-perm'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT =
-        '您暂无该模型的使用权限，请联系产品FSE开通或使用其它模型【TM.00001005】'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-glm-perm')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set(
+        'MOCK_CLAUDE_RESULT_TEXT',
+        '您暂无该模型的使用权限，请联系产品FSE开通或使用其它模型【TM.00001005】',
+      )
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -389,10 +378,10 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'same gateway error WITH an explicit model → model-call-failed without the no-model hint',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-glm-perm-model'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT = '无权使用该模型'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-glm-perm-model')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set('MOCK_CLAUDE_RESULT_TEXT', '无权使用该模型')
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -408,11 +397,13 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'OpenAI-style "does not have access to model" → model-call-failed',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-oai-perm'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT =
-        'API Error: 403 Project does not have access to model gpt-x'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-oai-perm')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set(
+        'MOCK_CLAUDE_RESULT_TEXT',
+        'API Error: 403 Project does not have access to model gpt-x',
+      )
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
@@ -427,11 +418,13 @@ describe('smokeRuntime (RFC-112 PR-B)', () => {
   test(
     'claude that emits a pure network error on stdout → network-blocked',
     async () => {
-      process.env.MOCK_CLAUDE_SESSION_ID = 'smoke-sess-enet'
-      process.env.MOCK_CLAUDE_IS_ERROR = '1'
-      process.env.MOCK_CLAUDE_EXIT_CODE = '1'
-      process.env.MOCK_CLAUDE_RESULT_TEXT =
-        'request failed: getaddrinfo ENOTFOUND api.anthropic.com'
+      scopedEnv.set('MOCK_CLAUDE_SESSION_ID', 'smoke-sess-enet')
+      scopedEnv.set('MOCK_CLAUDE_IS_ERROR', '1')
+      scopedEnv.set('MOCK_CLAUDE_EXIT_CODE', '1')
+      scopedEnv.set(
+        'MOCK_CLAUDE_RESULT_TEXT',
+        'request failed: getaddrinfo ENOTFOUND api.anthropic.com',
+      )
       const r = await smokeRuntime({
         protocol: 'claude-code',
         binaryPath: wrapperFor(MOCK_CLAUDE),
