@@ -1,7 +1,7 @@
 # RFC-684 澄清开轮、交叉澄清短路与工作组澄清机制的用例归位 application（RFC-294 S15 第五批之二）
 
-- **状态**：Draft（2026-12-10：调研完成〔只读 subagent，HEAD `da32c89e`〕；设计门、集中验证与实现门通过〔design §5–§7：设计门无阻断、5 条应改与细项已并入 §0–§3；实现门无阻断无应改、4 条细项已改〕，待推送与 CI；设计门与实现排在 RFC-683 提交之后——同一个 `clarify/service.ts`，共用 RFC-683 新增的
-  `tests/helpers/clarifyUseCases.ts`，并共享 RFC-624 迁移规则、RFC-653 下限与 guard-manifest）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，
+- **状态**：Done（2026-12-10，`84fe72f5`；设计门、集中验证与实现门见 design §5–§7）。exact SHA `84fe72f5` 的主 CI run 48682352592（完整档）33 个作业里 30 个通过、3 个按档跳过（文档快速门与两个定向测试作业），含后端四分片、真实 PostgreSQL、迁移八分片、三平台构建与全部 e2e 分片（含 macOS、Windows 各两片）；同 SHA 的 windows-platform run 48682352372 通过。
+  用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，
   不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第五批之二。第五批之一为
   [RFC-683](../RFC-683-clarify-answer-chain-application/proposal.md)（答复链：落定、自动派发、重跑账本）；本批收 `clarify/service.ts` 余下的全部用例与

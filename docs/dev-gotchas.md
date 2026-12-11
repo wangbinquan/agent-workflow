@@ -722,6 +722,27 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 **做法**：中断或超时过的本地测试跑完后，用 `ps -Ao pid,ppid,%cpu,etime,command | grep -E 'tests/fixtures|aw-release-matrix|src/main.ts start'`
 查 PPID 为 1 的遗留，先看它的 `AGENT_WORKFLOW_HOME`（`ps eww -p <pid>`）确认是临时 home 而不是真实实例，再结束它。负载偏高引起的超时，先排除这类遗留再归因。
 
+## 双引擎入库黄金（HEAD 录、候选重放）怎样写才稳（RFC-681～684，2026-12-10 汇总）
+
+S15 各批把用例从 infrastructure 搬进 application 时，用“在 HEAD 上录、在候选上重放”的双引擎黄金证明逐语句不变（助手如
+`tests/helpers/clarifyRoundOpenGoldens.ts`）。踩过的坑，写新黄金时逐条照做：
+
+- **行与次序**：行差在 id 编号之后再排序（RFC-681）；PostgreSQL 每个场景前关掉本库各表的 autovacuum（RFC-681）；同时完成的读按多重集合比（RFC-682）。
+  无 `ORDER BY` 的读决定输出次序时，**一个场景只放一个世界**：同场景前面调用的 UPDATE 会让 PostgreSQL 把后一个世界的行排到插入次序之外，关了
+  autovacuum 也会（RFC-684 设计门实测，HEAD 与候选同样漂）。
+- **夹具**：`ORDER BY … LIMIT 1` 的读别造并列（生产按 max+1 推轮次，夹具给两个轮次同一个 iteration 会让两个引擎各取一个，RFC-683）；每次读都改写
+  `updated_at` 的路径用严格递增的假时钟或遮掉墙钟列（RFC-688 调研）。生产调用方不传的参数要用**非缺省值**走一遍：只配缺省值的场景分不出“取自配置”与
+  “走了缺省”（RFC-684 实现门补 S18）。
+- **记录什么**：每条语句记它跑在哪条连接上（池 / 保留连接 / 事务连接）——SQLite 的事务句柄就是根对象，换句柄只有 PostgreSQL 看得出（RFC-683）。标签放在
+  WeakMap 旁表（`statementRecorder.ts` 的 `tagDispatchedConnection`），别给记录项加字段：`rfc397-owner-fenced-writes-read-committed` 断言整条
+  `{ sql, values, failedWith }`（RFC-684 设计门，第一版加字段红了 6 例）。
+- **遮蔽**：只遮工具链写的文案（zod 的报错），不遮代码写的（RFC-682）。墙钟遮蔽要覆盖未来：数值 1.7e12–4.1e12、ISO 2025–2099，按**词边界**匹配——按数字
+  边界会遮进摘要里的数字串（RFC-678 的房间黄金就是数字边界，上限 2033，放宽前要先改词边界并重录）。原来的上限 1.9e12 / 2029 会让黄金在 2030 年起全红
+  （RFC-684 实现门）。
+- **环境**：日志进记录的助手钉 `configureLogger({ level: 'info' })`，否则环境里的 `LOG_LEVEL=warn` 会让 INFO 行消失、黄金变红（RFC-684 实现门，CI 不设、
+  开发者的 shell 会设）。
+- **覆盖**：用变异找黄金没走到的分支再补场景；只经公开入口看不到的输出（无生产读者的返回字段）要直调入口录，或在设计里明写接受（RFC-684 的 M31）。
+
 ## 本机集中验证必须按 CI 的跑法：两种 provider 同进程、默认 5 秒超时（2026-10-26 实撞，RFC-395 激活上库后 25 个后端 job 红）
 
 RFC-395 II-b 的 T18 在本机把后端跑全了：SQLite 全量 22,510 / 0，PostgreSQL 全量 9,917 / 0，然后上库。CI 随即红了 15 个后端分片、

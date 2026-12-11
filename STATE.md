@@ -16,8 +16,9 @@
 - **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-685 之后、RFC-689 之前）。
 - **调研**（只读 subagent，RFC-683 的代码 `91f9053c`）：看板 22 个、打开写入 2 个错误构造点，5 个内联事务作用域；取看板的测试 30 个（与 RFC-683 助手的使用者重叠 22 个、与派发重叠 17 个）、文本锁约 9 个文件。四个停靠查询没有生产调用方（调度与恢复用各自的副本），在测试里当预言用 31 处，实测与生产结果 31 / 31 相同，移入测试助手；改派的三个 409 在空提交之后抛（实测 `BEGIN; SELECT; COMMIT` 再报错），原样保留。黄金的新抖动源：每次 GET 改写问者条目的 `updated_at`，须用严格递增的假时钟或遮掉墙钟列后再做行差。
 
-## 2026-12-10 RFC-684 S15 第五批之二（Draft；`design/RFC-684-clarify-round-open-application/`）
+## 2026-12-10 RFC-684 S15 第五批之二（Done；`84fe72f5`；`design/RFC-684-clarify-round-open-application/`）
 
+- **CI**：exact SHA `84fe72f5` 的主 CI run 48682352592（完整档）33 个作业里 30 个通过、3 个按档跳过（文档快速门与两个定向测试作业：完整档已含），含后端 SQLite 四分片、真实 PostgreSQL、迁移八分片、前端、三平台构建与全部 e2e 分片（含 macOS、Windows 各两片）；同 SHA 的 windows-platform run 48682352372 与 CI timing refresh 通过。RFC-684 Done；`clarify/service.ts` 与 `collaborationWorkgroupClarify.ts` 删除，澄清的用例全部进 application。下一批 RFC-685（评审决定）。
 - **本 RFC**：RFC-683 之后 `clarify/service.ts` 余下的用例（开轮与同轮门运行查找、设计者重跑就绪、交叉澄清短路）与 `collaborationWorkgroupClarify.ts`（实时反问许可、自治撤销；
   补入 S15 清单），约 1.0k 行，两个文件删除。短路与自治撤销两笔事务取事务内会话（RFC-679 / 681），根句柄上的读取读端口（单条语句交回查询、轮次投影整段交回），停门经新端口
   （RFC-687 复用），实时帧经广播依赖；就绪判定的规则进 domain，问题派发（仍在 infrastructure）改调 application。
@@ -32,7 +33,7 @@
   细项：就绪规则改平铺 `domain/clarifyDesignerRerunReadiness.ts`、轮次种类取 shared、删零消费方的 `CollaborationTaskRuntimeOperations` 与死夹具。
 - **集中验证与实现门**（design §6–§7）：提交后的副本上后端全量 SQLite 28,507 个用例只有 `rfc321` 环境红，PostgreSQL 段 213 个文件 3,469 个用例全过，黄金 20 / 20、8 / 8；实现门通过
   （对拍每个引擎 25 个场景 68 次调用 0 差异，54 个变异推送上抓 52 个），4 条细项已改：黄金助手钉日志级别、补 S18（配置里的自由协作）、墙钟遮蔽放宽到 2099（RFC-681 / 683 的助手一并）、
-  §2 措辞。待推送与 CI。
+  §2 措辞。
 
 ## 2026-12-10 RFC-685 S15 第六批之一（Draft；`design/RFC-685-review-decision-application/`）
 
