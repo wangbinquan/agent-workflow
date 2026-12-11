@@ -13,6 +13,7 @@ import {
   E2E_CROSS_OS_NIGHTLY_PATH,
   LEGACY_CI_WORK_JOB_IDS,
   RFC627_CI_WORK_JOB_IDS,
+  RFC635_CI_WORK_JOB_IDS,
   resolveCiWorkSource,
   resolveCrossOsNightlyE2ESource,
   resolveNightlyBackendSource,
@@ -33,19 +34,13 @@ const resultEnv = (id: string) => `${id.replaceAll('-', '_').toUpperCase()}_RESU
 
 const E2E_AND_BUILD_JOB_IDS = [
   'build-binary',
-  'build-binary-macos',
   'build-binary-windows',
   'e2e',
   'e2e-macos',
   'e2e-windows',
 ] as const
 
-const CROSS_OS_E2E_AND_BUILD_JOB_IDS = [
-  'build-binary-macos',
-  'build-binary-windows',
-  'e2e-macos',
-  'e2e-windows',
-] as const
+const CROSS_OS_E2E_AND_BUILD_JOB_IDS = ['build-binary-windows', 'e2e-macos', 'e2e-windows'] as const
 
 const allWorkSuccessEnvs = Object.fromEntries(
   CI_WORK_JOB_IDS.map((id) => [resultEnv(id), 'success']),
@@ -208,7 +203,7 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
     expect(required.steps[0].shell).toBe('bash')
   })
 
-  test('all 14 calculation job groups, exact runner counts and per-job deadlines remain present', () => {
+  test('all 13 calculation job groups, exact runner counts and per-job deadlines remain present', () => {
     expect(Object.keys(work.jobs)).toEqual([...CI_WORK_JOB_IDS])
     expect(Object.keys(work.on.workflow_call.outputs)).toEqual([...CI_WORK_JOB_IDS])
     expect(Object.keys(required.env).sort()).toEqual(Object.keys(fullSuccess).sort())
@@ -224,7 +219,9 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       expect(job.concurrency).toBeUndefined()
       expect(job['continue-on-error']).toBeUndefined()
       expect(job['runs-on']).toBeDefined()
-      expect(job['timeout-minutes']).toBe(id === 'test-frontend' || id.startsWith('e2e') ? 20 : 15)
+      const expectedTimeout =
+        id === 'e2e-macos' ? 25 : id === 'test-frontend' || id.startsWith('e2e') ? 20 : 15
+      expect(job['timeout-minutes']).toBe(expectedTimeout)
       const matrix = job.strategy?.matrix as Record<string, unknown> | undefined
       let count = 1
       if (matrix) {
@@ -258,11 +255,11 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
         if (id !== 'test-backend-migration') standardCalculationJobs += count
       }
     }
-    // RFC-635: Standard calculation (max): lint(1) + core backend(4) + PG(1) + frontend(2) +
-    // static-checks(1) + build(3) + e2e(4 Linux + 2 macOS + 2 Windows = 8) = 20.
-    // Full adds 8 migration shards = 28.
-    expect(standardCalculationJobs).toBe(20)
-    expect(fullCalculationJobs).toBe(28)
+    // RFC-690 P0-6: Standard calculation (max): lint(1) + core backend(4) + PG(1) + frontend(2) +
+    // static-checks(1) + build(2 Linux/Win) + e2e(4 Linux + 1 merged macOS + 2 Windows = 7) = 18.
+    // Full adds 8 migration shards = 26.
+    expect(standardCalculationJobs).toBe(18)
+    expect(fullCalculationJobs).toBe(26)
     expect(required.env.DETECT_CHANGES_RESULT).toBe("${{ needs['detect-changes'].result }}")
     expect(required.env.CI_MODE).toBe("${{ needs['detect-changes'].outputs.mode }}")
     expect(required.env.RUN_BACKEND_FULL).toBe(
@@ -566,9 +563,15 @@ describe('RFC-615 / RFC-627 no-install CI scripts and timing workflow resolution
     return { result, requested }
   }
 
-  test('reads the exact child path through the same source-SHA callback for current, RFC-627, and 13-job legacy ci-work', () => {
+  test('reads the exact child path through the same source-SHA callback for current, RFC-635, RFC-627, and 13-job legacy ci-work', () => {
     expect(resolveSource(entrySource)).toEqual({
       result: { path: CI_WORKFLOW_PATH, workflow: workSource },
+      requested: [entryPath, CI_WORKFLOW_PATH],
+    })
+    const rfc635Jobs = Object.fromEntries(RFC635_CI_WORK_JOB_IDS.map((id) => [id, {}]))
+    const rfc635Work = stringify({ on: { workflow_call: {} }, jobs: rfc635Jobs })
+    expect(resolveSource(entrySource, rfc635Work)).toEqual({
+      result: { path: CI_WORKFLOW_PATH, workflow: rfc635Work },
       requested: [entryPath, CI_WORKFLOW_PATH],
     })
     const rfc627Jobs = Object.fromEntries(RFC627_CI_WORK_JOB_IDS.map((id) => [id, {}]))

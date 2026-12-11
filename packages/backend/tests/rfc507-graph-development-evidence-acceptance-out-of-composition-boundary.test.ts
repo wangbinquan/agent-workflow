@@ -31,13 +31,13 @@ import {
 import { GRAPH_CONTEXT_TYPE } from '@/modules/development-automation/application/graph-development/employeeType'
 import { graphDigest } from '@/modules/development-automation/domain/graph-development/model'
 import { bookingDesign } from './helpers/graphDesign'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const DA = 'modules/development-automation'
 const EXECUTION = `${DA}/application/graph-development/designExecution`
@@ -518,7 +518,8 @@ describe('RFC-507 ③ 新代码的依赖面是闭集、不用进程全局', () =
       `import type { GraphDesignStore } from '../ports/graphDesignStore'`,
       `import { createGraphDesignStore } from '../../infrastructure/graph-development/designStore'`,
       `import { composeGraphDevelopment } from '../../composition/graphDevelopment'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import type { PersistenceDb } from '@/platform/persistence/persistenceDb'`,
       `import type { CandidateDeliveryParticipant } from '@/modules/source-control/public/participants'`,
       `export async function run() { await import('node:child_process'); const at = Date.now(); const env = process.env; await fetch('x'); Math.random() }`,

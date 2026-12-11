@@ -16,13 +16,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const DA = 'modules/development-automation'
 const OLD_COMPOSITION = `${DA}/composition/employeeTypePackage`
@@ -351,7 +351,8 @@ describe('RFC-494 ④ 新文件的依赖面是闭集、没有 effect', () => {
       `import type { ExecutionContractRegistration } from '@/modules/execution-contract/public/types'`,
       `import { isMergeRequestLifecycleWorkItem } from '../domain/mergeRequestLifecycle'`,
       `import { projectDevelopmentToolInputV2 } from './digitalEmployeeToolContractProjectionV2'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import { model } from '@/modules/digital-employee/domain/model'`,
       `import { adapter } from '../infrastructure/automationWorkspaceEffects'`,
       `import { developmentEmployeeTypePackage } from '../composition/employeeTypePackage'`,

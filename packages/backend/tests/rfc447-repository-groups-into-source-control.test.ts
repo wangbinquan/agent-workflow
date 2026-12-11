@@ -8,7 +8,7 @@
 // ③ URL 现场登记由装配层按部署形态选择：托管走远端登记，单机每次写入取一次等待上限、走镜像缓存；不给导入函数时拒绝。
 // ④ 合同的七个操作分别落到对应用例。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { CreateRepoGroup } from '@agent-workflow/shared'
 import * as application from '@/modules/source-control/application/repositoryGroups'
@@ -21,7 +21,7 @@ import type {
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { mountRepoGroupRoutes } from '@/modules/source-control/inbound/http/repoGroupRoutes'
 import { DomainError } from '@/platform/errors/domainErrors'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -30,16 +30,12 @@ const SC = 'modules/source-control'
 const APPLICATION = `${SC}/application/repositoryGroups`
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

@@ -35,8 +35,8 @@ import {
   dispatchReviewNode,
   getReviewDetail,
   setDocumentSelection,
-  submitReviewDecision,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import {
   joinMarkdownDocs,
   type WorkflowDefinition,

@@ -25,13 +25,13 @@ import { createResetUserPassword } from '@/modules/identity-access/application/c
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import { createIntentCatalogActorBinding } from '@/modules/intent/application/resourceCatalog'
 import { ValidationError } from '@/platform/errors/domainErrors'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const IA = 'modules/identity-access'
 const IN = 'modules/intent'

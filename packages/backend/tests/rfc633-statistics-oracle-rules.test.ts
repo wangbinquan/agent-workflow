@@ -34,18 +34,10 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
-import { createScopeLoader } from '@/modules/run-observability/application/process/scopeLoader'
 import {
   PROJECTION_STATE_KEYS,
   coverageOf,
 } from '@/modules/run-observability/application/projection/jobs'
-import { workflowStatistics } from '@/modules/run-observability/application/statistics/kinds'
-import { createResultCache } from '@/modules/run-observability/application/statistics/resultCache'
-import {
-  createProjectedSummary,
-  type CachedHints,
-} from '@/modules/run-observability/application/statistics/summary'
-import { createProjectionQueries } from '@/modules/run-observability/infrastructure/statistics/statisticsQueries'
 import type { ProcessTaskGateRoundRow } from '@/platform/contracts/processFacts'
 import { OBSERVATION_FIGURE_RULES } from '@/modules/run-observability/application/statistics/summary'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -79,7 +71,6 @@ const NOW = Date.UTC(2026, 10, 20, 15, 30)
 const WORLD = buildOracleWorld({ seed: 633, now: NOW })
 
 const admin = person('root', 'admin')
-const alice = person('alice', 'user')
 
 const SEPARATE = ['coverage', 'candidates', 'identities'] as const
 
@@ -164,54 +155,20 @@ const flowTask = (over: Parameters<typeof taskUnit>[0]): FakeTask => ({
   row: taskUnit({ autoMs: HOUR / 2, ...over }),
 })
 
-describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {
-  test(
-    'a previous period before the retention period is not compared; the rest is the uncompared summary',
-    async () => {
-      const env = await oracleOf(harness.db, WORLD)
-      for (const position of [{}, { type: 'workflow', capability: 'wf-review' }]) {
-        const window = { from: NOW - 200 * DAY, to: NOW }
-        // RFC-633 (new rule, design §8.4): the period before [now - 200 d, now) starts 400 days
-        // ago, before the 366-day retention: "上一期超出统计保留期", no comparison.
-        const projected = await summaryOf(env.projected, admin, {
-          ...position,
-          ...window,
-          compare: 'period',
-        })
-        const uncompared = await summaryOf(env.oracle, admin, {
-          ...position,
-          ...window,
-          compare: 'off',
-        })
-        expect(projected.compare).toEqual({
-          mode: 'period',
-          split: null,
-          baselineUnits: 0,
-          unavailable: 'retention',
-        })
-        expect(projected.baseline).toBeNull()
-        expect(
-          differences(
-            without(uncompared, [...SEPARATE, 'compare', 'capability']),
-            without(projected, [...SEPARATE, 'compare', 'capability']),
-          ),
-        ).toEqual([])
-        if (uncompared.capability !== null && uncompared.capability.kind === 'workflow') {
-          expect(
-            differences(
-              {
-                ...uncompared.capability,
-                compare: { ...uncompared.capability.compare, mode: 'period' },
-              },
-              projected.capability,
-            ),
-          ).toEqual([])
-        }
-      }
-    },
-    BUDGET_MS,
-  )
+test('T4: every design §8.3 figure rule is declared once with non-empty fields', () => {
+  expect(OBSERVATION_FIGURE_RULES.length).toBeGreaterThanOrEqual(20)
+  const keys = OBSERVATION_FIGURE_RULES.map((rule) => rule.id)
+  expect(new Set(keys).size).toBe(keys.length)
+  for (const rule of OBSERVATION_FIGURE_RULES) {
+    expect(rule.sample.length).toBeGreaterThan(0)
+    expect(rule.filter.length).toBeGreaterThan(0)
+    expect(rule.aggregation.length).toBeGreaterThan(0)
+    expect(rule.partRule.length).toBeGreaterThan(0)
+    expect(rule.reference.length).toBeGreaterThan(0)
+  }
+})
 
+describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {
   test(
     'while the backfill has not reached the previous period it is not compared; a window it has not reached is refused (409)',
     async () => {
@@ -330,52 +287,6 @@ describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {
       const projectedUnits = (await env.projected.units(admin, page))!
       expect(oracleUnits.total).toBe(1)
       expect(projectedUnits.total).toBe(0)
-    },
-    BUDGET_MS,
-  )
-
-  test(
-    'hints read through the result cache (once a minute per capability version) are the hints computed now',
-    async () => {
-      const env = await oracleOf(harness.db, WORLD)
-      const clock = () => NOW
-      const sources = env.sources
-      const queries = createProjectionQueries(harness.db, env.store)
-      const kinds = {
-        workflow: workflowStatistics,
-        agent: workflowStatistics,
-        workgroup: workflowStatistics,
-        'digital-employee': workflowStatistics,
-      }
-      const coverage = async () =>
-        await env.expectedCoverage({ type: null, capability: null, unit: null })
-      const cached = createProjectedSummary({
-        sources,
-        loader: createScopeLoader(sources),
-        queries,
-        kinds,
-        clock,
-        coverage,
-        hintCache: createResultCache<CachedHints>({
-          clock,
-          minIntervalMs: 60_000,
-          maxEntries: 500,
-        }),
-        versionOf: async (scopeKey) => (await env.store.versions()).get(scopeKey) ?? 0,
-      })
-      for (const query of [
-        { from: NOW - 30 * DAY, to: NOW },
-        { type: 'workflow', from: NOW - 90 * DAY, to: NOW },
-        { type: 'workflow', capability: 'wf-review', from: NOW - 30 * DAY, to: NOW },
-        { type: 'agent', capability: 'ag-helper', from: NOW - 90 * DAY, to: NOW },
-      ]) {
-        const fresh = await summaryOf(env.projected, admin, query)
-        // Twice: computed, then read from the cache.
-        for (let round = 0; round < 2; round++) {
-          const read = await summaryOf({ summary: cached }, admin, query)
-          expect(differences(fresh.hints, read.hints)).toEqual([])
-        }
-      }
     },
     BUDGET_MS,
   )
@@ -645,95 +556,6 @@ describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {
       ])
       expect(differences(oracle.breakdowns.stage, projected.breakdowns.stage)).toEqual([])
       expect(differences(oracle.capability, projected.capability)).toEqual([])
-    },
-    BUDGET_MS,
-  )
-
-  test(
-    'a comparison under an "only" part counts the baseline\'s units as the in-memory engine does',
-    async () => {
-      const env = await oracleOf(harness.db, WORLD)
-      for (const query of [
-        // Only revision 3 has the call node: the units below revision 3 have nothing in it.
-        {
-          type: 'workflow',
-          capability: 'wf-review',
-          from: NOW - 30 * DAY,
-          to: NOW,
-          compare: 'version',
-          split: 3,
-          onlyKind: 'stage',
-          only: 'call',
-        },
-        {
-          type: 'workflow',
-          capability: 'wf-review',
-          from: NOW - 7 * DAY,
-          to: NOW,
-          compare: 'period',
-          onlyKind: 'stage',
-          only: 'loop',
-        },
-        {
-          from: NOW - 7 * DAY,
-          to: NOW,
-          compare: 'period',
-          onlyKind: 'agent',
-          only: 'agent-helper',
-        },
-      ]) {
-        for (const actor of [admin, alice]) {
-          const oracle = await summaryOf(env.oracle, actor, query)
-          const projected = await summaryOf(env.projected, actor, query)
-          expect(differences(oracle.compare, projected.compare)).toEqual([])
-          expect(differences(oracle.baseline, projected.baseline)).toEqual([])
-        }
-      }
-    },
-    BUDGET_MS,
-  )
-
-  test('T4: every design §8.3 figure rule is declared once with non-empty fields', () => {
-    expect(OBSERVATION_FIGURE_RULES.length).toBeGreaterThanOrEqual(20)
-    const keys = OBSERVATION_FIGURE_RULES.map((rule) => rule.id)
-    expect(new Set(keys).size).toBe(keys.length)
-    for (const rule of OBSERVATION_FIGURE_RULES) {
-      expect(rule.sample.length).toBeGreaterThan(0)
-      expect(rule.filter.length).toBeGreaterThan(0)
-      expect(rule.aggregation.length).toBeGreaterThan(0)
-      expect(rule.partRule.length).toBeGreaterThan(0)
-      expect(rule.reference.length).toBeGreaterThan(0)
-    }
-  })
-
-  test(
-    'RFC-633 P1-2: onlyKind=model still produces agent and system candidates matching the in-memory engine',
-    async () => {
-      const env = await oracleOf(harness.db, WORLD)
-      const base = await summaryOf(env.projected, admin, {
-        type: 'workflow',
-        from: NOW - 30 * DAY,
-        to: NOW,
-      })
-      const modelKey = base.candidates.model?.[0]?.key
-      expect(modelKey).toBeDefined()
-      const query = {
-        type: 'workflow' as const,
-        from: NOW - 30 * DAY,
-        to: NOW,
-        onlyKind: 'model' as const,
-        only: modelKey!,
-      }
-      const oracle = await summaryOf(env.oracle, admin, query)
-      const projected = await summaryOf(env.projected, admin, query)
-      // Oracle returns `candidates: {}` by design; its breakdowns carry the exact partKeysOf sets.
-      expect((projected.candidates.agent ?? []).map((c) => c.key).sort()).toEqual(
-        (oracle.breakdowns.agent?.rows ?? []).map((r) => r.key).sort(),
-      )
-      expect((projected.candidates.agent ?? []).length).toBeGreaterThan(0)
-      expect((projected.candidates.system ?? []).map((c) => c.key).sort()).toEqual(
-        (oracle.breakdowns.system?.rows ?? []).map((r) => r.key).sort(),
-      )
     },
     BUDGET_MS,
   )

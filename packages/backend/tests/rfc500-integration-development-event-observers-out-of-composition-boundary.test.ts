@@ -18,13 +18,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const INT = 'modules/integration'
 const ASSEMBLY_FILE = `${INT}/composition/digitalEmployeeEventObserver`
@@ -497,7 +497,8 @@ describe('RFC-500 ② composition 只装配，bootstrap 只调装配函数', () 
     const probe = join(SRC, `${INT}/composition/probe.ts`)
     const source = [
       `import { randomUUID } from 'node:crypto'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import { createDevelopmentCodeHostEventObserver as other } from '../application/developmentEventObservers'`,
       `export function createDevelopmentCodeHostEventObserver(input: { readonly now?: () => number }) { const now = input.now ?? Date.now }`,
       `export function withoutClock(input: { readonly binding: string }) { if (input.binding) throw new Error('x') }`,

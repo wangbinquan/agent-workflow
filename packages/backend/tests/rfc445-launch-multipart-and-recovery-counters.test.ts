@@ -9,7 +9,7 @@
 //    `services/recovery.ts`（RFC-452 起为 task-execution `application/recovery/recoveryEvents.ts`）只剩审计写入与查询，写入仍累加同一份计数。
 // ④ 行为：信封解析与四个错误码；先核对声明再复制字节；回收失败时的错误合成。
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import {
@@ -25,7 +25,7 @@ import {
 import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
 import * as recovery from '@/modules/task-execution/application/recovery/recoveryEvents'
 import { DomainError, ValidationError } from '@/platform/errors/domainErrors'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -34,16 +34,12 @@ const OLD_PATHS = ['services/launchMultipart', 'services/upload'] as const
 const COUNTERS = 'platform/health/recoveryCounters'
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

@@ -7,7 +7,7 @@
 // ③ 方向：三个路由不 import `services/`，对 collaboration 只经 exact public 入口；两个 domain 文件只依赖共享合同。
 // ④ 行为：提问节点为真，非提问节点与坏 JSON 为假；冲突码字面值逐个不变（REST 合同，客户端按字面值匹配）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import { CLARIFY_SOURCE_PORT_NAME } from '@agent-workflow/shared'
@@ -15,7 +15,7 @@ import { CLARIFY_SOURCE_PORT_NAME } from '@agent-workflow/shared'
 // RFC-579: both left collaboration's public with the routes; they are read from their domain files.
 import { isAskingNodeInSnapshot } from '@/modules/collaboration/domain/clarifyAskingNode'
 import { TASK_QUESTION_CONFLICT } from '@/modules/collaboration/domain/taskQuestionConflicts'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -38,16 +38,12 @@ const EXACT_PUBLIC = new Set([
 ])
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

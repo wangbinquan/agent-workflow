@@ -15,7 +15,7 @@
 //
 // 覆盖范围（C12）：① 读 task-execution 全部生产文件（语料下限 700）；②～⑤ 读指定文件与全部生产文件里的同名声明；⑥ 单元。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { getRuntimeDriver } from '@/modules/runtime-management/infrastructure/drivers'
@@ -23,19 +23,16 @@ import { bindNativeAgentProtocol } from '@/modules/runtime-management/infrastruc
 import { createLocalAgentMaterialEvidence } from '@/modules/runtime-management/infrastructure/local/agentMaterialEvidence'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
 import { composeLocalRuntimeManagement } from '@/modules/runtime-management/composition/localRuntimeManagement'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 const filesOf = (dir: string) => walk(join(SRC, dir)).map((path) => slash(relative(SRC, path)))
 

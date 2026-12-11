@@ -13,21 +13,17 @@
 // 这条用例不依赖任何字体度量或画布宽度：它**直接把摘要撑宽**造出确定性的重叠，
 // 再断言相机控件仍然拿得到点击。少了它，修复只能靠下一次 Linux CI 才知道成没成。
 
-import { expect, test } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.setTimeout(120_000)
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('RFC-319: the canvas toolbar stays clickable when the validation summary overlaps it', async ({

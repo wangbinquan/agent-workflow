@@ -9,7 +9,7 @@
 //    列表只给可见 MCP 的记录。
 // ④ 装配：有 `probeRunner` 时探测交给它；探测的开始时间取交进来的时钟（RFC-538：应用的 MCP 探测环境，不再是进程级的测试接缝）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { createMcpProbeOperations } from '@/modules/resource-catalog/application/mcps/probeOperations'
 import {
@@ -26,7 +26,7 @@ import type {
 import type { McpQueries } from '@/modules/resource-catalog/public/queries'
 import type { McpCatalogResource } from '@/modules/resource-catalog/public/types'
 import { DomainError } from '@/platform/errors/domainErrors'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 import type {
   McpProbeStore,
   McpProbeMeasurement,
@@ -44,16 +44,12 @@ const OLD_PATHS = [
 ] as const
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

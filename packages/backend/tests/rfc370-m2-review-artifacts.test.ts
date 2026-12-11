@@ -5,7 +5,7 @@ import {
   createContentStore,
   createObjectContentTransport,
 } from '@/platform/content/infrastructure/contentStore'
-import { rowToDocVersion } from '@/modules/collaboration/infrastructure/review'
+import { rowToDocVersion } from '@/modules/collaboration/domain/reviewDocumentRows'
 import { o2Ports, withO2Closure } from './helpers/o2Closure'
 // RFC-370 v3 V6: review documents are `collaboration-review` publications of
 // the neutral journal; the gate journal keeps receipts and stays the recovery

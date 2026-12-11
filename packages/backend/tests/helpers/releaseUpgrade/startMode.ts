@@ -94,6 +94,7 @@ export async function startUpgradeAndCheck(built: BuiltRelease, expected?: { row
   try {
     return await startSourceDaemon(built, {
       cwd: built.home,
+      forceSource: true,
       async beforeReady(child) {
         try {
           const events = await reached(hooks, point, child)

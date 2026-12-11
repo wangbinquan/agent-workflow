@@ -19,6 +19,7 @@ import {
   graphDeliveryWithoutDesign,
   unusedEmployeePlatformProviders,
 } from './helpers/developmentAutomation'
+import { sourceUnit } from './architecture/census'
 
 const COMPOSITION = join(
   import.meta.dir,
@@ -51,8 +52,7 @@ const requiredProviders: [
   IsRequired<DevelopmentEmployeePlatformWorkItemsCompositionInput, 'mrFacts'>,
 ] = [true, true, true, true, true]
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 /** For one interface: its own provider members (`name` / `name?`) and the provider keys its `Omit` heritage drops. */
 function providerShape(path: string, text: string, name: string, providers: readonly string[]) {

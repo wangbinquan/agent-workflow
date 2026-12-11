@@ -6,20 +6,17 @@
 // ② 代码平台节点的请求端口取运行时选项注入的实现；未注入时三个请求都按「未配置」失败而不抛错。
 // ③ 装配根注入的就是代码平台请求的生产实现（RFC-450 起取自 integration composition 的 `codeHostNodeRequests`）。
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { createCodeHostNodeExecutionPorts } from '@/modules/task-execution/composition/codeHostNodeExecution'
 import type { CodeHostRequestPort } from '@/modules/task-execution/application/ports/codeHostNodeExecution'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
@@ -36,8 +33,7 @@ function targetOf(from: string, specifier: string): string | null {
 
 function codeHostImports(moduleDir: string): string[] {
   return walk(join(SRC, moduleDir)).flatMap((path) => {
-    const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const unit = cachedSourceUnit(path, REPO_ROOT)
     return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
       .filter((specifier) => targetOf(path, specifier)?.startsWith('services/codeHost/') ?? false)
       .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)

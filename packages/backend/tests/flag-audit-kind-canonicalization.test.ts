@@ -34,7 +34,8 @@ describe('normalizeKindString（持久化 canonical 口）', () => {
 
 describe('写入点不再倒灌别名（源码锁）', () => {
   test('Collaboration owner 的 approve 路径写 canonical path<md>', () => {
-    const src = SRC('modules/collaboration/infrastructure/review.ts')
+    // RFC-685: the approve plan moved with the review decision into collaboration's application layer.
+    const src = SRC('modules/collaboration/application/review/reviewDecision.ts')
     expect(src).toContain("const approvedDocKind = hasSourcePath ? 'path<md>' : null")
     expect(src).not.toContain("hasSourcePath ? 'markdown_file'")
   })

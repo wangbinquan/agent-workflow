@@ -13,7 +13,7 @@
 //
 // 覆盖范围（C12）：② 的 code-capability 扫描覆盖它的全部源文件；④ 只在合成路由上判定。
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 import { Hono, type MiddlewareHandler } from 'hono'
 import type { Permission, ResourceAcl, UpdateResourceAclBody } from '@agent-workflow/shared'
@@ -26,6 +26,7 @@ import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { mountCapabilityTemplateRoutes } from '@/modules/code-capability/composition/routes'
 import type { CapabilityTemplateAclMount } from '@/modules/code-capability/inbound/http/capabilityTemplateRoutes'
 import { RFC641_OLD, RFC641_RULE } from './helpers/rfc624MigrationReferenceRules'
+import { repoTsFiles } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -40,10 +41,7 @@ function read(srcRelative: string): string {
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const srcRelative = (path: string) => relative(SRC, path).replaceAll('\\', '/')

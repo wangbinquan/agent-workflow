@@ -8,11 +8,11 @@
 //    三个路由与 `mcp/`（RFC-644 起在 `platform/mcp/`）、`ws/` 下的文件不 import `services/`，入站适配器里只剩 `routes/` 还有 legacy 依赖。
 // ④ 开关的缺省与判定不变：未设置为开，显式 `false` 为关。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import * as mcpSurface from '@/platform/configuration/mcpSurface'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -38,8 +38,7 @@ function walk(dir: string): string[] {
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

@@ -23,13 +23,13 @@ import {
   buildRepositoryTransportConnectionProjection,
   reconcileRepositoryTransportConnectionProjections,
 } from '@/modules/source-control/application/repositoryTransportConnectionProjection'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const PRESENCE = 'modules/identity-access/application/runtimePresenceConnections'
 const PROJECTION = 'modules/source-control/application/repositoryTransportConnectionProjection'

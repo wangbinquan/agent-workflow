@@ -11,13 +11,13 @@
 // 触发下游真失败的方式仍是把任务工作树从磁盘上删掉；这能证明
 // HTTP 成功不依赖工作树或当前进程内 wake，而依赖已落库的持久事实。
 
-import { expect, test } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
@@ -100,11 +100,11 @@ async function launchAndAwaitReview(name: string): Promise<{ task: string; revie
   return { task: created.id, review: row as unknown as ReviewRow }
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-resumefail-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 resume-failure fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  daemon = await startDaemon()
+  daemon = sharedDaemon
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -159,7 +159,6 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   try {
     rmSync(repoDir, { recursive: true, force: true })
   } catch {

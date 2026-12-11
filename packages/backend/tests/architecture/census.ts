@@ -198,9 +198,13 @@ export function portable(path: string): string {
   return path.replaceAll('\\', '/')
 }
 
+const sourceUnitTextCache = new Map<string, SourceUnit>()
+
 export function sourceUnit(path: string, text: string): SourceUnit {
   const portablePath = portable(path)
-  return {
+  const cached = sourceUnitTextCache.get(portablePath)
+  if (cached !== undefined && cached.text === text) return cached
+  const unit: SourceUnit = {
     path: portablePath,
     text,
     source: ts.createSourceFile(
@@ -211,6 +215,11 @@ export function sourceUnit(path: string, text: string): SourceUnit {
       portablePath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     ),
   }
+  // Cache canonical-looking relative/repo paths without growing unbounded on synthetic fixtures.
+  if (sourceUnitTextCache.size < 12_000) {
+    sourceUnitTextCache.set(portablePath, unit)
+  }
+  return unit
 }
 
 function walkTsFiles(dir: string, out: string[]): string[] {
@@ -233,10 +242,83 @@ export function backendUnits(repoRoot: string): SourceUnit[] {
 }
 
 const CANONICAL_REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
+const CANONICAL_REPO_PREFIX = `${CANONICAL_REPO_ROOT}${CANONICAL_REPO_ROOT.endsWith('/') || CANONICAL_REPO_ROOT.endsWith('\\') ? '' : process.platform === 'win32' ? '\\' : '/'}`
 const canonicalPackageUnitsCache = new Map<
   'backend' | 'shared' | 'frontend',
   readonly SourceUnit[]
 >()
+const canonicalDirTsFilesCache = new Map<string, readonly string[]>()
+const canonicalUnitByAbsPathCache = new Map<string, SourceUnit>()
+let canonicalBackendTestUnitsCache: readonly SourceUnit[] | undefined
+const importEdgesCache = new WeakMap<SourceUnit, readonly ImportEdge[]>()
+
+function isInsideCanonicalRepo(absPath: string): boolean {
+  return absPath === CANONICAL_REPO_ROOT || absPath.startsWith(CANONICAL_REPO_PREFIX)
+}
+
+/**
+ * RFC-690 P0-3: Process-cached recursive `.ts`/`.tsx` listing for canonical repository directories.
+ * Non-canonical roots (e.g. `mkdtempSync` negative fixtures) always walk disk fresh.
+ */
+export function repoTsFiles(dir: string, repoRoot: string = CANONICAL_REPO_ROOT): string[] {
+  const resolvedRoot = resolve(repoRoot)
+  const resolvedDir = resolve(dir)
+  if (resolvedRoot === CANONICAL_REPO_ROOT && isInsideCanonicalRepo(resolvedDir)) {
+    const cached = canonicalDirTsFilesCache.get(resolvedDir)
+    if (cached !== undefined) return [...cached]
+    const built = walkTsFiles(resolvedDir, []).sort()
+    canonicalDirTsFilesCache.set(resolvedDir, built)
+    return [...built]
+  }
+  return walkTsFiles(resolvedDir, []).sort()
+}
+
+/**
+ * RFC-690 P0-3: Process-cached single-file `SourceUnit` reader for canonical repository files.
+ * Intentionally NOT listed in `CORPUS_ENUMERATION_CALLEES` (single-file reader, not a corpus walk).
+ * Non-canonical paths always read and parse fresh.
+ */
+export function cachedSourceUnit(
+  absPath: string,
+  repoRoot: string = CANONICAL_REPO_ROOT,
+): SourceUnit {
+  const resolvedRoot = resolve(repoRoot)
+  const resolvedPath = resolve(absPath)
+  if (resolvedRoot === CANONICAL_REPO_ROOT && isInsideCanonicalRepo(resolvedPath)) {
+    const cached = canonicalUnitByAbsPathCache.get(resolvedPath)
+    if (cached !== undefined) return cached
+    const built = sourceUnit(
+      portable(relative(resolvedRoot, resolvedPath)),
+      readFileSync(resolvedPath, 'utf8'),
+    )
+    canonicalUnitByAbsPathCache.set(resolvedPath, built)
+    return built
+  }
+  return sourceUnit(
+    portable(relative(resolvedRoot, resolvedPath)),
+    readFileSync(resolvedPath, 'utf8'),
+  )
+}
+
+/**
+ * RFC-690 P0-3: Process-cached `SourceUnit` corpus for `packages/backend/tests`.
+ * Non-canonical roots always walk and parse fresh so negative fixtures remain isolated.
+ */
+export function backendTestUnits(repoRoot: string = CANONICAL_REPO_ROOT): SourceUnit[] {
+  const resolvedRoot = resolve(repoRoot)
+  const testsRoot = resolve(resolvedRoot, 'packages', 'backend', 'tests')
+  if (resolvedRoot === CANONICAL_REPO_ROOT) {
+    if (canonicalBackendTestUnitsCache !== undefined) return [...canonicalBackendTestUnitsCache]
+    const built = repoTsFiles(testsRoot, resolvedRoot).map((path) =>
+      cachedSourceUnit(path, resolvedRoot),
+    )
+    canonicalBackendTestUnitsCache = built
+    return [...built]
+  }
+  return walkTsFiles(testsRoot, [])
+    .sort()
+    .map((path) => sourceUnit(portable(relative(resolvedRoot, path)), readFileSync(path, 'utf8')))
+}
 
 /**
  * 任一 workspace 包 `src/` 下的全部生产源文件。
@@ -257,9 +339,9 @@ export function packageSrcUnits(
     const cached = canonicalPackageUnitsCache.get(pkg)
     if (cached !== undefined) return [...cached]
     const srcRoot = resolve(resolvedRoot, 'packages', pkg, 'src')
-    const built = walkTsFiles(srcRoot, [])
-      .sort()
-      .map((path) => sourceUnit(portable(relative(resolvedRoot, path)), readFileSync(path, 'utf8')))
+    const built = repoTsFiles(srcRoot, resolvedRoot).map((path) =>
+      cachedSourceUnit(path, resolvedRoot),
+    )
     canonicalPackageUnitsCache.set(pkg, built)
     return [...built]
   }
@@ -294,6 +376,8 @@ function literalSpecifier(node: ts.Expression | ts.TypeNode): string | null {
 }
 
 export function importEdges(unit: SourceUnit): ImportEdge[] {
+  const cached = importEdgesCache.get(unit)
+  if (cached !== undefined) return [...cached]
   const edges: ImportEdge[] = []
   const add = (specifier: string, kind: EdgeKind, syntax: EdgeSyntax): void => {
     edges.push({ from: unit, specifier, kind, syntax })
@@ -355,12 +439,14 @@ export function importEdges(unit: SourceUnit): ImportEdge[] {
   visit(unit.source)
 
   const seen = new Set<string>()
-  return edges.filter((edge) => {
+  const deduped = edges.filter((edge) => {
     const key = `${edge.specifier}|${edge.kind}|${edge.syntax}`
     if (seen.has(key)) return false
     seen.add(key)
     return true
   })
+  importEdgesCache.set(unit, deduped)
+  return [...deduped]
 }
 
 /** 边指向的模块位置；非模块目标返回 null。相对路径按 from 的目录解析。 */
@@ -617,7 +703,7 @@ export function moduleShapes(repoRoot: string): ModuleShape[] {
 // 「账本一套判据、守卫另一套判据」。
 
 /** 文件枚举 API：出现其一即认为该守卫在扫语料，而非读固定几个文件。 */
-const CORPUS_ENUMERATION_CALLEES = new Set([
+export const CORPUS_ENUMERATION_CALLEES: ReadonlySet<string> = new Set([
   'readdirSync',
   // RFC-349 陷阱守卫的共享语料（`architecture/postgresqlSurface.ts`）。不登记的话
   // 消费它的守卫会被判成「不扫语料」，于是不必自证语料下限——语料哪天塌了照样绿。
@@ -627,6 +713,8 @@ const CORPUS_ENUMERATION_CALLEES = new Set([
   'globSync',
   'guardTestFiles',
   'backendUnits',
+  'backendTestUnits',
+  'repoTsFiles',
   'buildCanonicalArtifacts',
   'packageSrcUnits',
   'moduleShapes',

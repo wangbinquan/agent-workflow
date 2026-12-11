@@ -19,18 +19,15 @@
 // same for AgentImportDialog / ReviewDecisionDialog etc., so locking
 // these contracts here covers ALL Dialog instances.
 
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {

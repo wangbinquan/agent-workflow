@@ -5,22 +5,19 @@
 // acknowledges the snapshot it actually carried, and that an uncertain save
 // is reconciled by exact version/hash before a queued edit is sent.
 
-import { test, expect, type Page, type Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import type { SaveWorkflowReceipt, WorkflowDetail } from '@agent-workflow/shared'
 import { randomBytes } from 'node:crypto'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 
 test.setTimeout(120_000)
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 interface SaveRequestProbe {

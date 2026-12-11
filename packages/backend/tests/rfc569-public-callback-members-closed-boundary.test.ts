@@ -12,7 +12,7 @@
 // 覆盖范围（C12）：① ② 只读点名的声明与文件；③ 覆盖 backend 全部生产源码；④ 是纯函数层的行为，修复路径把告警行的三个字段与解决的任务交给
 // `notices` 由 `rfc359-w8-auto-repair-conformance` 覆盖，webhook 策略的判定由 `rfc370-terminal-workspace-policy-query` 等覆盖；⑤ 由 `tsc` 检查。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -33,6 +33,7 @@ import {
   resolveTerminalWorkspacePruneDecision,
 } from '../src/modules/task-execution/infrastructure/terminalWorkspacePrune'
 import type { TaskRouteOperations } from '../src/modules/task-execution/public/commands'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
@@ -40,10 +41,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** The named top-level interface / type alias of a source text. */

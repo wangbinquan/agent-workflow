@@ -13,7 +13,7 @@
 // 覆盖范围（C12）：② 覆盖全部模块的源码；① ③ 只读点名的文件；④ 由 `tsc` 检查。读的行为由 `rfc395-a7-owner-queries`（两种数据库）覆盖，
 // 消费方的行为由既有的记忆注入 / 蒸馏、Webhook 派发 / 投递 / 保留清理与托管恢复用例覆盖（本 RFC 只换“谁来构造”）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -41,6 +41,7 @@ import {
   type RepositoryExistsExpression,
 } from '../src/modules/task-execution/infrastructure/taskKnowledgeQueries'
 import { createTaskTriggerQueries } from '../src/modules/task-execution/infrastructure/taskTriggerQueries'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -82,10 +83,7 @@ const OWNED = new Map(
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Names a file exports: declarations with `export`, and `export { … }` lists (with or without a source). */

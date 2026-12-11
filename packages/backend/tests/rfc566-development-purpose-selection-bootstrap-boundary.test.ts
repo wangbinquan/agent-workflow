@@ -13,7 +13,7 @@
 // 覆盖范围（C12）：① 覆盖 development-automation 的全部源码；② 覆盖全部模块与 bootstrap 的源码；③ 只读点名的文件；④ 由 `tsc` 检查。运行期行为
 // 由既有的用途暂存、流水线证据与部署选择用例覆盖（本 RFC 只换类型的声明处）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -28,6 +28,7 @@ import type { composeDevelopmentPipelineDeps } from '../src/modules/development-
 import type { createDevelopmentDeliveryProvider } from '../src/modules/development-automation/infrastructure/developmentDeliveryProvider'
 import type { SelectedPipelineEvidenceExecution } from '../src/modules/integration/application/developmentPipelineAdapter'
 import type { composeSelectedPipelineEvidenceRunnerFor } from '../src/modules/integration/composition/pipelineEvidence'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -44,10 +45,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Imports, re-exports, dynamic imports and `import('…')` types reaching integration, as `<rest> (<type|value>)`. */

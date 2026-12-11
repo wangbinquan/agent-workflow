@@ -9,7 +9,7 @@ import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execu
 // ③ memory 工作存储的 `events` 把两类消息原样发到原来的两个频道（RFC-668：应用交给它的那两个主题，键不变）。
 // ④ 端口包构造仍不读任何选项（native 兼容路径的「构造不做 IO」不变）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { MemoryDistillJobWsMessage, MemoryWsMessage } from '@agent-workflow/shared'
 import { memoryRealtimeOf, testTaskRealtimeTopic } from './helpers/realtimeTopics'
@@ -23,7 +23,7 @@ import type {
   ClarifyAnswerQueries,
   ReviewFeedbackSourceQueries,
 } from '@/modules/collaboration/public/queries'
-import { importEdges, sourceUnit } from './architecture/census'
+import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -32,10 +32,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const specifiersOf = (path: string) =>

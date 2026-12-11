@@ -1,3 +1,8 @@
+## 2026-12-10 RFC-690 CI 零降级用例合并与全链路吞吐优化（In Progress；`design/RFC-690-ci-zero-loss-consolidation-and-throughput/`）
+
+- **本 RFC**：围绕 GitHub CI 三波 10 项零防护降级优化一次全量落地——Wave 1：P0-1 收窄 `rfc395-*` 迁移正则（73 份纯 epoch-2 运行期单测归回 `core`）、P0-7 修 `system-mocks` 2 车道去 `--isolate` 抖动 + PG 门 15 份非同进程对拍去 SQLite 重复 + 抽出 `backendBatchPurityAnalyzer.ts` 与 `scripts/sync-backend-shared-pool.ts` 自动同步扩容共享池、P0-6 合并 `build-binary-macos` + `e2e-macos`（3→1 台 macOS runner）；Wave 2：P0-2 `rfc626` 15→2 复合升级、P0-3 `census.ts` 共享语料缓存 + 100 份 AST 守卫聚合（零删文件零改 `guard-manifest.json`）、P0-4 `eachProvider.ts` `resetBetweenTests: false` + `rfc633` 不可变世界 17→1–2 次投影、P0-5 `e2e/shared-basic-fixture.ts` worker 级共享默认 `basic` daemon 夹具（33 份 spec 迁移）；Wave 3：P1-8 `release-upgrade-matrix` 跨 run SQLite 模板缓存 + `--cli-only` 预编译后端 CLI + SQLite 小批跑、P1-9 Nightly 800 份双引擎共享 PG 库批跑与分片 20→16、P1-10 `sourceManifest.ts` 37 MiB `Buffer.equals` 短路 + `production-source-manifest` `head`/`pre-seq` 拆分 + `q3-phase` 共享源库并发 + `rfc398` 预编译 CLI。
+- **当前进度**：已完成 Wave 1–3 与 T11 全部实现、本地 + PG17 + 编译 CLI + Playwright 集中验证，以及独立只读功能实现门复核（PASS）；正在推送上库并等待 hosted CI 验收。
+
 ## 2026-12-10 RFC-686 / RFC-687 S15 第六批之二、之三（Draft；`design/RFC-686-review-route-operations-application/`、`design/RFC-687-review-dispatch-application/`）
 
 - **本 RFC**：`review.ts` 按入口适配拆的后两批（第一批 RFC-685 决定）。RFC-686：路由操作适配走到的读（列表、详情、版本、文档详情、轮次、正文）、评论增改删与选择、运行期机制的重跑提示上下文进 application，评论与选择四笔事务取事务内会话，徽标计数作读模型留在 infrastructure，三个死导出删除。RFC-687：余下的派发一族（快照读、三笔写事务、准备 → 停门 → 收尾，停门取 RFC-684 的端口）进 application，`review.ts` 删除。

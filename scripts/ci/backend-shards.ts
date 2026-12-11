@@ -13,8 +13,8 @@ export const BACKEND_CORE_SHARDS = 4
 export const HISTORICAL_BACKEND_CORE_SHARDS = Object.freeze([5, 10, 12, 16] as const)
 export const BACKEND_MIGRATION_SHARDS = 8
 export const HISTORICAL_BACKEND_MIGRATION_SHARDS = Object.freeze([12, 28] as const)
-export const BACKEND_FULL_SHARDS = 20
-export const HISTORICAL_BACKEND_FULL_SHARDS = Object.freeze([44] as const)
+export const BACKEND_FULL_SHARDS = 16
+export const HISTORICAL_BACKEND_FULL_SHARDS = Object.freeze([20, 44] as const)
 
 /**
  * RFC-632 / RFC-635: Shard 1 installs `opencode-ai@latest` in parallel with `bun install`
@@ -48,6 +48,90 @@ export const CORE_MIGRATION_SMOKE = Object.freeze([
 ] as const)
 
 const CORE_MIGRATION_SMOKE_SET: ReadonlySet<string> = new Set(CORE_MIGRATION_SMOKE)
+
+/**
+ * RFC-690 P0-1: Audited pure epoch-2 runtime / unit `rfc395-*` tests (73 files) with zero
+ * migration/upgrade/epochSwitch/schema-history harness imports and zero PG-only early returns.
+ * Excluding them from the blanket `/^packages\/backend\/tests\/rfc395-/` migration regex restores
+ * standard per-push coverage for these runtime suites without falsely promoting pushes to `mode=full`.
+ */
+export const CORE_RFC395_RUNTIME_FILES = Object.freeze([
+  'packages/backend/tests/rfc395-a2-checkpoint-ports.test.ts',
+  'packages/backend/tests/rfc395-a2-repository-surface.test.ts',
+  'packages/backend/tests/rfc395-a2-subject-call-closure.test.ts',
+  'packages/backend/tests/rfc395-a2-task-creation.test.ts',
+  'packages/backend/tests/rfc395-a2-task-definition.test.ts',
+  'packages/backend/tests/rfc395-a2-task-subject.test.ts',
+  'packages/backend/tests/rfc395-a3-consumed-inputs.test.ts',
+  'packages/backend/tests/rfc395-a3-grouped-writes.test.ts',
+  'packages/backend/tests/rfc395-a3-identity-mint.test.ts',
+  'packages/backend/tests/rfc395-a3-operational-sweep.test.ts',
+  'packages/backend/tests/rfc395-a3-site-regressions.test.ts',
+  'packages/backend/tests/rfc395-a3-sites-a.test.ts',
+  'packages/backend/tests/rfc395-a4-clarify-model.test.ts',
+  'packages/backend/tests/rfc395-a4-content-adapters.test.ts',
+  'packages/backend/tests/rfc395-a4-content-codecs.test.ts',
+  'packages/backend/tests/rfc395-a4-skill-bytes.test.ts',
+  'packages/backend/tests/rfc395-a5-reference-collectors.test.ts',
+  'packages/backend/tests/rfc395-a5-reference-ports.test.ts',
+  'packages/backend/tests/rfc395-a5-reference-writers.test.ts',
+  'packages/backend/tests/rfc395-a6-atomic-apply-scenes.test.ts',
+  'packages/backend/tests/rfc395-a6-atomic-apply.test.ts',
+  'packages/backend/tests/rfc395-a6-maintenance-runner.test.ts',
+  'packages/backend/tests/rfc395-a7-horizontal-participants.test.ts',
+  'packages/backend/tests/rfc395-a7-horizontal-queries.test.ts',
+  'packages/backend/tests/rfc395-a7-owner-queries.test.ts',
+  'packages/backend/tests/rfc395-a7-participants.test.ts',
+  'packages/backend/tests/rfc395-bfa2-storage-access.test.ts',
+  'packages/backend/tests/rfc395-boot-drift-guidance.test.ts',
+  'packages/backend/tests/rfc395-clarify-target-concurrency.test.ts',
+  'packages/backend/tests/rfc395-d13-node-run-write-columns.test.ts',
+  'packages/backend/tests/rfc395-d4-handler-lineage.test.ts',
+  'packages/backend/tests/rfc395-database-defaults.test.ts',
+  'packages/backend/tests/rfc395-demo-template-only.test.ts',
+  'packages/backend/tests/rfc395-fin-owner-queries.test.ts',
+  'packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts',
+  'packages/backend/tests/rfc395-instr-capability.test.ts',
+  'packages/backend/tests/rfc395-maintenance-soak-dataset.test.ts',
+  'packages/backend/tests/rfc395-n-legacy-identity.test.ts',
+  'packages/backend/tests/rfc395-n-slot-key.test.ts',
+  'packages/backend/tests/rfc395-neutral-tables.test.ts',
+  'packages/backend/tests/rfc395-o1-source-control-task-ports.test.ts',
+  'packages/backend/tests/rfc395-o2-cross-context-ports.test.ts',
+  'packages/backend/tests/rfc395-o3-owner-facts.test.ts',
+  'packages/backend/tests/rfc395-postgresql-harness-lifecycle.test.ts',
+  'packages/backend/tests/rfc395-publication-target-recovery.test.ts',
+  'packages/backend/tests/rfc395-q1-archive-wire.test.ts',
+  'packages/backend/tests/rfc395-q1-surface-projection.test.ts',
+  'packages/backend/tests/rfc395-q3-cost-retention.test.ts',
+  'packages/backend/tests/rfc395-query-helpers.test.ts',
+  'packages/backend/tests/rfc395-query-surface.test.ts',
+  'packages/backend/tests/rfc395-r1-negative-compilation.test.ts',
+  'packages/backend/tests/rfc395-run-mint-identities.test.ts',
+  'packages/backend/tests/rfc395-run-restrictions.test.ts',
+  'packages/backend/tests/rfc395-run-row-presence.test.ts',
+  'packages/backend/tests/rfc395-run-write-atomicity.test.ts',
+  'packages/backend/tests/rfc395-schema-dsl.test.ts',
+  'packages/backend/tests/rfc395-schema-invalid-contributions.test.ts',
+  'packages/backend/tests/rfc395-session-table-binding.test.ts',
+  'packages/backend/tests/rfc395-target-model-builders.test.ts',
+  'packages/backend/tests/rfc395-task-aggregate-races.test.ts',
+  'packages/backend/tests/rfc395-task-aggregate-write.test.ts',
+  'packages/backend/tests/rfc395-task-facet-target.test.ts',
+  'packages/backend/tests/rfc395-task-row-parity.test.ts',
+  'packages/backend/tests/rfc395-w0-archive-contracts.test.ts',
+  'packages/backend/tests/rfc395-w0-content-contracts.test.ts',
+  'packages/backend/tests/rfc395-w0-task-contracts.test.ts',
+  'packages/backend/tests/rfc395-w0-test-database-types.test.ts',
+  'packages/backend/tests/rfc395-w2fix-nb-regressions.test.ts',
+  'packages/backend/tests/rfc395-wave2-followup-composition.test.ts',
+  'packages/backend/tests/rfc395-wave2-followup-review-content.test.ts',
+  'packages/backend/tests/rfc395-wave2-followup-skill-binding.test.ts',
+  'packages/backend/tests/rfc395-wave2-plugin-retention.test.ts',
+  'packages/backend/tests/rfc395-workgroup-clarify-continuation.test.ts',
+] as const)
+
+const CORE_RFC395_RUNTIME_FILES_SET: ReadonlySet<string> = new Set(CORE_RFC395_RUNTIME_FILES)
 
 /**
  * Curated real-PostgreSQL + same-process dual-engine parity suite executed on every code push
@@ -138,6 +222,7 @@ export function isValidBackendTestPath(path: string): boolean {
 export function isMigrationTierTest(path: string): boolean {
   if (!isValidBackendTestPath(path)) return false
   if (CORE_MIGRATION_SMOKE_SET.has(path)) return false
+  if (CORE_RFC395_RUNTIME_FILES_SET.has(path)) return false
   return MIGRATION_TIER_PATTERNS.some((pattern) => pattern.test(path))
 }
 

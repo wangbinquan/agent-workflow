@@ -18,13 +18,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const IN = 'modules/intent'
 const APP = `${IN}/application`
@@ -542,7 +542,8 @@ describe('RFC-503 ④ 新文件的依赖面是闭集、不用进程全局', () =
       `import { composeIntentMaintenanceCommands } from '../composition/maintenance'`,
       `import { createResourceCatalog } from '@/modules/resource-catalog/composition'`,
       `import type { Raw } from '@/modules/development-automation/application/configOperations'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `export async function run() { await import('node:path'); const at = Date.now(); const env = process.env; await fetch('x'); Math.random() }`,
     ].join('\n')
     expect(purityFindings(file, source, SURFACE)).toEqual([

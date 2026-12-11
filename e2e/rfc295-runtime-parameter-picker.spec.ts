@@ -4,9 +4,10 @@
 // writes through the real workflow autosave / Webhook create APIs, then a full
 // reload proves the canonical token survived persistence.
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 let agentId = ''
@@ -74,8 +75,8 @@ async function selectWorkflowNode(page: Page, nodeId: string): Promise<void> {
   await expect(page.locator(`[id="workflow-inspector-field-${nodeId}-title"]`)).toBeVisible()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   const agent = await postJson<{ id: string }>('/api/agents', {
     name: 'rfc295-picker-agent',
     description: 'Zero-port Agent for the Webhook authoring flow',
@@ -109,10 +110,6 @@ test.beforeAll(async () => {
     name: 'rfc295-picker-endpoint',
   })
   endpointId = endpoint.id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 test('Workflow Agent picker autosaves through the real PUT and reloads the token', async ({
@@ -168,6 +165,8 @@ test('Webhook Agent picker creates through the real POST and reloads the XOR des
   await expect(page.getByTestId('webhook-trigger-dialog')).toBeVisible()
 
   await page.getByTestId('wt-name').fill('RFC-295 picker trigger')
+  await page.getByTestId('wt-endpoint').click()
+  await page.getByRole('option', { name: 'rfc295-picker-endpoint', exact: true }).click()
   await expect(page.getByTestId('wt-endpoint')).toContainText('rfc295-picker-endpoint')
   await page.getByTestId('wt-scope-prefix').fill('platform/')
   await page.getByTestId('stepper-next').click()
@@ -224,6 +223,8 @@ test('RFC-303 terminal protection is conditional, persists, and remains usable a
   await page.getByTestId('webhook-trigger-new').click()
 
   await page.getByTestId('wt-name').fill('RFC-303 terminal protection')
+  await page.getByTestId('wt-endpoint').click()
+  await page.getByRole('option', { name: 'rfc295-picker-endpoint', exact: true }).click()
   await page.getByTestId('wt-scope-prefix').fill('platform/')
   await page.getByTestId('stepper-next').click()
   await expect(page.getByTestId('webhook-trigger-step-events')).toBeVisible()

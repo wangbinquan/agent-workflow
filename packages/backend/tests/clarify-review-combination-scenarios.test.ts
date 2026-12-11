@@ -61,10 +61,8 @@ import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixtur
 // dispatch-in-flight, that exception regressed.
 import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
 import { setNodeClarifyDirective } from './helpers/clarifyDirectives'
-import {
-  addReviewComment,
-  submitReviewDecision,
-} from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 // RFC-097: runTask's entry CAS only claims pending tasks. Every scheduler

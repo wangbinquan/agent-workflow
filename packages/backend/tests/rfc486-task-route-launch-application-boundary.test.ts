@@ -13,23 +13,20 @@
 // 覆盖范围（C12）：① 读 `application/launch/` 的全部文件；④ 覆盖 task-execution 的全部生产文件；②③ 读指定文件。行为由既有的双引擎启动用例
 // 兜住（根启动、单代理、工作组、启动参与者与路由启动操作的落库与返回投影）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TE = 'modules/task-execution/'
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Static and dynamic module specifiers of a file, relative ones resolved to `src`-relative paths. */

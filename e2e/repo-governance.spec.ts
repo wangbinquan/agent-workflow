@@ -23,10 +23,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
@@ -35,12 +35,11 @@ let daemon: DaemonHandle
 const scratch: string[] = []
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   for (const dir of scratch) {
     try {
       rmSync(dir, { recursive: true, force: true })

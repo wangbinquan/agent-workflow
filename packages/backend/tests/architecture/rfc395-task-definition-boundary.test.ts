@@ -1,9 +1,10 @@
 import { TASK_AGGREGATE_LOCK_ORDER } from '@/modules/task-execution/application/ports/taskAggregateWrite'
 // RFC-395 II-a A2: definition mutations and workgroup config reads stay behind their ports.
 import { expect, test } from 'bun:test'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { repoTsFiles, sourceUnit } from './census'
 
 // Slowest case took 3.66 s on CI run 40433510287 including hooks (1.92 s before RFC-395 II-b); allow 20 s per test.
 const TEST_TIMEOUT_MS = 20_000
@@ -39,7 +40,7 @@ export function definitionBoundaryViolations(path: string, text: string): readon
     path.endsWith('/persistence/schema.ts')
   )
     return []
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+  const file = sourceUnit(path, text).source
   const violations: string[] = []
   const values = new Map<string, ts.Expression>()
   const taskAliases = new Set(['tasks'])
@@ -194,10 +195,7 @@ export function definitionBoundaryViolations(path: string, text: string): readon
 }
 
 function sources(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(directory, entry.name)
-    return entry.isDirectory() ? sources(path) : path.endsWith('.ts') ? [path] : []
-  })
+  return repoTsFiles(directory).filter((path) => path.endsWith('.ts'))
 }
 
 test(
@@ -511,7 +509,7 @@ const subordinateWriters: Readonly<Record<string, readonly string[]>> = {
   ],
 }
 function subordinateUpdateViolations(path: string, text: string): string[] {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+  const file = sourceUnit(path, text).source
   const aliases = new Map<string, string>(Object.keys(subordinateWriters).map((key) => [key, key]))
   const visit = (node: ts.Node, fn: (node: ts.Node) => void) => {
     fn(node)
@@ -578,7 +576,7 @@ test(
     ])
     const text = readFileSync(resolve(root, writer), 'utf8')
     expect(text).toContain('engineOf(tx).lockAggregateRoot(tx, tasks, tasks.id, taskId)')
-    const file = ts.createSourceFile(writer, text, ts.ScriptTarget.Latest, true)
+    const file = sourceUnit(writer, text).source
     const rootStage = TASK_AGGREGATE_LOCK_ORDER[1]
     const roots: string[] = []
     const visit = (node: ts.Node): void => {

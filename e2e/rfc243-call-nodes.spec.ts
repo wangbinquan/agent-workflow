@@ -14,9 +14,10 @@
 // and connecting edges via synthetic xyflow handle drags is the one gesture
 // this suite cannot drive reliably (see workflow-editor.spec.ts header).
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 let parentWorkflowId: string
@@ -57,14 +58,10 @@ async function seedWorkflow(name: string): Promise<string> {
   return ((await res.json()) as { id: string }).id
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   await seedWorkflow(CHILD_WORKFLOW_NAME)
   parentWorkflowId = await seedWorkflow('rfc243-parent-wf')
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 test('palette Calls section creates a call-workflow node that selects a child and saves clean', async ({

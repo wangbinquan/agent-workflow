@@ -10,12 +10,13 @@
 //
 // 覆盖范围（C12）：① 覆盖 development-automation 的全部源码；② ③ ④ 只读点名的文件与常量。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { missionCodeHostEventContinuation } from '../src/modules/development-automation/application/adapters/integration-adapter'
 import { REQUIRED_CONTEXT_EDGES } from './architecture/rfc294Target'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const DA = join(SRC, 'modules', 'development-automation')
@@ -24,10 +25,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /**

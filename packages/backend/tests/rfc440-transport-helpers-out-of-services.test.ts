@@ -10,14 +10,14 @@
 // ④ 同一实例：删除快照写入后只能取走一次，非 PAT 调用方不留快照。REST 与 bound operation 两条路的端到端审计
 //    由 rfc247-token-audit 与 rfc344-operation-catalog 覆盖。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import type { Context } from 'hono'
 
 import { buildActor, type ActorSource } from './helpers/auth/actor'
 import { captureDeleteSnapshot, takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -26,16 +26,12 @@ const SRC = resolve(import.meta.dir, '..', 'src')
 const RETIRED = ['services/deleteConfirm', 'services/tokenAudit', 'services/tokenRedaction']
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

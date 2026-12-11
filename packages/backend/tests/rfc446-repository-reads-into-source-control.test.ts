@@ -9,7 +9,7 @@
 // ④ 行为：`?path=` 读取先判定再读（未登记目录在任何 git 调用前被拒，已登记目录及其子目录进入读取，已登记目录每次现取）；
 //    单机 mirrors 的 `local` 由它装配；路由把 `?path=` 原样交给 `local`，判定顺序不变。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { RepoRefsResponse } from '@agent-workflow/shared'
 import { Hono, type Context } from 'hono'
@@ -23,7 +23,7 @@ import type { RepositoryMirrors } from '@/modules/source-control/application/por
 import { mountRepoRoutes } from '@/modules/source-control/inbound/http/repoRoutes'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { errorHandler } from '@/platform/http/errorResponse'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
@@ -36,16 +36,12 @@ const MIRROR = '/nonexistent-aw-rfc446/mirrors/acme'
 const ELSEWHERE = '/nonexistent-aw-rfc446/elsewhere'
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

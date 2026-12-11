@@ -14,13 +14,14 @@
 //   packages/backend/tests/rfc248-materialize-group.test.ts
 //   packages/backend/tests/rfc248-legacy-multi-repo-retired.test.ts
 
-import { test, expect, type Page, type Route as PlaywrightRoute } from '@playwright/test'
+import type { Page, Route as PlaywrightRoute } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 import { initGitRepo, repoRemoteUrl } from './command'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -260,11 +261,10 @@ test.describe('RFC-248 —— 仓库组多仓启动', () => {
   let daemon: DaemonHandle | undefined
   const repos: RepoFixture[] = []
 
-  test.beforeAll(async () => {
-    daemon = await startDaemon()
+  test.beforeAll(({ daemon: sharedDaemon }) => {
+    daemon = sharedDaemon
   })
   test.afterAll(async () => {
-    if (daemon) await daemon.stop()
     for (const r of repos) r.cleanup()
   })
 

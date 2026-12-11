@@ -151,6 +151,9 @@ define 固定为 `false`，所以同名进程变量不会暂停正式服务。
 - `AW_E2E_FAST_AUTH`：RFC-632 E2E 专用快速密码哈希开关（`=1` 时在 `backend/src/modules/identity-access/infrastructure/passwords.ts` 使用轻量参数加速多 daemon 登录启动）。仅在构建期 `AW_E2E_BUILD=true` 的专用 E2E 测试二进制中生效；正式二进制把 `AW_E2E_BUILD` 固定为 `false` 常量折叠为不可达分支，生产恒走完整 Argon2id。
 - `AW_E2E_OS_CADENCE_MS`：RFC-632 E2E 专用数字员工 OS 后台节拍覆盖（毫秒，钳制在 `[50, 1000]`），由 `backend/src/platform/background/daemonCadence.ts` 读取并经 `backend/src/bootstrap/daemonSession.ts` 接入 `digital-employee-os` 与 `event-center`。仅在构建期 `AW_E2E_BUILD=true` 的专用 E2E 测试二进制中生效；正式二进制恒返默认 `1000ms`。
 - `AW_MOCK_FOLLOWUP_DELAY_MS` / `AW_MOCK_CANCELABLE_DELAY_MS`：RFC-635 专用测试桩（`packages/system-mocks`）固定延时覆盖（毫秒，默认保持 `1000` / `3000` 以保障 `rfc372` 与 `rfc396` 在途状态/取消竞态断言窗口）；仅由测试 stub 二进制读取，生产二进制不读取。
+- `AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR`：RFC-690 仅由测试夹具 `packages/backend/tests/helpers/releaseUpgrade/build.ts` 读取的内容寻址只读 epoch-1 SQLite 发布基线模板缓存目录，供 CI 挂载 `actions/cache@v6` 跨 run 复用；未设置时回退 `AW_TEST_FIXTURE_CACHE_DIR`。生产代码不读取。
+- `AW_BACKEND_CLI_BINARY`：RFC-690 仅由测试夹具 `packages/backend/tests/helpers/releaseUpgrade/daemon.ts` 与 `packages/backend/tests/helpers/rfc398AutoUpgrade.ts` 读取的预编译后端 CLI 二进制路径（`bun run build:binary:cli` 产出），用于消除矩阵 daemon / doctor 与 `rfc398` 自动升级子进程重复冷 TS 转译；当 `forceSource: true` 或 `AW_RELEASE_UPGRADE_START_INPUT` 存在时 fail-closed 强制回退 `bun run src/main.ts`。生产代码不读取。
+- `AW_TEST_PG_SHARED_BATCH` / `AW_TEST_PG_SHARED_BATCH_PREFIX`：RFC-690 仅由 `scripts/ci/run-backend-shard.ts` 与 `packages/backend/tests/helpers/eachProvider.ts` 协作使用的测试池化加速开关；`=1` 且满足 6 条前置门控时复用同进程 PG 夹具库，DDL 或异常立即 `tainted` 淘汰，并由外层 runner 按 `AW_TEST_PG_SHARED_BATCH_PREFIX` 前缀在每批次及外层 `finally` 确定性清理全部池化库。生产代码不读取。
 
 ## 同形非 env（TS 符号 / 构建期注入 / 模板哨兵——**不是**环境变量）
 

@@ -422,6 +422,7 @@ describe('RFC-632 Track A2 — vite build-mode fast path, build-binary flags & g
       reuseFrontendDist: false,
       reuseCachedMocks: false,
       mocksOnly: false,
+      cliOnly: false,
     })
     expect(parseBuildBinaryArgs(['--include-e2e'])).toEqual({
       buildProduction: true,
@@ -429,6 +430,7 @@ describe('RFC-632 Track A2 — vite build-mode fast path, build-binary flags & g
       reuseFrontendDist: false,
       reuseCachedMocks: false,
       mocksOnly: false,
+      cliOnly: false,
     })
     expect(parseBuildBinaryArgs(['--include-e2e', '--e2e-only', '--reuse-frontend-dist'])).toEqual({
       buildProduction: false,
@@ -436,6 +438,7 @@ describe('RFC-632 Track A2 — vite build-mode fast path, build-binary flags & g
       reuseFrontendDist: true,
       reuseCachedMocks: false,
       mocksOnly: false,
+      cliOnly: false,
     })
     expect(parseBuildBinaryArgs(['--e2e-only', '--include-e2e'])).toEqual({
       buildProduction: false,
@@ -443,6 +446,7 @@ describe('RFC-632 Track A2 — vite build-mode fast path, build-binary flags & g
       reuseFrontendDist: false,
       reuseCachedMocks: false,
       mocksOnly: false,
+      cliOnly: false,
     })
 
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc632-fe-dist-'))
@@ -1121,6 +1125,31 @@ exit 1
     })
     expect(missingCrossOsJobs.status, missingCrossOsJobs.stdout + missingCrossOsJobs.stderr).toBe(0)
     expect(missingCrossOsJobs.mode).toBe('e2e-only-ci')
+
+    // 2f. RFC-690 P0-6: 13-job merged-macOS topology (5 skipped E2E/build jobs total, 3 cross-OS jobs)
+    //     classifies both skip-targeted-test-only and e2e-linux-only-ci cleanly while still accepting historical 14-job runs above.
+    const mergedMacosTargetedJobs = targetedBackendJobs.filter(
+      (j) => j.name !== 'Full CI / build-binary-macos',
+    )
+    const mergedMacosTargeted = runInspectScript({ jobs: mergedMacosTargetedJobs })
+    expect(
+      mergedMacosTargeted.status,
+      mergedMacosTargeted.stdout + mergedMacosTargeted.stderr,
+    ).toBe(0)
+    expect(mergedMacosTargeted.mode).toBe('skip-targeted-test-only')
+
+    const mergedMacosLinuxOnlyJobs = hostedLinuxOnlyJobs.filter(
+      (job, index) => !(job.name === skippedBuildMatrix && index === 5),
+    )
+    const mergedMacosLinuxOnly = runInspectScript({
+      artifacts: hostedLinuxArtifacts,
+      jobs: mergedMacosLinuxOnlyJobs,
+    })
+    expect(
+      mergedMacosLinuxOnly.status,
+      mergedMacosLinuxOnly.stdout + mergedMacosLinuxOnly.stderr,
+    ).toBe(0)
+    expect(mergedMacosLinuxOnly.mode).toBe('e2e-linux-only-ci')
 
     // 3. Unexpected zero-artifact runs MUST fail closed (exit non-zero).
     const brokenCases: readonly [string, { name: string; conclusion: string }[]][] = [

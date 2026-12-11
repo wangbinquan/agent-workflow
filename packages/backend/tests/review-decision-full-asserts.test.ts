@@ -35,10 +35,8 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  addReviewComment,
-  submitReviewDecision,
-} from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 // RFC-476: the queue is task-execution's; collaboration's scoped entry (spied below) is its review-lock adapter.
 import * as reviewMutationLock from '../src/modules/collaboration/infrastructure/reviewMutationLock'
 import { __hasTaskReviewMutationQueueForTesting } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'

@@ -19,7 +19,7 @@
 //
 // 覆盖范围（C12）：② 扫 `packages/backend/src` 与 `packages/shared/src` 全部源文件的顶层声明；③ 读七个具名文件；④ 只在纯函数上判定。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 import {
   maskWorkflowScriptEnv,
@@ -48,6 +48,7 @@ import {
 } from '@/modules/task-execution/domain/tokenReadRedaction'
 import ts from 'typescript'
 import { RFC643_OLD, RFC643_RULE } from './helpers/rfc624MigrationReferenceRules'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -78,10 +79,7 @@ const RETIRED_NAMES = ['redactErrorText', 'redactDefinitionShaped']
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const label = (path: string) =>
@@ -89,8 +87,7 @@ const label = (path: string) =>
     ? `shared:${relative(SHARED_SRC, path).replaceAll('\\', '/')}`
     : relative(SRC, path).replaceAll('\\', '/')
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const read = (srcRelative: string) => readFileSync(join(SRC, srcRelative), 'utf8')
 

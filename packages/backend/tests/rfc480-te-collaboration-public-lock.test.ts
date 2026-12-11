@@ -317,8 +317,9 @@ describe('RFC-480 —— public 里的声明按内容落进模块内部（design
 describe('RFC-480 —— 三处模块外使用取新位置', () => {
   test('collaboration review、integration 的清理策略与 bootstrap 的注册各取新位置', () => {
     const sites: ReadonlyArray<readonly [string, string, string]> = [
+      // RFC-685: the decision's admission moved with the review decision into collaboration's application.
       [
-        CO + 'infrastructure/review.ts',
+        CO + 'application/review/reviewDecision.ts',
         'assertNodeRunSourceTerminationAdmission',
         '@/platform/persistence/nodeRunLifecycleCore',
       ],

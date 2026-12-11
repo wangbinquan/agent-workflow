@@ -15,7 +15,7 @@
 //
 // 覆盖范围（C12）：① 覆盖 task-execution 的全部 public 文件；② 覆盖 collaboration 的全部生产文件；③～⑥ 读指定文件。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -29,6 +29,7 @@ import {
 } from '@/modules/task-execution/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TE = 'modules/task-execution/'
@@ -49,15 +50,11 @@ const COMPOSITION_NAMES = FACTORIES.map((name) =>
 )
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Every name a module exports: local declarations, `export { a as b }`, re-exports (value and type). */

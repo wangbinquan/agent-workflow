@@ -36,6 +36,7 @@ import {
   opencodeDriverPath,
   opencodeProbePath,
 } from '../../../scripts/release-upgrade/lib/model'
+import { sourceUnit } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const REPO_ROOT = resolve(SRC, '..', '..', '..')
@@ -43,8 +44,7 @@ const RM = 'modules/runtime-management'
 const DRIVERS = `${RM}/infrastructure/drivers`
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string, pattern = /\.[cm]?tsx?$/): string[] {
   if (!existsSync(dir)) return []

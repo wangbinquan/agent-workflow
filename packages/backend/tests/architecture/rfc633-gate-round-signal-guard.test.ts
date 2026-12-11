@@ -78,8 +78,19 @@ const SIGNALLED_WRITERS: Readonly<Record<string, Signal>> = {
   [`${COLLABORATION}review.ts#deleteReviewCommentUnlocked`]: event(
     'appendReviewCommentsChangedCommittedEvent',
   ),
-  [`${COLLABORATION}review.ts#submitReviewDecisionUnlocked`]: event(
-    'appendHumanGateDecisionCommittedEvent',
+  // RFC-685: the review decision's writes are its session's members now; the decision's committed event is appended
+  // by the same session (one transaction, committed or rolled back together), so each member is signalled by it.
+  ...Object.fromEntries(
+    [
+      'applySelection',
+      'insertComment',
+      'archiveDocument',
+      'deleteDocumentComments',
+      'rejectSiblingDocument',
+    ].map((member) => [
+      `${COLLABORATION}review/reviewDecisionSession.ts#createReviewDecisionSession>${member}`,
+      event('appendHumanGateDecisionCommittedEvent', 'file'),
+    ]),
   ),
   [`${COLLABORATION}review.ts#setDocumentSelectionUnlocked`]: event(
     'appendReviewSelectionChangedCommittedEvent',

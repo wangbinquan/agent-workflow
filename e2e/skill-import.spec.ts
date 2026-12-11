@@ -2,18 +2,15 @@
 // for the Skill ZIP select → review → result task.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { zipSync } from 'fflate'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function primeAuth(page: Page): Promise<void> {

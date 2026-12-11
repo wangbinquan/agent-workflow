@@ -100,21 +100,38 @@ describe('RFC-626 resolution seeds', () => {
         expect(path.startsWith('/') || path.split('/').includes('..')).toBe(false)
     })
 
-  test('every scenario has exactly one test file per provider of its seed', () => {
+  test('every scenario/provider pair is registered exactly once across RFC-626 release-upgrade tests', () => {
+    const extractRegistrations = (source: string): string[] => {
+      const single = [
+        ...source.matchAll(/^registerResolutionCase\('([^']+)', '(sqlite|postgresql)'/gm),
+      ].map((match) => `${match[1]}/${match[2]}`)
+      const composite: string[] = []
+      for (const block of source.matchAll(
+        /^registerCompositeResolutionCase\(\s*'(sqlite|postgresql)'\s*,\s*\[([\s\S]*?)\]\s*\)/gm,
+      )) {
+        const provider = block[1]!
+        for (const item of block[2]!.matchAll(/scenario:\s*'([^']+)'/g)) {
+          composite.push(`${item[1]}/${provider}`)
+        }
+      }
+      return [...single, ...composite]
+    }
     const dir = import.meta.dir
-    const files = readdirSync(dir).filter((file) =>
-      /^rfc626-release-upgrade-.*\.test\.ts$/.test(file),
+    const files = readdirSync(dir).filter(
+      (file) =>
+        /^rfc626-release-upgrade-.*\.test\.ts$/.test(file) &&
+        file !== 'rfc626-release-upgrade-fixtures.test.ts',
     )
     const registered = files.flatMap((file) =>
-      [
-        ...readFileSync(join(dir, file), 'utf8').matchAll(
-          /^registerResolutionCase\('([^']+)', '(sqlite|postgresql)'/gm,
-        ),
-      ].map((match) => `${match[1]}/${match[2]}`),
+      extractRegistrations(readFileSync(join(dir, file), 'utf8')),
     )
-    expect(registered.sort()).toEqual(
-      scenarios.flatMap((name) => seeds.get(name)!.providers.map((p) => `${name}/${p}`)).sort(),
-    )
+    const expected = scenarios
+      .flatMap((name) => seeds.get(name)!.providers.map((p) => `${name}/${p}`))
+      .sort()
+    expect(registered.sort()).toEqual(expected)
+    // Negative control: dropping one scenario from a composite registration is caught immediately.
+    const synthetic = `registerCompositeResolutionCase('sqlite', [{ scenario: 'content', operate: contentOperation }])`
+    expect(extractRegistrations(synthetic)).not.toEqual(expected)
   })
 })
 

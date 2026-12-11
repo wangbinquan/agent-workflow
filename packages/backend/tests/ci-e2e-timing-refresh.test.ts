@@ -670,8 +670,12 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
     )
   }
 
-  test('4/2/2 (current) and 3/2/2 (historical) os-core CI refresh requires --merge-base, updates linux full + macOS/Windows 19 OS-core specs, and preserves non-core entries', () => {
-    for (const shardCounts of [E2E_SHARD_COUNTS, { linux: 3, macos: 2, windows: 2 } as const]) {
+  test('4/1/2 (current) and 4/2/2, 3/2/2 (historical) os-core CI refresh requires --merge-base, updates linux full + macOS/Windows OS-core specs, and preserves non-core entries', () => {
+    for (const shardCounts of [
+      E2E_SHARD_COUNTS,
+      { linux: 4, macos: 2, windows: 2 } as const,
+      { linux: 3, macos: 2, windows: 2 } as const,
+    ]) {
       const source: E2ETimingSource = {
         ...sourceMetadata,
         shardCounts,
@@ -726,7 +730,7 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
         'OS_CORE_E2E_SPECS',
       )
     }
-    expect(E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 2, windows: 2 })
+    expect(E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 1, windows: 2 })
   })
 
   test('0/4/4 (current) and 0/3/4 (historical) cross-OS nightly refresh require --merge-base, replace macOS/Windows pr-full while preserving Linux, and validate live workflow', () => {

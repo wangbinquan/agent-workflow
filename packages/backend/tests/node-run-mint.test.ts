@@ -387,7 +387,8 @@ describe('RFC-284 T21 — nextRetryIndex 口径矩阵', () => {
     const files = [
       // RFC-478: the deferred repository preparation left services/task.ts.
       'modules/task-execution/infrastructure/deferredRepositoryPreparation.ts',
-      'modules/collaboration/infrastructure/review.ts',
+      // RFC-685: the review rerun plan moved with the decision into collaboration's application layer.
+      'modules/collaboration/application/review/reviewDecision.ts',
       'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
       // RFC-405: the agent-single run row moved out of nodeMechanics.ts with its body.
       'modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts',

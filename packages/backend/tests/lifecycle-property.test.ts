@@ -37,10 +37,8 @@ import { ulid } from 'ulid'
 import fc from 'fast-check'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  dispatchReviewNode,
-  submitReviewDecision,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 

@@ -67,6 +67,21 @@ const RELEASE_PG_TEMPLATE_KIND = 'pg-epoch1-release-baseline-template'
 const RELEASE_PG_TEMPLATE_SENTINEL = '/__AW_RELEASE_TEMPLATE_HOME__'
 const RELEASE_SQLITE_TEMPLATE_KIND = 'sqlite-epoch1-release-baseline'
 export const RELEASE_SQLITE_TEMPLATE_SENTINEL = '/__AW_RELEASE_TEMPLATE_HOME__'
+export const RELEASE_SQLITE_TEMPLATE_CACHE_ENV = 'AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR'
+
+/**
+ * RFC-690 P1-8: Prefer dedicated cross-run cache directory (`AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR`)
+ * for deterministic epoch-1 SQLite release templates; fall back to `AW_TEST_FIXTURE_CACHE_DIR`.
+ */
+export function resolveReleaseSqliteTemplateCacheDir(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  const dedicated = env[RELEASE_SQLITE_TEMPLATE_CACHE_ENV]?.trim()
+  if (dedicated && dedicated.length > 0) return dedicated
+  const shared = env[TEST_FIXTURE_CACHE_ENV]?.trim()
+  if (shared && shared.length > 0) return shared
+  return undefined
+}
 const RELEASE_PG_TEMPLATE_DRAIN_ATTEMPTS = 40
 const RELEASE_PG_TEMPLATE_DRAIN_DELAY_MS = 25
 export interface BuiltRelease {
@@ -660,7 +675,8 @@ export function rewriteSqliteReleaseBaselineSentinel(
 
 async function tryLoadSqliteBaselineFromTemplate(built: BuiltRelease): Promise<boolean> {
   const { release } = built
-  if (!release.epoch1 || !process.env[TEST_FIXTURE_CACHE_ENV]) return false
+  const cacheRoot = resolveReleaseSqliteTemplateCacheDir()
+  if (!release.epoch1 || !cacheRoot) return false
   const exemptions = readApprovedExemptions()
   const inputs = {
     format: 1 as const,
@@ -685,6 +701,7 @@ async function tryLoadSqliteBaselineFromTemplate(built: BuiltRelease): Promise<b
     kind: RELEASE_SQLITE_TEMPLATE_KIND,
     inputs,
     destination: built.sourcePath,
+    cacheRoot,
     async build(artifactPath) {
       const workHome = mkdtempSync(join(tmpdir(), 'aw-rel-sqlite-tpl-'))
       try {

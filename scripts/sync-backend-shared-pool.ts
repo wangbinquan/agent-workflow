@@ -1,0 +1,166 @@
+// RFC-690 P0-7c: Deterministic AST-backed generator/checker for `scripts/ci/backend-shared-pool.ts`.
+// Uses the single authoritative analyzer in `packages/backend/tests/helpers/backendBatchPurityAnalyzer.ts`
+// so `scripts/ci/backend-shared-pool.ts` stays a zero-dependency data module for no-install CI jobs.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  computeBackendSharedPools,
+  type ComputedBackendSharedPools,
+} from '../packages/backend/tests/helpers/backendBatchPurityAnalyzer'
+
+const REPO_ROOT = resolve(import.meta.dir, '..')
+const TARGET_PATH = resolve(REPO_ROOT, 'scripts/ci/backend-shared-pool.ts')
+
+function formatArray(name: string, doc: string, entries: readonly string[]): string {
+  const body = entries.map((entry) => `  '${entry}',`).join('\n')
+  return `${doc}\nexport const ${name} = Object.freeze([\n${body}\n] as const)\n`
+}
+
+export function renderBackendSharedPoolModule(pools: ComputedBackendSharedPools): string {
+  return [
+    '// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690: AST-verified backend test batch pools.',
+    '// Generated deterministically by `bun run sync:backend-pool` (`scripts/sync-backend-shared-pool.ts`).',
+    '// Zero third-party dependencies: runs directly under Bun in no-install CI jobs.',
+    '// Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.',
+    '',
+    formatArray(
+      'SHARED_BATCH_POOL_FILES',
+      `/** Pure read-only core backend tests (${pools.sharedBatchPoolFiles.length} files). */`,
+      pools.sharedBatchPoolFiles,
+    ),
+    formatArray(
+      'SHARED_CORPUS_CLUSTER_FILES',
+      `/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (${pools.sharedCorpusClusterFiles.length} files). */`,
+      pools.sharedCorpusClusterFiles,
+    ),
+    formatArray(
+      'SQLITE_MIGRATION_BATCH_POOL_FILES',
+      `/** Pure SQLite migration-NNNN tests (${pools.sqliteMigrationBatchPoolFiles.length} files). */`,
+      pools.sqliteMigrationBatchPoolFiles,
+    ),
+    formatArray(
+      'SQLITE_INMEMORY_BATCH_POOL_FILES',
+      `/** AST-verified in-memory SQLite / dual-engine unit batch pool (${pools.sqliteInMemoryBatchPoolFiles.length} files). */`,
+      pools.sqliteInMemoryBatchPoolFiles,
+    ),
+    formatArray(
+      'SQLITE_APP_BATCH_POOL_FILES',
+      `/** AST-verified SQLite / dual-engine application batch pool (${pools.sqliteAppBatchPoolFiles.length} files). */`,
+      pools.sqliteAppBatchPoolFiles,
+    ),
+    formatArray(
+      'SQLITE_APP_CORPUS_CLUSTER_FILES',
+      `/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (${pools.sqliteAppCorpusClusterFiles.length} files). */`,
+      pools.sqliteAppCorpusClusterFiles,
+    ),
+    formatArray(
+      'PURE_SQLITE_UNIT_BATCH_FILES',
+      `/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (${pools.pureSqliteUnitBatchFiles.length} files). */`,
+      pools.pureSqliteUnitBatchFiles,
+    ),
+    formatArray(
+      'PURE_SQLITE_MIGRATION_TEST_FILES',
+      `/** AST-verified zero-PG migration-tier tests (${pools.pureSqliteMigrationTestFiles.length} files). */`,
+      pools.pureSqliteMigrationTestFiles,
+    ),
+    'const SHARED_BATCH_POOL_SET: ReadonlySet<string> = new Set(SHARED_BATCH_POOL_FILES)',
+    'const SQLITE_MIGRATION_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
+    '  SQLITE_MIGRATION_BATCH_POOL_FILES,',
+    ')',
+    'const SQLITE_INMEMORY_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
+    '  SQLITE_INMEMORY_BATCH_POOL_FILES,',
+    ')',
+    'const SQLITE_APP_BATCH_POOL_SET: ReadonlySet<string> = new Set(SQLITE_APP_BATCH_POOL_FILES)',
+    'const SQLITE_APP_CORPUS_CLUSTER_SET: ReadonlySet<string> = new Set(SQLITE_APP_CORPUS_CLUSTER_FILES)',
+    'const PURE_SQLITE_UNIT_BATCH_SET: ReadonlySet<string> = new Set(PURE_SQLITE_UNIT_BATCH_FILES)',
+    'const PURE_SQLITE_MIGRATION_TEST_SET: ReadonlySet<string> = new Set(',
+    '  PURE_SQLITE_MIGRATION_TEST_FILES,',
+    ')',
+    '',
+    '/**',
+    ' * Fail-closed static predicate returning true ONLY when `file` is AST-verified to have zero',
+    ' * PostgreSQL / dual-provider dependencies across all transitive imports.',
+    ' */',
+    'export function isKnownPureSqliteBackendTest(file: string): boolean {',
+    '  return (',
+    '    SHARED_BATCH_POOL_SET.has(file) ||',
+    '    SQLITE_MIGRATION_BATCH_POOL_SET.has(file) ||',
+    '    PURE_SQLITE_UNIT_BATCH_SET.has(file) ||',
+    '    PURE_SQLITE_MIGRATION_TEST_SET.has(file)',
+    '  )',
+    '}',
+    '',
+    'export function isPureSqliteUnitBatchFile(file: string): boolean {',
+    '  return PURE_SQLITE_UNIT_BATCH_SET.has(file)',
+    '}',
+    '',
+    'export function isSqliteAppCorpusClusterFile(file: string): boolean {',
+    '  return SQLITE_APP_CORPUS_CLUSTER_SET.has(file)',
+    '}',
+    '',
+    'export function partitionSharedBatchFiles(files: readonly string[]): {',
+    '  shared: string[]',
+    '  isolated: string[]',
+    '} {',
+    '  const shared: string[] = []',
+    '  const isolated: string[] = []',
+    '  for (const file of files) {',
+    '    if (SHARED_BATCH_POOL_SET.has(file)) shared.push(file)',
+    '    else isolated.push(file)',
+    '  }',
+    '  return { shared, isolated }',
+    '}',
+    '',
+    'export function partitionBackendCoreChannels(files: readonly string[]): {',
+    '  sharedReadOnly: string[]',
+    '  sharedSqliteMigration: string[]',
+    '  sharedSqliteInMemory: string[]',
+    '  sharedSqliteApp: string[]',
+    '  isolated: string[]',
+    '} {',
+    '  const sharedReadOnly: string[] = []',
+    '  const sharedSqliteMigration: string[] = []',
+    '  const sharedSqliteInMemory: string[] = []',
+    '  const sharedSqliteApp: string[] = []',
+    '  const isolated: string[] = []',
+    '  for (const file of files) {',
+    '    if (SHARED_BATCH_POOL_SET.has(file)) sharedReadOnly.push(file)',
+    '    else if (SQLITE_MIGRATION_BATCH_POOL_SET.has(file)) sharedSqliteMigration.push(file)',
+    '    else if (SQLITE_INMEMORY_BATCH_POOL_SET.has(file)) sharedSqliteInMemory.push(file)',
+    '    else if (SQLITE_APP_BATCH_POOL_SET.has(file)) sharedSqliteApp.push(file)',
+    '    else isolated.push(file)',
+    '  }',
+    '  return {',
+    '    sharedReadOnly,',
+    '    sharedSqliteMigration,',
+    '    sharedSqliteInMemory,',
+    '    sharedSqliteApp,',
+    '    isolated,',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+}
+
+if (import.meta.main) {
+  const checkOnly = process.argv.includes('--check')
+  const pools = computeBackendSharedPools(REPO_ROOT)
+  const rendered = renderBackendSharedPoolModule(pools)
+  if (checkOnly) {
+    const current = readFileSync(TARGET_PATH, 'utf8')
+    if (current !== rendered) {
+      console.error(
+        'scripts/ci/backend-shared-pool.ts is out of sync with AST purity analysis. Run `bun run sync:backend-pool`.',
+      )
+      process.exit(1)
+    }
+    console.log(
+      `backend-shared-pool.ts in sync (ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}).`,
+    )
+  } else {
+    writeFileSync(TARGET_PATH, rendered, 'utf8')
+    console.log(
+      `Synced scripts/ci/backend-shared-pool.ts (ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}).`,
+    )
+  }
+}

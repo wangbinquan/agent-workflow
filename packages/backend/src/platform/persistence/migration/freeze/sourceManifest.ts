@@ -322,19 +322,40 @@ export async function loadOperationSourceManifest(
     const versions = [...history.postgresql.versions, ...releasedPostgresqlSources]
     const chainDigest = computeOperationSourceChainDigest(history)
     const major = await readPostgresqlMajor(postgresqlHistoryConnection(runtime.providerPool()))
+    const memoryKey = `${chainDigest}:pg${major}`
     const name = `source-catalogs/${chainDigest.replace('sha256:', '')}-pg${major}.json`
     const bytes = await cache.read(name)
     let payload: ReferenceCatalogs
     if (bytes) {
-      const verified = parseAndVerifyReferenceCatalogs(bytes, chainDigest, major, versions)
-      if (!verified)
-        throw new Error(
-          'epoch-1 reference catalog cache differs from frozen history or server major',
-        )
-      payload = verified
+      // RFC-690 P1-10: When Layer A already verified this (chainDigest, major) catalog and
+      // holds its canonical serialized Buffer, exact byte equality proves integrity without
+      // repeating a 37 MiB JSON.parse & object graph allocation. Any 1-byte difference or
+      // cache miss falls through to full parse + verification.
+      const cachedPayload = memoryCache?.get(memoryKey)
+      const expectedBuf = cachedPayload
+        ? referenceCatalogSerializedCache.get(cachedPayload)
+        : undefined
+      const bytesBuf = Buffer.isBuffer(bytes)
+        ? bytes
+        : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      if (
+        cachedPayload &&
+        expectedBuf &&
+        expectedBuf.byteLength === bytesBuf.byteLength &&
+        expectedBuf.equals(bytesBuf)
+      ) {
+        payload = cachedPayload
+      } else {
+        const verified = parseAndVerifyReferenceCatalogs(bytes, chainDigest, major, versions)
+        if (!verified)
+          throw new Error(
+            'epoch-1 reference catalog cache differs from frozen history or server major',
+          )
+        memoryCache?.set(memoryKey, verified)
+        payload = verified
+      }
     } else {
       await openPostgresqlScratch({ ...input, requireEmpty: true })
-      const memoryKey = `${chainDigest}:pg${major}`
       const fixtureCacheFile = resolveOpSourceCatalogCacheFile(chainDigest, major)
       const fromMemory = memoryCache?.get(memoryKey)
       if (fromMemory) {

@@ -64,9 +64,8 @@ import {
   addReviewComment,
   buildReviewPromptContext,
   dispatchReviewNode,
-  submitReviewDecision,
-  type SubmitReviewDecisionArgs,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision, type SubmitReviewDecisionArgs } from './helpers/reviewUseCases'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'

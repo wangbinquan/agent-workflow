@@ -1,8 +1,9 @@
 // Real resource routes, browser geometry and persisted Markdown. The unit suite
 // covers state transitions; only a browser can detect intrinsic-size crowding
 // or a textarea clipped by an ancestor with overflow:hidden.
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { Locator, Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 let sequence = 0
@@ -101,11 +102,8 @@ async function visibleArea(locator: Locator) {
   })
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('Agent edit: drag limits, container fallback, draft preservation, save and restored preferences', async ({

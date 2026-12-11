@@ -5,6 +5,7 @@
 import { taskReviewMutationQueue } from '@/modules/task-execution/public/participants'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import type { ReviewMutationScopeResolver } from '../application/ports/reviewMutationScope'
+import type { ReviewNodeMutationLock } from '../application/ports/reviewNodeMutationLock'
 import type { TaskReviewMutationLock } from '../application/ports/taskReviewMutationLock'
 import { DatabaseReviewMutationScopeResolver } from './reviewMutationScope'
 
@@ -43,5 +44,17 @@ export function withReviewNodeMutationLock<T>(
     missing: () => {
       throw new NotFoundError('review-not-found', `review run ${nodeRunId} not found`)
     },
+  })
+}
+
+/**
+ * RFC-685: the node-keyed entry above as the application's port (the review decision takes it before its first await).
+ * Each `serialize` resolves the node run's task on the source's root handle, exactly as `withReviewNodeMutationLock`.
+ */
+export function createReviewNodeMutationLock(
+  source: Parameters<typeof withReviewNodeMutationLock>[0],
+): ReviewNodeMutationLock {
+  return Object.freeze<ReviewNodeMutationLock>({
+    serialize: (nodeRunId, work) => withReviewNodeMutationLock(source, nodeRunId, work),
   })
 }

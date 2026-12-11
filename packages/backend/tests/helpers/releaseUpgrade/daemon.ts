@@ -18,8 +18,49 @@ import type { BuiltRelease } from './build'
 import { equal, invariant, type Row } from './data'
 
 const main = join(REPO_ROOT, 'packages/backend/src/main.ts')
-export function sourceCli(built: BuiltRelease, args: string[], cwd = REPO_ROOT) {
-  const process = spawn(globalThis.process.execPath, ['run', main, ...args], {
+export const BACKEND_CLI_BINARY_ENV = 'AW_BACKEND_CLI_BINARY'
+
+/**
+ * RFC-690 P1-8 / P1-10: Use a pre-compiled `IS_EMBEDDED=true` backend CLI binary when
+ * `AW_BACKEND_CLI_BINARY` points to an existing file, eliminating cold Bun TS transpilation on
+ * every matrix daemon / doctor / resume child process.
+ *
+ * Fail-closed guard: whenever `forceSource` is true OR `AW_RELEASE_UPGRADE_START_INPUT` is set
+ * (the `AW_RELEASE_UPGRADE_MODE=start` preload harness in `startMode.ts`), ALWAYS run from
+ * source (`bun run packages/backend/src/main.ts`) so `bunfig.toml` `startPreload.ts` executes.
+ */
+export function resolveBackendCliCommand(
+  options: {
+    readonly forceSource?: boolean
+    readonly env?: Readonly<Record<string, string | undefined>>
+  } = {},
+): readonly [string, ...string[]] {
+  const sourceEnv = options.env ?? globalThis.process.env
+  if (
+    options.forceSource === true ||
+    sourceEnv.AW_RELEASE_UPGRADE_START_INPUT !== undefined ||
+    globalThis.process.env.AW_RELEASE_UPGRADE_START_INPUT !== undefined
+  ) {
+    return [globalThis.process.execPath, 'run', main]
+  }
+  const configured = sourceEnv[BACKEND_CLI_BINARY_ENV]?.trim() ?? ''
+  if (configured.length > 0 && existsSync(configured)) {
+    return [configured]
+  }
+  return [globalThis.process.execPath, 'run', main]
+}
+
+export function sourceCli(
+  built: BuiltRelease,
+  args: string[],
+  cwd = REPO_ROOT,
+  options?: { readonly forceSource?: boolean },
+) {
+  const [command, ...prefix] = resolveBackendCliCommand({
+    forceSource: options?.forceSource,
+    env: built.env,
+  })
+  const process = spawn(command, [...prefix, ...args], {
     cwd,
     env: built.env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -121,10 +162,13 @@ export async function startSourceDaemon(
   built: BuiltRelease,
   options: {
     cwd?: string
+    forceSource?: boolean
     beforeReady?: (child: ReturnType<typeof sourceCli>) => Promise<void>
   } = {},
 ) {
-  const child = sourceCli(built, ['start', '--host', '127.0.0.1', '--port', '0'], options.cwd)
+  const child = sourceCli(built, ['start', '--host', '127.0.0.1', '--port', '0'], options.cwd, {
+    forceSource: options.forceSource,
+  })
   let stopped = false
   async function stop() {
     if (stopped) return

@@ -13,10 +13,11 @@
 // 判据取自源码单一事实源：
 //   components/canvas/WorkflowCanvas.tsx:2966-3020  onNodeDragStop 里的矩形命中 + 归属补丁
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.setTimeout(180_000)
 
@@ -47,8 +48,8 @@ async function wrapperMembers(workflowId: string): Promise<string[]> {
   return [...(loop?.nodeIds ?? [])].sort()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   agentId = (
     await api<{ id: string }>('/api/agents', {
       method: 'POST',
@@ -62,10 +63,6 @@ test.beforeAll(async () => {
       }),
     })
   ).id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 function agentNode(id: string, x: number, y: number): Record<string, unknown> {

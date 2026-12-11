@@ -58,9 +58,9 @@ import {
   deleteReviewComment,
   dispatchReviewNode,
   setDocumentSelection,
-  submitReviewDecision,
   updateReviewCommentText,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import {
   __hasTaskReviewMutationQueueForTesting,
   withTaskReviewMutationLock,

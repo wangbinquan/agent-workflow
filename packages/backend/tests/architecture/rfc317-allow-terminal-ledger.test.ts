@@ -79,7 +79,8 @@ const ALLOW_TERMINAL_LEDGER: readonly AllowTerminalLedgerEntry[] = [
     rewrites: 'pending|interrupted|canceled→running（call child adoption 复用既有行）。',
   },
   {
-    file: 'packages/backend/src/modules/collaboration/infrastructure/review.ts',
+    // RFC-685 把评审决定从 infrastructure/review.ts 原样迁到 application（两处随 supersede 与兄弟级联一起搬），全仓总数不变。
+    file: 'packages/backend/src/modules/collaboration/application/review/reviewDecision.ts',
     count: 2,
     rewrites:
       'done→canceled（评审被 supersede，旧轮次作废）、done→pending（兄弟级联重开）。**这两处是正常用户流程**，与 lifecycle.ts 头注释「never in normal flows」直接冲突——账本先如实记下，语义处置另立决策。',

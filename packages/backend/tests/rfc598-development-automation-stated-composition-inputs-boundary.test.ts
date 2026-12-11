@@ -20,6 +20,7 @@ import type { AutomationWorkspaceEffectsFactory } from '@/modules/development-au
 import type { RepositoryBaselineEffectsFactory } from '@/modules/development-automation/application/ports/repositoryBaselineEffects'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeStandaloneDevelopmentAutomationSelections } from './helpers/developmentAutomation'
+import { sourceUnit } from './architecture/census'
 
 const DA = join(import.meta.dir, '..', 'src', 'modules', 'development-automation')
 const COMPOSITION = join(DA, 'composition.ts')
@@ -39,8 +40,7 @@ const noOptionalInput: [OptionalKeys<DevelopmentAutomationCompositionOptions>] e
   ? true
   : never = true
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 /** Members with `?` of the two input interfaces, as `Interface.member`. */
 function optionalMembers(path: string, text: string): string[] {

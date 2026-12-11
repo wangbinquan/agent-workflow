@@ -9,7 +9,7 @@
 // 覆盖范围（C12）：① 覆盖 source-control 与 resource-catalog 的全部源码；② 只读点名的文件；③ 由 `tsc` 检查。运行期行为由既有的
 // `rfc370-task-agent-family` 与 `rfc370-m2-native-material` 覆盖（本 RFC 只换类型的出处）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -26,6 +26,7 @@ import type {
   NativeTaskAgentMaterialReferences,
   NativeTaskAgentWorkspaceContents,
 } from '../src/modules/task-execution/infrastructure/local/nativeRunFamilyProviders'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -35,10 +36,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Imports, re-exports, dynamic imports and `import('…')` types reaching runtime-management, as `<rest> (<type|value>)`. */

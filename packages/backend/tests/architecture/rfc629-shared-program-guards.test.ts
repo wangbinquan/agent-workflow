@@ -97,10 +97,13 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // autonomous dismissal's transactions became inline callbacks of the clarify round runner's two members (still two
 // scopes) and each member forwards inline to its primitive (`withTaskExecutionWrite`, `databaseSessionFor(db).transaction`:
 // two more scopes, two forwarders, six entry declarations: 605 -> 607, 174 -> 180, 71 -> 73; unresolved callbacks
-// unchanged).
-const SCOPES_FLOOR = 607
-const ENTRY_DECLARATIONS_FLOOR = 180
-const FORWARDERS_FLOOR = 73
+// unchanged). RFC-685 (measured 2026-12-10): the review decision's transaction and the rerun plan's snapshot read became
+// inline callbacks of the decision runner's two members (still two scopes) and each member forwards inline to its
+// primitive (`databaseSessionFor(db).transaction`, `.snapshotRead`: two more scopes, two forwarders, six entry
+// declarations: 607 -> 609, 180 -> 186, 73 -> 75; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 609
+const ENTRY_DECLARATIONS_FLOOR = 186
+const FORWARDERS_FLOOR = 75
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

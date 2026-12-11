@@ -40,8 +40,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import {
   dispatchReviewNode,
   setDocumentSelection,
-  submitReviewDecision,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { transitionTaskStatusByEvent } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'

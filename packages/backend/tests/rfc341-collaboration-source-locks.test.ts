@@ -31,8 +31,9 @@ describe('RFC-341 collaboration owner source locks', () => {
   test('compiled restart barriers stop after commit and before every immediate event wake', () => {
     const cases = [
       {
-        path: 'modules/collaboration/infrastructure/review.ts',
-        publish: 'publishCommittedEventsAfterCommit(db, committed.eventRefs)',
+        // RFC-685: the review decision use case is application's; it publishes through its after-commit port.
+        path: 'modules/collaboration/application/review/reviewDecision.ts',
+        publish: 'dependencies.publishAfterCommit(committed.eventRefs)',
       },
       {
         // RFC-683: the clarify decision use case is application's; it publishes through its after-commit port.

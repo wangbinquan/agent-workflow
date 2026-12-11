@@ -13,20 +13,17 @@
 // snapshot hash, or the save receipt would not come back clean.
 // Unit-level sibling: packages/frontend/tests/workflow-hash-insecure-context.test.ts.
 
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 
 test.setTimeout(120_000)
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function primeInsecureContext(page: Page): Promise<void> {

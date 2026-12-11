@@ -49,7 +49,7 @@ export const RFC627_CI_WORK_JOB_IDS = [
   'e2e-windows',
 ] as const
 
-export const CI_WORK_JOB_IDS = [
+export const RFC635_CI_WORK_JOB_IDS = [
   'lint',
   'test-backend',
   'test-backend-postgresql',
@@ -60,6 +60,22 @@ export const CI_WORK_JOB_IDS = [
   'static-checks',
   'build-binary',
   'build-binary-macos',
+  'build-binary-windows',
+  'e2e',
+  'e2e-macos',
+  'e2e-windows',
+] as const
+
+export const CI_WORK_JOB_IDS = [
+  'lint',
+  'test-backend',
+  'test-backend-postgresql',
+  'test-backend-migration',
+  'test-backend-targeted',
+  'test-frontend',
+  'test-frontend-targeted',
+  'static-checks',
+  'build-binary',
   'build-binary-windows',
   'e2e',
   'e2e-macos',
@@ -91,9 +107,10 @@ export function resolveCiWorkSource(readSourceFile: (path: string) => string): {
     throw new Error('Source calculation workflow must be reusable only')
   const names = Object.keys(calculation.jobs ?? {}).sort()
   const matchesCurrent = JSON.stringify(names) === JSON.stringify([...CI_WORK_JOB_IDS].sort())
+  const matchesRfc635 = JSON.stringify(names) === JSON.stringify([...RFC635_CI_WORK_JOB_IDS].sort())
   const matchesRfc627 = JSON.stringify(names) === JSON.stringify([...RFC627_CI_WORK_JOB_IDS].sort())
   const matchesLegacy = JSON.stringify(names) === JSON.stringify([...LEGACY_CI_WORK_JOB_IDS].sort())
-  if (!matchesCurrent && !matchesRfc627 && !matchesLegacy)
+  if (!matchesCurrent && !matchesRfc635 && !matchesRfc627 && !matchesLegacy)
     throw new Error('Source calculation workflow has an unknown job population')
   return { path: CI_WORKFLOW_PATH, workflow }
 }

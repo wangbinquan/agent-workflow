@@ -1,5 +1,6 @@
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import { rowToDocVersion, dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { rowToDocVersion } from '@/modules/collaboration/domain/reviewDocumentRows'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { createFileReviewArtifactContent } from '@/modules/collaboration/infrastructure/local/fileReviewArtifactContent'
 import { withO2Closure } from './helpers/o2Closure'

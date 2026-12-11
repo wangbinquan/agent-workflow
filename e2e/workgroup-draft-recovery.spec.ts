@@ -22,11 +22,12 @@
 //   components/workgroup/WorkgroupDraftStatus.tsx:179-212  冲突态三个按钮
 //   routes/workgroups.detail.tsx:583-602    副本走 POST /api/workgroups 并跳转
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import type { WorkgroupDetail } from '@agent-workflow/shared'
 import { randomBytes } from 'node:crypto'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -35,8 +36,8 @@ let daemon: DaemonHandle
 let agentId: string
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   agentId = (
     await api<{ id: string }>('/api/agents', {
       method: 'POST',
@@ -50,10 +51,6 @@ test.beforeAll(async () => {
       }),
     })
   ).id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 interface Deferred<T> {

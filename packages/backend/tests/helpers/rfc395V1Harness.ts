@@ -15,6 +15,7 @@ import {
   applyFrozenSqliteMigrations,
   createFrozenSqliteJournal,
 } from '@/platform/persistence/migration/epoch1/sqliteChain'
+import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { openEpoch1SqliteSource } from '@/platform/persistence/migration/sqliteSourceReader'
 import { openEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceReader'
 import { exportEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceExport'
@@ -37,6 +38,34 @@ import type { SourceFingerprint } from '@/platform/persistence/migration/sourceT
 import { pinnedSnapshotReader } from '@/platform/persistence/migration/freeze/liveSnapshot'
 
 const sourceManifests = new Map<string, Promise<SupportedSourceManifest>>()
+
+export async function openV1Epoch1SourceReader(
+  input:
+    | {
+        readonly provider: 'sqlite'
+        readonly path: string
+        readonly manifest: SupportedSourceManifest
+        readonly operationRoot: string
+      }
+    | {
+        readonly provider: 'postgresql'
+        readonly runtime: PostgresqlDatabaseRuntime
+        readonly manifest: SupportedSourceManifest
+        readonly contentRoot: string
+      },
+): Promise<VersionedSourceReader> {
+  return input.provider === 'sqlite'
+    ? await openEpoch1SqliteSource({
+        path: input.path,
+        manifest: input.manifest,
+        operationRoot: input.operationRoot,
+      })
+    : await openEpoch1PostgresqlSource({
+        runtime: input.runtime,
+        manifest: input.manifest,
+        contentRoot: input.contentRoot,
+      })
+}
 
 export interface V1FixtureOptions {
   readonly initialSourceVersion?: 'head' | 'pre-seq' | 'root'

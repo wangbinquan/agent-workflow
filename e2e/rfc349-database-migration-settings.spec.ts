@@ -4,9 +4,10 @@
 // server cannot hide duplicate dispatch, restart recovery, rollback-horizon or
 // artifact-download regressions in the Settings surface.
 
-import { expect, test, type Page, type Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.setTimeout(120_000)
 
@@ -145,12 +146,8 @@ async function confirmMigration(page: Page): Promise<void> {
   await expect(dialog).toBeHidden()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('one click is idempotent, reload resumes, cutover closes rollback, and receipts remain downloadable', async ({

@@ -103,8 +103,7 @@ const T = 1_788_200_000_000
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
 const readRepo = (rel: string) => readFileSync(resolve(REPO_ROOT, rel), 'utf8')
 const compact = (text: string) => text.replace(/\s+/g, '')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 const calleeName = (node: ts.CallExpression): string =>
   ts.isIdentifier(node.expression)
     ? node.expression.text

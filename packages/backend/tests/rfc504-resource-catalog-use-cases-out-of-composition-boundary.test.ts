@@ -24,13 +24,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const RC = 'modules/resource-catalog'
 const APP = `${RC}/application`
@@ -679,7 +679,8 @@ describe('RFC-504 ④ 新代码的依赖面是闭集、不用进程全局', () =
       `import { runResourceCatalogTransaction } from '../../infrastructure/resourceCatalogTransaction'`,
       `import { composeResourcePackageOperations } from '../../composition/resourcePackageOperations'`,
       `import type { UserDirectory } from '@/modules/identity-access/application/users'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `export async function run() { await import('node:path'); const at = Date.now(); const env = process.env; await fetch('x'); Math.random(); randomUUID() }`,
     ].join('\n')
     expect(purityFindings(file, source, APPLICATION_SURFACE, true)).toEqual([

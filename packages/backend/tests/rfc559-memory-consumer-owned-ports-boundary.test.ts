@@ -8,7 +8,7 @@
 //
 // 覆盖范围（C12）：① 覆盖两个 context 的全部源码；② ④ 只读点名的文件；③ 由 `tsc` 检查。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -17,6 +17,7 @@ import type { MemoryDistillEnqueuer } from '../src/modules/memory/public/partici
 import type { MemoryInjectionQueries } from '@/modules/memory/application/memoryOperationContracts'
 import type { TaskMemoryDistillPort } from '../src/modules/task-execution/application/ports/taskMemoryDistill'
 import type { TaskMemoryInjectionPort } from '../src/modules/task-execution/application/ports/taskMemoryInjection'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -25,10 +26,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Module specifiers of imports and re-exports, resolved to `src/`-relative paths when they point into the backend. */

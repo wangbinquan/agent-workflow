@@ -1,12 +1,28 @@
-// RFC-635 D3: Run packages/system-mocks tests across 3 parallel isolated Bun workers
-// with per-worker TMPDIR isolation, preserving full per-file `--isolate --randomize`.
+// RFC-635 D3 / RFC-690 P0-7a: Run packages/system-mocks tests across 2 tuned Bun lanes
+// with per-lane TMPDIR isolation and full `--randomize`:
+//   - Lane 0 (`--isolate --randomize`): heavy server/process-env-mutating suites (`dev-auth`, `dev-startup`)
+//   - Lane 1 (`--randomize`, shared VM): stateless unit/CLI suites (zero `mock.module`, avoids 20x VM cold boots
+//     and 4-vCPU contention inside the 4-way parallel `lint` job).
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const WORKER_COUNT = 3
+const WORKER_COUNT = 2
 const pkgRoot = resolve(import.meta.dir, '../../packages/system-mocks')
 const testsDir = join(pkgRoot, 'tests')
+
+export const SYSTEM_MOCKS_ISOLATED_TESTS = Object.freeze([
+  'tests/dev-auth.test.ts',
+  'tests/dev-startup.test.ts',
+] as const)
+
+const SYSTEM_MOCKS_ISOLATED_SET: ReadonlySet<string> = new Set(SYSTEM_MOCKS_ISOLATED_TESTS)
+
+export interface SystemMockTestLane {
+  readonly id: 'isolated-server' | 'shared-unit'
+  readonly isolate: boolean
+  readonly files: string[]
+}
 
 export function partitionSystemMockTests(
   files: readonly string[],
@@ -21,6 +37,24 @@ export function partitionSystemMockTests(
   return buckets.filter((bucket) => bucket.length > 0)
 }
 
+export function partitionSystemMockLanes(files: readonly string[]): SystemMockTestLane[] {
+  const sorted = [...files].sort((a, b) => a.localeCompare(b))
+  const isolated: string[] = []
+  const shared: string[] = []
+  for (const file of sorted) {
+    if (SYSTEM_MOCKS_ISOLATED_SET.has(file)) isolated.push(file)
+    else shared.push(file)
+  }
+  const lanes: SystemMockTestLane[] = []
+  if (isolated.length > 0) {
+    lanes.push({ id: 'isolated-server', isolate: true, files: isolated })
+  }
+  if (shared.length > 0) {
+    lanes.push({ id: 'shared-unit', isolate: false, files: shared })
+  }
+  return lanes
+}
+
 async function main(): Promise<void> {
   const discovered = readdirSync(testsDir)
     .filter((name) => /\.test\.ts$/.test(name))
@@ -29,13 +63,16 @@ async function main(): Promise<void> {
     throw new Error(`No system-mocks tests found under ${testsDir}`)
   }
 
-  const buckets = partitionSystemMockTests(discovered, WORKER_COUNT)
+  const lanes = partitionSystemMockLanes(discovered)
   const workRoot = mkdtempSync(join(tmpdir(), 'aw-system-mocks-test-'))
   try {
     const results = await Promise.all(
-      buckets.map(async (files, idx) => {
-        const workerTmp = mkdtempSync(join(workRoot, `w${idx}-`))
-        const child = Bun.spawn(['bun', 'test', '--isolate', '--randomize', ...files], {
+      lanes.map(async (lane, idx) => {
+        const workerTmp = mkdtempSync(join(workRoot, `w${idx}-${lane.id}-`))
+        const argv = lane.isolate
+          ? ['bun', 'test', '--isolate', '--randomize', ...lane.files]
+          : ['bun', 'test', '--randomize', ...lane.files]
+        const child = Bun.spawn(argv, {
           cwd: pkgRoot,
           env: {
             ...process.env,
@@ -51,7 +88,7 @@ async function main(): Promise<void> {
           new Response(child.stderr).text(),
           child.exited,
         ])
-        return { idx, files, stdout, stderr, exitCode }
+        return { idx, lane, stdout, stderr, exitCode }
       }),
     )
     for (const res of results) {

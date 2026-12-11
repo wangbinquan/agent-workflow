@@ -78,6 +78,7 @@ import {
   CI_WORK_JOB_IDS,
   LEGACY_CI_WORK_JOB_IDS,
   RFC627_CI_WORK_JOB_IDS,
+  RFC635_CI_WORK_JOB_IDS,
   resolveCiWorkSource,
   resolveNightlyBackendSource,
 } from '../../../scripts/ci/workflow-source'
@@ -1030,6 +1031,7 @@ describe('RFC-635 Track D & E — build-binary mock caching, targeted classifica
       reuseFrontendDist: false,
       reuseCachedMocks: true,
       mocksOnly: false,
+      cliOnly: false,
     })
     expect(parseBuildBinaryArgs(['--mocks-only', '--reuse-cached-mocks'])).toEqual({
       buildProduction: false,
@@ -1037,6 +1039,7 @@ describe('RFC-635 Track D & E — build-binary mock caching, targeted classifica
       reuseFrontendDist: false,
       reuseCachedMocks: false,
       mocksOnly: true,
+      cliOnly: false,
     })
 
     const digest1 = computeMockBinaryInputDigest(REPO_ROOT)
@@ -1409,10 +1412,15 @@ describe('RFC-635 Track D & E — build-binary mock caching, targeted classifica
     }
   })
 
-  test('D4: workflow-source supports all 3 CI job populations and 2 nightly backend populations while rejecting unknown job sets', () => {
+  test('D4: workflow-source supports all 4 CI job populations and 2 nightly backend populations while rejecting unknown job sets', () => {
     const makeWork = (ids: readonly string[]) =>
       `on:\n  workflow_call:\njobs:\n${ids.map((id) => `  ${id}: {}`).join('\n')}\n`
-    for (const population of [LEGACY_CI_WORK_JOB_IDS, RFC627_CI_WORK_JOB_IDS, CI_WORK_JOB_IDS]) {
+    for (const population of [
+      LEGACY_CI_WORK_JOB_IDS,
+      RFC627_CI_WORK_JOB_IDS,
+      RFC635_CI_WORK_JOB_IDS,
+      CI_WORK_JOB_IDS,
+    ]) {
       const resolved = resolveCiWorkSource((path) =>
         path === '.github/workflows/ci.yml'
           ? 'jobs:\n  full-ci:\n    uses: ./.github/workflows/ci-work.yml\n'

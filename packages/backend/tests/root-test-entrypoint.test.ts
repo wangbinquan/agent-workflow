@@ -482,7 +482,6 @@ describe('repository test entrypoint', () => {
       // 2026-11-05: the Linux build + browser legs pin ubuntu-24.04 (Playwright 1.60.0 cannot
       // install Chromium on ubuntu-latest = ubuntu-26.04); see ci-playwright-runner-image.test.ts.
       { job: 'build-binary', os: 'ubuntu-24.04', steps: '&build-binary-steps' },
-      { job: 'build-binary-macos', os: 'macos-latest', steps: '*build-binary-steps' },
       { job: 'build-binary-windows', os: 'windows-latest', steps: '*build-binary-steps' },
     ] as const
     const e2ePlatforms = [
@@ -494,14 +493,13 @@ describe('repository test entrypoint', () => {
         total: 4,
         tier: 'pr-full',
       },
-      // RFC-629: per-push macOS/Windows run the 19-spec OS-core subset across 2 shards;
-      // full 3/4-shard cross-OS pr-full sweeps run daily in e2e-cross-os-nightly.yml.
+      // RFC-690 P0-6: single macOS runner builds inline and executes all 23 OS-core specs on 1 shard.
       {
         job: 'e2e-macos',
-        build: 'build-binary-macos',
+        build: null,
         os: 'macos-latest',
-        shards: '[1, 2]',
-        total: 2,
+        shards: '[1]',
+        total: 1,
         tier: 'os-core',
       },
       {
@@ -649,11 +647,17 @@ describe('repository test entrypoint', () => {
 
     for (const platform of e2ePlatforms) {
       const job = workflowJob(ciWorkflow, platform.job)
-      expect(job).toContain(`needs: ${platform.build}`)
+      if (platform.build !== null) {
+        expect(job).toContain(`needs: ${platform.build}`)
+      } else {
+        expect(job).not.toMatch(/^ {4}needs:/m)
+      }
       const expectedIf =
         platform.job === 'e2e'
           ? `if: \${{ !cancelled() && inputs.run_e2e && needs.${platform.build}.result == 'success' }}`
-          : `if: \${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['${platform.build}'].result == 'success' }}`
+          : platform.build === null
+            ? 'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}'
+            : `if: \${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['${platform.build}'].result == 'success' }}`
       expect(job).toContain(expectedIf)
       expect(job).toContain('fail-fast: false')
       expect(job).toContain(`os: [${platform.os}]`)
@@ -665,7 +669,10 @@ describe('repository test entrypoint', () => {
       )
     }
     expect(e2eJob).toContain('steps: &e2e-steps')
-    expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain('steps: *e2e-steps')
+    expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain(
+      'bun run build:binary:e2e -- --reuse-frontend-dist --reuse-cached-mocks',
+    )
+    expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain('bash scripts/run-e2e-shard.sh')
     expect(workflowJob(ciWorkflow, 'e2e-macos')).toContain("AW_E2E_WORKERS: '3'")
     expect(workflowJob(ciWorkflow, 'e2e')).not.toContain('AW_E2E_WORKERS')
     expect(workflowJob(ciWorkflow, 'e2e-windows')).not.toContain('AW_E2E_WORKERS')
@@ -962,10 +969,9 @@ describe('repository test entrypoint', () => {
       ['test-frontend-targeted', 15],
       ['static-checks', 15],
       ['build-binary', 15],
-      ['build-binary-macos', 15],
       ['build-binary-windows', 15],
       ['e2e', 20],
-      ['e2e-macos', 20],
+      ['e2e-macos', 25],
       ['e2e-windows', 20],
     ])
     const expectedEntryDeadlines = new Map<string, number>([
@@ -1067,13 +1073,10 @@ describe('repository test entrypoint', () => {
     for (const [job, expectedIf] of [
       ['build-binary', 'if: ${{ !cancelled() && inputs.run_e2e }}'],
       [
-        'build-binary-macos',
-        'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}',
-      ],
-      [
         'build-binary-windows',
         'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}',
       ],
+      ['e2e-macos', 'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}'],
     ] as const) {
       const source = workflowJob(ciWorkflow, job)
       expect(`${job}: ${source.includes(expectedIf)}`).toBe(`${job}: true`)
@@ -1083,11 +1086,6 @@ describe('repository test entrypoint', () => {
         'e2e',
         'build-binary',
         "if: ${{ !cancelled() && inputs.run_e2e && needs.build-binary.result == 'success' }}",
-      ],
-      [
-        'e2e-macos',
-        'build-binary-macos',
-        "if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['build-binary-macos'].result == 'success' }}",
       ],
       [
         'e2e-windows',
@@ -1104,7 +1102,6 @@ describe('repository test entrypoint', () => {
   test('binary build overlaps unit matrices instead of serializing the CI critical path', () => {
     const platformEdges = [
       ['build-binary', 'e2e'],
-      ['build-binary-macos', 'e2e-macos'],
       ['build-binary-windows', 'e2e-windows'],
     ] as const
 
@@ -1117,6 +1114,7 @@ describe('repository test entrypoint', () => {
       expect(workflowJob(ciWorkflow, build)).not.toMatch(/^ {4}needs:/m)
       expect(workflowJob(ciWorkflow, e2e)).toContain(`needs: ${build}`)
     }
+    expect(workflowJob(ciWorkflow, 'e2e-macos')).not.toMatch(/^ {4}needs:/m)
   })
 
   test('the stable required context waits for and fails closed on every CI mode and job', () => {
@@ -1148,7 +1146,6 @@ describe('repository test entrypoint', () => {
       'test-frontend',
       'test-frontend-targeted',
       'build-binary',
-      'build-binary-macos',
       'build-binary-windows',
       'e2e',
       'e2e-macos',

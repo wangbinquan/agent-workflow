@@ -1,4 +1,4 @@
-import { rowToDocVersion } from '@/modules/collaboration/infrastructure/review'
+import { rowToDocVersion } from '@/modules/collaboration/domain/reviewDocumentRows'
 import { readOnlyProbes } from '@/platform/content/migration/probes'
 import { collectReadOnlyProbes } from '@/platform/persistence/migration/run/probes'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'

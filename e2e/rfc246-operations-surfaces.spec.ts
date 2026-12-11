@@ -1,9 +1,10 @@
 // RFC-246 — populated browser acceptance for Scheduled and Cached Repos.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 import { routeOperationsSurfaceFixtures } from './operations-surface-fixtures'
 
 let daemon: DaemonHandle | undefined
@@ -80,12 +81,8 @@ async function expectToolbarFits(page: Page, prefix: 'scheduled' | 'repos'): Pro
   expect(filter!.height).toBeGreaterThanOrEqual(42)
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('desktop Scheduled and Repos keep dense rows, business views, and no overflow', async ({

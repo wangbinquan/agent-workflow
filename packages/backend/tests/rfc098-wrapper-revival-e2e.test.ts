@@ -44,7 +44,7 @@ import { monotonicFactory } from 'ulid'
 const ulid = monotonicFactory()
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { autoDispatchClarifyRound } from './helpers/clarifyUseCases'
-import { submitReviewDecision } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'

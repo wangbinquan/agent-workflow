@@ -49,8 +49,8 @@ import {
   getReviewDetail,
   listReviewSummaries,
   setDocumentSelection,
-  submitReviewDecision,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { acquireWriterLease } from '../src/platform/persistence/writerLease'

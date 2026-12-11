@@ -12,9 +12,10 @@
 //
 // 覆盖范围（C12）：① 覆盖 task-execution 的全部生产文件；② 覆盖 collaboration 的全部生产文件与两个模块的 public 文件；③ ④ ⑤ 读指定文件。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TE = 'modules/task-execution/'
@@ -24,10 +25,7 @@ const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Every module specifier a file references: static, side-effect, re-export, type, dynamic, require. */

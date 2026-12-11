@@ -241,7 +241,15 @@ test('review factory and context bridge share the selected content reader and re
           return fileContent
         },
       },
-      './review': {
+      // RFC-685: the use case is application's and takes the dependencies the session factory builds from the
+      // command's input (the restriction provider and the reader among them); both load on submit.
+      './review/reviewDecisionSession': {
+        createReviewDecisionDependencies: (input: {
+          historyRestrictions?: HistoryRestrictionPort
+          reviewReader?: { read(reference: string): Promise<string> }
+        }) => input,
+      },
+      '../application/review/reviewDecision': {
         async submitReviewDecision(input: {
           historyRestrictions?: HistoryRestrictionPort
           reviewReader?: { read(reference: string): Promise<string> }

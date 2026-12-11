@@ -12,7 +12,7 @@
 // 覆盖范围（C12）：① 覆盖 backend 全部生产源码；② ③ 只读点名的文件；④ 是两个检查函数本身的行为（方法清单取自 `rfc511` 同一来源的端口声明）；
 // ⑤ 由 `tsc` 检查。房间投影与预算投影的结果由既有的工作组用例覆盖。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -30,6 +30,7 @@ import {
 import type { WorkgroupHostLedgerRun } from '../src/modules/task-execution/application/ports/workgroupTurnsOperations'
 import type { WorkgroupRunSelectionProjection } from '../src/modules/task-execution/domain/runSelection/workgroupProjection'
 import type { WorkgroupTaskRoomHostRunSnapshot } from '../src/modules/task-execution/application/ports/workgroupTaskRoom'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const PLATFORM_FILE = 'platform/runSelectionProjection'
@@ -42,10 +43,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Module specifiers a file names (imports, re-exports, `import('…')` types), resolved to a path below `src`. */

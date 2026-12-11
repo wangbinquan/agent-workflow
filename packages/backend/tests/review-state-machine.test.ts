@@ -38,8 +38,8 @@ import {
   countPendingReviews,
   getReviewDetail,
   listReviewSummaries,
-  submitReviewDecision,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { runTestGit } from './helpers/testCommand'

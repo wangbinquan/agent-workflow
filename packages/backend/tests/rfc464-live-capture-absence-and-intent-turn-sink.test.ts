@@ -8,7 +8,7 @@
 // ③ intent 声明的 sink 合同与 runtime-management 的会话事件 sink 是同一份：联合类型双向相等，四个成员按严格函数类型可互换（方法写法是双变的，
 //    单靠赋值检查锁不住参数收窄）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type {
   IntentTurnCaptureIncompleteReason,
@@ -23,7 +23,7 @@ import type {
   SystemAgentEventSinkV1,
 } from '@/modules/runtime-management/application/ports/agentSessionEvents'
 import type { IntentTurnSessionEventSink } from '@/modules/intent/application/turnSession'
-import { importEdges, sourceUnit } from './architecture/census'
+import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -33,10 +33,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const specifiersOf = (path: string) => {

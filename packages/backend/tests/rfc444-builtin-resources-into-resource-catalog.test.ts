@@ -7,12 +7,12 @@
 // ③ 方向：knowledge-evolution 不再 import 也不再转出 legacy 的清单（KE-03 两条 R2 边清零）；`resourceAcl` 路由不 import `services/`。
 // ④ 行为：两个 id 与两个 name 的字面值不变；`assertNotBuiltin` 对内建行抛 `ForbiddenError`、对普通行放行。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import * as publicTypes from '@/modules/resource-catalog/public/types'
 import { ForbiddenError } from '@/platform/errors/domainErrors'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -20,16 +20,12 @@ const RC = join(SRC, 'modules', 'resource-catalog')
 const NEW_FILE = 'modules/resource-catalog/domain/systemResources'
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

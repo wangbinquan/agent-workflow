@@ -19,13 +19,14 @@
 //   components/review/DiffView.tsx:38   `.diff-view[data-granularity=…]`
 //   routes/reviews.detail.tsx:695-697   上一版正文加载失败 ⇒ review-diff-body-stale-error
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
@@ -77,11 +78,11 @@ const seg = (page: Page, label: string) =>
   page.locator('.diff-mode-segmented').getByRole('radio', { name: label, exact: true })
 const diffView = (page: Page) => page.locator('.diff-view')
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-diffgran-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 diff granularity fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  daemon = await startDaemon()
+  daemon = sharedDaemon
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -199,7 +200,6 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
 })
 

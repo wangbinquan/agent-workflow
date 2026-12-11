@@ -15,12 +15,12 @@ import ts from 'typescript'
 
 import { createResourceAuthorityRegistry } from '@/modules/resource-catalog/application/participants/resourceAuthorityRegistry'
 import { composeResourcePackageRuntime } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const RUNTIME = 'modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
 const REGISTRY = 'modules/resource-catalog/application/participants/resourceAuthorityRegistry'

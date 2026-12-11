@@ -26,13 +26,13 @@ import type { RepositoryMirrorRegistration } from '@/modules/source-control/appl
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha1Hex } from '@/platform/contracts/hash'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const SC = 'modules/source-control'
 const APP = `${SC}/application/repositoryMirrors`

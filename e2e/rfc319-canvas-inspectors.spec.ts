@@ -64,10 +64,11 @@
 //     `rfc262-upload-on-conflict.test.tsx`）只在内存里断言 onChange 的入参，
 //     **没有任何一条穿过真实 daemon 的自动保存与持久化**——这正是本文件补的那一维。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -307,8 +308,8 @@ async function expandSection(page: Page, title: string): Promise<void> {
   await summary.click()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   await seedAgent('rfc319-ins-source', ['answer'], { answer: 'markdown' })
   await seedAgent('rfc319-ins-writer', ['draft'], { draft: 'markdown' })
   await seedAgent('rfc319-ins-maker', ['answer'], { answer: 'markdown' })
@@ -322,10 +323,6 @@ test.beforeAll(async () => {
   await seedAgent('rfc319-ins-worker', ['status'], { status: 'string' })
   await seedAgent('rfc319-ins-lister', ['items'], { items: 'list<string>' })
   await seedAgent('rfc319-ins-shardee', ['note'], { note: 'markdown' })
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 // ---------------------------------------------------------------------------

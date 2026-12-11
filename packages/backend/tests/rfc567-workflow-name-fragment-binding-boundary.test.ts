@@ -11,7 +11,7 @@
 // 覆盖范围（C12）：① 覆盖全部模块的 public 文件；② 覆盖全部模块的源码；③ 只读点名的文件；④ 由 `tsc` 检查。片段与绑定后条件的行为由
 // `rfc395-a7-owner-queries` 覆盖（两种数据库）；五处读模型的结果由既有的列表页对拍、任务列表路由、WS 投影与徽标计数用例覆盖。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -24,6 +24,7 @@ import type { createDatabaseTaskLifecycleWsProjection } from '../src/modules/tas
 import type { createDatabaseTaskListPage } from '../src/modules/task-execution/infrastructure/taskListPage'
 import type { WorkflowNameExpression } from '../src/modules/task-execution/infrastructure/taskRepositorySql'
 import type { TaskRouteOperationsDependencies } from '../src/modules/task-execution/composition/taskRouteOperations'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -41,10 +42,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Names a file exports: declarations with `export`, and `export { … }` lists (with or without a source). */

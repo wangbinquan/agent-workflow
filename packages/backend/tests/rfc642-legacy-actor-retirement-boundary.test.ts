@@ -21,7 +21,7 @@
 //
 // 覆盖范围（C12）：②③④ 的扫描覆盖 `packages/backend/src` 的全部源文件。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 import { Hono } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
@@ -36,6 +36,7 @@ import {
 import { actorFromAccount } from '@/modules/memory/application/actorFromAccount'
 import { RFC642_OLD, RFC642_RULE } from './helpers/rfc624MigrationReferenceRules'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -45,15 +46,11 @@ const ACTOR_NAMES = new Set(['Actor', 'ActorSource', 'ActorUser'])
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const srcRelative = (path: string) => relative(SRC, path).replaceAll('\\', '/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const PRODUCTION = walk(SRC).map((path) => ({
   path: srcRelative(path),

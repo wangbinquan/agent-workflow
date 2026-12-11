@@ -21,13 +21,13 @@ import {
   HostedExecutionLeaseLostError,
   hostedLeaseOf,
 } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 /** design §3: the five new files with the names each declares (in order) and offers. */
 const NEW_FILES: Readonly<

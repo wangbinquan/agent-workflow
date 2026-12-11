@@ -8,12 +8,12 @@
 //    不 import legacy `services/`、`@/db` 与他域。
 // ④ 生产应用里 `/api/code/*` 与 `/api/capability-templates*` 的路由元数据与响应不变。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { CODE_CAPABILITIES } from '@/modules/code-capability/domain/stageContract'
 import { lookupRouteMeta } from '@/platform/http/routeRegistry'
-import { importEdges, inboundBoundaryEdges, sourceUnit } from './architecture/census'
+import { importEdges, inboundBoundaryEdges, repoTsFiles, sourceUnit } from './architecture/census'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -37,10 +37,7 @@ const TRANSPORT_ALLOWLIST = new Set([
 ])
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /**

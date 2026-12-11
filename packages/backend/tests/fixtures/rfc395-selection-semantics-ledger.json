@@ -54,14 +54,24 @@
       "whyFrameless": "review 原地重开沿用跨 container 的旧 reuse 候选。"
     },
     {
-      "site": "src/modules/collaboration/infrastructure/review.ts#planRerun:1",
-      "path": "src/modules/collaboration/infrastructure/review.ts",
+      "site": "src/modules/collaboration/application/review/reviewDecision.ts#planRerun:1",
+      "path": "src/modules/collaboration/application/review/reviewDecision.ts",
       "symbol": "planRerun",
       "ordinal": 1,
-      "source": "args.taskExecutionParticipants .createRunSelectionReader(tx) .familyHistory( dv.taskId, { nodeId, iteration: run.iteration, runIds: upRuns.map((row) => row.id) }, { topLevelOnly: true }, )",
+      "source": "session.familyHistory( dv.taskId, { nodeId, iteration: run.iteration, runIds: upRuns.map((row) => row.id) }, { topLevelOnly: true }, )",
       "reference": "G3 #59",
-      "today": "同 task/node/iteration、顶层的最新 seq；容器身份由被选行继承。 II-b 明确用 runIds 限定已经审定的候选行。",
+      "today": "同 task/node/iteration、顶层的最新 seq；容器身份由被选行继承。 II-b 明确用 runIds 限定已经审定的候选行。RFC-685：随评审决定迁入 application，经重跑快照会话取读。",
       "whyFrameless": "旧 upstream rerun 查询没有 container 条件；不能改成当前 review 的 frame。"
+    },
+    {
+      "site": "src/modules/collaboration/infrastructure/review/reviewDecisionSession.ts#familyHistory:1",
+      "path": "src/modules/collaboration/infrastructure/review/reviewDecisionSession.ts",
+      "symbol": "familyHistory",
+      "ordinal": 1,
+      "source": "taskExecutionParticipants.createRunSelectionReader(tx).familyHistory(...args)",
+      "reference": "RFC-685 review rerun snapshot session",
+      "today": "评审重跑快照会话的委托入口：把调用方给出的 family/filter 原样交给快照事务上的表选择器。",
+      "whyFrameless": "这是会话成员的委托入口，是否限定 frame 由调用方（application 的 planRerun）的 family 决定。"
     },
     {
       "site": "src/modules/collaboration/infrastructure/taskDagCollaborationOperations.ts#loadUndispatchedParkTargets:1",

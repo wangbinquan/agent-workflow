@@ -312,9 +312,9 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
     why: 'clarify run 在**还没开跑**时就收到答案：直接从 pending 收成 done，不经过 running。表里 `resume-clarify` 只允许从 awaiting_human 出发。RFC-684 只把站点随交叉澄清短路的用例从 infrastructure 的 `clarify/service.ts` 迁到 application。',
   },
   {
-    site: 'modules/collaboration/infrastructure/review.ts:canceled',
+    site: 'modules/collaboration/application/review/reviewDecision.ts:canceled',
     offTable: ['done'],
-    why: '评审 supersede：新一轮评审到来时把上一轮已完成的 run 作废。**这是正常用户流程**——与 lifecycle.ts 头注释「never in normal flows」冲突，见 allowTerminal 账本同址条目。',
+    why: '评审 supersede：新一轮评审到来时把上一轮已完成的 run 作废。**这是正常用户流程**——与 lifecycle.ts 头注释「never in normal flows」冲突，见 allowTerminal 账本同址条目。RFC-685 只把站点随评审决定的用例从 infrastructure 的 `review.ts` 迁到 application。',
   },
   {
     // RFC-359 AC-1（第 9 刀）新增。`trySet` 补进语料后，20 个中立端口站点里**只有这一条**越界。
@@ -324,9 +324,9 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
     why: '`retry` 合并后用 `interrupted` 当中转态（`pending` 不在 RESUMABLE_TASK_STATUSES 里，会被 resume 准入当场拒掉），而级联取消旧世代子任务失败时任务必须失败关闭并留下 `retry-child-cancel-failed`。表里 `interrupted` 是终态、没有出边，所以这条靠 `allowTerminal: true` 越闸——见 allowTerminal 账本同址条目。退役那份实现同一处是 `pending → failed`（表内），中转态换了，这条边才浮出来。',
   },
   {
-    site: 'modules/collaboration/infrastructure/review.ts:pending',
+    site: 'modules/collaboration/application/review/reviewDecision.ts:pending',
     offTable: ['awaiting_human', 'done', 'pending', 'running'],
-    why: '评审兄弟级联：一条被打回时，同批兄弟 run 一并重置为 pending，无论它们当前处在哪一态。',
+    why: '评审兄弟级联：一条被打回时，同批兄弟 run 一并重置为 pending，无论它们当前处在哪一态。RFC-685 只把站点随评审决定的用例迁到 application。',
   },
 ]
 

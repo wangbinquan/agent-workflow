@@ -22,7 +22,7 @@
 
 import type { ReviewComment, ReviewCommentAnchor } from '@agent-workflow/shared'
 import { describe, expect, test } from 'bun:test'
-import { renderCommentsForPrompt } from '@/modules/collaboration/infrastructure/review'
+import { renderCommentsForPrompt } from '@/modules/collaboration/domain/reviewDecisionRules'
 import { recomputeOccurrenceIndex } from '@/modules/collaboration/domain/reviewCommentAnchor'
 
 // ---------------------------------------------------------------------------

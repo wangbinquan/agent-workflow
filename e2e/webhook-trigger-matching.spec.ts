@@ -17,9 +17,9 @@
 //   `resetWebhookTriggerStream`（services/webhookTriggers.ts:397）—— 人工重置
 //     按 streamKey 把计数清零。
 
-import { expect, test } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -27,12 +27,8 @@ test.setTimeout(180_000)
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit): Promise<Response> {

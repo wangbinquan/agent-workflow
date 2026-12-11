@@ -25,6 +25,7 @@ import type { loadPipelineManifest } from '@/modules/development-automation/appl
 import type { ReconcilerPorts } from '@/modules/development-automation/application/ports/reconcilerPorts'
 import { describeEachProvider } from './helpers/eachProvider'
 import { reconcilerPortsFor } from './helpers/developmentAutomation'
+import { sourceUnit } from './architecture/census'
 
 const APPLICATION = join(
   import.meta.dir,
@@ -123,8 +124,7 @@ const optionalSeen: OptionalKeys<{ readonly a?: 1; readonly b: 2 }> = 'a'
 // @ts-expect-error — an optional key is not a required one
 const optionalRequired: IsRequired<{ readonly a?: 1 }, 'a'> = true
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 /** `ReconcilerPorts` members as `name` / `name?`. */
 function declaredMembers(text: string): string[] {

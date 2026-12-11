@@ -24,6 +24,20 @@ import {
 const SLOT_DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/
 const SKIPPED_REAL_POSTGRESQL_PATTERN = /\(skip\).*real PostgreSQL/
 
+/**
+ * RFC-690 P0-7b: Gate files that compare SQLite vs PostgreSQL results inside the same process.
+ * They MUST keep dual-engine execution; all other gate files have their SQLite side covered by
+ * `test-backend` in the same CI run (or are PG-only) and run PostgreSQL-only here.
+ */
+export const POSTGRESQL_GATE_DUAL_ENGINE_PARITY_FILES = Object.freeze([
+  'packages/backend/tests/architecture/rfc359-w5-composition-root-route-surface.test.ts',
+  'packages/backend/tests/rfc311-perf-guards.test.ts',
+] as const)
+
+const POSTGRESQL_GATE_DUAL_ENGINE_PARITY_SET: ReadonlySet<string> = new Set(
+  POSTGRESQL_GATE_DUAL_ENGINE_PARITY_FILES,
+)
+
 export interface RunPostgresqlGateArgs {
   concurrency: number
   logOut?: string
@@ -140,6 +154,24 @@ export function buildPostgresqlSlotEnv(
     env.AW_TEST_JOB_IMMUTABLE_ROOT = '1'
   }
   return env
+}
+
+export function buildPostgresqlGateFileEnv(
+  file: string,
+  slotEnv: Record<string, string | undefined>,
+  baseEnv: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  if (POSTGRESQL_GATE_DUAL_ENGINE_PARITY_SET.has(file)) {
+    return slotEnv
+  }
+  const explicitProviders = baseEnv.AW_TEST_PROVIDERS?.trim()
+  if (explicitProviders) {
+    return slotEnv
+  }
+  return {
+    ...slotEnv,
+    AW_TEST_PROVIDERS: 'postgresql',
+  }
 }
 
 export function assertNoSkippedRealPostgresql(combinedOutput: string): void {
@@ -293,9 +325,10 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
           const index = scheduledIndices[pos]!
           const file = files[index]!
           const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url, workerIndex)
+          const fileEnv = buildPostgresqlGateFileEnv(file, slotEnv, baseEnv)
           try {
             const startedAt = Date.now()
-            const { exitCode, output } = await runFile(file, slotEnv, options.repoRoot)
+            const { exitCode, output } = await runFile(file, fileEnv, options.repoRoot)
             orderedResults[index] = {
               file,
               slot: slotInfo.slot,

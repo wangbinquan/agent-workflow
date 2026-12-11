@@ -100,12 +100,18 @@ describe('RFC-466 —— 两个兼容 facade 退役', () => {
 
 describe('RFC-466 —— 原消费方改取 owner 的合同', () => {
   test('collaboration 评审写路径用自己的任务角色端口', () => {
-    const review = read('modules/collaboration/infrastructure/review.ts')
+    // RFC-685: the admission moved with the review decision into collaboration's application layer; the task role
+    // policy is the use case's dependency (no longer a field of the decision's arguments).
+    const review = read('modules/collaboration/application/review/reviewDecision.ts')
     expect(review).toContain(
       'const role = taskRolePolicy.resolveTaskRole(actor, ownerUserId, isMember)',
     )
-    expect(review).toContain('  const role = assertActingMember(\n    args.taskRolePolicy,\n')
+    expect(review).toContain(
+      '  const role = assertActingMember(\n    taskRolePolicy,\n    args.actor,\n',
+    )
+    expect(review).toContain('dependencies.taskRolePolicy,')
     expect(review).not.toMatch(/import \{[^}]*\bresolveTaskRole\b[^}]*\} from/)
+    expect(read('modules/collaboration/infrastructure/review.ts')).not.toContain('resolveTaskRole')
   })
 
   test('integration 取 resource-catalog public/queries、knowledge-evolution 取 public/types', () => {

@@ -12,20 +12,17 @@
 // 用例刻意**不碰页面上的任何东西**：不点刷新、不切页签、不重新导航。
 // 唯一的动作发生在浏览器之外（一次 HTTP 写），然后只等界面自己变。
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.setTimeout(120_000)
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 async function req(path: string, init?: RequestInit): Promise<Response> {

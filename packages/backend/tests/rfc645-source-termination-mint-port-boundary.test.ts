@@ -13,7 +13,7 @@
 //
 // 覆盖范围（C12）：① 覆盖 integration 的全部源文件；② 的声明扫描覆盖 `packages/backend/src` 全部源文件的顶层声明。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import type { SourceTerminationCapabilityMint } from '@/modules/integration/application/ports/mrTerminalControl'
@@ -21,6 +21,7 @@ import {
   mintSourceTerminationEffectCapability,
   sourceTerminationCapabilityMatches,
 } from '@/modules/task-execution/application/sourceTerminationCapability'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -29,15 +30,11 @@ const PORT = `${INTEGRATION}application/ports/mrTerminalControl`
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const srcRelative = (path: string) => relative(SRC, path).replaceAll('\\', '/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function targetOf(fromSrcRelative: string, specifier: string): string | null {
   // Normalized on both branches, so `@/modules/integration/../task-execution/…` cannot slip past ①.

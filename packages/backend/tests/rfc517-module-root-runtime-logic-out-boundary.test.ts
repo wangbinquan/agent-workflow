@@ -36,13 +36,13 @@ import {
 } from '@/modules/task-execution/infrastructure/taskExecutionModule'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
 import { removeTempDirSync } from './fixtures/tempDir'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const PLATFORM = 'modules/digital-employee/application/platformInventoryParticipant'
 const VIEW = 'modules/digital-employee/application/employeeDefinitionView'

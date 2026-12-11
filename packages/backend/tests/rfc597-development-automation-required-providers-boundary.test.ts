@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import type { DevelopmentAutomationProviders } from '@/modules/development-automation/composition'
 import { unusedDevelopmentProviders } from './helpers/developmentAutomation'
+import { sourceUnit } from './architecture/census'
 
 const COMPOSITION = join(
   import.meta.dir,
@@ -51,8 +52,7 @@ const noOptionalProvider: [OptionalKeys<DevelopmentAutomationProviders>] extends
   ? true
   : never = true
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function interfaceOf(source: ts.SourceFile, name: string): ts.InterfaceDeclaration | undefined {
   return source.statements.find(

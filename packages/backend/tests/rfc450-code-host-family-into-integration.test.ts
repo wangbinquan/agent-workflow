@@ -8,7 +8,7 @@
 // ③ MR 用例只经绑定里的 `requests` 发请求。
 // ④ 装配：个人凭据路由用的探测把出站 fetch 注入点绑在 composition 上。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { CodeHostProvider, CodeHostTestResult } from '@agent-workflow/shared'
 import { testCodeHostConnection } from '@/modules/integration/application/codeHostConnectionTest'
@@ -22,16 +22,13 @@ import type {
 import type { CodeHostConnectionCredential } from '@/modules/integration/application/ports/codeHostConnections'
 import { composeCodeHostConnectionProbe } from '@/modules/integration/composition'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
@@ -48,8 +45,7 @@ function targetOf(from: string, specifier: string): string | null {
 
 function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
   return files.flatMap((path) => {
-    const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const unit = cachedSourceUnit(path, REPO_ROOT)
     return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
       .filter((specifier) => matches(targetOf(path, specifier) ?? ''))
       .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)

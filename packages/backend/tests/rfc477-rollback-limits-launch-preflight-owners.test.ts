@@ -305,8 +305,11 @@ describe('RFC-477 —— R1 销账与方向', () => {
 
   test('collaboration 只经自有端口取回滚，不取 task-execution 的回滚内部；bootstrap 交 task-execution 的实现', () => {
     // RFC-683: the clarify self rollback's use case moved into application; its store binds the factory.
+    // RFC-685: the review rerun plan moved into application too; its session file binds the factory.
     for (const path of [
       CO + 'infrastructure/review.ts',
+      CO + 'application/review/reviewDecision.ts',
+      CO + 'infrastructure/review/reviewDecisionSession.ts',
       CO + 'application/clarify/autoDispatch.ts',
       CO + 'infrastructure/clarify/autoDispatchStore.ts',
       CO + 'infrastructure/taskExecutionParticipantBindings.ts',
@@ -320,7 +323,7 @@ describe('RFC-477 —— R1 销账与方向', () => {
     }
     // Positive control: both callers go through the bindings' factory, and the bindings type it with the own port.
     for (const path of [
-      CO + 'infrastructure/review.ts',
+      CO + 'infrastructure/review/reviewDecisionSession.ts',
       CO + 'infrastructure/clarify/autoDispatchStore.ts',
     ])
       expect([path, read(path).includes('.createNodeRunWorkspaceRollback(db)')]).toEqual([

@@ -19,13 +19,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const DA = 'modules/development-automation'
 const COMPOSITION = `${DA}/composition/digitalEmployeeWorkspace`
@@ -615,7 +615,8 @@ describe('RFC-496 ⑤ 新文件的依赖面是闭集、不用进程全局', () =
       `import type { EmployeeReactionRoundQueryPort } from '@/modules/digital-employee/public/types'`,
       `import { GIT_METADATA_SKIP_PREFIXES } from '../domain/gitMetadataOwnership'`,
       `import { withSelectedAutomationWorkspaceEffects } from './automationWorkspaceEffectLifetime'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import { selectedAutomationWorkspaceEffects } from '../infrastructure/automationWorkspaceEffects'`,
       `import { composeDevelopmentEmployeeWorkspace } from '../composition/digitalEmployeeWorkspace'`,
       `import type { EmployeeCase } from '@/modules/digital-employee/domain/model'`,

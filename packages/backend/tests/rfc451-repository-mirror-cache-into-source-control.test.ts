@@ -8,7 +8,7 @@
 // ④ 合同的删除与快照沿用镜像缓存 / 批量导入的语义（未知镜像 404、未知批次为 null）。
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
   composeCachedRepositoryOperations,
@@ -17,17 +17,14 @@ import {
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
 import type { RepositoryWorkspaceStore } from '@/modules/source-control/ports/repositoryWorkspaceStore'
 import { NotFoundError } from '@/platform/errors/domainErrors'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MOVED = ['services/gitRepoCache', 'services/repoBatchImport', 'services/submoduleRefresh']
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
@@ -44,8 +41,7 @@ function targetOf(from: string, specifier: string): string | null {
 
 function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
   return files.flatMap((path) => {
-    const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const unit = cachedSourceUnit(path, REPO_ROOT)
     return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
       .filter((specifier) => matches(targetOf(path, specifier) ?? ''))
       .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)

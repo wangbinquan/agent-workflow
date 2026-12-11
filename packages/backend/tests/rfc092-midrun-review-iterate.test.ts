@@ -46,10 +46,8 @@ import { join } from 'node:path'
 import { monotonicFactory } from 'ulid'
 const ulid = monotonicFactory() // 同毫秒插入仍保 id 单调（pure-id freshness）
 import { createInMemoryDb, type DbClient } from '../src/db/client'
-import {
-  addReviewComment,
-  submitReviewDecision,
-} from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { submitTaskContinuation } from '../src/modules/task-execution/application/submitTaskContinuation'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'

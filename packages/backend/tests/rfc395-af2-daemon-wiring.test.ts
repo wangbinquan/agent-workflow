@@ -15,11 +15,9 @@ import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/co
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { readCommittedReviewArtifactBody } from '@/modules/collaboration/public/queries'
-import {
-  dispatchReviewNode,
-  rowToDocVersion,
-  readDocVersionBody,
-} from '@/modules/collaboration/infrastructure/review'
+import { dispatchReviewNode } from '@/modules/collaboration/infrastructure/review'
+import { rowToDocVersion } from '@/modules/collaboration/domain/reviewDocumentRows'
+import { readDocVersionBody } from '@/modules/collaboration/infrastructure/review/reviewDocumentBodies'
 import { createLocalRuntimeContent } from '@/bootstrap/contentRuntime'
 import { createLocalReviewArtifacts } from '@/modules/collaboration/composition/contentArtifacts'
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'

@@ -8,10 +8,10 @@
 // ③ 方向：两个 OIDC 路由不 import `services/`；identity-access 与 `auth/` 下没有任何对 `services/` 的 import——依赖规则
 //    `no-auth-to-services` 只拦值边，这里连类型边也锁住（原先 `auth/oidc/identity.ts` 有一条）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -31,8 +31,7 @@ function walk(dir: string): string[] {
 
 /** 文件的全部模块说明符（静态 / 类型 / 动态 import、export-from、require），去重；与 R1 账本同一口径。 */
 function specifiersOf(path: string): string[] {
-  const rel = relative(REPO_ROOT, path).split('\\').join('/')
-  const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+  const unit = cachedSourceUnit(path, REPO_ROOT)
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 

@@ -1082,6 +1082,35 @@ export const RFC684_RULE: MigrationReferenceRule = {
   oldPaths: RFC684_OLD,
 }
 
+// RFC-685 (RFC-294 S15 batch 6a): the review decision family left collaboration's `infrastructure/review.ts` for
+// application (`application/review/reviewDecision.ts`), the comment renderer and the row mapper for domain, the body read
+// for `infrastructure/review/reviewDocumentBodies.ts`. `review.ts` stays (the dispatch, the route operations and the
+// prompt context, RFC-686 / RFC-687), so the rule forbids the moved names on it (no forwarding re-export). Its only consumer
+// gone, the infrastructure wrapper of the workspace rollback plan (it defaulted the git snapshot inspector) is deleted: the
+// decision's dependencies supply the inspector and the use case calls the application function.
+export const RFC685_RULE: MigrationReferenceRule = {
+  id: 'RFC-685',
+  sourceFile: 'packages/backend/tests/rfc685-review-decision-application-boundary.test.ts',
+  title:
+    '没有文件再从 collaboration infrastructure 的 review.ts 取迁走的评审决定族、评论渲染、行映射与正文读取，也不再取已删除的回滚计划包装',
+  oldPaths: ['modules/collaboration/infrastructure/prepareWorkspaceRollbackPlan'],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/collaboration/infrastructure/review',
+      names: [
+        'submitReviewDecision',
+        'SubmitReviewDecisionArgs',
+        'SubmitReviewDecisionResult',
+        'ReviewBatchComment',
+        'renderCommentsForPrompt',
+        'RenderCommentsForPromptOptions',
+        'rowToDocVersion',
+        'readDocVersionBody',
+      ],
+    },
+  ],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1128,6 +1157,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC682_RULE,
   RFC683_RULE,
   RFC684_RULE,
+  RFC685_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

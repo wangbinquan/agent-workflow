@@ -233,52 +233,77 @@ function replaced(seed: OverlaySeed, row: OverlayRow, base: Row): Row {
   return copy
 }
 
-function applySqliteOverlay(built: BuiltRelease, seed: OverlaySeed): void {
+function insertSqliteOverlayRows(db: Database, built: BuiltRelease, seed: OverlaySeed): void {
+  db.transaction(() => {
+    for (const [index, row] of rowsFor(seed, 'sqlite').entries()) {
+      const label = `${seed.scenario} row ${index} (${row.op} ${row.table})`
+      const allowed = new Set(columns(db, row.table).map(({ name }) => name))
+      invariant(allowed.size > 0, `${label}: table absent from v0.19.2`)
+      for (const name of [...Object.keys(row.values), ...Object.keys(row.replace ?? {})])
+        invariant(allowed.has(name), `${label}: column absent from v0.19.2: ${name}`)
+      let values: Record<string, SQLQueryBindings>
+      if (row.op === 'clone') {
+        invariant(row.from && Object.keys(row.from).length, `${label}: clone needs a selector`)
+        const selector = Object.keys(row.from)
+        const found = db
+          .query<
+            Row,
+            SQLQueryBindings[]
+          >(`SELECT * FROM ${quoteIdentifier(row.table)} WHERE ${selector.map((name) => `${quoteIdentifier(name)} IS ?`).join(' AND ')}`)
+          .all(...selector.map((name) => sqliteValue(row.from![name]!, built.home)))
+        equal(found.length, 1, `${label}: clone source rows`)
+        values = replaced(seed, row, found[0]!) as Record<string, SQLQueryBindings>
+      } else {
+        invariant(!row.from && !row.replace, `${label}: insert takes values only`)
+        values = {}
+      }
+      for (const [name, value] of Object.entries(row.values))
+        values[name] = sqliteValue(value, built.home)
+      const names = Object.keys(values)
+      db.query(
+        `INSERT INTO ${quoteIdentifier(row.table)} (${names.map(quoteIdentifier).join(',')}) VALUES (${names.map(() => '?').join(',')})`,
+      ).run(...names.map((name) => values[name]!))
+    }
+  })()
+}
+
+function applySqliteOverlays(built: BuiltRelease, seeds: readonly OverlaySeed[]): void {
   const db = new Database(built.sourcePath)
   try {
-    // The ledger itself is inserted without FK enforcement (buildSeedDatabase); the overlay is
-    // ordered parent-first and its intended violations are asserted exactly below.
+    // The ledger itself is inserted without FK enforcement (buildSeedDatabase); the overlays are
+    // applied in two stages so zero-violation seeds are verified clean BEFORE any intentional
+    // foreignKeyViolations seed (such as `set-aside`) is inserted.
     db.exec('PRAGMA foreign_keys=OFF')
-    db.transaction(() => {
-      for (const [index, row] of rowsFor(seed, 'sqlite').entries()) {
-        const label = `${seed.scenario} row ${index} (${row.op} ${row.table})`
-        const allowed = new Set(columns(db, row.table).map(({ name }) => name))
-        invariant(allowed.size > 0, `${label}: table absent from v0.19.2`)
-        for (const name of [...Object.keys(row.values), ...Object.keys(row.replace ?? {})])
-          invariant(allowed.has(name), `${label}: column absent from v0.19.2: ${name}`)
-        let values: Record<string, SQLQueryBindings>
-        if (row.op === 'clone') {
-          invariant(row.from && Object.keys(row.from).length, `${label}: clone needs a selector`)
-          const selector = Object.keys(row.from)
-          const found = db
-            .query<
-              Row,
-              SQLQueryBindings[]
-            >(`SELECT * FROM ${quoteIdentifier(row.table)} WHERE ${selector.map((name) => `${quoteIdentifier(name)} IS ?`).join(' AND ')}`)
-            .all(...selector.map((name) => sqliteValue(row.from![name]!, built.home)))
-          equal(found.length, 1, `${label}: clone source rows`)
-          values = replaced(seed, row, found[0]!) as Record<string, SQLQueryBindings>
-        } else {
-          invariant(!row.from && !row.replace, `${label}: insert takes values only`)
-          values = {}
-        }
-        for (const [name, value] of Object.entries(row.values))
-          values[name] = sqliteValue(value, built.home)
-        const names = Object.keys(values)
-        db.query(
-          `INSERT INTO ${quoteIdentifier(row.table)} (${names.map(quoteIdentifier).join(',')}) VALUES (${names.map(() => '?').join(',')})`,
-        ).run(...names.map((name) => values[name]!))
-      }
-    })()
-    const violations = db
-      .query<{ table: string }, []>('PRAGMA foreign_key_check')
-      .all()
-      .map((violation) => violation.table)
-    equal(
-      [...new Set(violations)].sort(),
-      [...(seed.foreignKeyViolations ?? [])].sort(),
-      `${seed.scenario}: the old database's own foreign-key violations`,
-    )
+    const cleanSeeds = seeds.filter((seed) => (seed.foreignKeyViolations ?? []).length === 0)
+    const violatingSeeds = seeds.filter((seed) => (seed.foreignKeyViolations ?? []).length > 0)
+    for (const seed of cleanSeeds) insertSqliteOverlayRows(db, built, seed)
+    if (cleanSeeds.length > 0) {
+      const cleanViolations = db
+        .query<{ table: string }, []>('PRAGMA foreign_key_check')
+        .all()
+        .map((violation) => violation.table)
+      equal(
+        [...new Set(cleanViolations)].sort(),
+        [],
+        `${cleanSeeds.map((s) => s.scenario).join('+')}: unexpected foreign-key violations`,
+      )
+    }
+    const expectedViolations = new Set<string>()
+    for (const seed of violatingSeeds) {
+      insertSqliteOverlayRows(db, built, seed)
+      for (const table of seed.foreignKeyViolations ?? []) expectedViolations.add(table)
+    }
+    if (violatingSeeds.length > 0) {
+      const violations = db
+        .query<{ table: string }, []>('PRAGMA foreign_key_check')
+        .all()
+        .map((violation) => violation.table)
+      equal(
+        [...new Set(violations)].sort(),
+        [...expectedViolations].sort(),
+        `${violatingSeeds.map((s) => s.scenario).join('+')}: the old database's own foreign-key violations`,
+      )
+    }
     equal(db.query('PRAGMA quick_check').all(), [{ quick_check: 'ok' }], 'overlay quick_check')
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     built.before = sqliteSnapshot(db)
@@ -287,8 +312,12 @@ function applySqliteOverlay(built: BuiltRelease, seed: OverlaySeed): void {
   }
 }
 
-async function applyPostgresqlOverlay(built: BuiltRelease, seed: OverlaySeed): Promise<void> {
-  invariant(built.database && built.contract, `${seed.scenario}: PostgreSQL source absent`)
+async function applyPostgresqlOverlays(
+  built: BuiltRelease,
+  seeds: readonly OverlaySeed[],
+): Promise<void> {
+  const labelPrefix = seeds.map((s) => s.scenario).join('+')
+  invariant(built.database && built.contract, `${labelPrefix}: PostgreSQL source absent`)
   // PostgreSQL enforces the old foreign keys: rows that break them are SQLite-only overlay rows,
   // and an insert that broke one here fails the transaction.
   const sql = built.database.sql
@@ -311,47 +340,60 @@ async function applyPostgresqlOverlay(built: BuiltRelease, seed: OverlaySeed): P
   }
   await sql.begin(async (tx) => {
     await tx.unsafe('SET LOCAL search_path TO agent_workflow, public')
-    for (const [index, row] of rowsFor(seed, 'postgresql').entries()) {
-      const label = `${seed.scenario} row ${index} (${row.op} ${row.table})`
-      const table = physical(row.table)
-      for (const name of [...Object.keys(row.values), ...Object.keys(row.replace ?? {})])
-        invariant(types.has(`${table}.${name}`), `${label}: column absent from v0.19.2: ${name}`)
-      let values: Record<string, unknown>
-      if (row.op === 'clone') {
-        invariant(row.from && Object.keys(row.from).length, `${label}: clone needs a selector`)
-        const selector = Object.keys(row.from)
-        const found = await tx.unsafe<Row[]>(
-          `SELECT * FROM agent_workflow.${quoteIdentifier(table)} WHERE ${selector.map((name, i) => `${quoteIdentifier(name)} = $${i + 1}`).join(' AND ')}`,
-          selector.map((name) => bind(table, name, row.from![name]!)),
+    for (const seed of seeds) {
+      for (const [index, row] of rowsFor(seed, 'postgresql').entries()) {
+        const label = `${seed.scenario} row ${index} (${row.op} ${row.table})`
+        const table = physical(row.table)
+        for (const name of [...Object.keys(row.values), ...Object.keys(row.replace ?? {})])
+          invariant(types.has(`${table}.${name}`), `${label}: column absent from v0.19.2: ${name}`)
+        let values: Record<string, unknown>
+        if (row.op === 'clone') {
+          invariant(row.from && Object.keys(row.from).length, `${label}: clone needs a selector`)
+          const selector = Object.keys(row.from)
+          const found = await tx.unsafe<Row[]>(
+            `SELECT * FROM agent_workflow.${quoteIdentifier(table)} WHERE ${selector.map((name, i) => `${quoteIdentifier(name)} = $${i + 1}`).join(' AND ')}`,
+            selector.map((name) => bind(table, name, row.from![name]!)),
+          )
+          equal(found.length, 1, `${label}: clone source rows`)
+          values = replaced(seed, row, { ...found[0]! })
+        } else {
+          invariant(!row.from && !row.replace, `${label}: insert takes values only`)
+          values = {}
+        }
+        for (const [name, value] of Object.entries(row.values))
+          values[name] = bind(table, name, value)
+        const names = Object.keys(values)
+        await tx.unsafe(
+          `INSERT INTO agent_workflow.${quoteIdentifier(table)} (${names.map(quoteIdentifier).join(',')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(',')})`,
+          names.map((name) => values[name]),
         )
-        equal(found.length, 1, `${label}: clone source rows`)
-        values = replaced(seed, row, { ...found[0]! })
-      } else {
-        invariant(!row.from && !row.replace, `${label}: insert takes values only`)
-        values = {}
       }
-      for (const [name, value] of Object.entries(row.values))
-        values[name] = bind(table, name, value)
-      const names = Object.keys(values)
-      await tx.unsafe(
-        `INSERT INTO agent_workflow.${quoteIdentifier(table)} (${names.map(quoteIdentifier).join(',')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(',')})`,
-        names.map((name) => values[name]),
-      )
     }
   })
   built.before = await pgSnapshot(sql)
 }
 
+/** Writes one or more disjoint overlays into the stopped v0.19.2 installation, then refreshes `built.before`. */
+export async function applyOverlays(
+  built: BuiltRelease,
+  seeds: readonly OverlaySeed[],
+): Promise<void> {
+  invariant(seeds.length > 0, 'at least one overlay seed is required')
+  for (const seed of seeds) {
+    invariant(
+      seed.providers.includes(built.provider),
+      `${seed.scenario}: no ${built.provider} variant`,
+    )
+    materializeOverlayContent(built, seed)
+    await materializeOverlayWorktrees(built, seed)
+  }
+  if (built.provider === 'sqlite') applySqliteOverlays(built, seeds)
+  else await applyPostgresqlOverlays(built, seeds)
+}
+
 /** Writes the overlay into the stopped v0.19.2 installation, then refreshes `built.before`. */
 export async function applyOverlay(built: BuiltRelease, seed: OverlaySeed): Promise<void> {
-  invariant(
-    seed.providers.includes(built.provider),
-    `${seed.scenario}: no ${built.provider} variant`,
-  )
-  materializeOverlayContent(built, seed)
-  await materializeOverlayWorktrees(built, seed)
-  if (built.provider === 'sqlite') applySqliteOverlay(built, seed)
-  else await applyPostgresqlOverlay(built, seed)
+  await applyOverlays(built, [seed])
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -717,31 +759,40 @@ export function checkCompleteValidation(oracle: ResolutionOracle, target: Snapsh
 }
 
 /**
- * Compares the upgraded target with the scenario's hand-written expectations. All failures are
- * collected so one run reports every difference.
+ * RFC-690 P0-2: Compares one composite upgraded target against all constituent scenarios'
+ * hand-written oracle expectations, unioning global settlements while evaluating every
+ * scenario's rows, dispositions, records, artifacts, finalize receipts and history packages
+ * under its own `MatchContext`.
  */
-export function checkResolutionOracle(
+export function checkCompositeResolutionOracle(
   built: BuiltRelease,
-  seed: OverlaySeed,
+  seeds: readonly OverlaySeed[],
   oracle: ResolutionOracle,
   target: Snapshot,
 ): void {
-  const scenario = oracle.scenarios[seed.scenario]
-  invariant(scenario, `oracle has no scenario ${seed.scenario}`)
+  invariant(seeds.length > 0, 'at least one overlay seed is required')
   const provider = built.provider
-  const ctx: MatchContext = { scenario: seed.scenario, seed }
   const failures: unknown[] = []
-  const attempt = (label: string, body: () => void) => {
+  const attempt = (prefix: string, label: string, body: () => void) => {
     try {
       body()
     } catch (error) {
-      failures.push(new Error(`${seed.scenario} ${label}: ${String(error)}`))
+      failures.push(new Error(`${prefix} ${label}: ${String(error)}`))
     }
   }
-  const fail = (label: string, detail: string | null) => {
-    if (detail) failures.push(new Error(`${seed.scenario} ${label}: ${detail}`))
+  const fail = (prefix: string, label: string, detail: string | null) => {
+    if (detail) failures.push(new Error(`${prefix} ${label}: ${detail}`))
   }
-  attempt('validation', () => checkCompleteValidation(oracle, target))
+
+  const scenarioEntries = seeds.map((seed) => {
+    const scenario = oracle.scenarios[seed.scenario]
+    invariant(scenario, `oracle has no scenario ${seed.scenario}`)
+    return { seed, scenario }
+  })
+  const compositeLabel = seeds.map((s) => s.scenario).join('+')
+  const allSettlements = scenarioEntries.flatMap(({ scenario }) => scenario.settlements)
+
+  attempt(compositeLabel, 'validation', () => checkCompleteValidation(oracle, target))
   const run = (target.get('aw_meta_migration_runs') ?? [])[0]
   const plan = run
     ? (parse(run.conversion_plan_json) as {
@@ -755,16 +806,16 @@ export function checkResolutionOracle(
         }[]
       })
     : undefined
-  attempt('plan', () => {
+  attempt(compositeLabel, 'plan', () => {
     invariant(plan, 'no conversion plan')
     equal(plan.resolution, 'automatic', 'the conversion plan records automatic resolution')
     const settled = plan.settlements ?? []
     equal(
       settled.map((entry) => entry.taskId).sort(),
-      scenario.settlements.map((entry) => entry.taskId).sort(),
+      allSettlements.map((entry) => entry.taskId).sort(),
       'exactly the expected tasks are ended (design §3.2.1)',
     )
-    for (const wanted of scenario.settlements) {
+    for (const wanted of allSettlements) {
       const actual = settled.find((entry) => entry.taskId === wanted.taskId)
       if (!actual) continue
       equal(
@@ -782,8 +833,8 @@ export function checkResolutionOracle(
     }
   })
   // proposal §6 item 1: every task the oracle does not end keeps its status.
-  attempt('unchanged tasks', () => {
-    const ended = new Set(scenario.settlements.map((entry) => entry.taskId))
+  attempt(compositeLabel, 'unchanged tasks', () => {
+    const ended = new Set(allSettlements.map((entry) => entry.taskId))
     for (const source of built.before.get('tasks') ?? []) {
       if (ended.has(String(source.id))) continue
       const migrated = selectRows(target, 'tasks', { id: String(source.id) })
@@ -791,175 +842,197 @@ export function checkResolutionOracle(
       equal(migrated[0]!.status, source.status, `task ${String(source.id)} keeps its status`)
     }
   })
-  for (const expected of scenario.rows.filter((entry) => applies(entry, provider)))
-    attempt(`row ${expected.table} ${JSON.stringify(expected.key)}`, () => {
-      const found = selectRows(target, expected.table, expected.key)
-      if (expected.expect === 'absent') {
-        equal(found.length, 0, `absent (${expected.why})`)
-        return
-      }
-      equal(found.length, 1, `present (${expected.why})`)
-      const sourceRow = selectRows(built.before, expected.table, expected.key)[0]
-      fail(
-        `row ${expected.table} ${JSON.stringify(expected.key)}`,
-        mismatch(found[0], expected.columns ?? {}, { ...ctx, sourceRow }),
-      )
-    })
+
   const dispositions = target.get('aw_meta_migration_row_dispositions') ?? []
   const archives = target.get('aw_meta_migration_archives') ?? []
-  for (const expected of (scenario.dispositions ?? []).filter((entry) => applies(entry, provider)))
-    attempt(`disposition ${expected.sourceTable}`, () => {
-      const key = String(concrete(expected.sourceKey, ctx))
-      const found = dispositions.filter(
-        (row) => row.source_table === expected.sourceTable && row.source_key === key,
-      )
-      const matching = found.filter(
-        (row) =>
-          row.class === expected.class &&
-          (expected.kind === undefined || row.kind === expected.kind) &&
-          (expected.decisionCode === undefined ||
-            mismatch(
-              (parse(row.decision_json ?? 'null') as { code?: string } | null)?.code,
-              expected.decisionCode,
-              ctx,
-            ) === null),
-      )
-      invariant(
-        matching.length > 0,
-        `${key}: no ${expected.class}/${expected.kind ?? '*'} disposition (${expected.why}); found ${JSON.stringify(found.map((row) => [row.class, row.kind, row.decision_json]))}`,
-      )
-      if (expected.class !== 'archived') return
-      for (const row of matching) {
-        const archive = archives.filter((entry) => entry.archive_ref === row.archive_ref)
-        equal(archive.length, 1, `${key}: the set-aside row has its archive`)
-        const bytes = archive[0]!.bytes as Uint8Array
-        equal(`archive:sha256:${sha256(bytes)}`, row.archive_ref, `${key}: archive digest`)
-        const payload = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
-          canonical?: { key?: unknown }
-          raw?: unknown
-        }
-        // The archive carries the source row as it was read (design §3.3): its key cells are
-        // the source key's cells.
-        equal(
-          payload.canonical?.key,
-          (JSON.parse(key.slice(4)) as [string, unknown[]])[1],
-          `${key}: archive holds the source row`,
-        )
-        if (expected.raw === 'present')
-          invariant(payload.raw !== null && payload.raw !== undefined, `${key}: raw evidence`)
-        if (expected.raw === 'absent') equal(payload.raw ?? null, null, `${key}: no raw evidence`)
-      }
-    })
   const records = (target.get('aw_meta_migration_records') ?? []).map((row) => ({
     unitId: String(row.unit_id),
     record: parse(row.record_json) as { kind: string; code?: string; payload?: unknown },
   }))
-  for (const expected of (scenario.records ?? []).filter((entry) => applies(entry, provider)))
-    attempt(`record ${expected.code ?? `${expected.codePrefix}*`}`, () => {
-      const candidates = records.filter(
-        ({ record }) =>
-          record.kind === 'decision' &&
-          typeof record.code === 'string' &&
-          (expected.code === undefined || record.code === expected.code) &&
-          (expected.codePrefix === undefined || record.code.startsWith(expected.codePrefix)),
-      )
-      const matching = candidates.filter(
-        ({ record }) => mismatch(record.payload, expected.payload, ctx) === null,
-      )
-      invariant(
-        matching.length > 0,
-        `no matching decision record (${expected.why}); closest: ${JSON.stringify(
-          candidates
-            .slice(0, 5)
-            .map(({ record }) => [record.code, mismatch(record.payload, expected.payload, ctx)]),
-        )}`,
-      )
-    })
   const receipts = target.get('aw_meta_migration_artifact_receipts') ?? []
-  for (const expected of (scenario.artifacts ?? []).filter((entry) => applies(entry, provider)))
-    attempt(`artifact ${expected.sourceTable}.${expected.sourceColumn}`, () => {
-      const key = String(concrete(expected.sourceKey, ctx))
-      const found = receipts.filter(
-        (row) =>
-          row.source_table === expected.sourceTable &&
-          row.source_key === key &&
-          row.source_column === expected.sourceColumn,
-      )
-      invariant(found.length > 0, `${key}: no artifact receipt (${expected.why})`)
-      for (const row of found)
+
+  for (const { seed, scenario } of scenarioEntries) {
+    const ctx: MatchContext = { scenario: seed.scenario, seed }
+    for (const expected of scenario.rows.filter((entry) => applies(entry, provider)))
+      attempt(seed.scenario, `row ${expected.table} ${JSON.stringify(expected.key)}`, () => {
+        const found = selectRows(target, expected.table, expected.key)
+        if (expected.expect === 'absent') {
+          equal(found.length, 0, `absent (${expected.why})`)
+          return
+        }
+        equal(found.length, 1, `present (${expected.why})`)
+        const sourceRow = selectRows(built.before, expected.table, expected.key)[0]
         fail(
-          `artifact ${expected.sourceTable}.${expected.sourceColumn}`,
-          mismatch(row, expected.columns, ctx),
+          seed.scenario,
+          `row ${expected.table} ${JSON.stringify(expected.key)}`,
+          mismatch(found[0], expected.columns ?? {}, { ...ctx, sourceRow }),
         )
-    })
-  for (const expected of (scenario.finalize ?? []).filter((entry) => applies(entry, provider)))
-    attempt(`finalize ${expected.targetTable}`, () => {
-      const key = String(concrete(expected.targetKey, ctx))
-      const matching = records.filter(
-        ({ unitId, record }) =>
-          unitId.startsWith('v3:finalize:reference:') &&
-          record.code === 'v3-finalize-reference' &&
-          mismatch(
-            record.payload,
-            {
-              targetTable: expected.targetTable,
-              targetKey: key,
-              foreignKey: expected.foreignKey,
-              references: expected.references,
-              action: expected.action,
-            },
-            ctx,
-          ) === null,
-      )
-      equal(matching.length, 1, `one finalize disposition for ${key} (${expected.why})`)
-      if (expected.action === 'set-aside') {
-        const ref = (matching[0]!.record.payload as { archive?: string }).archive
-        const archive = archives.filter((entry) => entry.archive_ref === ref)
-        equal(archive.length, 1, `${key}: finalize archive`)
-        equal(archive[0]!.kind, 'deleted-row', `${key}: finalize archive kind`)
-      }
-    })
-  if (scenario.historyPackages)
-    attempt('history packages', () => {
-      const packages = target.get('code_history_archives') ?? []
-      const index = target.get('code_history_id_index') ?? []
-      const setAside = scenario.historyPackages!.setAside ?? []
-      for (const table of scenario.historyPackages!.tables) {
-        const source = built.before.get(table)
-        invariant(source, `history table absent from the source: ${table}`)
-        const packaged = source.length - setAside.filter((entry) => entry.table === table).length
-        const found = packages.filter((row) => row.source_table === table)
-        // T0-7: one package per table, its index complete, or the daemon cannot start.
-        equal(found.length, 1, `exactly one package for ${table}`)
-        equal(
-          Number(found[0]!.row_count),
-          packaged,
-          `${table} package holds every source row that was not set aside`,
+      })
+    for (const expected of (scenario.dispositions ?? []).filter((entry) =>
+      applies(entry, provider),
+    ))
+      attempt(seed.scenario, `disposition ${expected.sourceTable}`, () => {
+        const key = String(concrete(expected.sourceKey, ctx))
+        const found = dispositions.filter(
+          (row) => row.source_table === expected.sourceTable && row.source_key === key,
         )
-        equal(
-          index.filter((row) => row.archive_id === found[0]!.id).length,
-          packaged,
-          `${table} index covers the package`,
+        const matching = found.filter(
+          (row) =>
+            row.class === expected.class &&
+            (expected.kind === undefined || row.kind === expected.kind) &&
+            (expected.decisionCode === undefined ||
+              mismatch(
+                (parse(row.decision_json ?? 'null') as { code?: string } | null)?.code,
+                expected.decisionCode,
+                ctx,
+              ) === null),
         )
-      }
-      for (const { table, originalId } of setAside)
-        equal(
-          index.filter((row) => row.original_id === originalId).length,
-          0,
-          `${table}/${originalId} was set aside, not packaged`,
+        invariant(
+          matching.length > 0,
+          `${key}: no ${expected.class}/${expected.kind ?? '*'} disposition (${expected.why}); found ${JSON.stringify(found.map((row) => [row.class, row.kind, row.decision_json]))}`,
         )
-      for (const { table, originalId } of scenario.historyPackages!.indexed) {
-        const archive = packages.find((row) => row.source_table === table)
-        invariant(archive, `no package for ${table}`)
-        equal(
-          index.filter((row) => row.archive_id === archive.id && row.original_id === originalId)
-            .length,
-          1,
-          `${table}/${originalId} is indexed`,
+        if (expected.class !== 'archived') return
+        for (const row of matching) {
+          const archive = archives.filter((entry) => entry.archive_ref === row.archive_ref)
+          equal(archive.length, 1, `${key}: the set-aside row has its archive`)
+          const bytes = archive[0]!.bytes as Uint8Array
+          equal(`archive:sha256:${sha256(bytes)}`, row.archive_ref, `${key}: archive digest`)
+          const payload = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
+            canonical?: { key?: unknown }
+            raw?: unknown
+          }
+          // The archive carries the source row as it was read (design §3.3): its key cells are
+          // the source key's cells.
+          equal(
+            payload.canonical?.key,
+            (JSON.parse(key.slice(4)) as [string, unknown[]])[1],
+            `${key}: archive holds the source row`,
+          )
+          if (expected.raw === 'present')
+            invariant(payload.raw !== null && payload.raw !== undefined, `${key}: raw evidence`)
+          if (expected.raw === 'absent') equal(payload.raw ?? null, null, `${key}: no raw evidence`)
+        }
+      })
+    for (const expected of (scenario.records ?? []).filter((entry) => applies(entry, provider)))
+      attempt(seed.scenario, `record ${expected.code ?? `${expected.codePrefix}*`}`, () => {
+        const candidates = records.filter(
+          ({ record }) =>
+            record.kind === 'decision' &&
+            typeof record.code === 'string' &&
+            (expected.code === undefined || record.code === expected.code) &&
+            (expected.codePrefix === undefined || record.code.startsWith(expected.codePrefix)),
         )
-      }
-    })
+        const matching = candidates.filter(
+          ({ record }) => mismatch(record.payload, expected.payload, ctx) === null,
+        )
+        invariant(
+          matching.length > 0,
+          `no matching decision record (${expected.why}); closest: ${JSON.stringify(
+            candidates
+              .slice(0, 5)
+              .map(({ record }) => [record.code, mismatch(record.payload, expected.payload, ctx)]),
+          )}`,
+        )
+      })
+    for (const expected of (scenario.artifacts ?? []).filter((entry) => applies(entry, provider)))
+      attempt(seed.scenario, `artifact ${expected.sourceTable}.${expected.sourceColumn}`, () => {
+        const key = String(concrete(expected.sourceKey, ctx))
+        const found = receipts.filter(
+          (row) =>
+            row.source_table === expected.sourceTable &&
+            row.source_key === key &&
+            row.source_column === expected.sourceColumn,
+        )
+        invariant(found.length > 0, `${key}: no artifact receipt (${expected.why})`)
+        for (const row of found)
+          fail(
+            seed.scenario,
+            `artifact ${expected.sourceTable}.${expected.sourceColumn}`,
+            mismatch(row, expected.columns, ctx),
+          )
+      })
+    for (const expected of (scenario.finalize ?? []).filter((entry) => applies(entry, provider)))
+      attempt(seed.scenario, `finalize ${expected.targetTable}`, () => {
+        const key = String(concrete(expected.targetKey, ctx))
+        const matching = records.filter(
+          ({ unitId, record }) =>
+            unitId.startsWith('v3:finalize:reference:') &&
+            record.code === 'v3-finalize-reference' &&
+            mismatch(
+              record.payload,
+              {
+                targetTable: expected.targetTable,
+                targetKey: key,
+                foreignKey: expected.foreignKey,
+                references: expected.references,
+                action: expected.action,
+              },
+              ctx,
+            ) === null,
+        )
+        equal(matching.length, 1, `one finalize disposition for ${key} (${expected.why})`)
+        if (expected.action === 'set-aside') {
+          const ref = (matching[0]!.record.payload as { archive?: string }).archive
+          const archive = archives.filter((entry) => entry.archive_ref === ref)
+          equal(archive.length, 1, `${key}: finalize archive`)
+          equal(archive[0]!.kind, 'deleted-row', `${key}: finalize archive kind`)
+        }
+      })
+    if (scenario.historyPackages)
+      attempt(seed.scenario, 'history packages', () => {
+        const packages = target.get('code_history_archives') ?? []
+        const index = target.get('code_history_id_index') ?? []
+        const setAside = scenario.historyPackages!.setAside ?? []
+        for (const table of scenario.historyPackages!.tables) {
+          const source = built.before.get(table)
+          invariant(source, `history table absent from the source: ${table}`)
+          const packaged = source.length - setAside.filter((entry) => entry.table === table).length
+          const found = packages.filter((row) => row.source_table === table)
+          // T0-7: one package per table, its index complete, or the daemon cannot start.
+          equal(found.length, 1, `exactly one package for ${table}`)
+          equal(
+            Number(found[0]!.row_count),
+            packaged,
+            `${table} package holds every source row that was not set aside`,
+          )
+          equal(
+            index.filter((row) => row.archive_id === found[0]!.id).length,
+            packaged,
+            `${table} index covers the package`,
+          )
+        }
+        for (const { table, originalId } of setAside)
+          equal(
+            index.filter((row) => row.original_id === originalId).length,
+            0,
+            `${table}/${originalId} was set aside, not packaged`,
+          )
+        for (const { table, originalId } of scenario.historyPackages!.indexed) {
+          const archive = packages.find((row) => row.source_table === table)
+          invariant(archive, `no package for ${table}`)
+          equal(
+            index.filter((row) => row.archive_id === archive.id && row.original_id === originalId)
+              .length,
+            1,
+            `${table}/${originalId} is indexed`,
+          )
+        }
+      })
+  }
   if (failures.length) throw new AggregateError(failures, 'RFC-626 resolution oracle failed')
+}
+
+/**
+ * Compares the upgraded target with the scenario's hand-written expectations. All failures are
+ * collected so one run reports every difference.
+ */
+export function checkResolutionOracle(
+  built: BuiltRelease,
+  seed: OverlaySeed,
+  oracle: ResolutionOracle,
+  target: Snapshot,
+): void {
+  checkCompositeResolutionOracle(built, [seed], oracle, target)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1040,6 +1113,77 @@ export interface ResolutionCase {
  * readiness: the fail-closed boot steps, the skill-operation recovery and the code-history query
  * index included) and runs the scenario's representative operation on it.
  */
+export interface CompositeResolutionEntry {
+  readonly scenario: string
+  readonly operate: (input: ResolutionCase) => Promise<void>
+}
+
+/**
+ * RFC-690 P0-2: Builds v0.19.2 once per provider, applies all disjoint RFC-626 overlay seeds
+ * (verifying zero-violation seeds cleanly before inserting `set-aside`), runs `automaticUpgradeDirect`
+ * once, checks the composite resolution oracle across every scenario, starts the source daemon once,
+ * checks every base API expectation, and executes all representative operations in deterministic order.
+ */
+export function registerCompositeResolutionCase(
+  provider: Provider,
+  entries: readonly CompositeResolutionEntry[],
+): void {
+  const enabled = resolveTestProviders(process.env).includes(provider)
+  const scenarioNames = entries.map((entry) => entry.scenario)
+  ;(enabled ? test : test.skip)(
+    `RFC-626 composite (${scenarioNames.join(', ')}) -> v0.19.2 / ${provider} / automatic upgrade, validation, oracle, daemon`,
+    async () => {
+      const started = performance.now()
+      invariant(entries.length > 0, 'composite resolution case requires at least one scenario')
+      const seeds = entries.map((entry) => readOverlay(entry.scenario))
+      const baseTag = seeds[0]!.base
+      for (const seed of seeds) {
+        equal(seed.base, baseTag, `${seed.scenario}: shared base release`)
+      }
+      const oracle = readResolutionOracle()
+      const release = readRegistry().releases.find((entry) => entry.tag === baseTag)
+      invariant(release, `release ${baseTag} absent from the registry`)
+      const built = await buildReleaseHome(release, provider)
+      let daemon: MatrixDaemon | undefined
+      try {
+        await applyOverlays(built, seeds)
+        await automaticUpgradeDirect(built)
+        const target = await built.snapshotTarget()
+        checkCompositeResolutionOracle(built, seeds, oracle, target)
+        await installMockRuntime(built)
+        daemon = await startSourceDaemon(built)
+        await checkApiExpectations(built, daemon)
+        for (const [index, entry] of entries.entries()) {
+          await entry.operate({
+            built,
+            seed: seeds[index]!,
+            oracle,
+            target,
+            daemon,
+          })
+        }
+        await daemon.stop()
+        daemon = undefined
+      } catch (error) {
+        await daemon?.stop()
+        daemon = undefined
+        const evidence = mkdtempSync(join(tmpdir(), `rfc626-failed-composite-${provider}-`))
+        cpSync(built.home, join(evidence, 'home'), { recursive: true })
+        console.error(`RFC-626 failure evidence: ${evidence}`)
+        throw error
+      } finally {
+        await daemon?.stop()
+        await built.close()
+      }
+      invariant(
+        performance.now() - started <= 240_000,
+        `RFC-626 composite/${provider} exceeded the four-minute shard budget`,
+      )
+    },
+    240_000,
+  )
+}
+
 export function registerResolutionCase(
   scenario: string,
   provider: Provider,

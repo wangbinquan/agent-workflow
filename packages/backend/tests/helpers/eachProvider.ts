@@ -265,6 +265,11 @@ export interface DescribeEachProviderOptions {
   readonly bootstrap?: 'required'
   /** 在 setup 中创建的独立数据库数量；每个用例分别重置，默认 1。 */
   readonly databaseCount?: number
+  /**
+   * 是否在每个 `test(...)` 之间复位数据库状态；默认 `true`。
+   * 仅允许严格只读且在 `beforeAll` 一次性投影不可变世界的套件显式传 `false`（RFC-690）。
+   */
+  readonly resetBetweenTests?: boolean
   readonly lifecycleDiagnostics?: Readonly<{ sourceFile: string }>
 }
 
@@ -628,7 +633,26 @@ function registerSqlite(
       await restoreDatabase(state)
     }
   }
+  if (options.resetBetweenTests === false) {
+    beforeAll(async () => {
+      try {
+        for (const state of states) await restoreDatabase(state)
+      } catch (error) {
+        for (const state of states) await state.close?.()
+        states.forEach(clearState)
+        throw error
+      }
+    }, databaseCount * SQLITE_DATABASE_RESET_TIMEOUT_MS)
+    afterAll(async () => {
+      try {
+        for (const state of states) await state.close?.()
+      } finally {
+        states.forEach(clearState)
+      }
+    }, databaseCount * SQLITE_DATABASE_RESET_TIMEOUT_MS)
+  }
   beforeEach(async () => {
+    if (options.resetBetweenTests === false) return
     try {
       for (const state of states) await restoreDatabase(state)
     } catch (error) {
@@ -638,6 +662,15 @@ function registerSqlite(
     }
   }, databaseCount * SQLITE_DATABASE_RESET_TIMEOUT_MS)
   afterEach(async () => {
+    if (options.resetBetweenTests === false) {
+      for (const state of states) {
+        if (state.db) {
+          await closeProviderFixtureApplications(state.db)
+          await drainTaskLifecycleTestEffects(state.db)
+        }
+      }
+      return
+    }
     try {
       for (const state of states) await state.close?.()
     } finally {
@@ -1262,6 +1295,7 @@ export function recordPostgresqlStatements(runtime: InstrumentedPostgresqlDataba
 function recordingRuntime(
   runtime: InstrumentedPostgresqlDatabaseRuntime,
   sinks: ReadonlySet<StatementSink>,
+  onQuery?: (sql: string) => void,
 ): InstrumentedPostgresqlDatabaseRuntime {
   const pool = runtime.providerPool()
   type Connection = DispatchedConnection
@@ -1281,6 +1315,7 @@ function recordingRuntime(
   const wrap =
     (original: (query: string, parameters?: readonly unknown[]) => never, connection: Connection) =>
     (query: string, parameters?: readonly unknown[]) => {
+      onQuery?.(query)
       if (sinks.size === 0) return original(query, parameters)
       const entry = dispatch(query, parameters, connection)
       let pending: PromiseLike<unknown> & { values(): Promise<readonly unknown[]> }
@@ -1708,18 +1743,124 @@ async function ensurePostgresqlEpoch2Template(
   return { templateName: effectiveTemplateName, staticSnapshot }
 }
 
+export const PG_DDL_MUTATION_PATTERN =
+  /\b(?:CREATE|DROP|ALTER|REINDEX|CLUSTER)\s+(?:UNIQUE\s+|CONCURRENTLY\s+|TEMP\s+|TEMPORARY\s+|OR\s+REPLACE\s+)?(?:TABLE|INDEX|TRIGGER|FUNCTION|VIEW|SCHEMA|CONSTRAINT|SEQUENCE|EXTENSION|TYPE|RULE|POLICY)\b/i
+
+const PG_SHARED_BATCH_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,48}$/
+
+/** RFC-690 P1-9: detects schema-mutating PostgreSQL DDL (ignoring read/planner-only `ANALYZE`). */
+export function isPostgresqlDdlMutation(statement: string): boolean {
+  if (/^\s*ANALYZE\b/i.test(statement)) return false
+  return PG_DDL_MUTATION_PATTERN.test(statement)
+}
+
+/** RFC-690 P1-9: validates `AW_TEST_PG_SHARED_BATCH_PREFIX` for deterministic prefix cleanup. */
+export function resolvePostgresqlSharedBatchPrefix(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
+  const raw = env.AW_TEST_PG_SHARED_BATCH_PREFIX?.trim()
+  if (raw === undefined || !PG_SHARED_BATCH_PREFIX_PATTERN.test(raw)) return undefined
+  return raw
+}
+
+/** RFC-690 P1-9: six mandatory entry gates for in-process pooled PostgreSQL fixture databases. */
+export function isPostgresqlSharedBatchEligible(
+  options: DescribeEachProviderOptions,
+  databaseCount: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return (
+    env.AW_TEST_PG_SHARED_BATCH === '1' &&
+    databaseCount === 1 &&
+    options.sqliteMigrationsFolder === undefined &&
+    options.bootstrap !== 'required' &&
+    options.providers === undefined &&
+    options.resetBetweenTests !== false
+  )
+}
+
+interface SharedBatchPgTaintWatch {
+  active: boolean
+  onDdl: () => void
+}
+
+interface SharedBatchPgHandle {
+  readonly baseUrl: string
+  readonly fileDatabase: {
+    readonly url: string | undefined
+    readonly drop: () => Promise<void>
+    readonly clonedFromTemplate?: PostgresqlTemplateCloneInfo
+  }
+  readonly database: PostgresqlHarnessDatabase
+  tainted: boolean
+  readonly taintWatch: SharedBatchPgTaintWatch
+}
+
+const sharedBatchPgIdlePool: SharedBatchPgHandle[] = []
+let sharedBatchPgSequence = 0
+
+function checkoutSharedBatchPgHandle(baseUrl: string): SharedBatchPgHandle | undefined {
+  for (let index = sharedBatchPgIdlePool.length - 1; index >= 0; index -= 1) {
+    if (sharedBatchPgIdlePool[index]!.baseUrl === baseUrl) {
+      const [handle] = sharedBatchPgIdlePool.splice(index, 1)
+      return handle
+    }
+  }
+  return undefined
+}
+
+function returnSharedBatchPgHandle(handle: SharedBatchPgHandle): void {
+  const pristineState = POSTGRESQL_RAW_PRISTINE_STATE.get(handle.database.raw)
+  if (pristineState !== undefined) pristineState.isPristineFromTemplate = false
+  sharedBatchPgIdlePool.push(handle)
+}
+
+export function sharedBatchPostgresqlPoolSize(): number {
+  return sharedBatchPgIdlePool.length
+}
+
+/** Drains and drops every idle pooled PostgreSQL database in the current process. */
+export async function drainSharedBatchPostgresqlPool(): Promise<void> {
+  const handles = sharedBatchPgIdlePool.splice(0)
+  const errors: unknown[] = []
+  for (const handle of handles) {
+    handle.taintWatch.active = false
+    try {
+      await closePostgresqlFixtureDatabases([handle.database.runtime], [handle.fileDatabase])
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  if (errors.length === 1) throw errors[0]
+  if (errors.length > 1)
+    throw new AggregateError(errors, 'Shared-batch PostgreSQL pool drain failed')
+}
+
 export async function createPostgresqlFileDatabase(
   sourceUrl: string | undefined,
   ordinal = 1,
   connect: typeof createPostgresqlHarnessDropConnection = createPostgresqlHarnessDropConnection,
-  templateOptions?: Pick<DescribeEachProviderOptions, 'sqliteMigrationsFolder'>,
+  templateOptions?: Pick<DescribeEachProviderOptions, 'sqliteMigrationsFolder'> & {
+    readonly databaseNamePrefix?: string
+  },
 ): Promise<{
   readonly url: string | undefined
   readonly drop: () => Promise<void>
   readonly clonedFromTemplate?: PostgresqlTemplateCloneInfo
 }> {
   if (sourceUrl === undefined) return { url: undefined, drop: async () => undefined }
-  const name = `aw_t_${String(process.pid)}_${String(ordinal)}_${randomUUID().replaceAll('-', '')}`
+  const validPrefix =
+    templateOptions?.databaseNamePrefix !== undefined &&
+    PG_SHARED_BATCH_PREFIX_PATTERN.test(templateOptions.databaseNamePrefix)
+      ? templateOptions.databaseNamePrefix
+      : undefined
+  const name =
+    validPrefix !== undefined
+      ? `${validPrefix}${String(++sharedBatchPgSequence)}_${randomUUID().replaceAll('-', '').slice(0, 8)}`.slice(
+          0,
+          63,
+        )
+      : `aw_t_${String(process.pid)}_${String(ordinal)}_${randomUUID().replaceAll('-', '')}`
   let clonedFromTemplate: PostgresqlTemplateCloneInfo | undefined
   const shouldUseTemplate =
     templateOptions !== undefined &&
@@ -1804,6 +1945,7 @@ async function createPostgresqlHarnessDatabase(
   phase?: ProviderHarnessLifecyclePhase,
   options: DescribeEachProviderOptions = {},
   clonedFromTemplate?: PostgresqlTemplateCloneInfo,
+  taintWatch?: SharedBatchPgTaintWatch,
 ): Promise<PostgresqlHarnessDatabase> {
   const {
     createPostgresqlDatabaseRuntime,
@@ -1840,7 +1982,15 @@ async function createPostgresqlHarnessDatabase(
     const pool = runtime.providerPool()
     const query: RawQuery = async (text, parameters) =>
       parameters === undefined ? await pool.unsafe(text) : await pool.unsafe(text, [...parameters])
-    const applicationRuntime = recordingRuntime(runtime, sinks)
+    const applicationRuntime = recordingRuntime(
+      runtime,
+      sinks,
+      taintWatch === undefined
+        ? undefined
+        : (sql) => {
+            if (taintWatch.active && isPostgresqlDdlMutation(sql)) taintWatch.onDdl()
+          },
+    )
     let client: PostgresqlDatabaseClient
     let snapshot: PostgresqlSchemaSnapshot
     if (clonedFromTemplate !== undefined && options.sqliteMigrationsFolder === undefined) {
@@ -2227,6 +2377,18 @@ function registerPostgresql(
     | undefined
   const additionalFileDatabases: Array<{ readonly drop: () => Promise<void> }> = []
   let restoreUrlEnv: (() => void) | undefined
+  // Inline gate + typeof guard keeps `rfc359-w39-provider-harness-lifecycle-diagnostics.test.ts`
+  // synthetic `new Function` registration free of extra bindings when default options run.
+  const useSharedBatchPg =
+    process.env.AW_TEST_PG_SHARED_BATCH === '1' &&
+    databaseCount === 1 &&
+    options.sqliteMigrationsFolder === undefined &&
+    options.bootstrap !== 'required' &&
+    options.providers === undefined &&
+    options.resetBetweenTests !== false &&
+    typeof checkoutSharedBatchPgHandle === 'function'
+  let sharedBatchHandle: SharedBatchPgHandle | undefined
+  let sharedBatchReleased = false
   const closeAll = () =>
     (cleanup ??= closePostgresqlHarnessDatabases(
       databases,
@@ -2234,12 +2396,100 @@ function registerPostgresql(
       databases[0]?.dropObservation,
     ))
 
+  const bindPostgresqlState = (index: number, database: PostgresqlHarnessDatabase): void => {
+    const { client, raw, snapshot, sinks } = database
+    const state = states[index]!
+    const query = raw
+    state.db = client
+    state.applicationBinding = database.applicationBinding
+    state.session = databaseSessionFor(client)
+    state.record = () => startRecording(sinks)
+    state.explain = async (statement) => await postgresqlExplain(query, statement)
+    state.fixtureDdl = async (statement) => {
+      if (sharedBatchHandle !== undefined && !/^\s*ANALYZE\b/i.test(statement)) {
+        sharedBatchHandle.tainted = true
+      }
+      await query(statement)
+    }
+    state.restoreFixture = async () => {
+      const pristineState = POSTGRESQL_RAW_PRISTINE_STATE.get(query)
+      if (pristineState !== undefined) pristineState.isPristineFromTemplate = false
+      await resetToSnapshot(query, snapshot, options)
+      resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
+    }
+  }
+
   const initializeDatabases = (): Promise<void> =>
     runProviderHarnessLifecycle(lifecycle, 'beforeAll.setup', async (phase): Promise<void> => {
       try {
         // 本文件自己的库：数据 / DDL 锁 / advisory lock 三样都随之与别的文件分开
         // （见 createPostgresqlFileDatabase 头注）。先捕获基础 URL 供多库复用。
         const baseUrl = process.env[urlEnv]
+        if (useSharedBatchPg) {
+          const existing = checkoutSharedBatchPgHandle(baseUrl ?? '')
+          if (existing !== undefined) {
+            sharedBatchHandle = existing
+            existing.tainted = false
+            existing.taintWatch.onDdl = () => {
+              if (sharedBatchHandle !== undefined) sharedBatchHandle.tainted = true
+            }
+            existing.taintWatch.active = true
+            fileDatabase = existing.fileDatabase
+            if (existing.fileDatabase.url !== undefined) {
+              const before = process.env[urlEnv]
+              process.env[urlEnv] = existing.fileDatabase.url
+              restoreUrlEnv = () => {
+                if (before === undefined) delete process.env[urlEnv]
+                else process.env[urlEnv] = before
+              }
+            }
+            databases.push(existing.database)
+            return
+          }
+          const prefix = resolvePostgresqlSharedBatchPrefix(process.env)
+          fileDatabase = await runProviderHarnessLifecycleStep(phase, 'database.create', () =>
+            createPostgresqlFileDatabase(
+              baseUrl,
+              databaseCount,
+              undefined,
+              prefix === undefined ? options : { ...options, databaseNamePrefix: prefix },
+            ),
+          )
+          const sourceUrl = fileDatabase.url
+          if (sourceUrl !== undefined) {
+            const before = process.env[urlEnv]
+            process.env[urlEnv] = sourceUrl
+            restoreUrlEnv = () => {
+              if (before === undefined) delete process.env[urlEnv]
+              else process.env[urlEnv] = before
+            }
+          }
+          const taintWatch: SharedBatchPgTaintWatch = { active: false, onDdl: () => {} }
+          const primary = await runProviderHarnessLifecycleStep(phase, 'factory.prepare', () =>
+            createPostgresqlHarnessDatabase(
+              urlEnv,
+              undefined,
+              phase,
+              options,
+              fileDatabase?.clonedFromTemplate,
+              taintWatch,
+            ),
+          )
+          const createdHandle: SharedBatchPgHandle = {
+            baseUrl: baseUrl ?? '',
+            fileDatabase,
+            database: primary,
+            tainted: false,
+            taintWatch,
+          }
+          taintWatch.onDdl = () => {
+            createdHandle.tainted = true
+          }
+          taintWatch.active = true
+          sharedBatchHandle = createdHandle
+          databases.push(primary)
+          return
+        }
         fileDatabase = await runProviderHarnessLifecycleStep(phase, 'database.create', () =>
           createPostgresqlFileDatabase(baseUrl, databaseCount, undefined, options),
         )
@@ -2285,7 +2535,21 @@ function registerPostgresql(
             ),
           )
         }
+        if (options.resetBetweenTests === false) {
+          for (const [index, database] of databases.entries()) {
+            await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
+              resetToSnapshot(database.raw, database.snapshot, options),
+            )
+            resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
+            bindPostgresqlState(index, database)
+          }
+        }
       } catch (error) {
+        if (sharedBatchHandle !== undefined) {
+          sharedBatchHandle.tainted = true
+          sharedBatchHandle.taintWatch.active = false
+          sharedBatchHandle = undefined
+        }
         const failures: unknown[] = [error]
         try {
           await runProviderHarnessLifecycleStep(phase, 'setup.cleanup', () => closeAll())
@@ -2325,31 +2589,18 @@ function registerPostgresql(
         if (databases.length !== databaseCount) {
           throw new Error('PostgreSQL harness 未完成装配（beforeAll 失败）')
         }
+        if (options.resetBetweenTests === false) return
         try {
           for (const [index, database] of databases.entries()) {
-            const { client, raw, snapshot, sinks } = database
+            const { raw, snapshot } = database
             await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
               resetToSnapshot(raw, snapshot, options),
             )
             resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
-            const state = states[index]!
-            const query = raw
-            state.db = client
-            state.applicationBinding = database.applicationBinding
-            state.session = databaseSessionFor(client)
-            state.record = () => startRecording(sinks)
-            state.explain = async (statement) => await postgresqlExplain(query, statement)
-            state.fixtureDdl = async (statement) => {
-              await query(statement)
-            }
-            state.restoreFixture = async () => {
-              const pristineState = POSTGRESQL_RAW_PRISTINE_STATE.get(query)
-              if (pristineState !== undefined) pristineState.isPristineFromTemplate = false
-              await resetToSnapshot(query, snapshot, options)
-              resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
-            }
+            bindPostgresqlState(index, database)
           }
         } catch (error) {
+          if (sharedBatchHandle !== undefined) sharedBatchHandle.tainted = true
           databases.forEach(({ sinks }) => sinks.clear())
           states.forEach(clearState)
           throw error
@@ -2359,14 +2610,21 @@ function registerPostgresql(
   )
 
   afterEach(async () => {
-    for (const state of states) {
-      if (state.db) {
-        await closeProviderFixtureApplications(state.db)
-        await drainTaskLifecycleTestEffects(state.db)
+    try {
+      for (const state of states) {
+        if (state.db) {
+          await closeProviderFixtureApplications(state.db)
+          await drainTaskLifecycleTestEffects(state.db)
+        }
       }
+      databases.forEach(({ sinks }) => sinks.clear())
+      if (options.resetBetweenTests !== false) {
+        states.forEach(clearState)
+      }
+    } catch (error) {
+      if (sharedBatchHandle !== undefined) sharedBatchHandle.tainted = true
+      throw error
     }
-    databases.forEach(({ sinks }) => sinks.clear())
-    states.forEach(clearState)
   })
 
   const cleanupDatabases = (): Promise<void> =>
@@ -2376,8 +2634,26 @@ function registerPostgresql(
         await runProviderHarnessLifecycleStep(phase, 'cleanup.wait-initialization', () =>
           initialization?.catch(() => undefined),
         )
+        if (sharedBatchHandle !== undefined && !sharedBatchReleased) {
+          sharedBatchReleased = true
+          const handle = sharedBatchHandle
+          sharedBatchHandle = undefined
+          handle.taintWatch.active = false
+          handle.database.sinks.clear()
+          restoreUrlEnv?.()
+          restoreUrlEnv = undefined
+          if (!handle.tainted) {
+            databases.length = 0
+            fileDatabase = undefined
+            returnSharedBatchPgHandle(handle)
+            return
+          }
+        }
         await runProviderHarnessLifecycleStep(phase, 'cleanup.close', () => closeAll())
       } finally {
+        if (options.resetBetweenTests === false) {
+          states.forEach(clearState)
+        }
         // **必须在 closeAll 之后**：`drop database` 要求库上没有连接，而 closeAll 才关掉
         // 本文件的全部 runtime（附加库也在那一步里由主库连接删掉）。
         await runProviderHarnessLifecycleStep(phase, 'database.drop', async () => {

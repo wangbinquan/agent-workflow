@@ -20,6 +20,7 @@ import { readDaemonInfoFile } from '@/modules/system-operations/infrastructure/l
 import { isProcessAlive } from '@/platform/execution/local/process'
 import { frozenValues } from './rfc395V2/contentFixtures'
 import { materializeFrozenEpoch1Sqlite } from './rfc398FrozenSqliteFixture'
+import { resolveBackendCliCommand } from './releaseUpgrade/daemon'
 
 /** A reader may already have opened the old file when the next checkpoint is published. */
 export function publishAutoUpgradeBarriers(hooks: string, points: readonly string[]): void {
@@ -169,8 +170,10 @@ export async function autoUpgradeFixture(
   const processes: Child[] = []
   const expectedExits = new Set<number>()
   function spawn(args: string[], extra: Record<string, string | undefined> = {}): Child {
-    const process = Bun.spawn([globalThis.process.execPath, 'run', rfc398Main, ...args], {
-      env: { ...env, ...extra },
+    const mergedEnv = { ...env, ...extra }
+    const command = resolveBackendCliCommand({ env: mergedEnv })
+    const process = Bun.spawn([...command, ...args], {
+      env: mergedEnv,
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',

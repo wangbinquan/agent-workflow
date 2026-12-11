@@ -36,13 +36,13 @@ import { canonicalDigest } from '@/modules/development-automation/domain/canonic
 import { projectMrCells } from '@/modules/development-automation/domain/mrFacts'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const DA = 'modules/development-automation'
 const PIPELINE = `${DA}/application/selectedPipelineEvidence`
@@ -557,7 +557,8 @@ describe('RFC-508 ③ 新代码的依赖面是闭集、不用进程全局', () =
       `import type { SelectedPipelineEvidenceExecution } from '@/modules/integration/public/participants'`,
       `import type { DevelopmentDeliveryProvider } from '../infrastructure/developmentDeliveryProvider'`,
       `import { composeDevelopmentDeliveryDeps } from '../composition/developmentDelivery'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import type { PersistenceDb } from '@/platform/persistence/persistenceDb'`,
       `export async function run() { await import('node:child_process'); const at = Date.now(); const env = process.env; await fetch('x'); Math.random() }`,
     ].join('\n')

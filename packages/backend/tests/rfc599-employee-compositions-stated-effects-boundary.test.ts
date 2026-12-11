@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import type { DevelopmentEmployeeWorkspaceCompositionInput } from '@/modules/development-automation/composition/digitalEmployeeWorkspace'
 import type { DevelopmentEmployeePlatformWorkItemsCompositionInput } from '@/modules/development-automation/composition/digitalEmployeePlatformWorkItems'
+import { sourceUnit } from './architecture/census'
 
 const COMPOSITION = join(
   import.meta.dir,
@@ -47,8 +48,7 @@ const platformRequired: [
   IsRequired<DevelopmentEmployeePlatformWorkItemsCompositionInput, 'repositoryBaselines'>,
 ] = [true, true]
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 /** The named members of one interface, as `name` or `name?`. */
 function members(path: string, text: string, name: string, wanted: readonly string[]): string[] {

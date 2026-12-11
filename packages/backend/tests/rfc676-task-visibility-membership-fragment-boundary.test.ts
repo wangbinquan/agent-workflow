@@ -97,8 +97,7 @@ const DECLARED_TYPES = [
 ] as const
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -500,9 +499,16 @@ describe('RFC-676 ④ the wiring: composition hands them over, bootstrap hands t
   })
 
   test('the acting check is collaboration’s; the two authorization factories left the bindings; canActOnTask is gone', () => {
-    const review = read('modules/collaboration/infrastructure/review.ts')
-    expect(review.split('await hasActingMembership(').length - 1).toBe(2)
-    expect(review).toContain("import { hasActingMembership } from './taskMembershipStore'")
+    // RFC-685: the review decision's two acting member checks (prepare on the root handle, commit point on the
+    // transaction) are the decision session's read members now, one each.
+    const session = read('modules/collaboration/infrastructure/review/reviewDecisionSession.ts')
+    expect(session.split('return hasActingMembership(').length - 1).toBe(2)
+    expect(session).toContain('return hasActingMembership(db, taskId, userId)')
+    expect(session).toContain('return hasActingMembership(tx, taskId, userId)')
+    expect(session).toContain("import { hasActingMembership } from '../taskMembershipStore'")
+    expect(read('modules/collaboration/infrastructure/review.ts')).not.toContain(
+      'hasActingMembership',
+    )
     const bindings = read(
       'modules/collaboration/infrastructure/taskExecutionParticipantBindings.ts',
     )

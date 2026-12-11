@@ -11,7 +11,8 @@
 //     when the user reveals Workflow status.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import type { WorkflowDetail } from '@agent-workflow/shared'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 const READABLE_MIN_ZOOM = 1.1
 const TOPOLOGY_MAX_ZOOM = 0.55
@@ -46,8 +47,8 @@ let workflowSequence = 0
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(120_000)
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   seededAgentId = await seedAgent()
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc250-camera-'))
   writeFileSync(join(repoDir, 'README.md'), '# RFC-250 camera fixture\n', 'utf-8')
@@ -55,7 +56,6 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== '') rmSync(repoDir, { recursive: true, force: true })
 })
 

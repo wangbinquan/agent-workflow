@@ -137,8 +137,19 @@ describe('resolveReviewRoundMode 三态格（decision 侧唯一轮模式判据�
 // 3. 决策分支棘轮（源码级）
 // ---------------------------------------------------------------------------
 
+// RFC-685: the decision (and with it every `args.decision` comparison) moved from `infrastructure/review.ts` into
+// collaboration's application layer; the ratchet follows it.
 const REVIEW_SRC = readFileSync(
-  resolve(import.meta.dir, '..', 'src', 'modules', 'collaboration', 'infrastructure', 'review.ts'),
+  resolve(
+    import.meta.dir,
+    '..',
+    'src',
+    'modules',
+    'collaboration',
+    'application',
+    'review',
+    'reviewDecision.ts',
+  ),
   'utf8',
 )
 

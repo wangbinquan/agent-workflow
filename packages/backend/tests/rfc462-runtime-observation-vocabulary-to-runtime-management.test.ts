@@ -8,12 +8,12 @@
 //    `agentMaterialEvidence` 也不再取 `services/`（RFC-465 把会话捕获 / 清扫合同收回 runtime-management）。census AST，带负对照。
 // ③ `DeclarationFace` 仍是声明清单的面集合：驱动的 `declarationFaces` 记录与 shared `DeclaredInjectionManifest` 的键一一对应。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { DeclaredInjectionManifest } from '@agent-workflow/shared'
 // RFC-492: no longer offered by runtime-management's public (only the driver family read it); read the declaration.
 import type { DeclarationFace } from '@/modules/runtime-management/application/ports/agentProtocol'
-import { importEdges, sourceUnit } from './architecture/census'
+import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -30,10 +30,7 @@ const CAPABILITIES = ['DeclarationFace', 'RuntimeDriverCapabilities'] as const
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const specifiersOf = (relativePath: string) => {

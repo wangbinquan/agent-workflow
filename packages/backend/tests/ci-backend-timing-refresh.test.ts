@@ -435,8 +435,8 @@ describe('complete backend timing source reader', () => {
       readBackendTimingSource({ ...dualFixture.request, tier: 'core' }, dualFixture.reader),
     ).toThrow('4 (or historical 5/10/12/16) SQLite shards')
 
-    // Reading a 20-shard (current) and 44-shard (historical) backend-full-nightly run under tier=all succeeds.
-    for (const nightlyShards of [20, 44] as const) {
+    // Reading a 16-shard (current) and 20/44-shard (historical) backend-full-nightly run under tier=all succeeds.
+    for (const nightlyShards of [16, 20, 44] as const) {
       const nightlyFixture = sourceFixture(
         303 + nightlyShards,
         { [a]: 11, [b]: 22, [migrationFile]: 33 },
@@ -605,7 +605,7 @@ describe('composition of complete backend timing sources', () => {
     expect(newer.timings.files[c]).toBe(12)
   })
 
-  test('rejects too few sources, repeated runs, mixed repositories and non-20/44 source matrices', () => {
+  test('rejects too few sources, repeated runs, mixed repositories and non-16/20/44 source matrices', () => {
     const source = sourceFixture().read()
     const target = { targetSha, files: [a, b] }
     expect(() => composeBackendTimings([], target)).toThrow('at least two')
@@ -617,7 +617,7 @@ describe('composition of complete backend timing sources', () => {
     foreign.provenance.sourceRepository = 'other/repo'
     expect(() => composeBackendTimings([source, foreign], target)).toThrow('same repository')
     const twoShards = sourceFixture(202, { [a]: 1 }, 2).read()
-    expect(() => composeBackendTimings([source, twoShards], target)).toThrow('20/44-shard')
+    expect(() => composeBackendTimings([source, twoShards], target)).toThrow('16/20/44-shard')
   })
 
   test('revalidates source metadata and the full source map before projecting away old files', () => {
@@ -741,7 +741,7 @@ describe('composition of complete backend timing sources', () => {
       expect(() => parseBackendTimingCompositionArgs(args)).toThrow()
   })
 
-  test('tier-aware composition locks 4/5/10/12/16-shard core vs 20/44-shard all and forbids cross-tier mixing', () => {
+  test('tier-aware composition locks 4/5/10/12/16-shard core vs 16/20/44-shard all and forbids cross-tier mixing', () => {
     const makeCoreSource = (runId: number, files: Record<string, number>, shardCount = 4) => {
       const f = sourceFixture(runId, files, shardCount)
       f.state.workflowFiles['.github/workflows/ci.yml'] =
@@ -776,6 +776,7 @@ describe('composition of complete backend timing sources', () => {
     const core3 = makeCoreSource(404, { [a]: 18, [b]: 28 }, 16)
     const full1 = sourceFixture(403, { [a]: 100, [b]: 200 }, 44).read()
     const full2 = sourceFixture(405, { [a]: 120, [b]: 180 }, 20).read()
+    const full3 = sourceFixture(406, { [a]: 110, [b]: 190 }, 16).read()
     const target = { targetSha, files: [a, b] }
 
     const composedCore = composeBackendTimings(
@@ -786,7 +787,7 @@ describe('composition of complete backend timing sources', () => {
     expect(composedCore.provenance.tier).toBe('core')
     expect(composedCore.timings).toEqual({ version: 1, files: { [a]: 25, [b]: 30 } })
 
-    const composedFull = composeBackendTimings([full1, full2], target, 'all')
+    const composedFull = composeBackendTimings([full1, full2, full3], target, 'all')
     expect(composedFull.provenance.tier).toBe('all')
     expect(composedFull.timings).toEqual({ version: 1, files: { [a]: 120, [b]: 200 } })
 
@@ -794,8 +795,9 @@ describe('composition of complete backend timing sources', () => {
     expect(() => composeBackendTimings([core1, full1], target, 'core')).toThrow(
       '4/5/10/12/16-shard core',
     )
-    expect(() => composeBackendTimings([core1, full1], target, 'all')).toThrow('20/44-shard all')
-    expect(() => composeBackendTimings([core1, core2], target, 'all')).toThrow('20/44-shard all')
+    expect(() => composeBackendTimings([core1, full1], target, 'all')).toThrow('16/20/44-shard all')
+    expect(() => composeBackendTimings([core1, core2], target, 'all')).toThrow('16/20/44-shard all')
+    expect(() => composeBackendTimings([core3, full3], target, 'all')).toThrow('16/20/44-shard all')
     expect(() =>
       composeBackendTimings([core1, core2], target, 'migration' as unknown as BackendTimingTier),
     ).toThrow('Invalid backend timing composition tier')

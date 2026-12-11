@@ -8,7 +8,7 @@
 // ④ 编译期：事件 kind 与 task-execution 落库的 kind 双向相等；`SessionCaptureContext` 去掉四个本机位置字段后与捕获请求双向相等；
 //    清扫上下文就是 runtime-management 的清扫请求，sink 是 `SystemAgentEventSinkV1`。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 // RFC-492: the capture request, the sweep request / outcome and the capture event are no longer offered by
 // runtime-management's public (only the driver family read them); read their declaration sites.
@@ -25,7 +25,7 @@ import type {
   SystemAgentSessionSweepContext,
   SystemAgentSessionSweepOutcome,
 } from '@/modules/runtime-management/infrastructure/drivers/types'
-import { importEdges, sourceUnit } from './architecture/census'
+import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -36,10 +36,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const specifiersOf = (path: string) => {

@@ -106,10 +106,10 @@ jobs:
                 e2e_build_jobs=$(printf '%s\n' "$e2e_conclusions" | grep -Ec '.+' || true)
                 e2e_non_skipped=$(printf '%s\n' "$e2e_conclusions" | grep -Evc '^skipped$|^$' || true)
                 echo "Observed zero-artifact CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} targeted_be_success=${targeted_be_success} targeted_fe_success=${targeted_fe_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped}"
-                if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 6 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
+                if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
                   echo "targeted test-only CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
                   mode="skip-targeted-test-only"
-                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 6 ] && [ "$e2e_non_skipped" -eq 0 ]; then
+                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ]; then
                   echo "frontend-test-only / snapshot / timings contract CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
                   mode="skip-frontend-test-only"
                 else
@@ -126,7 +126,7 @@ jobs:
               e2e_build_jobs=$(printf '%s\n' "$conclusions" | grep -Ec '.+' || true)
               non_skipped=$(printf '%s\n' "$conclusions" | grep -Evc '^skipped$|^$' || true)
               echo "Observed E2E/build job conclusions on run ${SOURCE_RUN}: total=${e2e_build_jobs} non_skipped=${non_skipped}"
-              if [ "$e2e_build_jobs" -ge 6 ] && [ "$non_skipped" -eq 0 ]; then
+              if [ "$e2e_build_jobs" -ge 5 ] && [ "$non_skipped" -eq 0 ]; then
                 mode="core-only-ci"
               else
                 echo "::error::CI run ${SOURCE_RUN} has 0 e2e artifacts without all E2E/build jobs skipped (matched=${e2e_build_jobs}, non_skipped=${non_skipped})"
@@ -163,7 +163,7 @@ jobs:
               linux_e2e_success=$(printf '%s\n' "$linux_e2e_conclusions" | grep -Ec '^success$' || true)
               echo "Observed frontend/e2e-only job conclusions on run ${SOURCE_RUN}: pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs} cross_os_jobs=${cross_os_jobs} cross_os_non_skipped=${cross_os_non_skipped} linux_e2e_success=${linux_e2e_success}"
               if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ]; then
-                if [ "$cross_os_jobs" -ge 4 ] && [ "$cross_os_non_skipped" -eq 0 ] && [ "$linux_e2e_success" -eq 4 ] && [ "$e2e_count" -eq 4 ]; then
+                if [ "$cross_os_jobs" -ge 3 ] && [ "$cross_os_non_skipped" -eq 0 ] && [ "$linux_e2e_success" -eq 4 ] && [ "$e2e_count" -eq 4 ]; then
                   mode="e2e-linux-only-ci"
                 else
                   mode="e2e-only-ci"

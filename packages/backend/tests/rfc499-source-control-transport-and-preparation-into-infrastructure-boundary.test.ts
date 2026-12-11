@@ -18,13 +18,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const SC = 'modules/source-control'
 const OLD_TRANSPORT = `${SC}/composition/repositoryPublicationTransport`
@@ -677,7 +677,8 @@ describe('RFC-499 ④ 新文件不取 composition，传输不取 node:fs', () =>
       `import type { RepositoryWorkspaceStore } from '../composition'`,
       `import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'`,
       `export { selectRepositoryWorkspaceReadQueries } from '../composition/repositoryWorkspaceReadQueries'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import { readFile } from 'fs/promises'`,
       `import { journal } from './repositoryPreparationJournal'`,
       `const later = await import('../composition/workspaceMaintenance')`,

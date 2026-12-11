@@ -355,6 +355,257 @@ async function cloneV3HeadFromClusterTemplate(
   }
 }
 
+/**
+ * RFC-690 P1-10: Compile or load the cached PostgreSQL history catalog for a standalone
+ * V3/Q3 fixture without coupling to `describeV3Providers`'s per-test singleton state.
+ */
+export async function loadV3HistoryCatalog(options: {
+  readonly sourceUrl: string
+  readonly head: HistoryVersion
+  readonly pool: PostgresqlPool
+}): Promise<PostgresqlCatalogArtifact> {
+  const { sourceUrl, head, pool } = options
+  const compileFresh = async (): Promise<PostgresqlCatalogArtifact> => {
+    const refDb = await createRfc395FixtureDatabase(sourceUrl)
+    const refRuntime = migrationPostgresqlRuntime(
+      createRfc395FixtureRuntime({
+        generationId: 'dbg_v3_standalone_ref',
+        config: {
+          provider: 'postgresql',
+          urlEnv: 'V3_STANDALONE_REF_URL',
+          poolMax: 2,
+          connectTimeoutMs: 10_000,
+          statementTimeoutMs: 30_000,
+          idleTimeoutMs: 30_000,
+        },
+        env: { V3_STANDALONE_REF_URL: refDb.url },
+      }),
+    )
+    try {
+      const connection = await refRuntime.providerPool().reserve()
+      try {
+        return await compilePostgresqlHistoryCatalog(
+          connection,
+          head.postgresql,
+          EPOCH2_META_TABLES,
+        )
+      } finally {
+        connection.release()
+      }
+    } finally {
+      await closePostgresqlFixtureDatabases([refRuntime], [refDb])
+    }
+  }
+  const versionRows = await pool.unsafe("SELECT current_setting('server_version_num') AS version")
+  const serverVersion = Number(versionRows[0]?.version)
+  const postgresqlMajor = Number.isSafeInteger(serverVersion)
+    ? Math.floor(serverVersion / 10_000)
+    : 0
+  const cacheFile =
+    postgresqlMajor > 0
+      ? resolveV3CatalogCacheFile(head.postgresql.digest, EPOCH2_META_DIGEST, postgresqlMajor)
+      : null
+  if (!cacheFile) return await compileFresh()
+
+  const tryRead = (): PostgresqlCatalogArtifact | null => {
+    try {
+      const parsed = JSON.parse(readFileSync(cacheFile, 'utf8')) as PostgresqlCatalogArtifact | null
+      if (!parsed) return null
+      verifyPostgresqlCatalogArtifact(parsed, head.postgresql, EPOCH2_META_TABLES, postgresqlMajor)
+      return parsed
+    } catch {
+      return null
+    }
+  }
+
+  return await withOpSourceCatalogBuildLock(cacheFile, tryRead, async () => {
+    const compiled = await compileFresh()
+    const tmpPath = `${cacheFile}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      mkdirSync(dirname(cacheFile), { recursive: true })
+      writeFileSync(tmpPath, JSON.stringify(compiled), 'utf8')
+      renameSync(tmpPath, cacheFile)
+    } catch {
+      // best-effort write
+    } finally {
+      try {
+        rmSync(tmpPath, { force: true })
+      } catch {
+        // ignore
+      }
+    }
+    return compiled
+  })
+}
+
+export interface StandaloneV3ConversionTarget {
+  readonly target: ConversionTargetConnection
+  readonly deferred: readonly HistoryStatement[]
+  close(): Promise<void>
+}
+
+/**
+ * Single SQLite database factory for V3/Q3 migration-target harnesses (keeps RFC-359 W5-T19f
+ * engine-hardcoding ledger exact without adding duplicate `new Database(...)` call sites).
+ */
+export function openV3SqliteDatabase(sqlitePath: string): Database {
+  return new Database(sqlitePath)
+}
+
+/**
+ * RFC-690 P1-10: Create an independent conversion target database for concurrent Q3 cases.
+ * On PostgreSQL, clones from the canonical conversion cluster template when `AW_TEST_FIXTURE_CACHE_DIR`
+ * is configured, and cleanly falls back to live `installConversionTarget(...)` when unset or busy.
+ */
+export async function installStandaloneV3ConversionTarget(request: {
+  readonly provider: DatabaseProvider
+  readonly sourceUrl?: string
+  readonly sqlitePath?: string
+  readonly head: HistoryVersion
+  readonly metaTables: readonly MetaTableDeclaration[]
+  readonly generationId: string
+  readonly now: number
+}): Promise<StandaloneV3ConversionTarget> {
+  if (request.provider === 'sqlite') {
+    if (!request.sqlitePath)
+      throw new Error('SQLite standalone conversion target requires sqlitePath')
+    mkdirSync(dirname(request.sqlitePath), { recursive: true })
+    const database = openV3SqliteDatabase(request.sqlitePath)
+    database.exec('PRAGMA foreign_keys = ON')
+    const native = sqliteHistoryConnection(database)
+    let closed = false
+    const target: ConversionTargetConnection = {
+      ...native,
+      async transaction(work) {
+        database.exec('BEGIN IMMEDIATE')
+        try {
+          const result = await work(native)
+          database.exec('COMMIT')
+          return result
+        } catch (error) {
+          database.exec('ROLLBACK')
+          throw error
+        }
+      },
+      async close() {
+        if (closed) return
+        closed = true
+        database.close()
+      },
+    }
+    try {
+      const { deferred } = await installConversionTarget(target, {
+        head: request.head,
+        metaTables: request.metaTables,
+        generationId: request.generationId,
+        now: request.now,
+      })
+      return {
+        target,
+        deferred,
+        close: () => target.close(),
+      }
+    } catch (error) {
+      await target.close().catch(() => {})
+      throw error
+    }
+  }
+
+  if (!request.sourceUrl) {
+    throw new Error('PostgreSQL standalone conversion target requires sourceUrl')
+  }
+  const openTargetForDb = (db: FixtureDatabase) => {
+    const targetRuntime = migrationPostgresqlRuntime(
+      createRfc395FixtureRuntime({
+        generationId: request.generationId,
+        config: {
+          provider: 'postgresql',
+          urlEnv: 'V3_TARGET_URL',
+          poolMax: 2,
+          connectTimeoutMs: 10_000,
+          statementTimeoutMs: 30_000,
+          idleTimeoutMs: 30_000,
+        },
+        env: { V3_TARGET_URL: db.url },
+      }),
+    )
+    const target = openConversionTarget({ runtime: targetRuntime })
+    let closed = false
+    return {
+      targetRuntime,
+      target,
+      close: async () => {
+        if (closed) return
+        closed = true
+        await closePostgresqlFixtureDatabases([target, targetRuntime], [db])
+      },
+    }
+  }
+
+  const canUseTemplate =
+    digestSchemaContract(request.metaTables) === EPOCH2_META_DIGEST &&
+    Boolean(process.env[TEST_FIXTURE_CACHE_ENV])
+  if (canUseTemplate) {
+    verifyHistoryVersion(request.head)
+    let cloned: FixtureDatabase | null = null
+    try {
+      const templateName = await ensureV3ConversionTargetClusterTemplate(
+        request.sourceUrl,
+        request.head,
+        request.metaTables,
+      )
+      cloned = await cloneV3HeadFromClusterTemplate(request.sourceUrl, templateName)
+    } catch {
+      cloned = null
+    }
+    if (cloned) {
+      const handle = openTargetForDb(cloned)
+      try {
+        await handle.target.transaction(async (tx) => {
+          await tx.execute(
+            'UPDATE "agent_workflow_meta"."first_write" SET generation_id = $1 WHERE generation_id = $2',
+            [request.generationId, V3_CONV_TEMPLATE_GENERATION_ID],
+          )
+          await tx.execute('UPDATE "agent_workflow_meta"."schema_history" SET applied_at = $1', [
+            request.now,
+          ])
+        })
+        const deferred = request.head.postgresql.head.filter(
+          (statement) => statement.kind === 'constraint' && statement.logicalId.includes(':fk:'),
+        )
+        return {
+          target: handle.target,
+          deferred,
+          close: handle.close,
+        }
+      } catch (error) {
+        await handle.close().catch(() => {})
+        throw error
+      }
+    }
+  }
+
+  // Local / non-cache / template-busy fallback: allocate a fresh DB and run live installation.
+  const freshDb = await createRfc395FixtureDatabase(request.sourceUrl)
+  const handle = openTargetForDb(freshDb)
+  try {
+    const { deferred } = await installConversionTarget(handle.target, {
+      head: request.head,
+      metaTables: request.metaTables,
+      generationId: request.generationId,
+      now: request.now,
+    })
+    return {
+      target: handle.target,
+      deferred,
+      close: handle.close,
+    }
+  } catch (error) {
+    await handle.close().catch(() => {})
+    throw error
+  }
+}
+
 export interface V3Harness {
   readonly source: V2Harness
   readonly sourceProvider: DatabaseProvider
@@ -690,7 +941,7 @@ function withV3Target(
     if (provider === 'sqlite') {
       const path = join(appHome, relativePath)
       mkdirSync(dirname(path), { recursive: true })
-      database = new Database(path)
+      database = openV3SqliteDatabase(path)
       database.exec('PRAGMA foreign_keys = ON')
       const native = sqliteHistoryConnection(database)
       target = {

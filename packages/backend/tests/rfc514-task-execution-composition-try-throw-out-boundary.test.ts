@@ -21,13 +21,13 @@ import { createTaskRunConfigurationReferences } from '@/modules/task-execution/a
 import { driveTaskRun } from '@/modules/task-execution/engine/task/driveTaskRun'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const TE = 'modules/task-execution'
 const DRIVE = `${TE}/engine/task/driveTaskRun`

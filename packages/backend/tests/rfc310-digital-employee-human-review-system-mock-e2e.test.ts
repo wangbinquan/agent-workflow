@@ -60,10 +60,8 @@ import {
   ensureDigitalEmployeeAgentTemplates,
   listDigitalEmployeeAgentTemplates,
 } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
-import {
-  addReviewComment,
-  submitReviewDecision,
-} from '@/modules/collaboration/infrastructure/review'
+import { addReviewComment } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'

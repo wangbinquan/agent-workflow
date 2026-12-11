@@ -15,11 +15,11 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { publicSurfaceViolations, sourceUnits } from './architecture/rfc294Gates'
+import { sourceUnit } from './architecture/census'
 
 const MODULES = join(import.meta.dir, '..', 'src', 'modules')
 
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 /** `name: type` of the `reference` member of each named interface. */
 function referenceTypes(path: string, names: readonly string[]): string[] {

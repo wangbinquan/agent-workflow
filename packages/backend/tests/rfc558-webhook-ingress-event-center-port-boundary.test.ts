@@ -8,12 +8,13 @@
 //
 // 覆盖范围（C12）：① 覆盖 integration 的全部源码；② 只读点名的文件；③ 由 `tsc` 检查。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import type { EventCenterModule } from '../src/modules/event-center/composition'
 import type { WebhookIngressEventCenter } from '../src/modules/integration/application/ports/webhookIngressEventCenter'
+import { repoTsFiles } from './architecture/census'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULES = join(SRC, 'modules')
@@ -23,10 +24,7 @@ const slash = (path: string) => path.split('\\').join('/')
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** Imports and re-exports reaching a non-public event-center file, as `<rest> (<type|value>)`. */

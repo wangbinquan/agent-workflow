@@ -9,7 +9,7 @@
 // ③ 原位置不再导出迁走的名字（不留第二份定义）；resource-catalog 的 public 入口导出的就是 domain 里的那一份。
 // ④ event-center 与平台不再取 task-execution / resource-catalog（它们此前经 `services/scriptRun` / `services/workflow.yaml` 越界）。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
   extractWorkflowAgentRefs,
@@ -32,7 +32,7 @@ import * as launchInputs from '@/modules/resource-catalog/domain/workflowLaunchI
 import * as rcQueries from '@/modules/resource-catalog/public/queries'
 import { INTERPRETER_SPEC } from '@/platform/execution/local/scriptInterpreter'
 import { wgClarifyAskerKeyForRound } from '@/modules/collaboration/domain/workgroupClarifyAskerKey'
-import { backendUnits, importEdges, sourceUnit } from './architecture/census'
+import { backendUnits, importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -91,10 +91,7 @@ const REMAINING: Readonly<Record<string, readonly string[]>> = {
 }
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */

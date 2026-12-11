@@ -26,13 +26,14 @@
 // RFC-276 后脚本使用自然子进程路径；本用例不再声明或测试已退役的
 // network-deny / 平台隔离准入，只验证用户业务链本身。
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 let daemon: DaemonHandle
 let repoDir: string
@@ -69,8 +70,8 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   // 启动器要一个真 git repo：daemon 在启动时把它 clone 成 worktree，脚本进程的 cwd 就是它。
   repoDir = mkdtempSync(join(tmpdir(), 'aw-e2e-rfc253-repo-'))
@@ -95,7 +96,6 @@ test.afterAll(async () => {
   } catch {
     /* ignore */
   }
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function primeAuth(page: Page): Promise<void> {

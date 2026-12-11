@@ -45,8 +45,8 @@ import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixtur
 import {
   buildReviewPromptContext,
   buildSiblingOutputsBlock,
-  submitReviewDecision,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { runTestGit } from './helpers/testCommand'

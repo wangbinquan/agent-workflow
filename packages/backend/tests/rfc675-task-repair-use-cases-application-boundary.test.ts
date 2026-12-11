@@ -117,8 +117,7 @@ const REMOVED = ['createTaskRouteRepairOperations', 'TaskRouteRepairOperationsDe
 const CORPUS_TIMEOUT = 60_000
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)

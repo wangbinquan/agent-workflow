@@ -28,11 +28,15 @@ import {
 import {
   isKnownPureSqliteBackendTest,
   isPureSqliteUnitBatchFile,
+  isSqliteAppCorpusClusterFile,
   partitionBackendCoreChannels,
 } from './backend-shared-pool'
 import { rewritePostgresqlDatabaseUrl } from './run-postgresql-gate'
 
 const SLOT_DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/
+const SHARED_PG_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,48}$/
+const PURE_SQLITE_RELEASE_MATRIX_RE =
+  /^packages\/backend\/tests\/release-upgrade-matrix-.*-sqlite\.test\.ts$/
 const PG_URL_ENV_KEYS = [
   'AW_TEST_POSTGRESQL_URL',
   'RFC357_DATABASE_URL',
@@ -54,6 +58,7 @@ export interface RunBackendShardHooks {
   readonly baseEnv?: Record<string, string | undefined>
   readonly provisionSlot?: (baseUrl: string, databaseName: string) => Promise<void>
   readonly cleanupSlot?: (baseUrl: string, databaseName: string) => Promise<void>
+  readonly cleanupSharedBatchPrefix?: (baseUrl: string, prefix: string) => Promise<void>
   readonly coverageOut?: string
   /** The machine's RAM in bytes; defaults to `os.totalmem()`. */
   readonly totalMemoryBytes?: number
@@ -229,6 +234,41 @@ async function defaultCleanupSlot(baseUrl: string, databaseName: string): Promis
   const admin = new SQL(baseUrl)
   try {
     await admin.unsafe(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`)
+  } finally {
+    await admin.close()
+  }
+}
+
+/**
+ * RFC-690 P1-9: Deterministically terminate backends and drop every PostgreSQL database
+ * created with a unit's `AW_TEST_PG_SHARED_BATCH_PREFIX` so tmpfs space never accumulates
+ * across pooled dual-engine batch units.
+ */
+export async function cleanupPostgresqlDatabasesByPrefix(
+  baseUrl: string,
+  prefix: string,
+): Promise<string[]> {
+  if (!SHARED_PG_PREFIX_PATTERN.test(prefix)) {
+    throw new Error(`Invalid PostgreSQL shared-batch database prefix: ${prefix}`)
+  }
+  const admin = new SQL(baseUrl)
+  const dropped: string[] = []
+  try {
+    const rows = (await admin.unsafe(
+      'SELECT datname FROM pg_database WHERE datname LIKE $1 AND datname <> current_database() ORDER BY datname',
+      [`${prefix}%`],
+    )) as readonly Record<string, unknown>[]
+    for (const row of rows) {
+      const dbName = String(row['datname'] ?? '')
+      if (!SLOT_DB_NAME_PATTERN.test(dbName) || !dbName.startsWith(prefix)) continue
+      await admin.unsafe(
+        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+        [dbName],
+      )
+      await admin.unsafe(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`)
+      dropped.push(dbName)
+    }
+    return dropped
   } finally {
     await admin.close()
   }
@@ -450,6 +490,8 @@ export interface ShardExecutionUnit {
   readonly usesPg: boolean
   /** RFC-635 B1: Injects `AW_TEST_SHARED_APP_POOL=1` so `setup.ts` resets registered singletons between tests. */
   readonly sharedAppPool?: boolean
+  /** RFC-690 P1-9: Injects `AW_TEST_PG_SHARED_BATCH=1` + deterministic prefix DB cleanup for dual-engine batches. */
+  readonly pgSharedBatch?: boolean
   /** Runs before the worker pool starts, with nothing else running. See `splitMemoryHeavyUnits`. */
   readonly exclusive?: boolean
 }
@@ -540,6 +582,39 @@ export function splitMemoryHeavyUnits(
 
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
 const SQLITE_APP_CHUNK_TARGET_FILES = 35
+const SHARED_PG_BATCH_TARGET_FILES = 14
+const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 6
+
+export function isPureSqliteReleaseMatrixFile(file: string): boolean {
+  return isKnownPureSqliteBackendTest(file) && PURE_SQLITE_RELEASE_MATRIX_RE.test(file)
+}
+
+function splitAppClusteredChunks(
+  files: readonly string[],
+  weights: Readonly<Record<string, number>>,
+  targetFiles: number,
+  defaultWeightMs: number,
+): Array<{ files: string[]; weightMs: number }> {
+  const corpusFiles = files.filter((file) => isSqliteAppCorpusClusterFile(file))
+  const regularFiles = files.filter((file) => !isSqliteAppCorpusClusterFile(file))
+  if (corpusFiles.length === 0 || regularFiles.length === 0) {
+    const chunkCount = Math.max(1, Math.ceil(files.length / targetFiles))
+    return splitFilesLpt(files, weights, chunkCount, defaultWeightMs)
+  }
+  const corpusChunks = splitFilesLpt(
+    corpusFiles,
+    weights,
+    Math.max(1, Math.ceil(corpusFiles.length / targetFiles)),
+    defaultWeightMs,
+  )
+  const regularChunks = splitFilesLpt(
+    regularFiles,
+    weights,
+    Math.max(1, Math.ceil(regularFiles.length / targetFiles)),
+    defaultWeightMs,
+  )
+  return [...corpusChunks, ...regularChunks]
+}
 
 function splitFilesLpt(
   files: readonly string[],
@@ -597,17 +672,26 @@ export function buildShardExecutionUnits(options: {
   const { sharedReadOnly, sharedSqliteMigration, sharedSqliteInMemory, sharedSqliteApp, isolated } =
     partitionBackendCoreChannels(selectedFiles)
 
-  // RFC-634 / RFC-635 B1:
+  // RFC-634 / RFC-635 B1 / RFC-690 P1-8 & P1-9:
   // - Read-only & SQLite-migration batches are safe on both `core` and `all` (including `--coverage`).
   // - Full `SQLITE_INMEMORY_BATCH_POOL_FILES` and `SQLITE_APP_BATCH_POOL_FILES` (which include
   //   `describeEachProvider` files) are strictly triple-gated to pure-SQLite `core` runs
   //   (`tier === 'core' && !hasPostgresqlUrl && AW_TEST_PROVIDERS === 'sqlite'`).
-  // - On `tier === 'all'` (Nightly dual-engine), the AST-verified zero-PG subset
-  //   (`PURE_SQLITE_UNIT_BATCH_FILES`) of `inmemory` and `app` is still batched non-isolated.
+  // - On `tier === 'all'` (Nightly dual-engine):
+  //   - the AST-verified zero-PG subset (`PURE_SQLITE_UNIT_BATCH_FILES`) stays non-PG batched;
+  //   - when a PostgreSQL URL is configured and `AW_TEST_PROVIDERS !== 'sqlite'`, the dual-engine
+  //     files in `SQLITE_INMEMORY_BATCH_POOL_FILES` and `SQLITE_APP_BATCH_POOL_FILES` batch into
+  //     `shared-pg-inmemory` and `shared-pg-app` (`sharedAppPool: true`, `pgSharedBatch: true`)
+  //     using `eachProvider.ts`'s taint-evicted in-process PG database pool.
+  // - On `tier === 'migration' || tier === 'all'`, AST-verified pure-SQLite release-upgrade matrix
+  //   files batch into `shared-sqlite-release-matrix` (`usesPg: false`, batchSize = 6).
   const allowPureSharedBatches = tier === 'core' || tier === 'all'
   const hasPostgresqlUrl = firstConfiguredPostgresqlUrl(env) !== undefined
   const allowFullSqliteCoreBatches =
     tier === 'core' && !hasPostgresqlUrl && env.AW_TEST_PROVIDERS?.trim() === 'sqlite'
+  const allowSharedPgDualEngineBatches =
+    tier === 'all' && hasPostgresqlUrl && env.AW_TEST_PROVIDERS?.trim() !== 'sqlite'
+  const allowSharedSqliteReleaseMatrix = tier === 'migration' || tier === 'all'
 
   const activeSharedReadOnly = allowPureSharedBatches ? sharedReadOnly : []
   const activeSharedSqliteMigration = allowPureSharedBatches ? sharedSqliteMigration : []
@@ -634,12 +718,26 @@ export function buildShardExecutionUnits(options: {
       ? sharedSqliteApp.filter((file) => !isPureSqliteUnitBatchFile(file))
       : sharedSqliteApp
 
-  const isolatedFiles = [
+  const activeSharedPgInMemory = allowSharedPgDualEngineBatches ? remainingSqliteInMemory : []
+  const unbatchedSqliteInMemory = allowSharedPgDualEngineBatches ? [] : remainingSqliteInMemory
+
+  const activeSharedPgApp = allowSharedPgDualEngineBatches ? remainingSqliteApp : []
+  const unbatchedSqliteApp = allowSharedPgDualEngineBatches ? [] : remainingSqliteApp
+
+  const rawIsolatedFiles = [
     ...isolated,
     ...(allowPureSharedBatches ? [] : [...sharedReadOnly, ...sharedSqliteMigration]),
-    ...remainingSqliteInMemory,
-    ...remainingSqliteApp,
-  ].sort((a, b) => a.localeCompare(b))
+    ...unbatchedSqliteInMemory,
+    ...unbatchedSqliteApp,
+  ]
+  const activeSharedSqliteReleaseMatrix = allowSharedSqliteReleaseMatrix
+    ? rawIsolatedFiles.filter(isPureSqliteReleaseMatrixFile).sort((a, b) => a.localeCompare(b))
+    : []
+  const isolatedFiles = (
+    allowSharedSqliteReleaseMatrix
+      ? rawIsolatedFiles.filter((file) => !isPureSqliteReleaseMatrixFile(file))
+      : rawIsolatedFiles
+  ).sort((a, b) => a.localeCompare(b))
 
   const sharedUnits: ShardExecutionUnit[] = []
   if (activeSharedReadOnly.length > 0) {
@@ -699,11 +797,12 @@ export function buildShardExecutionUnits(options: {
         sharedAppPool: true,
       })
     } else {
-      const chunkCount = Math.max(
-        1,
-        Math.ceil(activeSharedSqliteApp.length / SQLITE_APP_CHUNK_TARGET_FILES),
+      const chunks = splitAppClusteredChunks(
+        activeSharedSqliteApp,
+        weights,
+        SQLITE_APP_CHUNK_TARGET_FILES,
+        defaultWeightMs,
       )
-      const chunks = splitFilesLpt(activeSharedSqliteApp, weights, chunkCount, defaultWeightMs)
       for (let idx = 0; idx < chunks.length; idx++) {
         const chunk = chunks[idx]!
         sharedUnits.push({
@@ -715,6 +814,71 @@ export function buildShardExecutionUnits(options: {
           sharedAppPool: true,
         })
       }
+    }
+  }
+  if (activeSharedPgInMemory.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(activeSharedPgInMemory.length / SHARED_PG_BATCH_TARGET_FILES),
+    )
+    const chunks = splitFilesLpt(activeSharedPgInMemory, weights, chunkCount, defaultWeightMs)
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label: chunks.length === 1 ? 'shared-pg-inmemory' : `shared-pg-inmemory-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: true,
+        pgSharedBatch: true,
+      })
+    }
+  }
+  if (activeSharedPgApp.length > 0) {
+    const chunks = splitAppClusteredChunks(
+      activeSharedPgApp,
+      weights,
+      SHARED_PG_BATCH_TARGET_FILES,
+      defaultWeightMs,
+    )
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label: chunks.length === 1 ? 'shared-pg-app' : `shared-pg-app-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: true,
+        sharedAppPool: true,
+        pgSharedBatch: true,
+      })
+    }
+  }
+  if (activeSharedSqliteReleaseMatrix.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(
+        activeSharedSqliteReleaseMatrix.length / SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES,
+      ),
+    )
+    const chunks = splitFilesLpt(
+      activeSharedSqliteReleaseMatrix,
+      weights,
+      chunkCount,
+      defaultWeightMs,
+    )
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label:
+          chunks.length === 1
+            ? 'shared-sqlite-release-matrix'
+            : `shared-sqlite-release-matrix-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: false,
+      })
     }
   }
 
@@ -846,13 +1010,23 @@ export function buildShardExecutionUnits(options: {
 function buildSingleWorkerUnitEnv(
   baseEnv: Record<string, string | undefined>,
   unit: ShardExecutionUnit,
+  pgSharedBatchPrefix?: string,
 ): Record<string, string | undefined> | undefined {
   const needsSharedAppPool = unit.sharedAppPool === true
+  const needsPgSharedBatch = unit.pgSharedBatch === true
   const needsImmutableRoot = baseEnv.CI === 'true'
-  if (!needsSharedAppPool && !needsImmutableRoot) return undefined
+  if (!needsSharedAppPool && !needsPgSharedBatch && !needsImmutableRoot) return undefined
   return {
     ...baseEnv,
     ...(needsSharedAppPool ? { AW_TEST_SHARED_APP_POOL: '1' } : {}),
+    ...(needsPgSharedBatch
+      ? {
+          AW_TEST_PG_SHARED_BATCH: '1',
+          ...(pgSharedBatchPrefix === undefined
+            ? {}
+            : { AW_TEST_PG_SHARED_BATCH_PREFIX: pgSharedBatchPrefix }),
+        }
+      : {}),
     ...(needsImmutableRoot ? { AW_TEST_JOB_IMMUTABLE_ROOT: '1' } : {}),
   }
 }
@@ -912,6 +1086,14 @@ export async function runBackendShard(
     )
   }
 
+  const pgBaseUrl = firstConfiguredPostgresqlUrl(baseEnv)
+  const cleanupSharedBatchPrefix =
+    hooks.cleanupSharedBatchPrefix ??
+    (async (url: string, prefix: string) => {
+      await cleanupPostgresqlDatabasesByPrefix(url, prefix)
+    })
+  const makePgSharedBatchPrefix = (unitIdx: number): string => `aw_pg_sb_${process.pid}_${unitIdx}_`
+
   // Preserve single-process fast path when workers === 1 and only one execution unit exists.
   if (workers === 1 && units.length === 1) {
     const onlyUnit = units[0]!
@@ -924,10 +1106,25 @@ export async function runBackendShard(
       },
       onlyUnit.files,
     )
-    const unitEnv = buildSingleWorkerUnitEnv(baseEnv, onlyUnit)
-    const exitCode = unitEnv
-      ? await spawn(command, repoRoot, unitEnv)
-      : await spawn(command, repoRoot)
+    const pgBatchPrefix =
+      onlyUnit.pgSharedBatch === true && pgBaseUrl !== undefined
+        ? makePgSharedBatchPrefix(0)
+        : undefined
+    const unitEnv = buildSingleWorkerUnitEnv(baseEnv, onlyUnit, pgBatchPrefix)
+    let exitCode: number
+    try {
+      exitCode = unitEnv ? await spawn(command, repoRoot, unitEnv) : await spawn(command, repoRoot)
+    } finally {
+      if (pgBatchPrefix !== undefined && pgBaseUrl !== undefined) {
+        try {
+          await cleanupSharedBatchPrefix(pgBaseUrl, pgBatchPrefix)
+        } catch (error) {
+          console.error(
+            `Failed to clean up PG shared-batch databases for prefix ${pgBatchPrefix}: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        }
+      }
+    }
     if (exitCode === 0) {
       readVerifiedTimingsMap(timingsPath, selectedFiles)
     }
@@ -937,7 +1134,6 @@ export async function runBackendShard(
   // Multi-unit sequential (workers === 1 with shared channels) or parallel worker pool (workers > 1).
   // Keep ALL intermediate per-worker outputs outside repoRoot so `setup.ts` CWD cleanliness check passes.
   const workRoot = mkdtempSync(join(tmpdir(), 'aw-backend-shard-'))
-  const pgBaseUrl = firstConfiguredPostgresqlUrl(baseEnv)
   const activeWorkers = Math.min(workers, units.length)
   const pgUnitCount = units.filter((unit) => unit.usesPg).length
   const pgSlotCount =
@@ -945,6 +1141,7 @@ export async function runBackendShard(
   const provisionSlot = hooks.provisionSlot ?? defaultProvisionSlot
   const cleanupSlot = hooks.cleanupSlot ?? defaultCleanupSlot
   const createdSlots: { slotIndex: number; dbName: string; slotUrl: string }[] = []
+  const dispatchedPgBatchPrefixes = new Set<string>()
   const cleanupErrors: Error[] = []
 
   try {
@@ -986,10 +1183,27 @@ export async function runBackendShard(
           },
           unit.files,
         )
-        const unitEnv = buildSingleWorkerUnitEnv(baseEnv, unit)
-        const exitCode = unitEnv
-          ? await spawn(command, repoRoot, unitEnv)
-          : await spawn(command, repoRoot)
+        const pgBatchPrefix =
+          unit.pgSharedBatch === true && pgBaseUrl !== undefined
+            ? makePgSharedBatchPrefix(idx)
+            : undefined
+        if (pgBatchPrefix !== undefined) dispatchedPgBatchPrefixes.add(pgBatchPrefix)
+        const unitEnv = buildSingleWorkerUnitEnv(baseEnv, unit, pgBatchPrefix)
+        let exitCode: number
+        try {
+          exitCode = unitEnv
+            ? await spawn(command, repoRoot, unitEnv)
+            : await spawn(command, repoRoot)
+        } finally {
+          if (pgBatchPrefix !== undefined && pgBaseUrl !== undefined) {
+            try {
+              await cleanupSharedBatchPrefix(pgBaseUrl, pgBatchPrefix)
+              dispatchedPgBatchPrefixes.delete(pgBatchPrefix)
+            } catch (error) {
+              cleanupErrors.push(error instanceof Error ? error : new Error(String(error)))
+            }
+          }
+        }
         if (exitCode !== 0) {
           return { selectedFiles, estimatedMs, exitCode }
         }
@@ -1051,6 +1265,13 @@ export async function runBackendShard(
           )
           const extraEnv: Record<string, string | undefined> = {}
           if (unit.sharedAppPool) extraEnv.AW_TEST_SHARED_APP_POOL = '1'
+          let pgBatchPrefix: string | undefined
+          if (unit.pgSharedBatch === true && pgBaseUrl !== undefined) {
+            pgBatchPrefix = makePgSharedBatchPrefix(idx)
+            dispatchedPgBatchPrefixes.add(pgBatchPrefix)
+            extraEnv.AW_TEST_PG_SHARED_BATCH = '1'
+            extraEnv.AW_TEST_PG_SHARED_BATCH_PREFIX = pgBatchPrefix
+          }
           if (pgBaseUrl && !unit.usesPg) {
             for (const key of PG_URL_ENV_KEYS) extraEnv[key] = undefined
             extraEnv.AW_TEST_PG_TEMPLATE_SLOT = undefined
@@ -1066,6 +1287,14 @@ export async function runBackendShard(
           try {
             exitCodes[idx] = await spawn(command, repoRoot, unitEnv)
           } finally {
+            if (pgBatchPrefix !== undefined && pgBaseUrl !== undefined) {
+              try {
+                await cleanupSharedBatchPrefix(pgBaseUrl, pgBatchPrefix)
+                dispatchedPgBatchPrefixes.delete(pgBatchPrefix)
+              } catch (error) {
+                cleanupErrors.push(error instanceof Error ? error : new Error(String(error)))
+              }
+            }
             if (acquiredSlot) {
               freePgSlots.push(acquiredSlot)
               freePgSlots.sort((a, b) => a.slotIndex - b.slotIndex)
@@ -1117,6 +1346,14 @@ export async function runBackendShard(
     return { selectedFiles, estimatedMs, exitCode: 0 }
   } finally {
     if (pgBaseUrl) {
+      for (const prefix of dispatchedPgBatchPrefixes) {
+        try {
+          await cleanupSharedBatchPrefix(pgBaseUrl, prefix)
+        } catch (error) {
+          cleanupErrors.push(error instanceof Error ? error : new Error(String(error)))
+        }
+      }
+      dispatchedPgBatchPrefixes.clear()
       for (const slot of createdSlots) {
         try {
           await cleanupSlot(pgBaseUrl, slot.dbName)

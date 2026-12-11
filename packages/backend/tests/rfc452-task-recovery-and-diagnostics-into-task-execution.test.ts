@@ -8,7 +8,7 @@
 //    （`resolvedAt: null`，实时行在前）；告警详情解析与坏 JSON 回落沿用原语义。
 // ④ shared 的三个响应 schema 认得出合同的真实输出，也拒绝未知规则。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
   TaskAlertsResponseSchema,
@@ -22,7 +22,7 @@ import type {
   TaskRuntimeInventoryContent,
 } from '@/modules/task-execution/public/types'
 import type { TaskRecoveryOperations } from '@/modules/task-execution/application/ports/taskRecoveryOperations'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -47,10 +47,7 @@ const MOVED = [
 ]
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
@@ -67,8 +64,7 @@ function targetOf(from: string, specifier: string): string | null {
 
 function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
   return files.flatMap((path) => {
-    const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const unit = cachedSourceUnit(path, REPO_ROOT)
     return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
       .filter((specifier) => matches(targetOf(path, specifier) ?? ''))
       .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)

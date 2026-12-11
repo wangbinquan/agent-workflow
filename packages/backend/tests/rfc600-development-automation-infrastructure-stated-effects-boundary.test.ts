@@ -13,6 +13,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const SRC = join(import.meta.dir, '..', 'src')
 const DA = join(SRC, 'modules', 'development-automation')
@@ -24,8 +25,7 @@ const LOCAL_CONSTRUCTORS = new Set([
 const FACTORY_TYPE =
   /\b(?:AutomationWorkspaceEffectsFactory|ActionWorkspaceEffects|RepositoryBaselineEffectsFactory)\b/
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

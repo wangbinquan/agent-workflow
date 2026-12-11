@@ -25,13 +25,14 @@
 //   lib/review/readonly.ts:86           版本列表里找不到 ⇒ mode='invalid'
 //   routes/reviews.detail.tsx:655       非法版本的告警块
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
@@ -121,11 +122,11 @@ async function openReview(page: Page, nodeRunId: string, query = ''): Promise<vo
   await expect(page.getByTestId('review-detail-task-link')).toBeVisible()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-histver-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 historical version fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  daemon = await startDaemon()
+  daemon = sharedDaemon
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -231,7 +232,6 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
 })
 

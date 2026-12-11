@@ -9,8 +9,9 @@
 //   - credential-bearing repository URLs are never written to sessionStorage;
 //   - a pending scheduled-task POST locks both the dialog and wizard material.
 
-import { expect, test, type Dialog, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { Dialog, Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
+import type { DaemonHandle } from './harness'
 
 interface Deferred<T> {
   promise: Promise<T>
@@ -34,13 +35,9 @@ const DRAFT_PREFIX = 'aw:task-wizard-draft:v1:'
 let daemon: DaemonHandle | undefined
 let seedAgentId = ''
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   seedAgentId = await createStubAgent(daemon, 'rfc250-recovery-agent')
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
 })
 
 function deferred<T>(): Deferred<T> {

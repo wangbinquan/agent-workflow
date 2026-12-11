@@ -13,7 +13,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { renderCommentsForPrompt } from '@/modules/collaboration/infrastructure/review'
+import { renderCommentsForPrompt } from '@/modules/collaboration/domain/reviewDecisionRules'
 import type { ReviewComment } from '@agent-workflow/shared'
 
 const USER_ID = '01HUSERIDLEAKCANARY0000000'
@@ -92,8 +92,9 @@ describe('RFC-099 prompt isolation — source level', () => {
   }
 
   test('renderCommentsForPrompt body references neither author nor authorRole', () => {
-    const review = backendSrc('modules/collaboration/infrastructure/review.ts')
-    const fn = sliceFunction(review, 'export function renderCommentsForPrompt(')
+    // RFC-685: the renderer moved verbatim into collaboration's domain rules.
+    const rules = backendSrc('modules/collaboration/domain/reviewDecisionRules.ts')
+    const fn = sliceFunction(rules, 'export function renderCommentsForPrompt(')
     expect(fn).not.toContain('author')
     expect(fn).not.toContain('decidedBy')
   })

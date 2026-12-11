@@ -22,10 +22,11 @@
 //   components/canvas/inspector/CodeHostCallEdit.tsx:846-861  关开关时把 DELETE 改回 GET
 //   services/workflow.validator.ts:1646-1657                  服务端第二层（已有单测）
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -66,8 +67,8 @@ async function readCallNode(workflowId: string): Promise<CallNode> {
   return node as CallNode
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   agentId = (
     await api<{ id: string }>('/api/agents', {
       method: 'POST',
@@ -81,10 +82,6 @@ test.beforeAll(async () => {
       }),
     })
   ).id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 async function seedWorkflow(call: Partial<CallNode>): Promise<string> {

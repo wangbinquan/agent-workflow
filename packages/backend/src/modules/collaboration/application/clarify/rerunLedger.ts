@@ -287,7 +287,8 @@ export async function hasOpenDispatchedEntryOnHome(
  *
  *  派生式（读时按 run 状态 + id 序算、不落库）：单一事实源、崩溃 replay 一致、零 schema migration、
  *  幂等。fanout 子 run（parentNodeRunId 非 null）不作数——只看 top-level 产出。 */
-// review reject/iterate supersede 把 done+output run 翻成 canceled 但保留 output（review.ts）。
+// review reject/iterate supersede 把 done+output run 翻成 canceled 但保留 output（RFC-685 起在 application 的
+// `review/reviewDecision.ts`）。
 // RFC-145：判据切到结构化列 superseded_by_review（与 dispatchFrontier.isReviewSupersededRow 同源
 // 语义、零常量 fork——旧 inline 前缀常量与其 parity 文本锁随列化退役）。
 

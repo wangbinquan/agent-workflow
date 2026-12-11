@@ -195,20 +195,24 @@ export interface BuildBinaryOptions {
   readonly reuseFrontendDist: boolean
   readonly reuseCachedMocks: boolean
   readonly mocksOnly: boolean
+  readonly cliOnly: boolean
 }
 
 export function parseBuildBinaryArgs(argv: readonly string[]): BuildBinaryOptions {
   // `--mocks-only` builds only `stub-opencode` + `system-mock-tool` (cache-eviction self-heal).
+  // `--cli-only` builds only `agent-workflow-cli-<platform>-<arch>` (backend CLI + workers, no frontend).
   // `--e2e-only` explicitly takes precedence over `--include-e2e` (e.g. `bun run build:binary:e2e -- --e2e-only`).
   const mocksOnly = argv.includes('--mocks-only')
+  const cliOnly = !mocksOnly && argv.includes('--cli-only')
   const e2eOnly = argv.includes('--e2e-only')
   const includeE2e = argv.includes('--include-e2e')
   return {
-    buildProduction: !mocksOnly && !e2eOnly,
-    buildE2e: !mocksOnly && (e2eOnly || includeE2e),
-    reuseFrontendDist: argv.includes('--reuse-frontend-dist'),
-    reuseCachedMocks: !mocksOnly && argv.includes('--reuse-cached-mocks'),
+    buildProduction: !mocksOnly && !cliOnly && !e2eOnly,
+    buildE2e: !mocksOnly && !cliOnly && (e2eOnly || includeE2e),
+    reuseFrontendDist: !mocksOnly && !cliOnly && argv.includes('--reuse-frontend-dist'),
+    reuseCachedMocks: !mocksOnly && !cliOnly && argv.includes('--reuse-cached-mocks'),
     mocksOnly,
+    cliOnly,
   }
 }
 
@@ -302,6 +306,7 @@ async function buildFrontend(options: {
 export function renderGenerated(
   managedProcessLauncherSource: string,
   gitCredentialHelperSource: string,
+  options?: { readonly includeFrontend?: boolean },
 ): {
   readonly contents: string
   readonly counts: {
@@ -313,7 +318,8 @@ export function renderGenerated(
     readonly grammarCount: number
   }
 } {
-  const frontFiles = walkFiles(frontendDist)
+  const includeFrontend = options?.includeFrontend ?? true
+  const frontFiles = includeFrontend ? walkFiles(frontendDist) : []
   const migFiles = walkFiles(migrationsDir)
   const postgresqlMigFiles = walkFiles(postgresqlMigrationsDir)
   const historyFiles = walkFiles(schemaHistoryDir)
@@ -539,7 +545,7 @@ function grammarWasmPaths(): string[] {
 async function main(): Promise<void> {
   process.chdir(repoRoot)
   await mkdir(outDir, { recursive: true })
-  const { buildProduction, buildE2e, reuseFrontendDist, reuseCachedMocks, mocksOnly } =
+  const { buildProduction, buildE2e, reuseFrontendDist, reuseCachedMocks, mocksOnly, cliOnly } =
     parseBuildBinaryArgs(Bun.argv.slice(2))
   const distKey = process.env.AW_FRONTEND_DIST_KEY?.trim() ?? ''
   const stubOutfile = join(outDir, `stub-opencode-${platformSuffix()}${executableExtension()}`)
@@ -604,6 +610,45 @@ async function main(): Promise<void> {
     } finally {
       await rm(compileWorkRoot, { recursive: true, force: true })
     }
+    return
+  }
+
+  if (cliOnly) {
+    const [managedProcessLauncherSource, gitCredentialHelperSource] = await Promise.all([
+      buildManagedProcessLauncherSource(),
+      buildGitCredentialHelperSource(),
+    ])
+    const generated = renderGenerated(managedProcessLauncherSource, gitCredentialHelperSource, {
+      includeFrontend: false,
+    })
+    const counts = generated.counts
+    process.stdout.write(
+      `\nprepared virtual ${generatedPath} (cli-only): ${counts.frontendCount} frontend files + ${counts.migrationCount} SQLite migration files + ${counts.postgresqlMigrationCount} PostgreSQL migration files + ${counts.schemaHistoryCount} epoch-2 history files + ${counts.pluginCount} opencode-plugin files + ${counts.grammarCount} grammar wasms\n`,
+    )
+    const cliOutfile = join(
+      outDir,
+      `agent-workflow-cli-${platformSuffix()}${executableExtension()}`,
+    )
+    let buildVersion = '0.0.0-unknown'
+    try {
+      const proc = Bun.spawnSync(['git', 'describe', '--tags', '--always'], { cwd: repoRoot })
+      const out = proc.stdout.toString().trim()
+      if (proc.exitCode === 0 && out.length > 0) buildVersion = out
+    } catch {
+      /* no git — keep the fallback */
+    }
+    await buildDaemonBinary({
+      outfile: cliOutfile,
+      buildVersion,
+      generatedContents: generated.contents,
+      e2e: false,
+    })
+    const size = statSync(cliOutfile).size
+    process.stdout.write(
+      `\nbuilt cli-only: ${cliOutfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`,
+    )
+    await run([cliOutfile, 'version'], repoRoot)
+    process.stdout.write(`\nsmoke ok: ${cliOutfile} version\n`)
     return
   }
 

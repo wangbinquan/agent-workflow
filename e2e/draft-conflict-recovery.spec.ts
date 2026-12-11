@@ -25,11 +25,12 @@
 //   components/workflow-editor/WorkflowDraftStatus.tsx:191-232  三个按钮
 //   routes/workflows.edit.tsx:835-846        副本走 POST /api/workflows 并跳转
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import type { WorkflowDetail } from '@agent-workflow/shared'
 import { randomBytes } from 'node:crypto'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -37,12 +38,8 @@ test.setTimeout(180_000)
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 interface Deferred<T> {

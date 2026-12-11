@@ -8,7 +8,7 @@
 // ③ intent 经 resource-catalog `public/queries` 取的修订摘要就是 domain 那一份，且与 shared 的 Web Crypto 版本逐例相等。
 // ④ 迁进 domain 的 zip 解码行为不变：编码后解回同样的条目，拒绝路径穿越。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { mcpOperationConfigHash, pluginOperationConfigHash } from '@agent-workflow/shared'
 import * as mcpRevision from '@/modules/resource-catalog/domain/mcpOperationRevision'
@@ -18,7 +18,7 @@ import { decodeZip, ZIP_LIMITS } from '@/modules/resource-catalog/domain/zipArch
 import { encodeZip } from '@/platform/content/zip'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { zipSync } from 'fflate'
-import { importEdges, sourceUnit } from './architecture/census'
+import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -48,10 +48,7 @@ const MOVED: Readonly<Record<string, string>> = {
 const OLD = Object.keys(MOVED)
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */

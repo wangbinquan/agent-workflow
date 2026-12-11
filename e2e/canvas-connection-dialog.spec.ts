@@ -17,10 +17,11 @@
 //   components/workflow-editor/ConnectionDialog.tsx:525-552  fanoutKind + shard/broadcast
 //   shared/schemas/workflow.ts                                wrapper-fanout 的 shardSourcePort（RFC-354 schema v6）
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -58,8 +59,8 @@ interface Definition {
 const readDefinition = async (id: string): Promise<Definition> =>
   (await api<{ definition: Definition }>(`/api/workflows/${encodeURIComponent(id)}`)).definition
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   producerId = (
     await api<{ id: string }>('/api/agents', {
       method: 'POST',
@@ -88,10 +89,6 @@ test.beforeAll(async () => {
       }),
     })
   ).id
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 function agentNode(id: string, x: number): Record<string, unknown> {

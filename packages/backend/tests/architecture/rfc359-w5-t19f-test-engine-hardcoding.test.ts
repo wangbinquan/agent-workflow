@@ -24,9 +24,10 @@
 // `countCallSites`），正文里成段提到这两个符号不再被记成债，自我豁免也就没有存在理由了。
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { repoTsFiles, sourceUnit } from './census'
 
 const TESTS = resolve(import.meta.dir, '..')
 
@@ -35,16 +36,10 @@ const EXEMPT: ReadonlySet<string> = new Set(['helpers/eachProvider.ts'])
 
 /** 整棵 `tests/` 树的 `.ts` 枚举——既是语料下限的分母，也是下面逐文件计数的唯一输入。 */
 function enumerateTestSources(): string[] {
-  const out: string[] = []
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(join(TESTS, dir), { withFileTypes: true })) {
-      const rel = dir === '' ? entry.name : `${dir}/${entry.name}`
-      if (entry.isDirectory()) walk(rel)
-      else if (entry.name.endsWith('.ts')) out.push(rel)
-    }
-  }
-  walk('')
-  return out.sort()
+  return repoTsFiles(TESTS)
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => relative(TESTS, file).replaceAll('\\', '/'))
+    .sort()
 }
 
 /**
@@ -444,7 +439,7 @@ const SINGLE_ENGINE_CONSTRUCTION = /\bcreateInMemoryDb\(|\bnew Database\(/g
  * 单引擎构造，只是推迟到子进程。不数它等于给「把单引擎测试搬进字符串」开一个后门。
  */
 function countCallSites(rel: string, text: string): number {
-  const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const source = sourceUnit(rel, text).source
   let hits = 0
   const visit = (node: ts.Node): void => {
     if (
@@ -769,7 +764,7 @@ const SANCTIONED_SINGLE_ENGINE: readonly {
  * `test(...)` / `beforeEach(...)` 里的读取也是对的（回调晚于注册期执行）。
  */
 function eagerHarnessReads(rel: string, text: string): string[] {
-  const src = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const src = sourceUnit(rel, text).source
   const HARNESS_MEMBER =
     /(?<![A-Za-z0-9_.])(harness|scope\.harness)\s*\.\s*(db|session|capabilities)\b/
   const found: string[] = []

@@ -45,6 +45,7 @@ import {
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -173,8 +174,7 @@ const ERROR_SITES: Readonly<Record<string, Readonly<Record<string, number>>>> = 
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 const read = (rel: string) => readFileSync(join(SRC, `${rel}.ts`), 'utf8')
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 /** The code without its comments (printed from the syntax tree; strings and templates kept), on one line, chains joined. */

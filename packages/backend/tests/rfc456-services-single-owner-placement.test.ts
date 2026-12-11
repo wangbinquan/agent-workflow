@@ -8,7 +8,7 @@
 //    `now` 转发与回执映射不变。
 // ④ 守护进程代际：进程内稳定，显式代际优先，空串与缺省回落到本进程这一代。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import * as teComposition from '@/modules/task-execution/composition'
 import * as childBudget from '@/modules/task-execution/infrastructure/childBudget'
@@ -20,7 +20,7 @@ import type {
   PluginGenerationGcInput,
 } from '@/modules/resource-catalog/public/commands'
 import { DAEMON_GENERATION, resolveDaemonGeneration } from '@/platform/execution/daemonGeneration'
-import { importEdges, sourceUnit } from './architecture/census'
+import { importEdges, repoTsFiles, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -48,10 +48,7 @@ const MOVED: Readonly<Record<string, string>> = {
 const OLD = Object.keys(MOVED)
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */

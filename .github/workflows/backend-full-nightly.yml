@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-        shards: [20]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shards: [16]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -108,6 +108,43 @@ jobs:
       - name: Prepare V3 history PG catalog cache dir
         shell: bash
         run: echo "AW_V3_HISTORY_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-v3-history-catalogs" >> "$GITHUB_ENV"
+
+      - name: Cache immutable release SQLite baseline templates
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-release-sqlite-templates
+          key: release-sqlite-templates-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/tests/fixtures/release-upgrade/**', 'scripts/release-upgrade/**', 'packages/backend/db/migrations/**', 'packages/backend/tests/helpers/releaseUpgrade/**') }}
+          restore-keys: release-sqlite-templates-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-
+
+      - name: Prepare release SQLite template cache dir
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/aw-release-sqlite-templates"
+          echo "AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR=$RUNNER_TEMP/aw-release-sqlite-templates" >> "$GITHUB_ENV"
+
+      - name: Cache compiled backend CLI binary
+        id: backend-cli-cache
+        uses: actions/cache@v6
+        with:
+          path: dist/agent-workflow-cli-*
+          key: backend-cli-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Build or activate compiled backend CLI binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64|amd64) cli_arch="x86_64" ;;
+            aarch64|arm64) cli_arch="arm64" ;;
+            *) cli_arch="$arch" ;;
+          esac
+          cli_bin="$(pwd)/dist/agent-workflow-cli-linux-${cli_arch}"
+          if [ ! -f "$cli_bin" ]; then
+            bun run build:binary:cli
+          fi
+          chmod +x "$cli_bin"
+          echo "AW_BACKEND_CLI_BINARY=$cli_bin" >> "$GITHUB_ENV"
 
       - name: Derive reproducible backend test seed
         shell: bash

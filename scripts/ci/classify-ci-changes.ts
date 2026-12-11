@@ -277,6 +277,7 @@ export const BACKEND_TEST_META_GUARD_FILES = Object.freeze([
   'packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts',
   'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
   'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
+  'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)

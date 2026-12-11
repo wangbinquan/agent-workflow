@@ -1,0 +1,4897 @@
+{
+  "sqlite": {
+    "A04 approve multi inline with selections": [
+      {
+        "label": "select two of three and approve",
+        "outcome": {
+          "ok": "6bb6648a7b6b0e8934145f31"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "clock"],
+          [16, "id"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "participant.createNodeRunQueries.listDispatchFacts"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [20, "member"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [35, "content.release"],
+          [38, "content.release"],
+          [41, "content.release"],
+          [42, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [42, "clock"],
+          [44, "content.release"],
+          [44, "id"],
+          [44, "content.columns"],
+          [45, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [45, "clock"],
+          [47, "content.release"],
+          [47, "id"],
+          [47, "content.columns"],
+          [48, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [52, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [61, "id"],
+          [68, "journal.commitTx"],
+          [73, "journal.completeTx"],
+          [85, "sink.task"],
+          [85, "barrier"],
+          [85, "publish"],
+          [85, "lock.exit"]
+        ],
+        "stepDetails": "10aaf7fdefaea0bd45527e86",
+        "statementCount": 85,
+        "statements": "a26d2ebd68ee8d05a5330602",
+        "rows": "dd5477ee10ef188cb9181bae",
+        "logs": []
+      }
+    ],
+    "O04 the command port without a content store": [
+      {
+        "label": "neither content nor review artifacts: the body read builds its own",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/doc-content:<ulid0>:doc:000000",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [12, "lock.exit"]
+        ],
+        "stepDetails": "f1f63c4da81b8c777b81a3ba",
+        "statementCount": 12,
+        "statements": "327bd20a2a2c387306b3b3f6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D02 return-decision: reject with a reason": [
+      {
+        "label": "reject returns the decision and its reason",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "member"],
+          [17, "journal.latestGateRevisionTx"],
+          [18, "journal.beginTx"],
+          [22, "journal.markPreparedTx"],
+          [28, "content.release"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [30, "clock"],
+          [32, "content.release"],
+          [32, "id"],
+          [32, "content.columns"],
+          [33, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [37, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [46, "id"],
+          [53, "journal.commitTx"],
+          [58, "journal.completeTx"],
+          [70, "sink.task"],
+          [70, "barrier"],
+          [70, "publish"],
+          [70, "lock.exit"]
+        ],
+        "stepDetails": "3f13736df0a1f4940b5b8a35",
+        "statementCount": 70,
+        "statements": "33f5bbf4424aa5a2e37a1a3c",
+        "rows": "2c6a9ae83a4f33a0dd595886",
+        "logs": []
+      }
+    ],
+    "L01 legacy gate: the decision backfills revision 1": [
+      {
+        "label": "approve a legacy gate",
+        "outcome": {
+          "ok": "8066435b8d0ea1a6e6b4b29e"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "clock"],
+          [11, "id"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [13, "participant.createNodeRunQueries.listDispatchFacts"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [15, "member"],
+          [16, "journal.latestGateRevisionTx"],
+          [17, "id"],
+          [17, "journal.beginTx"],
+          [21, "journal.commitTx"],
+          [26, "journal.completeTx"],
+          [30, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [40, "content.release"],
+          [41, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [41, "clock"],
+          [43, "content.release"],
+          [43, "id"],
+          [43, "content.columns"],
+          [44, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [44, "clock"],
+          [46, "content.release"],
+          [46, "id"],
+          [46, "content.columns"],
+          [47, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [51, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [60, "id"],
+          [67, "journal.commitTx"],
+          [72, "journal.completeTx"],
+          [84, "sink.task"],
+          [84, "barrier"],
+          [84, "publish"],
+          [84, "lock.exit"]
+        ],
+        "stepDetails": "6915703a2cf75e6d56678690",
+        "statementCount": 84,
+        "statements": "16bec572c90d8ce8dec46d95",
+        "rows": "ca83d4d62fbd360a78020a7a",
+        "logs": []
+      }
+    ],
+    "I01 iterate with comments: rendered reason, synced sibling cascade": [
+      {
+        "label": "member iterates with a comment",
+        "outcome": {
+          "ok": "185620acd4ce97714b890fdc"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "upstreamAgents.outputProfile"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "id"],
+          [27, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [27, "participant.createNodeRunQueries.listDispatchFacts"],
+          [28, "participant.createTaskGateQueries.listContexts"],
+          [29, "member"],
+          [30, "journal.latestGateRevisionTx"],
+          [31, "journal.beginTx"],
+          [35, "journal.markPreparedTx"],
+          [40, "id"],
+          [40, "clock"],
+          [40, "content.columns"],
+          [42, "content.text"],
+          [43, "content.release"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [50, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [50, "clock"],
+          [52, "clock"],
+          [55, "clock"],
+          [67, "clock"],
+          [68, "clock"],
+          [69, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [73, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [77, "participant.createNodeRunQueries.humanGateProjection"],
+          [81, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [95, "id"],
+          [102, "journal.commitTx"],
+          [107, "journal.completeTx"],
+          [119, "sink.task"],
+          [119, "sink.task"],
+          [119, "sink.task"],
+          [119, "sink.task"],
+          [119, "barrier"],
+          [119, "publish"],
+          [119, "lock.exit"]
+        ],
+        "stepDetails": "9f3f565b513f03ca3a3bdef9",
+        "statementCount": 119,
+        "statements": "e5c43df037f71727e1d3285f",
+        "rows": "b3e4c07fcc37972f59278700",
+        "logs": []
+      }
+    ],
+    "S04 a review run that is not awaiting": [
+      {
+        "label": "approve twice: the second is a new payload on a closed run",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "member"],
+          [17, "journal.latestGateRevisionTx"],
+          [18, "journal.beginTx"],
+          [22, "journal.markPreparedTx"],
+          [28, "content.release"],
+          [29, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [29, "clock"],
+          [31, "content.release"],
+          [31, "id"],
+          [31, "content.columns"],
+          [32, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [32, "clock"],
+          [34, "content.release"],
+          [34, "id"],
+          [34, "content.columns"],
+          [35, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [39, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [48, "id"],
+          [55, "journal.commitTx"],
+          [60, "journal.completeTx"],
+          [72, "sink.task"],
+          [72, "barrier"],
+          [72, "publish"],
+          [72, "lock.exit"]
+        ],
+        "stepDetails": "8025799d956fe82c845a5963",
+        "statementCount": 72,
+        "statements": "cac0b94c606e64c80d530a32",
+        "rows": "b297634e803bc35e247dea37",
+        "logs": []
+      },
+      {
+        "label": "reject after the approve",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review <ulid0> not awaiting_review (status=done)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "f1e8775ecfc6c0cf6c8f47c1",
+        "statementCount": 9,
+        "statements": "f1a7244ba99f3a49e36740cd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C06 commit point: another operation is active on the gate": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "HumanGateOperationError",
+            "code": "human-gate-operation-conflict",
+            "category": null,
+            "message": "human-gate 'review:<ulid0>' already has an active operation",
+            "details": {
+              "winnerOperationId": "<ulid2>"
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [18, "clock"],
+          [18, "id"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [27, "lock.exit"]
+        ],
+        "stepDetails": "a4f73f89056164fbb4d377c5",
+        "statementCount": 27,
+        "statements": "2c2d14fc19cf933f10a22819",
+        "rows": "d84302277ef108aaf15cde25",
+        "logs": []
+      }
+    ],
+    "C04 commit point: a selected document was decided concurrently": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-doc-decided",
+            "category": "conflict",
+            "message": "doc_version <ulid0>:doc:000001 already decided",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "hook"],
+          [17, "clock"],
+          [17, "participant.createNodeOutputQueries.readPort"],
+          [18, "content.text"],
+          [18, "id"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [28, "journal.markPreparedTx"],
+          [35, "lock.exit"]
+        ],
+        "stepDetails": "b48e0b244585e2dd0ea0d088",
+        "statementCount": 35,
+        "statements": "210aee0faaafc144daec1df9",
+        "rows": "ef3a05c1dbec8a948bc49a24",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (bad-outputs)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "upstreamAgents.outputProfile"],
+          [19, "id"],
+          [21, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [21, "participant.createNodeRunQueries.listDispatchFacts"],
+          [22, "participant.createTaskGateQueries.listContexts"],
+          [23, "member"],
+          [24, "journal.latestGateRevisionTx"],
+          [25, "journal.beginTx"],
+          [29, "journal.markPreparedTx"],
+          [35, "content.release"],
+          [36, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [42, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [42, "clock"],
+          [44, "clock"],
+          [47, "clock"],
+          [59, "clock"],
+          [60, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [106, "sink.task"],
+          [106, "sink.task"],
+          [106, "sink.task"],
+          [106, "barrier"],
+          [106, "publish"],
+          [106, "lock.exit"]
+        ],
+        "stepDetails": "ca6ea3a1d652f027b06ebd1c",
+        "statementCount": 106,
+        "statements": "33a67ea7a909c4f498f7ea0d",
+        "rows": "2a5258d70e98e88ca87af13f",
+        "logs": []
+      }
+    ],
+    "S01 admission refusals": [
+      {
+        "label": "an unknown review run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run nr_unknown not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "1a8d6e3cf51c7b6fb1878c92",
+        "statementCount": 1,
+        "statements": "77775f44f58675a67870233d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stale review iteration",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-iteration-mismatch",
+            "category": "conflict",
+            "message": "review_iteration changed under you (server=0, client=3)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "f1e8775ecfc6c0cf6c8f47c1",
+        "statementCount": 9,
+        "statements": "f1a7244ba99f3a49e36740cd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stranger",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "not-task-member",
+            "category": "forbidden",
+            "message": "only task members or an actor with the required global task authority can decide review gates of task t_<ulid1>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "99993687d1b3a765a93319f6",
+        "statementCount": 9,
+        "statements": "9770a4e48a446c93d35864d4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a closed source fence refuses a reject",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task t_<ulid1> is fenced by an MR/PR closed event; cannot move a node run to pending",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "c4e10e60e4eb95f75bc63225",
+        "statementCount": 9,
+        "statements": "f1a7244ba99f3a49e36740cd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a done task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid1> is 'done'; this review round is closed and no longer accepts decisions",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "238ac5f9dee9f8944a7f82f2",
+        "statementCount": 8,
+        "statements": "0738feab2fd71b285db63fa1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "Q01 the node lock: a decision queues before a task-keyed writer issued right after it": [
+      {
+        "label": "decision, then a task-keyed mutation in the same tick",
+        "outcome": {
+          "ok": "38fc541d81d88488bf02e81f"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [0, "lock.task"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "member"],
+          [17, "journal.latestGateRevisionTx"],
+          [18, "journal.beginTx"],
+          [22, "journal.markPreparedTx"],
+          [28, "content.release"],
+          [29, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [29, "clock"],
+          [31, "content.release"],
+          [31, "id"],
+          [31, "content.columns"],
+          [32, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [32, "clock"],
+          [34, "content.release"],
+          [34, "id"],
+          [34, "content.columns"],
+          [35, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [39, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [48, "id"],
+          [55, "journal.commitTx"],
+          [60, "journal.completeTx"],
+          [72, "sink.task"],
+          [72, "barrier"],
+          [72, "publish"],
+          [72, "lock.exit"],
+          [72, "lock.enter"],
+          [72, "competitor.run"],
+          [72, "lock.exit"]
+        ],
+        "stepDetails": "c0625a785e88a0598ccbd9d0",
+        "statementCount": 72,
+        "statements": "60bb4e2fde851e38f7ec19df",
+        "rows": "1a8321862088384468ce7982",
+        "logs": []
+      }
+    ],
+    "I03 iterate multi paths with per-document comments": [
+      {
+        "label": "iterate with comments on two documents",
+        "outcome": {
+          "ok": "b1ca4d1f706f560d9e95fa0c"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "clock"],
+          [17, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [20, "participant.createRunSelectionReader.familyHistory"],
+          [22, "id"],
+          [22, "participant.createNodeRunWorkspaceRollback.load"],
+          [24, "upstreamAgents.outputProfile"],
+          [25, "rollbackScope.plan"],
+          [25, "inspector.snapshotExists"],
+          [25, "id"],
+          [27, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [27, "participant.createNodeRunQueries.listDispatchFacts"],
+          [28, "participant.createTaskGateQueries.listContexts"],
+          [29, "member"],
+          [30, "journal.latestGateRevisionTx"],
+          [31, "journal.beginTx"],
+          [35, "journal.markPreparedTx"],
+          [40, "id"],
+          [40, "clock"],
+          [40, "content.columns"],
+          [42, "id"],
+          [42, "clock"],
+          [42, "content.columns"],
+          [44, "content.text"],
+          [45, "content.release"],
+          [48, "content.release"],
+          [50, "content.text"],
+          [51, "content.release"],
+          [52, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [58, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [58, "clock"],
+          [60, "clock"],
+          [63, "clock"],
+          [76, "clock"],
+          [77, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [81, "participant.createNodeRunQueries.humanGateProjection"],
+          [85, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [99, "id"],
+          [109, "id"],
+          [110, "journal.commitTx"],
+          [115, "journal.completeTx"],
+          [127, "sink.task"],
+          [127, "sink.task"],
+          [127, "sink.task"],
+          [127, "barrier"],
+          [127, "publish"],
+          [127, "lock.exit"]
+        ],
+        "stepDetails": "85519f24c703260967ad2ec3",
+        "statementCount": 127,
+        "statements": "84ad7ffc850818547bad4f8e",
+        "rows": "a4c951559282fc3a8d89e7e0",
+        "logs": []
+      }
+    ],
+    "D01 return-decision: approve": [
+      {
+        "label": "approve returns the decision",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "member"],
+          [17, "journal.latestGateRevisionTx"],
+          [18, "journal.beginTx"],
+          [22, "journal.markPreparedTx"],
+          [28, "content.release"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [30, "clock"],
+          [32, "content.release"],
+          [32, "id"],
+          [32, "content.columns"],
+          [33, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [37, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [46, "id"],
+          [53, "journal.commitTx"],
+          [58, "journal.completeTx"],
+          [70, "sink.task"],
+          [70, "barrier"],
+          [70, "publish"],
+          [70, "lock.exit"]
+        ],
+        "stepDetails": "bd094a07b131463a53447262",
+        "statementCount": 70,
+        "statements": "a0c580fa8e4f9053aadba35c",
+        "rows": "188495e4ff68bf01f407b6ac",
+        "logs": []
+      }
+    ],
+    "O01 the suites' signature: internal caller without an actor, three readers": [
+      {
+        "label": "no actor: the author role snapshot is written (content store reader)",
+        "outcome": {
+          "ok": "fdbf2e4ea473063e6b3e3373"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "reader.read"],
+          [9, "reader.read"],
+          [9, "reader.read"],
+          [12, "testContent.read"],
+          [12, "testContent.read"],
+          [12, "testContent.read"],
+          [15, "clock"],
+          [16, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [19, "participant.createRunSelectionReader.familyHistory"],
+          [21, "id"],
+          [21, "upstreamAgents.outputProfile"],
+          [22, "id"],
+          [24, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "participant.createNodeRunQueries.listDispatchFacts"],
+          [25, "participant.createTaskGateQueries.listContexts"],
+          [26, "journal.latestGateRevisionTx"],
+          [27, "journal.beginTx"],
+          [31, "journal.markPreparedTx"],
+          [36, "id"],
+          [36, "clock"],
+          [36, "content.columns"],
+          [38, "content.text"],
+          [39, "content.release"],
+          [42, "content.release"],
+          [45, "content.release"],
+          [46, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [52, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [52, "clock"],
+          [54, "clock"],
+          [57, "clock"],
+          [69, "clock"],
+          [70, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [74, "participant.createNodeRunQueries.humanGateProjection"],
+          [78, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [92, "id"],
+          [99, "journal.commitTx"],
+          [104, "journal.completeTx"],
+          [116, "sink.task"],
+          [116, "sink.task"],
+          [116, "sink.task"],
+          [116, "barrier"],
+          [116, "publish"],
+          [116, "lock.exit"]
+        ],
+        "stepDetails": "1ce2b77c972eb028397f9430",
+        "statementCount": 116,
+        "statements": "1448448e4ab62d0753fde45e",
+        "rows": "0ba9076e76114e88f6ec5ee1",
+        "logs": []
+      }
+    ],
+    "A07 a stale author role snapshot: the commit point records the fresh role": [
+      {
+        "label": "a collaborator decides with an owner snapshot",
+        "outcome": {
+          "ok": "db850426af46b170069dfecb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "member"],
+          [17, "journal.latestGateRevisionTx"],
+          [18, "journal.beginTx"],
+          [22, "journal.markPreparedTx"],
+          [27, "id"],
+          [27, "clock"],
+          [27, "content.columns"],
+          [29, "content.text"],
+          [30, "content.release"],
+          [31, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [31, "clock"],
+          [33, "content.release"],
+          [33, "id"],
+          [33, "content.columns"],
+          [34, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [34, "clock"],
+          [36, "content.release"],
+          [36, "id"],
+          [36, "content.columns"],
+          [37, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [41, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [50, "id"],
+          [57, "journal.commitTx"],
+          [62, "journal.completeTx"],
+          [74, "sink.task"],
+          [74, "barrier"],
+          [74, "publish"],
+          [74, "lock.exit"]
+        ],
+        "stepDetails": "90e0c0b669e6dc1cef088710",
+        "statementCount": 74,
+        "statements": "f0f5ba1ce544ce9ed1ce3270",
+        "rows": "fe42647cf1e3175ffd292512",
+        "logs": []
+      }
+    ],
+    "R04 reject without rollback flag: no rollback scope is loaded": [
+      {
+        "label": "reject",
+        "outcome": {
+          "ok": "c7da074df0ca59bb54d52891"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "id"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [28, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [35, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [41, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [41, "clock"],
+          [43, "clock"],
+          [46, "clock"],
+          [58, "clock"],
+          [59, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [63, "participant.createNodeRunQueries.humanGateProjection"],
+          [67, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [81, "id"],
+          [88, "journal.commitTx"],
+          [93, "journal.completeTx"],
+          [105, "sink.task"],
+          [105, "sink.task"],
+          [105, "sink.task"],
+          [105, "barrier"],
+          [105, "publish"],
+          [105, "lock.exit"]
+        ],
+        "stepDetails": "8343251b804a4ac450afcd29",
+        "statementCount": 105,
+        "statements": "32c9b5353c7a9187b23e2b96",
+        "rows": "46370878521730a8cce75f75",
+        "logs": []
+      }
+    ],
+    "A03 approve multi paths: refusals, then selections and comments (admission order)": [
+      {
+        "label": "approve with undecided documents",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-selection-incomplete",
+            "category": "conflict",
+            "message": "review <ulid0> has undecided documents; decide every document before approving",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "lock.exit"]
+        ],
+        "stepDetails": "a31abb402f271be96b383173",
+        "statementCount": 16,
+        "statements": "b732fd5da68442e229725787",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a selection naming no pending document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version nope is not a pending document of review <ulid0>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "f1e8775ecfc6c0cf6c8f47c1",
+        "statementCount": 10,
+        "statements": "29c4505fd2d0c496dd776030",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment without its document in a multi-document round",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-doc-version-required",
+            "category": "validation",
+            "message": "review <ulid0> is a multi-document round; comments[0] must name its document via docVersionId",
+            "details": {
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "lock.exit"]
+        ],
+        "stepDetails": "242ebc2ef5fca74fed6d3072",
+        "statementCount": 16,
+        "statements": "b732fd5da68442e229725787",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment naming no pending document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version nope is not a pending document of review <ulid0>",
+            "details": {
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "lock.exit"]
+        ],
+        "stepDetails": "e6e9e40a0422176d4e323dd0",
+        "statementCount": 16,
+        "statements": "b732fd5da68442e229725787",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment with both anchor forms",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-comment-invalid",
+            "category": "validation",
+            "message": "comments[0]: comments[0]: pass exactly one of anchor / quote-occurrence-section",
+            "details": {
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "lock.exit"]
+        ],
+        "stepDetails": "f9e3a5b41bfd37876a523f5a",
+        "statementCount": 16,
+        "statements": "b732fd5da68442e229725787",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment whose quote is not in the document (the anchor error, renamed by index)",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-anchor-not-found",
+            "category": "validation",
+            "message": "comments[0]: quote not found in the document (matching is exact — copy it verbatim from the body)",
+            "details": {
+              "candidates": [],
+              "total": 0,
+              "truncated": false,
+              "suggestions": [],
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "lock.exit"]
+        ],
+        "stepDetails": "457a3c720dbad2b4e20ee431",
+        "statementCount": 16,
+        "statements": "b732fd5da68442e229725787",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "selections for all and comments on two documents",
+        "outcome": {
+          "ok": "cd5e555364b2e99ff7a2cbf1"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "clock"],
+          [16, "participant.createNodeOutputQueries.readPort"],
+          [17, "content.text"],
+          [17, "id"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "participant.createNodeRunQueries.listDispatchFacts"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "member"],
+          [22, "journal.latestGateRevisionTx"],
+          [23, "journal.beginTx"],
+          [27, "journal.markPreparedTx"],
+          [35, "id"],
+          [35, "clock"],
+          [35, "content.columns"],
+          [37, "id"],
+          [37, "clock"],
+          [37, "content.columns"],
+          [39, "content.text"],
+          [40, "content.release"],
+          [42, "content.text"],
+          [43, "content.release"],
+          [46, "content.release"],
+          [47, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [47, "clock"],
+          [49, "content.release"],
+          [49, "id"],
+          [49, "content.columns"],
+          [50, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [50, "clock"],
+          [52, "content.release"],
+          [52, "id"],
+          [52, "content.columns"],
+          [53, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [57, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [66, "id"],
+          [73, "journal.commitTx"],
+          [78, "journal.completeTx"],
+          [90, "sink.task"],
+          [90, "barrier"],
+          [90, "publish"],
+          [90, "lock.exit"]
+        ],
+        "stepDetails": "493c9f2c26314fa39ade2e6e",
+        "statementCount": 90,
+        "statements": "4bb6fcc471720194447630e8",
+        "rows": "1fb2b4a45e2b6b62c46ece93",
+        "logs": []
+      }
+    ],
+    "A02 approve single path with batch comments (archive slice, dedupe, large comment)": [
+      {
+        "label": "member approves with four comments (one repeated, one over the inline limit)",
+        "outcome": {
+          "ok": "f2c33b28827d1b3c061c5b28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "participant.createNodeOutputQueries.readPort"],
+          [13, "content.text"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [17, "member"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "journal.beginTx"],
+          [23, "journal.markPreparedTx"],
+          [28, "id"],
+          [28, "clock"],
+          [28, "content.columns"],
+          [30, "id"],
+          [30, "clock"],
+          [30, "content.columns"],
+          [31, "clock"],
+          [33, "clock"],
+          [38, "clock"],
+          [43, "id"],
+          [43, "clock"],
+          [43, "content.columns"],
+          [44, "clock"],
+          [46, "clock"],
+          [51, "clock"],
+          [56, "content.text"],
+          [57, "content.text"],
+          [57, "id"],
+          [57, "clock"],
+          [57, "content.columns"],
+          [59, "id"],
+          [59, "clock"],
+          [59, "content.columns"],
+          [61, "content.text"],
+          [61, "content.text"],
+          [61, "content.text"],
+          [61, "content.text"],
+          [61, "content.text"],
+          [61, "content.text"],
+          [66, "content.release"],
+          [69, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [69, "clock"],
+          [71, "content.release"],
+          [71, "id"],
+          [71, "content.columns"],
+          [72, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [72, "clock"],
+          [74, "content.release"],
+          [74, "id"],
+          [74, "content.columns"],
+          [75, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [79, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [88, "id"],
+          [95, "journal.commitTx"],
+          [100, "journal.completeTx"],
+          [112, "sink.task"],
+          [112, "barrier"],
+          [112, "publish"],
+          [112, "lock.exit"]
+        ],
+        "stepDetails": "318db37f6f54cbe8fbe6dc3e",
+        "statementCount": 112,
+        "statements": "acbf13b5dd581288890bd5e7",
+        "rows": "3f72e0ce10a6b267c5246d95",
+        "logs": []
+      },
+      {
+        "label": "the same batch again replays with its batch counts",
+        "outcome": {
+          "ok": "0e7b0720a17b883931847d73"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "cdcfa4dc342ac2ce0916a21a",
+        "statementCount": 8,
+        "statements": "0738feab2fd71b285db63fa1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (not-sync)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "c15c1503341365c3cd2c7d28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "upstreamAgents.outputProfile"],
+          [19, "participant.createNodeRunQueries.list"],
+          [25, "id"],
+          [27, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [27, "participant.createNodeRunQueries.listDispatchFacts"],
+          [28, "participant.createTaskGateQueries.listContexts"],
+          [29, "member"],
+          [30, "journal.latestGateRevisionTx"],
+          [31, "journal.beginTx"],
+          [35, "journal.markPreparedTx"],
+          [41, "content.release"],
+          [42, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [48, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [48, "clock"],
+          [50, "clock"],
+          [53, "clock"],
+          [65, "clock"],
+          [66, "clock"],
+          [67, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [71, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [75, "participant.createNodeRunQueries.humanGateProjection"],
+          [79, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [93, "id"],
+          [100, "journal.commitTx"],
+          [105, "journal.completeTx"],
+          [117, "sink.task"],
+          [117, "sink.task"],
+          [117, "sink.task"],
+          [117, "sink.task"],
+          [117, "barrier"],
+          [117, "publish"],
+          [117, "lock.exit"]
+        ],
+        "stepDetails": "91dcc6238d19e6d32c0ea6d5",
+        "statementCount": 117,
+        "statements": "c7b0f959fff638a4caf67c1f",
+        "rows": "bd28235888cac80dde3cec28",
+        "logs": []
+      }
+    ],
+    "S02 refusals before admission and on the document set": [
+      {
+        "label": "no pending document",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-doc-version-missing",
+            "category": "conflict",
+            "message": "no pending doc_version for review <ulid0>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "f98b58b662a15898654a4396",
+        "statementCount": 10,
+        "statements": "29c4505fd2d0c496dd776030",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R06 reject a list round: the sibling list round resets every pending document": [
+      {
+        "label": "reject",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [13, "testContent.read"],
+          [16, "clock"],
+          [17, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [20, "participant.createRunSelectionReader.familyHistory"],
+          [22, "id"],
+          [22, "participant.createNodeRunQueries.list"],
+          [28, "id"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [30, "participant.createNodeRunQueries.listDispatchFacts"],
+          [31, "participant.createTaskGateQueries.listContexts"],
+          [32, "member"],
+          [33, "journal.latestGateRevisionTx"],
+          [34, "journal.beginTx"],
+          [38, "journal.markPreparedTx"],
+          [44, "content.release"],
+          [47, "content.release"],
+          [50, "content.release"],
+          [51, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [57, "clock"],
+          [59, "clock"],
+          [62, "clock"],
+          [74, "clock"],
+          [75, "clock"],
+          [76, "clock"],
+          [77, "clock"],
+          [78, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [82, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [86, "participant.createNodeRunQueries.humanGateProjection"],
+          [90, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [104, "id"],
+          [111, "journal.commitTx"],
+          [116, "journal.completeTx"],
+          [128, "sink.task"],
+          [128, "sink.task"],
+          [128, "sink.task"],
+          [128, "sink.task"],
+          [128, "barrier"],
+          [128, "publish"],
+          [128, "lock.exit"]
+        ],
+        "stepDetails": "f04a4d5d573400dca9962d3d",
+        "statementCount": 128,
+        "statements": "cee5f04537e08df5e68dc14b",
+        "rows": "d19d1f27d40ddbcd6ae428b8",
+        "logs": []
+      }
+    ],
+    "R02 reject refused: a rollback snapshot is missing": [
+      {
+        "label": "the snapshot inspector finds nothing",
+        "outcome": {
+          "error": {
+            "class": "HumanGateOperationError",
+            "code": "human-gate-operation-manifest-invalid",
+            "category": null,
+            "message": "workspace rollback snapshot is missing for nr_<ulid2>",
+            "details": {
+              "missingCount": 1
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "participant.createNodeRunWorkspaceRollback.load"],
+          [20, "rollbackScope.plan"],
+          [20, "inspector.snapshotExists"],
+          [20, "lock.exit"]
+        ],
+        "stepDetails": "f163b470e37560fef04855b3",
+        "statementCount": 20,
+        "statements": "2c3b5ceb8d6764a5e4dd8efa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R01 reject: reruns, supersede, sibling cascade, rollback plan": [
+      {
+        "label": "reject with a reason",
+        "outcome": {
+          "ok": "c15c1503341365c3cd2c7d28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [22, "participant.createRunSelectionReader.familyHistory"],
+          [24, "id"],
+          [24, "participant.createNodeRunWorkspaceRollback.load"],
+          [26, "participant.createNodeRunQueries.list"],
+          [32, "rollbackScope.plan"],
+          [32, "rollbackScope.plan"],
+          [32, "inspector.snapshotExists"],
+          [32, "inspector.snapshotExists"],
+          [32, "id"],
+          [34, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [34, "participant.createNodeRunQueries.listDispatchFacts"],
+          [35, "participant.createTaskGateQueries.listContexts"],
+          [36, "member"],
+          [37, "journal.latestGateRevisionTx"],
+          [38, "journal.beginTx"],
+          [42, "journal.markPreparedTx"],
+          [48, "content.release"],
+          [49, "clock"],
+          [49, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [55, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [55, "clock"],
+          [57, "clock"],
+          [60, "clock"],
+          [73, "clock"],
+          [74, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [80, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [80, "clock"],
+          [81, "clock"],
+          [94, "clock"],
+          [95, "clock"],
+          [96, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [100, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [104, "participant.createNodeRunQueries.humanGateProjection"],
+          [108, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [122, "id"],
+          [132, "id"],
+          [133, "journal.commitTx"],
+          [138, "journal.completeTx"],
+          [150, "sink.task"],
+          [150, "sink.task"],
+          [150, "sink.task"],
+          [150, "sink.task"],
+          [150, "sink.task"],
+          [150, "sink.task"],
+          [150, "barrier"],
+          [150, "publish"],
+          [150, "lock.exit"]
+        ],
+        "stepDetails": "bbd2481b5642997e27e5988f",
+        "statementCount": 150,
+        "statements": "be2f9f323d2c00352c106e87",
+        "rows": "33f242e4da322e07a1e35354",
+        "logs": []
+      }
+    ],
+    "C07 commit point: a concurrent daemon committed the same request": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-stale",
+            "category": "conflict",
+            "message": "review gate revision changed (expected 1, current 2)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [23, "clock"],
+          [23, "id"],
+          [25, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [25, "participant.createNodeRunQueries.listDispatchFacts"],
+          [26, "participant.createTaskGateQueries.listContexts"],
+          [27, "member"],
+          [28, "journal.latestGateRevisionTx"],
+          [30, "lock.exit"]
+        ],
+        "stepDetails": "f5177821fad25418b174ac3a",
+        "statementCount": 30,
+        "statements": "b588fe5ab58138e3cc6197e7",
+        "rows": "c3303c1c8784e9224c5ccd5f",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (bad-frontmatter)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "upstreamAgents.outputProfile"],
+          [19, "id"],
+          [21, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [21, "participant.createNodeRunQueries.listDispatchFacts"],
+          [22, "participant.createTaskGateQueries.listContexts"],
+          [23, "member"],
+          [24, "journal.latestGateRevisionTx"],
+          [25, "journal.beginTx"],
+          [29, "journal.markPreparedTx"],
+          [35, "content.release"],
+          [36, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [42, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [42, "clock"],
+          [44, "clock"],
+          [47, "clock"],
+          [59, "clock"],
+          [60, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [106, "sink.task"],
+          [106, "sink.task"],
+          [106, "sink.task"],
+          [106, "barrier"],
+          [106, "publish"],
+          [106, "lock.exit"]
+        ],
+        "stepDetails": "ca6ea3a1d652f027b06ebd1c",
+        "statementCount": 106,
+        "statements": "33a67ea7a909c4f498f7ea0d",
+        "rows": "2a5258d70e98e88ca87af13f",
+        "logs": []
+      }
+    ],
+    "O05 the default body reader on a legacy gate": [
+      {
+        "label": "no content store, no reader: the default reader reads the legacy file",
+        "outcome": {
+          "ok": "88e168cf9a71edd6a9724af3"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "reader.read"],
+          [10, "fileContent.read"],
+          [10, "clock"],
+          [10, "id"],
+          [12, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [12, "participant.createNodeRunQueries.listDispatchFacts"],
+          [13, "participant.createTaskGateQueries.listContexts"],
+          [14, "journal.latestGateRevisionTx"],
+          [15, "id"],
+          [15, "journal.beginTx"],
+          [19, "journal.commitTx"],
+          [24, "journal.completeTx"],
+          [28, "journal.beginTx"],
+          [32, "journal.markPreparedTx"],
+          [38, "content.release"],
+          [39, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [39, "clock"],
+          [41, "content.release"],
+          [41, "id"],
+          [41, "content.columns"],
+          [42, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [42, "clock"],
+          [44, "content.release"],
+          [44, "id"],
+          [44, "content.columns"],
+          [45, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [49, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [58, "id"],
+          [65, "journal.commitTx"],
+          [70, "journal.completeTx"],
+          [82, "sink.task"],
+          [82, "barrier"],
+          [82, "publish"],
+          [82, "lock.exit"]
+        ],
+        "stepDetails": "06e5721fc2d95e2656f94738",
+        "statementCount": 82,
+        "statements": "957a10ba266a267581397cea",
+        "rows": "528944a158734e02f006005e",
+        "logs": []
+      }
+    ],
+    "C08 commit point: a concurrent daemon began the same request": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-conflict",
+            "category": "conflict",
+            "message": "review decision operation '<ulid2>' has not committed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [18, "clock"],
+          [18, "id"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [27, "lock.exit"]
+        ],
+        "stepDetails": "f498ad9cc4a8278d76c2dfa4",
+        "statementCount": 27,
+        "statements": "6281587595caf9c3ff10d424",
+        "rows": "cb45f63b9d3f6b78564b5021",
+        "logs": []
+      }
+    ],
+    "A01 approve single inline: decide, keyed replay, conflicting key, keyless replay, empty key": [
+      {
+        "label": "approve with key-a",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "member"],
+          [17, "journal.latestGateRevisionTx"],
+          [18, "journal.beginTx"],
+          [22, "journal.markPreparedTx"],
+          [28, "content.release"],
+          [29, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [29, "clock"],
+          [31, "content.release"],
+          [31, "id"],
+          [31, "content.columns"],
+          [32, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [32, "clock"],
+          [34, "content.release"],
+          [34, "id"],
+          [34, "content.columns"],
+          [35, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [39, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [48, "id"],
+          [55, "journal.commitTx"],
+          [60, "journal.completeTx"],
+          [72, "sink.task"],
+          [72, "barrier"],
+          [72, "publish"],
+          [72, "lock.exit"]
+        ],
+        "stepDetails": "86f06d39e3bc05c07fddedd1",
+        "statementCount": 72,
+        "statements": "3cee1ce4e0709235fce0968c",
+        "rows": "d091b97041e4e3b433d3a67e",
+        "logs": []
+      },
+      {
+        "label": "the same request with key-a replays",
+        "outcome": {
+          "ok": "1be79bfdac68ce2328e2f34f"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "cdcfa4dc342ac2ce0916a21a",
+        "statementCount": 8,
+        "statements": "0738feab2fd71b285db63fa1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "key-a with another payload: idempotency conflict",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-idempotency-conflict",
+            "category": "conflict",
+            "message": "review decision idempotency key is already bound to another request",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "49289fdcb0841f528d116711",
+        "statementCount": 8,
+        "statements": "0738feab2fd71b285db63fa1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "keyless same payload replays the keyed row",
+        "outcome": {
+          "ok": "1be79bfdac68ce2328e2f34f"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "a6f2e2f428db73c97a461381",
+        "statementCount": 8,
+        "statements": "0738feab2fd71b285db63fa1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an empty idempotency key is invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-decision-invalid",
+            "category": "validation",
+            "message": "review decision idempotency key must not be empty",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [7, "lock.exit"]
+        ],
+        "stepDetails": "238ac5f9dee9f8944a7f82f2",
+        "statementCount": 7,
+        "statements": "16d5fdc7757e21c31fc94c48",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "A05 a selection on a single-document round": [
+      {
+        "label": "the only document is not a list item",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-multi-doc",
+            "category": "conflict",
+            "message": "doc_version <ulid0>:doc:000000 is not a multi-document item",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "f98b58b662a15898654a4396",
+        "statementCount": 10,
+        "statements": "29c4505fd2d0c496dd776030",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "O03 the suites' signature: a given reader": [
+      {
+        "label": "the caller's reader wins over the content store",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/doc-content:<ulid0>:doc:000000",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "reader.read"],
+          [11, "lock.exit"]
+        ],
+        "stepDetails": "7ef931d63b85f268f7c86a39",
+        "statementCount": 11,
+        "statements": "1248268991ef8d2a59cea11d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L02 legacy gate: a stale expected gate revision rolls the backfill back": [
+      {
+        "label": "expected gate revision 5",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-stale",
+            "category": "conflict",
+            "message": "review gate revision changed (expected 5, current 1)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "clock"],
+          [11, "id"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [13, "participant.createNodeRunQueries.listDispatchFacts"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [15, "member"],
+          [16, "journal.latestGateRevisionTx"],
+          [17, "id"],
+          [17, "journal.beginTx"],
+          [21, "journal.commitTx"],
+          [26, "journal.completeTx"],
+          [31, "lock.exit"]
+        ],
+        "stepDetails": "b0f9e9181dfdff9401cb58c9",
+        "statementCount": 31,
+        "statements": "648b45f353d2a903aeb5519d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C02 commit point: the task was canceled": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid1> is 'canceled'; this review round is closed and no longer accepts decisions",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [17, "clock"],
+          [17, "id"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "participant.createNodeRunQueries.listDispatchFacts"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "member"],
+          [23, "lock.exit"]
+        ],
+        "stepDetails": "25875bb80eef382f5e5fca35",
+        "statementCount": 23,
+        "statements": "485513832c20ffefc3d656fa",
+        "rows": "f5bd12863f0a23bba9fdfc60",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (missing)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "upstreamAgents.outputProfile"],
+          [19, "id"],
+          [21, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [21, "participant.createNodeRunQueries.listDispatchFacts"],
+          [22, "participant.createTaskGateQueries.listContexts"],
+          [23, "member"],
+          [24, "journal.latestGateRevisionTx"],
+          [25, "journal.beginTx"],
+          [29, "journal.markPreparedTx"],
+          [35, "content.release"],
+          [36, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [42, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [42, "clock"],
+          [44, "clock"],
+          [47, "clock"],
+          [59, "clock"],
+          [60, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [106, "sink.task"],
+          [106, "sink.task"],
+          [106, "sink.task"],
+          [106, "barrier"],
+          [106, "publish"],
+          [106, "lock.exit"]
+        ],
+        "stepDetails": "ca6ea3a1d652f027b06ebd1c",
+        "statementCount": 106,
+        "statements": "33a67ea7a909c4f498f7ea0d",
+        "rows": "2a5258d70e98e88ca87af13f",
+        "logs": []
+      }
+    ],
+    "O02 the suites' signature: the default body reader": [
+      {
+        "label": "no content store, no reader: the body read builds its own",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/doc-content:<ulid0>:doc:000000",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "reader.read"],
+          [11, "lock.exit"]
+        ],
+        "stepDetails": "7ef931d63b85f268f7c86a39",
+        "statementCount": 11,
+        "statements": "1248268991ef8d2a59cea11d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (no-agent-id)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "c7da074df0ca59bb54d52891"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [18, "id"],
+          [18, "id"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [28, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [35, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [41, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [41, "clock"],
+          [43, "clock"],
+          [46, "clock"],
+          [58, "clock"],
+          [59, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [63, "participant.createNodeRunQueries.humanGateProjection"],
+          [67, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [81, "id"],
+          [88, "journal.commitTx"],
+          [93, "journal.completeTx"],
+          [105, "sink.task"],
+          [105, "sink.task"],
+          [105, "sink.task"],
+          [105, "barrier"],
+          [105, "publish"],
+          [105, "lock.exit"]
+        ],
+        "stepDetails": "c312c71f9fc2c42ba7275217",
+        "statementCount": 105,
+        "statements": "7284446c32eef661e56bfabf",
+        "rows": "e7ea996854bdeb50a23f1b89",
+        "logs": []
+      }
+    ],
+    "S03 a corrupt frozen snapshot": [
+      {
+        "label": "approve",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-snapshot-corrupt",
+            "category": "validation",
+            "message": "task t_<ulid1> workflowSnapshot is invalid JSON",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "9410459caa5cf25f519b6721",
+        "statementCount": 8,
+        "statements": "0738feab2fd71b285db63fa1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R05 reject: a rerunnable node that never ran, a sibling with a fan-out child": [
+      {
+        "label": "reject",
+        "outcome": {
+          "ok": "c15c1503341365c3cd2c7d28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [13, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [14, "participant.createRunSelectionReader.familyHistory"],
+          [16, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [19, "participant.createRunSelectionReader.familyHistory"],
+          [21, "id"],
+          [21, "participant.createNodeRunQueries.list"],
+          [27, "id"],
+          [29, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [29, "participant.createNodeRunQueries.listDispatchFacts"],
+          [30, "participant.createTaskGateQueries.listContexts"],
+          [31, "member"],
+          [32, "journal.latestGateRevisionTx"],
+          [33, "journal.beginTx"],
+          [37, "journal.markPreparedTx"],
+          [43, "content.release"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [50, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [50, "clock"],
+          [52, "clock"],
+          [55, "clock"],
+          [67, "clock"],
+          [68, "clock"],
+          [69, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [73, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [77, "participant.createNodeRunQueries.humanGateProjection"],
+          [81, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [95, "id"],
+          [102, "journal.commitTx"],
+          [107, "journal.completeTx"],
+          [119, "sink.task"],
+          [119, "sink.task"],
+          [119, "sink.task"],
+          [119, "sink.task"],
+          [119, "barrier"],
+          [119, "publish"],
+          [119, "lock.exit"]
+        ],
+        "stepDetails": "02a96640a4dcb22827c8afb8",
+        "statementCount": 119,
+        "statements": "6753e0cacde9d29d61d1ded8",
+        "rows": "280c3e680598f36b8f1b674c",
+        "logs": []
+      }
+    ],
+    "L03 legacy multi-document round inserted in reverse item order": [
+      {
+        "label": "select all in reverse and approve",
+        "outcome": {
+          "ok": "6ddc9de9a1bc1fd55f3c9151"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [10, "reader.read"],
+          [13, "fileContent.read"],
+          [13, "fileContent.read"],
+          [13, "fileContent.read"],
+          [13, "clock"],
+          [13, "participant.createNodeOutputQueries.readPort"],
+          [14, "content.text"],
+          [14, "id"],
+          [16, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [37, "journal.markPreparedTx"],
+          [46, "content.release"],
+          [49, "content.release"],
+          [52, "content.release"],
+          [53, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [53, "clock"],
+          [55, "content.release"],
+          [55, "id"],
+          [55, "content.columns"],
+          [56, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [56, "clock"],
+          [58, "content.release"],
+          [58, "id"],
+          [58, "content.columns"],
+          [59, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [63, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [72, "id"],
+          [79, "journal.commitTx"],
+          [84, "journal.completeTx"],
+          [96, "sink.task"],
+          [96, "barrier"],
+          [96, "publish"],
+          [96, "lock.exit"]
+        ],
+        "stepDetails": "87e7088e9043ec79ac65fee6",
+        "statementCount": 96,
+        "statements": "7da7ef2a57d029de18739f49",
+        "rows": "c60289530f67f6f7973ca2f2",
+        "logs": []
+      }
+    ],
+    "C05 commit point: the review run is gone": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run <ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [18, "lock.exit"]
+        ],
+        "stepDetails": "70e36ec3ea53ccdb4bcafa2d",
+        "statementCount": 18,
+        "statements": "432a8814b2f029e4c016fe2d",
+        "rows": "978f230243207fa5355b133f",
+        "logs": []
+      }
+    ],
+    "C03 commit point: the document was decided concurrently": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-decision-conflict",
+            "category": "conflict",
+            "message": "doc_version <ulid0>:doc:000000 was decided concurrently; review <ulid0> decision claim lost",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [17, "member"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "journal.beginTx"],
+          [23, "journal.markPreparedTx"],
+          [30, "lock.exit"]
+        ],
+        "stepDetails": "ebf13678d38f34ae772adf33",
+        "statementCount": 30,
+        "statements": "fb49a5ecb51b92e6a40f63b4",
+        "rows": "b967f8131724f21b7a84a5be",
+        "logs": []
+      }
+    ],
+    "R03 reject refused: the review node is missing from the frozen snapshot": [
+      {
+        "label": "reject",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-node-missing-from-snapshot",
+            "category": "validation",
+            "message": "review node rev not in task workflow snapshot",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "clock"],
+          [12, "lock.exit"]
+        ],
+        "stepDetails": "999bb30316331a8c6fd120be",
+        "statementCount": 12,
+        "statements": "327bd20a2a2c387306b3b3f6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C01 commit point: the actor left the task": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "not-task-member",
+            "category": "forbidden",
+            "message": "only task members or an actor with the required global task authority can decide review gates of task t_<ulid1>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [17, "member"],
+          [19, "lock.exit"]
+        ],
+        "stepDetails": "b21aab46f7c78d37858ade44",
+        "statementCount": 19,
+        "statements": "f1ecd94b5d520d91122f2758",
+        "rows": "a1ff19273140344fe919ad67",
+        "logs": []
+      }
+    ]
+  },
+  "postgresql": {
+    "R02 reject refused: a rollback snapshot is missing": [
+      {
+        "label": "the snapshot inspector finds nothing",
+        "outcome": {
+          "error": {
+            "class": "HumanGateOperationError",
+            "code": "human-gate-operation-manifest-invalid",
+            "category": null,
+            "message": "workspace rollback snapshot is missing for nr_<ulid2>",
+            "details": {
+              "missingCount": 1
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "participant.createNodeRunWorkspaceRollback.load"],
+          [22, "rollbackScope.plan"],
+          [22, "inspector.snapshotExists"],
+          [22, "lock.exit"]
+        ],
+        "stepDetails": "8514e05b94decb5f44be68e9",
+        "statementCount": 22,
+        "statements": "e17cd690d42b381bf9051fb4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (missing)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "upstreamAgents.outputProfile"],
+          [21, "id"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "participant.createNodeRunQueries.listDispatchFacts"],
+          [25, "participant.createTaskGateQueries.listContexts"],
+          [26, "member"],
+          [27, "journal.latestGateRevisionTx"],
+          [28, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [42, "content.release"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [53, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [53, "clock"],
+          [55, "clock"],
+          [59, "clock"],
+          [77, "clock"],
+          [79, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [85, "participant.createNodeRunQueries.humanGateProjection"],
+          [89, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [108, "id"],
+          [116, "journal.commitTx"],
+          [123, "journal.completeTx"],
+          [140, "sink.task"],
+          [140, "sink.task"],
+          [140, "sink.task"],
+          [140, "barrier"],
+          [140, "publish"],
+          [140, "lock.exit"]
+        ],
+        "stepDetails": "a9a77a47b9116e767fad990a",
+        "statementCount": 140,
+        "statements": "6d3db1ddd36b94c6053dbb5f",
+        "rows": "daa46baeae3432c32f195c1b",
+        "logs": []
+      }
+    ],
+    "C08 commit point: a concurrent daemon began the same request": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-conflict",
+            "category": "conflict",
+            "message": "review decision operation '<ulid2>' has not committed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [21, "clock"],
+          [21, "id"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "participant.createNodeRunQueries.listDispatchFacts"],
+          [25, "participant.createTaskGateQueries.listContexts"],
+          [26, "member"],
+          [27, "journal.latestGateRevisionTx"],
+          [28, "journal.beginTx"],
+          [32, "lock.exit"]
+        ],
+        "stepDetails": "21f98a564240ceb35d4c27a9",
+        "statementCount": 32,
+        "statements": "5245ceaa3f04d6291e0b3c44",
+        "rows": "cad294a2ba76edfaa8f1d1c9",
+        "logs": []
+      }
+    ],
+    "S02 refusals before admission and on the document set": [
+      {
+        "label": "no pending document",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-doc-version-missing",
+            "category": "conflict",
+            "message": "no pending doc_version for review <ulid0>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "lock.exit"]
+        ],
+        "stepDetails": "f98b58b662a15898654a4396",
+        "statementCount": 11,
+        "statements": "7ebd45c1d364045adbdaf51d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R01 reject: reruns, supersede, sibling cascade, rollback plan": [
+      {
+        "label": "reject with a reason",
+        "outcome": {
+          "ok": "c15c1503341365c3cd2c7d28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [22, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [25, "participant.createRunSelectionReader.familyHistory"],
+          [27, "id"],
+          [27, "participant.createNodeRunWorkspaceRollback.load"],
+          [29, "participant.createNodeRunQueries.list"],
+          [36, "rollbackScope.plan"],
+          [36, "rollbackScope.plan"],
+          [36, "inspector.snapshotExists"],
+          [36, "inspector.snapshotExists"],
+          [36, "id"],
+          [38, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [39, "participant.createNodeRunQueries.listDispatchFacts"],
+          [40, "participant.createTaskGateQueries.listContexts"],
+          [41, "member"],
+          [42, "journal.latestGateRevisionTx"],
+          [43, "journal.beginTx"],
+          [49, "journal.markPreparedTx"],
+          [57, "content.release"],
+          [59, "clock"],
+          [59, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [68, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [68, "clock"],
+          [70, "clock"],
+          [74, "clock"],
+          [94, "clock"],
+          [96, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [105, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [105, "clock"],
+          [106, "clock"],
+          [126, "clock"],
+          [128, "clock"],
+          [130, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [136, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [142, "participant.createNodeRunQueries.humanGateProjection"],
+          [146, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [165, "id"],
+          [176, "id"],
+          [178, "journal.commitTx"],
+          [185, "journal.completeTx"],
+          [202, "sink.task"],
+          [202, "sink.task"],
+          [202, "sink.task"],
+          [202, "sink.task"],
+          [202, "sink.task"],
+          [202, "sink.task"],
+          [202, "barrier"],
+          [202, "publish"],
+          [202, "lock.exit"]
+        ],
+        "stepDetails": "df90d1428581783afa11bf7c",
+        "statementCount": 202,
+        "statements": "d90982e7d08ec33c1a4c4f7a",
+        "rows": "b253aa1c15bd9c2fe9ffd6e7",
+        "logs": []
+      }
+    ],
+    "R04 reject without rollback flag: no rollback scope is loaded": [
+      {
+        "label": "reject",
+        "outcome": {
+          "ok": "c7da074df0ca59bb54d52891"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "id"],
+          [22, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [23, "participant.createNodeRunQueries.listDispatchFacts"],
+          [24, "participant.createTaskGateQueries.listContexts"],
+          [25, "member"],
+          [26, "journal.latestGateRevisionTx"],
+          [27, "journal.beginTx"],
+          [33, "journal.markPreparedTx"],
+          [41, "content.release"],
+          [43, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [52, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [52, "clock"],
+          [54, "clock"],
+          [58, "clock"],
+          [76, "clock"],
+          [78, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [107, "id"],
+          [115, "journal.commitTx"],
+          [122, "journal.completeTx"],
+          [139, "sink.task"],
+          [139, "sink.task"],
+          [139, "sink.task"],
+          [139, "barrier"],
+          [139, "publish"],
+          [139, "lock.exit"]
+        ],
+        "stepDetails": "fd0434c5fb5b7ac29872f24a",
+        "statementCount": 139,
+        "statements": "4b146ebbfa2d8828a2f61a59",
+        "rows": "8c0db61a700f790037bf8605",
+        "logs": []
+      }
+    ],
+    "A04 approve multi inline with selections": [
+      {
+        "label": "select two of three and approve",
+        "outcome": {
+          "ok": "6bb6648a7b6b0e8934145f31"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "clock"],
+          [17, "id"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [30, "journal.markPreparedTx"],
+          [44, "content.release"],
+          [49, "content.release"],
+          [54, "content.release"],
+          [56, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [56, "clock"],
+          [58, "content.release"],
+          [58, "id"],
+          [58, "content.columns"],
+          [60, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [60, "clock"],
+          [62, "content.release"],
+          [62, "id"],
+          [62, "content.columns"],
+          [64, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [70, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [84, "id"],
+          [92, "journal.commitTx"],
+          [99, "journal.completeTx"],
+          [116, "sink.task"],
+          [116, "barrier"],
+          [116, "publish"],
+          [116, "lock.exit"]
+        ],
+        "stepDetails": "8e1a572de86d4f24470cb75c",
+        "statementCount": 116,
+        "statements": "41193da28b4641f1ea5945a1",
+        "rows": "bfa609cc18a855faf9040e2d",
+        "logs": []
+      }
+    ],
+    "C07 commit point: a concurrent daemon committed the same request": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-stale",
+            "category": "conflict",
+            "message": "review gate revision changed (expected 1, current 2)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [28, "clock"],
+          [28, "id"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [31, "participant.createNodeRunQueries.listDispatchFacts"],
+          [32, "participant.createTaskGateQueries.listContexts"],
+          [33, "member"],
+          [34, "journal.latestGateRevisionTx"],
+          [36, "lock.exit"]
+        ],
+        "stepDetails": "0f338382dfd310cf55a2ac46",
+        "statementCount": 36,
+        "statements": "fbbd4b205897ee3d7f5cc534",
+        "rows": "281da846200d8a054bfc3764",
+        "logs": []
+      }
+    ],
+    "A03 approve multi paths: refusals, then selections and comments (admission order)": [
+      {
+        "label": "approve with undecided documents",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-selection-incomplete",
+            "category": "conflict",
+            "message": "review <ulid0> has undecided documents; decide every document before approving",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "lock.exit"]
+        ],
+        "stepDetails": "4da62d8912f3bb3ea9c57e06",
+        "statementCount": 17,
+        "statements": "f957f65b4f270c80ec9eebc1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a selection naming no pending document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version nope is not a pending document of review <ulid0>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "lock.exit"]
+        ],
+        "stepDetails": "f1e8775ecfc6c0cf6c8f47c1",
+        "statementCount": 11,
+        "statements": "7ebd45c1d364045adbdaf51d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment without its document in a multi-document round",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-doc-version-required",
+            "category": "validation",
+            "message": "review <ulid0> is a multi-document round; comments[0] must name its document via docVersionId",
+            "details": {
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "lock.exit"]
+        ],
+        "stepDetails": "d9f127e84a9ed0796bbf2eed",
+        "statementCount": 17,
+        "statements": "f957f65b4f270c80ec9eebc1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment naming no pending document",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-not-found",
+            "category": "not-found",
+            "message": "doc_version nope is not a pending document of review <ulid0>",
+            "details": {
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "lock.exit"]
+        ],
+        "stepDetails": "c7c0d74f41bacb32a8a0f8e2",
+        "statementCount": 17,
+        "statements": "f957f65b4f270c80ec9eebc1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment with both anchor forms",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-comment-invalid",
+            "category": "validation",
+            "message": "comments[0]: comments[0]: pass exactly one of anchor / quote-occurrence-section",
+            "details": {
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "lock.exit"]
+        ],
+        "stepDetails": "2c6b1ea448f0542e7cabba05",
+        "statementCount": 17,
+        "statements": "f957f65b4f270c80ec9eebc1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a comment whose quote is not in the document (the anchor error, renamed by index)",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-anchor-not-found",
+            "category": "validation",
+            "message": "comments[0]: quote not found in the document (matching is exact — copy it verbatim from the body)",
+            "details": {
+              "candidates": [],
+              "total": 0,
+              "truncated": false,
+              "suggestions": [],
+              "index": 0
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "lock.exit"]
+        ],
+        "stepDetails": "bc2dda9c95e557f631606660",
+        "statementCount": 17,
+        "statements": "f957f65b4f270c80ec9eebc1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "selections for all and comments on two documents",
+        "outcome": {
+          "ok": "cd5e555364b2e99ff7a2cbf1"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "clock"],
+          [17, "participant.createNodeOutputQueries.readPort"],
+          [18, "content.text"],
+          [18, "id"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [21, "participant.createNodeRunQueries.listDispatchFacts"],
+          [22, "participant.createTaskGateQueries.listContexts"],
+          [23, "member"],
+          [24, "journal.latestGateRevisionTx"],
+          [25, "journal.beginTx"],
+          [31, "journal.markPreparedTx"],
+          [43, "id"],
+          [43, "clock"],
+          [43, "content.columns"],
+          [46, "id"],
+          [46, "clock"],
+          [46, "content.columns"],
+          [49, "content.text"],
+          [51, "content.release"],
+          [54, "content.text"],
+          [56, "content.release"],
+          [61, "content.release"],
+          [63, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [63, "clock"],
+          [65, "content.release"],
+          [65, "id"],
+          [65, "content.columns"],
+          [67, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [67, "clock"],
+          [69, "content.release"],
+          [69, "id"],
+          [69, "content.columns"],
+          [71, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [77, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [91, "id"],
+          [99, "journal.commitTx"],
+          [106, "journal.completeTx"],
+          [123, "sink.task"],
+          [123, "barrier"],
+          [123, "publish"],
+          [123, "lock.exit"]
+        ],
+        "stepDetails": "de1ddf6787dbe85e897c4513",
+        "statementCount": 123,
+        "statements": "ae25d15f0ec3ff443a8064b8",
+        "rows": "0b2e39fb3f237aa7ba3b1e00",
+        "logs": []
+      }
+    ],
+    "C05 commit point: the review run is gone": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run <ulid0> not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [17, "clock"],
+          [17, "id"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [23, "lock.exit"]
+        ],
+        "stepDetails": "ddcff7e0b8fcdc4ff19e8590",
+        "statementCount": 23,
+        "statements": "72d2e8893bf2ebdd866c9beb",
+        "rows": "00d18e0d1080ce444e43657e",
+        "logs": []
+      }
+    ],
+    "O02 the suites' signature: the default body reader": [
+      {
+        "label": "no content store, no reader: the body read builds its own",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/doc-content:<ulid0>:doc:000000",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "reader.read"],
+          [12, "lock.exit"]
+        ],
+        "stepDetails": "7ef931d63b85f268f7c86a39",
+        "statementCount": 12,
+        "statements": "533a38cd11a78c05b653bb9d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (bad-frontmatter)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "upstreamAgents.outputProfile"],
+          [21, "id"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "participant.createNodeRunQueries.listDispatchFacts"],
+          [25, "participant.createTaskGateQueries.listContexts"],
+          [26, "member"],
+          [27, "journal.latestGateRevisionTx"],
+          [28, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [42, "content.release"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [53, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [53, "clock"],
+          [55, "clock"],
+          [59, "clock"],
+          [77, "clock"],
+          [79, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [85, "participant.createNodeRunQueries.humanGateProjection"],
+          [89, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [108, "id"],
+          [116, "journal.commitTx"],
+          [123, "journal.completeTx"],
+          [140, "sink.task"],
+          [140, "sink.task"],
+          [140, "sink.task"],
+          [140, "barrier"],
+          [140, "publish"],
+          [140, "lock.exit"]
+        ],
+        "stepDetails": "a9a77a47b9116e767fad990a",
+        "statementCount": 140,
+        "statements": "6d3db1ddd36b94c6053dbb5f",
+        "rows": "daa46baeae3432c32f195c1b",
+        "logs": []
+      }
+    ],
+    "R06 reject a list round: the sibling list round resets every pending document": [
+      {
+        "label": "reject",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "clock"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [22, "participant.createRunSelectionReader.familyHistory"],
+          [24, "id"],
+          [24, "participant.createNodeRunQueries.list"],
+          [31, "id"],
+          [33, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [34, "participant.createNodeRunQueries.listDispatchFacts"],
+          [35, "participant.createTaskGateQueries.listContexts"],
+          [36, "member"],
+          [37, "journal.latestGateRevisionTx"],
+          [38, "journal.beginTx"],
+          [44, "journal.markPreparedTx"],
+          [52, "content.release"],
+          [57, "content.release"],
+          [62, "content.release"],
+          [64, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [73, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [73, "clock"],
+          [75, "clock"],
+          [79, "clock"],
+          [97, "clock"],
+          [99, "clock"],
+          [101, "clock"],
+          [103, "clock"],
+          [105, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [111, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [117, "participant.createNodeRunQueries.humanGateProjection"],
+          [121, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [140, "id"],
+          [148, "journal.commitTx"],
+          [155, "journal.completeTx"],
+          [172, "sink.task"],
+          [172, "sink.task"],
+          [172, "sink.task"],
+          [172, "sink.task"],
+          [172, "barrier"],
+          [172, "publish"],
+          [172, "lock.exit"]
+        ],
+        "stepDetails": "4638d79d6f1e92870ee34c85",
+        "statementCount": 172,
+        "statements": "03af50f4b0013af9e85bda92",
+        "rows": "4ae0a3b4ce04e544b786654a",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (no-agent-id)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "c7da074df0ca59bb54d52891"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "id"],
+          [22, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [23, "participant.createNodeRunQueries.listDispatchFacts"],
+          [24, "participant.createTaskGateQueries.listContexts"],
+          [25, "member"],
+          [26, "journal.latestGateRevisionTx"],
+          [27, "journal.beginTx"],
+          [33, "journal.markPreparedTx"],
+          [41, "content.release"],
+          [43, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [52, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [52, "clock"],
+          [54, "clock"],
+          [58, "clock"],
+          [76, "clock"],
+          [78, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [107, "id"],
+          [115, "journal.commitTx"],
+          [122, "journal.completeTx"],
+          [139, "sink.task"],
+          [139, "sink.task"],
+          [139, "sink.task"],
+          [139, "barrier"],
+          [139, "publish"],
+          [139, "lock.exit"]
+        ],
+        "stepDetails": "3cd8e906759abc3415dd6205",
+        "statementCount": 139,
+        "statements": "4beaf1c950713014cc8a6170",
+        "rows": "d66f1bb3a0e88d36dd687743",
+        "logs": []
+      }
+    ],
+    "A01 approve single inline: decide, keyed replay, conflicting key, keyless replay, empty key": [
+      {
+        "label": "approve with key-a",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [36, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [36, "clock"],
+          [38, "content.release"],
+          [38, "id"],
+          [38, "content.columns"],
+          [40, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [40, "clock"],
+          [42, "content.release"],
+          [42, "id"],
+          [42, "content.columns"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [50, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [64, "id"],
+          [72, "journal.commitTx"],
+          [79, "journal.completeTx"],
+          [96, "sink.task"],
+          [96, "barrier"],
+          [96, "publish"],
+          [96, "lock.exit"]
+        ],
+        "stepDetails": "c7ce54c75a8bd79ef9414717",
+        "statementCount": 96,
+        "statements": "3bb3bc5d274c7c717a01c6bb",
+        "rows": "03b199a1692c42973ea13862",
+        "logs": []
+      },
+      {
+        "label": "the same request with key-a replays",
+        "outcome": {
+          "ok": "1be79bfdac68ce2328e2f34f"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "cdcfa4dc342ac2ce0916a21a",
+        "statementCount": 9,
+        "statements": "f5cbf9a728eaa6a86b7284f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "key-a with another payload: idempotency conflict",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-idempotency-conflict",
+            "category": "conflict",
+            "message": "review decision idempotency key is already bound to another request",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "49289fdcb0841f528d116711",
+        "statementCount": 9,
+        "statements": "f5cbf9a728eaa6a86b7284f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "keyless same payload replays the keyed row",
+        "outcome": {
+          "ok": "1be79bfdac68ce2328e2f34f"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "a6f2e2f428db73c97a461381",
+        "statementCount": 9,
+        "statements": "f5cbf9a728eaa6a86b7284f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an empty idempotency key is invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-decision-invalid",
+            "category": "validation",
+            "message": "review decision idempotency key must not be empty",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "lock.exit"]
+        ],
+        "stepDetails": "238ac5f9dee9f8944a7f82f2",
+        "statementCount": 8,
+        "statements": "8d6b58bd922417106b3a7b19",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L01 legacy gate: the decision backfills revision 1": [
+      {
+        "label": "approve a legacy gate",
+        "outcome": {
+          "ok": "8066435b8d0ea1a6e6b4b29e"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [17, "member"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "id"],
+          [19, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [32, "journal.completeTx"],
+          [37, "journal.beginTx"],
+          [43, "journal.markPreparedTx"],
+          [51, "content.release"],
+          [53, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [53, "clock"],
+          [55, "content.release"],
+          [55, "id"],
+          [55, "content.columns"],
+          [57, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [57, "clock"],
+          [59, "content.release"],
+          [59, "id"],
+          [59, "content.columns"],
+          [61, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [67, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [81, "id"],
+          [89, "journal.commitTx"],
+          [96, "journal.completeTx"],
+          [113, "sink.task"],
+          [113, "barrier"],
+          [113, "publish"],
+          [113, "lock.exit"]
+        ],
+        "stepDetails": "b2550521510893ffef8b5171",
+        "statementCount": 113,
+        "statements": "7833ea4c620670e14a153767",
+        "rows": "557775d6135692be77548bc6",
+        "logs": []
+      }
+    ],
+    "A07 a stale author role snapshot: the commit point records the fresh role": [
+      {
+        "label": "a collaborator decides with an owner snapshot",
+        "outcome": {
+          "ok": "db850426af46b170069dfecb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [32, "id"],
+          [32, "clock"],
+          [32, "content.columns"],
+          [35, "content.text"],
+          [37, "content.release"],
+          [39, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [39, "clock"],
+          [41, "content.release"],
+          [41, "id"],
+          [41, "content.columns"],
+          [43, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [43, "clock"],
+          [45, "content.release"],
+          [45, "id"],
+          [45, "content.columns"],
+          [47, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [53, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [67, "id"],
+          [75, "journal.commitTx"],
+          [82, "journal.completeTx"],
+          [99, "sink.task"],
+          [99, "barrier"],
+          [99, "publish"],
+          [99, "lock.exit"]
+        ],
+        "stepDetails": "520490e34d062fd62fd8baeb",
+        "statementCount": 99,
+        "statements": "47c24338752d3686d5953c0b",
+        "rows": "c9958bbc1f0df498f50c14f8",
+        "logs": []
+      }
+    ],
+    "S03 a corrupt frozen snapshot": [
+      {
+        "label": "approve",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-snapshot-corrupt",
+            "category": "validation",
+            "message": "task t_<ulid1> workflowSnapshot is invalid JSON",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "9410459caa5cf25f519b6721",
+        "statementCount": 9,
+        "statements": "f5cbf9a728eaa6a86b7284f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "O03 the suites' signature: a given reader": [
+      {
+        "label": "the caller's reader wins over the content store",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/doc-content:<ulid0>:doc:000000",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "reader.read"],
+          [12, "lock.exit"]
+        ],
+        "stepDetails": "7ef931d63b85f268f7c86a39",
+        "statementCount": 12,
+        "statements": "533a38cd11a78c05b653bb9d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C06 commit point: another operation is active on the gate": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "HumanGateOperationError",
+            "code": "human-gate-operation-conflict",
+            "category": null,
+            "message": "human-gate 'review:<ulid0>' already has an active operation",
+            "details": {
+              "winnerOperationId": "<ulid2>"
+            }
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [21, "clock"],
+          [21, "id"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "participant.createNodeRunQueries.listDispatchFacts"],
+          [25, "participant.createTaskGateQueries.listContexts"],
+          [26, "member"],
+          [27, "journal.latestGateRevisionTx"],
+          [28, "journal.beginTx"],
+          [32, "lock.exit"]
+        ],
+        "stepDetails": "5d0d86070c89ce7711d40b13",
+        "statementCount": 32,
+        "statements": "3dcf41b9c884a426421ca3d9",
+        "rows": "b7cbe65b06d7264a804865a6",
+        "logs": []
+      }
+    ],
+    "A05 a selection on a single-document round": [
+      {
+        "label": "the only document is not a list item",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-multi-doc",
+            "category": "conflict",
+            "message": "doc_version <ulid0>:doc:000000 is not a multi-document item",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "lock.exit"]
+        ],
+        "stepDetails": "f98b58b662a15898654a4396",
+        "statementCount": 11,
+        "statements": "7ebd45c1d364045adbdaf51d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D02 return-decision: reject with a reason": [
+      {
+        "label": "reject returns the decision and its reason",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [37, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [37, "clock"],
+          [39, "content.release"],
+          [39, "id"],
+          [39, "content.columns"],
+          [41, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [47, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [61, "id"],
+          [69, "journal.commitTx"],
+          [76, "journal.completeTx"],
+          [93, "sink.task"],
+          [93, "barrier"],
+          [93, "publish"],
+          [93, "lock.exit"]
+        ],
+        "stepDetails": "d799cffa6ed668d0c09e42ae",
+        "statementCount": 93,
+        "statements": "fa78653c18fbfb042f731976",
+        "rows": "6b7b36b259cf9b95c65e51fe",
+        "logs": []
+      }
+    ],
+    "Q01 the node lock: a decision queues before a task-keyed writer issued right after it": [
+      {
+        "label": "decision, then a task-keyed mutation in the same tick",
+        "outcome": {
+          "ok": "38fc541d81d88488bf02e81f"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [0, "lock.task"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [36, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [36, "clock"],
+          [38, "content.release"],
+          [38, "id"],
+          [38, "content.columns"],
+          [40, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [40, "clock"],
+          [42, "content.release"],
+          [42, "id"],
+          [42, "content.columns"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [50, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [64, "id"],
+          [72, "journal.commitTx"],
+          [79, "journal.completeTx"],
+          [96, "sink.task"],
+          [96, "barrier"],
+          [96, "publish"],
+          [96, "lock.exit"],
+          [96, "lock.enter"],
+          [96, "competitor.run"],
+          [96, "lock.exit"]
+        ],
+        "stepDetails": "3951ce9dd51ec4b4d6dcb9f0",
+        "statementCount": 96,
+        "statements": "09b5f147a48fe7fb68264d65",
+        "rows": "12c6f1fa65118e575032eb97",
+        "logs": []
+      }
+    ],
+    "O01 the suites' signature: internal caller without an actor, three readers": [
+      {
+        "label": "no actor: the author role snapshot is written (content store reader)",
+        "outcome": {
+          "ok": "fdbf2e4ea473063e6b3e3373"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "prefetch"],
+          [16, "clock"],
+          [18, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [21, "participant.createRunSelectionReader.familyHistory"],
+          [23, "id"],
+          [23, "upstreamAgents.outputProfile"],
+          [24, "id"],
+          [26, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [27, "participant.createNodeRunQueries.listDispatchFacts"],
+          [28, "participant.createTaskGateQueries.listContexts"],
+          [29, "journal.latestGateRevisionTx"],
+          [30, "journal.beginTx"],
+          [36, "journal.markPreparedTx"],
+          [42, "id"],
+          [42, "clock"],
+          [42, "content.columns"],
+          [45, "content.text"],
+          [47, "content.release"],
+          [52, "content.release"],
+          [57, "content.release"],
+          [59, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [68, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [68, "clock"],
+          [70, "clock"],
+          [74, "clock"],
+          [92, "clock"],
+          [94, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [100, "participant.createNodeRunQueries.humanGateProjection"],
+          [104, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [123, "id"],
+          [131, "journal.commitTx"],
+          [138, "journal.completeTx"],
+          [155, "sink.task"],
+          [155, "sink.task"],
+          [155, "sink.task"],
+          [155, "barrier"],
+          [155, "publish"],
+          [155, "lock.exit"]
+        ],
+        "stepDetails": "b498bc47b0ad549a33bbf3c2",
+        "statementCount": 155,
+        "statements": "118a110931273d02eb6fce4a",
+        "rows": "1dd74c15c71e7538145d53a7",
+        "logs": []
+      }
+    ],
+    "O04 the command port without a content store": [
+      {
+        "label": "neither content nor review artifacts: the body read builds its own",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "doc-version-body-missing",
+            "category": "not-found",
+            "message": "doc_version body file not found: <tmp>/home/doc-content:<ulid0>:doc:000000",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [13, "lock.exit"]
+        ],
+        "stepDetails": "f1f63c4da81b8c777b81a3ba",
+        "statementCount": 13,
+        "statements": "ccf7b936f443eac5424e1990",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "L03 legacy multi-document round inserted in reverse item order": [
+      {
+        "label": "select all in reverse and approve",
+        "outcome": {
+          "ok": "0409f67e318fb77045a6259b"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [14, "clock"],
+          [14, "participant.createNodeOutputQueries.readPort"],
+          [15, "content.text"],
+          [15, "id"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "participant.createNodeRunQueries.listDispatchFacts"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [20, "member"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [46, "journal.markPreparedTx"],
+          [60, "content.release"],
+          [65, "content.release"],
+          [70, "content.release"],
+          [72, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [72, "clock"],
+          [74, "content.release"],
+          [74, "id"],
+          [74, "content.columns"],
+          [76, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [76, "clock"],
+          [78, "content.release"],
+          [78, "id"],
+          [78, "content.columns"],
+          [80, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [86, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [100, "id"],
+          [108, "journal.commitTx"],
+          [115, "journal.completeTx"],
+          [132, "sink.task"],
+          [132, "barrier"],
+          [132, "publish"],
+          [132, "lock.exit"]
+        ],
+        "stepDetails": "634c9add3efa4d90f9e01aeb",
+        "statementCount": 132,
+        "statements": "8b9d9435f77dae95d77240b0",
+        "rows": "08db66b494dac6bc84ae9a4b",
+        "logs": []
+      }
+    ],
+    "I03 iterate multi paths with per-document comments": [
+      {
+        "label": "iterate with comments on two documents",
+        "outcome": {
+          "ok": "b1ca4d1f706f560d9e95fa0c"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [17, "clock"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [22, "participant.createRunSelectionReader.familyHistory"],
+          [24, "id"],
+          [24, "participant.createNodeRunWorkspaceRollback.load"],
+          [26, "upstreamAgents.outputProfile"],
+          [27, "rollbackScope.plan"],
+          [27, "inspector.snapshotExists"],
+          [27, "id"],
+          [29, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [30, "participant.createNodeRunQueries.listDispatchFacts"],
+          [31, "participant.createTaskGateQueries.listContexts"],
+          [32, "member"],
+          [33, "journal.latestGateRevisionTx"],
+          [34, "journal.beginTx"],
+          [40, "journal.markPreparedTx"],
+          [46, "id"],
+          [46, "clock"],
+          [46, "content.columns"],
+          [49, "id"],
+          [49, "clock"],
+          [49, "content.columns"],
+          [52, "content.text"],
+          [54, "content.release"],
+          [59, "content.release"],
+          [62, "content.text"],
+          [64, "content.release"],
+          [66, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [75, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [75, "clock"],
+          [77, "clock"],
+          [81, "clock"],
+          [101, "clock"],
+          [103, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [109, "participant.createNodeRunQueries.humanGateProjection"],
+          [113, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [132, "id"],
+          [143, "id"],
+          [145, "journal.commitTx"],
+          [152, "journal.completeTx"],
+          [169, "sink.task"],
+          [169, "sink.task"],
+          [169, "sink.task"],
+          [169, "barrier"],
+          [169, "publish"],
+          [169, "lock.exit"]
+        ],
+        "stepDetails": "15c50e3fd78ce0f77ea296ac",
+        "statementCount": 169,
+        "statements": "9889aad1d3a8049a99406175",
+        "rows": "cf1dfe7bc8b362213eb675f2",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (not-sync)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "c15c1503341365c3cd2c7d28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "upstreamAgents.outputProfile"],
+          [21, "participant.createNodeRunQueries.list"],
+          [28, "id"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [31, "participant.createNodeRunQueries.listDispatchFacts"],
+          [32, "participant.createTaskGateQueries.listContexts"],
+          [33, "member"],
+          [34, "journal.latestGateRevisionTx"],
+          [35, "journal.beginTx"],
+          [41, "journal.markPreparedTx"],
+          [49, "content.release"],
+          [51, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [60, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [60, "clock"],
+          [62, "clock"],
+          [66, "clock"],
+          [84, "clock"],
+          [86, "clock"],
+          [88, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [94, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [100, "participant.createNodeRunQueries.humanGateProjection"],
+          [104, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [123, "id"],
+          [131, "journal.commitTx"],
+          [138, "journal.completeTx"],
+          [155, "sink.task"],
+          [155, "sink.task"],
+          [155, "sink.task"],
+          [155, "sink.task"],
+          [155, "barrier"],
+          [155, "publish"],
+          [155, "lock.exit"]
+        ],
+        "stepDetails": "a84181ddc78909b074cb0ea6",
+        "statementCount": 155,
+        "statements": "ecf07e684a4b0955d988797d",
+        "rows": "7e733207f84e653a535097b2",
+        "logs": []
+      }
+    ],
+    "A02 approve single path with batch comments (archive slice, dedupe, large comment)": [
+      {
+        "label": "member approves with four comments (one repeated, one over the inline limit)",
+        "outcome": {
+          "ok": "f2c33b28827d1b3c061c5b28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "participant.createNodeOutputQueries.readPort"],
+          [14, "content.text"],
+          [14, "id"],
+          [16, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "participant.createNodeRunQueries.listDispatchFacts"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "member"],
+          [20, "journal.latestGateRevisionTx"],
+          [21, "journal.beginTx"],
+          [27, "journal.markPreparedTx"],
+          [33, "id"],
+          [33, "clock"],
+          [33, "content.columns"],
+          [36, "id"],
+          [36, "clock"],
+          [36, "content.columns"],
+          [37, "clock"],
+          [41, "clock"],
+          [48, "clock"],
+          [56, "id"],
+          [56, "clock"],
+          [56, "content.columns"],
+          [57, "clock"],
+          [61, "clock"],
+          [68, "clock"],
+          [76, "content.text"],
+          [77, "content.text"],
+          [77, "id"],
+          [77, "clock"],
+          [77, "content.columns"],
+          [80, "id"],
+          [80, "clock"],
+          [80, "content.columns"],
+          [83, "content.text"],
+          [83, "content.text"],
+          [83, "content.text"],
+          [83, "content.text"],
+          [83, "content.text"],
+          [83, "content.text"],
+          [89, "content.release"],
+          [94, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [94, "clock"],
+          [96, "content.release"],
+          [96, "id"],
+          [96, "content.columns"],
+          [98, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [98, "clock"],
+          [100, "content.release"],
+          [100, "id"],
+          [100, "content.columns"],
+          [102, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [108, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [122, "id"],
+          [130, "journal.commitTx"],
+          [137, "journal.completeTx"],
+          [154, "sink.task"],
+          [154, "barrier"],
+          [154, "publish"],
+          [154, "lock.exit"]
+        ],
+        "stepDetails": "fade5ced0a46a13a3d1de668",
+        "statementCount": 154,
+        "statements": "57abf631296f2727fa9ff20d",
+        "rows": "9a085df93ded37f77fba37a0",
+        "logs": []
+      },
+      {
+        "label": "the same batch again replays with its batch counts",
+        "outcome": {
+          "ok": "0e7b0720a17b883931847d73"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "cdcfa4dc342ac2ce0916a21a",
+        "statementCount": 9,
+        "statements": "f5cbf9a728eaa6a86b7284f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "S01 admission refusals": [
+      {
+        "label": "an unknown review run",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "review-not-found",
+            "category": "not-found",
+            "message": "review run nr_unknown not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.missing"]
+        ],
+        "stepDetails": "1a8d6e3cf51c7b6fb1878c92",
+        "statementCount": 1,
+        "statements": "771ded7f8d12b7ae57521066",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stale review iteration",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-iteration-mismatch",
+            "category": "conflict",
+            "message": "review_iteration changed under you (server=0, client=3)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "f1e8775ecfc6c0cf6c8f47c1",
+        "statementCount": 10,
+        "statements": "3c9d36c977d94a95efd88b06",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a stranger",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "not-task-member",
+            "category": "forbidden",
+            "message": "only task members or an actor with the required global task authority can decide review gates of task t_<ulid1>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "99993687d1b3a765a93319f6",
+        "statementCount": 10,
+        "statements": "d52190a86baba9cdf9132ba6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a closed source fence refuses a reject",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task t_<ulid1> is fenced by an MR/PR closed event; cannot move a node run to pending",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "c4e10e60e4eb95f75bc63225",
+        "statementCount": 10,
+        "statements": "3c9d36c977d94a95efd88b06",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a done task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid1> is 'done'; this review round is closed and no longer accepts decisions",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "lock.exit"]
+        ],
+        "stepDetails": "238ac5f9dee9f8944a7f82f2",
+        "statementCount": 9,
+        "statements": "f5cbf9a728eaa6a86b7284f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "I01 iterate with comments: rendered reason, synced sibling cascade": [
+      {
+        "label": "member iterates with a comment",
+        "outcome": {
+          "ok": "185620acd4ce97714b890fdc"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "upstreamAgents.outputProfile"],
+          [21, "participant.createNodeRunQueries.list"],
+          [28, "id"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [31, "participant.createNodeRunQueries.listDispatchFacts"],
+          [32, "participant.createTaskGateQueries.listContexts"],
+          [33, "member"],
+          [34, "journal.latestGateRevisionTx"],
+          [35, "journal.beginTx"],
+          [41, "journal.markPreparedTx"],
+          [47, "id"],
+          [47, "clock"],
+          [47, "content.columns"],
+          [50, "content.text"],
+          [52, "content.release"],
+          [54, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [63, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [63, "clock"],
+          [65, "clock"],
+          [69, "clock"],
+          [87, "clock"],
+          [89, "clock"],
+          [91, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [97, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [103, "participant.createNodeRunQueries.humanGateProjection"],
+          [107, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [126, "id"],
+          [134, "journal.commitTx"],
+          [141, "journal.completeTx"],
+          [158, "sink.task"],
+          [158, "sink.task"],
+          [158, "sink.task"],
+          [158, "sink.task"],
+          [158, "barrier"],
+          [158, "publish"],
+          [158, "lock.exit"]
+        ],
+        "stepDetails": "d473dfa5b7095c81200897ed",
+        "statementCount": 158,
+        "statements": "124f78c283b87ce937f69a8b",
+        "rows": "76a2b17d770313137bd944ff",
+        "logs": []
+      }
+    ],
+    "S04 a review run that is not awaiting": [
+      {
+        "label": "approve twice: the second is a new payload on a closed run",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [36, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [36, "clock"],
+          [38, "content.release"],
+          [38, "id"],
+          [38, "content.columns"],
+          [40, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [40, "clock"],
+          [42, "content.release"],
+          [42, "id"],
+          [42, "content.columns"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [50, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [64, "id"],
+          [72, "journal.commitTx"],
+          [79, "journal.completeTx"],
+          [96, "sink.task"],
+          [96, "barrier"],
+          [96, "publish"],
+          [96, "lock.exit"]
+        ],
+        "stepDetails": "d85431688b489d37f80bb47c",
+        "statementCount": 96,
+        "statements": "14c17b38bb97739c0086e9a1",
+        "rows": "2aebf427369f80d921e0a553",
+        "logs": []
+      },
+      {
+        "label": "reject after the approve",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-not-awaiting",
+            "category": "conflict",
+            "message": "review <ulid0> not awaiting_review (status=done)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [10, "lock.exit"]
+        ],
+        "stepDetails": "f1e8775ecfc6c0cf6c8f47c1",
+        "statementCount": 10,
+        "statements": "3c9d36c977d94a95efd88b06",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C01 commit point: the actor left the task": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ForbiddenError",
+            "code": "not-task-member",
+            "category": "forbidden",
+            "message": "only task members or an actor with the required global task authority can decide review gates of task t_<ulid1>",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [17, "clock"],
+          [17, "id"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [24, "lock.exit"]
+        ],
+        "stepDetails": "bb15d4cbbf7887f13b92f51b",
+        "statementCount": 24,
+        "statements": "3496ec81d0fd0372d65fc4e9",
+        "rows": "327ba8d164d35b073b02581e",
+        "logs": []
+      }
+    ],
+    "R05 reject: a rerunnable node that never ran, a sibling with a fan-out child": [
+      {
+        "label": "reject",
+        "outcome": {
+          "ok": "c15c1503341365c3cd2c7d28"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [19, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [22, "participant.createRunSelectionReader.familyHistory"],
+          [24, "id"],
+          [24, "participant.createNodeRunQueries.list"],
+          [31, "id"],
+          [33, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [34, "participant.createNodeRunQueries.listDispatchFacts"],
+          [35, "participant.createTaskGateQueries.listContexts"],
+          [36, "member"],
+          [37, "journal.latestGateRevisionTx"],
+          [38, "journal.beginTx"],
+          [44, "journal.markPreparedTx"],
+          [52, "content.release"],
+          [54, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [63, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [63, "clock"],
+          [65, "clock"],
+          [69, "clock"],
+          [87, "clock"],
+          [89, "clock"],
+          [91, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [97, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [103, "participant.createNodeRunQueries.humanGateProjection"],
+          [107, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [126, "id"],
+          [134, "journal.commitTx"],
+          [141, "journal.completeTx"],
+          [158, "sink.task"],
+          [158, "sink.task"],
+          [158, "sink.task"],
+          [158, "sink.task"],
+          [158, "barrier"],
+          [158, "publish"],
+          [158, "lock.exit"]
+        ],
+        "stepDetails": "34deae987b744d76174de50b",
+        "statementCount": 158,
+        "statements": "83023265b36a2c655a12e3c8",
+        "rows": "dd00ccb94781f6adcc9057fc",
+        "logs": []
+      }
+    ],
+    "I02 iterate without the sibling cascade (bad-outputs)": [
+      {
+        "label": "iterate",
+        "outcome": {
+          "ok": "752ac001e8c81c6a208463fb"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [15, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [18, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [20, "upstreamAgents.outputProfile"],
+          [21, "id"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "participant.createNodeRunQueries.listDispatchFacts"],
+          [25, "participant.createTaskGateQueries.listContexts"],
+          [26, "member"],
+          [27, "journal.latestGateRevisionTx"],
+          [28, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [42, "content.release"],
+          [44, "participant.createHumanGateNodeRunStateParticipantInTx.setNodeRunStatus"],
+          [53, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [53, "clock"],
+          [55, "clock"],
+          [59, "clock"],
+          [77, "clock"],
+          [79, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [85, "participant.createNodeRunQueries.humanGateProjection"],
+          [89, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [108, "id"],
+          [116, "journal.commitTx"],
+          [123, "journal.completeTx"],
+          [140, "sink.task"],
+          [140, "sink.task"],
+          [140, "sink.task"],
+          [140, "barrier"],
+          [140, "publish"],
+          [140, "lock.exit"]
+        ],
+        "stepDetails": "a9a77a47b9116e767fad990a",
+        "statementCount": 140,
+        "statements": "6d3db1ddd36b94c6053dbb5f",
+        "rows": "daa46baeae3432c32f195c1b",
+        "logs": []
+      }
+    ],
+    "C04 commit point: a selected document was decided concurrently": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-doc-decided",
+            "category": "conflict",
+            "message": "doc_version <ulid0>:doc:000001 already decided",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "prefetch"],
+          [21, "clock"],
+          [21, "participant.createNodeOutputQueries.readPort"],
+          [22, "content.text"],
+          [22, "id"],
+          [24, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [25, "participant.createNodeRunQueries.listDispatchFacts"],
+          [26, "participant.createTaskGateQueries.listContexts"],
+          [27, "member"],
+          [28, "journal.latestGateRevisionTx"],
+          [29, "journal.beginTx"],
+          [35, "journal.markPreparedTx"],
+          [45, "lock.exit"]
+        ],
+        "stepDetails": "19e0fc2a75d558a45444efa6",
+        "statementCount": 45,
+        "statements": "441692b9f81e32fe86356fad",
+        "rows": "7d75b6da678ff4c164c1f43a",
+        "logs": []
+      }
+    ],
+    "L02 legacy gate: a stale expected gate revision rolls the backfill back": [
+      {
+        "label": "expected gate revision 5",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-stale",
+            "category": "conflict",
+            "message": "review gate revision changed (expected 5, current 1)",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "fileContent.read"],
+          [12, "clock"],
+          [12, "id"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "participant.createTaskGateQueries.listContexts"],
+          [17, "member"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "id"],
+          [19, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [32, "journal.completeTx"],
+          [38, "lock.exit"]
+        ],
+        "stepDetails": "d9675ead95522bb246876491",
+        "statementCount": 38,
+        "statements": "a7d84c62d92d31e4cfedceb2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C03 commit point: the document was decided concurrently": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "review-decision-conflict",
+            "category": "conflict",
+            "message": "doc_version <ulid0>:doc:000000 was decided concurrently; review <ulid0> decision claim lost",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [17, "clock"],
+          [17, "id"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "member"],
+          [23, "journal.latestGateRevisionTx"],
+          [24, "journal.beginTx"],
+          [30, "journal.markPreparedTx"],
+          [39, "lock.exit"]
+        ],
+        "stepDetails": "fab2365550794fb3dec5d3ca",
+        "statementCount": 39,
+        "statements": "3b11f7364ba85533db659565",
+        "rows": "b5d9f860d86e911a62fc180c",
+        "logs": []
+      }
+    ],
+    "R03 reject refused: the review node is missing from the frozen snapshot": [
+      {
+        "label": "reject",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "review-node-missing-from-snapshot",
+            "category": "validation",
+            "message": "review node rev not in task workflow snapshot",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "lock.exit"]
+        ],
+        "stepDetails": "999bb30316331a8c6fd120be",
+        "statementCount": 13,
+        "statements": "ccf7b936f443eac5424e1990",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D01 return-decision: approve": [
+      {
+        "label": "approve returns the decision",
+        "outcome": {
+          "ok": "6e44f93c48b304b58ee2c4ef"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "clock"],
+          [13, "id"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "member"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "journal.beginTx"],
+          [26, "journal.markPreparedTx"],
+          [34, "content.release"],
+          [37, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [37, "clock"],
+          [39, "content.release"],
+          [39, "id"],
+          [39, "content.columns"],
+          [41, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [47, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [61, "id"],
+          [69, "journal.commitTx"],
+          [76, "journal.completeTx"],
+          [93, "sink.task"],
+          [93, "barrier"],
+          [93, "publish"],
+          [93, "lock.exit"]
+        ],
+        "stepDetails": "e4665f2a267832c7d5427030",
+        "statementCount": 93,
+        "statements": "49bd23e6c51a7e38971e5d5f",
+        "rows": "59c690555ef2ddfabf0d0437",
+        "logs": []
+      }
+    ],
+    "O05 the default body reader on a legacy gate": [
+      {
+        "label": "no content store, no reader: the default reader reads the legacy file",
+        "outcome": {
+          "ok": "88e168cf9a71edd6a9724af3"
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [10, "reader.read"],
+          [11, "fileContent.read"],
+          [11, "clock"],
+          [11, "id"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "journal.latestGateRevisionTx"],
+          [17, "id"],
+          [17, "journal.beginTx"],
+          [23, "journal.commitTx"],
+          [30, "journal.completeTx"],
+          [35, "journal.beginTx"],
+          [41, "journal.markPreparedTx"],
+          [49, "content.release"],
+          [51, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [51, "clock"],
+          [53, "content.release"],
+          [53, "id"],
+          [53, "content.columns"],
+          [55, "participant.createHumanGatePersistenceParticipantInTx.writeReviewOutput"],
+          [55, "clock"],
+          [57, "content.release"],
+          [57, "id"],
+          [57, "content.columns"],
+          [59, "participant.createHumanGateNodeRunStateParticipantInTx.transitionNodeRunStatus"],
+          [65, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [79, "id"],
+          [87, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [111, "sink.task"],
+          [111, "barrier"],
+          [111, "publish"],
+          [111, "lock.exit"]
+        ],
+        "stepDetails": "88c370515206b21cc3e489d9",
+        "statementCount": 111,
+        "statements": "ae307d7302a46ebf4277c3d6",
+        "rows": "ba0f0bc9617ad4e0b7b4398f",
+        "logs": []
+      }
+    ],
+    "C02 commit point: the task was canceled": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid1> is 'canceled'; this review round is closed and no longer accepts decisions",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [19, "clock"],
+          [19, "id"],
+          [21, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [22, "participant.createNodeRunQueries.listDispatchFacts"],
+          [23, "participant.createTaskGateQueries.listContexts"],
+          [24, "member"],
+          [26, "lock.exit"]
+        ],
+        "stepDetails": "85cbac457da0488ceb918490",
+        "statementCount": 26,
+        "statements": "20040fb464d4e1f03b603888",
+        "rows": "7f3df1913dabbe338b997931",
+        "logs": []
+      }
+    ]
+  }
+}

@@ -39,10 +39,10 @@ import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycle
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { sealRoundQuestions } from './helpers/clarifyUseCases'
 import {
-  submitReviewDecision,
   listReviewSummaries,
   countPendingReviews,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastructure/clarifyRounds'
 import { scheduledRowsReferencingWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { ConflictError } from '../src/platform/errors/domainErrors'

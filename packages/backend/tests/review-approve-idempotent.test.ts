@@ -29,7 +29,7 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { submitReviewDecision } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 import { describeEachProvider } from './helpers/eachProvider'

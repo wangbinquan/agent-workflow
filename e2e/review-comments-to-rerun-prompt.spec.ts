@@ -31,13 +31,13 @@
 //   services/review.ts:3121-3155   iterate ⇒ ctx.comments 进重跑提示词
 //   schemas/review.ts:405-415      提交意见的载荷；后端按正文重算 occurrenceIndex
 
-import { expect, test } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
@@ -167,11 +167,11 @@ async function awaitRerunPrompt(taskId: string, before: ReadonlySet<string>): Pr
     .join('\n')
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-revcomments-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 review comments fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  daemon = await startDaemon()
+  daemon = sharedDaemon
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -228,7 +228,6 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
 })
 

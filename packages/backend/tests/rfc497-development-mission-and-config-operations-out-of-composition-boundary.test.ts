@@ -20,13 +20,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const DA = 'modules/development-automation'
 const MISSION_COMPOSITION = `${DA}/composition/missionOperations`
@@ -608,7 +608,8 @@ describe('RFC-497 ⑤ 新文件的依赖面是闭集、不用进程全局', () =
       `import { projectMissionJourney } from '../domain/journeyProjection'`,
       `import { evaluatePolicy } from '../engine/policy/evaluatePolicy'`,
       `import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `import { createRepositoryBaselineResolverFromLocations } from '../infrastructure/gitBaselineReader'`,
       `import type { DevelopmentAutomationModule } from '../composition'`,
       `import { composeDevelopmentConfigOperationsFor } from '../composition/configOperations'`,

@@ -18,7 +18,7 @@
 // 覆盖范围（C12）：② 的声明扫描覆盖 `packages/backend/src` 全部源文件的顶层声明；依赖面判据覆盖 `platform/mcp/` 的全部文件；
 // ④ 只在桩依赖上判定。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
 import { Hono } from 'hono'
 import ts from 'typescript'
@@ -30,6 +30,7 @@ import type { McpPrincipal } from '@/platform/mcp/tools'
 import { RFC644_OLD, RFC644_RULE } from './helpers/rfc624MigrationReferenceRules'
 // RFC-672: the transport is mounted with the composition root's assembled surface.
 import { MCP_TOOL_SURFACE } from './helpers/mcpToolSurface'
+import { repoTsFiles, sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -45,15 +46,11 @@ const FILES = [
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 const srcRelative = (path: string) => relative(SRC, path).replaceAll('\\', '/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
 /** Every module specifier on the syntax tree: imports, re-exports, `import()` and `typeof import()`. */

@@ -207,7 +207,6 @@ jobs:
       TEST_FRONTEND_TARGETED_RESULT: ${{ needs['full-ci'].outputs['test-frontend-targeted'] }}
       STATIC_CHECKS_RESULT: ${{ needs['full-ci'].outputs['static-checks'] }}
       BUILD_BINARY_RESULT: ${{ needs['full-ci'].outputs['build-binary'] }}
-      BUILD_BINARY_MACOS_RESULT: ${{ needs['full-ci'].outputs['build-binary-macos'] }}
       BUILD_BINARY_WINDOWS_RESULT: ${{ needs['full-ci'].outputs['build-binary-windows'] }}
       E2E_RESULT: ${{ needs['full-ci'].outputs['e2e'] }}
       E2E_MACOS_RESULT: ${{ needs['full-ci'].outputs['e2e-macos'] }}
@@ -298,7 +297,6 @@ jobs:
                 expect_result build-binary success "$BUILD_BINARY_RESULT"
                 expect_result e2e success "$E2E_RESULT"
                 if [ "$RUN_CROSS_OS_E2E" = "true" ]; then
-                  expect_result build-binary-macos success "$BUILD_BINARY_MACOS_RESULT"
                   expect_result build-binary-windows success "$BUILD_BINARY_WINDOWS_RESULT"
                   expect_result e2e-macos success "$E2E_MACOS_RESULT"
                   expect_result e2e-windows success "$E2E_WINDOWS_RESULT"
@@ -307,7 +305,6 @@ jobs:
                     echo "::error::CI_MODE=full requires RUN_CROSS_OS_E2E=true when RUN_E2E=true"
                     failed=1
                   fi
-                  expect_result build-binary-macos skipped "$BUILD_BINARY_MACOS_RESULT"
                   expect_result build-binary-windows skipped "$BUILD_BINARY_WINDOWS_RESULT"
                   expect_result e2e-macos skipped "$E2E_MACOS_RESULT"
                   expect_result e2e-windows skipped "$E2E_WINDOWS_RESULT"
@@ -317,7 +314,6 @@ jobs:
                 fi
               elif [ "$RUN_E2E" = "false" ]; then
                 expect_result build-binary skipped "$BUILD_BINARY_RESULT"
-                expect_result build-binary-macos skipped "$BUILD_BINARY_MACOS_RESULT"
                 expect_result build-binary-windows skipped "$BUILD_BINARY_WINDOWS_RESULT"
                 expect_result e2e skipped "$E2E_RESULT"
                 expect_result e2e-macos skipped "$E2E_MACOS_RESULT"

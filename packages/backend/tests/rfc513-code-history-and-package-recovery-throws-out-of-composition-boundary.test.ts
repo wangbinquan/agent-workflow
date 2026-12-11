@@ -20,13 +20,13 @@ import ts from 'typescript'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { CodeHistoryReadError } from '@/modules/code-capability/domain/codeHistoryPackage'
 import { requireExclusiveRecoverySelection } from '@/modules/resource-catalog/application/resourcePackageMaintenance'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const CC = 'modules/code-capability'
 const RC = 'modules/resource-catalog'

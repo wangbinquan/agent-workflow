@@ -10,11 +10,12 @@ import { createFileReviewArtifactContent } from './local/fileReviewArtifactConte
 // RFC-359 W1-T2c（F-H2-1 之三）—— collaboration 的评审决定命令端口：一份实现，两个引擎。
 //
 // 此前只有 `createSqliteReviewDecisionCommand`（`legacySqliteReviewDecisionComposition.ts`），
-// PostgreSQL daemon 从未注入 `reviewDecisions`，路由一到就 500；决定事务体
-// （`review.ts#submitReviewDecisionUnlocked`）现在跑在 `DatabaseSession` 上，
+// PostgreSQL daemon 从未注入 `reviewDecisions`，路由一到就 500；决定事务体现在跑在 `DatabaseSession` 上，
 // 评论 / 选择 / 决定的五个事务体两个 provider 共用。
 //
-// 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。
+// 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。RFC-685：用例在 application
+// （`application/review/reviewDecision.ts`），依赖由 `review/reviewDecisionSession.ts` 在根句柄上按调用构造，两处都延迟。
+// 与 RFC-684 订正的澄清几处不同，这两个模块（与 HEAD 的 `review.ts`）不在启动的静态闭包里，延迟确实推迟载入。
 
 import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
@@ -38,8 +39,9 @@ export function createReviewDecisionCommand(input: {
 }): ReviewDecisionCommandPort {
   return {
     async submit(command) {
-      const { submitReviewDecision } = await import('./review')
-      const decided = await submitReviewDecision({
+      const { submitReviewDecision } = await import('../application/review/reviewDecision')
+      const { createReviewDecisionDependencies } = await import('./review/reviewDecisionSession')
+      const dependencies = createReviewDecisionDependencies({
         taskExecutionParticipants: input.taskExecutionParticipants,
         db: input.db,
         taskRolePolicy: input.taskRolePolicy,
@@ -56,6 +58,8 @@ export function createReviewDecisionCommand(input: {
             : undefined,
         rollbackSnapshots: input.rollbackSnapshots,
         appHome: input.appHome,
+      })
+      const decided = await submitReviewDecision(dependencies, {
         nodeRunId: command.nodeRunId,
         decision: command.decision,
         expectedReviewIteration: command.expectedReviewIteration,

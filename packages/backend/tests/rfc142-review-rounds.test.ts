@@ -56,8 +56,8 @@ import {
   dispatchReviewNode,
   getReviewDetail,
   listReviewRounds,
-  submitReviewDecision,
 } from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision } from './helpers/reviewUseCases'
 import {
   groupDocVersionRounds,
   type RoundGroupRow,

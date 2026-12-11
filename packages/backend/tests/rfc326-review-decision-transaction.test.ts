@@ -63,10 +63,7 @@ import { ulid } from 'ulid'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
-import {
-  submitReviewDecision,
-  type SubmitReviewDecisionArgs,
-} from '@/modules/collaboration/infrastructure/review'
+import { submitReviewDecision, type SubmitReviewDecisionArgs } from './helpers/reviewUseCases'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { __hasTaskReviewMutationQueueForTesting } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
 import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'

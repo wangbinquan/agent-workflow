@@ -10,7 +10,7 @@
 // ④ 深度索引端口每次现取索引缓存单例（清空后拿到新实例，与用例原来自己取单例同语义）。
 // ⑤ 叙述的成员门在路由里、配置读取之后紧挨触发调用；时间线比较器经 task-execution `public/queries`、repo key 经 shared 可用。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { extname, join, posix, relative, resolve } from 'node:path'
 import {
   canonicalRepoKeys,
@@ -35,7 +35,7 @@ import type {
 } from '@/modules/task-execution/public/types'
 import type { TaskWorktreeLocator } from '@/modules/task-execution/public/queries'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
-import { importEdges, sourceUnit } from './architecture/census'
+import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -88,10 +88,7 @@ const REMOVED = [
 ]
 
 function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name)
-    return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
-  })
+  return repoTsFiles(dir)
 }
 
 /** 说明符解析到 `src/` 下的路径（不带扩展名）；包名等非本地说明符返回 null。 */
@@ -108,8 +105,7 @@ function targetOf(from: string, specifier: string): string | null {
 
 function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
   return files.flatMap((path) => {
-    const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const unit = cachedSourceUnit(path, REPO_ROOT)
     return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
       .filter((specifier) => matches(targetOf(path, specifier) ?? ''))
       .map((specifier) => `${relative(SRC, path)} -> ${specifier}`)

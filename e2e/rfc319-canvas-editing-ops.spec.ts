@@ -81,10 +81,11 @@
 //     无法证伪（`e2e/canvas-controls.ts` 记的就是这类「只在 Linux 红」的旧账），
 //     所以先在夜跑腿上过一轮跨平台再谈提级。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
 
 test.setTimeout(180_000)
 
@@ -355,17 +356,13 @@ function nodeToolbar(page: Page): Locator {
   return page.locator('.workflow-canvas__node-actions')
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   await seedAgent('rfc319-edit-alpha', ['answer'])
   await seedAgent('rfc319-edit-beta', ['notes'])
   await seedAgent('rfc319-edit-gamma', ['done'])
   await seedAgent('rfc319-edit-inserted', ['answer'])
   await seedAgent('rfc319-edit-added', ['answer'])
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
 })
 
 // ---------------------------------------------------------------------------

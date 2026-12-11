@@ -132,8 +132,7 @@ const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 const read = (rel: string) => readFileSync(join(SRC, `${rel}.ts`), 'utf8')
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 /** The code without its comments (printed from the syntax tree; strings kept), on one line. */

@@ -15,13 +15,13 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { sourceUnit } from './architecture/census'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
 const SRC = join(BACKEND, 'src')
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+const parse = (path: string, text: string) => sourceUnit(path, text).source
 
 const DA = 'modules/development-automation'
 const OLD = `${DA}/composition/graphDeliveryBridge`
@@ -481,7 +481,8 @@ describe('RFC-498 ④ 新文件的依赖面是闭集、开作用域用选定的�
       `import { createGraphDevelopment } from '../../composition/graphDevelopment'`,
       `import { evaluatePolicy } from '../../engine/policy/evaluatePolicy'`,
       `import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'`,
-      `import { readFileSync } from 'node:fs'`,
+      `import { readFileSync } from 'node:fs'
+`,
       `export async function run() { await import('node:path'); const at = Date.now(); process.exit(at); await fetch('x'); await withAutomationWorkspaceEffects(f, b) }`,
       `const at = new Date(0).toISOString()`,
     ].join('\n')
