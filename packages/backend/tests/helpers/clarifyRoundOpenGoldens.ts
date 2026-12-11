@@ -39,7 +39,7 @@ import * as answerWriteModule from '@/modules/collaboration/infrastructure/clari
 import * as taskCommands from '@/modules/task-execution/public/commands'
 import * as taskParticipants from '@/modules/task-execution/public/participants'
 import { createCollaborationRuntimeMechanics } from '@/modules/collaboration/infrastructure/collaborationRuntimeMechanics'
-import { dispatchTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { dispatchTaskQuestions } from './questionUseCases'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import {

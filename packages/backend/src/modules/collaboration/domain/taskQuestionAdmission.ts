@@ -1,7 +1,7 @@
 // RFC-688 (RFC-294 S15 batch 7a) — whether a task accepts task questions (a manual question's creation, a question
 // dispatch), moved verbatim from HEAD a7c921f7f's `infrastructure/taskQuestions.ts`. The question board
-// (`application/questions/taskQuestionBoard.ts`) and the question dispatch (`infrastructure/taskQuestionDispatch.ts`,
-// whose in-transaction re-read checks the closed set itself) take it from here.
+// (`application/questions/taskQuestionBoard.ts`) and the question dispatch (`application/questions/questionDispatch.ts`
+// since RFC-689, whose in-transaction re-read checks the closed set itself) take it from here.
 import { ConflictError } from '@/platform/errors/domainErrors'
 
 /** RFC-120 §15 (Codex re-gate) — task statuses that will NEVER re-enter scheduling, so a

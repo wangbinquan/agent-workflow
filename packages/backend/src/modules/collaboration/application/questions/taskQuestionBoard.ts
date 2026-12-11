@@ -411,7 +411,7 @@ async function taskIsTurnEngineWorkgroup(
 // (resolveEntryShardKeys → null for source_kind='manual'); dispatched at the shared '__wg_member__'
 // host node it would inherit an ARBITRARY member's shard (the global-freshest run) and hijack that
 // assignment. Enforce the ban at EVERY point a manual target is set or moved (create + reassign) and
-// again at dispatch (taskQuestionDispatch.ts, for pre-upgrade rows) — a single choke point is not
+// again at dispatch (application/questions/questionDispatch.ts, for pre-upgrade rows) — a single choke point is not
 // enough because reassign can move a leader-targeted manual onto the member node. (Literal, not the
 // WG_MEMBER_NODE_ID import — workgroupLaunch pulls in task/workgroups/orchestrator services and
 // importing it here risks a module-init cycle; the rfc172 test source-locks the two to match.)

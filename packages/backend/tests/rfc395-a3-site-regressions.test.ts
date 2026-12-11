@@ -268,49 +268,42 @@ describe('RFC-395 A3 source lookup and designer anchors', () => {
       { id: 'a', triggerRunId: 'consumed-anchor' },
       { id: 'b', triggerRunId: 'open-anchor' },
     ]
-    const db = { select: () => ({ from: () => ({ where: () => entries }) }) }
+    // RFC-689: the borrow resolution moved to collaboration's application layer; its statements arrive through the
+    // question dispatch's read port (one member per HEAD statement), so the site body takes a fake read port.
+    const reads = {
+      dispatchedDesignerEntries: () => entries,
+      listDispatchFacts: async () => [],
+      runIdsWithOutput: async () => new Set(),
+    }
     const resolveDesigner = rfc395SourceFunction<
       (
-        db: unknown,
-        taskExecutionParticipants: unknown,
+        reads: unknown,
         task: string,
         node: string,
         iteration: number,
         definition: unknown,
       ) => Promise<Ledger>
     >(
-      'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+      'modules/collaboration/application/questions/questionDispatch.ts',
       'resolveDesignerBorrowForNode',
       {
-        tablesOf: () => ({ taskQuestions: {} }),
-        and: () => undefined,
-        eq: () => undefined,
-        isNotNull: () => undefined,
         CLOSED_LEDGER: { open: false, borrowAgentName: null, anchorRunIds: new Set() },
         effectiveTarget: () => 'designer',
-        runIdsWithOutput: async () => new Set(),
         isDispatchedEntryConsumed: async (entry: { id: string }) => entry.id === 'a',
         isBorrowHomeFor: () => false,
       },
     )
-    // RFC-485: the node-run reads arrive through the participant bindings (the new second parameter).
-    const bindings = { createNodeRunQueries: () => ({ listDispatchFacts: async () => [] }) }
-    const designer = await resolveDesigner(db, bindings, 'task', 'designer', 0, {})
+    const designer = await resolveDesigner(reads, 'task', 'designer', 0, {})
     expect([...designer.anchorRunIds]).toEqual(['open-anchor'])
     const resolveBorrow = rfc395SourceFunction<
       (
-        db: unknown,
-        taskExecutionParticipants: unknown,
+        reads: unknown,
         task: string,
         node: string,
         iteration: number,
         definition: unknown,
       ) => Promise<unknown>
-    >('modules/collaboration/infrastructure/taskQuestionDispatch.ts', 'resolveBorrowForNode', {
-      tablesOf: () => ({ taskQuestions: {} }),
-      and: () => undefined,
-      eq: () => undefined,
-      isNotNull: () => undefined,
+    >('modules/collaboration/application/questions/questionDispatch.ts', 'resolveBorrowForNode', {
       ConflictError,
       resolveDesignerBorrowForNode: async () => designer,
       resolveDeferredSelfQuestionerBorrowForNode: async () => ({
@@ -321,12 +314,8 @@ describe('RFC-395 A3 source lookup and designer anchors', () => {
       ledgerDesc: () => 'open',
       TASK_QUESTION_CONFLICT: { borrowLedgerConflict: 'borrow-ledger-conflict' },
     })
-    const dispatchedDb = {
-      select: () => ({ from: () => ({ where: () => ({ limit: () => [{ id: 'dispatched' }] }) }) }),
-    }
-    await expect(
-      resolveBorrow(dispatchedDb, bindings, 'task', 'designer', 0, {}),
-    ).rejects.toMatchObject({
+    const dispatchedReads = { hasDispatchedEntry: () => [{ id: 'dispatched' }] }
+    await expect(resolveBorrow(dispatchedReads, 'task', 'designer', 0, {})).rejects.toMatchObject({
       code: 'borrow-ledger-conflict',
     })
   })

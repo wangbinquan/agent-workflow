@@ -43,7 +43,7 @@ import * as journalModule from '@/modules/collaboration/infrastructure/humanGate
 import * as factModule from '@/modules/collaboration/infrastructure/collaborationFactChanges'
 import * as runtimeModule from '@/platform/events/committed/runtime'
 import { createCollaborationRouteOperations } from '@/modules/collaboration/infrastructure/collaborationRouteOperations'
-import { dispatchTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { dispatchTaskQuestions } from './questionUseCases'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
 import {
   canonicalHumanGateRequestHash,

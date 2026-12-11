@@ -68,7 +68,7 @@ import {
   getSkillVersionContent,
   restoreSkillVersion,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import { buildFrontierMintPlan } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { buildFrontierMintPlan } from './helpers/questionUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { getTask } from './helpers/taskDetailRead'
 import { runGit } from '../src/platform/execution/local/gitProcess'

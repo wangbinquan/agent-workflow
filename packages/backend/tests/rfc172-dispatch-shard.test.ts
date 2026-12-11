@@ -32,15 +32,16 @@ import type { WorkflowDefinition, WorkgroupRuntimeConfig } from '@agent-workflow
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { derivedSupersededIds, expectFencedToAbandoned } from './helpers/nodeRunSupersession'
-import {
-  buildFrontierMintPlan,
-  dispatchTaskQuestions,
-  resolveEntryShardKeys,
-} from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
 import { WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID } from '@agent-workflow/shared'
-import { createManualTaskQuestion, reassignTaskQuestion } from './helpers/questionUseCases'
+import {
+  buildFrontierMintPlan,
+  createManualTaskQuestion,
+  dispatchTaskQuestions,
+  reassignTaskQuestion,
+  resolveEntryShardKeys,
+} from './helpers/questionUseCases'
 import { hasOpenDispatchedEntryOnHome } from '@/modules/collaboration/application/clarify/rerunLedger'
 import { createNodeRunMintParticipantInTx } from '../src/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { withTaskExecutionWrite } from '../src/modules/task-execution/infrastructure/ownedTaskExecution'
@@ -340,14 +341,18 @@ describe('RFC-172 S2a — dispatch mint-loop shard wiring (source lock)', () => 
       'src',
       'modules',
       'collaboration',
-      'infrastructure',
-      'taskQuestionDispatch.ts',
+      // RFC-689: the question dispatch moved to collaboration's application layer (reads through its read port).
+      'application',
+      'questions',
+      'questionDispatch.ts',
     ),
     'utf8',
   )
   test('mint loop resolves + splits by shard; reruns map filters entryIds by shard', () => {
     // each frontier node fans out one mint per distinct dispatched-entry shard …
-    expect(SRC).toContain('const entryShardById = await resolveEntryShardKeys(db, dispatchEntries)')
+    expect(SRC).toContain(
+      'const entryShardById = await resolveEntryShardKeys(reads, dispatchEntries)',
+    )
     expect(SRC).toContain('[...frontier].flatMap((nodeId) => {')
     // … null shard passed as undefined (never null — else manual-to-member regresses) …
     expect(SRC).toContain('sk === null ? undefined : sk')
@@ -424,7 +429,8 @@ describeEachProvider(
 // R2-T5 — a manual question (§15) has no clarify round, so resolveEntryShardKeys maps it to null;
 // dispatched at __wg_member__ it would inherit the global-freshest member's shard and hijack that
 // assignment. The ban is enforced at EVERY point a manual target is set/moved/used: create +
-// reassign (application/questions/taskQuestionBoard.ts) + dispatch backstop (taskQuestionDispatch.ts, for pre-upgrade rows).
+// reassign (application/questions/taskQuestionBoard.ts) + dispatch backstop (application/questions/questionDispatch.ts, for
+// pre-upgrade rows).
 // It is GATED on the task actually being a turn-engine workgroup — an ordinary workflow with a node
 // coincidentally named __wg_member__ has no shard ambiguity and stays allowed (Codex impl-gate P2).
 describeEachProvider(
@@ -570,8 +576,10 @@ describeEachProvider(
           'src',
           'modules',
           'collaboration',
-          'infrastructure',
-          'taskQuestionDispatch.ts',
+          // RFC-689: the dispatch backstop moved with the question dispatch to collaboration's application.
+          'application',
+          'questions',
+          'questionDispatch.ts',
         ),
         'utf8',
       )

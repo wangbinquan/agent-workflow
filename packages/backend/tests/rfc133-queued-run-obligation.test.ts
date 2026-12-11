@@ -256,7 +256,8 @@ describe('RFC-133 causeClassForEntry — single shared definition', () => {
     const src = await Bun.file(
       fileURLToPath(
         new URL(
-          '../src/modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+          // RFC-689: the question dispatch moved to collaboration's application layer.
+          '../src/modules/collaboration/application/questions/questionDispatch.ts',
           import.meta.url,
         ),
       ),

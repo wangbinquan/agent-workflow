@@ -110,7 +110,8 @@ const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
     'bootstrap/deployment',
     'modules/source-control/infrastructure/crewstation/taskWorkspace',
   ],
-  parseDefinition: ['modules/collaboration/infrastructure/taskQuestionDispatch'],
+  // RFC-689: the question dispatch's snapshot parse moved verbatim to its domain rules.
+  parseDefinition: ['modules/collaboration/domain/questionDispatchPlan'],
 }
 /** The retired factory names (the use case is `createTaskRepairOperations` / `TaskRepairDependencies`). */
 const REMOVED = ['createTaskRouteRepairOperations', 'TaskRouteRepairOperationsDependencies']

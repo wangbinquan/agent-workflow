@@ -32,7 +32,7 @@ import {
   type ProviderTaskExecutionTestTopology,
 } from './helpers/providerTaskExecutionTestTopology'
 import { sealRoundQuestions } from './helpers/clarifyUseCases'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { dispatchTaskQuestions } from './helpers/questionUseCases'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { createAgent } from './helpers/model/resourceWrites'

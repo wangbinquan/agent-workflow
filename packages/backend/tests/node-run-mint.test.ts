@@ -389,7 +389,8 @@ describe('RFC-284 T21 — nextRetryIndex 口径矩阵', () => {
       'modules/task-execution/infrastructure/deferredRepositoryPreparation.ts',
       // RFC-685: the review rerun plan moved with the decision into collaboration's application layer.
       'modules/collaboration/application/review/reviewDecision.ts',
-      'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+      // RFC-689: the frontier mint plan moved with the question dispatch into collaboration's application layer.
+      'modules/collaboration/application/questions/questionDispatch.ts',
       // RFC-405: the agent-single run row moved out of nodeMechanics.ts with its body.
       'modules/task-execution/engine/node/agent-single/runAgentSingleNode.ts',
       'modules/task-execution/engine/node/script/runScriptNode.ts',

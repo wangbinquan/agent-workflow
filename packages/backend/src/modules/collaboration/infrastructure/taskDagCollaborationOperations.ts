@@ -4,7 +4,7 @@ import type { TaskExecutionParticipantBindings } from './taskExecutionParticipan
 // 此前 `sqliteTaskDagCollaborationOperations.ts` 与 `postgresqlTaskDagCollaborationOperations.ts`
 // 各一份；PostgreSQL 那份的 `autoDispatchDeferredQuestions` 委托给一个从未被 bind 的 holder，
 // 生产上每次 tick 抛 `deferred-question-dispatcher-not-bound`（dual-provider-parity-audit P0-7）。
-// 派发管线（`taskQuestionDispatch.ts`）已跑在 `DatabaseSession` 上，这里直接调用它。
+// 派发管线（RFC-689 起是 `application/questions/questionDispatch.ts`）已跑在 `DatabaseSession` 上，这里直接调用它。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
@@ -133,16 +133,12 @@ export function createTaskDagCollaborationOperations(
 ): TaskDagCollaborationOperations {
   return Object.freeze({
     // 保留原动态 import（RFC-683：用例在 application，延后派发的依赖由 `clarify/autoDispatchStore.ts` 在根句柄上
-    // 构造，两处沿用 HEAD 的动态 import）。RFC-684 订正：这并不推迟载入——派发管线经 `composition.ts` →
-    // `clarifyContinuationConvergence.ts` 早在启动的静态闭包里；RFC-294 S15 各批只沿用每个调用点的 import 方式。
+    // 构造）。RFC-684 订正：这并不推迟载入——派发管线经 `composition.ts` → `clarifyContinuationConvergence.ts` 早在启动
+    // 的静态闭包里。RFC-689（RFC-685 实现门 N1）：RFC-683 留下的两个顺序的延迟 import 收口为一个——静态绑定用例与依赖
+    // 工厂的入口 `clarify/deferredDispatchEntry.ts`（只有入口本身在第一次节拍时载入）。
     autoDispatchDeferredQuestions: async (taskId: string) => {
-      const { autoDispatchDeferredQuestions } = await import('../application/clarify/autoDispatch')
-      const { createClarifyDeferredDispatchDependencies } =
-        await import('./clarify/autoDispatchStore')
-      await autoDispatchDeferredQuestions(
-        createClarifyDeferredDispatchDependencies({ db, taskExecutionParticipants }),
-        taskId,
-      )
+      const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry')
+      await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId)
     },
     loadOpenClarifyEvidence: (taskId: string) => loadOpenClarifyEvidence(db, taskId),
     loadUndispatchedParkTargets: (taskId: string) =>

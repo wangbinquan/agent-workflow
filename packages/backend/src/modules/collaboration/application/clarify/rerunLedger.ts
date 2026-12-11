@@ -1,6 +1,6 @@
 // RFC-128 / RFC-349 — clarify-rerun ledger oracle (RFC-132 ③: dispatched-only — the
 // immediate quick-channel half was deleted with the legacy immediate mint). Consumers:
-//   - taskQuestionDispatch.ts (dispatch precheck + in-tx recheck + borrow-conflict reject):
+//   - application/questions/questionDispatch.ts (dispatch precheck + in-tx recheck + borrow-conflict reject):
 //     isDispatchedEntryConsumed / causeClassForEntry.
 //   - application/clarify/autoDispatch.ts (self-rollback preflight): hasOpenDispatchedEntryOnHome.
 //   - clarify/queue.ts (derived aging): isTargetNodeConsumed.

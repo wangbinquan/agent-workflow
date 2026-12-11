@@ -1,8 +1,11 @@
 // RFC-688 (RFC-294 S15 batch 7a) — the question board's use cases that moved to collaboration's application layer, under
 // the signatures the suites called at HEAD a7c921f7f (`infrastructure/taskQuestions.ts`): each wrapper builds the
 // production adapters with the production factories (`infrastructure/questions/taskQuestionBoardStore.ts`, the ones the
-// route adapter's entry and the question dispatch use) on the caller's handle, then runs the use case. RFC-689 adds the
-// question dispatch's wrappers here.
+// route adapter's entry and the question dispatch use) on the caller's handle, then runs the use case.
+// RFC-689 (RFC-294 S15 batch 7b) adds the question dispatch's wrappers under the signatures of HEAD fdde7a191's
+// `infrastructure/taskQuestionDispatch.ts`, built with the production factories of
+// `infrastructure/questions/questionDispatchStore.ts` (the ones the command adapter's and the runtime mechanics' entries,
+// and RFC-683's automatic dispatch, use) on the caller's handle.
 import {
   confirmTaskQuestion as confirmTaskQuestionUseCase,
   createManualTaskQuestion as createManualTaskQuestionUseCase,
@@ -16,6 +19,23 @@ import {
   type TaskQuestionDTO,
 } from '@/modules/collaboration/application/questions/taskQuestionBoard'
 import type { TaskQuestionBoardRound } from '@/modules/collaboration/application/ports/taskQuestionBoard'
+import {
+  buildFrontierMintPlan as buildFrontierMintPlanUseCase,
+  dispatchTaskQuestions as dispatchTaskQuestionsUseCase,
+  dispatchTaskQuestionsWithDecision as dispatchTaskQuestionsWithDecisionUseCase,
+  resolveBorrowForNode as resolveBorrowForNodeUseCase,
+  resolveEntryShardKeys as resolveEntryShardKeysUseCase,
+  type DispatchTaskQuestionsActor,
+  type DispatchTaskQuestionsCommittedEventIdentity,
+  type DispatchTaskQuestionsDecisionArgs,
+  type DispatchTaskQuestionsDecisionResult,
+  type DispatchTaskQuestionsResult,
+} from '@/modules/collaboration/application/questions/questionDispatch'
+import type { TaskQuestionEntry } from '@/modules/collaboration/application/ports/taskQuestionBoard'
+import {
+  createQuestionDispatchDependencies,
+  createQuestionDispatchReads,
+} from '@/modules/collaboration/infrastructure/questions/questionDispatchStore'
 import type { CollaborationTaskRolePolicy } from '@/modules/collaboration/application/ports/collaborationTaskRolePolicy'
 import type { HumanGateTaskLockPort } from '@/modules/collaboration/composition/required-ports'
 import {
@@ -27,11 +47,13 @@ import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/i
 import type { TaskExecutionPermits } from '@/modules/task-execution/public/participants'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { TaskQuestionPhase } from '@agent-workflow/shared'
+import type { TaskQuestionPhase, WorkflowDefinition } from '@agent-workflow/shared'
 import { taskExecutionParticipants as defaultTaskExecutionParticipants } from './taskExecutionParticipantBindings'
 
 export type {
   CreateManualTaskQuestionInput,
+  DispatchTaskQuestionsActor,
+  DispatchTaskQuestionsResult,
   ReassignTaskQuestionAction,
   TaskQuestionActor,
   TaskQuestionDTO,
@@ -143,5 +165,91 @@ export function createManualTaskQuestion(
     taskId,
     input,
     actor,
+  )
+}
+
+/** HEAD's `dispatchTaskQuestions(db, taskExecutionParticipants, taskId, entryIds, actor, committedEventIdentity?)`. */
+export function dispatchTaskQuestions(
+  db: PersistenceDb,
+  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  taskId: string,
+  entryIds: string[],
+  actor: DispatchTaskQuestionsActor,
+  committedEventIdentity?: DispatchTaskQuestionsCommittedEventIdentity,
+): Promise<DispatchTaskQuestionsResult> {
+  return dispatchTaskQuestionsUseCase(
+    createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
+    taskId,
+    entryIds,
+    actor,
+    committedEventIdentity,
+  )
+}
+
+/** HEAD's `dispatchTaskQuestionsWithDecision(db, taskExecutionParticipants, taskId, entryIds, actor, decision, taskLock, options)`. */
+export function dispatchTaskQuestionsWithDecision(
+  db: PersistenceDb,
+  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  taskId: string,
+  entryIds: string[],
+  actor: DispatchTaskQuestionsActor,
+  decision: DispatchTaskQuestionsDecisionArgs,
+  taskLock: HumanGateTaskLockPort,
+  options: { readonly historyRestrictions: HistoryRestrictionPort },
+): Promise<DispatchTaskQuestionsDecisionResult> {
+  return dispatchTaskQuestionsWithDecisionUseCase(
+    createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
+    taskId,
+    entryIds,
+    actor,
+    decision,
+    taskLock,
+    options,
+  )
+}
+
+/** HEAD's `resolveBorrowForNode(db, taskExecutionParticipants, taskId, nodeId, iteration, workflowDef)`. */
+export function resolveBorrowForNode(
+  db: PersistenceDb,
+  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  taskId: string,
+  nodeId: string,
+  iteration: number,
+  workflowDef: WorkflowDefinition,
+): Promise<string | null> {
+  return resolveBorrowForNodeUseCase(
+    createQuestionDispatchReads({ db, taskExecutionParticipants }),
+    taskId,
+    nodeId,
+    iteration,
+    workflowDef,
+  )
+}
+
+/** HEAD's `buildFrontierMintPlan(db, taskExecutionParticipants, taskId, targetNodeId, borrow, cause, definition, shardKey)`. */
+export function buildFrontierMintPlan(
+  db: PersistenceDb,
+  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  ...args: Parameters<typeof buildFrontierMintPlanUseCase> extends [unknown, ...infer Rest]
+    ? Rest
+    : never
+): ReturnType<typeof buildFrontierMintPlanUseCase> {
+  return buildFrontierMintPlanUseCase(
+    createQuestionDispatchReads({ db, taskExecutionParticipants }),
+    ...args,
+  )
+}
+
+/** HEAD's `resolveEntryShardKeys(db, entries)`: the entries' shards, read on the root handle. */
+export function resolveEntryShardKeys(
+  db: PersistenceDb,
+  entries: readonly TaskQuestionEntry[],
+): Promise<Map<string, string | null>> {
+  return resolveEntryShardKeysUseCase(
+    createQuestionDispatchReads({
+      db,
+      taskExecutionParticipants: defaultTaskExecutionParticipants,
+    }),
+    entries,
   )
 }

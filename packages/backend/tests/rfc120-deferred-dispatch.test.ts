@@ -66,15 +66,13 @@ import {
 } from '@/modules/collaboration/infrastructure/clarify/queue'
 import {
   confirmTaskQuestion,
+  dispatchTaskQuestions,
+  dispatchTaskQuestionsWithDecision,
   listTaskQuestions,
   reassignTaskQuestion,
   stageTaskQuestion,
 } from './helpers/questionUseCases'
 import { loadUndispatchedDesignerTargets } from './helpers/questionParkOracles'
-import {
-  dispatchTaskQuestions,
-  dispatchTaskQuestionsWithDecision,
-} from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { deriveFrontier } from './helpers/frontierSelection'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { runStuckTaskDetector } from '../src/modules/task-execution/application/lifecycleAlerts/stuckTaskDetector'

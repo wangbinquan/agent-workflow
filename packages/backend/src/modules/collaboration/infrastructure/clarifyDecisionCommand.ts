@@ -10,9 +10,11 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // 这里对两个 provider 是同一段代码。
 //
 // 保留动态 import：命令端口在 bootstrap 装配。RFC-683：用例在 application（`application/clarify/autoDispatch.ts`），
-// 读端口与依赖由 `clarify/autoDispatchStore.ts` 在根句柄上构造，两处沿用 HEAD 的动态 import。RFC-684 订正 RFC-683 的
-// 原注：这并不推迟载入——两个模块经 `composition.ts` → `clarifyContinuationConvergence.ts` 早在启动的静态闭包里
-// （HEAD 的 `clarify/autoDispatch.ts` 亦然）；RFC-294 S15 各批只沿用每个调用点的 import 方式，也不是为了 `backend-value-scc`。
+// 读端口与依赖由 `clarify/autoDispatchStore.ts` 在根句柄上构造。RFC-684 订正 RFC-683 的原注：这并不推迟载入——两个
+// 模块经 `composition.ts` → `clarifyContinuationConvergence.ts` 早在启动的静态闭包里（HEAD 的 `clarify/autoDispatch.ts`
+// 亦然），也不是为了 `backend-value-scc`。RFC-689（RFC-685 实现门 N1）：RFC-683 在这里留下的两个顺序的延迟 import
+// 收口为一个——静态绑定用例与依赖工厂的入口 `clarify/clarifyDecisionEntry.ts`，用例在调用里就开始（等待次数同 RFC-683
+// 之前只 `await import('./clarify/autoDispatch')` 一次的写法）；只有入口本身在第一次决定时载入。
 
 import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
@@ -34,37 +36,33 @@ export function createClarifyDecisionCommand(
 ): ClarifyDecisionCommandPort {
   return {
     async submit(command) {
-      const { autoDispatchClarifyRoundWithDecision } =
-        await import('../application/clarify/autoDispatch')
-      const { createClarifyAutoDispatchDependencies } = await import('./clarify/autoDispatchStore')
-      const dependencies = createClarifyAutoDispatchDependencies({
-        db,
-        taskExecutionParticipants: options.taskExecutionParticipants,
-        memoryDistillEnqueuer,
-      })
-      const decided = await autoDispatchClarifyRoundWithDecision(dependencies, {
-        taskLock,
-        historyRestrictions: options?.historyRestrictions,
-        originNodeRunId: command.nodeRunId,
-        answers: [...command.answers],
-        directive: command.directive,
-        ...(command.questionSetKey ? { questionSetKey: command.questionSetKey } : {}),
-        actor: { userId: command.actor.user.id, role: command.actorRole },
-        ...(command.ifMatchIteration === undefined
-          ? {}
-          : { ifMatchIteration: command.ifMatchIteration }),
-        decision: {
-          ...(command.expectedTaskRevision === undefined
+      const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry')
+      const decided = await submitClarifyDecisionCommand(
+        { db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer },
+        {
+          taskLock,
+          historyRestrictions: options?.historyRestrictions,
+          originNodeRunId: command.nodeRunId,
+          answers: [...command.answers],
+          directive: command.directive,
+          ...(command.questionSetKey ? { questionSetKey: command.questionSetKey } : {}),
+          actor: { userId: command.actor.user.id, role: command.actorRole },
+          ...(command.ifMatchIteration === undefined
             ? {}
-            : { expectedTaskRevision: command.expectedTaskRevision }),
-          ...(command.expectedGateRevision === undefined
-            ? {}
-            : { expectedGateRevision: command.expectedGateRevision }),
-          ...(command.idempotencyKey === undefined
-            ? {}
-            : { idempotencyKey: command.idempotencyKey }),
+            : { ifMatchIteration: command.ifMatchIteration }),
+          decision: {
+            ...(command.expectedTaskRevision === undefined
+              ? {}
+              : { expectedTaskRevision: command.expectedTaskRevision }),
+            ...(command.expectedGateRevision === undefined
+              ? {}
+              : { expectedGateRevision: command.expectedGateRevision }),
+            ...(command.idempotencyKey === undefined
+              ? {}
+              : { idempotencyKey: command.idempotencyKey }),
+          },
         },
-      })
+      )
       return {
         taskId: decided.taskId,
         roundKind: decided.kind,

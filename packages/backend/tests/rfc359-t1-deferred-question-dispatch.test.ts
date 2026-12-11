@@ -12,7 +12,7 @@ import { expect, test } from 'bun:test'
 import { eq, inArray } from 'drizzle-orm'
 
 import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
-import { dispatchTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { dispatchTaskQuestions } from './helpers/questionUseCases'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DESIGNER,

@@ -45,7 +45,10 @@ const PARK = `${CO}application/ports/humanGatePark`
 const RULE = `${CO}domain/clarifyDesignerRerunReadiness`
 const STORE = `${CO}infrastructure/clarify/roundStore`
 const MECHANICS = `${CO}infrastructure/collaborationRuntimeMechanics`
-const DISPATCH = `${CO}infrastructure/taskQuestionDispatch`
+// RFC-689: the question dispatch moved to collaboration's application layer; its read ports (RFC-684's round reads among
+// them) are built on the same handle by its store.
+const DISPATCH = `${CO}application/questions/questionDispatch`
+const DISPATCH_STORE = `${CO}infrastructure/questions/questionDispatchStore`
 const OLD = [
   `${CO}infrastructure/clarify/service`,
   `${CO}infrastructure/collaborationWorkgroupClarify`,
@@ -796,7 +799,8 @@ describe('RFC-684 ① the clarify round use cases moved, nothing forwards them',
     expect(of(WORKGROUP)).toEqual(['static'])
     // HEAD took `clarify/service.ts` dynamically at the two sites (one `await import` each) and the workgroup file
     // statically. The deferral never delayed loading at HEAD (the service sat in the boot's static closure through
-    // `taskQuestionDispatch.ts`); the S15 batches keep each site's import mode. The round store's factories come from
+    // `taskQuestionDispatch.ts`, RFC-689's `application/questions/questionDispatch.ts`); the S15 batches keep each site's
+    // import mode. The round store's factories come from
     // the one static import the workgroup use cases need anyway, so each site still awaits exactly one import.
     expect(of(STORE)).toEqual(['static'])
     const mechanicsCode = code(MECHANICS, read(MECHANICS))
@@ -812,9 +816,14 @@ describe('RFC-684 ① the clarify round use cases moved, nothing forwards them',
     )
     const dispatch = specifiers(join(SRC, `${DISPATCH}.ts`), read(DISPATCH))
     expect(dispatch.filter((item) => item.target === READINESS).length).toBe(1)
-    expect(dispatch.filter((item) => item.target === STORE).length).toBe(1)
+    expect(dispatch.filter((item) => item.target === STORE).length).toBe(0)
     expect(code(DISPATCH, read(DISPATCH))).toContain(
-      'const readiness = await evaluateDesignerRerunReadiness(createClarifyRoundReads({ db, taskExecutionParticipants }), {',
+      'const readiness = await evaluateDesignerRerunReadiness(dependencies.readinessReads, {',
+    )
+    const dispatchStore = specifiers(join(SRC, `${DISPATCH_STORE}.ts`), read(DISPATCH_STORE))
+    expect(dispatchStore.filter((item) => item.target === STORE).length).toBe(1)
+    expect(code(DISPATCH_STORE, read(DISPATCH_STORE))).toContain(
+      'readinessReads: createClarifyRoundReads(input),',
     )
   })
 

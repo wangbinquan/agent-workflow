@@ -4,7 +4,7 @@ import { withO2Closure } from './helpers/o2Closure'
 // RFC-182 T1 —— 房间执行体验后端锁（runHistory 派生锁在
 // rfc179-member-current-run.test.ts 的 RFC-182 describe；引擎 mint→pending 帧
 // 锁在 rfc164-workgroup-engine.test.ts）。本文件锁：
-//   - 外部 mint 点（taskQuestionDispatch）对 wg 宿主节点的 pending 帧（设计门
+//   - 外部 mint 点（问题派发，RFC-689 起在 application/questions/questionDispatch.ts）对 wg 宿主节点的 pending 帧（设计门
 //     P2：clarify-answer 续跑经 adoptedRunId 进引擎、引擎侧不再发帧，而
 //     clarify.answered 不失效房间 key——不在外部 mint 发帧，续跑开跑前对房间
 //     不可见）。源级锁：广播块存在 + 引擎 broadcastPendingMint 恒「一 mint 一帧」
@@ -31,15 +31,20 @@ import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infra
 const SRC = (p: string): string => readFileSync(resolve(import.meta.dir, '..', 'src', p), 'utf8')
 
 describe('RFC-182 — pending 帧源级锁', () => {
-  test('taskQuestionDispatch：wg 宿主 pending 投影随提交事件在 commit 后发布', () => {
-    const src = SRC('modules/collaboration/infrastructure/taskQuestionDispatch.ts')
+  test('问题派发：wg 宿主 pending 投影随提交事件在 commit 后发布', () => {
+    // RFC-689: the question dispatch moved to collaboration's application layer; it publishes through its after-commit
+    // dependency (the store forwards `publishCommittedEventsAfterCommit` with the root handle).
+    const src = SRC('modules/collaboration/application/questions/questionDispatch.ts')
     const block = src.slice(src.indexOf('if (!committed) return EMPTY_RESULT'))
     expect(src).toContain('const pendingProjectionNodeChanges = mintPlans')
     expect(src).toContain('plan.input.nodeId === WG_LEADER_NODE_ID')
     expect(src).toContain('plan.input.nodeId === WG_MEMBER_NODE_ID')
     expect(src).toContain("status: 'pending' as const")
     expect(src).toContain('nodeChanges: pendingProjectionNodeChanges')
-    expect(block).toContain('publishCommittedEventsAfterCommit(db, committedEventRefs)')
+    expect(block).toContain('dependencies.publishAfterCommit(committedEventRefs)')
+    expect(
+      SRC('modules/collaboration/infrastructure/questions/questionDispatchStore.ts'),
+    ).toContain('return publishCommittedEventsAfterCommit(db, eventRefs)')
   })
 
   test('pending 帧：真 mint 恒 1 处广播，adopted 不重发', () => {

@@ -256,7 +256,7 @@ describe('S-13 freshest-run comparator forks — source-text guards (all forks c
     // REWRITES startedAt (a resumed old row jumps to the front). Both former
     // sites are converged onto pickFreshestRun:
     //   - the clarify-rerun mint anchor (RFC-132: taskQuestionDispatch.ts
-    //     buildFrontierMintPlan) → {topLevelOnly:false} (child rows stay
+    //     buildFrontierMintPlan; RFC-689: application/questions/questionDispatch.ts) → {topLevelOnly:false} (child rows stay
     //     selectable ON PURPOSE: a designer inside a wrapper-fanout reruns on
     //     shard child rows and must inherit shardKey/parentNodeRunId). RFC-172
     //     (route 2) filters that run set to the dispatch shard first (`scoped`;
@@ -269,8 +269,21 @@ describe('S-13 freshest-run comparator forks — source-text guards (all forks c
     // Positive anchors for the two converged call sites (cheap drift probes;
     // behavior is locked by rfc096-designer-rerun-pick.test.ts and the
     // cross-clarify suite).
+    // RFC-689: the frontier mint plan moved to collaboration's application layer; its two reads are the question
+    // dispatch's read port members (`targetRuns`, `targetFamilyHistory`), verbatim in the store.
     const dispatchSrc = readFileSync(
-      join(SRC_ROOT, 'modules', 'collaboration', 'infrastructure', 'taskQuestionDispatch.ts'),
+      join(SRC_ROOT, 'modules', 'collaboration', 'application', 'questions', 'questionDispatch.ts'),
+      'utf-8',
+    )
+    const dispatchStore = readFileSync(
+      join(
+        SRC_ROOT,
+        'modules',
+        'collaboration',
+        'infrastructure',
+        'questions',
+        'questionDispatchStore.ts',
+      ),
       'utf-8',
     )
     // RFC-172 (route 2, S3): the inheritance source is now `scoped` (targetRuns filtered to the
@@ -281,10 +294,14 @@ describe('S-13 freshest-run comparator forks — source-text guards (all forks c
       'export async function buildFrontierMintPlan(',
       'const preId = ulid()',
     )
-    expect(frontier).toMatch(/familyHistory\(taskId, \{\s*nodeId: targetNodeId,/)
-    expect(frontier).toContain('...(shardKey === undefined ? {} : { shardKey })')
+    expect(frontier).toContain(
+      'const history = await reads.targetFamilyHistory(taskId, targetNodeId, shardKey)',
+    )
+    const familyRead = extractSection(dispatchStore, 'targetFamilyHistory(', 'latestGateRevision(')
+    expect(familyRead).toMatch(/familyHistory\(taskId, \{\s*nodeId: targetNodeId,/)
+    expect(familyRead).toContain('...(shardKey === undefined ? {} : { shardKey })')
     // RFC-395 II-a A3: constrain history selection; nextRetryIndex retains HEAD's top-level rule.
-    const historySelection = extractSection(frontier, '.familyHistory(taskId, {', 'const byId =')
+    const historySelection = familyRead.slice(familyRead.indexOf('.familyHistory(taskId, {'))
     expect(historySelection).not.toContain('topLevelOnly: true,')
     expect(frontier).toContain('const last = scoped.at(-1)')
     expect(SCHEDULER_SRC).toContain(

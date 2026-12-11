@@ -414,8 +414,9 @@ test(
         'modules/collaboration/application/questions/taskQuestionBoard.ts',
         't.workgroupConfig?.launch.mode',
       ],
+      // RFC-689: the question dispatch's shared-member backstop moved to collaboration's application.
       [
-        'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+        'modules/collaboration/application/questions/questionDispatch.ts',
         'taskRow.workgroupConfig?.launch.mode',
       ],
       // RFC-684: the live clarify permit and the autonomous dismissal moved to collaboration's application.

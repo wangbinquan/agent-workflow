@@ -4,8 +4,8 @@
   "boundary": "Exact live familyHistory sites. Executable selection uses the target table reader; display/history snapshots retain all required evidence. Frozen migration oracle delegates are excluded.",
   "sites": [
     {
-      "site": "src/modules/collaboration/infrastructure/taskQuestionDispatch.ts#findOpenDispatchTarget:1",
-      "path": "src/modules/collaboration/infrastructure/taskQuestionDispatch.ts",
+      "site": "src/modules/collaboration/application/questions/questionDispatch.ts#findOpenDispatchTarget:1",
+      "path": "src/modules/collaboration/application/questions/questionDispatch.ts",
       "symbol": "findOpenDispatchTarget",
       "ordinal": 1,
       "source": "createRunHistorySnapshot( '', inputs.runs.map((row) => ({ ...row, taskId: '' })), ).familyHistory('', { nodeId: target }, { topLevelOnly: true })",
@@ -14,11 +14,11 @@
       "whyFrameless": "旧派发防重复以 node/shard 为键，未包含 frame。"
     },
     {
-      "site": "src/modules/collaboration/infrastructure/taskQuestionDispatch.ts#buildFrontierMintPlan:1",
-      "path": "src/modules/collaboration/infrastructure/taskQuestionDispatch.ts",
-      "symbol": "buildFrontierMintPlan",
+      "site": "src/modules/collaboration/infrastructure/questions/questionDispatchStore.ts#targetFamilyHistory:1",
+      "path": "src/modules/collaboration/infrastructure/questions/questionDispatchStore.ts",
+      "symbol": "targetFamilyHistory",
       "ordinal": 1,
-      "source": "taskExecutionParticipants .createRunSelectionReader(db) .familyHistory(taskId, { nodeId: targetNodeId, ...(shardKey === undefined ? {} : { shardKey }), })",
+      "source": "taskExecutionParticipants.createRunSelectionReader(db).familyHistory(taskId, { nodeId: targetNodeId, ...(shardKey === undefined ? {} : { shardKey }), })",
       "reference": "G3 #61",
       "today": "同 task/node，可选 shard；包含所有 iteration、parent、container；末行继承检查点。 II-b 由持久化选择表或仅展示的历史快照提供相同筛选。",
       "whyFrameless": "旧 query 仅限 node 与可选 shard，保留跨帧继承。"

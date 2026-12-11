@@ -43,8 +43,11 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { expect, test } from 'bun:test'
 import { monotonicFactory } from 'ulid'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import {
+  dispatchTaskQuestions,
+  listTaskQuestions,
+  reassignTaskQuestion,
+} from './helpers/questionUseCases'
 
 const ulid = monotonicFactory()
 

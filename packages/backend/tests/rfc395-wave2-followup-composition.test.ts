@@ -61,17 +61,16 @@ test('clarify factory and context bridge forward the same restriction provider i
           return {}
         },
       },
-      // RFC-683: the use case is application's and takes the dependencies the store builds; both load on submit.
-      './clarify/autoDispatchStore': {
-        createClarifyAutoDispatchDependencies: () => ({}),
-      },
-      '../application/clarify/autoDispatch': {
-        async autoDispatchClarifyRoundWithDecision(
-          _dependencies: unknown,
+      // RFC-683: the use case is application's and takes the dependencies the store builds. RFC-689 (RFC-685
+      // implementation gate N1): the entry that binds the two is the one module the adapter loads on submit.
+      './clarify/clarifyDecisionEntry': {
+        async submitClarifyDecisionCommand(
+          dependencyInput: { taskExecutionParticipants?: unknown },
           input: {
             historyRestrictions?: HistoryRestrictionPort
           },
         ) {
+          expect(dependencyInput.taskExecutionParticipants).toBe(taskExecutionParticipants)
           seen.push(input.historyRestrictions)
           if (!input.historyRestrictions)
             throw new Error('gate-history-restriction-provider-required')
@@ -135,12 +134,16 @@ test('question dispatch factory and context bridge forward restriction options w
           return {}
         },
       },
-      './taskQuestionDispatch': {
-        async dispatchTaskQuestionsWithDecision(...args: unknown[]) {
-          const options = args[7] as { historyRestrictions?: HistoryRestrictionPort }
+      // RFC-689: the use case is application's and takes the dependencies the store builds from the command's handle;
+      // the entry that binds the two is the one module the adapter loads on dispatch (RFC-685 implementation gate N1).
+      './questions/questionDispatchEntry': {
+        async dispatchQuestionsWithDecision(...args: unknown[]) {
+          const options = args[6] as { historyRestrictions?: HistoryRestrictionPort }
           seen.push(options.historyRestrictions)
-          expect(args[6]).toBe(taskLock)
-          expect(args[1]).toBe(taskExecutionParticipants)
+          expect(args[5]).toBe(taskLock)
+          expect(
+            (args[0] as { taskExecutionParticipants: unknown }).taskExecutionParticipants,
+          ).toBe(taskExecutionParticipants)
           if (!options.historyRestrictions)
             throw new Error('gate-history-restriction-provider-required')
           return options.historyRestrictions.check(db, {

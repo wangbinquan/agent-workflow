@@ -71,6 +71,13 @@ const ADAPTERS = {
   dag: `${CO}infrastructure/taskDagCollaborationOperations`,
   routes: `${CO}infrastructure/collaborationRouteOperations`,
 } as const
+/** RFC-689 (RFC-685 implementation gate N1): the one module each of two deferred adapters loads (use case + factory). */
+const ENTRIES = {
+  decision: `${CO}infrastructure/clarify/clarifyDecisionEntry`,
+  dag: `${CO}infrastructure/clarify/deferredDispatchEntry`,
+} as const
+/** RFC-689: the one module the route adapter loads for the seal (use case + store factory). */
+const SEAL_ENTRY = `${CO}infrastructure/clarify/clarifySealEntry`
 const APPLICATION = [SEAL, AUTO, LEDGER, SEAL_PORT, AUTO_PORT]
 const STORES = [SEAL_STORE, AUTO_STORE]
 const CORPUS_TIMEOUT = 60_000
@@ -678,28 +685,54 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
         .map((item) => (item.dynamic ? 'dynamic' : 'static'))
     // HEAD took these three dynamically (`rfc349-collaboration-route-operations` also pins the routes'); the S15 batches
     // keep each site's import mode. RFC-684 erratum: this never delayed loading — the modules sit in the boot's static
-    // closure through `clarifyContinuationConvergence.ts` (its comments at HEAD said otherwise).
-    expect(of(decision, AUTO)).toEqual(['dynamic'])
-    expect(of(decision, AUTO_STORE)).toEqual(['dynamic'])
-    expect(of(dag, AUTO)).toEqual(['dynamic'])
-    expect(of(dag, AUTO_STORE)).toEqual(['dynamic'])
-    expect(of(routes, SEAL)).toEqual(['dynamic'])
-    expect(of(routes, SEAL_STORE)).toEqual(['dynamic'])
+    // closure through `clarifyContinuationConvergence.ts` (its comments at HEAD said otherwise). RFC-689 (RFC-685
+    // implementation gate N1): the decision command and the task DAG tick defer ONE import each — an entry that binds the
+    // use case and the dependency factory statically (two sequential deferred imports started the use case a few
+    // microtask turns later). The route seal likewise defers one import, of an entry binding the seal use case to its store
+    // factory (RFC-689 design gate N3: RFC-683's third two-import site).
+    expect(of(decision, AUTO)).toEqual([])
+    expect(of(decision, AUTO_STORE)).toEqual([])
+    expect(of(decision, ENTRIES.decision)).toEqual(['dynamic'])
+    expect(of(dag, AUTO)).toEqual([])
+    expect(of(dag, AUTO_STORE)).toEqual([])
+    expect(of(dag, ENTRIES.dag)).toEqual(['dynamic'])
+    for (const entry of Object.values(ENTRIES)) {
+      const taken = specifiers(join(SRC, `${entry}.ts`), read(entry))
+      expect([entry, of(taken, AUTO), of(taken, AUTO_STORE)]).toEqual([
+        entry,
+        ['static'],
+        ['static'],
+      ])
+    }
+    expect(of(routes, SEAL)).toEqual([])
+    expect(of(routes, SEAL_STORE)).toEqual([])
+    expect(of(routes, SEAL_ENTRY)).toEqual(['dynamic'])
+    const sealTaken = specifiers(join(SRC, `${SEAL_ENTRY}.ts`), read(SEAL_ENTRY))
+    expect([of(sealTaken, SEAL), of(sealTaken, SEAL_STORE)]).toEqual([['static'], ['static']])
     // HEAD imported the convergence statically.
     expect(of(convergence, AUTO)).toEqual(['static'])
     expect(of(convergence, AUTO_STORE)).toEqual(['static'])
     const decisionCode = code(ADAPTERS.decision, read(ADAPTERS.decision))
     expect(decisionCode).toContain(
-      'createClarifyAutoDispatchDependencies({ db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer, })',
+      "const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry'); const decided = await submitClarifyDecisionCommand({ db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer }, { taskLock,",
     )
-    expect(decisionCode).toContain(
-      'await autoDispatchClarifyRoundWithDecision(dependencies, { taskLock,',
+    expect(code(ENTRIES.decision, read(ENTRIES.decision))).toContain(
+      'return autoDispatchClarifyRoundWithDecision(createClarifyAutoDispatchDependencies(input), args)',
     )
     expect(code(ADAPTERS.dag, read(ADAPTERS.dag))).toContain(
-      'await autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies({ db, taskExecutionParticipants }), taskId)',
+      "const { dispatchDeferredQuestions } = await import('./clarify/deferredDispatchEntry'); await dispatchDeferredQuestions({ db, taskExecutionParticipants }, taskId)",
+    )
+    expect(code(ENTRIES.dag, read(ENTRIES.dag))).toContain(
+      'return autoDispatchDeferredQuestions(createClarifyDeferredDispatchDependencies(input), taskId)',
     )
     expect(code(ADAPTERS.routes, read(ADAPTERS.routes))).toContain(
-      '(await loadClarifySealStore()).createClarifySealStore({ db, taskExecutionParticipants: input.taskExecutionParticipants, })',
+      "const loadClarifySeal = () => import('./clarify/clarifySealEntry')",
+    )
+    expect(code(ADAPTERS.routes, read(ADAPTERS.routes))).toContain(
+      'await (await loadClarifySeal()).sealClarifyRoundQuestions({ db, taskExecutionParticipants: input.taskExecutionParticipants }, {',
+    )
+    expect(code(SEAL_ENTRY, read(SEAL_ENTRY))).toContain(
+      'return sealRoundQuestions(createClarifySealStore(input), args)',
     )
     // Negative control: a static import where HEAD deferred is reported.
     expect(

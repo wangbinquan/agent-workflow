@@ -1174,6 +1174,16 @@ export const RFC688_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-689 (RFC-294 S15 batch 7b): the question dispatch left collaboration's infrastructure — `taskQuestionDispatch.ts` is
+// deleted (no forwarding module): the use cases for application (`application/questions/questionDispatch.ts`), the pure
+// rules for domain (`domain/questionDispatchPlan.ts`), the statements for `infrastructure/questions/questionDispatchStore.ts`.
+export const RFC689_RULE: MigrationReferenceRule = {
+  id: 'RFC-689',
+  sourceFile: 'packages/backend/tests/rfc689-question-dispatch-application-boundary.test.ts',
+  title: '没有文件再经任何写法取问题派发在 collaboration infrastructure 的旧位置',
+  oldPaths: ['modules/collaboration/infrastructure/taskQuestionDispatch'],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1223,6 +1233,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC685_RULE,
   RFC686_RULE,
   RFC688_RULE,
+  RFC689_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

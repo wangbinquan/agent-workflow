@@ -906,17 +906,41 @@ describe('RFC-144 源码锁 — mint 收口点的原子接线形态', () => {
     )
   })
 
-  test('taskQuestionDispatch：同步 tx 内经中立铸造参与者铸行（RFC-120 原子 claim+mint 通道）', () => {
-    const src = readFileSync(
-      join(BACKEND_SRC, 'modules', 'collaboration', 'infrastructure', 'taskQuestionDispatch.ts'),
+  test('问题派发：同一笔事务内经中立铸造参与者铸行（RFC-120 原子 claim+mint 通道）', () => {
+    // RFC-689：派发进 application——事务的回调在用例里（`store.transaction(async (session) => {`），铸造参与者由会话
+    // 成员 `nodeRunMint()` 在事务句柄上建（每笔提交一次，HEAD 原样），运行器内联转交 `databaseSessionFor(db).transaction`。
+    const useCase = readFileSync(
+      join(
+        BACKEND_SRC,
+        'modules',
+        'collaboration',
+        'application',
+        'questions',
+        'questionDispatch.ts',
+      ),
+      'utf-8',
+    )
+    const store = readFileSync(
+      join(
+        BACKEND_SRC,
+        'modules',
+        'collaboration',
+        'infrastructure',
+        'questions',
+        'questionDispatchStore.ts',
+      ),
       'utf-8',
     )
     // RFC-359：派发事务跑在 DatabaseSession 上（两引擎一份），铸造参与者是中立的 createNodeRunMintParticipantInTx。
-    const txAt = src.indexOf('databaseSessionFor(db).transaction(async (tx) => {')
-    const participantAt = src.indexOf('createHumanGateNodeRunMintParticipantInTx(tx)', txAt)
-    const mintAt = src.indexOf('nodeRunMint.mint({', participantAt)
+    const txAt = useCase.indexOf('await dependencies.store.transaction(async (session) => {')
+    const participantAt = useCase.indexOf('const nodeRunMint = session.nodeRunMint()', txAt)
+    const mintAt = useCase.indexOf('nodeRunMint.mint({', participantAt)
     expect(txAt).toBeGreaterThan(-1)
     expect(participantAt).toBeGreaterThan(txAt)
     expect(mintAt).toBeGreaterThan(participantAt)
+    expect(store).toContain('databaseSessionFor(db).transaction(async (tx) =>')
+    expect(store.slice(store.indexOf('nodeRunMint() {'))).toMatch(
+      /^nodeRunMint\(\) \{\s*return taskExecutionParticipants\.createHumanGateNodeRunMintParticipantInTx\(tx\)\s*\}/,
+    )
   })
 })

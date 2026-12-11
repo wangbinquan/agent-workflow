@@ -48,8 +48,11 @@ import {
 } from './helpers/providerTaskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
-import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import {
+  dispatchTaskQuestions,
+  listTaskQuestions,
+  reassignTaskQuestion,
+} from './helpers/questionUseCases'
 import { withScopedEnv as withEnv } from './helpers/scopedEnv'
 
 // RFC-132 (PR-C/PR-B): the unified flat injector (buildClarifyQueueContext) reads DISPATCHED

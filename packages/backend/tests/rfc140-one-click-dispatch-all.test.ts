@@ -43,8 +43,7 @@ import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchDeferredQuestions } from './helpers/clarifyUseCases'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { stageTaskQuestion } from './helpers/questionUseCases'
+import { dispatchTaskQuestions, stageTaskQuestion } from './helpers/questionUseCases'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -454,7 +453,8 @@ describeEachProvider('RFC-140 W2 deferred 登记 + 自动补发', (harness) => {
     const dispatch = await Bun.file(
       fileURLToPath(
         new URL(
-          '../src/modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+          // RFC-689: the question dispatch moved to collaboration's application layer (lock B through the permits).
+          '../src/modules/collaboration/application/questions/questionDispatch.ts',
           import.meta.url,
         ),
       ),
@@ -471,7 +471,8 @@ describeEachProvider('RFC-140 W2 deferred 登记 + 自动补发', (harness) => {
     const src = await Bun.file(
       fileURLToPath(
         new URL(
-          '../src/modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+          // RFC-689: the question dispatch moved to collaboration's application layer (lock B through the permits).
+          '../src/modules/collaboration/application/questions/questionDispatch.ts',
           import.meta.url,
         ),
       ),

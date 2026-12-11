@@ -120,8 +120,10 @@ describe('RFC-127 AC-9 — borrow 残余 prompt isolation(attribution never ente
         'src',
         'modules',
         'collaboration',
-        'infrastructure',
-        'taskQuestionDispatch.ts',
+        // RFC-689: the borrow resolution moved with the question dispatch into collaboration's application layer.
+        'application',
+        'questions',
+        'questionDispatch.ts',
       ),
       'utf8',
     )

@@ -25,8 +25,11 @@ import { eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
-import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import {
+  dispatchTaskQuestions,
+  listTaskQuestions,
+  reassignTaskQuestion,
+} from './helpers/questionUseCases'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const actor = { userId: 'u1', role: 'owner' as const }

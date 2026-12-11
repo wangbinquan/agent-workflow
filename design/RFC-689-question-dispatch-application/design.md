@@ -10,7 +10,7 @@
      RFC-624 规则与 guard-manifest 各改两次，且本批删不掉原文件；规划与提交交织（读、判、规划、提交共用类型），不按它拆。
    - 测试取 HEAD 签名的助手：在 RFC-688 的 `tests/helpers/questionUseCases.ts` 上补 `dispatchTaskQuestions`、`dispatchTaskQuestionsWithDecision`、`resolveBorrowForNode`、
      `buildFrontierMintPlan`、`resolveEntryShardKeys` 的包装（以生产工厂构造）；只取派发的 3 个文件（含 P0-7 的 `rfc359-t1`，套件与用例名不动）同样改取助手。
-   - **RFC-683 的三处两段延迟 import 一并收口**（§0.4）：决定命令与调度节拍两处原在范围内；路由操作的作答落定（`collaborationRouteOperations.ts:43-44, :203-205`）是 RFC-683 留下的第三处，
+   - **RFC-683 的三处两段延迟 import 一并收口**（§0.4）：决定命令与调度节拍两处原在范围内；路由操作的作答落定（RFC-686 之后 `collaborationRouteOperations.ts:48-49, :195-197`）是 RFC-683 留下的第三处，
      没有别的 RFC 认领，形状相同，随本批收口（设计门细项 N3）。
    - **叠在 RFC-686 之上**：RFC-686 先提交（它的设计门先完成，集中验证已在进行），本批的候选建在 RFC-686 的候选上；两者共改路由操作适配、运行期机制适配、RFC-653 下限、RFC-624 规则、
      guard-manifest 与池文件，叠起来之后这些计数按两批合计实测。
@@ -41,18 +41,18 @@
    的用例（以 `createQuestionDispatchDependencies({ db, taskExecutionParticipants })` 造依赖），静态 import 同 HEAD。RFC-683 的用例、端口、助手与守卫的钉不动（§2 的适配锚点除外）；
    派发的结果类型取 domain 的孪生类型（`domain/clarifyDispatchMerge.ts`），操作者与身份类型放派发端口，两个端口互不取用。
 4. **延迟 `import`：每处只延迟一个 import，载入一个入口**。入口是同步函数：造依赖、交回用例的 promise，不 `await`（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，
-   锁与写的时序与 HEAD 不同）。五个入口（设计门 S2 定名；显而易见的 `submitClarifyDecision` 与 `application/commandEntries.ts:159` 同名，不用）：
+   锁与写的时序与 HEAD 不同）。五个入口（设计门 S2 定名；显而易见的 `submitClarifyDecision` 与 `application/commandEntries.ts:159` 同名，不用；表里的行号是 RFC-686 之后的，`893a01b4`）：
 
    | 适配（延迟 import 所在）                                             | 入口                                                                              |
    | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
    | 决定命令 `questionDispatchCommand.ts:31`                             | `infrastructure/questions/questionDispatchEntry.ts#dispatchQuestionsWithDecision` |
-   | 运行期机制的借壳 `collaborationRuntimeMechanics.ts:135`              | `infrastructure/questions/questionBorrowEntry.ts#resolveQuestionBorrowForNode`    |
+   | 运行期机制的借壳 `collaborationRuntimeMechanics.ts:136`              | `infrastructure/questions/questionBorrowEntry.ts#resolveQuestionBorrowForNode`    |
    | RFC-683 澄清决定命令 `clarifyDecisionCommand.ts:37-39`               | `infrastructure/clarify/clarifyDecisionEntry.ts#submitClarifyDecisionCommand`     |
    | RFC-683 调度节拍 `taskDagCollaborationOperations.ts:139-141`         | `infrastructure/clarify/deferredDispatchEntry.ts#dispatchDeferredQuestions`       |
-   | RFC-683 路由的作答落定 `collaborationRouteOperations.ts:43-44, :203` | `infrastructure/clarify/clarifySealEntry.ts#sealClarifyRoundQuestions`            |
+   | RFC-683 路由的作答落定 `collaborationRouteOperations.ts:48-49, :195` | `infrastructure/clarify/clarifySealEntry.ts#sealClarifyRoundQuestions`            |
    - **时序是有意改的**（设计门细项 N2，实测从适配调用到第一条 SQL 的微任务轮次，三次相同）：决定命令 11 → 11、借壳 11 → 11（HEAD 本来就是一个延迟 import）；澄清决定 20 → 11、
      调度节拍 21 → 12——RFC-683 的两段延迟 import 退回 RFC-683 之前的一段（`da32c89e7` 每处一个 `await import('./clarify/autoDispatch')`）。路由的作答落定同理（RFC-683 之前经
-     `clarifyRounds.ts` 一个延迟 import）。没有黄金观测轮次，守卫按文本钉形状。
+     `clarify/seal.ts` 一个延迟 import，`da32c89e7` 的 `collaborationRouteOperations.ts:38`）。没有黄金观测轮次，守卫按文本钉形状。
    - 理由更正（调研实测）：派发早已由 collaboration 的组合根静态载入（`composition.ts:161` → `clarifyContinuationConvergence.ts:7` → `clarify/autoDispatchStore.ts:25`，RFC-683 之前经
      `clarify/autoDispatch.ts`），这些延迟不改变 daemon 的载入时机（入口模块本身除外：它没有静态取用者，第一次调用时载入一次，此后同 HEAD；RFC-688 设计门细项 2），保留的是 HEAD 的写法
      （`rfc349-collaboration-route-operations` 断言决定命令里有 `await import(`，`rfc395-wave2-followup-composition` 以模块 mock 依赖它）。启动的静态闭包得到用例、domain 规则与存储，
@@ -128,8 +128,9 @@
   - RFC-633：这些写不碰门的轮次表，不登记、不加提示；
   - 语料下限 3,000 个文件与 guard-manifest 一行。
 - **入库黄金**（HEAD 录、候选重放）`tests/rfc689-question-dispatch-goldens.test.ts`、助手 `tests/helpers/questionDispatchGoldens.ts`、夹具 `fixtures/rfc689-question-dispatch-goldens.json`，
-  经四个适配驱动：决定命令的 `dispatch`、RFC-683 的派发依赖成员、延后派发（谓词真 / 假，连同节拍适配）、运行期机制的借壳。31 个场景、每个引擎 52 次调用：
-  - Q01 决定的 11 种拒绝；Q02a–g 决定提交（带种子的第一次与同一个门上的第二次、显式旧修订、混合原因、选不出、工作组铸造、`sealed_at` 补齐、接受拒掉的显式任务修订；Q02d 零计划）；
+  经四个适配驱动：决定命令的 `dispatch`、RFC-683 的派发依赖成员、延后派发（谓词真 / 假，连同节拍适配）、运行期机制的借壳。32 个场景、每个引擎 53 次调用（实现门加 Q02h）：
+  - Q01 决定的 11 种拒绝；Q02a–g 决定提交（带种子的第一次与同一个门上的第二次、显式旧修订、混合原因、选不出、工作组铸造、`sealed_at` 补齐、接受拒掉的显式任务修订；Q02d 零计划），
+    实现门加 Q02h（同一时刻暂存的混合原因，由 `CAUSE_PRIORITY` 决出先后——此前没有 CI 用例锁它，HEAD 同样）；
   - Q03a–e 决定的重放（锁 B 前的已提交重放、键绑别的请求、事务内重放〔回执 `replayed: false`〕、未提交的同键操作 409、脚本化认领输 → 409），设计门加 Q03f（SQLite 写争用重放决定回调）、
     Q03g（决定提交前任务关闭；变异 M04 在推送上唯一的抓手）；
   - Q04a–g 无决定（身份序号 2 与 4、无身份带工作组铸造、脚本化认领输 → 空结果、目标变了、事务内阻塞、空与选不出的退出），设计门加 Q04h（SQLite 写争用重放自动回调）；
@@ -206,3 +207,50 @@ S15 第七批之二：问题派发进 application，`taskQuestionDispatch.ts` �
   只有黄金 Q03g 抓。
 - **模拟相对设计的偏离**（已并入上文）：铸造参与者在 HEAD 的位置造；`CAUSE_PRIORITY` 留在 application；端口类型用联合与 `Omit`；入口按 S2 定名与落位；竞态钩子在指名的参与者调用上触发、
   不经代理句柄；PostgreSQL 的连接按三类记；黄金加 Q03f、Q03g、Q04h；`collaborationRuntimeMechanics.ts:26-27` 的注释未改（随本批改）。
+
+## 6. 集中验证（2026-12-11；提交后的副本：`7b19076eb` 的导出加 RFC-686 的候选 `9df7c6c` 再加本批 `2dbd602`，74 个路径）
+
+- **候选**：设计门补丁 3-way 合到 RFC-686 的候选上，冲突只在 RFC-653 下限文件（两批的注释与数字，合为 613 / 198 / 79）；两批把 RFC-624 守卫各自从 47 改到 48 的同一行无冲突合并，
+  改为 forty-nine / 49；池文件重生成（只读池 812 → 813）；guard-manifest 同步 4 个受影响守卫的行数（485 行）。另加路由的作答落定入口（§0.1、§0.4）与它在 RFC-683 守卫、本批守卫里的判据，
+  `collaborationRuntimeMechanics.ts` 的过时注释随改。
+- **静态**：tsgo、eslint `--max-warnings 0`（70 个 TS 文件）、prettier（74 个文件）、`lint:promises` 无问题；depcheck 5,021 个模块 0 违例；`architecture:report --gates` 退出 0
+  （模块分层、`backend-value-scc`、`context-value-sccs`、application 直接副作用、`export *`、legacy 都是 0，不可达生产文件 4）。
+- **后端全量**（SQLite、`--isolate --randomize`、三路并行，各自的 home 与临时目录）：3,325 个文件、28,688 个用例，28,549 过 / 138 跳 / 1 败——`rfc321` 是副本没有 git 历史；真实 home 下
+  无遗留。
+- **PostgreSQL**（`r681-pg`，17.12，两个引擎）：两个设计门的行为选集之并（184 个文件：评审、提问、澄清与派发的套件，HTTP 与 MCP，RFC-681～689 的八个黄金与守卫），2,962 个用例全过
+  （1,693 秒，机器负载 15～23）。
+- **黄金重复**：SQLite 20 / 20（每次 32 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 63 个用例；负载 23～30）。
+- **重放到 RFC-686 的终版上**（RFC-686 的实现门两条细项只动它自己的守卫清单与一处注释，随 `893a01b46` 发布）：本批的差异原样 3-way 重放到 RFC-686 的 cand1（`b591895`）上，得
+  `acc94db`，差异逐行相同（`index` 行除外）；tsgo 无问题，受影响的 RFC-686 / 689 / 683 守卫、RFC-317 的语料下限与负夹具、RFC-624 守卫 6 个文件 136 / 0；其余结果沿用（本批内容未变）。
+
+## 7. 实现门（2026-12-11；派生只读 subagent，只审功能；候选 `acc94db`，行为 HEAD `b591895`〔代码即 `893a01b4`〕）
+
+- **结论**：通过；1 条应改（低）已修，3 条细项已修或记录在案。
+  - S1 `CAUSE_PRIORITY` 的平局裁决（`application/questions/questionDispatch.ts:284-288`，只在同一节点两个原因同龄时用，`:525-531`）没有 CI 用例锁住：把优先级对调（变异 N7）在推送集、
+    184 个文件的 SQLite 选集与 PostgreSQL 黄金上都绿。`rfc128-p5-bc` 自称“自身先派（优先级 0）”，但两个条目的 `createdAt` 在不同时刻取、中间还播了一轮，先后由年龄决定。HEAD 同样，
+    不是回归；AC-3 要黄金覆盖 CI 走不到的分支，所以补黄金场景 Q02h（同一时刻暂存的混合原因），两个引擎都在 HEAD `b591895` 上录，夹具只增不改（+177 行）；候选加补丁 78 / 78，加 N7 两个引擎
+    都红（本会话另在 SQLite 上复核：Q02h 失败）。黄金变为 32 个场景、每个引擎 53 次调用。
+  - 细项 1 守卫的用例标题写“四个适配”，实际查五个——已改。细项 2 黄金助手的竞态钩子与脚本化争用只在 `call()` 末尾清，超时的用例体不被取消，残留的一次性钩子会让下一个场景连带失败——
+    改为在每次录制开始时清（只能缓解，跑着的用例体停不下来）。细项 3 文档：§0.4 表的行号改为 RFC-686 之后的；黄金助手的文件头说播种的时刻“在遮蔽之下”，实际从 1,780,000,000,000 起、
+    落在遮蔽区间里，与活时钟一样被遮——注释已改。
+  - 观察（非 finding）：N3、S3、G21、G39、G22 只有守卫的文本判据抓（时序、类型或接线文本，按设计）；没有行为测试经运行期机制适配在 iteration > 0 上走借壳；MCP 省略 `entryIds` 仍是 422
+    `entry-ids-required`（§3 的余项，HEAD 原样）。
+- **对拍**（RFC-689、683、684、688 四个黄金助手的完整记录，不只哈希；加一次性的 HTTP 与 MCP 对拍：派发路由 200 / 重放 / 422 / 404 / 409 ×4 / 带键与键冲突，真实 `/api/mcp` 的
+  `dispatch_task_questions` 4 次）：HEAD 与候选各录两次，两两比较（含同侧重复）0 差异。RFC-689 黄金的计数与 §5 逐项相同（每个引擎 52 次调用；SQLite 1,942 条语句、PostgreSQL 2,479 条〔根 348、
+  事务 1,903，25 个铸造计划窗口里 228 条〕；报错 22；锁 B 42；行 +361 / −62；RFC-633 提示 0）；RFC-683 黄金 2,629 / 3,511 条、RFC-684 1,355 / 1,789、RFC-688 531 / 659、HTTP 与 MCP
+  435 / 559 条语句。PostgreSQL 上没有真实差异，也没有次序差异。
+- **门的计数**：RFC-653 612 / 195 / 78 / 25 / 0 → 613 / 198 / 79 / 25 / 0（等于下限）；RFC-673 235；RFC-662 2,472（19 个构造点进用例）；RFC-624 48 → 49；guard-manifest 484 → 485
+  （改过的行与文件相符）；depcheck 5,013 → 5,021；池文件同步（只读池 813）；`architecture-report --gates` 除基线 SHA 外一致；application 与 domain 不取 infrastructure、drizzle、
+  持久化类型与事务原语，代码逐字随迁、只把句柄换成端口成员。
+- **时序**（热调用、三次相同、两个引擎）：决定命令第一条语句 11 → 11、锁 B 请求 11 → 11；借壳 11 → 11；澄清决定 20 → 11；节拍 21 → 12（锁 B 请求 18 → 9）；路由的作答落定 20 → 11。
+  启动静态闭包（`src/bootstrap/*` 加 `main.ts`）严格 2,996 → 2,998、保守 3,014 → 3,016；五个入口各只有它的适配一个取用者、经一个 `import()`，都不在启动闭包里。没有新的
+  `collaborationFactsChangedAfterCommit` 调用。
+- **变异**（40 个，tsgo 与 eslint 全过，捕获都靠测试）：39 个在推送上被抓（42 个文件的 SQLite 核心子集）；只有守卫抓的是时序、类型与接线文本（G21、G39、G22、S2、S3、N3）与夜间
+  PostgreSQL 黄金也抓的 G01、G27；只有黄金抓的是 SQL 文本（G28、G30、N5、N6）；漏的 N7 由 Q02h 补上。推送的 PostgreSQL 门清单没有派发的测试，只在 PostgreSQL 上看得见的都在夜间。
+- **黄金的确定性**：没有具体的抖动源——源 id 经单调模拟、按首次出现编号；每个测试一个新世界（SQLite 新库、PostgreSQL TRUNCATE，场景开始时关 autovacuum）；Q03a 的遗留种子与决定行在
+  `created_at` 上并列，但种子被过滤（空操作者）、结果不变；墙钟遮蔽；PostgreSQL 运行时自己的时钟读排除；`LOG_LEVEL` 钉在 info（error 与 debug 下也 32 / 32）；写争用场景
+  （`retrySqliteWrite` 两次、固定 100 ms 退避）确定；余险是超时连带（细项 2，已缓解）。负载 8～14 下四次转储 × 两个引擎相同。
+- **CI 基础设施**（RFC-690 / 691）：守卫在只读共享池，黄金在 `core` 与 `all` 两档都独立进程；照推送（`run-backend-shard.ts --tier=core`、SQLite、180 个文件）1,917 / 0，照夜间
+  （`--tier=all`、两个引擎、`--coverage`、28 个文件）635 / 0。
+- **收尾复验**（候选 `4e40be3` = `acc94db` 加 Q02h、钩子重置、守卫标题与助手注释）：tsgo、eslint、prettier 无问题；守卫与 RFC-317 的语料下限、负夹具全过；黄金重复 SQLite 20 / 20
+  （每次 33 个用例）、两个引擎 `autovacuum_naptime=1s` 下 8 / 8（每次 65 个用例）；本会话复核加 N7 时 Q02h 在 SQLite 上失败。其余结果沿用（候选的生产代码未变）。

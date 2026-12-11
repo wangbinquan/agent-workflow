@@ -145,7 +145,7 @@ async function resolveSelfRollbackRun(
 }
 
 /** RFC-172b (T6): entry → shard resolver for a SHARDED (workgroup member) self home. Manual → null;
- *  clarify-derived → its round's asking_shard_key. Mirrors taskQuestionDispatch.resolveEntryShardKeys
+ *  clarify-derived → its round's asking_shard_key. Mirrors the question dispatch's resolveEntryShardKeys
  *  (inlined to avoid a module-init import cycle — clarifyAutoDispatch is a leaf consumer). Only built
  *  for a member self run; a null-shard home skips it (see selfHomeHasOpenLedger). */
 async function buildDispatchedEntryShardResolver(

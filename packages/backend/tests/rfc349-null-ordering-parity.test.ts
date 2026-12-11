@@ -56,7 +56,8 @@ const PROVABLY_NULL_FREE: Record<string, Record<string, string>> = {
   'modules/collaboration/infrastructure/review/reviewDecisionSession.ts': {
     resultGateRevision: '同一个 WHERE 里有 isNotNull(resultGateRevision)',
   },
-  'modules/collaboration/infrastructure/taskQuestionDispatch.ts': {
+  // RFC-689: the question dispatch's read moved verbatim into its read port adapter.
+  'modules/collaboration/infrastructure/questions/questionDispatchStore.ts': {
     resultGateRevision: '同一个 WHERE 里有 isNotNull(resultGateRevision)',
   },
   'modules/resource-catalog/infrastructure/mcpRuntimeTestPersistence.ts': {

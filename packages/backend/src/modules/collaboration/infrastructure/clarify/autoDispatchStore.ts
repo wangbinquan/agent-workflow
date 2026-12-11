@@ -4,8 +4,10 @@
 //     helper) of HEAD da32c89e7's `clarify/autoDispatch.ts`, verbatim, handed back as is; the operation's question
 //     dispatch events go through the platform's by-operation read (`listCommittedEventPayloadsByOperation`) with HEAD's
 //     literals (the table-ownership ledger's last entry);
-//   · the execution permits, the node-run workspace rollback, the question dispatch, the clarify decision log, memory
-//     distillation, the compiled-E2E commit barrier and the after-commit publication, forwarded with the root handle;
+//   · the execution permits, the node-run workspace rollback, the question dispatch (RFC-689: application's use cases on
+//     the dependencies `../questions/questionDispatchStore.ts` builds on the same handle, per call), the clarify decision
+//     log, memory distillation, the compiled-E2E commit barrier and the after-commit publication, forwarded with the root
+//     handle;
 //   · the seal store (`./sealStore.ts`) on the same handle.
 // It decides nothing: no business error is built or thrown here.
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
@@ -22,7 +24,11 @@ import type { CollaborationMemoryDistillPort } from '../../application/ports/tas
 import { prepareClarifyDecision, replayCommittedClarifyDecision } from '../clarifyDecision'
 import { waitAtHumanGateDecisionCommitBarrier } from '../humanGateDecisionE2eBarrier'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
-import { dispatchDeferredTaskQuestions, dispatchTaskQuestions } from '../taskQuestionDispatch'
+import {
+  dispatchDeferredTaskQuestions,
+  dispatchTaskQuestions,
+} from '../../application/questions/questionDispatch'
+import { createQuestionDispatchDependencies } from '../questions/questionDispatchStore'
 import { loadSealedQuestionIds } from '../questions/taskQuestionEntries'
 import { createClarifySealStore } from './sealStore'
 
@@ -287,8 +293,7 @@ export function createClarifyAutoDispatchDependencies(
     },
     dispatchTaskQuestions(taskId, entryIds, actor, committedEventIdentity) {
       return dispatchTaskQuestions(
-        db,
-        taskExecutionParticipants,
+        createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
         taskId,
         entryIds,
         actor,
@@ -296,7 +301,12 @@ export function createClarifyAutoDispatchDependencies(
       )
     },
     dispatchDeferredTaskQuestions(taskId, actor, opts) {
-      return dispatchDeferredTaskQuestions(db, taskExecutionParticipants, taskId, actor, opts)
+      return dispatchDeferredTaskQuestions(
+        createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
+        taskId,
+        actor,
+        opts,
+      )
     },
     replayCommittedClarifyDecision(request) {
       return replayCommittedClarifyDecision({ db, ...request })
@@ -325,7 +335,12 @@ export function createClarifyDeferredDispatchDependencies(
   const taskExecutionParticipants = input.taskExecutionParticipants
   return Object.freeze<ClarifyDeferredDispatchDependencies>({
     dispatchDeferredTaskQuestions(taskId, actor, opts) {
-      return dispatchDeferredTaskQuestions(db, taskExecutionParticipants, taskId, actor, opts)
+      return dispatchDeferredTaskQuestions(
+        createQuestionDispatchDependencies({ db, taskExecutionParticipants }),
+        taskId,
+        actor,
+        opts,
+      )
     },
   })
 }

@@ -32,7 +32,7 @@ import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
 import { describeEachProvider } from './helpers/eachProvider'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { dispatchTaskQuestions } from './helpers/questionUseCases'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -535,7 +535,8 @@ test('source lock: taskQuestionDispatch threads mintCauseByTarget into BOTH gate
   const src = await Bun.file(
     fileURLToPath(
       new URL(
-        '../src/modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+        // RFC-689: the question dispatch moved to collaboration's application layer.
+        '../src/modules/collaboration/application/questions/questionDispatch.ts',
         import.meta.url,
       ),
     ),

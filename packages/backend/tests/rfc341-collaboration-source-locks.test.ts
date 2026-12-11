@@ -41,8 +41,9 @@ describe('RFC-341 collaboration owner source locks', () => {
         publish: 'dependencies.publishAfterCommit(prepared.capture.eventRefs)',
       },
       {
-        path: 'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
-        publish: 'publishCommittedEventsAfterCommit(db, committedEventRefs)',
+        // RFC-689: the question dispatch use case is application's; it publishes through its after-commit port.
+        path: 'modules/collaboration/application/questions/questionDispatch.ts',
+        publish: 'dependencies.publishAfterCommit(committedEventRefs)',
       },
     ] as const
     for (const entry of cases) {
@@ -195,7 +196,11 @@ describe('RFC-341 collaboration owner source locks', () => {
       'modules/collaboration/application/clarify/autoDispatch.ts',
       'modules/collaboration/infrastructure/clarify/autoDispatchStore.ts',
       'modules/collaboration/infrastructure/clarifyDecision.ts',
-      'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+      // RFC-689: the question dispatch moved into application; its adapters and entries stay here.
+      'modules/collaboration/application/questions/questionDispatch.ts',
+      'modules/collaboration/infrastructure/questions/questionDispatchStore.ts',
+      'modules/collaboration/infrastructure/questions/questionDispatchEntry.ts',
+      'modules/collaboration/infrastructure/questions/questionBorrowEntry.ts',
     ]) {
       const value = source(path)
       expect(value).not.toContain("from '@/platform/websocket/broadcaster'")

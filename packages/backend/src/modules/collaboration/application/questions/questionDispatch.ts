@@ -1,30 +1,10 @@
-import { nextRetryIndex } from '@/modules/task-execution/public/queries'
-import type { HumanGateNodeRunMintRequest } from '@/modules/task-execution/public/participants'
-import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
-import {
-  canonicalHumanGateRequestHash,
-  canonicalHumanGateValueJson,
-  deriveHumanGateCompatibilityKey,
-} from '@/modules/collaboration/domain/canonicalGateRequest'
-import {
-  decodeQuestionDispatchManifest,
-  decodeQuestionDispatchReceipt,
-  encodeQuestionDispatchManifest,
-  encodeQuestionDispatchReceipt,
-  type QuestionDispatchManifest,
-  type QuestionDispatchReceiptEnvelope,
-} from '@/modules/collaboration/domain/questionDispatchDecision'
-import { gateDecisionReceipt } from '@/modules/collaboration/domain/gateReceipt'
-import {
-  createRunHistorySnapshot,
-  type NodeRunDispatchFacts,
-  isTurnEngineTaskSubject,
-  taskSubjectFromDefinition,
-} from '@/modules/task-execution/public/queries'
-import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // RFC-120 / RFC-349 SQLite §18 — one-click batch-dispatch of deferred designer
 // questions via UPSTREAM-FRONTIER mint + per-node queue (NOT the old mint-all-upfront).
+// RFC-689 (RFC-294 S15 batch 7b): moved from HEAD fdde7a191's `infrastructure/taskQuestionDispatch.ts` (deleted, no
+// forwarder). The reads, the one transaction's statements and the deferred markers' clear are the ports'
+// (`../ports/questionDispatch.ts`, implemented in `infrastructure/questions/questionDispatchStore.ts`); the commit's
+// callback, its three refusals and the sentinels' mapping stay inline here, in HEAD's order; the pure rules are
+// `../../domain/questionDispatchPlan.ts`.
 //
 // A deferred-dispatch task (tasks.deferred_question_dispatch) records a designer-scoped
 // cross-clarify answer WITHOUT triggering the designer rerun (crossClarify
@@ -54,118 +34,106 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // the whole tx back: no stamp, no mint, no orphan). Per-target consumption / C1 graph
 // exclusion / dispatch-time trigger_run_id binding are GONE — the per-node queue model
 // (buildExternalFeedbackContext / markClarifyRoundsConsumedBy) replaces them.
-
-import { humanGateNodeProjectionFence } from '@/modules/task-execution/public/participants'
-
-import { isClarifyQuestionSealed } from '../domain/clarifyAnswers'
-
+import {
+  createRunHistorySnapshot,
+  isTurnEngineTaskSubject,
+  nextRetryIndex,
+  taskSubjectFromDefinition,
+  type NodeRunDispatchFacts,
+} from '@/modules/task-execution/public/queries'
+import {
+  humanGateNodeProjectionFence,
+  type HumanGateNodeRunMintRequest,
+} from '@/modules/task-execution/public/participants'
 import { nodeRunMintIdentityForSlot } from '@/modules/task-execution/public/types'
-
-import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { first } from '@/platform/persistence/queryHelpers'
-import { and, desc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
+import {
+  canonicalHumanGateRequestHash,
+  canonicalHumanGateValueJson,
+  deriveHumanGateCompatibilityKey,
+  type CanonicalHumanGateRequest,
+} from '../../domain/canonicalGateRequest'
+import {
+  decodeQuestionDispatchManifest,
+  decodeQuestionDispatchReceipt,
+  encodeQuestionDispatchManifest,
+  encodeQuestionDispatchReceipt,
+  type QuestionDispatchManifest,
+  type QuestionDispatchReceiptEnvelope,
+} from '../../domain/questionDispatchDecision'
+import { gateDecisionReceipt } from '../../domain/gateReceipt'
+import { isClarifyQuestionSealed } from '../../domain/clarifyAnswers'
+import {
+  assertTaskAcceptsQuestions,
+  QUESTION_DISPATCH_CLOSED_TASK_STATUSES,
+} from '../../domain/taskQuestionAdmission'
+import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
+import {
+  CLOSED_LEDGER,
+  computeUpstreamFrontier,
+  decisionResultFromEnvelope,
+  effectiveTarget,
+  entryOriginIds,
+  isBorrowHomeFor,
+  ledgerDesc,
+  mapEntryShards,
+  parseDefinition,
+  questionDispatchPayload,
+  resolveNodeAgentId,
+  resolveNodeAgentName,
+  type DispatchedRerun,
+  type DispatchTaskQuestionsDecisionResult,
+  type DispatchTaskQuestionsResult,
+  type LedgerResolution,
+} from '../../domain/questionDispatchPlan'
+import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
+import type { HumanGateTaskLockPort } from '../../composition/required-ports'
 import { ulid } from 'ulid'
+import {
+  type CauseClass,
+  causeClassForEntry,
+  isDispatchedEntryConsumed,
+} from '../clarify/rerunLedger'
+import { evaluateDesignerRerunReadiness } from '../clarify/designerReadiness'
+import { taskNodeHasRun } from './taskQuestionBoard'
+import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
+import { sha256Hex } from '@/platform/contracts/hash'
+import { createLogger } from '@/platform/logging/logger'
+import { committedEventGroupId, type CommittedEventRef } from '@/platform/events/committed/types'
+import {
+  type RunLineageView,
+  type WorkflowDefinition,
+  WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
+  WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID,
+} from '@agent-workflow/shared'
+import type { BegunHumanGateOperation } from '../ports/humanGateOperationStore'
+import type {
+  DispatchTaskQuestionsActor,
+  DispatchTaskQuestionsCommittedEventIdentity,
+  DispatchTaskQuestionsDecisionArgs,
+  QuestionDispatchDependencies,
+  QuestionDispatchJournalPorts,
+  QuestionDispatchReads,
+  QuestionDispatchSession,
+} from '../ports/questionDispatch'
+import type { TaskQuestionEntry } from '../ports/taskQuestionBoard'
 
-import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+export type {
+  DispatchedRerun,
+  DispatchTaskQuestionsActor,
+  DispatchTaskQuestionsCommittedEventIdentity,
+  DispatchTaskQuestionsDecisionArgs,
+  DispatchTaskQuestionsDecisionResult,
+  DispatchTaskQuestionsResult,
+}
+
 // RFC-311 (audit L2-5) — this file's per-task run fetches never consume the
 // heavy columns (prompt_text, iso/inventory/startup JSON, pre-snapshots…), but
 // two of them run INSIDE the dispatch write transaction, so the big-TEXT
 // decode extended write-lock hold time. All four share this light projection;
 // the compiler flags any future consumer of a column missing here.
 type DispatchRunRow = NodeRunDispatchFacts
-import {
-  type CauseClass,
-  causeClassForEntry,
-  isDispatchedEntryConsumed,
-} from '../application/clarify/rerunLedger'
-import { evaluateDesignerRerunReadiness } from '../application/clarify/designerReadiness'
-import { createClarifyRoundReads } from './clarify/roundStore'
-// RFC-688: the task admission rule is collaboration's domain; `taskNodeHasRun` is the question board's (application),
-// called with the board's read port built on this handle.
-import {
-  assertTaskAcceptsQuestions,
-  QUESTION_DISPATCH_CLOSED_TASK_STATUSES,
-} from '../domain/taskQuestionAdmission'
-import { taskNodeHasRun } from '../application/questions/taskQuestionBoard'
-import { createTaskQuestionBoardReads } from './questions/taskQuestionBoardStore'
-import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { sha256Hex } from '@/platform/contracts/hash'
-import { createLogger } from '@/platform/logging/logger'
-import { TASK_QUESTION_CONFLICT } from '../domain/taskQuestionConflicts'
-import type { CanonicalHumanGateRequest } from '@/modules/collaboration/domain/canonicalGateRequest'
-import type { GateDecisionReceipt } from '../domain/gateReceipt'
-
-import {
-  appendHumanGateDecisionCommittedEvent,
-  appendQuestionDispatchCommittedEvent,
-} from './collaborationCommittedEvents'
-import {
-  DatabaseHumanGateOperationJournal,
-  type HumanGateOperationJournal,
-} from './humanGateOperationJournal'
-import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-import { waitAtHumanGateDecisionCommitBarrier } from './humanGateDecisionE2eBarrier'
-import { committedEventGroupId, type CommittedEventRef } from '@/platform/events/committed/types'
-import {
-  isClarifyChannelEdge,
-  type RunLineageView,
-  type TaskActorRole,
-  type WorkflowDefinition,
-  WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
-  WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID,
-} from '@agent-workflow/shared'
-import { runIdsWithOutput } from './nodeRunOutputPresence'
 
 const log = createLogger('task-questions.dispatch')
-
-/** Audit-only actor identity. NEVER enters a prompt (RFC-099 prompt-isolation). */
-export interface DispatchTaskQuestionsActor {
-  userId: string
-  role: TaskActorRole
-}
-
-export interface DispatchedRerun {
-  /** Frontier handler node the rerun was minted for. */
-  targetNodeId: string
-  /** The freshly minted handler rerun (cause 'cross-clarify-answer', pending). */
-  nodeRunId: string
-  /** dispatched entry ids whose effective handler is this frontier node. */
-  entryIds: string[]
-}
-
-export interface DispatchTaskQuestionsResult {
-  /** The frontier reruns minted this call (downstream affected nodes are NOT here — the
-   *  scheduler cascade mints them against the frontier's fresh output). */
-  reruns: DispatchedRerun[]
-  /** EVERY entry stamped dispatched_at this call (frontier + cascade handler nodes). */
-  dispatchedEntryIds: string[]
-  /** RFC-128 P5-BC (R2-3 auto-split, §5.2.13): entries NOT dispatched this batch because their
-   *  home is serializing a different cause class first (a sealed designer + sealed self on the
-   *  same node). They stay STAGED — the next "批量下发" dispatches them once the first batch's
-   *  rerun is done+output (the in-flight gate releases it). Empty in the common single-cause
-   *  case (golden-lock). */
-  deferred: Array<{ entryId: string; homeNodeId: string; reason: string }>
-}
-
-/** RFC-341 — lets a post-decision dispatch join the immutable decision event group. */
-export interface DispatchTaskQuestionsCommittedEventIdentity {
-  readonly operationRef: string
-  readonly eventGroupOrdinal: number
-}
-
-export interface DispatchTaskQuestionsDecisionArgs {
-  readonly expectedTaskRevision?: number
-  readonly expectedGateRevision?: number
-  readonly idempotencyKey?: string
-}
-
-export interface DispatchTaskQuestionsDecisionResult extends DispatchTaskQuestionsResult {
-  readonly taskId: string
-  readonly receipt: GateDecisionReceipt
-  /** Composition-only wake hand-off; REST/MCP receive only the business receipt. */
-  readonly continuationRef: string | null
-}
 
 interface PreparedQuestionDispatchDecision {
   readonly taskLock: HumanGateTaskLockPort
@@ -179,7 +147,7 @@ interface PreparedQuestionDispatchDecision {
   readonly capture: { envelope?: QuestionDispatchReceiptEnvelope }
 }
 
-type TaskQuestionRow = PersistenceTables['taskQuestions']['$inferSelect']
+type TaskQuestionRow = TaskQuestionEntry
 
 const EMPTY_RESULT: DispatchTaskQuestionsResult = {
   reruns: [],
@@ -187,32 +155,8 @@ const EMPTY_RESULT: DispatchTaskQuestionsResult = {
   deferred: [],
 }
 
-function questionDispatchPayload(entryIds: readonly string[]) {
-  return {
-    kind: 'question-dispatch' as const,
-    entryIds: [...new Set(entryIds)].sort(),
-  }
-}
-
-function decisionResultFromEnvelope(
-  envelope: QuestionDispatchReceiptEnvelope,
-  replayed: boolean,
-): DispatchTaskQuestionsDecisionResult {
-  return {
-    taskId: envelope.result.taskId,
-    receipt: gateDecisionReceipt({ ...envelope.decision, replayed }),
-    continuationRef: envelope.result.continuationRef,
-    reruns: envelope.result.reruns.map((rerun) => ({
-      ...rerun,
-      entryIds: [...rerun.entryIds],
-    })),
-    dispatchedEntryIds: [...envelope.result.dispatchedEntryIds],
-    deferred: envelope.result.deferred.map((entry) => ({ ...entry })),
-  }
-}
-
 async function replayCommittedQuestionDispatch(input: {
-  db: PersistenceDb
+  reads: QuestionDispatchReads
   taskId: string
   entryIds: readonly string[]
   actor: DispatchTaskQuestionsActor
@@ -220,19 +164,7 @@ async function replayCommittedQuestionDispatch(input: {
 }): Promise<DispatchTaskQuestionsDecisionResult | null> {
   const gateRef = `questions:${input.taskId}`
   const payload = questionDispatchPayload(input.entryIds)
-  const { collaborationGateOperations } = tablesOf(input.db)
-  const rows = await input.db
-    .select()
-    .from(collaborationGateOperations)
-    .where(
-      and(
-        eq(collaborationGateOperations.taskId, input.taskId),
-        eq(collaborationGateOperations.gateKind, 'questions'),
-        eq(collaborationGateOperations.gateRef, gateRef),
-        eq(collaborationGateOperations.operationKind, 'decide'),
-      ),
-    )
-    .orderBy(desc(collaborationGateOperations.createdAt))
+  const rows = await input.reads.replayOperations(input.taskId, gateRef)
   const explicit = input.decision.idempotencyKey
   const candidate = rows.find((row) => {
     if (explicit !== undefined && row.idempotencyKey !== explicit) return false
@@ -271,19 +203,15 @@ async function replayCommittedQuestionDispatch(input: {
   return decisionResultFromEnvelope(decodeQuestionDispatchReceipt(candidate.receiptJson!), true)
 }
 
-async function ensureLegacyQuestionGateRevisionTx(input: {
-  tx: PersistenceTx
-  operations: HumanGateOperationJournal
+async function ensureLegacyQuestionGateRevision(input: {
+  session: QuestionDispatchSession
+  journal: QuestionDispatchJournalPorts
   taskId: string
   expectedTaskRevision: number
   gateRef: string
   now: number
 }): Promise<number> {
-  const current = await input.operations.latestGateRevisionTx({
-    tx: input.tx,
-    gateKind: 'questions',
-    gateRef: input.gateRef,
-  })
+  const current = await input.session.latestGateRevision(input.journal, input.gateRef)
   if (current !== 0) return current
   const request: CanonicalHumanGateRequest = {
     schemaVersion: 1,
@@ -301,15 +229,13 @@ async function ensureLegacyQuestionGateRevisionTx(input: {
       ),
     },
   }
-  const begun = await input.operations.beginTx({
-    tx: input.tx,
+  const begun = await input.session.beginOperation(input.journal, {
     operationId: ulid(input.now),
     request,
     idempotencyKey: `legacy:${input.gateRef}:1`,
     now: input.now,
   })
-  await input.operations.commitTx({
-    tx: input.tx,
+  await input.session.commitOperation(input.journal, {
     operationId: begun.operation.id,
     expectedClaimEpoch: begun.operation.claimEpoch,
     receiptJson: canonicalHumanGateValueJson({
@@ -320,8 +246,7 @@ async function ensureLegacyQuestionGateRevisionTx(input: {
     }),
     now: input.now,
   })
-  await input.operations.completeTx({
-    tx: input.tx,
+  await input.session.completeOperation(input.journal, {
     operationId: begun.operation.id,
     expectedClaimEpoch: begun.operation.claimEpoch,
     now: input.now,
@@ -351,31 +276,9 @@ class TargetChanged extends Error {
   }
 }
 
-function parseDefinition(snapshot: string): WorkflowDefinition | null {
-  try {
-    return JSON.parse(snapshot) as WorkflowDefinition
-  } catch {
-    return null
-  }
-}
-
-/** The handler that actually runs this entry: the override target if reassigned, else
- *  the graph designer (default). */
-function effectiveTarget(e: TaskQuestionRow): string | null {
-  return e.overrideTargetNodeId ?? e.defaultTargetNodeId
-}
-
-// RFC-127 借壳: the "home" node a borrowed designer rerun is MINTED on (run.node_id).
-// A clarify-designer keeps the GRAPH designer (default) — an override only swaps the
-// brain, not the run's node; manual (no default) falls back to its override (its own
-// node). This翻转s the old `override ?? default` so override no longer moves the home.
-function homeTarget(e: TaskQuestionRow): string | null {
-  return e.defaultTargetNodeId ?? e.overrideTargetNodeId
-}
-
 // RFC-128 P5-BC (§5.2.12 F3) — the rerun-cause class an entry's dispatch mints, derived from its
 // 承接 role. CauseClass + causeClassForEntry + the immediate-ledger oracle live in
-// ../application/clarify/rerunLedger (RFC-133 moved causeClassForEntry there so the queued-entry
+// ../clarify/rerunLedger (RFC-133 moved causeClassForEntry there so the queued-entry
 // cause guard shares the ONE definition).
 // Auto-split dispatch priority (§5.2.13): self/questioner (blocking-output, §0) BEFORE designer.
 const CAUSE_PRIORITY: Record<CauseClass, number> = {
@@ -393,8 +296,8 @@ const CAUSE_PRIORITY: Record<CauseClass, number> = {
  * nothing stamped) when ANY requested clarify entry is unsealed.
  */
 async function assertRequestedEntriesSealed(
-  db: PersistenceDb,
-  requested: TaskQuestionRow[],
+  reads: QuestionDispatchReads,
+  requested: readonly TaskQuestionRow[],
 ): Promise<void> {
   const clarifyEntries = requested.filter((e) => e.sourceKind !== 'manual')
   const unsealed = clarifyEntries.filter((e) => !isClarifyQuestionSealed(undefined, e.sealedAt))
@@ -403,14 +306,7 @@ async function assertRequestedEntriesSealed(
   // backfills no per-entry sealed_at). Resolve those rounds; only entries on a non-answered
   // round are genuinely unsealed.
   const originIds = Array.from(new Set(unsealed.map((e) => e.originNodeRunId)))
-  const { clarifyRounds } = tablesOf(db)
-  const rounds = await db
-    .select({
-      origin: clarifyRounds.intermediaryNodeRunId,
-      status: clarifyRounds.status,
-    })
-    .from(clarifyRounds)
-    .where(inArray(clarifyRounds.intermediaryNodeRunId, originIds))
+  const rounds = await reads.roundStatuses(originIds)
   const answeredOrigins = new Set(
     rounds.filter((r) => isClarifyQuestionSealed(r.status, null)).map((r) => r.origin),
   )
@@ -428,105 +324,23 @@ async function assertRequestedEntriesSealed(
 }
 
 /**
- * RFC-172 (route 2, S0) — resolve each entry's fan-out SHARD.
- *
- * A clarify entry's shard is its origin round's `asking_shard_key`
- * (`origin_node_run_id → clarify_rounds.intermediary_node_run_id → asking_shard_key`). The
- * workgroup member self-round records `asking_shard_key = assignment id` per shard (one independent
- * clarify node_run per shard), so this losslessly separates concurrent members on the shared
- * `__wg_member__` node. Every OTHER path resolves to `null` — 普通 agent-single self
- * (`asking_shard_key` NULL), cross-clarify (always NULL), manual §15 (no round) — so a `(home,
- * null)` composite key collapses BYTE-FOR-BYTE to today's home-only keying (golden-lock). One
- * batched `IN(...)` query for all clarify origins.
+ * RFC-172 (route 2, S0) — each entry's fan-out SHARD (`../../domain/questionDispatchPlan.ts` keeps the rule): one
+ * batched `IN(...)` read of the clarify origins' rounds, on whichever handle the reader stands on — the read port
+ * (the root handle) or the commit's session (its in-transaction recheck).
  *
  * Returns entry.id → shardKey|null.
  */
-/** Non-manual entries' distinct clarify-round origins (the join key → asking_shard_key). */
-function entryOriginIds(entries: TaskQuestionRow[]): string[] {
-  return Array.from(
-    new Set(entries.filter((e) => e.sourceKind !== 'manual').map((e) => e.originNodeRunId)),
-  )
-}
-
-/** Pure: entry → shard, given the per-origin shard map. Manual entries carry no clarify round →
- *  null (RFC-172 §15). Shared by the async + sync resolvers so both define shard identically. */
-function mapEntryShards(
-  entries: TaskQuestionRow[],
-  shardByOrigin: ReadonlyMap<string, string | null>,
-): Map<string, string | null> {
-  const byEntry = new Map<string, string | null>()
-  for (const e of entries) {
-    byEntry.set(
-      e.id,
-      e.sourceKind === 'manual' ? null : (shardByOrigin.get(e.originNodeRunId) ?? null),
-    )
-  }
-  return byEntry
-}
-
 export async function resolveEntryShardKeys(
-  db: PersistenceDb,
-  entries: TaskQuestionRow[],
+  reader: Pick<QuestionDispatchReads, 'roundShards'>,
+  entries: readonly TaskQuestionRow[],
 ): Promise<Map<string, string | null>> {
   const originIds = entryOriginIds(entries)
   const shardByOrigin = new Map<string, string | null>()
   if (originIds.length > 0) {
-    const { clarifyRounds } = tablesOf(db)
-    const rounds = await db
-      .select({
-        origin: clarifyRounds.intermediaryNodeRunId,
-        askingShardKey: clarifyRounds.askingShardKey,
-      })
-      .from(clarifyRounds)
-      .where(inArray(clarifyRounds.intermediaryNodeRunId, originIds))
+    const rounds = await reader.roundShards(originIds)
     for (const r of rounds) shardByOrigin.set(r.origin, r.askingShardKey)
   }
   return mapEntryShards(entries, shardByOrigin)
-}
-
-// RFC-147: the private fourth variant was byte-equivalent to the shared
-// side-respecting classifier `isClarifyChannelEdge` — replaced. Semantics
-// note kept: dropping channel edges UNIFORMLY (no target-kind nuance) is
-// exact for AGENT ancestry — two agent handler nodes are never connected
-// through a cross-clarify node (both hops are channel edges), so the
-// nuanced keep of questioner→cross that dispatch gating needs never
-// affects agent-to-agent reachability here.
-
-/** Does `node` have ANY node in `affected` as a transitive dataflow ancestor? */
-function hasAffectedAncestor(
-  node: string,
-  upstreams: Map<string, string[]>,
-  affected: ReadonlySet<string>,
-  seen: Set<string> = new Set(),
-): boolean {
-  for (const up of upstreams.get(node) ?? []) {
-    if (seen.has(up)) continue
-    seen.add(up)
-    if (affected.has(up)) return true
-    if (hasAffectedAncestor(up, upstreams, affected, seen)) return true
-  }
-  return false
-}
-
-/** RFC-120 §18 — the UPSTREAM FRONTIER of `affected`: the affected nodes with NO affected
- *  node as a transitive dataflow ancestor. Only these get minted; the scheduler cascade
- *  re-dispatches the rest against the frontier's fresh output. */
-function computeUpstreamFrontier(
-  definition: WorkflowDefinition,
-  affected: ReadonlySet<string>,
-): Set<string> {
-  const upstreams = new Map<string, string[]>()
-  for (const e of definition.edges ?? []) {
-    if (isClarifyChannelEdge(e)) continue
-    const list = upstreams.get(e.target.nodeId) ?? []
-    if (!list.includes(e.source.nodeId)) list.push(e.source.nodeId)
-    upstreams.set(e.target.nodeId, list)
-  }
-  const frontier = new Set<string>()
-  for (const n of affected) {
-    if (!hasAffectedAncestor(n, upstreams, affected)) frontier.add(n)
-  }
-  return frontier
 }
 
 /**
@@ -535,8 +349,7 @@ function computeUpstreamFrontier(
  * scheduler cascade. Resume is the caller's job.
  */
 export async function dispatchTaskQuestions(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   entryIds: string[],
   actor: DispatchTaskQuestionsActor,
@@ -550,13 +363,12 @@ export async function dispatchTaskQuestions(
   // withdrawn dispatch intent (a millisecond-timestamp CAS was rejected as the guard — same-ms
   // unstage+re-stage collides). Lock discipline: callers MUST NOT hold lock B when calling this
   // (the semaphore is non-reentrant); stageTaskQuestion takes the same lock (RFC-140).
-  const permits = taskExecutionParticipants.executionPermits
+  const permits = dependencies.permits
   return await permits
     .getTaskQuestionWriteSem(taskId)
     .run(() =>
       dispatchTaskQuestionsLocked(
-        db,
-        taskExecutionParticipants,
+        dependencies,
         taskId,
         entryIds,
         actor,
@@ -570,8 +382,7 @@ export async function dispatchTaskQuestions(
  * lifecycle release, one canonical continuation, and the replay receipt share
  * the same transaction. The returned continuation ref is composition-only. */
 export async function dispatchTaskQuestionsWithDecision(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   entryIds: string[],
   actor: DispatchTaskQuestionsActor,
@@ -585,12 +396,18 @@ export async function dispatchTaskQuestionsWithDecision(
       'entryIds (a non-empty array of task_question ids) is required',
     )
   }
-  const replay = await replayCommittedQuestionDispatch({ db, taskId, entryIds, actor, decision })
+  const replay = await replayCommittedQuestionDispatch({
+    reads: dependencies.reads,
+    taskId,
+    entryIds,
+    actor,
+    decision,
+  })
   if (replay !== null) return replay
 
   const capture: PreparedQuestionDispatchDecision['capture'] = {}
-  await taskExecutionParticipants.executionPermits.getTaskQuestionWriteSem(taskId).run(() =>
-    dispatchTaskQuestionsLocked(db, taskExecutionParticipants, taskId, entryIds, actor, {
+  await dependencies.permits.getTaskQuestionWriteSem(taskId).run(() =>
+    dispatchTaskQuestionsLocked(dependencies, taskId, entryIds, actor, {
       args: decision,
       capture,
       taskLock,
@@ -613,8 +430,7 @@ export async function dispatchTaskQuestionsWithDecision(
  *  are cleared, but dispatch filters on neither, so the stale id would still dispatch withdrawn
  *  work. Returns EMPTY_RESULT when nothing is queued. */
 export async function dispatchDeferredTaskQuestions(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   actor: DispatchTaskQuestionsActor,
   opts?: {
@@ -625,34 +441,20 @@ export async function dispatchDeferredTaskQuestions(
     clearMarkersOn?: (conflictCode: string) => boolean
   },
 ): Promise<DispatchTaskQuestionsResult> {
-  const permits = taskExecutionParticipants.executionPermits
+  const permits = dependencies.permits
   return await permits.getTaskQuestionWriteSem(taskId).run(async () => {
-    const { taskQuestions } = tablesOf(db)
-    const deferred = await db
-      .select({ id: taskQuestions.id })
-      .from(taskQuestions)
-      .where(
-        and(
-          eq(taskQuestions.taskId, taskId),
-          isNotNull(taskQuestions.autoDispatchDeferredAt),
-          isNull(taskQuestions.dispatchedAt),
-          isNotNull(taskQuestions.stagedAt),
-        ),
-      )
+    const deferred = await dependencies.reads.deferredEntryIds(taskId)
     if (deferred.length === 0) return EMPTY_RESULT
     const ids = deferred.map((d) => d.id)
     try {
-      return await dispatchTaskQuestionsLocked(db, taskExecutionParticipants, taskId, ids, actor)
+      return await dispatchTaskQuestionsLocked(dependencies, taskId, ids, actor)
     } catch (err) {
       if (
         err instanceof ConflictError &&
         opts?.clearMarkersOn !== undefined &&
         opts.clearMarkersOn(err.code)
       ) {
-        await db
-          .update(taskQuestions)
-          .set({ autoDispatchDeferredAt: null, updatedAt: Date.now() })
-          .where(and(inArray(taskQuestions.id, ids), isNull(taskQuestions.dispatchedAt)))
+        await dependencies.store.clearDeferredMarkers(ids, Date.now())
       }
       throw err
     }
@@ -663,7 +465,7 @@ export async function dispatchDeferredTaskQuestions(
  *  (effective target, rerun-cause class) and AUTO-SPLIT mixed-cause homes
  *  (aging fairness, R3-2). Pure — no IO. Returns the batch to dispatch now,
  *  the deferred remainder, and the per-target grouping (empty ⇒ nothing to do). */
-function selectDispatchBatch(requested: TaskQuestionRow[]): {
+function selectDispatchBatch(requested: readonly TaskQuestionRow[]): {
   dispatchEntries: TaskQuestionRow[]
   deferredEntries: Array<{ entryId: string; homeNodeId: string; reason: string }>
   byTarget: Map<string, TaskQuestionRow[]>
@@ -752,8 +554,7 @@ function selectDispatchBatch(requested: TaskQuestionRow[]): {
  *  prechecks, resolve per-entry shards, and precompute the mint plans (all
  *  async reads happen HERE so the commit tx body stays purely synchronous). */
 async function planDispatchFrontier(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   snapshot: string,
   byTarget: Map<string, TaskQuestionRow[]>,
@@ -765,6 +566,7 @@ async function planDispatchFrontier(
   mintShardsByTarget: Map<string, Set<string | null>>
   shardOf: (e: TaskQuestionRow) => string | null
 }> {
+  const reads = dependencies.reads
   // 4. The UPSTREAM FRONTIER of the affected set (the only nodes we mint).
   const definition = parseDefinition(snapshot)
   if (definition === null) {
@@ -786,14 +588,7 @@ async function planDispatchFrontier(
   //    target is a no-op (it rides the per-node queue, not the graph siblings). Reject the
   //    WHOLE dispatch if any affected graph designer isn't ready (fail fast, nothing stamped).
   for (const nodeId of affected) {
-    await assertDesignerReady(
-      db,
-      taskExecutionParticipants,
-      taskId,
-      nodeId,
-      byTarget.get(nodeId) ?? [],
-      definition,
-    )
+    await assertDesignerReady(dependencies, taskId, nodeId, byTarget.get(nodeId) ?? [], definition)
   }
 
   // 5b. Safety (prior node_run to inherit) — on the FRONTIER nodes only (the ones we mint
@@ -802,7 +597,7 @@ async function planDispatchFrontier(
   //     (non-frontier) affected nodes are minted by the scheduler (first-run / demote
   //     naturally), so they carry no prior-run precondition here.
   for (const nodeId of frontier) {
-    await assertSafeFrontierTarget(db, taskExecutionParticipants, taskId, nodeId)
+    await assertSafeFrontierTarget(dependencies, taskId, nodeId)
   }
 
   // 5c. Codex (ship-gate) — DO NOT mint a second cross-clarify-answer rerun on a node that
@@ -826,7 +621,7 @@ async function planDispatchFrontier(
   // (__wg_member__) fans out to one mint per assignment shard so each rerun carries the CORRECT
   // shard_key (P1-1), instead of one node-wide rerun inheriting the globally-freshest member's shard.
   // RFC-172b (T5): this now also feeds the in-flight gate, so it is resolved BEFORE it.
-  const entryShardById = await resolveEntryShardKeys(db, dispatchEntries)
+  const entryShardById = await resolveEntryShardKeys(reads, dispatchEntries)
   const shardOf = (e: TaskQuestionRow): string | null => entryShardById.get(e.id) ?? null
   // RFC-172b (T5): the (target → shards this batch mints) map. Keyed by byTarget (== `affected`), so
   // every target the gate reaches is present. Non-workgroup: {home → {null}} → shard-blind
@@ -836,14 +631,7 @@ async function planDispatchFrontier(
   for (const [home, homeEntries] of byTarget) {
     mintShardsByTarget.set(home, new Set(homeEntries.map(shardOf)))
   }
-  await assertNoInFlightDispatch(
-    db,
-    taskExecutionParticipants,
-    taskId,
-    affected,
-    mintCauseByTarget,
-    mintShardsByTarget,
-  )
+  await assertNoInFlightDispatch(reads, taskId, affected, mintCauseByTarget, mintShardsByTarget)
   // (RFC-132 ③: the 5d immediate-ledger precheck is gone with the immediate quick channel.)
 
   // 6. Pre-compute each frontier mint's inherited values (async reads) BEFORE the tx so the
@@ -859,8 +647,7 @@ async function planDispatchFrontier(
       const shards = [...new Set(nodeEntries.map(shardOf))]
       return shards.map((sk) =>
         buildFrontierMintPlan(
-          db,
-          taskExecutionParticipants,
+          reads,
           taskId,
           nodeId,
           null,
@@ -876,8 +663,7 @@ async function planDispatchFrontier(
 }
 
 async function dispatchTaskQuestionsLocked(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   entryIds: string[],
   actor: DispatchTaskQuestionsActor,
@@ -889,28 +675,13 @@ async function dispatchTaskQuestionsLocked(
   },
   committedEventIdentity?: DispatchTaskQuestionsCommittedEventIdentity,
 ): Promise<DispatchTaskQuestionsResult> {
-  const { taskQuestions } = tablesOf(db)
+  const reads = dependencies.reads
   // 0. RFC-132 PR-B (universal deferred model): every task dispatches through this ONE path now
   //    (the route routes ALL clarify answers to autoDispatchClarifyRound → dispatchTaskQuestions).
   //    The legacy immediate-mint path is route-unreachable, so there is no double-mint risk to gate
   //    against; the `deferredQuestionDispatch` flag is no longer read. Only the not-found + terminal
   //    guards remain.
-  const taskRow = (
-    await taskExecutionParticipants
-      .createTaskGateQueries(db)
-      .listDispatchContexts([taskId])
-      .then((rows) =>
-        rows.map((row) => ({
-          snapshot: row.workflowSnapshot,
-          status: row.status,
-          lifecycleEventRevision: row.lifecycleEventRevision,
-          subjectKind: row.subjectKind,
-          sourceId: row.sourceId,
-          sourceName: row.sourceName,
-          workgroupConfig: row.workgroupConfig,
-        })),
-      )
-  )[0]
+  const taskRow = (await reads.dispatchContexts(taskId))[0]
   if (taskRow === undefined) {
     throw new NotFoundError('task-not-found', `task ${taskId} not found`)
   }
@@ -922,26 +693,12 @@ async function dispatchTaskQuestionsLocked(
   // 1. The requested still-undispatched entries (dispatched_at IS NULL). RFC-128 P5-BC: the
   //    designer-only filter is GONE — self/questioner entries dispatch too. Role-specific gating
   //    (readiness, single-cause, single-borrow, in-flight, mint cause) is applied below.
-  const requested = await db
-    .select()
-    .from(taskQuestions)
-    .where(
-      and(
-        inArray(taskQuestions.id, entryIds),
-        eq(taskQuestions.taskId, taskId),
-        isNull(taskQuestions.dispatchedAt),
-        // RFC-128 P5-BC §5.2.14 step 2 — skip SUPERSEDED entries. A quick whole-round finalize marks
-        // its round's sealed-undispatched self/q entries `confirmation='confirmed'` (their answer is
-        // already in the whole-round continuation); re-dispatching one would double-execute. Normal
-        // entries are 'open' at dispatch time (confirmTaskQuestion only runs post-handler), so this
-        // is golden-lock for every non-superseded dispatch.
-        eq(taskQuestions.confirmation, 'open'),
-      ),
-    )
+  //    RFC-128 P5-BC §5.2.14 step 2 — the read skips SUPERSEDED entries (`confirmation='open'`).
+  const requested = await reads.requestedEntries(taskId, entryIds)
   if (requested.length === 0) {
     if (decision === undefined) return EMPTY_RESULT
     const prepared = await prepareQuestionDispatchDecision({
-      db,
+      reads,
       taskId,
       entryIds,
       actor,
@@ -953,8 +710,7 @@ async function dispatchTaskQuestionsLocked(
       historyRestrictions: decision.historyRestrictions,
     })
     return commitDispatchPlan(
-      db,
-      taskExecutionParticipants,
+      dependencies,
       taskId,
       actor,
       {
@@ -979,7 +735,7 @@ async function dispatchTaskQuestionsLocked(
   //     needs. Keyed on `sealed_at` (or the whole round 'answered' — a full seal backfills no
   //     per-entry sealed_at on designer rows) — NOT answerSummary (unreliable on a partial round,
   //     Codex F3). Manual entries are always sealed (no clarify round). Fail-fast (precondition).
-  await assertRequestedEntriesSealed(db, requested)
+  await assertRequestedEntriesSealed(reads, requested)
 
   // 1b. RFC-172 R2-T5 (Codex impl-gate P1) — DISPATCH backstop for the shared-member ban. The create
   //     + reassign guards (the question board's) stop NEW manual rows from targeting '__wg_member__', but
@@ -999,7 +755,7 @@ async function dispatchTaskQuestionsLocked(
   ) {
     const toSharedMember = requested.filter((e) => effectiveTarget(e) === '__wg_member__')
     if (toSharedMember.length > 0) {
-      const shardByEntry = await resolveEntryShardKeys(db, toSharedMember)
+      const shardByEntry = await resolveEntryShardKeys(reads, toSharedMember)
       const shardless = toSharedMember.find((e) => shardByEntry.get(e.id) == null)
       if (shardless !== undefined) {
         throw new ValidationError(
@@ -1026,19 +782,7 @@ async function dispatchTaskQuestionsLocked(
   const touchedDesignerOrigins = new Set(
     requested.filter((e) => e.roleKind === 'designer').map((e) => e.originNodeRunId),
   )
-  const allOpen =
-    touchedDesignerOrigins.size === 0
-      ? []
-      : await db
-          .select()
-          .from(taskQuestions)
-          .where(
-            and(
-              eq(taskQuestions.taskId, taskId),
-              eq(taskQuestions.roleKind, 'designer'),
-              isNull(taskQuestions.dispatchedAt),
-            ),
-          )
+  const allOpen = touchedDesignerOrigins.size === 0 ? [] : await reads.openDesignerEntries(taskId)
   const openByOrigin = new Map<string, TaskQuestionRow[]>()
   for (const e of allOpen) {
     if (!touchedDesignerOrigins.has(e.originNodeRunId)) continue
@@ -1062,7 +806,7 @@ async function dispatchTaskQuestionsLocked(
   if (byTarget.size === 0) {
     if (decision === undefined) return EMPTY_RESULT
     const prepared = await prepareQuestionDispatchDecision({
-      db,
+      reads,
       taskId,
       entryIds,
       actor,
@@ -1074,8 +818,7 @@ async function dispatchTaskQuestionsLocked(
       historyRestrictions: decision.historyRestrictions,
     })
     return commitDispatchPlan(
-      db,
-      taskExecutionParticipants,
+      dependencies,
       taskId,
       actor,
       {
@@ -1093,20 +836,13 @@ async function dispatchTaskQuestionsLocked(
   }
 
   const { affected, mintPlans, mintCauseByTarget, mintShardsByTarget, shardOf } =
-    await planDispatchFrontier(
-      db,
-      taskExecutionParticipants,
-      taskId,
-      taskRow.snapshot,
-      byTarget,
-      dispatchEntries,
-    )
+    await planDispatchFrontier(dependencies, taskId, taskRow.snapshot, byTarget, dispatchEntries)
 
   const prepared =
     decision === undefined
       ? undefined
       : await prepareQuestionDispatchDecision({
-          db,
+          reads,
           taskId,
           entryIds,
           actor,
@@ -1118,8 +854,7 @@ async function dispatchTaskQuestionsLocked(
           historyRestrictions: decision.historyRestrictions,
         })
   return commitDispatchPlan(
-    db,
-    taskExecutionParticipants,
+    dependencies,
     taskId,
     actor,
     {
@@ -1139,7 +874,7 @@ async function dispatchTaskQuestionsLocked(
 async function prepareQuestionDispatchDecision(input: {
   taskLock: HumanGateTaskLockPort
   historyRestrictions: HistoryRestrictionPort
-  db: PersistenceDb
+  reads: QuestionDispatchReads
   taskId: string
   entryIds: readonly string[]
   actor: DispatchTaskQuestionsActor
@@ -1149,24 +884,7 @@ async function prepareQuestionDispatchDecision(input: {
   capture: PreparedQuestionDispatchDecision['capture']
 }): Promise<PreparedQuestionDispatchDecision> {
   const gateRef = `questions:${input.taskId}`
-  const { collaborationGateOperations } = tablesOf(input.db)
-  const latestGateRevision =
-    (
-      await first(
-        input.db
-          .select({ revision: collaborationGateOperations.resultGateRevision })
-          .from(collaborationGateOperations)
-          .where(
-            and(
-              eq(collaborationGateOperations.gateKind, 'questions'),
-              eq(collaborationGateOperations.gateRef, gateRef),
-              isNotNull(collaborationGateOperations.resultGateRevision),
-            ),
-          )
-          .orderBy(desc(collaborationGateOperations.resultGateRevision))
-          .limit(1),
-      )
-    )?.revision ?? 0
+  const latestGateRevision = (await input.reads.latestGateRevision(gateRef))?.revision ?? 0
   const capturedGateRevision =
     input.args.expectedGateRevision ?? (latestGateRevision === 0 ? 1 : latestGateRevision)
   const request: CanonicalHumanGateRequest = {
@@ -1204,8 +922,7 @@ async function prepareQuestionDispatchDecision(input: {
  *  retryable-error mapping and post-commit broadcasts/result assembly. Runs
  *  with question-write lock B held by the dispatchTaskQuestions entry. */
 async function commitDispatchPlan(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   actor: DispatchTaskQuestionsActor,
   plan: {
@@ -1243,18 +960,11 @@ async function commitDispatchPlan(
   const plannedByEntry = new Map(
     dispatchEntries.map((e) => [e.id, { target: effectiveTarget(e), origin: e.originNodeRunId }]),
   )
-  const { taskQuestions } = tablesOf(db)
   const gateNodeRunId =
     dispatchEntries[0]?.originNodeRunId ??
     (deferredEntries[0] === undefined
       ? undefined
-      : (
-          await db
-            .select({ originNodeRunId: taskQuestions.originNodeRunId })
-            .from(taskQuestions)
-            .where(eq(taskQuestions.id, deferredEntries[0].entryId))
-            .limit(1)
-        )[0]?.originNodeRunId) ??
+      : (await dependencies.reads.entryOrigin(deferredEntries[0].entryId))[0]?.originNodeRunId) ??
     `questions:${taskId}`
   const pendingProjectionNodeChanges = mintPlans
     .filter(
@@ -1288,44 +998,31 @@ async function commitDispatchPlan(
     // deadlock. RFC-140 W2: the lock is now acquired at the dispatchTaskQuestions ENTRY (whole
     // read→plan→stamp pipeline) — see the wrapper above; this block runs lock-held.
     {
-      await databaseSessionFor(db).transaction(async (tx) => {
-        const { taskQuestions } = tablesOf(tx)
-        const taskHumanGate =
-          taskExecutionParticipants.createHumanGatePersistenceParticipantInTx(tx)
+      await dependencies.store.transaction(async (session) => {
         // PostgreSQL READ COMMITTED 下「先 SELECT 再 CAS」要靠任务聚合根行锁在同任务的并发派发之间串行；
         // SQLite 的 BEGIN IMMEDIATE 本就全库独占（no-op）。
-        await taskHumanGate.lockTask(taskId)
+        await session.lockTask(taskId)
         // (Codex re-gate H2): the terminal pre-check (assertTaskAcceptsQuestions, above) is a
         // TOCTOU window — the scheduler can trySetTaskStatus(done/canceled) between it and this
         // tx. Re-read tasks.status INSIDE the tx and roll back the WHOLE tx (no stamp, no mint)
         // if the task went terminal, so nothing is minted onto a finished task. Reuses the SAME
         // terminal set as the pre-check (no drift).
-        const curTask = (
-          await taskExecutionParticipants
-            .createTaskGateQueries(tx)
-            .listContexts([taskId])
-            .then((rows) =>
-              rows.map((row) => ({
-                status: row.status,
-                lifecycleEventRevision: row.lifecycleEventRevision,
-              })),
-            )
-        )[0]
+        const curTask = (await session.taskContexts(taskId))[0]
         if (curTask === undefined || QUESTION_DISPATCH_CLOSED_TASK_STATUSES.has(curTask.status)) {
           throw new ConflictError(
             'task-terminal',
             `task ${taskId} became ${curTask?.status ?? 'missing'} before dispatch committed; nothing stamped or minted`,
           )
         }
-        let begun: Awaited<ReturnType<HumanGateOperationJournal['beginTx']>> | undefined
-        const operations =
+        let begun: BegunHumanGateOperation | undefined
+        const journal: QuestionDispatchJournalPorts | undefined =
           decision === undefined
             ? undefined
-            : new DatabaseHumanGateOperationJournal(decision.taskLock, decision.historyRestrictions)
-        if (decision !== undefined && operations !== undefined) {
-          const currentGateRevision = await ensureLegacyQuestionGateRevisionTx({
-            tx,
-            operations,
+            : { taskLock: decision.taskLock, historyRestrictions: decision.historyRestrictions }
+        if (decision !== undefined && journal !== undefined) {
+          const currentGateRevision = await ensureLegacyQuestionGateRevision({
+            session,
+            journal,
             taskId,
             expectedTaskRevision: decision.request.expectedTaskRevision,
             gateRef: decision.gateRef,
@@ -1337,8 +1034,7 @@ async function commitDispatchPlan(
               `question gate revision changed (expected ${decision.capturedGateRevision}, current ${currentGateRevision})`,
             )
           }
-          begun = await operations.beginTx({
-            tx,
+          begun = await session.beginOperation(journal, {
             operationId: decision.operationId,
             request: decision.request,
             idempotencyKey: decision.idempotencyKey,
@@ -1356,39 +1052,21 @@ async function commitDispatchPlan(
             committed = true
             return
           }
-          await operations.markPreparedTx({
-            tx,
+          await session.markOperationPrepared(journal, {
             operationId: begun.operation.id,
             expectedClaimEpoch: begun.operation.claimEpoch,
             manifestJson: decision.manifestJson,
             now,
           })
         }
-        const stillNull =
-          dispatchIds.length === 0
-            ? []
-            : await tx
-                .select({
-                  id: taskQuestions.id,
-                  override: taskQuestions.overrideTargetNodeId,
-                  def: taskQuestions.defaultTargetNodeId,
-                  origin: taskQuestions.originNodeRunId,
-                })
-                .from(taskQuestions)
-                // RFC-128 P5-BC §5.2.14 (Codex impl-gate finding B): the CAS re-checks `confirmation='open'`
-                // too, NOT just `dispatched_at IS NULL`. A quick whole-round finalize that committed between
-                // the async `requested` read and this tx CONSUMES (confirms) the round's sealed-undispatched
-                // self/q entries; once its continuation is done+output the open-ledger recheck no longer
-                // blocks, so without this predicate a now-confirmed entry would still pass the CAS (its
-                // `dispatched_at` is still NULL) and get stamped/minted → duplicate rerun. A confirmed entry
-                // now shrinks `stillNull` → ConcurrentClaim → whole-tx rollback (nothing stamped/minted).
-                .where(
-                  and(
-                    inArray(taskQuestions.id, dispatchIds),
-                    isNull(taskQuestions.dispatchedAt),
-                    eq(taskQuestions.confirmation, 'open'),
-                  ),
-                )
+        // RFC-128 P5-BC §5.2.14 (Codex impl-gate finding B): the CAS re-checks `confirmation='open'`
+        // too, NOT just `dispatched_at IS NULL`. A quick whole-round finalize that committed between
+        // the async `requested` read and this tx CONSUMES (confirms) the round's sealed-undispatched
+        // self/q entries; once its continuation is done+output the open-ledger recheck no longer
+        // blocks, so without this predicate a now-confirmed entry would still pass the CAS (its
+        // `dispatched_at` is still NULL) and get stamped/minted → duplicate rerun. A confirmed entry
+        // now shrinks `stillNull` → ConcurrentClaim → whole-tx rollback (nothing stamped/minted).
+        const stillNull = dispatchIds.length === 0 ? [] : await session.claimCheck(dispatchIds)
         if (stillNull.length !== dispatchIds.length) throw new ConcurrentClaim()
         // Re-verify the planned snapshot is unchanged (atomic with the stamp+mint). A concurrent
         // reassign/reconcile that moved any entry's effective target (or origin) → retryable
@@ -1408,40 +1086,23 @@ async function commitDispatchPlan(
         // — re-run BOTH ledger gates inside the tx so a concurrent dispatch / quick-channel answer
         // committed between the prechecks and here can't slip a double-mint past. Fetch the task's
         // runs + output ids ONCE for both.
-        const txRuns = await taskExecutionParticipants
-          .createNodeRunQueries(tx)
-          .listDispatchFacts({ taskId })
+        const txRuns = await session.listDispatchFacts(taskId)
         const txOutputIds: ReadonlySet<string> =
           txRuns.length === 0
             ? new Set<string>()
             : new Set(
-                (
-                  await taskExecutionParticipants
-                    .createNodeOutputQueries(tx)
-                    .runsWithOutput(txRuns.map((r) => r.id))
-                    .then((runIds) => [...runIds].map((nodeRunId) => ({ nodeRunId })))
-                    .then((rows) => rows.map((row) => ({ nodeRunId: row.nodeRunId })))
-                ).map((r) => r.nodeRunId),
+                (await session.runsWithOutput(txRuns.map((r) => r.id))).map((r) => r.nodeRunId),
               )
         // (a) RFC-128 P5-BC (R2-2, §5.2.12 contract 3): the in-flight recheck spans ANY deferred role
         //     (self/questioner/designer) DISPATCHED entry — the cross-batch serialization half.
         //     (RFC-162: 'echo' role deleted; the three deferred roles are the whole set now.)
-        const txDispatched = await tx
-          .select()
-          .from(taskQuestions)
-          .where(
-            and(
-              eq(taskQuestions.taskId, taskId),
-              inArray(taskQuestions.roleKind, ['self', 'questioner', 'designer']),
-              isNotNull(taskQuestions.dispatchedAt),
-            ),
-          )
+        const txDispatched = await session.dispatchedEntries(taskId)
         if (txDispatched.length > 0) {
           // RFC-172b (T5): the in-tx recheck must be shard-aware too — else a concurrent sibling
           // member dispatch that committed between the pre-check and here would re-block THIS member
           // node-wide. Sync-resolve the (possibly newly-appeared) in-flight entries' shards; reuse
           // the pre-tx `mintShardsByTarget` (built from dispatchEntries, which don't change).
-          const txInflightShards = await resolveEntryShardKeys(tx, txDispatched)
+          const txInflightShards = await resolveEntryShardKeys(session, txDispatched)
           const blocker = await findOpenDispatchTarget(
             affected,
             {
@@ -1459,19 +1120,10 @@ async function commitDispatchPlan(
         // ledger — nothing mints quick continuations anymore (autoDispatchClarifyRound is the
         // only answer path and it dispatches), so the dispatched-ledger recheck above is complete.
         if (dispatchIds.length > 0) {
-          await tx
-            .update(taskQuestions)
-            .set({ dispatchedAt: now, dispatchedBy: actor.userId, updatedAt: now })
-            // §5.2.14 finding B: confirmation='open' mirrors the CAS guard — never stamp a SUPERSEDED
-            // (quick-finalize-confirmed) entry (the CAS above already threw ConcurrentClaim if any
-            // dispatchId got confirmed; this keeps the write itself self-consistent).
-            .where(
-              and(
-                inArray(taskQuestions.id, dispatchIds),
-                isNull(taskQuestions.dispatchedAt),
-                eq(taskQuestions.confirmation, 'open'),
-              ),
-            )
+          // §5.2.14 finding B: confirmation='open' mirrors the CAS guard — never stamp a SUPERSEDED
+          // (quick-finalize-confirmed) entry (the CAS above already threw ConcurrentClaim if any
+          // dispatchId got confirmed; this keeps the write itself self-consistent).
+          await session.stampDispatched({ entryIds: dispatchIds, dispatchedBy: actor.userId, now })
         }
         // RFC-140 W2 — stamp the auto-serial redispatch marker on the auto-split-DEFERRED entries
         // (same tx = atomic with the batch's dispatched_at stamp; lock B is held across the whole
@@ -1480,20 +1132,12 @@ async function commitDispatchPlan(
         // dispatches these once their home's in-flight rerun finishes. dispatched_at IS NULL
         // keeps a concurrently-claimed row inert (its marker would be inert anyway).
         if (deferredEntries.length > 0) {
-          await tx
-            .update(taskQuestions)
-            .set({ autoDispatchDeferredAt: now, updatedAt: now })
-            .where(
-              and(
-                inArray(
-                  taskQuestions.id,
-                  deferredEntries.map((d) => d.entryId),
-                ),
-                isNull(taskQuestions.dispatchedAt),
-              ),
-            )
+          await session.stampDeferredMarkers({
+            entryIds: deferredEntries.map((d) => d.entryId),
+            now,
+          })
         }
-        const nodeRunMint = taskExecutionParticipants.createHumanGateNodeRunMintParticipantInTx(tx)
+        const nodeRunMint = session.nodeRunMint()
         for (const p of mintPlans) {
           await nodeRunMint.mint({
             ...p.input,
@@ -1511,40 +1155,25 @@ async function commitDispatchPlan(
         // 同事务补行戳，凡下发必可被 selectAgentQueue 渲染。sealed_by 留 NULL =「answered 轮证据
         // 落戳」审计语义；manual 不补（无 seal 概念）；已 sealed 不改写（黄金锁）；forward-only。
         if (dispatchIds.length > 0) {
-          await tx
-            .update(taskQuestions)
-            .set({ sealedAt: now, updatedAt: now })
-            .where(
-              and(
-                inArray(taskQuestions.id, dispatchIds),
-                isNull(taskQuestions.sealedAt),
-                ne(taskQuestions.sourceKind, 'manual'),
-              ),
-            )
+          await session.stampSealed({ entryIds: dispatchIds, now })
         }
-        if (decision !== undefined && operations !== undefined && begun !== undefined) {
+        if (decision !== undefined && journal !== undefined && begun !== undefined) {
           const rerunNodeRunIds = mintPlans.map((plan) => plan.preId)
           const projectionRows =
-            rerunNodeRunIds.length === 0
-              ? []
-              : await taskExecutionParticipants
-                  .createNodeRunQueries(tx)
-                  .humanGateProjection(rerunNodeRunIds)
-          const accepted = await taskExecutionParticipants
-            .createTaskDecisionParticipantInTx(tx)
-            .acceptGateDecisionTx({
-              taskId,
-              // Task-execution owns only the two runtime park kinds. Question
-              // dispatch releases the clarify park while collaboration keeps
-              // its finer `questions` audit identity.
-              gate: { kind: 'clarify', ref: decision.gateRef },
-              expectedTaskRevision: decision.request.expectedTaskRevision,
-              expectedNodeProjection: humanGateNodeProjectionFence(projectionRows),
-              continuationLineage: { sourceNodeRunIds: [], rerunNodeRunIds },
-              operationId: begun.operation.id,
-              now,
-              nodeChanges: pendingProjectionNodeChanges,
-            })
+            rerunNodeRunIds.length === 0 ? [] : await session.humanGateProjection(rerunNodeRunIds)
+          const accepted = await session.acceptGateDecision({
+            taskId,
+            // Task-execution owns only the two runtime park kinds. Question
+            // dispatch releases the clarify park while collaboration keeps
+            // its finer `questions` audit identity.
+            gate: { kind: 'clarify', ref: decision.gateRef },
+            expectedTaskRevision: decision.request.expectedTaskRevision,
+            expectedNodeProjection: humanGateNodeProjectionFence(projectionRows),
+            continuationLineage: { sourceNodeRunIds: [], rerunNodeRunIds },
+            operationId: begun.operation.id,
+            now,
+            nodeChanges: pendingProjectionNodeChanges,
+          })
           const envelope: QuestionDispatchReceiptEnvelope = {
             schemaVersion: 1,
             kind: 'question-dispatch',
@@ -1564,15 +1193,13 @@ async function commitDispatchPlan(
               deferred: deferredEntries,
             },
           }
-          await operations.commitTx({
-            tx,
+          await session.commitOperation(journal, {
             operationId: begun.operation.id,
             expectedClaimEpoch: begun.operation.claimEpoch,
             receiptJson: encodeQuestionDispatchReceipt(envelope),
             now,
           })
-          await operations.completeTx({
-            tx,
+          await session.completeOperation(journal, {
             operationId: begun.operation.id,
             expectedClaimEpoch: begun.operation.claimEpoch,
             now,
@@ -1585,7 +1212,7 @@ async function commitDispatchPlan(
             roundId: null,
           }
           const eventGroupId = committedEventGroupId('collaboration', begun.operation.id)
-          const decisionEventRef = await appendHumanGateDecisionCommittedEvent(tx, {
+          const decisionEventRef = await session.appendDecisionEvent({
             family: 'questions',
             gate,
             decision: { gateKind: 'questions', kind: 'dispatched' },
@@ -1599,7 +1226,7 @@ async function commitDispatchPlan(
               correlationRef: `human-gate-node-run:${gateNodeRunId}`,
             },
           })
-          const questionEventRef = await appendQuestionDispatchCommittedEvent(tx, {
+          const questionEventRef = await session.appendQuestionDispatchEvent({
             gate,
             questionIds: [...dispatchIds, ...deferredEntries.map((entry) => entry.entryId)],
             reruns: dispatchedReruns.map((rerun) => ({
@@ -1639,21 +1266,19 @@ async function commitDispatchPlan(
           const taskEventRef =
             pendingProjectionNodeChanges.length === 0
               ? null
-              : await taskExecutionParticipants
-                  .createTaskNodeStatusEventsParticipantInTx(tx)
-                  .append({
-                    taskId,
-                    reason: 'human-gate',
-                    nodeChanges: pendingProjectionNodeChanges,
-                    occurredAt: now,
-                    identity: {
-                      operationRef,
-                      eventGroupId,
-                      eventGroupOrdinal: taskEventOrdinal,
-                      correlationRef: `human-gate-node-run:${gateNodeRunId}`,
-                    },
-                  })
-          const questionEventRef = await appendQuestionDispatchCommittedEvent(tx, {
+              : await session.appendNodeStatusEvent({
+                  taskId,
+                  reason: 'human-gate',
+                  nodeChanges: pendingProjectionNodeChanges,
+                  occurredAt: now,
+                  identity: {
+                    operationRef,
+                    eventGroupId,
+                    eventGroupOrdinal: taskEventOrdinal,
+                    correlationRef: `human-gate-node-run:${gateNodeRunId}`,
+                  },
+                })
+          const questionEventRef = await session.appendQuestionDispatchEvent({
             gate: {
               taskId,
               nodeRunId: gateNodeRunId,
@@ -1715,13 +1340,13 @@ async function commitDispatchPlan(
   }
   if (!committed) return EMPTY_RESULT
   if (!replayed && decision?.capture.envelope !== undefined) {
-    await waitAtHumanGateDecisionCommitBarrier({
+    await dependencies.waitAtHumanGateDecisionCommitBarrier({
       kind: 'questions',
       taskId: decision.capture.envelope.result.taskId,
       operationId: decision.capture.envelope.decision.operationId,
     })
   }
-  await publishCommittedEventsAfterCommit(db, committedEventRefs)
+  await dependencies.publishAfterCommit(committedEventRefs)
   if (replayed && decision?.capture.envelope !== undefined) {
     const envelope = decision.capture.envelope
     return {
@@ -1909,8 +1534,7 @@ async function findOpenDispatchTarget(
  * node's open run finishes.
  */
 async function assertNoInFlightDispatch(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  reads: QuestionDispatchReads,
   taskId: string,
   affected: ReadonlySet<string>,
   mintCauseByTarget: ReadonlyMap<string, CauseClass>,
@@ -1918,36 +1542,20 @@ async function assertNoInFlightDispatch(
    *  does not block. `undefined` = shard-blind (pre-172b). See findOpenDispatchTarget. */
   mintShardsByTarget?: ReadonlyMap<string, ReadonlySet<string | null>>,
 ): Promise<void> {
-  const { taskQuestions } = tablesOf(db)
   // RFC-128 P5-BC (R2-2, §5.2.12 contract 3): span ANY deferred role (self/questioner/designer),
   // not designer-only — a home with an in-flight self/questioner dispatch must block a later
   // designer dispatch (and vice-versa), or the same-home reruns double-mint (cross-batch
   // serialization). isDispatchedEntryConsumed / findOpenDispatchTarget are already role-agnostic
   // (they key on the HOME = default ?? override + trigger_run_id lineage).
-  const entries = await db
-    .select()
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        // RFC-162: 'echo' role deleted; self/questioner/designer are the whole deferred set.
-        inArray(taskQuestions.roleKind, ['self', 'questioner', 'designer']),
-        isNotNull(taskQuestions.dispatchedAt),
-      ),
-    )
+  // RFC-162: 'echo' role deleted; self/questioner/designer are the whole deferred set.
+  const entries = await reads.dispatchedEntries(taskId)
   if (entries.length === 0) return
-  const runs = await taskExecutionParticipants
-    .createNodeRunQueries(db)
-    .listDispatchFacts({ taskId })
-  const outputRunIds = await runIdsWithOutput(
-    db,
-    taskExecutionParticipants,
-    runs.map((r) => r.id),
-  )
+  const runs = await reads.listDispatchFacts(taskId)
+  const outputRunIds = await reads.runIdsWithOutput(runs.map((r) => r.id))
   // RFC-172b (T5): resolve the IN-FLIGHT entries' shards so a sibling member does not block. Only
   // when the batch is shard-aware (mintShardsByTarget provided) — else stay node-wide (golden-lock).
   const inflightShards =
-    mintShardsByTarget !== undefined ? await resolveEntryShardKeys(db, entries) : undefined
+    mintShardsByTarget !== undefined ? await resolveEntryShardKeys(reads, entries) : undefined
   const blocker = await findOpenDispatchTarget(
     affected,
     { entries, runs, outputRunIds },
@@ -1964,34 +1572,6 @@ async function assertNoInFlightDispatch(
       blocker,
     )
   }
-}
-
-/** node_run ids (within `runIds`) that captured ≥1 <workflow-output> row. */
-/** RFC-127 借壳: a borrowed override entry is "home" on `nodeId` when its run is minted
- *  there (home = default ?? override) and the override genuinely names a DIFFERENT node
- *  whose agent is borrowed. Shared by the designer + self/questioner resolvers. */
-function isBorrowHomeFor(e: TaskQuestionRow, nodeId: string): boolean {
-  const home = homeTarget(e)
-  return home === nodeId && e.overrideTargetNodeId !== null && e.overrideTargetNodeId !== home
-}
-
-/** RFC-127 借壳: resolve a node's agentName from the frozen workflow snapshot (the SAME
- *  source canReassign validated against). null = unresolvable / non-agent node. */
-function resolveNodeAgentName(def: WorkflowDefinition, nodeId: string): string | null {
-  return (
-    ((def.nodes ?? []).find((n) => n.id === nodeId) as { agentName?: string } | undefined)
-      ?.agentName ?? null
-  )
-}
-
-/** RFC-223 (PR-3a): the borrowed node's CANONICAL agent id from the frozen snapshot —
- *  stamped beside `agentOverrideName` so the borrow is attributed by id
- *  (rename/ABA-safe). null = unstamped legacy node / non-agent node. */
-function resolveNodeAgentId(def: WorkflowDefinition, nodeId: string): string | null {
-  return (
-    ((def.nodes ?? []).find((n) => n.id === nodeId) as { agentId?: string } | undefined)?.agentId ??
-    null
-  )
 }
 
 /**
@@ -2018,75 +1598,29 @@ function resolveNodeAgentId(def: WorkflowDefinition, nodeId: string): string | n
  * unresolvable borrow (multi-borrow within a home — P2-1; or dual-ledger overlap — P2-2); the
  * scheduler converts it to a node-level failure.
  */
-/** RFC-128 P5-BC (Codex impl-gate, §5.2.3④ run-self) — a ledger's OPEN status + its borrow.
- *  Distinguishes the THREE states the multi-ledger reject needs: CLOSED (no open rerun), OPEN
- *  RUN-SELF (an open rerun that runs the home's OWN agent — no borrow), OPEN BORROWED (an open
- *  rerun that borrows X). The early `string | null` shape conflated CLOSED with OPEN-RUN-SELF
- *  (both null), so a run-self ledger went UNCOUNTED — a run-self ledger + another open ledger on
- *  the same home escaped the reject (two separate pending reruns → duplicate execution). */
-interface LedgerResolution {
-  /** An open (unconsumed) pending/in-flight rerun exists for this ledger on (home, iteration). */
-  open: boolean
-  /** The borrowed agentName (null = run the home's OWN agent). Meaningful only when `open`. */
-  borrowAgentName: string | null
-  /** RFC-139 ②: the open BOUND entries' trigger_run_ids — the ledger's 承接锚 (handler-chain
-   *  anchors). Queued entries mint NO anchor (not yet on any chain). Two open ledgers whose
-   *  anchor sets INTERSECT share one handler chain (bindTriggerRun rebinds every injected entry
-   *  across ledgers to the same run): one pending rerun serves both — NOT duplicate execution. */
-  anchorRunIds: ReadonlySet<string>
-}
-const CLOSED_LEDGER: LedgerResolution = {
-  open: false,
-  borrowAgentName: null,
-  anchorRunIds: new Set(),
-}
-
-/** Human-readable ledger state for the conflict error (audit-only; no attribution). */
-function ledgerDesc(l: LedgerResolution): string {
-  if (!l.open) return '(none)'
-  return l.borrowAgentName !== null ? `→ ${l.borrowAgentName}` : 'open (run self)'
-}
-
 export async function resolveBorrowForNode(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  reads: QuestionDispatchReads,
   taskId: string,
   nodeId: string,
   iteration: number,
   workflowDef: WorkflowDefinition,
 ): Promise<string | null> {
-  const { taskQuestions } = tablesOf(db)
   // Hot-path gate: both remaining ledgers (designer + deferred self/questioner) are
   // dispatched-only — a task with NO dispatched entries has no ledger at all → no borrow, no
   // conflict. (RFC-132 ③: the immediate quick-channel ledger is gone; RFC-131 T4 already made
   // both dispatched ledgers move-semantics, so borrowAgentName is structurally null — the
   // remaining value of this resolver is the multi-ledger duplicate-execution reject below.)
-  const hasDispatched =
-    (
-      await db
-        .select({ id: taskQuestions.id })
-        .from(taskQuestions)
-        .where(and(eq(taskQuestions.taskId, taskId), isNotNull(taskQuestions.dispatchedAt)))
-        .limit(1)
-    )[0] !== undefined
+  const hasDispatched = (await reads.hasDispatchedEntry(taskId))[0] !== undefined
   if (!hasDispatched) return null
 
   // Dispatched entries exist → FULL open-detection on both ledgers (counting OPEN RUN-SELF).
-  const designer = await resolveDesignerBorrowForNode(
-    db,
-    taskExecutionParticipants,
-    taskId,
-    nodeId,
-    iteration,
-    workflowDef,
-  )
+  const designer = await resolveDesignerBorrowForNode(reads, taskId, nodeId, iteration, workflowDef)
   // RFC-128 P5-BC (clean-path ④ / §5.2.12 F3): the THIRD ledger — control-channel DISPATCHED
   // self/questioner reruns (deferred per-question dispatch; dispatched_at + trigger_run_id
   // consumption, mirroring the designer ledger but keyed by the asking run's iteration for the
   // self loop_iter=0 projection — P2-3).
   const deferredSelfQ = await resolveDeferredSelfQuestionerBorrowForNode(
-    db,
-    taskExecutionParticipants,
+    reads,
     taskId,
     nodeId,
     iteration,
@@ -2137,28 +1671,16 @@ export async function resolveBorrowForNode(
  * conflicting agents in one continuation. Returns the borrowed agentName, or null.
  */
 async function resolveDeferredSelfQuestionerBorrowForNode(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  reads: QuestionDispatchReads,
   taskId: string,
   nodeId: string,
   iteration: number,
   workflowDef: WorkflowDefinition,
 ): Promise<LedgerResolution> {
-  const { taskQuestions } = tablesOf(db)
-  const { clarifyRounds } = tablesOf(db)
   // Control-channel DISPATCHED self/questioner entries (dispatched_at set). Include no-override
   // rows so a "borrow X + run self" mix on one home is DETECTED (P2-1), not first-picked, AND so
   // an OPEN RUN-SELF dispatch is counted as an open ledger (Codex impl-gate run-self fix).
-  const entries = await db
-    .select()
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        inArray(taskQuestions.roleKind, ['self', 'questioner']),
-        isNotNull(taskQuestions.dispatchedAt),
-      ),
-    )
+  const entries = await reads.dispatchedAskerEntries(taskId)
   // RFC-131 T4 去借壳: match on the EFFECTIVE TARGET (override ?? default) — a reassigned entry's
   // rerun is minted on the target node, so its ledger belongs to the target, not the origin home.
   const homeEntries = entries.filter((e) => effectiveTarget(e) === nodeId)
@@ -2166,28 +1688,14 @@ async function resolveDeferredSelfQuestionerBorrowForNode(
   // NB: NO "no borrow → return early" fast path — we must read to detect an OPEN RUN-SELF ledger
   // (the early fast path returned null for run-self → it went uncounted in the multi-ledger reject).
 
-  const rounds = await db
-    .select()
-    .from(clarifyRounds)
-    .where(
-      and(
-        eq(clarifyRounds.taskId, taskId),
-        inArray(
-          clarifyRounds.intermediaryNodeRunId,
-          homeEntries.map((e) => e.originNodeRunId),
-        ),
-      ),
-    )
-  const roundByOrigin = new Map(rounds.map((r) => [r.intermediaryNodeRunId, r]))
-  const runs = await taskExecutionParticipants
-    .createNodeRunQueries(db)
-    .listDispatchFacts({ taskId })
-  const runById = new Map(runs.map((r) => [r.id, r]))
-  const outputRunIds = await runIdsWithOutput(
-    db,
-    taskExecutionParticipants,
-    runs.map((r) => r.id),
+  const rounds = await reads.roundsOfOrigins(
+    taskId,
+    homeEntries.map((e) => e.originNodeRunId),
   )
+  const roundByOrigin = new Map(rounds.map((r) => [r.intermediaryNodeRunId, r]))
+  const runs = await reads.listDispatchFacts(taskId)
+  const runById = new Map(runs.map((r) => [r.id, r]))
+  const outputRunIds = await reads.runIdsWithOutput(runs.map((r) => r.id))
   const lineageViews: RunLineageView[] = runs.map((r) => ({
     id: r.id,
     seq: r.seq,
@@ -2256,39 +1764,21 @@ async function resolveDeferredSelfQuestionerBorrowForNode(
  * designer dispatch is reported `{ open: true, borrowAgentName: null }`.
  */
 async function resolveDesignerBorrowForNode(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  reads: QuestionDispatchReads,
   taskId: string,
   nodeId: string,
   iteration: number,
   workflowDef: WorkflowDefinition,
 ): Promise<LedgerResolution> {
-  const { taskQuestions } = tablesOf(db)
-  const entries = await db
-    .select()
-    .from(taskQuestions)
-    .where(
-      and(
-        eq(taskQuestions.taskId, taskId),
-        eq(taskQuestions.roleKind, 'designer'),
-        eq(taskQuestions.loopIter, iteration),
-        isNotNull(taskQuestions.dispatchedAt),
-      ),
-    )
+  const entries = await reads.dispatchedDesignerEntries(taskId, iteration)
   // RFC-131 T4 去借壳: EFFECTIVE TARGET match (override ?? default == nodeId) — includes run-self
   // designer dispatches (override NULL), so an open run-self designer ledger is counted. A reassigned
   // entry's ledger belongs to the target node (where its rerun is minted), not the origin home.
   const candidates = entries.filter((e) => effectiveTarget(e) === nodeId)
   if (candidates.length === 0) return CLOSED_LEDGER
 
-  const runs = await taskExecutionParticipants
-    .createNodeRunQueries(db)
-    .listDispatchFacts({ taskId })
-  const outputRunIds = await runIdsWithOutput(
-    db,
-    taskExecutionParticipants,
-    runs.map((r) => r.id),
-  )
+  const runs = await reads.listDispatchFacts(taskId)
+  const outputRunIds = await reads.runIdsWithOutput(runs.map((r) => r.id))
   const lineageViews: RunLineageView[] = runs.map((r) => ({
     id: r.id,
     seq: r.seq,
@@ -2335,20 +1825,13 @@ async function resolveDesignerBorrowForNode(
  * override to ANY agent node — designer or not — carries the answer without a graph edge.
  */
 async function assertSafeFrontierTarget(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   targetNodeId: string,
 ): Promise<void> {
   // Shared predicate (RFC-120 §15 Codex re-gate): create / reassign / dispatch all agree on
   // "runnable" via taskNodeHasRun, so a manual/override target accepted upstream is dispatchable.
-  if (
-    !(await taskNodeHasRun(
-      createTaskQuestionBoardReads({ db, taskExecutionParticipants }),
-      taskId,
-      targetNodeId,
-    ))
-  ) {
+  if (!(await taskNodeHasRun(dependencies.boardReads, taskId, targetNodeId))) {
     throw new ConflictError(
       TASK_QUESTION_CONFLICT.unsafeDispatchTarget,
       `cannot dispatch to frontier '${targetNodeId}': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).`,
@@ -2371,8 +1854,7 @@ async function assertSafeFrontierTarget(
  * question set, not the graph designer's siblings).
  */
 async function assertDesignerReady(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  dependencies: QuestionDispatchDependencies,
   taskId: string,
   targetNodeId: string,
   group: TaskQuestionRow[],
@@ -2396,9 +1878,7 @@ async function assertDesignerReady(
   // the rounds of a nested loop's different outer rounds never gate (or satisfy)
   // each other.
   const originFrames = new Map<string, string | null>()
-  for (const row of await taskExecutionParticipants
-    .createNodeRunQueries(db)
-    .listFields({ runIds: [...dispatchedOrigins] }, ['id', 'seq', 'containerRunId'])) {
+  for (const row of await dependencies.reads.originFrames([...dispatchedOrigins])) {
     originFrames.set(row.id, row.containerRunId)
   }
   const frames = new Map<string, { loopIter: number; containerRunId: string | null }>()
@@ -2407,17 +1887,14 @@ async function assertDesignerReady(
     frames.set(`${e.loopIter}|${containerRunId ?? ''}`, { loopIter: e.loopIter, containerRunId })
   }
   for (const { loopIter, containerRunId } of frames.values()) {
-    const readiness = await evaluateDesignerRerunReadiness(
-      createClarifyRoundReads({ db, taskExecutionParticipants }),
-      {
-        taskId,
-        designerNodeId: targetNodeId,
-        definition,
-        loopIter,
-        containerRunId,
-        dispatchedOrigins,
-      },
-    )
+    const readiness = await evaluateDesignerRerunReadiness(dependencies.readinessReads, {
+      taskId,
+      designerNodeId: targetNodeId,
+      definition,
+      loopIter,
+      containerRunId,
+      dispatchedOrigins,
+    })
     if (!readiness.ready) {
       throw new ConflictError(
         TASK_QUESTION_CONFLICT.designerNotReady,
@@ -2444,8 +1921,7 @@ interface FrontierMintPlan {
  * the same dispatch transaction.
  */
 export async function buildFrontierMintPlan(
-  db: PersistenceDb,
-  taskExecutionParticipants: TaskExecutionParticipantBindings,
+  reads: QuestionDispatchReads,
   taskId: string,
   targetNodeId: string,
   // RFC-127 借壳: the node whose agent X is borrowed (null = home runs its own agent).
@@ -2464,16 +1940,8 @@ export async function buildFrontierMintPlan(
   // member inheritance set and regress it to `unsafe-dispatch-target`.
   shardKey: string | null | undefined,
 ): Promise<FrontierMintPlan> {
-  const targetRuns = await taskExecutionParticipants.createNodeRunQueries(db).listWithCheckpoints({
-    taskId,
-    nodeId: targetNodeId,
-  })
-  const history = await taskExecutionParticipants
-    .createRunSelectionReader(db)
-    .familyHistory(taskId, {
-      nodeId: targetNodeId,
-      ...(shardKey === undefined ? {} : { shardKey }),
-    })
+  const targetRuns = await reads.targetRuns(taskId, targetNodeId)
+  const history = await reads.targetFamilyHistory(taskId, targetNodeId, shardKey)
   const byId = new Map(targetRuns.map((row) => [row.id, row]))
   const scoped = history.flatMap((ref) => {
     const run = byId.get(ref.id)

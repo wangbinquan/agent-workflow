@@ -25,9 +25,12 @@ import type { PortArtifactReader } from '@/modules/task-execution/public/queries
 // （`clarify/queue.ts`）仍在原运行期调用点才载入。
 // RFC-684 订正：澄清开轮与交叉澄清短路这两处在 HEAD 取的 `clarify/service.ts`、问题派发那一处取的
 // `taskQuestionDispatch.ts` 并不靠它推迟载入——它们经 `composition.ts` → `clarifyContinuationConvergence.ts` →
-// `clarify/autoDispatchStore.ts` → `taskQuestionDispatch.ts` 早在启动的静态闭包里；RFC-294 S15 各批只沿用每个调用点
+// `clarify/autoDispatchStore.ts` → `taskQuestionDispatch.ts`（RFC-689 起链尾是 `application/questions/questionDispatch.ts`，
+// 旧文件删除）早在启动的静态闭包里；RFC-294 S15 各批只沿用每个调用点
 // 的 import 方式。RFC-684 起这两处各延迟一个 import（application 的用例，之后只经这里载入）；端口工厂取下面对
-// `clarify/roundStore.ts` 的静态 import（工作组两个用例本来就静态取用它）。
+// `clarify/roundStore.ts` 的静态 import（工作组两个用例本来就静态取用它）。RFC-689：借壳的用例在 application
+// （`application/questions/questionDispatch.ts`），这一处仍只延迟一个 import——静态绑定用例与读端口工厂的入口
+// `questions/questionBorrowEntry.ts`（用例与工厂早在启动的静态闭包里，只有入口在第一次借壳解析时载入）。
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
@@ -133,10 +136,9 @@ export function createCollaborationRuntimeMechanics(
       return { intermediaryNodeRunId: result.intermediaryNodeRunId }
     },
     async resolveBorrowForNode(input) {
-      const { resolveBorrowForNode } = await import('./taskQuestionDispatch')
-      return resolveBorrowForNode(
-        db,
-        dependencies.taskExecutionParticipants,
+      const { resolveQuestionBorrowForNode } = await import('./questions/questionBorrowEntry')
+      return resolveQuestionBorrowForNode(
+        { db, taskExecutionParticipants: dependencies.taskExecutionParticipants },
         input.taskId,
         input.nodeId,
         input.iteration,

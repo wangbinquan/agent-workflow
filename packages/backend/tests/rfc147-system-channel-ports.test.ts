@@ -201,8 +201,9 @@ describe('RFC-147 ratchet — 六处私有拷贝消亡防回潮', () => {
     expect(
       existsSync(resolve(import.meta.dir, '..', 'src', 'services', 'taskQuestionDispatch.ts')),
     ).toBe(false)
+    // RFC-689: the upstream frontier (the channel-edge skip) moved to the question dispatch's domain rules.
     const implementation = read(
-      'packages/backend/src/modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+      'packages/backend/src/modules/collaboration/domain/questionDispatchPlan.ts',
     )
     expect(implementation).not.toMatch(/function isChannelEdge\(/)
     expect(implementation).toContain('isClarifyChannelEdge')

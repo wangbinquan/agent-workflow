@@ -5,10 +5,14 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // RFC-359 W1-T2a（F-H2-1 之一）—— collaboration 的问题派发命令端口：一份实现，两个引擎。
 //
 // 此前只有 `createSqliteQuestionDispatchCommand`，且 PostgreSQL daemon 从未注入该端口，
-// 路由一到 `requireQuestionDispatchCommand` 就 500。派发管线（`taskQuestionDispatch.ts`）
-// 已跑在 `DatabaseSession` 上，这里对两个 provider 都是同一段代码。
+// 路由一到 `requireQuestionDispatchCommand` 就 500。派发管线已跑在 `DatabaseSession` 上，这里对两个
+// provider 都是同一段代码。
 //
-// 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。
+// RFC-689：派发的用例在 application（`application/questions/questionDispatch.ts`），依赖由
+// `questions/questionDispatchStore.ts` 在根句柄上构造；这里照 HEAD 只延迟一个 import——静态绑定两者的入口
+// `questions/questionDispatchEntry.ts`（RFC-685 实现门 N1：两个顺序的延迟 import 会让用例晚几个微任务轮次才开始）。
+// 这处延迟并不推迟派发的载入（用例与依赖工厂经 `composition.ts` → `clarifyContinuationConvergence.ts` →
+// `clarify/autoDispatchStore.ts` 早在启动的静态闭包里），只有入口本身在第一次派发时载入。
 
 import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
@@ -28,10 +32,9 @@ export function createQuestionDispatchCommand(
 ): QuestionDispatchCommandPort {
   return {
     async dispatch(command) {
-      const { dispatchTaskQuestionsWithDecision } = await import('./taskQuestionDispatch')
-      const dispatched = await dispatchTaskQuestionsWithDecision(
-        db,
-        options.taskExecutionParticipants,
+      const { dispatchQuestionsWithDecision } = await import('./questions/questionDispatchEntry')
+      const dispatched = await dispatchQuestionsWithDecision(
+        { db, taskExecutionParticipants: options.taskExecutionParticipants },
         command.taskId,
         [...command.entryIds],
         { userId: command.actor.user.id, role: command.actorRole },

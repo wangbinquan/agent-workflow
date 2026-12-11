@@ -1,0 +1,4896 @@
+{
+  "postgresql": {
+    "Q06e the borrow: both ledgers consumed": [
+      {
+        "label": "consumed",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "360c71202a3a4a1669e81b2b",
+        "statementCount": 8,
+        "statements": "10817645d19a00c519d41c70",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q06d the borrow: two open ledgers on disjoint chains (refused)": [
+      {
+        "label": "disjoint chains",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-borrow-ledger-conflict",
+            "category": "conflict",
+            "message": "node 'designer' (iter 0) has multiple open reassignment ledgers (dispatched designer open (run self), dispatched self/questioner open (run self)); they are separate pending reruns with mutually-exclusive causes that would duplicate execution — resolve / serialize them before the node reruns.",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "2e02c5fa7f6eba66b259365f",
+        "statementCount": 8,
+        "statements": "10894d204b226a7f6f3109ca",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03g the task closes before the decision commits (the in-transaction refusal)": [
+      {
+        "label": "closed meanwhile",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> became canceled before dispatch committed; nothing stamped or minted",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [24, "id"],
+          [24, "clock"],
+          [25, "factory.createHumanGatePersistenceParticipantInTx"],
+          [25, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [26, "factory.createTaskGateQueries"],
+          [26, "participant.createTaskGateQueries.listContexts"],
+          [28, "lockB.exit"]
+        ],
+        "stepDetails": "d34e1981a9a39557406fdade",
+        "statementCount": 16,
+        "statements": "8eb73f405e9b34fc6070c262",
+        "rows": "4c86b1dca1c3d2d400f06d7d",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03e a concurrent claim lost on the decision path": [
+      {
+        "label": "claimed meanwhile",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "question-dispatch-conflict",
+            "category": "conflict",
+            "message": "task question dispatch for task t_<ulid0> did not commit a durable decision",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [22, "id"],
+          [22, "clock"],
+          [23, "factory.createHumanGatePersistenceParticipantInTx"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [24, "factory.createTaskGateQueries"],
+          [24, "participant.createTaskGateQueries.listContexts"],
+          [25, "journal.latestGateRevisionTx"],
+          [26, "id"],
+          [26, "journal.beginTx"],
+          [32, "journal.commitTx"],
+          [39, "journal.completeTx"],
+          [44, "journal.beginTx"],
+          [50, "journal.markPreparedTx"],
+          [57, "lockB.exit"]
+        ],
+        "stepDetails": "83cbf21a552b1888223d5c8f",
+        "statementCount": 47,
+        "statements": "2b94fa45ed9f89563996060d",
+        "rows": "ca52f6bccc4a8c7dca7ad927",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02a a first decision (legacy seed) then a second fresh decision on the gate": [
+      {
+        "label": "the first decision",
+        "outcome": {
+          "ok": "2a8847b459dfccf665f0ec6b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [46, "journal.markPreparedTx"],
+          [52, "factory.createNodeRunQueries"],
+          [52, "participant.createNodeRunQueries.listDispatchFacts"],
+          [53, "factory.createNodeOutputQueries"],
+          [53, "participant.createNodeOutputQueries.runsWithOutput"],
+          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [57, "clock"],
+          [59, "clock"],
+          [63, "clock"],
+          [80, "clock"],
+          [84, "factory.createNodeRunQueries"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "factory.createTaskDecisionParticipantInTx"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [107, "id"],
+          [115, "journal.commitTx"],
+          [122, "journal.completeTx"],
+          [150, "barrier"],
+          [150, "publish"],
+          [150, "lockB.exit"]
+        ],
+        "stepDetails": "c6929c5e367067bc77f63b4d",
+        "statementCount": 144,
+        "statements": "54dbf6d133fc00e79973b987",
+        "rows": "6855501d9c9f952252c0a808",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "2",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "1",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "0",
+            "<ulid5>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "a second fresh decision",
+        "outcome": {
+          "ok": "a1206d3b259244ff6213ad6d"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "planWindow"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "factory.createTaskGateQueries"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [20, "journal.latestGateRevisionTx"],
+          [21, "journal.beginTx"],
+          [27, "journal.markPreparedTx"],
+          [33, "factory.createNodeRunQueries"],
+          [33, "participant.createNodeRunQueries.listDispatchFacts"],
+          [34, "factory.createNodeOutputQueries"],
+          [34, "participant.createNodeOutputQueries.runsWithOutput"],
+          [39, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [39, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [39, "clock"],
+          [41, "clock"],
+          [45, "clock"],
+          [62, "clock"],
+          [66, "factory.createNodeRunQueries"],
+          [66, "participant.createNodeRunQueries.humanGateProjection"],
+          [70, "factory.createTaskDecisionParticipantInTx"],
+          [70, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [89, "id"],
+          [97, "journal.commitTx"],
+          [104, "journal.completeTx"],
+          [132, "barrier"],
+          [132, "publish"],
+          [132, "lockB.exit"]
+        ],
+        "stepDetails": "c9d309f7ad3e27eee4454f65",
+        "statementCount": 126,
+        "statements": "1adc28396395dd31db610ecb",
+        "rows": "b41501f82cddfb762d396f80",
+        "committed": [
+          [
+            "committed-event:<sha6>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid9>",
+            "1",
+            "<ulid9>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid9>",
+            "2",
+            "<ulid9>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:5",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid9>",
+            "0",
+            "<ulid9>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "132 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q04d an automatic dispatch loses a concurrent claim (empty result)": [
+      {
+        "label": "claimed meanwhile",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "planWindow"],
+          [16, "clock"],
+          [17, "factory.createHumanGatePersistenceParticipantInTx"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [21, "lockB.exit"]
+        ],
+        "stepDetails": "3c9b1af842601aa1149a67ba",
+        "statementCount": 11,
+        "statements": "e15c8287a01a545e7903dd31",
+        "rows": "2df2e5d16f6018f7ccdf19c9",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04h a writer-contention replay of the automatic callback (SQLite)": [
+      {
+        "label": "the node-status append is contended once",
+        "outcome": {
+          "ok": "eef7f615b647c8f53b035540"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "planWindow"],
+          [13, "clock"],
+          [14, "factory.createHumanGatePersistenceParticipantInTx"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "factory.createTaskGateQueries"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [17, "factory.createNodeRunQueries"],
+          [17, "participant.createNodeRunQueries.listDispatchFacts"],
+          [18, "factory.createNodeOutputQueries"],
+          [18, "participant.createNodeOutputQueries.runsWithOutput"],
+          [22, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [22, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [22, "clock"],
+          [24, "clock"],
+          [28, "clock"],
+          [45, "clock"],
+          [49, "id"],
+          [49, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [49, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [72, "publish"],
+          [72, "lockB.exit"]
+        ],
+        "stepDetails": "55a7f0a590e7ac9fa10ae62e",
+        "statementCount": 66,
+        "statements": "2187e132836862cc7f836a55",
+        "rows": "e00e360f75aa2221d8a72d82",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "task.node-statuses-transitioned.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid6>",
+            "0",
+            "question-dispatch:t_<ulid0>:<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha3>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid6>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "72 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q06c the borrow: two open ledgers on one chain (coalesced)": [
+      {
+        "label": "one chain",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "360c71202a3a4a1669e81b2b",
+        "statementCount": 8,
+        "statements": "10817645d19a00c519d41c70",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03a a committed decision replayed before lock B": [
+      {
+        "label": "the decision",
+        "outcome": {
+          "ok": "2a8847b459dfccf665f0ec6b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [46, "journal.markPreparedTx"],
+          [52, "factory.createNodeRunQueries"],
+          [52, "participant.createNodeRunQueries.listDispatchFacts"],
+          [53, "factory.createNodeOutputQueries"],
+          [53, "participant.createNodeOutputQueries.runsWithOutput"],
+          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [57, "clock"],
+          [59, "clock"],
+          [63, "clock"],
+          [80, "clock"],
+          [84, "factory.createNodeRunQueries"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "factory.createTaskDecisionParticipantInTx"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [107, "id"],
+          [115, "journal.commitTx"],
+          [122, "journal.completeTx"],
+          [150, "barrier"],
+          [150, "publish"],
+          [150, "lockB.exit"]
+        ],
+        "stepDetails": "a3e947fafa5e99da3487ded0",
+        "statementCount": 144,
+        "statements": "4652b47542ac16fa5f38acef",
+        "rows": "a9c950a1d2bac7502f42236e",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "2",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "1",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "0",
+            "<ulid5>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "its replay",
+        "outcome": {
+          "ok": "fdd06eef35f935f44691e9a5"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "787955e3835da832feddcc48",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03d an uncommitted operation holds the same key": [
+      {
+        "label": "not committed yet",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-conflict",
+            "category": "conflict",
+            "message": "question dispatch operation 'op_<ulid6>' has not committed",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [44, "lockB.exit"]
+        ],
+        "stepDetails": "1fb10de75cf0cedab2a83168",
+        "statementCount": 38,
+        "statements": "802e25eae1bb8e283bec2963",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03c an in-transaction replay of a committed operation (receipt not replayed)": [
+      {
+        "label": "the in-transaction replay",
+        "outcome": {
+          "ok": "682e79b9901e78855f3a19c8"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [44, "publish"],
+          [44, "lockB.exit"]
+        ],
+        "stepDetails": "0470ede217602409ff70959b",
+        "statementCount": 38,
+        "statements": "e62f07480df9fbc8a747ff08",
+        "rows": "4112716ab918c8ea839592a4",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04e an automatic dispatch whose target moves meanwhile": [
+      {
+        "label": "reassigned meanwhile",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-target-changed",
+            "category": "conflict",
+            "message": "task question tq_<ulid1> was reassigned to a different handler while this dispatch was being planned. Re-run the dispatch to plan against the new target.",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listFields"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "planWindow"],
+          [20, "clock"],
+          [21, "factory.createHumanGatePersistenceParticipantInTx"],
+          [21, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [22, "factory.createTaskGateQueries"],
+          [22, "participant.createTaskGateQueries.listContexts"],
+          [25, "lockB.exit"]
+        ],
+        "stepDetails": "1b6e6db14e446eeb5950139c",
+        "statementCount": 15,
+        "statements": "9d7adc90e76d98632d1b6c26",
+        "rows": "d0d5609e279c72f98af18702",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q05a the deferred dispatch: nothing queued, then the queue": [
+      {
+        "label": "nothing queued",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "lockB.exit"]
+        ],
+        "stepDetails": "010f3e7ad152d0e1b9bd8911",
+        "statementCount": 1,
+        "statements": "30117d2239167a48af6b511f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "the queue",
+        "outcome": {
+          "ok": "ddc863268bc8c4a29d1fd1e5"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "factory.createTaskGateQueries"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [21, "factory.createNodeRunQueries"],
+          [21, "participant.createNodeRunQueries.listDispatchFacts"],
+          [22, "factory.createNodeOutputQueries"],
+          [22, "participant.createNodeOutputQueries.runsWithOutput"],
+          [26, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [26, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [26, "clock"],
+          [28, "clock"],
+          [32, "clock"],
+          [49, "clock"],
+          [53, "id"],
+          [65, "publish"],
+          [65, "lockB.exit"]
+        ],
+        "stepDetails": "0f74b39b297c9acd5c75c824",
+        "statementCount": 59,
+        "statements": "8b11e13513d27d784d62303d",
+        "rows": "7df2f095f3b7cadf343d3440",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid8>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid8>",
+            "human-gate-node-run:nr_<ulid3>",
+            null
+          ]
+        ],
+        "logs": [
+          "65 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q02d decisions with nothing to dispatch (nothing requested; no target)": [
+      {
+        "label": "nothing requested",
+        "outcome": {
+          "ok": "750672d8e66e7b3502a498a1"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "id"],
+          [4, "clock"],
+          [5, "factory.createHumanGatePersistenceParticipantInTx"],
+          [5, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [6, "factory.createTaskGateQueries"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "journal.latestGateRevisionTx"],
+          [8, "id"],
+          [8, "journal.beginTx"],
+          [14, "journal.commitTx"],
+          [21, "journal.completeTx"],
+          [26, "journal.beginTx"],
+          [32, "journal.markPreparedTx"],
+          [37, "factory.createNodeRunQueries"],
+          [37, "participant.createNodeRunQueries.listDispatchFacts"],
+          [38, "factory.createNodeOutputQueries"],
+          [38, "participant.createNodeOutputQueries.runsWithOutput"],
+          [40, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [40, "factory.createTaskDecisionParticipantInTx"],
+          [40, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [54, "id"],
+          [62, "journal.commitTx"],
+          [69, "journal.completeTx"],
+          [97, "barrier"],
+          [97, "publish"],
+          [97, "lockB.exit"]
+        ],
+        "stepDetails": "1beb617268b241389063e4df",
+        "statementCount": 97,
+        "statements": "6c721509c0565273e5d412c0",
+        "rows": "0a105d3a8ee2305741b56e46",
+        "committed": [
+          [
+            "committed-event:<sha7>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "1",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "committed-event:<sha9>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "2",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "0",
+            "<ulid2>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "97 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=0 deferredEntryCount=0 affectedNodeCount=0 frontierRerunCount=0"
+        ]
+      },
+      {
+        "label": "no target",
+        "outcome": {
+          "ok": "4d589a3b89bbdbfeb15ba441"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [5, "id"],
+          [5, "clock"],
+          [6, "factory.createHumanGatePersistenceParticipantInTx"],
+          [6, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [7, "factory.createTaskGateQueries"],
+          [7, "participant.createTaskGateQueries.listContexts"],
+          [8, "journal.latestGateRevisionTx"],
+          [9, "journal.beginTx"],
+          [15, "journal.markPreparedTx"],
+          [20, "factory.createNodeRunQueries"],
+          [20, "participant.createNodeRunQueries.listDispatchFacts"],
+          [21, "factory.createNodeOutputQueries"],
+          [21, "participant.createNodeOutputQueries.runsWithOutput"],
+          [23, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [23, "factory.createTaskDecisionParticipantInTx"],
+          [23, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [37, "id"],
+          [45, "journal.commitTx"],
+          [52, "journal.completeTx"],
+          [80, "barrier"],
+          [80, "publish"],
+          [80, "lockB.exit"]
+        ],
+        "stepDetails": "79fbcd523b9d0ea668302b16",
+        "statementCount": 80,
+        "statements": "103a5d1092f277aa1e6bc9e2",
+        "rows": "eb85c92c23e08be510d42af1",
+        "committed": [
+          [
+            "committed-event:<sha5>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "1",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "committed-event:<sha7>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "2",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:5",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "0",
+            "<ulid2>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "80 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=0 deferredEntryCount=0 affectedNodeCount=0 frontierRerunCount=0"
+        ]
+      }
+    ],
+    "Q05b the deferred dispatch refused: the predicate clears or keeps the markers": [
+      {
+        "label": "cleared",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "clearMarkersOn"],
+          [5, "clock"],
+          [9, "lockB.exit"]
+        ],
+        "stepDetails": "713472bac8f9e4af74d0b5d7",
+        "statementCount": 9,
+        "statements": "da12263e9e35b37bff609187",
+        "rows": "f925acc60ad747d055d08c4e",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "kept",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "clearMarkersOn"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "520518a30bd9f86f66d33232",
+        "statementCount": 5,
+        "statements": "4231e2f7d5f86795236f4ad9",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02g an explicit task revision the acceptance refuses": [
+      {
+        "label": "task revision 99",
+        "outcome": {
+          "error": {
+            "class": "ConcurrentTaskTransition",
+            "code": "concurrent-task-transition",
+            "category": "conflict",
+            "message": "task t_<ulid0> status changed concurrently (expected one of [awaiting_human]) — human-gate revision changed (expected 99, current 3)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [46, "journal.markPreparedTx"],
+          [52, "factory.createNodeRunQueries"],
+          [52, "participant.createNodeRunQueries.listDispatchFacts"],
+          [53, "factory.createNodeOutputQueries"],
+          [53, "participant.createNodeOutputQueries.runsWithOutput"],
+          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [57, "clock"],
+          [59, "clock"],
+          [63, "clock"],
+          [80, "clock"],
+          [84, "factory.createNodeRunQueries"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "factory.createTaskDecisionParticipantInTx"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [95, "lockB.exit"]
+        ],
+        "stepDetails": "178f6a9ae88c1637dfd2ef93",
+        "statementCount": 89,
+        "statements": "a51c6d9bf7ff2d4d4a481ea4",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04f an automatic dispatch blocked inside its transaction": [
+      {
+        "label": "a concurrent dispatch won",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-node-dispatch-in-flight",
+            "category": "conflict",
+            "message": "cannot dispatch to 'designer': it has an unfinished rerun obligation (run nr_<ulid8>: pending) or an open dispatched question of a different kind (a concurrent dispatch won). Dispatch the remaining questions after that node's run finishes.",
+            "details": {
+              "nodeId": "designer",
+              "runId": "nr_<ulid8>",
+              "runStatus": "pending"
+            }
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listFields"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "planWindow"],
+          [38, "clock"],
+          [39, "factory.createHumanGatePersistenceParticipantInTx"],
+          [39, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [40, "factory.createTaskGateQueries"],
+          [40, "participant.createTaskGateQueries.listContexts"],
+          [42, "factory.createNodeRunQueries"],
+          [42, "participant.createNodeRunQueries.listDispatchFacts"],
+          [43, "factory.createNodeOutputQueries"],
+          [43, "participant.createNodeOutputQueries.runsWithOutput"],
+          [47, "lockB.exit"]
+        ],
+        "stepDetails": "0eba1cf4bfedce3479f1f07c",
+        "statementCount": 19,
+        "statements": "49d0d4eda05d267b3ee98322",
+        "rows": "6b15a91afd8879c5ddd19ce1",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02c a decision over mixed causes on one home (self first, designers deferred)": [
+      {
+        "label": "mixed",
+        "outcome": {
+          "ok": "614275d990ef8e338615bb8b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "planWindow"],
+          [15, "id"],
+          [15, "clock"],
+          [16, "factory.createHumanGatePersistenceParticipantInTx"],
+          [16, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "id"],
+          [19, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [32, "journal.completeTx"],
+          [37, "journal.beginTx"],
+          [43, "journal.markPreparedTx"],
+          [49, "factory.createNodeRunQueries"],
+          [49, "participant.createNodeRunQueries.listDispatchFacts"],
+          [50, "factory.createNodeOutputQueries"],
+          [50, "participant.createNodeOutputQueries.runsWithOutput"],
+          [56, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [56, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [56, "clock"],
+          [58, "clock"],
+          [62, "clock"],
+          [79, "clock"],
+          [83, "factory.createNodeRunQueries"],
+          [83, "participant.createNodeRunQueries.humanGateProjection"],
+          [87, "factory.createTaskDecisionParticipantInTx"],
+          [87, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [106, "id"],
+          [114, "journal.commitTx"],
+          [121, "journal.completeTx"],
+          [149, "barrier"],
+          [149, "publish"],
+          [149, "lockB.exit"]
+        ],
+        "stepDetails": "adfe58bfbc07703bedc4eea6",
+        "statementCount": 143,
+        "statements": "3cb831ba8ced40dd9aff904f",
+        "rows": "9b4ab7da5a215d4bfc5564db",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "2",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "1",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "0",
+            "<ulid6>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "149 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=2 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q02e decisions minting on the workgroup member and leader hosts": [
+      {
+        "label": "the member shard",
+        "outcome": {
+          "ok": "ffdf2aff0d61ff4a90673c3c"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "planWindow"],
+          [15, "id"],
+          [15, "clock"],
+          [16, "factory.createHumanGatePersistenceParticipantInTx"],
+          [16, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "id"],
+          [19, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [32, "journal.completeTx"],
+          [37, "journal.beginTx"],
+          [43, "journal.markPreparedTx"],
+          [49, "factory.createNodeRunQueries"],
+          [49, "participant.createNodeRunQueries.listDispatchFacts"],
+          [50, "factory.createNodeOutputQueries"],
+          [50, "participant.createNodeOutputQueries.runsWithOutput"],
+          [54, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [54, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [54, "clock"],
+          [56, "clock"],
+          [60, "clock"],
+          [77, "clock"],
+          [81, "factory.createNodeRunQueries"],
+          [81, "participant.createNodeRunQueries.humanGateProjection"],
+          [85, "factory.createTaskDecisionParticipantInTx"],
+          [85, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [104, "id"],
+          [112, "journal.commitTx"],
+          [119, "journal.completeTx"],
+          [147, "barrier"],
+          [147, "publish"],
+          [147, "lockB.exit"]
+        ],
+        "stepDetails": "145dbda387e2953ed7a3b7f2",
+        "statementCount": 141,
+        "statements": "ff55721858f5b9d75b46d824",
+        "rows": "2cfc4c3b94731976da0e4df9",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid4>",
+            "2",
+            "<ulid4>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid4>",
+            "1",
+            "<ulid4>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid4>",
+            "0",
+            "<ulid4>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "147 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "the leader",
+        "outcome": {
+          "ok": "8566b2e8839c12642994eb3c"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "planWindow"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "factory.createTaskGateQueries"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [20, "journal.latestGateRevisionTx"],
+          [21, "journal.beginTx"],
+          [27, "journal.markPreparedTx"],
+          [33, "factory.createNodeRunQueries"],
+          [33, "participant.createNodeRunQueries.listDispatchFacts"],
+          [34, "factory.createNodeOutputQueries"],
+          [34, "participant.createNodeOutputQueries.runsWithOutput"],
+          [39, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [39, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [39, "clock"],
+          [41, "clock"],
+          [45, "clock"],
+          [62, "clock"],
+          [66, "factory.createNodeRunQueries"],
+          [66, "participant.createNodeRunQueries.humanGateProjection"],
+          [70, "factory.createTaskDecisionParticipantInTx"],
+          [70, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [89, "id"],
+          [97, "journal.commitTx"],
+          [104, "journal.completeTx"],
+          [132, "barrier"],
+          [132, "publish"],
+          [132, "lockB.exit"]
+        ],
+        "stepDetails": "7d8d590f0a15c246f481fc30",
+        "statementCount": 126,
+        "statements": "b1fead892325ab2577d9a890",
+        "rows": "bd88fee7a429db9e8edd2602",
+        "committed": [
+          [
+            "committed-event:<sha6>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "1",
+            "<ulid7>",
+            "human-gate-node-run:mo_<ulid10>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "2",
+            "<ulid7>",
+            "human-gate-node-run:mo_<ulid10>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:5",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "0",
+            "<ulid7>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "132 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q03f a writer-contention replay of the decision callback (SQLite)": [
+      {
+        "label": "the decision begin is contended once",
+        "outcome": {
+          "ok": "2a8847b459dfccf665f0ec6b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [46, "journal.markPreparedTx"],
+          [52, "factory.createNodeRunQueries"],
+          [52, "participant.createNodeRunQueries.listDispatchFacts"],
+          [53, "factory.createNodeOutputQueries"],
+          [53, "participant.createNodeOutputQueries.runsWithOutput"],
+          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [57, "clock"],
+          [59, "clock"],
+          [63, "clock"],
+          [80, "clock"],
+          [84, "factory.createNodeRunQueries"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "factory.createTaskDecisionParticipantInTx"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [107, "id"],
+          [115, "journal.commitTx"],
+          [122, "journal.completeTx"],
+          [150, "barrier"],
+          [150, "publish"],
+          [150, "lockB.exit"]
+        ],
+        "stepDetails": "a3e947fafa5e99da3487ded0",
+        "statementCount": 144,
+        "statements": "4652b47542ac16fa5f38acef",
+        "rows": "a9c950a1d2bac7502f42236e",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "2",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "1",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "0",
+            "<ulid5>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q04b an automatic dispatch at ordinal 4 minting on the member host": [
+      {
+        "label": "ordinal 4",
+        "outcome": {
+          "ok": "eef7f615b647c8f53b035540"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "planWindow"],
+          [13, "clock"],
+          [14, "factory.createHumanGatePersistenceParticipantInTx"],
+          [14, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "factory.createTaskGateQueries"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [17, "factory.createNodeRunQueries"],
+          [17, "participant.createNodeRunQueries.listDispatchFacts"],
+          [18, "factory.createNodeOutputQueries"],
+          [18, "participant.createNodeOutputQueries.runsWithOutput"],
+          [22, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [22, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [22, "clock"],
+          [24, "clock"],
+          [28, "clock"],
+          [45, "clock"],
+          [49, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [49, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [72, "publish"],
+          [72, "lockB.exit"]
+        ],
+        "stepDetails": "d6619ee0d33090420ca4a66b",
+        "statementCount": 66,
+        "statements": "b153e0c11bbd59ec36304bab",
+        "rows": "3dd239d5e356b0a1897634e6",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "task.node-statuses-transitioned.v1",
+            "committed-event-group:collaboration:op_rfc689_designer",
+            "4",
+            "op_rfc689_designer",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha3>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:op_rfc689_designer",
+            "5",
+            "op_rfc689_designer",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "72 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q06a the borrow: no dispatched entry, then the designer ledger alone": [
+      {
+        "label": "no dispatched entry",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "2ca49c53311a428c75612ecf",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "the designer ledger alone",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "e4d0c186a4bf1654e820bf60",
+        "statementCount": 5,
+        "statements": "02af097ceec8c447f237715c",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q06b the borrow: the self ledger alone": [
+      {
+        "label": "the self ledger alone",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listDispatchFacts"],
+          [5, "factory.createNodeOutputQueries"],
+          [5, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "e4d0c186a4bf1654e820bf60",
+        "statementCount": 6,
+        "statements": "d747c4011069813e6bd73300",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02f a decision backfills sealed_at from an answered round": [
+      {
+        "label": "backfill",
+        "outcome": {
+          "ok": "2a8847b459dfccf665f0ec6b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "participant.createNodeRunQueries.listFields"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listFields"],
+          [11, "factory.createNodeRunQueries"],
+          [11, "planWindow"],
+          [19, "id"],
+          [19, "clock"],
+          [20, "factory.createHumanGatePersistenceParticipantInTx"],
+          [20, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [21, "factory.createTaskGateQueries"],
+          [21, "participant.createTaskGateQueries.listContexts"],
+          [22, "journal.latestGateRevisionTx"],
+          [23, "id"],
+          [23, "journal.beginTx"],
+          [29, "journal.commitTx"],
+          [36, "journal.completeTx"],
+          [41, "journal.beginTx"],
+          [47, "journal.markPreparedTx"],
+          [53, "factory.createNodeRunQueries"],
+          [53, "participant.createNodeRunQueries.listDispatchFacts"],
+          [54, "factory.createNodeOutputQueries"],
+          [54, "participant.createNodeOutputQueries.runsWithOutput"],
+          [58, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [58, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [58, "clock"],
+          [60, "clock"],
+          [64, "clock"],
+          [81, "clock"],
+          [85, "factory.createNodeRunQueries"],
+          [85, "participant.createNodeRunQueries.humanGateProjection"],
+          [89, "factory.createTaskDecisionParticipantInTx"],
+          [89, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [108, "id"],
+          [116, "journal.commitTx"],
+          [123, "journal.completeTx"],
+          [151, "barrier"],
+          [151, "publish"],
+          [151, "lockB.exit"]
+        ],
+        "stepDetails": "a3e947fafa5e99da3487ded0",
+        "statementCount": 145,
+        "statements": "f993b72fbaadfb09d9d8d95e",
+        "rows": "2c1f0ed7a0190bb0ee535225",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "2",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "1",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "0",
+            "<ulid5>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "151 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q05c the scheduler tick: a redispatch, then a non-recoverable refusal": [
+      {
+        "label": "the redispatch",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "factory.createTaskGateQueries"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [21, "factory.createNodeRunQueries"],
+          [21, "participant.createNodeRunQueries.listDispatchFacts"],
+          [22, "factory.createNodeOutputQueries"],
+          [22, "participant.createNodeOutputQueries.runsWithOutput"],
+          [26, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [26, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [26, "clock"],
+          [28, "clock"],
+          [32, "clock"],
+          [49, "clock"],
+          [53, "id"],
+          [65, "publish"],
+          [65, "lockB.exit"]
+        ],
+        "stepDetails": "b8df26ff0f4f9dfdc8b50015",
+        "statementCount": 59,
+        "statements": "04818597bfa7fa0272bbf805",
+        "rows": "7ef3ccbbc16dda379ccec14d",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid7>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid7>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "65 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "65 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
+        ]
+      },
+      {
+        "label": "the refusal",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "clock"],
+          [9, "lockB.exit"]
+        ],
+        "stepDetails": "aa120a9f55621c0a631253c7",
+        "statementCount": 9,
+        "statements": "da12263e9e35b37bff609187",
+        "rows": "f925acc60ad747d055d08c4e",
+        "committed": [],
+        "logs": [
+          "9 WARN  [clarify-auto-dispatch] deferred auto-redispatch hit a NON-recoverable conflict — markers cleared, back to the manual board track taskId=t_<ulid0> reason=task-question-unsafe-dispatch-target"
+        ]
+      }
+    ],
+    "Q01 the decision refusals (every world seeded first; no call writes)": [
+      {
+        "label": "no entry ids",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "entry-ids-required",
+            "category": "validation",
+            "message": "entryIds (a non-empty array of task_question ids) is required",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a task that is not there",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t_missing not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "ce1fe7a7c0264ff79cda0813",
+        "statementCount": 2,
+        "statements": "5e51c233aa7e9adb75c259bc",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a closed task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> is done; it will not re-enter scheduling, so questions cannot be created or dispatched on it",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 2,
+        "statements": "198f8610a6bd3a5f336b00f2",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "an unsealed entry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-sealed",
+            "category": "conflict",
+            "message": "cannot dispatch 1 question(s) (tq_<ulid1>): their answer is not sealed yet. Seal (answer) every question before dispatching it.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 4,
+        "statements": "2a886d89fe25bab7906b1e36",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a shard-less entry onto the shared member host",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-member-shardless-dispatch",
+            "category": "validation",
+            "message": "cannot dispatch 'manual' entry tq_<ulid1> to the shared workgroup member host node '__wg_member__': it has no shard binding to select a member (manual questions and non-member-round entries resolve to a null shard). Reassign or withdraw it.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 3,
+        "statements": "7e9e58d61d1652dfce0665b0",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a cross round split across two handlers",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-round-multi-target",
+            "category": "conflict",
+            "message": "round nr_<ulid3> has open designer questions for multiple handler nodes (designer, other); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 4,
+        "statements": "629220317414c8cc623329aa",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "an unparseable snapshot",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-snapshot-unparseable",
+            "category": "conflict",
+            "message": "task t_<ulid0> workflow snapshot is not valid JSON; cannot compute dispatch frontier",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 4,
+        "statements": "bc072b6f0c9458f81bb16f4b",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a designer whose sibling still waits",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-designer-not-ready",
+            "category": "conflict",
+            "message": "cannot dispatch designer 'designer' (loop 0): sibling cross-clarify node(s) still awaiting an answer (cc2). Answer all of the designer's cross-clarify rounds before dispatching so it reruns with the full feedback in one batch.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [9, "lockB.exit"]
+        ],
+        "stepDetails": "99683297677821bb4436f768",
+        "statementCount": 9,
+        "statements": "4fc4407ba8b69e671ee61a77",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a never-run frontier target",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "c7c32802e4f5c7def4f27388",
+        "statementCount": 5,
+        "statements": "ecfd57432ce587cc47cc2c15",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a never-run frontier shard",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier '__wg_member__' (shard 'assign-Z'): no prior node_run to inherit",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "planWindow"],
+          [14, "lockB.exit"]
+        ],
+        "stepDetails": "b973245a81715f9a4b3494c8",
+        "statementCount": 9,
+        "statements": "97269242ab3dfc93eedced81",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "an open rerun on the target before the transaction",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-node-dispatch-in-flight",
+            "category": "conflict",
+            "message": "cannot dispatch to 'designer': it has an unfinished rerun obligation (run nr_<ulid8>: pending) or an open dispatched question of a different kind. Dispatch the remaining questions after that node's run finishes.",
+            "details": {
+              "nodeId": "designer",
+              "runId": "nr_<ulid8>",
+              "runStatus": "pending"
+            }
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listDispatchFacts"],
+          [11, "factory.createNodeOutputQueries"],
+          [11, "participant.createNodeOutputQueries.runsWithOutput"],
+          [13, "lockB.exit"]
+        ],
+        "stepDetails": "1cb500184a4cb6b52e96915a",
+        "statementCount": 13,
+        "statements": "b1e7cb25f2f533f35006f9d0",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04a an automatic dispatch at convergence ordinal 2": [
+      {
+        "label": "ordinal 2",
+        "outcome": {
+          "ok": "c7863a469fe8775a76654df2"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "planWindow"],
+          [12, "clock"],
+          [13, "factory.createHumanGatePersistenceParticipantInTx"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [14, "factory.createTaskGateQueries"],
+          [14, "participant.createTaskGateQueries.listContexts"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "factory.createNodeOutputQueries"],
+          [17, "participant.createNodeOutputQueries.runsWithOutput"],
+          [21, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [21, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [21, "clock"],
+          [23, "clock"],
+          [27, "clock"],
+          [44, "clock"],
+          [60, "publish"],
+          [60, "lockB.exit"]
+        ],
+        "stepDetails": "6fe8ba919dde85f668ef2f03",
+        "statementCount": 54,
+        "statements": "de7cbeb9cedb8ef489d09662",
+        "rows": "3c7954ee1e4201a318af2a64",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:op_rfc689_auto",
+            "3",
+            "op_rfc689_auto",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "60 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q03b an idempotency key bound to another request": [
+      {
+        "label": "the keyed decision",
+        "outcome": {
+          "ok": "2a8847b459dfccf665f0ec6b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [40, "journal.beginTx"],
+          [46, "journal.markPreparedTx"],
+          [52, "factory.createNodeRunQueries"],
+          [52, "participant.createNodeRunQueries.listDispatchFacts"],
+          [53, "factory.createNodeOutputQueries"],
+          [53, "participant.createNodeOutputQueries.runsWithOutput"],
+          [57, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [57, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [57, "clock"],
+          [59, "clock"],
+          [63, "clock"],
+          [80, "clock"],
+          [84, "factory.createNodeRunQueries"],
+          [84, "participant.createNodeRunQueries.humanGateProjection"],
+          [88, "factory.createTaskDecisionParticipantInTx"],
+          [88, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [107, "id"],
+          [115, "journal.commitTx"],
+          [122, "journal.completeTx"],
+          [150, "barrier"],
+          [150, "publish"],
+          [150, "lockB.exit"]
+        ],
+        "stepDetails": "574a00077e33b7a7380f8f76",
+        "statementCount": 144,
+        "statements": "39b315f233640f3102ca9b46",
+        "rows": "50fa3fe05df95d641f51bc5c",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "2",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "1",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "0",
+            "<ulid5>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "150 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "the same key on another request",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-idempotency-conflict",
+            "category": "conflict",
+            "message": "question dispatch idempotency key is already bound to another request",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "787955e3835da832feddcc48",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04g the empty exits of an automatic dispatch": [
+      {
+        "label": "no entry ids",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "nothing requested",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 2,
+        "statements": "d99fe572f18ce722135ae689",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "no target",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 3,
+        "statements": "14709850972a1fcf41c6bdc0",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02b an explicit stale gate revision rolls the legacy seed back": [
+      {
+        "label": "gate revision 7 is stale",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-stale",
+            "category": "conflict",
+            "message": "question gate revision changed (expected 7, current 1)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "planWindow"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [20, "factory.createTaskGateQueries"],
+          [20, "participant.createTaskGateQueries.listContexts"],
+          [21, "journal.latestGateRevisionTx"],
+          [22, "id"],
+          [22, "journal.beginTx"],
+          [28, "journal.commitTx"],
+          [35, "journal.completeTx"],
+          [41, "lockB.exit"]
+        ],
+        "stepDetails": "29b11306a725f8bca381ae1a",
+        "statementCount": 35,
+        "statements": "650fd768ec14bb599ca22f84",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04c an automatic dispatch with no identity and three frontier plans": [
+      {
+        "label": "three plans",
+        "outcome": {
+          "ok": "e24d76f991e89bb06533f6ec"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "participant.createNodeRunQueries.listFields"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "planWindow"],
+          [29, "clock"],
+          [30, "factory.createHumanGatePersistenceParticipantInTx"],
+          [30, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [31, "factory.createTaskGateQueries"],
+          [31, "participant.createTaskGateQueries.listContexts"],
+          [33, "factory.createNodeRunQueries"],
+          [33, "participant.createNodeRunQueries.listDispatchFacts"],
+          [34, "factory.createNodeOutputQueries"],
+          [34, "participant.createNodeOutputQueries.runsWithOutput"],
+          [38, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [38, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [38, "clock"],
+          [40, "clock"],
+          [44, "clock"],
+          [61, "clock"],
+          [63, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [63, "clock"],
+          [64, "clock"],
+          [81, "clock"],
+          [83, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [83, "clock"],
+          [84, "clock"],
+          [101, "clock"],
+          [105, "id"],
+          [105, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [105, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [128, "publish"],
+          [128, "lockB.exit"]
+        ],
+        "stepDetails": "050d9de7fcba95569ec31204",
+        "statementCount": 108,
+        "statements": "2da76848a57e5ac9ce856a49",
+        "rows": "edba8e496029f4f64d792fff",
+        "committed": [
+          [
+            "committed-event:<sha3>",
+            "task.node-statuses-transitioned.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid14>",
+            "0",
+            "question-dispatch:t_<ulid0>:<ulid14>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ],
+          [
+            "committed-event:<sha5>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid14>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid14>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ]
+        ],
+        "logs": [
+          "128 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=3 deferredEntryCount=0 affectedNodeCount=2 frontierRerunCount=3"
+        ]
+      }
+    ],
+    "Q02h a decision over mixed causes staged at one instant (the cause priority breaks the tie: self first)": [
+      {
+        "label": "one instant",
+        "outcome": {
+          "ok": "e7ed8292ebd99f42c90309cc"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "planWindow"],
+          [15, "id"],
+          [15, "clock"],
+          [16, "factory.createHumanGatePersistenceParticipantInTx"],
+          [16, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "id"],
+          [19, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [32, "journal.completeTx"],
+          [37, "journal.beginTx"],
+          [43, "journal.markPreparedTx"],
+          [49, "factory.createNodeRunQueries"],
+          [49, "participant.createNodeRunQueries.listDispatchFacts"],
+          [50, "factory.createNodeOutputQueries"],
+          [50, "participant.createNodeOutputQueries.runsWithOutput"],
+          [56, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [56, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [56, "clock"],
+          [58, "clock"],
+          [62, "clock"],
+          [79, "clock"],
+          [83, "factory.createNodeRunQueries"],
+          [83, "participant.createNodeRunQueries.humanGateProjection"],
+          [87, "factory.createTaskDecisionParticipantInTx"],
+          [87, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [106, "id"],
+          [114, "journal.commitTx"],
+          [121, "journal.completeTx"],
+          [149, "barrier"],
+          [149, "publish"],
+          [149, "lockB.exit"]
+        ],
+        "stepDetails": "b152cfc9dce959142dfeefdf",
+        "statementCount": 143,
+        "statements": "b2d6914c445c39c24b9136dc",
+        "rows": "5964fc0a2a6e9ab5921adf73",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "2",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid3>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "1",
+            "<ulid5>",
+            "human-gate-node-run:nr_<ulid3>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid5>",
+            "0",
+            "<ulid5>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "149 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=1 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ]
+  },
+  "sqlite": {
+    "Q05b the deferred dispatch refused: the predicate clears or keeps the markers": [
+      {
+        "label": "cleared",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "clearMarkersOn"],
+          [5, "clock"],
+          [6, "lockB.exit"]
+        ],
+        "stepDetails": "713472bac8f9e4af74d0b5d7",
+        "statementCount": 6,
+        "statements": "964bddae1a142338fa911a7d",
+        "rows": "d02f4a2ef8d6ad8c505b0079",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "kept",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "clearMarkersOn"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "520518a30bd9f86f66d33232",
+        "statementCount": 5,
+        "statements": "78e6445b0ab15767910101db",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03b an idempotency key bound to another request": [
+      {
+        "label": "the keyed decision",
+        "outcome": {
+          "ok": "03473dcb2660558a5d3bdd06"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [37, "journal.markPreparedTx"],
+          [42, "factory.createNodeRunQueries"],
+          [42, "participant.createNodeRunQueries.listDispatchFacts"],
+          [43, "factory.createNodeOutputQueries"],
+          [43, "participant.createNodeOutputQueries.runsWithOutput"],
+          [46, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [46, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [46, "clock"],
+          [48, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [64, "factory.createNodeRunQueries"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "factory.createTaskDecisionParticipantInTx"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [113, "barrier"],
+          [113, "publish"],
+          [113, "lockB.exit"]
+        ],
+        "stepDetails": "c78b42b36fc6f6c08c02b203",
+        "statementCount": 113,
+        "statements": "40d9d577c8e4c809900fea9d",
+        "rows": "5d1732d908a7dea85f4db4e8",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "2",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "1",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "0",
+            "<ulid6>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "113 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "the same key on another request",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-idempotency-conflict",
+            "category": "conflict",
+            "message": "question dispatch idempotency key is already bound to another request",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "30b9202cd024795fbcd5594f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02c a decision over mixed causes on one home (self first, designers deferred)": [
+      {
+        "label": "mixed",
+        "outcome": {
+          "ok": "eb6e9590ee6df10a8808a34d"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [12, "factory.createRunSelectionReader"],
+          [12, "participant.createRunSelectionReader.familyHistory"],
+          [13, "id"],
+          [14, "id"],
+          [14, "clock"],
+          [15, "factory.createHumanGatePersistenceParticipantInTx"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "factory.createTaskGateQueries"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "journal.latestGateRevisionTx"],
+          [17, "id"],
+          [17, "journal.beginTx"],
+          [21, "journal.commitTx"],
+          [26, "journal.completeTx"],
+          [30, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [39, "factory.createNodeRunQueries"],
+          [39, "participant.createNodeRunQueries.listDispatchFacts"],
+          [40, "factory.createNodeOutputQueries"],
+          [40, "participant.createNodeOutputQueries.runsWithOutput"],
+          [44, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [44, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [44, "clock"],
+          [46, "clock"],
+          [49, "clock"],
+          [60, "clock"],
+          [62, "factory.createNodeRunQueries"],
+          [62, "participant.createNodeRunQueries.humanGateProjection"],
+          [66, "factory.createTaskDecisionParticipantInTx"],
+          [66, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [80, "id"],
+          [87, "journal.commitTx"],
+          [92, "journal.completeTx"],
+          [111, "barrier"],
+          [111, "publish"],
+          [111, "lockB.exit"]
+        ],
+        "stepDetails": "6625283ff3b7a338cabe1ffb",
+        "statementCount": 111,
+        "statements": "a3825d032a9b24edde9ba657",
+        "rows": "86fba321366a26253465284f",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid8>",
+            "2",
+            "<ulid8>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid8>",
+            "1",
+            "<ulid8>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid8>",
+            "0",
+            "<ulid8>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "111 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=2 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q04f an automatic dispatch blocked inside its transaction": [
+      {
+        "label": "a concurrent dispatch won",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-node-dispatch-in-flight",
+            "category": "conflict",
+            "message": "cannot dispatch to 'designer': it has an unfinished rerun obligation (run nr_<ulid7>: pending) or an open dispatched question of a different kind (a concurrent dispatch won). Dispatch the remaining questions after that node's run finishes.",
+            "details": {
+              "nodeId": "designer",
+              "runId": "nr_<ulid7>",
+              "runStatus": "pending"
+            }
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listFields"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [14, "factory.createRunSelectionReader"],
+          [14, "participant.createRunSelectionReader.familyHistory"],
+          [30, "id"],
+          [30, "clock"],
+          [31, "factory.createHumanGatePersistenceParticipantInTx"],
+          [31, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [31, "factory.createTaskGateQueries"],
+          [31, "participant.createTaskGateQueries.listContexts"],
+          [33, "factory.createNodeRunQueries"],
+          [33, "participant.createNodeRunQueries.listDispatchFacts"],
+          [34, "factory.createNodeOutputQueries"],
+          [34, "participant.createNodeOutputQueries.runsWithOutput"],
+          [38, "lockB.exit"]
+        ],
+        "stepDetails": "66d6ca8559c17c6dc1f1ae61",
+        "statementCount": 38,
+        "statements": "9462bf8736ddb785acc565bc",
+        "rows": "63191515662d5426ea053855",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03d an uncommitted operation holds the same key": [
+      {
+        "label": "not committed yet",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-conflict",
+            "category": "conflict",
+            "message": "question dispatch operation 'op_<ulid7>' has not committed",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [36, "lockB.exit"]
+        ],
+        "stepDetails": "756dee4b896269a6bfad53d2",
+        "statementCount": 36,
+        "statements": "463ec003de6f6807691978df",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04a an automatic dispatch at convergence ordinal 2": [
+      {
+        "label": "ordinal 2",
+        "outcome": {
+          "ok": "c7863a469fe8775a76654df2"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [10, "factory.createRunSelectionReader"],
+          [10, "participant.createRunSelectionReader.familyHistory"],
+          [11, "id"],
+          [11, "clock"],
+          [12, "factory.createHumanGatePersistenceParticipantInTx"],
+          [12, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [12, "factory.createTaskGateQueries"],
+          [12, "participant.createTaskGateQueries.listContexts"],
+          [14, "factory.createNodeRunQueries"],
+          [14, "participant.createNodeRunQueries.listDispatchFacts"],
+          [15, "factory.createNodeOutputQueries"],
+          [15, "participant.createNodeOutputQueries.runsWithOutput"],
+          [18, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [18, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [18, "clock"],
+          [20, "clock"],
+          [23, "clock"],
+          [34, "clock"],
+          [44, "publish"],
+          [44, "lockB.exit"]
+        ],
+        "stepDetails": "0480d058ec56cc922c09e2bb",
+        "statementCount": 44,
+        "statements": "79fcd8d26e79d54ca9a14772",
+        "rows": "b4dc202af0889376ec510358",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:op_rfc689_auto",
+            "3",
+            "op_rfc689_auto",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "44 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q06b the borrow: the self ledger alone": [
+      {
+        "label": "the self ledger alone",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listDispatchFacts"],
+          [5, "factory.createNodeOutputQueries"],
+          [5, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "e4d0c186a4bf1654e820bf60",
+        "statementCount": 6,
+        "statements": "7eedd04906b438c84184c6f5",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04d an automatic dispatch loses a concurrent claim (empty result)": [
+      {
+        "label": "claimed meanwhile",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listFields"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [10, "factory.createRunSelectionReader"],
+          [10, "participant.createRunSelectionReader.familyHistory"],
+          [12, "id"],
+          [12, "clock"],
+          [13, "factory.createHumanGatePersistenceParticipantInTx"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [13, "factory.createTaskGateQueries"],
+          [13, "participant.createTaskGateQueries.listContexts"],
+          [16, "lockB.exit"]
+        ],
+        "stepDetails": "2d891936753faaae5e8a7c2d",
+        "statementCount": 16,
+        "statements": "e45fc491e38f59c81344edc4",
+        "rows": "0c2f86e06ae92c61af5b8680",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02g an explicit task revision the acceptance refuses": [
+      {
+        "label": "task revision 99",
+        "outcome": {
+          "error": {
+            "class": "ConcurrentTaskTransition",
+            "code": "concurrent-task-transition",
+            "category": "conflict",
+            "message": "task t_<ulid0> status changed concurrently (expected one of [awaiting_human]) — human-gate revision changed (expected 99, current 3)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [37, "journal.markPreparedTx"],
+          [42, "factory.createNodeRunQueries"],
+          [42, "participant.createNodeRunQueries.listDispatchFacts"],
+          [43, "factory.createNodeOutputQueries"],
+          [43, "participant.createNodeOutputQueries.runsWithOutput"],
+          [46, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [46, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [46, "clock"],
+          [48, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [64, "factory.createNodeRunQueries"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "factory.createTaskDecisionParticipantInTx"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [75, "lockB.exit"]
+        ],
+        "stepDetails": "8c116127e5b6705b2be9b39d",
+        "statementCount": 75,
+        "statements": "ea6a886843b4ae2d4b70970e",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q06a the borrow: no dispatched entry, then the designer ledger alone": [
+      {
+        "label": "no dispatched entry",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "85ea815b8be83fea6592aaf6",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "the designer ledger alone",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "e4d0c186a4bf1654e820bf60",
+        "statementCount": 5,
+        "statements": "0b2891bab072601afd862d58",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04c an automatic dispatch with no identity and three frontier plans": [
+      {
+        "label": "three plans",
+        "outcome": {
+          "ok": "e24d76f991e89bb06533f6ec"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "participant.createNodeRunQueries.listFields"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [13, "factory.createRunSelectionReader"],
+          [13, "participant.createRunSelectionReader.familyHistory"],
+          [14, "id"],
+          [19, "factory.createRunSelectionReader"],
+          [19, "participant.createRunSelectionReader.familyHistory"],
+          [20, "id"],
+          [25, "factory.createRunSelectionReader"],
+          [25, "participant.createRunSelectionReader.familyHistory"],
+          [26, "id"],
+          [26, "clock"],
+          [27, "factory.createHumanGatePersistenceParticipantInTx"],
+          [27, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [27, "factory.createTaskGateQueries"],
+          [27, "participant.createTaskGateQueries.listContexts"],
+          [29, "factory.createNodeRunQueries"],
+          [29, "participant.createNodeRunQueries.listDispatchFacts"],
+          [30, "factory.createNodeOutputQueries"],
+          [30, "participant.createNodeOutputQueries.runsWithOutput"],
+          [33, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [33, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [33, "clock"],
+          [35, "clock"],
+          [38, "clock"],
+          [49, "clock"],
+          [50, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [50, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [63, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [63, "clock"],
+          [64, "clock"],
+          [75, "clock"],
+          [77, "id"],
+          [77, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [77, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [92, "publish"],
+          [92, "lockB.exit"]
+        ],
+        "stepDetails": "4e514540ad0737c9fab071b1",
+        "statementCount": 92,
+        "statements": "cca01930a87f2bf132e61a75",
+        "rows": "3dcea0f4801ba55833623812",
+        "committed": [
+          [
+            "committed-event:<sha3>",
+            "task.node-statuses-transitioned.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid14>",
+            "0",
+            "question-dispatch:t_<ulid0>:<ulid14>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ],
+          [
+            "committed-event:<sha5>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid14>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid14>",
+            "human-gate-node-run:nr_<ulid4>",
+            null
+          ]
+        ],
+        "logs": [
+          "92 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=3 deferredEntryCount=0 affectedNodeCount=2 frontierRerunCount=3"
+        ]
+      }
+    ],
+    "Q03g the task closes before the decision commits (the in-transaction refusal)": [
+      {
+        "label": "closed meanwhile",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> became canceled before dispatch committed; nothing stamped or minted",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [21, "id"],
+          [22, "id"],
+          [22, "clock"],
+          [23, "factory.createHumanGatePersistenceParticipantInTx"],
+          [23, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [23, "factory.createTaskGateQueries"],
+          [23, "participant.createTaskGateQueries.listContexts"],
+          [25, "lockB.exit"]
+        ],
+        "stepDetails": "b5aa0a4e8475e035b7c2ac38",
+        "statementCount": 25,
+        "statements": "4e0c2ca0bc64d7d59beb453f",
+        "rows": "e2b8f9ecea3ecb9fc46f7a90",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q05a the deferred dispatch: nothing queued, then the queue": [
+      {
+        "label": "nothing queued",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "lockB.exit"]
+        ],
+        "stepDetails": "010f3e7ad152d0e1b9bd8911",
+        "statementCount": 1,
+        "statements": "c8a739d39914f36baae088c6",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "the queue",
+        "outcome": {
+          "ok": "ddc863268bc8c4a29d1fd1e5"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [16, "clock"],
+          [17, "factory.createHumanGatePersistenceParticipantInTx"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.listDispatchFacts"],
+          [20, "factory.createNodeOutputQueries"],
+          [20, "participant.createNodeOutputQueries.runsWithOutput"],
+          [23, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [23, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [23, "clock"],
+          [25, "clock"],
+          [28, "clock"],
+          [39, "clock"],
+          [41, "id"],
+          [49, "publish"],
+          [49, "lockB.exit"]
+        ],
+        "stepDetails": "06eee32152998ecf7cfe178a",
+        "statementCount": 49,
+        "statements": "7ffd978a8b1fa0a3027d7fc9",
+        "rows": "379b0987c6ace29fb69cffd3",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid8>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid8>",
+            "human-gate-node-run:nr_<ulid3>",
+            null
+          ]
+        ],
+        "logs": [
+          "49 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=2 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q02d decisions with nothing to dispatch (nothing requested; no target)": [
+      {
+        "label": "nothing requested",
+        "outcome": {
+          "ok": "750672d8e66e7b3502a498a1"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "id"],
+          [4, "clock"],
+          [5, "factory.createHumanGatePersistenceParticipantInTx"],
+          [5, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [5, "factory.createTaskGateQueries"],
+          [5, "participant.createTaskGateQueries.listContexts"],
+          [6, "journal.latestGateRevisionTx"],
+          [7, "id"],
+          [7, "journal.beginTx"],
+          [11, "journal.commitTx"],
+          [16, "journal.completeTx"],
+          [20, "journal.beginTx"],
+          [24, "journal.markPreparedTx"],
+          [28, "factory.createNodeRunQueries"],
+          [28, "participant.createNodeRunQueries.listDispatchFacts"],
+          [29, "factory.createNodeOutputQueries"],
+          [29, "participant.createNodeOutputQueries.runsWithOutput"],
+          [31, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [31, "factory.createTaskDecisionParticipantInTx"],
+          [31, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [40, "id"],
+          [47, "journal.commitTx"],
+          [52, "journal.completeTx"],
+          [71, "barrier"],
+          [71, "publish"],
+          [71, "lockB.exit"]
+        ],
+        "stepDetails": "7f9190e64c01290771bb7227",
+        "statementCount": 71,
+        "statements": "ddcdc80c575493e7874ddcfb",
+        "rows": "4a0e000263c18d83a14836f6",
+        "committed": [
+          [
+            "committed-event:<sha7>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "1",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "committed-event:<sha9>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "2",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "0",
+            "<ulid2>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "71 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=0 deferredEntryCount=0 affectedNodeCount=0 frontierRerunCount=0"
+        ]
+      },
+      {
+        "label": "no target",
+        "outcome": {
+          "ok": "4d589a3b89bbdbfeb15ba441"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [5, "id"],
+          [5, "clock"],
+          [6, "factory.createHumanGatePersistenceParticipantInTx"],
+          [6, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [6, "factory.createTaskGateQueries"],
+          [6, "participant.createTaskGateQueries.listContexts"],
+          [7, "journal.latestGateRevisionTx"],
+          [8, "journal.beginTx"],
+          [12, "journal.markPreparedTx"],
+          [16, "factory.createNodeRunQueries"],
+          [16, "participant.createNodeRunQueries.listDispatchFacts"],
+          [17, "factory.createNodeOutputQueries"],
+          [17, "participant.createNodeOutputQueries.runsWithOutput"],
+          [19, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [19, "factory.createTaskDecisionParticipantInTx"],
+          [19, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [28, "id"],
+          [35, "journal.commitTx"],
+          [40, "journal.completeTx"],
+          [59, "barrier"],
+          [59, "publish"],
+          [59, "lockB.exit"]
+        ],
+        "stepDetails": "e941f340ffaf25c6cb21e8fd",
+        "statementCount": 59,
+        "statements": "a7ea20253ba3ab51d5f84e6a",
+        "rows": "5438fb7890036c4ec85df60f",
+        "committed": [
+          [
+            "committed-event:<sha5>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "1",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "committed-event:<sha7>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "2",
+            "<ulid2>",
+            "human-gate-node-run:questions:t_<ulid0>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:5",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid2>",
+            "0",
+            "<ulid2>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "59 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=0 deferredEntryCount=0 affectedNodeCount=0 frontierRerunCount=0"
+        ]
+      }
+    ],
+    "Q03c an in-transaction replay of a committed operation (receipt not replayed)": [
+      {
+        "label": "the in-transaction replay",
+        "outcome": {
+          "ok": "682e79b9901e78855f3a19c8"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [36, "publish"],
+          [36, "lockB.exit"]
+        ],
+        "stepDetails": "c199afd980cbd756d77197fc",
+        "statementCount": 36,
+        "statements": "3bad71ececd41c9819c0f767",
+        "rows": "a5da9a9c243bd28305db1189",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02f a decision backfills sealed_at from an answered round": [
+      {
+        "label": "backfill",
+        "outcome": {
+          "ok": "03473dcb2660558a5d3bdd06"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [5, "factory.createNodeRunQueries"],
+          [5, "participant.createNodeRunQueries.listFields"],
+          [8, "factory.createNodeRunQueries"],
+          [8, "participant.createNodeRunQueries.listFields"],
+          [11, "factory.createNodeRunQueries"],
+          [11, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [16, "factory.createRunSelectionReader"],
+          [16, "participant.createRunSelectionReader.familyHistory"],
+          [17, "id"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "factory.createTaskGateQueries"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [20, "journal.latestGateRevisionTx"],
+          [21, "id"],
+          [21, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [30, "journal.completeTx"],
+          [34, "journal.beginTx"],
+          [38, "journal.markPreparedTx"],
+          [43, "factory.createNodeRunQueries"],
+          [43, "participant.createNodeRunQueries.listDispatchFacts"],
+          [44, "factory.createNodeOutputQueries"],
+          [44, "participant.createNodeOutputQueries.runsWithOutput"],
+          [47, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [47, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [47, "clock"],
+          [49, "clock"],
+          [52, "clock"],
+          [63, "clock"],
+          [65, "factory.createNodeRunQueries"],
+          [65, "participant.createNodeRunQueries.humanGateProjection"],
+          [69, "factory.createTaskDecisionParticipantInTx"],
+          [69, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [83, "id"],
+          [90, "journal.commitTx"],
+          [95, "journal.completeTx"],
+          [114, "barrier"],
+          [114, "publish"],
+          [114, "lockB.exit"]
+        ],
+        "stepDetails": "c3ac5e62b58ff9bf3c2091cc",
+        "statementCount": 114,
+        "statements": "2765d6cd3b6118dfcfac5c7e",
+        "rows": "e057f8346c80c7fe7bec7504",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "2",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "1",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "0",
+            "<ulid6>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "114 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q03a a committed decision replayed before lock B": [
+      {
+        "label": "the decision",
+        "outcome": {
+          "ok": "03473dcb2660558a5d3bdd06"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [37, "journal.markPreparedTx"],
+          [42, "factory.createNodeRunQueries"],
+          [42, "participant.createNodeRunQueries.listDispatchFacts"],
+          [43, "factory.createNodeOutputQueries"],
+          [43, "participant.createNodeOutputQueries.runsWithOutput"],
+          [46, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [46, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [46, "clock"],
+          [48, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [64, "factory.createNodeRunQueries"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "factory.createTaskDecisionParticipantInTx"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [113, "barrier"],
+          [113, "publish"],
+          [113, "lockB.exit"]
+        ],
+        "stepDetails": "c3ac5e62b58ff9bf3c2091cc",
+        "statementCount": 113,
+        "statements": "6342316fb11253b237ba6e82",
+        "rows": "34f9f2a04556b101cfd88103",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "2",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "1",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "0",
+            "<ulid6>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "113 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "its replay",
+        "outcome": {
+          "ok": "fdd06eef35f935f44691e9a5"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "30b9202cd024795fbcd5594f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q06e the borrow: both ledgers consumed": [
+      {
+        "label": "consumed",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "360c71202a3a4a1669e81b2b",
+        "statementCount": 8,
+        "statements": "da14050d9726673e1ed63170",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q01 the decision refusals (every world seeded first; no call writes)": [
+      {
+        "label": "no entry ids",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "entry-ids-required",
+            "category": "validation",
+            "message": "entryIds (a non-empty array of task_question ids) is required",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a task that is not there",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task t_missing not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "ce1fe7a7c0264ff79cda0813",
+        "statementCount": 2,
+        "statements": "7a6378995bfd01fc0ae11aa2",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a closed task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal",
+            "category": "conflict",
+            "message": "task t_<ulid0> is done; it will not re-enter scheduling, so questions cannot be created or dispatched on it",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 2,
+        "statements": "cd4ed4c555ee82a31c517d60",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "an unsealed entry",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-not-sealed",
+            "category": "conflict",
+            "message": "cannot dispatch 1 question(s) (tq_<ulid1>): their answer is not sealed yet. Seal (answer) every question before dispatching it.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 4,
+        "statements": "0c8ca7cfb3244736be35dcd2",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a shard-less entry onto the shared member host",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-member-shardless-dispatch",
+            "category": "validation",
+            "message": "cannot dispatch 'manual' entry tq_<ulid1> to the shared workgroup member host node '__wg_member__': it has no shard binding to select a member (manual questions and non-member-round entries resolve to a null shard). Reassign or withdraw it.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 3,
+        "statements": "0ca8d97a369a16fb9f734c93",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a cross round split across two handlers",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-round-multi-target",
+            "category": "conflict",
+            "message": "round nr_<ulid3> has open designer questions for multiple handler nodes (designer, other); a cross-clarify round is consumed as a unit in v1 — reassign its designer questions to a single handler before dispatching.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 4,
+        "statements": "cf4d9282ef4aa50ddcb52299",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "an unparseable snapshot",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-snapshot-unparseable",
+            "category": "conflict",
+            "message": "task t_<ulid0> workflow snapshot is not valid JSON; cannot compute dispatch frontier",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 4,
+        "statements": "1e53737a5e0bc709cc265009",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a designer whose sibling still waits",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-designer-not-ready",
+            "category": "conflict",
+            "message": "cannot dispatch designer 'designer' (loop 0): sibling cross-clarify node(s) still awaiting an answer (cc2). Answer all of the designer's cross-clarify rounds before dispatching so it reruns with the full feedback in one batch.",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [9, "lockB.exit"]
+        ],
+        "stepDetails": "99683297677821bb4436f768",
+        "statementCount": 9,
+        "statements": "e5e16c6de9648af5d19bc541",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a never-run frontier target",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier 'fresh': no prior node_run to inherit. Safe first-run minting for never-run frontier targets is the next layer (RFC-120 §16 F3).",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "lockB.exit"]
+        ],
+        "stepDetails": "c7c32802e4f5c7def4f27388",
+        "statementCount": 5,
+        "statements": "a2b7595454a9c64c8ff68a95",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "a never-run frontier shard",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-unsafe-dispatch-target",
+            "category": "conflict",
+            "message": "cannot dispatch to frontier '__wg_member__' (shard 'assign-Z'): no prior node_run to inherit",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [12, "factory.createRunSelectionReader"],
+          [12, "participant.createRunSelectionReader.familyHistory"],
+          [13, "lockB.exit"]
+        ],
+        "stepDetails": "3371506433280ebd99e1f4dc",
+        "statementCount": 13,
+        "statements": "10cdd7b9051572a83fb4d4f3",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "an open rerun on the target before the transaction",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-node-dispatch-in-flight",
+            "category": "conflict",
+            "message": "cannot dispatch to 'designer': it has an unfinished rerun obligation (run nr_<ulid8>: pending) or an open dispatched question of a different kind. Dispatch the remaining questions after that node's run finishes.",
+            "details": {
+              "nodeId": "designer",
+              "runId": "nr_<ulid8>",
+              "runStatus": "pending"
+            }
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listDispatchFacts"],
+          [11, "factory.createNodeOutputQueries"],
+          [11, "participant.createNodeOutputQueries.runsWithOutput"],
+          [13, "lockB.exit"]
+        ],
+        "stepDetails": "1cb500184a4cb6b52e96915a",
+        "statementCount": 13,
+        "statements": "736ce9ad9c03736ca7f6e889",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02a a first decision (legacy seed) then a second fresh decision on the gate": [
+      {
+        "label": "the first decision",
+        "outcome": {
+          "ok": "03473dcb2660558a5d3bdd06"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [37, "journal.markPreparedTx"],
+          [42, "factory.createNodeRunQueries"],
+          [42, "participant.createNodeRunQueries.listDispatchFacts"],
+          [43, "factory.createNodeOutputQueries"],
+          [43, "participant.createNodeOutputQueries.runsWithOutput"],
+          [46, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [46, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [46, "clock"],
+          [48, "clock"],
+          [51, "clock"],
+          [62, "clock"],
+          [64, "factory.createNodeRunQueries"],
+          [64, "participant.createNodeRunQueries.humanGateProjection"],
+          [68, "factory.createTaskDecisionParticipantInTx"],
+          [68, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [82, "id"],
+          [89, "journal.commitTx"],
+          [94, "journal.completeTx"],
+          [113, "barrier"],
+          [113, "publish"],
+          [113, "lockB.exit"]
+        ],
+        "stepDetails": "94044d096db6737aa1bf7254",
+        "statementCount": 113,
+        "statements": "fb3784dfc722dc4941660685",
+        "rows": "5a64cdf546345ed743a5fd5e",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "2",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "1",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "0",
+            "<ulid6>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "113 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "a second fresh decision",
+        "outcome": {
+          "ok": "a1206d3b259244ff6213ad6d"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [14, "factory.createRunSelectionReader"],
+          [14, "participant.createRunSelectionReader.familyHistory"],
+          [15, "id"],
+          [16, "id"],
+          [16, "clock"],
+          [17, "factory.createHumanGatePersistenceParticipantInTx"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "journal.beginTx"],
+          [23, "journal.markPreparedTx"],
+          [28, "factory.createNodeRunQueries"],
+          [28, "participant.createNodeRunQueries.listDispatchFacts"],
+          [29, "factory.createNodeOutputQueries"],
+          [29, "participant.createNodeOutputQueries.runsWithOutput"],
+          [33, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [33, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [33, "clock"],
+          [35, "clock"],
+          [38, "clock"],
+          [49, "clock"],
+          [51, "factory.createNodeRunQueries"],
+          [51, "participant.createNodeRunQueries.humanGateProjection"],
+          [55, "factory.createTaskDecisionParticipantInTx"],
+          [55, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [69, "id"],
+          [76, "journal.commitTx"],
+          [81, "journal.completeTx"],
+          [100, "barrier"],
+          [100, "publish"],
+          [100, "lockB.exit"]
+        ],
+        "stepDetails": "5322a306efbcb58d09978b17",
+        "statementCount": 100,
+        "statements": "e33430446cd53c3eaeee5f10",
+        "rows": "96d55940977b57ba797daedf",
+        "committed": [
+          [
+            "committed-event:<sha6>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid9>",
+            "1",
+            "<ulid9>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid9>",
+            "2",
+            "<ulid9>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:5",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid9>",
+            "0",
+            "<ulid9>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "100 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q03f a writer-contention replay of the decision callback (SQLite)": [
+      {
+        "label": "the decision begin is contended once",
+        "outcome": {
+          "ok": "cc68e471b10aafdbfc15f3a2"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [33, "journal.beginTx"],
+          [35, "factory.createHumanGatePersistenceParticipantInTx"],
+          [35, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [35, "factory.createTaskGateQueries"],
+          [35, "participant.createTaskGateQueries.listContexts"],
+          [36, "journal.latestGateRevisionTx"],
+          [37, "id"],
+          [37, "journal.beginTx"],
+          [41, "journal.commitTx"],
+          [46, "journal.completeTx"],
+          [50, "journal.beginTx"],
+          [54, "journal.markPreparedTx"],
+          [59, "factory.createNodeRunQueries"],
+          [59, "participant.createNodeRunQueries.listDispatchFacts"],
+          [60, "factory.createNodeOutputQueries"],
+          [60, "participant.createNodeOutputQueries.runsWithOutput"],
+          [63, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [63, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [63, "clock"],
+          [65, "clock"],
+          [68, "clock"],
+          [79, "clock"],
+          [81, "factory.createNodeRunQueries"],
+          [81, "participant.createNodeRunQueries.humanGateProjection"],
+          [85, "factory.createTaskDecisionParticipantInTx"],
+          [85, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [99, "id"],
+          [106, "journal.commitTx"],
+          [111, "journal.completeTx"],
+          [130, "barrier"],
+          [130, "publish"],
+          [130, "lockB.exit"]
+        ],
+        "stepDetails": "6e21926196497f8ec2c1c11e",
+        "statementCount": 130,
+        "statements": "78ed75a1101ce6b67886819d",
+        "rows": "fe667e4a42cfb1a0eec4bade",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "2",
+            "<ulid7>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "1",
+            "<ulid7>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "0",
+            "<ulid7>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "34 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100",
+          "130 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q04b an automatic dispatch at ordinal 4 minting on the member host": [
+      {
+        "label": "ordinal 4",
+        "outcome": {
+          "ok": "eef7f615b647c8f53b035540"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [11, "factory.createRunSelectionReader"],
+          [11, "participant.createRunSelectionReader.familyHistory"],
+          [12, "id"],
+          [12, "clock"],
+          [13, "factory.createHumanGatePersistenceParticipantInTx"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [13, "factory.createTaskGateQueries"],
+          [13, "participant.createTaskGateQueries.listContexts"],
+          [15, "factory.createNodeRunQueries"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "factory.createNodeOutputQueries"],
+          [16, "participant.createNodeOutputQueries.runsWithOutput"],
+          [19, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [19, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [19, "clock"],
+          [21, "clock"],
+          [24, "clock"],
+          [35, "clock"],
+          [37, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [37, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [52, "publish"],
+          [52, "lockB.exit"]
+        ],
+        "stepDetails": "092823ec9f3429ff12297612",
+        "statementCount": 52,
+        "statements": "e333a2a4806ed7a529915640",
+        "rows": "89dbea4fbcbe86e8611ecfb3",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "task.node-statuses-transitioned.v1",
+            "committed-event-group:collaboration:op_rfc689_designer",
+            "4",
+            "op_rfc689_designer",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha3>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:op_rfc689_designer",
+            "5",
+            "op_rfc689_designer",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "52 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q02e decisions minting on the workgroup member and leader hosts": [
+      {
+        "label": "the member shard",
+        "outcome": {
+          "ok": "e4731f7af7c76210616de99a"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [12, "factory.createRunSelectionReader"],
+          [12, "participant.createRunSelectionReader.familyHistory"],
+          [13, "id"],
+          [14, "id"],
+          [14, "clock"],
+          [15, "factory.createHumanGatePersistenceParticipantInTx"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "factory.createTaskGateQueries"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "journal.latestGateRevisionTx"],
+          [17, "id"],
+          [17, "journal.beginTx"],
+          [21, "journal.commitTx"],
+          [26, "journal.completeTx"],
+          [30, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [39, "factory.createNodeRunQueries"],
+          [39, "participant.createNodeRunQueries.listDispatchFacts"],
+          [40, "factory.createNodeOutputQueries"],
+          [40, "participant.createNodeOutputQueries.runsWithOutput"],
+          [43, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [43, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [43, "clock"],
+          [45, "clock"],
+          [48, "clock"],
+          [59, "clock"],
+          [61, "factory.createNodeRunQueries"],
+          [61, "participant.createNodeRunQueries.humanGateProjection"],
+          [65, "factory.createTaskDecisionParticipantInTx"],
+          [65, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [79, "id"],
+          [86, "journal.commitTx"],
+          [91, "journal.completeTx"],
+          [110, "barrier"],
+          [110, "publish"],
+          [110, "lockB.exit"]
+        ],
+        "stepDetails": "4d9cbe08aa9c75f52e1bf15e",
+        "statementCount": 110,
+        "statements": "0ced065cf39e560dce593fb0",
+        "rows": "bf5bb85ef55aa94d82bd135b",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "2",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "1",
+            "<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid6>",
+            "0",
+            "<ulid6>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "110 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      },
+      {
+        "label": "the leader",
+        "outcome": {
+          "ok": "8566b2e8839c12642994eb3c"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [14, "factory.createRunSelectionReader"],
+          [14, "participant.createRunSelectionReader.familyHistory"],
+          [15, "id"],
+          [16, "id"],
+          [16, "clock"],
+          [17, "factory.createHumanGatePersistenceParticipantInTx"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [18, "journal.latestGateRevisionTx"],
+          [19, "journal.beginTx"],
+          [23, "journal.markPreparedTx"],
+          [28, "factory.createNodeRunQueries"],
+          [28, "participant.createNodeRunQueries.listDispatchFacts"],
+          [29, "factory.createNodeOutputQueries"],
+          [29, "participant.createNodeOutputQueries.runsWithOutput"],
+          [33, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [33, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [33, "clock"],
+          [35, "clock"],
+          [38, "clock"],
+          [49, "clock"],
+          [51, "factory.createNodeRunQueries"],
+          [51, "participant.createNodeRunQueries.humanGateProjection"],
+          [55, "factory.createTaskDecisionParticipantInTx"],
+          [55, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [69, "id"],
+          [76, "journal.commitTx"],
+          [81, "journal.completeTx"],
+          [100, "barrier"],
+          [100, "publish"],
+          [100, "lockB.exit"]
+        ],
+        "stepDetails": "587f8cf52a50a4d1b2cb267f",
+        "statementCount": 100,
+        "statements": "3c477f3c8c08e5b5f156b2a8",
+        "rows": "891e8d3f3b43cc987f9f8100",
+        "committed": [
+          [
+            "committed-event:<sha6>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "1",
+            "<ulid7>",
+            "human-gate-node-run:mo_<ulid10>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "2",
+            "<ulid7>",
+            "human-gate-node-run:mo_<ulid10>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:5",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "0",
+            "<ulid7>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "100 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q06d the borrow: two open ledgers on disjoint chains (refused)": [
+      {
+        "label": "disjoint chains",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-borrow-ledger-conflict",
+            "category": "conflict",
+            "message": "node 'designer' (iter 0) has multiple open reassignment ledgers (dispatched designer open (run self), dispatched self/questioner open (run self)); they are separate pending reruns with mutually-exclusive causes that would duplicate execution — resolve / serialize them before the node reruns.",
+            "details": null
+          }
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "2e02c5fa7f6eba66b259365f",
+        "statementCount": 8,
+        "statements": "7746bfce34fbb9d93106626c",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q02b an explicit stale gate revision rolls the legacy seed back": [
+      {
+        "label": "gate revision 7 is stale",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "human-gate-operation-stale",
+            "category": "conflict",
+            "message": "question gate revision changed (expected 7, current 1)",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [17, "id"],
+          [17, "clock"],
+          [18, "factory.createHumanGatePersistenceParticipantInTx"],
+          [18, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [18, "factory.createTaskGateQueries"],
+          [18, "participant.createTaskGateQueries.listContexts"],
+          [19, "journal.latestGateRevisionTx"],
+          [20, "id"],
+          [20, "journal.beginTx"],
+          [24, "journal.commitTx"],
+          [29, "journal.completeTx"],
+          [34, "lockB.exit"]
+        ],
+        "stepDetails": "5fab9f1ad3b079d76053c60c",
+        "statementCount": 34,
+        "statements": "b8cac014edc3c521090ff156",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q06c the borrow: two open ledgers on one chain (coalesced)": [
+      {
+        "label": "one chain",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [
+          [2, "factory.createNodeRunQueries"],
+          [2, "participant.createNodeRunQueries.listDispatchFacts"],
+          [3, "factory.createNodeOutputQueries"],
+          [3, "participant.createNodeOutputQueries.runsWithOutput"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listDispatchFacts"],
+          [7, "factory.createNodeOutputQueries"],
+          [7, "participant.createNodeOutputQueries.runsWithOutput"]
+        ],
+        "stepDetails": "360c71202a3a4a1669e81b2b",
+        "statementCount": 8,
+        "statements": "da14050d9726673e1ed63170",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04e an automatic dispatch whose target moves meanwhile": [
+      {
+        "label": "reassigned meanwhile",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-question-target-changed",
+            "category": "conflict",
+            "message": "task question tq_<ulid1> was reassigned to a different handler while this dispatch was being planned. Re-run the dispatch to plan against the new target.",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listFields"],
+          [9, "factory.createNodeRunQueries"],
+          [9, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [14, "factory.createRunSelectionReader"],
+          [14, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [16, "clock"],
+          [17, "factory.createHumanGatePersistenceParticipantInTx"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [20, "lockB.exit"]
+        ],
+        "stepDetails": "dc655129fcb427d2b948cd76",
+        "statementCount": 20,
+        "statements": "60e8abc5fa87a8fb12c52a86",
+        "rows": "91f561a1b3336d0417a04cb4",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q04h a writer-contention replay of the automatic callback (SQLite)": [
+      {
+        "label": "the node-status append is contended once",
+        "outcome": {
+          "ok": "eef7f615b647c8f53b035540"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "factory.createNodeRunQueries"],
+          [3, "participant.createNodeRunQueries.listFields"],
+          [6, "factory.createNodeRunQueries"],
+          [6, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [11, "factory.createRunSelectionReader"],
+          [11, "participant.createRunSelectionReader.familyHistory"],
+          [12, "id"],
+          [12, "clock"],
+          [13, "factory.createHumanGatePersistenceParticipantInTx"],
+          [13, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [13, "factory.createTaskGateQueries"],
+          [13, "participant.createTaskGateQueries.listContexts"],
+          [15, "factory.createNodeRunQueries"],
+          [15, "participant.createNodeRunQueries.listDispatchFacts"],
+          [16, "factory.createNodeOutputQueries"],
+          [16, "participant.createNodeOutputQueries.runsWithOutput"],
+          [19, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [19, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [19, "clock"],
+          [21, "clock"],
+          [24, "clock"],
+          [35, "clock"],
+          [37, "id"],
+          [37, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [37, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [39, "factory.createHumanGatePersistenceParticipantInTx"],
+          [39, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [39, "factory.createTaskGateQueries"],
+          [39, "participant.createTaskGateQueries.listContexts"],
+          [41, "factory.createNodeRunQueries"],
+          [41, "participant.createNodeRunQueries.listDispatchFacts"],
+          [42, "factory.createNodeOutputQueries"],
+          [42, "participant.createNodeOutputQueries.runsWithOutput"],
+          [45, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [45, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [45, "clock"],
+          [47, "clock"],
+          [50, "clock"],
+          [61, "clock"],
+          [63, "id"],
+          [63, "factory.createTaskNodeStatusEventsParticipantInTx"],
+          [63, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
+          [78, "publish"],
+          [78, "lockB.exit"]
+        ],
+        "stepDetails": "d4b3a5ab622de5aeb763ce6c",
+        "statementCount": 78,
+        "statements": "625cc9aa88c7310ffe04cd60",
+        "rows": "16e303aefc4be43f0d496837",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "task.node-statuses-transitioned.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid6>",
+            "0",
+            "question-dispatch:t_<ulid0>:<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ],
+          [
+            "committed-event:<sha3>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid6>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid6>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "38 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100",
+          "78 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ],
+    "Q04g the empty exits of an automatic dispatch": [
+      {
+        "label": "no entry ids",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "nothing requested",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [2, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 2,
+        "statements": "0e6afdab0cfff03dd8a8aafb",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      },
+      {
+        "label": "no target",
+        "outcome": {
+          "ok": "0cd04c29ad335a1d5cccde8a"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [0, "factory.createTaskGateQueries"],
+          [0, "participant.createTaskGateQueries.listDispatchContexts"],
+          [3, "lockB.exit"]
+        ],
+        "stepDetails": "2ae03d594615838f6dac7806",
+        "statementCount": 3,
+        "statements": "99bb9803913fe54cdb19f390",
+        "rows": "44136fa355b3678a1146ad16",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q03e a concurrent claim lost on the decision path": [
+      {
+        "label": "claimed meanwhile",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "question-dispatch-conflict",
+            "category": "conflict",
+            "message": "task question dispatch for task t_<ulid0> did not commit a durable decision",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [17, "id"],
+          [18, "id"],
+          [18, "clock"],
+          [19, "factory.createHumanGatePersistenceParticipantInTx"],
+          [19, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [19, "factory.createTaskGateQueries"],
+          [19, "participant.createTaskGateQueries.listContexts"],
+          [20, "journal.latestGateRevisionTx"],
+          [21, "id"],
+          [21, "journal.beginTx"],
+          [25, "journal.commitTx"],
+          [30, "journal.completeTx"],
+          [34, "journal.beginTx"],
+          [38, "journal.markPreparedTx"],
+          [44, "lockB.exit"]
+        ],
+        "stepDetails": "f386111b52ab676dc0a452c8",
+        "statementCount": 44,
+        "statements": "a18b2c810e06a3199f100360",
+        "rows": "cc69d42c9787c7d7f9057d9f",
+        "committed": [],
+        "logs": []
+      }
+    ],
+    "Q05c the scheduler tick: a redispatch, then a non-recoverable refusal": [
+      {
+        "label": "the redispatch",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listFields"],
+          [10, "factory.createNodeRunQueries"],
+          [10, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [15, "factory.createRunSelectionReader"],
+          [15, "participant.createRunSelectionReader.familyHistory"],
+          [16, "id"],
+          [16, "clock"],
+          [17, "factory.createHumanGatePersistenceParticipantInTx"],
+          [17, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [17, "factory.createTaskGateQueries"],
+          [17, "participant.createTaskGateQueries.listContexts"],
+          [19, "factory.createNodeRunQueries"],
+          [19, "participant.createNodeRunQueries.listDispatchFacts"],
+          [20, "factory.createNodeOutputQueries"],
+          [20, "participant.createNodeOutputQueries.runsWithOutput"],
+          [23, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [23, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [23, "clock"],
+          [25, "clock"],
+          [28, "clock"],
+          [39, "clock"],
+          [41, "id"],
+          [49, "publish"],
+          [49, "lockB.exit"]
+        ],
+        "stepDetails": "35b1e2905d42d8b17d397641",
+        "statementCount": 49,
+        "statements": "4d79adaaa65be9a1207e9954",
+        "rows": "d1e3a95d3a386a6509e98bca",
+        "committed": [
+          [
+            "committed-event:<sha1>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:question-dispatch:t_<ulid0>:<ulid7>",
+            "1",
+            "question-dispatch:t_<ulid0>:<ulid7>",
+            "human-gate-node-run:nr_<ulid2>",
+            null
+          ]
+        ],
+        "logs": [
+          "49 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=__system__ dispatchedEntryCount=1 deferredEntryCount=0 affectedNodeCount=1 frontierRerunCount=1",
+          "49 INFO  [clarify-auto-dispatch] auto-redispatched deferred task questions taskId=t_<ulid0> dispatchedEntryCount=1 stillDeferredCount=0 rerunCount=1"
+        ]
+      },
+      {
+        "label": "the refusal",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "lockB.request"],
+          [0, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [5, "clock"],
+          [6, "lockB.exit"]
+        ],
+        "stepDetails": "aa120a9f55621c0a631253c7",
+        "statementCount": 6,
+        "statements": "964bddae1a142338fa911a7d",
+        "rows": "d02f4a2ef8d6ad8c505b0079",
+        "committed": [],
+        "logs": [
+          "6 WARN  [clarify-auto-dispatch] deferred auto-redispatch hit a NON-recoverable conflict — markers cleared, back to the manual board track taskId=t_<ulid0> reason=task-question-unsafe-dispatch-target"
+        ]
+      }
+    ],
+    "Q02h a decision over mixed causes staged at one instant (the cause priority breaks the tie: self first)": [
+      {
+        "label": "one instant",
+        "outcome": {
+          "ok": "b427e1cc3862e9954527cd8b"
+        },
+        "steps": [
+          [1, "lockB.request"],
+          [1, "lockB.enter"],
+          [1, "factory.createTaskGateQueries"],
+          [1, "participant.createTaskGateQueries.listDispatchContexts"],
+          [4, "factory.createNodeRunQueries"],
+          [4, "participant.createNodeRunQueries.listFields"],
+          [7, "factory.createNodeRunQueries"],
+          [7, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [12, "factory.createRunSelectionReader"],
+          [12, "participant.createRunSelectionReader.familyHistory"],
+          [13, "id"],
+          [14, "id"],
+          [14, "clock"],
+          [15, "factory.createHumanGatePersistenceParticipantInTx"],
+          [15, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [15, "factory.createTaskGateQueries"],
+          [15, "participant.createTaskGateQueries.listContexts"],
+          [16, "journal.latestGateRevisionTx"],
+          [17, "id"],
+          [17, "journal.beginTx"],
+          [21, "journal.commitTx"],
+          [26, "journal.completeTx"],
+          [30, "journal.beginTx"],
+          [34, "journal.markPreparedTx"],
+          [39, "factory.createNodeRunQueries"],
+          [39, "participant.createNodeRunQueries.listDispatchFacts"],
+          [40, "factory.createNodeOutputQueries"],
+          [40, "participant.createNodeOutputQueries.runsWithOutput"],
+          [44, "factory.createHumanGateNodeRunMintParticipantInTx"],
+          [44, "participant.createHumanGateNodeRunMintParticipantInTx.mint"],
+          [44, "clock"],
+          [46, "clock"],
+          [49, "clock"],
+          [60, "clock"],
+          [62, "factory.createNodeRunQueries"],
+          [62, "participant.createNodeRunQueries.humanGateProjection"],
+          [66, "factory.createTaskDecisionParticipantInTx"],
+          [66, "participant.createTaskDecisionParticipantInTx.acceptGateDecisionTx"],
+          [80, "id"],
+          [87, "journal.commitTx"],
+          [92, "journal.completeTx"],
+          [111, "barrier"],
+          [111, "publish"],
+          [111, "lockB.exit"]
+        ],
+        "stepDetails": "29e6c19179cc55c0d97bbafd",
+        "statementCount": 111,
+        "statements": "8dec14de2124a896a50c1b89",
+        "rows": "f2eee83d8a72514f5f475906",
+        "committed": [
+          [
+            "committed-event:<sha10>",
+            "collaboration.question-dispatch-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "2",
+            "<ulid7>",
+            "human-gate-node-run:nr_<ulid3>",
+            null
+          ],
+          [
+            "committed-event:<sha8>",
+            "collaboration.human-gate-decision-committed.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "1",
+            "<ulid7>",
+            "human-gate-node-run:nr_<ulid3>",
+            null
+          ],
+          [
+            "task-lifecycle:t_<ulid0>:4",
+            "task.lifecycle-transitioned.v1",
+            "committed-event-group:collaboration:<ulid7>",
+            "0",
+            "<ulid7>",
+            null,
+            null
+          ]
+        ],
+        "logs": [
+          "111 INFO  [task-questions.dispatch] task questions dispatched taskId=t_<ulid0> actorUserId=u1 dispatchedEntryCount=1 deferredEntryCount=1 affectedNodeCount=1 frontierRerunCount=1"
+        ]
+      }
+    ]
+  }
+}

@@ -52,7 +52,9 @@ const ENTRY = `${CO}infrastructure/questions/taskQuestionBoardEntry`
 const WRITER = `${CO}infrastructure/manualQuestionOpenWriter`
 const OLD = `${CO}infrastructure/taskQuestions`
 const ADAPTER = `${CO}infrastructure/collaborationRouteOperations`
-const DISPATCH = `${CO}infrastructure/taskQuestionDispatch`
+// RFC-689: the question dispatch moved to collaboration's application layer; its store builds the board reads.
+const DISPATCH = `${CO}application/questions/questionDispatch`
+const DISPATCH_STORE = `${CO}infrastructure/questions/questionDispatchStore`
 const SEAL_STORE = `${CO}infrastructure/clarify/sealStore`
 const AUTO_STORE = `${CO}infrastructure/clarify/autoDispatchStore`
 const COMMAND_CONTEXT = `${CO}infrastructure/collaborationCommandContext`
@@ -946,19 +948,25 @@ describe('RFC-688 ① the placement', () => {
     expect(adapterFindings(read(ADAPTER))).toEqual([])
     expect(entryFindings(read(ENTRY))).toEqual([])
     const dispatchText = read(DISPATCH)
-    const taken = specifiers(join(SRC, `${DISPATCH}.ts`), dispatchText)
-      .filter((site) => [ADMISSION, BOARD, STORE, OLD].includes(site.target))
-      .map(
-        (site) =>
-          `${site.dynamic ? 'deferred' : 'static'} ${site.target}#${[...site.names].sort().join(',')}`,
-      )
-    expect(taken).toEqual([
+    const taking = (rel: string, text: string) =>
+      specifiers(join(SRC, `${rel}.ts`), text)
+        .filter((site) => [ADMISSION, BOARD, STORE, OLD].includes(site.target))
+        .map(
+          (site) =>
+            `${site.dynamic ? 'deferred' : 'static'} ${site.target}#${[...site.names].sort().join(',')}`,
+        )
+    expect(taking(DISPATCH, dispatchText)).toEqual([
       `static ${ADMISSION}#QUESTION_DISPATCH_CLOSED_TASK_STATUSES,assertTaskAcceptsQuestions`,
       `static ${BOARD}#taskNodeHasRun`,
+    ])
+    expect(taking(DISPATCH_STORE, read(DISPATCH_STORE))).toEqual([
       `static ${STORE}#createTaskQuestionBoardReads`,
     ])
     expect(code(DISPATCH, dispatchText)).toContain(
-      'await taskNodeHasRun(createTaskQuestionBoardReads({ db, taskExecutionParticipants }), taskId, targetNodeId)',
+      'await taskNodeHasRun(dependencies.boardReads, taskId, targetNodeId)',
+    )
+    expect(code(DISPATCH_STORE, read(DISPATCH_STORE))).toContain(
+      'boardReads: createTaskQuestionBoardReads(input),',
     )
     expect(read(SEAL_STORE)).toContain(
       "import { reconcileRoundEntriesTx } from '../questions/taskQuestionEntries'",

@@ -187,8 +187,10 @@ describe('RFC-098 WP-10 — producers mint the cause the gates consume', () => {
         'src',
         'modules',
         'collaboration',
-        'infrastructure',
-        'taskQuestionDispatch.ts',
+        // RFC-689: the question dispatch moved to collaboration's application layer.
+        'application',
+        'questions',
+        'questionDispatch.ts',
       ),
       'utf8',
     )

@@ -34,7 +34,7 @@ import { resolve } from 'node:path'
 import { monotonicFactory } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { resolveBorrowForNode } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import { resolveBorrowForNode } from './helpers/questionUseCases'
 import { borrowDuplicateExecutionRejection } from '../src/modules/task-execution/application/agentNodeErrors'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

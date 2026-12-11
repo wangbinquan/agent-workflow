@@ -36,8 +36,11 @@ import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { autoDispatchClarifyRound, createClarifyRound } from './helpers/clarifyUseCases'
-import { listTaskQuestions, reassignTaskQuestion } from './helpers/questionUseCases'
-import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
+import {
+  dispatchTaskQuestions,
+  listTaskQuestions,
+  reassignTaskQuestion,
+} from './helpers/questionUseCases'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 
@@ -279,18 +282,19 @@ describe('RFC-056 patch 2026-06-22: cross-clarify designer rerun does not roll b
     // … and so must the LIVE designer-rerun mint path (dispatchTaskQuestions). The only
     // rollback in the answer flow is autoDispatchClarifyRound's SELF-clarify branch
     // (gated kind==='self'), never the cross/designer dispatch.
-    const dispatchSrc = readFileSync(
-      resolve(
-        import.meta.dir,
-        '..',
-        'src',
-        'modules',
-        'collaboration',
-        'infrastructure',
-        'taskQuestionDispatch.ts',
-      ),
-      'utf8',
-    )
+    // RFC-689: the dispatch's use case, its rules and its adapters (all three files of the path).
+    const dispatchSrc = [
+      ['application', 'questions', 'questionDispatch.ts'],
+      ['domain', 'questionDispatchPlan.ts'],
+      ['infrastructure', 'questions', 'questionDispatchStore.ts'],
+    ]
+      .map((path) =>
+        readFileSync(
+          resolve(import.meta.dir, '..', 'src', 'modules', 'collaboration', ...path),
+          'utf8',
+        ),
+      )
+      .join('\n')
     expect(dispatchSrc).not.toContain('rollbackNodeRunWorktrees')
     expect(dispatchSrc).not.toContain('loadRollbackTarget')
     expect(dispatchSrc).not.toContain('createNodeRunWorkspaceRollback')
