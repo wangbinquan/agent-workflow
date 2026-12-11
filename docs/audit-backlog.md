@@ -61,7 +61,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
 ## MCP `dispatch_task_questions` 的 `entryIds` 描述与行为不一致（2026-12-10，RFC-689 调研，未修）
 
-- 现象：工具把 `entryIds` 描述成 “Restrict to these entries; omit to send everything staged”（`packages/backend/src/modules/collaboration/inbound/mcp/gateTools.ts:452-455`），处理器把 `args.entryIds` 原样交给路由操作（`:460-465`）；省略时路由得到空列表，以 422 `entry-ids-required` 拒绝（`inbound/http/taskQuestionRoutes.ts:256-265`），决定入口也拒空列表（`infrastructure/taskQuestionDispatch.ts:578-582`）。按描述省略参数的 MCP 调用方得到 422。
+- 现象：工具把 `entryIds` 描述成 “Restrict to these entries; omit to send everything staged”（`packages/backend/src/modules/collaboration/inbound/mcp/gateTools.ts:452-455`），处理器把 `args.entryIds` 原样交给路由操作（`:460-465`）；省略时路由得到空列表，以 422 `entry-ids-required` 拒绝（`inbound/http/taskQuestionRoutes.ts:256-265`），决定入口也拒空列表（`application/questions/questionDispatch.ts:393-398`；RFC-689 之前在 `infrastructure/taskQuestionDispatch.ts`）。按描述省略参数的 MCP 调用方得到 422。
 - 归属：功能问题，HEAD 行为；RFC-689 是保持行为的迁移，原样保留。
 - 待办（待用户定）：改描述（必填、非空）还是改行为（省略时发送全部待下发；RFC-132 PR-D' 起路由要求显式列表，改行为是产品取舍）。
 
