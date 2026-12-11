@@ -1,3 +1,9 @@
+## 2026-12-11 RFC-694 S15 第九批（Draft；`design/RFC-694-task-resume-retry-application/`）
+
+- **本 RFC**：task-execution 的任务续跑（`childTaskLifecycleParticipant.ts` 的续跑半边，约 600 行，八条生产调用链都经 `children` 端口的 `resume`）、repo 准备重试（`repositoryPreparationRetryCommand.ts`，330 行）与 RFC-681 留下的两个守卫（历史可执行检查、冻结触发器预检）进 application；续跑与重试共用一个准入形状（栅栏 → 锁 → 操作代 → 比较并交换 → 续跑意图 → 事件），共用运行器与会话；删除没有任何调用方的持久命令选项与零引用的 `assertResumeTaskBusinessAdmission`（RFC-662 预言 `resume-command-conflict` 6 → 5，理由入档）。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-692 之后，同一个参与者文件必须串行）。
+- **调研**（只读 subagent，HEAD `3376c3d8c`）：错误构造点续跑 18、重试 12、守卫 4；续跑私有的 `validateFrozenTrigger` 与共享的触发器预检不是孪生（坏快照时一个吞错、一个先抛 422），不合并；续跑回滚的日志器名与 RFC-681 的不同，复用其效果工厂会悄悄改名，守卫钉住。
+
 ## 2026-12-11 RFC-692 S15 第八批（Draft；`design/RFC-692-task-cancel-delete-application/`）
 
 - **本 RFC**：收口盘点发现任务路由的取消、续跑、删除与 repo 准备重试仍整段在 task-execution 的 infrastructure（路由工厂早已把它们转交给 infrastructure 的端口，RFC-681 / 682 没看到）。本批迁取消（`childTaskLifecycleParticipant.ts` 的取消半边，约 300 行）与删除（`taskDelete.ts` 整个文件）进 application，清理计划类型进 domain；参与者的 `cancel` 改绑用例，`children` 端口与它的众多调用方（路由、MCP、重试级联、触发器、融合、宿主任务、回收器、引擎）不变；两条路径在 HEAD 都没有延迟 import，不立入口。续跑与 repo 准备重试共这个文件，排在下一批。
