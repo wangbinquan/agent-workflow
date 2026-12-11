@@ -22,7 +22,9 @@ RFC-294 S15 第六批之二。
    - 每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；`Promise.all` 的正文读（`:2048`）按 HEAD 的开始次序；`listReviewSummaries` 的主体读一次、不分块（`:1686-1688`）；
    - 输出里可见的并列次序原样：`/versions` 的并列（`:1986`）、锚点并列的评论（`:2047`）、并列中的代表行（`:1648-1655`、`:1704-1709`、`:1888`）；
    - 时钟与 id 的位置（删评论与选择在回调里的 `ulid(now)`）；错误构造点原样（评论与选择 21、读 4、正文读取 1；RFC-662 按码计）；
-   - RFC-633：写表的会话成员自己调 `collaborationFactsChangedAfterCommit`（本批四个写者键：增 / 改 / 删评论、选择）；
+   - RFC-633：HEAD 的四个写者（增 / 改 / 删评论、选择）不发提示，统计经同一事务追加的已提交事件得知（`appendReviewCommentsChangedCommittedEvent`、
+     `appendReviewSelectionChangedCommittedEvent`）；迁出后写表的会话成员在账本里按文件登记为对应事件，不加 `collaborationFactsChangedAfterCommit` 调用（RFC-685 设计门 S1 的做法：
+     照抄“自己调”会给每次写多出提交后的 `changed` 调用）；
    - 行类型：application 不取 `PersistenceTables`，取 RFC-685 的结构化行类型；不加模块级状态（RFC-673）。
 4. **文件布局**（设计门定稿）：
 

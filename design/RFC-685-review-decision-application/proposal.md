@@ -1,6 +1,7 @@
 # RFC-685 评审决定的用例归位 application（RFC-294 S15 第六批之一）
 
-- **状态**：Draft（2026-12-10：调研完成〔只读 subagent，HEAD `d2deb49c`〕，待设计门；设计门与实现排在 RFC-683 提交之后——复用其提交屏障与提交后发布的端口形状，
+- **状态**：In Progress（2026-12-10：设计门通过〔在 `84fe72f5` 上按整批模拟，0 差异；4 条应改与 8 条细项已并入，design §5〕，待集中验证与实现门）。
+  Draft 时的记载：调研完成〔只读 subagent，HEAD `d2deb49c`〕；设计门与实现排在 RFC-683 提交之后——复用其提交屏障与提交后发布的端口形状，
   并共享 `rfc341`、`rfc477`、RFC-624 迁移规则、RFC-653 下限、选择语义账本与 guard-manifest）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，
   不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第六批之一——清单的 `collaboration/infrastructure/review.ts`

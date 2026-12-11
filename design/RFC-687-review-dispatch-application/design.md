@@ -21,7 +21,8 @@ RFC-294 S15 第六批之三。
    - 文档版本的创建先写文件、再取 id 与时钟（`:1353-1356`）；
    - 两处自动批准的分支逐字随迁，不合并；
    - 错误构造点与 11 个派发结果码原样（RFC-662 按码计）；
-   - RFC-633：写表的会话成员自己调 `collaborationFactsChangedAfterCommit`（本批两个写者键：`createDocVersion`、`dispatchReviewNodeUnlocked`）；
+   - RFC-633：照 HEAD 的位置与次数发提示——`createDocVersion` 插入之后在根句柄上一次（`:1400`）、`dispatchReviewNodeUnlocked` 空源刷新的事务里一次（`:797`），由做这次写的成员调用；
+     不给别的写加提示（RFC-685 设计门 S1：HEAD 经已提交事件得知的写，加提示会改生产行为）；
    - 行类型取 RFC-685 的结构化行类型；不加模块级状态（RFC-673）。
 4. **删文件连带**：`rfc149` 在模块加载时读 `review.ts`；`rfc395-n-oracle-equivalence:476-479` 要一条以 `/review.ts` 结尾的账本路径；选择语义账本的 `pickFreshestReviewRun:1`、`:2`
    改指新文件——设计门逐条定改法。
