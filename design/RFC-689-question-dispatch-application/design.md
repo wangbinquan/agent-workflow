@@ -32,7 +32,7 @@
    孪生类型（`domain/clarifyDispatchMerge.ts`），操作者与身份类型放派发端口，两个端口互不取用。
 4. **延迟 `import`**：决定命令（`questionDispatchCommand.ts:31`）与运行期机制的借壳（`collaborationRuntimeMechanics.ts:119`）照旧延迟，各只延迟一个 import——静态绑定用例与
    依赖工厂的入口（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，锁与写的时序与 HEAD 不同）。RFC-683 的两处（`clarifyDecisionCommand.ts:37-39`、`taskDagCollaborationOperations.ts:139-141`，用例与工厂两个顺序的延迟 import）随本批收口为同一形状。理由更正（调研实测）：派发早已由 collaboration 的组合根静态载入（`composition.ts:161` → `clarifyContinuationConvergence.ts:7` → `clarify/autoDispatchStore.ts:25`，
-   RFC-683 之前经 `clarify/autoDispatch.ts`），这两处延迟不改变 daemon 的载入时机，保留的是 HEAD 的写法（`rfc349-collaboration-route-operations` 断言决定命令里有 `await import(`，
+   RFC-683 之前经 `clarify/autoDispatch.ts`），这两处延迟不改变 daemon 的载入时机（入口模块本身除外：它没有静态取用者，第一次调用时载入一次，此后同 HEAD；RFC-688 设计门细项 2），保留的是 HEAD 的写法（`rfc349-collaboration-route-operations` 断言决定命令里有 `await import(`，
    `rfc395-wave2-followup-composition` 以模块 mock 依赖它）；推送上的行为测试分不出延迟与静态，新守卫按文本钉。
 5. **不变量（实现与守卫都按这个写）**：
    - 每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；`Promise.all` 并发的前沿铸造计划原样（每个计划两条读、一次 `ulid()`，按完成次序）；
