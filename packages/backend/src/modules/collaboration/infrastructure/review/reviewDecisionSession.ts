@@ -350,24 +350,27 @@ export function createReviewDecisionTransactions(
   })
 }
 
+/** What the decision command adapter hands the dependency factory: the handles, ports and readers of one call. */
+export type ReviewDecisionDependencyInput = Readonly<{
+  db: PersistenceDb
+  appHome: string
+  taskExecutionParticipants: TaskExecutionParticipantBindings
+  taskRolePolicy: CollaborationTaskRolePolicy
+  taskLock: HumanGateTaskLockPort
+  historyRestrictions: HistoryRestrictionPort
+  upstreamAgents: ReviewUpstreamAgentPort
+  content?: ContentStore
+  reviewReader?: CommittedReviewArtifactReader
+  rollbackSnapshots?: WorkspaceRollbackSnapshotInspector
+}>
+
 /**
  * The review decision's dependencies on the root handle, built per call. The document reader is HEAD's: the caller's,
  * else (when the caller gave a content store) the journal-checking reader over the local files and that store, else
  * none (the body read's own default reader, which has no content store).
  */
 export function createReviewDecisionDependencies(
-  input: Readonly<{
-    db: PersistenceDb
-    appHome: string
-    taskExecutionParticipants: TaskExecutionParticipantBindings
-    taskRolePolicy: CollaborationTaskRolePolicy
-    taskLock: HumanGateTaskLockPort
-    historyRestrictions: HistoryRestrictionPort
-    upstreamAgents: ReviewUpstreamAgentPort
-    content?: ContentStore
-    reviewReader?: CommittedReviewArtifactReader
-    rollbackSnapshots?: WorkspaceRollbackSnapshotInspector
-  }>,
+  input: ReviewDecisionDependencyInput,
 ): ReviewDecisionDependencies {
   const db = input.db
   return Object.freeze<ReviewDecisionDependencies>({

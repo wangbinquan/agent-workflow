@@ -11,7 +11,10 @@
 // `infrastructure/review/reviewDocumentBodies.ts`. This guard locks:
 // ① the placement: each moved or new name is declared once, in its file (`commandEntries.ts`'s command entry of the same
 //    name is unrelated and pinned); `review.ts` declares and re-exports none of them, nothing takes them from it; the
-//    decision command adapter keeps HEAD's deferred loading with two deferred imports (the use case and the factory);
+//    decision command adapter keeps HEAD's deferred loading with one deferred import, of the entry
+//    (`infrastructure/review/reviewDecisionEntry.ts`) that binds the use case to the session factory statically — HEAD
+//    awaited one import before the decision asked for the node lock, two sequential deferred imports asked for it nine
+//    microtask turns later (implementation gate N1);
 // ② the layering: the application files take no infrastructure / inbound / composition (beyond `required-ports` types),
 //    no drizzle, no persistence surface or row type, no transaction primitive and no realtime type; the domain files are
 //    pure (no IO, no clock, no async);
@@ -42,6 +45,7 @@ const BODIES_PORT = `${CO}application/ports/reviewDocumentBodies`
 const RULES = `${CO}domain/reviewDecisionRules`
 const ROWS = `${CO}domain/reviewDocumentRows`
 const SESSION = `${CO}infrastructure/review/reviewDecisionSession`
+const ENTRY = `${CO}infrastructure/review/reviewDecisionEntry`
 const COMMENTS = `${CO}infrastructure/review/reviewComments`
 const BODIES = `${CO}infrastructure/review/reviewDocumentBodies`
 const REVIEW = `${CO}infrastructure/review`
@@ -113,7 +117,9 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
     'createReviewDecisionSession',
     'createReviewDecisionTransactions',
     'createReviewDecisionDependencies',
+    'ReviewDecisionDependencyInput',
   ],
+  [ENTRY]: ['submitReviewDecisionCommand'],
   [COMMENTS]: ['documentCommentRows', 'rowToReviewComment'],
   [BODIES]: ['readDocVersionBody', 'createReviewDocumentBodies'],
 }
@@ -697,24 +703,48 @@ function signalFindings(text: string): string[] {
     findings.push('the session file signals facts')
   return findings
 }
-/** The decision command adapter: HEAD's deferred loading, now two deferred imports and no static one. */
+/** The decision command adapter: HEAD's deferred loading — one deferred import (the entry) and no static one. */
 function adapterFindings(text: string): string[] {
   const sites = specifiers(join(SRC, `${ADAPTER}.ts`), text)
   const findings: string[] = []
   const dynamic = sites
     .filter((site) => site.dynamic)
     .map((site) => `${site.target}#${site.names.join(',')}`)
-  if (
-    JSON.stringify(dynamic) !==
-    JSON.stringify([
-      `${CO}application/review/reviewDecision#submitReviewDecision`,
-      `${CO}infrastructure/review/reviewDecisionSession#createReviewDecisionDependencies`,
-    ])
-  )
+  if (JSON.stringify(dynamic) !== JSON.stringify([`${ENTRY}#submitReviewDecisionCommand`]))
     findings.push(`deferred: ${dynamic.join(' ')}`)
   for (const site of sites)
-    if (!site.dynamic && !site.typeOnly && [USE_CASE, SESSION, REVIEW].includes(site.target))
+    if (!site.dynamic && !site.typeOnly && [USE_CASE, SESSION, ENTRY, REVIEW].includes(site.target))
       findings.push(`static: ${site.target}`)
+  return findings
+}
+/**
+ * The adapter's own waits before the decision asks for the node lock: `submit` starts with the one deferred import and
+ * calls the entry right after it — HEAD's single wait. Another await anywhere in between moves the lock request later
+ * (the implementation gate measured a single `await Promise.resolve()` there flipping races HEAD resolves the other way).
+ */
+const ADAPTER_SUBMIT_HEAD =
+  "async submit(command) { const { submitReviewDecisionCommand } = await import('./review/reviewDecisionEntry'); const decided = await submitReviewDecisionCommand("
+function adapterAwaitFindings(text: string): string[] {
+  return code(ADAPTER, text).includes(ADAPTER_SUBMIT_HEAD)
+    ? []
+    : ['the adapter waits for something else before the decision asks for the lock']
+}
+/** The entry: the use case and the factory taken statically, one synchronous binding, no await of its own. */
+function entryFindings(text: string): string[] {
+  const sites = specifiers(join(SRC, `${ENTRY}.ts`), text)
+  const findings: string[] = []
+  const values = sites
+    .filter((site) => !site.typeOnly)
+    .map((site) => `${site.dynamic ? 'deferred' : 'static'} ${site.target}`)
+  if (JSON.stringify(values) !== JSON.stringify([`static ${USE_CASE}`, `static ${SESSION}`]))
+    findings.push(`imports: ${values.join(' | ')}`)
+  if (
+    !functionBody(ENTRY, text, 'submitReviewDecisionCommand').includes(
+      '{ return submitReviewDecision(createReviewDecisionDependencies(input), args); }',
+    )
+  )
+    findings.push('the entry is not the one binding')
+  if (/\bawait\b/.test(code(ENTRY, text))) findings.push('the entry awaits')
   return findings
 }
 
@@ -765,8 +795,10 @@ describe('RFC-685 ① the placement', () => {
     CORPUS_TIMEOUT,
   )
 
-  test('the decision command adapter: two deferred imports (the use case, the factory), no static one', () => {
+  test('the decision command adapter: one deferred import, of the entry that binds the use case to the factory', () => {
     expect(adapterFindings(read(ADAPTER))).toEqual([])
+    expect(adapterAwaitFindings(read(ADAPTER))).toEqual([])
+    expect(entryFindings(read(ENTRY))).toEqual([])
     expect(read(LOCK)).toContain(
       'serialize: (nodeRunId, work) => withReviewNodeMutationLock(source, nodeRunId, work)',
     )
@@ -786,17 +818,57 @@ describe('RFC-685 ① the placement', () => {
       ),
     ).toEqual([{ target: REVIEW, dynamic: true, typeOnly: false, names: ['submitReviewDecision'] }])
     const adapter = read(ADAPTER)
+    const deferredEntry =
+      "const { submitReviewDecisionCommand } = await import('./review/reviewDecisionEntry')"
+    expect(adapter).toContain(deferredEntry)
+    // The design gate's shape: the use case and the factory as two sequential deferred imports (N1).
     expect(
       adapterFindings(
         adapter.replace(
-          "const { submitReviewDecision } = await import('../application/review/reviewDecision')",
-          '',
-        ) + "\nimport { submitReviewDecision } from '../application/review/reviewDecision'\n",
+          deferredEntry,
+          "const { submitReviewDecision } = await import('../application/review/reviewDecision')\n" +
+            "const { createReviewDecisionDependencies } = await import('./review/reviewDecisionSession')",
+        ),
       ),
     ).toEqual([
-      `deferred: ${CO}infrastructure/review/reviewDecisionSession#createReviewDecisionDependencies`,
-      `static: ${USE_CASE}`,
+      `deferred: ${USE_CASE}#submitReviewDecision ${SESSION}#createReviewDecisionDependencies`,
     ])
+    // The entry loaded at boot.
+    expect(
+      adapterFindings(
+        adapter.replace(deferredEntry, '') +
+          "\nimport { submitReviewDecisionCommand } from './review/reviewDecisionEntry'\n",
+      ),
+    ).toEqual(['deferred: ', `static: ${ENTRY}`])
+    // An extra wait between the import and the call, or before the import.
+    expect(
+      adapterAwaitFindings(
+        adapter.replace(deferredEntry, `${deferredEntry}\n      await Promise.resolve()`),
+      ),
+    ).toEqual(['the adapter waits for something else before the decision asks for the lock'])
+    expect(
+      adapterAwaitFindings(
+        adapter.replace(deferredEntry, `await Promise.resolve()\n      ${deferredEntry}`),
+      ),
+    ).toEqual(['the adapter waits for something else before the decision asks for the lock'])
+    const entry = read(ENTRY)
+    // An entry that defers the use case again, or awaits before the decision asks for the lock.
+    expect(
+      entryFindings(
+        entry.replace(
+          "} from '../../application/review/reviewDecision'",
+          "} from '../../application/review/reviewDecision'\nconst later = () => import('../../application/review/reviewDecision')",
+        ),
+      ),
+    ).toEqual([`imports: static ${USE_CASE} | deferred ${USE_CASE} | static ${SESSION}`])
+    expect(
+      entryFindings(
+        entry.replace(
+          'return submitReviewDecision(createReviewDecisionDependencies(input), args)',
+          'return Promise.resolve().then(async () => await submitReviewDecision(createReviewDecisionDependencies(input), args))',
+        ),
+      ),
+    ).toEqual(['the entry is not the one binding', 'the entry awaits'])
   })
 })
 

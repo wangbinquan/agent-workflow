@@ -2475,6 +2475,87 @@
         "rows": "a1ff19273140344fe919ad67",
         "logs": []
       }
+    ],
+    "C09 commit point: the source termination fence closed under a reject": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task t_<ulid1> is fenced by an MR/PR closed event; cannot move a node run to pending",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [17, "clock"],
+          [18, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [21, "participant.createRunSelectionReader.familyHistory"],
+          [23, "id"],
+          [23, "id"],
+          [25, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [25, "participant.createNodeRunQueries.listDispatchFacts"],
+          [26, "participant.createTaskGateQueries.listContexts"],
+          [27, "member"],
+          [29, "lock.exit"]
+        ],
+        "stepDetails": "2f5eda11b433fceba1804ee1",
+        "statementCount": 29,
+        "statements": "ad6c69546fd3cd6129f26eca",
+        "rows": "d8044e76c0d17e1f90a5f78a",
+        "logs": []
+      }
+    ],
+    "C10 commit point: the source termination fence merged under an iterate": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task t_<ulid1> is fenced by an MR/PR merged event; cannot move a node run to pending",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [6, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [8, "member"],
+          [10, "reader.read"],
+          [11, "testContent.read"],
+          [12, "hook"],
+          [17, "clock"],
+          [18, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [21, "participant.createRunSelectionReader.familyHistory"],
+          [23, "id"],
+          [23, "upstreamAgents.outputProfile"],
+          [24, "id"],
+          [26, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [26, "participant.createNodeRunQueries.listDispatchFacts"],
+          [27, "participant.createTaskGateQueries.listContexts"],
+          [28, "member"],
+          [30, "lock.exit"]
+        ],
+        "stepDetails": "4ee44cb135ad6ce373c3015f",
+        "statementCount": 30,
+        "statements": "c652784e83ab6eb3590b58c7",
+        "rows": "2b22fdefe72bd90127c8e99d",
+        "logs": []
+      }
     ]
   },
   "postgresql": {
@@ -4890,6 +4971,87 @@
         "statementCount": 26,
         "statements": "20040fb464d4e1f03b603888",
         "rows": "7f3df1913dabbe338b997931",
+        "logs": []
+      }
+    ],
+    "C09 commit point: the source termination fence closed under a reject": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task t_<ulid1> is fenced by an MR/PR closed event; cannot move a node run to pending",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [19, "clock"],
+          [21, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [24, "participant.createRunSelectionReader.familyHistory"],
+          [26, "id"],
+          [26, "id"],
+          [28, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [29, "participant.createNodeRunQueries.listDispatchFacts"],
+          [30, "participant.createTaskGateQueries.listContexts"],
+          [31, "member"],
+          [33, "lock.exit"]
+        ],
+        "stepDetails": "387294e318e027ca071a1c4d",
+        "statementCount": 33,
+        "statements": "c351f85e26ce5f850587db8d",
+        "rows": "3c0939011a45230baa848348",
+        "logs": []
+      }
+    ],
+    "C10 commit point: the source termination fence merged under an iterate": [
+      {
+        "label": "decide",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task t_<ulid1> is fenced by an MR/PR merged event; cannot move a node run to pending",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "participant.createNodeRunQueries.readFields"],
+          [0, "lock.lookup"],
+          [1, "lock.enter"],
+          [1, "participant.createNodeRunQueries.list"],
+          [7, "participant.createTaskGateQueries.listDefinitionContexts"],
+          [9, "member"],
+          [11, "reader.read"],
+          [12, "testContent.read"],
+          [13, "hook"],
+          [19, "clock"],
+          [21, "participant.createNodeRunQueries.listWithCheckpoints"],
+          [24, "participant.createRunSelectionReader.familyHistory"],
+          [26, "id"],
+          [26, "upstreamAgents.outputProfile"],
+          [27, "id"],
+          [29, "participant.createHumanGatePersistenceParticipantInTx.lockTask"],
+          [30, "participant.createNodeRunQueries.listDispatchFacts"],
+          [31, "participant.createTaskGateQueries.listContexts"],
+          [32, "member"],
+          [34, "lock.exit"]
+        ],
+        "stepDetails": "61f332695cd11a56ad113579",
+        "statementCount": 34,
+        "statements": "668026a4d3fe8ea9b8bea328",
+        "rows": "0028e62adaa55bcbf365b76a",
         "logs": []
       }
     ]

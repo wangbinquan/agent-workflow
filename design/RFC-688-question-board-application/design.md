@@ -40,7 +40,7 @@
    - 时钟与 id 的位置（对账事务内一次 `Date.now` 与每行一次 `ulid`；确认两次；手动换目标事务内两次；加设计者事务前一次、插入路径事务内一次 `ulid`；移入两次、移出一次，都在锁 B 里；
      打开写入事务前 `at` 与三个 `ulid(at)`、回调内一次 `ulid(at)`——PostgreSQL 40001 重放时再取）；
    - 错误构造点原样（看板 22、打开写入 2 个 409 与 1 个裸 `Error`；RFC-662 按码计），手动输入的 422 不合并成助手；
-   - 延迟 `import`：路由适配的看板载入（`collaborationRouteOperations.ts:37`）照旧延迟，用例与依赖工厂两个都延迟（RFC-683 §0.4 的形状）。看板经问题派发早已由组合根静态载入，延迟不改变载入时机，保留的是 HEAD 的写法（RFC-689 调研更正，见其 design §0.4）；命令上下文对打开写入存储的构造照旧静态；
+   - 延迟 `import`：路由适配的看板载入（`collaborationRouteOperations.ts:37`）照旧延迟，只延迟一个 import——静态绑定用例与依赖工厂的入口（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，锁与写的时序与 HEAD 不同；RFC-683 §0.4 的两个延迟不再沿用）。看板经问题派发早已由组合根静态载入，延迟不改变载入时机，保留的是 HEAD 的写法（RFC-689 调研更正，见其 design §0.4）；命令上下文对打开写入存储的构造照旧静态；
    - 行类型：application 不取 `PersistenceTables`——轮次复用 RFC-683 的 28 列 `ClarifySealRound`，条目新立 29 列的 `task_questions` 结构化别名，infrastructure 做逐键、双向的类型相等检查；
      作答摘要的入参取 `Pick<ReturnType<typeof projectClarifyAnswers>, 'firstAnswer'>`；不加模块级状态（RFC-673）。
 5. **文件布局**（设计门定稿）：
@@ -56,7 +56,7 @@
    | `infrastructure/questions/taskQuestionBoardStore.ts`（新）                        | 读端口、运行器与会话、存储的实现（语句逐字）、依赖工厂、行类型检查                                                |
    | `infrastructure/manualQuestionOpenWriter.ts`                                      | 改为打开写入的存储实现（可串行化运行器、会话、发布）；命令上下文照旧构造                                          |
    | `infrastructure/taskQuestions.ts`                                                 | 删除                                                                                                              |
-   | `collaborationRouteOperations.ts`                                                 | `questions.*` 改取 application 的用例与 infrastructure 的依赖工厂（两个都延迟）                                   |
+   | `collaborationRouteOperations.ts`                                                 | `questions.*` 改取入口（只延迟它一个，入口静态取用例与依赖工厂）                                                  |
    | `taskQuestionDispatch.ts`、`clarify/sealStore.ts`、`clarify/autoDispatchStore.ts` | 改取 domain / application / 写入协议的新位置                                                                      |
    | `tests/helpers/questionParkOracles.ts`（新）                                      | 四个停靠预言（逐字）                                                                                              |
 
@@ -80,7 +80,7 @@
 ## 2. 测试策略
 
 - **新守卫** `tests/rfc688-question-board-application-boundary.test.ts`：落位（旧文件不在、无转出、迁走的名字各只在新位置声明一次、停靠预言只在测试助手里）；分层；语句只在读端口、会话、
-  存储与写入协议；回调内联、运行器一处转交；改派的三个 409 在运行器返回之后、回调之外；锁 B 在未落定的 409 之后；时钟与 id 个数；按函数的错误构造点；路由适配的两处延迟 import；
+  存储与写入协议；回调内联、运行器一处转交；改派的三个 409 在运行器返回之后、回调之外；锁 B 在未落定的 409 之后；时钟与 id 个数；按函数的错误构造点；路由适配只延迟一个 import（入口）；
   打开写入的会话自成工厂；负对照；语料下限与 guard-manifest 一行。
 - **入库黄金**（今天没有看板的黄金；HEAD 录、候选重放）：经路由操作的 `questions`（列表、新建手动、确认、改派、移入 / 移出）、经 `createManualQuestionOpen(context)`（写入在事务里的拒绝与
   同门冲突）、派发取用这几个规则的两个拒绝（`task-terminal`、`task-question-unsafe-dispatch-target`）。场景按调研 §8：列表（各轮次状态、重复的问题 id、零问题的轮次、各阶段的手动条目、

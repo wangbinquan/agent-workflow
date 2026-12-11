@@ -5060,7 +5060,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc685-review-decision-application-boundary.test.ts",
       "id": "rfc685-review-decision-application-boundary",
-      "lines": 1010,
+      "lines": 1082,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

@@ -23,7 +23,9 @@
 // scenario is its own world on a clean database (RFC-684 §2: an earlier UPDATE in the same scenario can reorder a later
 // unordered read), and the body prefetch's concurrent reads are kept as a multiset (RFC-682 §7: on PostgreSQL their
 // statements complete in network order). Worlds never tie an `ORDER BY … LIMIT 1` read or an output-visible
-// concatenation (the return-decision reason has one non-empty document reason; tied comment anchors are avoided).
+// concatenation (the return-decision reason has one non-empty document reason), with one deliberate exception: A02's
+// dedupe-by-text pair ('nightly is too often', 'another view') shares one anchor, so the archive's anchor order ties
+// them; on both engines the tie keeps the insertion order (observed at the implementation gate).
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -1763,6 +1765,24 @@ hooked(
     await concurrentOperation(w, request, deriveHumanGateCompatibilityKey(request), false)
   },
   (w) => ({ ...approve(w), expectedTaskRevision: 7, expectedGateRevision: 1 }),
+)
+// The source termination fence closes (or merges) between the preparation and the commit: the commit point's re-read
+// of the task refuses the rerun before any write (the node-run helpers would refuse it too, after the reruns' statements).
+hooked(
+  'C09 commit point: the source termination fence closed under a reject',
+  { kind: 'inline' },
+  async (w) => {
+    await patchTaskFixture(w.db, { id: w.taskId }, { sourceTerminationFence: 'closed' })
+  },
+  (w) => ({ ...approve(w), decision: 'rejected', rejectReason: 'late' }),
+)
+hooked(
+  'C10 commit point: the source termination fence merged under an iterate',
+  { kind: 'inline' },
+  async (w) => {
+    await patchTaskFixture(w.db, { id: w.taskId }, { sourceTerminationFence: 'merged' })
+  },
+  (w) => ({ ...approve(w), decision: 'iterated' }),
 )
 
 scenario(

@@ -51,6 +51,14 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
+## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
+
+- 现象：迭代（重跑）前的工作区回滚计划发现快照不在时，`prepareWorkspaceRollbackPlan` 抛 `HumanGateOperationError('human-gate-operation-manifest-invalid', 'workspace rollback snapshot is missing for …')`
+  （`packages/backend/src/modules/collaboration/application/prepareWorkspaceRollbackPlan.ts:39-47`）。该类继承 `Error` 而不是 `DomainError`（`domain/humanGateOperation.ts:64`），
+  HTTP 的错误映射（`platform/http/errorResponse.ts`）认不出它，POST `/decision` 与 MCP `submit_review` 回 500 `internal-error`，日志多一条 “unhandled error”。用户看不到“快照缺失”这个原因。
+- 归属：功能问题，HEAD 行为（`84fe72f50` 起即如此）；RFC-685 是保持行为的迁移，原样保留（RFC-685 design §3）。
+- 待办（owner：下一个改人门决定日志的 RFC，或用户指定）：给这类可预期的拒绝一个 4xx 与码（例如把 `HumanGateOperationError` 映射成冲突类领域错误），并补 HTTP / MCP 层的用例。
+
 ## MCP `dispatch_task_questions` 的 `entryIds` 描述与行为不一致（2026-12-10，RFC-689 调研，未修）
 
 - 现象：工具把 `entryIds` 描述成 “Restrict to these entries; omit to send everything staged”（`packages/backend/src/modules/collaboration/inbound/mcp/gateTools.ts:452-455`），处理器把 `args.entryIds` 原样交给路由操作（`:460-465`）；省略时路由得到空列表，以 422 `entry-ids-required` 拒绝（`inbound/http/taskQuestionRoutes.ts:256-265`），决定入口也拒空列表（`infrastructure/taskQuestionDispatch.ts:578-582`）。按描述省略参数的 MCP 调用方得到 422。

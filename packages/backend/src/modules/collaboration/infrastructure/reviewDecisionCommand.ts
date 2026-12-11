@@ -14,8 +14,10 @@ import { createFileReviewArtifactContent } from './local/fileReviewArtifactConte
 // 评论 / 选择 / 决定的五个事务体两个 provider 共用。
 //
 // 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。RFC-685：用例在 application
-// （`application/review/reviewDecision.ts`），依赖由 `review/reviewDecisionSession.ts` 在根句柄上按调用构造，两处都延迟。
-// 与 RFC-684 订正的澄清几处不同，这两个模块（与 HEAD 的 `review.ts`）不在启动的静态闭包里，延迟确实推迟载入。
+// （`application/review/reviewDecision.ts`），依赖由 `review/reviewDecisionSession.ts` 在根句柄上按调用构造；两者由
+// `review/reviewDecisionEntry.ts` 静态绑定，这里只延迟这一个 import——与 HEAD 的 `await import('./review')` 一样只等一次，
+// 节点锁在同一轮请求（实现门 N1：分成两个顺序的延迟 import 时晚九个微任务轮次）。与 RFC-684 订正的澄清几处不同，
+// 这些模块（与 HEAD 的 `review.ts`）不在启动的静态闭包里，延迟确实推迟载入。
 
 import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
@@ -39,44 +41,47 @@ export function createReviewDecisionCommand(input: {
 }): ReviewDecisionCommandPort {
   return {
     async submit(command) {
-      const { submitReviewDecision } = await import('../application/review/reviewDecision')
-      const { createReviewDecisionDependencies } = await import('./review/reviewDecisionSession')
-      const dependencies = createReviewDecisionDependencies({
-        taskExecutionParticipants: input.taskExecutionParticipants,
-        db: input.db,
-        taskRolePolicy: input.taskRolePolicy,
-        taskLock: input.taskLock,
-        historyRestrictions: input.historyRestrictions,
-        upstreamAgents: input.upstreamAgents,
-        reviewReader:
-          input.reviewArtifacts || input.content
-            ? new DatabaseCommittedReviewArtifactReader(
-                input.db,
-                input.reviewArtifacts?.content ?? createFileReviewArtifactContent(input.appHome),
-                input.content,
-              )
-            : undefined,
-        rollbackSnapshots: input.rollbackSnapshots,
-        appHome: input.appHome,
-      })
-      const decided = await submitReviewDecision(dependencies, {
-        nodeRunId: command.nodeRunId,
-        decision: command.decision,
-        expectedReviewIteration: command.expectedReviewIteration,
-        author: command.actor.user.id,
-        authorRole: command.authorRole,
-        actor: command.actor,
-        ...(command.rejectReason === undefined ? {} : { rejectReason: command.rejectReason }),
-        ...(command.expectedTaskRevision === undefined
-          ? {}
-          : { expectedTaskRevision: command.expectedTaskRevision }),
-        ...(command.expectedGateRevision === undefined
-          ? {}
-          : { expectedGateRevision: command.expectedGateRevision }),
-        ...(command.idempotencyKey === undefined ? {} : { idempotencyKey: command.idempotencyKey }),
-        ...(command.comments === undefined ? {} : { comments: command.comments }),
-        ...(command.selections === undefined ? {} : { selections: command.selections }),
-      })
+      const { submitReviewDecisionCommand } = await import('./review/reviewDecisionEntry')
+      const decided = await submitReviewDecisionCommand(
+        {
+          taskExecutionParticipants: input.taskExecutionParticipants,
+          db: input.db,
+          taskRolePolicy: input.taskRolePolicy,
+          taskLock: input.taskLock,
+          historyRestrictions: input.historyRestrictions,
+          upstreamAgents: input.upstreamAgents,
+          reviewReader:
+            input.reviewArtifacts || input.content
+              ? new DatabaseCommittedReviewArtifactReader(
+                  input.db,
+                  input.reviewArtifacts?.content ?? createFileReviewArtifactContent(input.appHome),
+                  input.content,
+                )
+              : undefined,
+          rollbackSnapshots: input.rollbackSnapshots,
+          appHome: input.appHome,
+        },
+        {
+          nodeRunId: command.nodeRunId,
+          decision: command.decision,
+          expectedReviewIteration: command.expectedReviewIteration,
+          author: command.actor.user.id,
+          authorRole: command.authorRole,
+          actor: command.actor,
+          ...(command.rejectReason === undefined ? {} : { rejectReason: command.rejectReason }),
+          ...(command.expectedTaskRevision === undefined
+            ? {}
+            : { expectedTaskRevision: command.expectedTaskRevision }),
+          ...(command.expectedGateRevision === undefined
+            ? {}
+            : { expectedGateRevision: command.expectedGateRevision }),
+          ...(command.idempotencyKey === undefined
+            ? {}
+            : { idempotencyKey: command.idempotencyKey }),
+          ...(command.comments === undefined ? {} : { comments: command.comments }),
+          ...(command.selections === undefined ? {} : { selections: command.selections }),
+        },
+      )
       return {
         taskId: decided.taskId,
         reviewIteration: decided.reviewIteration,

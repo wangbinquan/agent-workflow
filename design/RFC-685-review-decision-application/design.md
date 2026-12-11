@@ -6,7 +6,7 @@
 ## 0. 本次裁定（按用户 2026-12-04 授权；设计门按整批模拟定稿，§5）
 
 1. **拆三批、按入口适配**：`review.ts` 4,709 行，59 个测试文件取它，27 个测试文件（另有选择语义账本与一条预言断言）钉它的路径、名字或文本。按调用它的三个适配拆，每批只改一个适配、
-   各自保留延迟 import（用例要的依赖由 infrastructure 构造，所以每处延迟两个 import——用例与工厂，形状同 RFC-683 §0.4）。与澄清那几处不同（RFC-684 §0.5：那里的目标早在启动静态闭包里），`review.ts` 只经四处延迟 import 载入（`reviewDecisionCommand.ts:41`、`collaborationRouteOperations.ts:36`、`collaborationRuntimeMechanics.ts:64`、`:146`），这里的延迟确实推迟载入：
+   各自保留一个延迟 import：载入一个 infrastructure 入口，它静态取用例与依赖工厂，在同一调用里造依赖并进用例（实现门 N1：用例与工厂分成两个顺序的延迟 import 时，节点锁比 HEAD 晚九个微任务轮次请求；RFC-683 §0.4 的两个延迟 import 不再沿用，见 §3）。与澄清那几处不同（RFC-684 §0.5：那里的目标早在启动静态闭包里），`review.ts` 只经四处延迟 import 载入（`reviewDecisionCommand.ts:41`、`collaborationRouteOperations.ts:36`、`collaborationRuntimeMechanics.ts:64`、`:146`），这里的延迟确实推迟载入：
    - 本 RFC：决定（`reviewDecisionCommand.ts`），约 1.6k 行；取它的测试 30 个，锁 17 个。
    - RFC-686：路由操作（`collaborationRouteOperations.ts` 的读、徽标、评论、选择）与重跑提示上下文（运行期机制一行），约 1.5k 行。
    - RFC-687：派发（`collaborationRuntimeMechanics.ts` 的 `dispatchReviewNode`），约 1.3k 行，删 `review.ts`。
@@ -73,7 +73,8 @@
    | `infrastructure/reviewMutationLock.ts`                 | 加 `createReviewNodeMutationLock`                                                        |
    | `infrastructure/prepareWorkspaceRollbackPlan.ts`       | 删除：唯一的消费者 `review.ts:22` 迁走，检查器由依赖提供（设计门 S3）                    |
    | `review.ts`                                            | 删去决定族（4,709 → 2,957 行），余下改取抽出的部分；`commentsForDocVersion` 改取评论存储 |
-   | `reviewDecisionCommand.ts`                             | 改取 application 的用例，用例与工厂都延迟 import                                         |
+   | `infrastructure/review/reviewDecisionEntry.ts`（新）   | 适配唯一的延迟载入目标：静态取用例与工厂，造依赖并进用例（实现门 N1）                    |
+   | `reviewDecisionCommand.ts`                             | 只延迟 import 入口（一个），用例与工厂随入口载入                                         |
 
 ## 1. 盘点（HEAD `d2deb49c`，调研）
 
@@ -110,7 +111,11 @@
   - 设计门实测的四条新规矩（S4）：PostgreSQL 运行时为连接记账读时钟（`platform/persistence/postgresqlRuntime.ts:280`），落在并发预读里会挪动窗口边界——记录时钟时去掉调用方在
     `platform/persistence/` 下的读取；内联内容以 Buffer 绑定、`Buffer#toJSON` 先于 JSON replacer 执行——先解码字节再遮蔽，否则 `approval_meta` 的 `decidedAt` 漏进记录；PostgreSQL
     上多重集合里的 id 与摘要先遮蔽再排序，窗口按事件位置而不是语句个数划（文件读在最后一条 SQL 之后）；录完对夹具跑 prettier。
-  - 播种避开输出可见的并列（返回决定原因的拼接、锚点并列的评论）。
+  - 播种避开输出可见的并列（返回决定原因的拼接）。例外是 A02：去重按正文，所以同一锚点上的两条评论（“nightly is too often”与“another view”）在归档读的
+    `ORDER BY anchor_paragraph_idx, anchor_offset_start` 上并列，`comments_json` 里两者的次序取决于引擎对并列行的处理；实现门在两个引擎上多次实测都是插入次序
+    （SQLite 的排序跟扫描次序，PostgreSQL 六行以内走插入排序）。
+  - 实现门补两个提交点场景（C09、C10：准备与提交之间来源终止围栏关闭 / 合并，驳回与迭代在提交点的重判处拒绝），同样在 HEAD `84fe72f50` 上录、候选重放；此前把会话
+    `liveTasks` 的围栏换成 null 的变异谁都抓不到（节点运行助手随后以同码拒绝，只多出一串回滚掉的语句）。场景数 42 → 44、每个引擎调用 58 → 60。
 - **行为套件**（两个引擎）：取决定的 30 个测试文件（`rfc326-*`、`review-decision-full-asserts`、`review-cancel-concurrency`、`review-multidoc*`、`review-iterate-*`、`rfc098`、`rfc131`、
   `rfc142`、`rfc202-*`、`rfc310`、`rfc398`、`lifecycle-*` 等）。时序敏感的四个（`review-cancel-concurrency`、`review-decision-full-asserts`、`review-multidoc`、
   `rfc326-review-decision-transaction`）不以重跑掩盖。
@@ -122,8 +127,11 @@
   - 删掉回滚计划包装：否则 `unreachable-production-files` 4 → 5，`rfc376` 的 G14 变红（`rfc376-structural-guards.test.ts:167`、`:885-891`；设计门 S3）；
   - 选择语义账本：`planRerun:1` 改指 `application/review/reviewDecision.ts#planRerun:1`，会话的 `familyHistory(...args)` 转交新增一条（先例 `runHistory.ts#familyHistory:1`；设计门 N5）；
   - RFC-624 迁移规则（迁走名字的禁止 import、删掉的包装路径；守卫标题的条数）；RFC-653 下限；guard-manifest（新守卫一行与受影响守卫的行数）。
-- **推送的档**：`rfc395-wave2-followup-composition` 与只改 import 的 `rfc395-af2-daemon-wiring`、`rfc395-content-target-runtime`、`rfc398-legacy-run-lineage` 是迁移档文件，推送走
-  `mode=full`。
+- **推送的档**：设计门时 `rfc395-wave2-followup-composition` 与只改 import 的 `rfc395-af2-daemon-wiring`、`rfc395-content-target-runtime`、`rfc398-legacy-run-lineage` 属迁移档，
+  推送会走 `mode=full`；RFC-690 之后前者归入 `CORE_RFC395_RUNTIME_FILES`（`scripts/ci/backend-shards.ts:127`），在核心档跑（实现门 N3）。本批的代码随 RFC-690 的 `5e8851931`
+  推送，那次是完整档。
+- **SQLite 半边看不到句柄**：SQLite 上事务句柄就是根对象，黄金的 SQLite 半边把每条语句都记成 root，语句在根句柄与事务之间挪动时只有守卫的文本判据与 ESLint 在推送上抓，
+  PostgreSQL 半边（夜间）按行为抓（实现门 N4；变异 M75——重跑快照会话开在根句柄上——在推送上只靠未用的 `tx` 形参报 ESLint）。
 - **测试助手**：测试改取新 helper `tests/helpers/reviewUseCases.ts`（以生产工厂构造、保持旧签名），RFC-686 / 687 沿用。
 
 ## 3. 偏离与余项
@@ -134,6 +142,14 @@
   - 用例取 `platform/persistence/nodeRunLifecycleCore.ts` 的纯判据 `assertNodeRunSourceTerminationAdmission`（叶子文件，只依赖 shared 与领域错误；HEAD 由 `review.ts` 取）。
     位置是历史遗留，分层门不拦；随 task-execution 的节点运行生命周期内核归位再议，本批不挪。
   - 事务里不可达的 `kind: 'replayed'` 分支原样保留（§0.4），没有测试能锁它。
+  - 命令端口取节点锁的时刻（实现门 N1，已改）：设计门的形状是适配先后两次延迟 import（用例、会话工厂）后才调用用例，节点锁的查找比 HEAD（一次 `await import('./review')`）
+    晚发出九个微任务；实现门在 SQLite 上逐微任务实测，`submit` 之后第 9～17 个微任务发出的同任务评论，HEAD 是决定先占锁、评论被拒（`review-not-awaiting`），候选是评论先落、
+    随后被决定归档。两种次序都是并发请求的合法线性化、应答契约不变，但与 HEAD 的时序不同。改为只延迟 import 一个入口（`review/reviewDecisionEntry.ts`，静态取用例与工厂、
+    在同一调用里造依赖并进用例），等待次数与 HEAD 相同；守卫的适配判据随改（一个延迟 import、入口的静态绑定与负对照），`rfc395-wave2-followup-composition` 改模拟入口。
+    这条规矩写进 RFC-686～689：每个 HEAD 的延迟 import 处只留一个延迟 import。RFC-683 的两处（`clarifyDecisionCommand.ts:37-39`、`taskDagCollaborationOperations.ts:139-141`）
+    同样是用例与工厂两个顺序的延迟 import，目标早在启动闭包（RFC-684 §0.5），仍比 HEAD 多几个微任务轮次；随 RFC-689（同改这两处所调的派发依赖）收口。
+  - 既有、不在本批改：重跑计划要的回滚快照不在时，HTTP / MCP 回 500 `internal-error` 并记一条 “unhandled error”——`HumanGateOperationError` 继承 `Error`
+    （`domain/humanGateOperation.ts:64`），HEAD 同样（实现门顺带发现，记入 `docs/audit-backlog.md`）。
 
 ## 4. RFC-294 演进
 
@@ -170,3 +186,64 @@ S15 第六批之一：评审决定进 application；`review.ts` 余派发、路�
   M29（去重的正文读改串行，在录到的世界上等价）。黄金的 PostgreSQL 半边与守卫不在推送的 PostgreSQL 清单上，照 RFC-681 / 683 / 684 在夜间跑。
 - **模拟相对设计的偏离**（已并入上文）：RFC-633 由提示改为按文件登记事件；评论存储只放读；评论映射拆在 domain 与 infrastructure；删回滚计划包装；选择语义账本的转交条目；节点锁与正文
   读取各立端口文件；决定日志每笔事务在会话工厂里建一次（无状态）；黄金去掉 PostgreSQL 驱动的时钟读；两处过时的源码注释（`nodeRunWorkspaceRollback.ts`、`rerunLedger.ts`）随改。
+
+## 6. 集中验证（2026-12-10；提交后的副本 `90080fe`）
+
+- **候选**：设计门的模拟补丁原样（本会话没有在其上改代码），树 `b95584a4`。副本由 HEAD（`06a05c2bb`）经 `git archive` 加候选补丁提交成一次性仓库，不含共享工作树里其他会话的在制品；
+  装好依赖后在其中跑。
+- **静态**：tsgo 0 错；eslint `--max-warnings 0`（69 个改动的 TS 文件）0；prettier（72 个文件）无问题；depcheck 4,999 个模块 0 违例；`lint:promises` 无问题；`architecture-report --gates`
+  退出 0（模块分层、`backend-value-scc`、`repo-value-scc`、`context-value-sccs` 都是 0，不可达生产文件 4）。
+- **后端全量**（SQLite、`--isolate --randomize`，四块并行，两个重的 `rfc629` 文件单跑）：3,351 个文件、28,563 个用例，28,418 过 / 144 跳 / 1 败。`rfc321` 是环境原因（副本没有可达的
+  git 历史，RFC-683 / 684 的副本同样）；真实 home 无遗留。
+- **PostgreSQL 段**（两个引擎，`r681-pg` 上的 PostgreSQL 17.12）：取决定的行为套件、路由与 MCP 层的决定测试、改动的测试、语句记录器与用例助手的使用者、RFC-681～685 的五个黄金，
+  191 个文件 2,960 个用例全过（PostgreSQL 侧 1,153 个、SQLite 侧 1,130 个），未重跑。
+- **黄金稳定性**：SQLite 连跑 20 次 20 / 20（每次 43 个用例）；`autovacuum_naptime=1s` 下两个引擎连跑 8 次 8 / 8（每次 85 个用例，跑完复位），后半段与实现门的负载同时跑。
+- **并发提交**：验证期间，RFC-690 的会话把本会话尚未提交的候选连同它自己的 CI 整合一起提交并推送（`5e8851931`，提交说明写明“并发合入 RFC-685”）；随后的 `6f89d51f7` 只改 RFC-690
+  的两个文件。核对：两个提交里 RFC-685 的 73 个路径与上面验证的候选树逐字节相同，只多了对方在 `rfc676-task-visibility-membership-fragment-boundary.test.ts` 的一行（`parse` 改取
+  `sourceUnit(...).source`，与本批无关）。上面的结果就是对已推送内容中 RFC-685 部分的验证，不因 HEAD 前进重跑。
+- **CI 归因**（exact SHA）：
+  - `5e8851931` 的主 CI run 48714415527 失败（2 个作业）：后端分片 2/4 的 `rfc690` T2c（RFC-690 的新测试，32 秒超时）、分片 4/4 的 RFC-651“state binds its own database binding”
+    （PostgreSQL；RFC-690 在本提交改了 `tests/helpers/eachProvider.ts`）。两条都在 RFC-690 的改动范围里，RFC-685 的路径不涉及；同一 run 里 RFC-685 的守卫通过。
+  - `6f89d51f7` 的主 CI run 48715846336 失败（2 个作业）：迁移分片 5/8 的 `RFC-395 V2 research recovery population [postgresql]`（31.9 秒）、system-mocks 的
+    `orphaned service exits instead of holding the port forever`。两个作业在 `5e8851931` 上都通过；两次提交之间 RFC-685 的内容相同，`6f89d51f7` 只改了 `eachProvider.ts` 与 RFC-690
+    的测试。不归 RFC-685；是 RFC-690 的改动还是环境，由责任会话判定。证据已存，本会话不代改、不重跑追绿。
+  - 后继证据：RFC-690 随后的 `aadcbfe68` 修了这两条（dev-auth 孤儿看门狗的启动竞态、`rfc395-v2-integration-research` 的并发超时），其主 CI run 48717670940 完整档 31 个作业里
+    28 个通过、3 个按档跳过。`aadcbfe68` 是 `5e8851931` 的后代，两者之间 RFC-685 的 73 个路径未变：这是包含本候选的后继证据。同 SHA 的 visual-regression-nightly
+    （run 48717670582）一张截图不符（`/code/config/employees` 详情页），与后端的评审决定无关，该工作流在已含 RFC-685 的 `5e8851931` 上通过，不归本批。
+
+## 7. 实现门（2026-12-10；派生只读 subagent，只审功能；候选即 origin/main 上 RFC-685 的路径，`5e8851931`～`862dff9bf`）
+
+- **结论**：通过，1 条应改（测试缺口）、4 条细项，已处理：
+  - S1 提交点的来源终止围栏重判没有测试：把会话 `liveTasks` 的围栏换成 null（变异 M49），推送、PostgreSQL 黄金与 60 个文件的套件都抓不到——节点运行助手随后以同码拒绝
+    （`task-source-terminal-closed` / `-merged`），只多出一串回滚掉的语句（SQLite 66 对 29 条、PostgreSQL 86 对 33 条）。补黄金 C09（驳回，准备与提交之间围栏关闭）、C10（迭代，
+    围栏合并），实现门在 HEAD `84fe72f50` 上经一次性钩子两个引擎录入（重录的 42 个既有场景逐字节相同），候选重放 89 / 89；加上 M49，两个引擎各失败 2 例。
+  - N1 命令端口晚九个微任务请求节点锁：改为只延迟 import 一个入口（§0.1、§0.5、§3）。
+  - N2 A02 的锚点并列：黄金助手的注释与 §2 订正。N3 推送的档：§2 订正。N4 SQLite 半边看不到句柄：§2 记明。
+  - 顺带发现的既有问题（回滚快照缺失回 500）：§3、`docs/audit-backlog.md`。
+- **对拍**：黄金逐项深比（42 个场景、每个引擎 58 次调用、31 次报错、23 个码）两个引擎 0 差异，计数同 §5。另加 35 个场景、每个引擎 46 次调用，HEAD 与候选各跑两遍：部分决定的多文档
+  轮次、NULL 次序、锁查找与准备之间运行被删、同一轮里两笔决定、决定与评论竞争（X05～X07）、带评论的退回迭代、过期与显式的任务修订号、多内联迭代、驳回带回滚与其重放、跨操作者的
+  无键重放、提交点围栏关闭 / 合并，HTTP POST `/decision` 与 MCP `submit_review` 各三个。SQLite 上 HEAD 与候选只差 N1（X05、X07）与 H04b 日志栈里的文件路径与行号；PostgreSQL 上
+  HEAD 自比已有两处差异（评审键锁查找按网络次序完成、HTTP 鉴权中间件按秒节流更新 `user_sessions.last_used_at`），撇开后非竞态场景相同；没有差异来自无序读。
+- **门的计数**：HEAD、候选与 origin/main 三方与 §5 相同。启动静态闭包：从 `src/bootstrap/` 的 78 个文件出发，严格 3,190 / 保守 3,208 个模块，HEAD 与候选相同，含适配与锁模块，
+  不含 `review.ts`、用例、会话工厂与其他新文件；实际载入 `daemonStart.ts` 两边都是 3,321 个模块。RFC-633：决定路径上没有 `collaborationFactsChangedAfterCommit`，已提交事件逐行相同。
+- **变异**（63 个：设计门的 45 个全部仍适用，另加 18 个）：推送 CI 经 tsgo 或测试抓 61 个，算上 ESLint 抓 62 个；M75 只在夜间按行为抓；M49 谁都不抓（S1，补场景后抓）；只靠既有套件抓
+  17 个。
+- **黄金确定性**：5 次完整运行 85 / 85（其中 3 次在负载 22～23 下），夜间模拟与 HEAD 重录也稳定。风险：A02 并列（N2）；模块 mock 与 `Date.now` 补丁不还原，黄金必须 `--isolate`——CI 的
+  批纯度分析对 `mock.module` 拒绝入池，黄金总在隔离单元里跑。
+- **RFC-690 的测试设施**：在 origin/main 的导出上照 CI 的跑法——推送核心档（`run-backend-shard --tier=core --workers=4`）里守卫在共享只读批中过、黄金的 SQLite 半边在隔离单元里过、
+  决定套件在共享 SQLite 批中过；推送的 PostgreSQL 门 7 / 7；夜间档（`--tier=all --workers=4 --pg-workers=3`）黄金在隔离的 PostgreSQL 单元里过（复跑该单元 334 / 0），负载 40～60 下
+  三处他人用例的超时复跑通过。黄金关 autovacuum 的 DDL 不进共享 PostgreSQL 批池。
+- **本会话在实现门之后的改动**：并入补丁（C09 / C10、A02 的注释、§2 / §3 的记述）；N1 的入口 `review/reviewDecisionEntry.ts`，适配只延迟它一个 import，会话工厂的入参类型具名
+  （`ReviewDecisionDependencyInput`）；守卫的适配判据改为一个延迟 import、入口的静态绑定与 `submit` 的开头两条语句（import 之后紧接调用入口，中间与之前都不再等待），加六个负对照
+  （设计门的两个延迟 import、入口静态载入、入口再延迟用例、入口先等待、import 与调用之间多等一次、import 之前多等一次）；`rfc395-wave2-followup-composition` 改模拟入口；
+  guard-manifest 的行数；RFC-686～689 的设计随改（每个延迟 import 处只留一个；RFC-683 的两处归 RFC-689）；`docs/audit-backlog.md` 一条。
+- **N1 的复核**（同一实现门 subagent，在 `862dff9bf` 加本批收尾补丁的副本上）：每个引擎 33 个竞态场景（两笔决定同一轮；命令端口的决定之后第 k 个微任务发出评论，k = 0～24、32、48；
+  经用例入口的 4 个位置；评论在先），SQLite 上入口预先载入后三个随机种子各 33 / 33 与 HEAD 相同，翻转点与 HEAD 一致（k = 9 起决定先占锁，k = 20 起锁事件次序变）；进程里第一笔决定
+  要现载入口模块，这一次的时刻可能不同（HEAD 的 `review.ts` 通常已由第一次派发载入），之后相同。PostgreSQL 上两次评审键锁查找按网络次序完成，HEAD 自比 19 / 33 不同、候选自比
+  15 / 33，HEAD 对候选 11～19 / 33，落在 HEAD 自身的波动里。黄金（44 个场景、每个引擎 60 次调用）HEAD 对候选逐条 0 差异，两边重放 89 / 89；HTTP / MCP 与非竞态的 17 个场景只差
+  H04b 日志栈里迁走代码的文件路径与行号。复核还指出守卫没锁适配自己的等待次序（在 import 与调用之间插一次 `await Promise.resolve()`，守卫、组合测试与黄金都不报，而 k = 9、20
+  的竞态与 HEAD 不同），已按上条补锁与负对照。
+- **复验**（`862dff9bf` 加本批收尾补丁的副本）：tsgo、eslint `--max-warnings 0`（6 个改动的 TS 文件）、prettier、depcheck（5,000 个模块 0 违例）、`lint:promises`、
+  `architecture-report --gates` 全过（模块分层、`backend-value-scc` 0，不可达生产文件 4）；定向 42 个文件 784 例（守卫、组合测试、黄金的 SQLite 半边、引用适配与会话的测试、
+  各普查与结构守卫、RFC-690 的池同步检查）与两个 `rfc629` 重文件 34 例（RFC-653 下限不变）全过；守卫补等待次序之后 24 个文件 253 例全过；PostgreSQL 段 191 个文件 2,964 例
+  两个引擎全过、未重跑；黄金 SQLite 连跑 10 次 10 / 10，`autovacuum_naptime=1s` 下两个引擎连跑 4 次 4 / 4（跑完复位）。

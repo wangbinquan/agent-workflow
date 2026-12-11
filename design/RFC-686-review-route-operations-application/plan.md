@@ -5,14 +5,14 @@
 
 ## 1. 任务
 
-| 编号 | 任务                                                                                                                                                                                                    | 依赖 |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| T1   | 端口文件：读端口、评论与选择的会话和运行器、依赖                                                                                                                                                        | —    |
-| T2   | application：六个读、评论三个与可写判定、选择、提示上下文与兄弟输出块（回调内联、错误原处抛、节点锁在第一个 await 之前）                                                                                | T1   |
-| T3   | infrastructure：读端口、会话与运行器的实现（语句逐字）、依赖工厂；徽标计数自成读模型文件；从 `review.ts` 删去本批各族与三个死导出；路由操作与运行期机制改取 application（两个都延迟）                   | T2   |
-| T4   | design §2 的锁与用例随改；`tests/helpers/reviewUseCases.ts` 补包装；新守卫与双引擎黄金（在 HEAD 上录），登记 guard-manifest；RFC-624 迁移规则                                                           | T3   |
-| T5   | 集中验证：tsgo、eslint `--max-warnings 0`、prettier、depcheck、lint:promises、`architecture:report --gates`（提交后的副本）；后端全量（`--randomize`，提交后的副本）；PostgreSQL 跑行为套件、守卫与黄金 | T4   |
-| T6   | 实现门（派生只读 subagent，只审功能），修本人 findings；提交推送，按 exact SHA 跟 CI；RFC-294 plan §1.2 一行、S15 进度、RFC-653 下限按实测收紧；`design/plan.md` 与 `STATE.md` 转 Done                  | T5   |
+| 编号 | 任务                                                                                                                                                                                                        | 依赖 |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| T1   | 端口文件：读端口、评论与选择的会话和运行器、依赖                                                                                                                                                            | —    |
+| T2   | application：六个读、评论三个与可写判定、选择、提示上下文与兄弟输出块（回调内联、错误原处抛、节点锁在第一个 await 之前）                                                                                    | T1   |
+| T3   | infrastructure：读端口、会话与运行器的实现（语句逐字）、依赖工厂；徽标计数自成读模型文件；从 `review.ts` 删去本批各族与三个死导出；路由操作与运行期机制改取入口（每处只延迟一个 import，RFC-685 实现门 N1） | T2   |
+| T4   | design §2 的锁与用例随改；`tests/helpers/reviewUseCases.ts` 补包装；新守卫与双引擎黄金（在 HEAD 上录），登记 guard-manifest；RFC-624 迁移规则                                                               | T3   |
+| T5   | 集中验证：tsgo、eslint `--max-warnings 0`、prettier、depcheck、lint:promises、`architecture:report --gates`（提交后的副本）；后端全量（`--randomize`，提交后的副本）；PostgreSQL 跑行为套件、守卫与黄金     | T4   |
+| T6   | 实现门（派生只读 subagent，只审功能），修本人 findings；提交推送，按 exact SHA 跟 CI；RFC-294 plan §1.2 一行、S15 进度、RFC-653 下限按实测收紧；`design/plan.md` 与 `STATE.md` 转 Done                      | T5   |
 
 ## 2. 回滚
 

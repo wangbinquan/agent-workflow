@@ -15,9 +15,9 @@ RFC-294 S15 第六批之二。
      一次调用，回调由 application 内联写、错误在回调里抛。评论语句取 RFC-685 的评论存储。
    - **锁**：RFC-685 的节点键锁端口（调用时查运行所属任务，再进任务的 FIFO），在用例的第一个 await 之前取得；查不到运行的 404 留在锁的实现里。
    - **徽标**：`countPendingReviews` 是一条计数语句、没有判定，作为读模型留在 infrastructure，单独成文件（`humanGateBadges.ts` 改取它）。
-   - **提示上下文**：`buildReviewPromptContext` 与 `buildSiblingOutputsBlock` 进 application，读经读端口；运行期机制适配的那一处延迟 import 改为两个（用例与读端口工厂）。
-   - **延迟 import**：`review.ts` 只经三处适配的延迟 import 载入，这里的延迟确实守载入时机（RFC-689 调研核对：澄清、看板、派发的延迟不守，评审的守）；迁到 application 之后，用例与
-     依赖工厂两个都延迟。
+   - **提示上下文**：`buildReviewPromptContext` 与 `buildSiblingOutputsBlock` 进 application，读经读端口；运行期机制适配的那一处仍只延迟一个 import：载入一个入口，它静态取用例与读端口工厂、在同一调用里造读端口并进用例（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，锁与写的时序与 HEAD 不同）。
+   - **延迟 import**：`review.ts` 只经三处适配的延迟 import 载入，这里的延迟确实守载入时机（RFC-689 调研核对：澄清、看板、派发的延迟不守，评审的守）；迁到 application 之后，每处仍只延迟一个 import——静态绑定用例与
+     依赖工厂的入口（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，锁与写的时序与 HEAD 不同）。
 3. **不变量（实现与守卫都按这个写）**：
    - 每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；`Promise.all` 的正文读（`:2048`）按 HEAD 的开始次序；`listReviewSummaries` 的主体读一次、不分块（`:1686-1688`）；
    - 输出里可见的并列次序原样：`/versions` 的并列（`:1986`）、锚点并列的评论（`:2047`）、并列中的代表行（`:1648-1655`、`:1704-1709`、`:1888`）；
@@ -28,17 +28,17 @@ RFC-294 S15 第六批之二。
    - 行类型：application 不取 `PersistenceTables`，取 RFC-685 的结构化行类型；不加模块级状态（RFC-673）。
 4. **文件布局**（设计门定稿）：
 
-   | 文件                                                | 内容                                                        |
-   | --------------------------------------------------- | ----------------------------------------------------------- |
-   | `application/review/reviewQueries.ts`（新）         | 列表、详情、版本、文档详情、轮次、正文读取                  |
-   | `application/review/reviewComments.ts`（新）        | 增 / 改 / 删评论、可写判定、选择                            |
-   | `application/review/reviewPromptContext.ts`（新）   | 重跑提示上下文与兄弟输出块                                  |
-   | `application/ports/reviewRouteOperations.ts`（新）  | 读端口、会话与运行器、依赖                                  |
-   | `infrastructure/review/reviewRouteStore.ts`（新）   | 读端口、会话与运行器的实现（语句逐字）、依赖工厂            |
-   | `infrastructure/review/pendingReviewCount.ts`（新） | 徽标计数（逐字）                                            |
-   | `review.ts`                                         | 删去本批各族与三个死导出，只余派发                          |
-   | `collaborationRouteOperations.ts`                   | `reviews.*` 改取 application 的用例与依赖工厂（两个都延迟） |
-   | `collaborationRuntimeMechanics.ts`                  | 提示上下文改取 application（两个都延迟）                    |
+   | 文件                                                | 内容                                                           |
+   | --------------------------------------------------- | -------------------------------------------------------------- |
+   | `application/review/reviewQueries.ts`（新）         | 列表、详情、版本、文档详情、轮次、正文读取                     |
+   | `application/review/reviewComments.ts`（新）        | 增 / 改 / 删评论、可写判定、选择                               |
+   | `application/review/reviewPromptContext.ts`（新）   | 重跑提示上下文与兄弟输出块                                     |
+   | `application/ports/reviewRouteOperations.ts`（新）  | 读端口、会话与运行器、依赖                                     |
+   | `infrastructure/review/reviewRouteStore.ts`（新）   | 读端口、会话与运行器的实现（语句逐字）、依赖工厂               |
+   | `infrastructure/review/pendingReviewCount.ts`（新） | 徽标计数（逐字）                                               |
+   | `review.ts`                                         | 删去本批各族与三个死导出，只余派发                             |
+   | `collaborationRouteOperations.ts`                   | `reviews.*` 改取入口（只延迟它一个，入口静态取用例与依赖工厂） |
+   | `collaborationRuntimeMechanics.ts`                  | 提示上下文改取入口（只延迟它一个）                             |
 
 ## 1. 盘点（HEAD `d2deb49c`，调研；`review.ts` 此后未变，RFC-685 提交后由设计门复核行号）
 

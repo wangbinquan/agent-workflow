@@ -29,7 +29,7 @@
     回调内联在用例里；根句柄上的三条写（确认、移入、移出）为存储成员；问题写锁 B 经执行许可；
   - 手动提问打开：可串行化运行器与会话（成员各为 HEAD 的一次调用，决定日志留在 infrastructure、经会话成员取用），用例在回调里判定与拼装，提交后发布；
   - 写入协议（对账 upsert、已落定问题读）留在 infrastructure，单独成文件，落定、自动派发与看板共用。
-- **`taskQuestions.ts` 删除、不留转出**；`manualQuestionOpenWriter.ts` 改为存储实现；四个停靠预言移入测试助手（无生产调用方）。路由适配改取 application（用例与依赖工厂都延迟载入）；
+- **`taskQuestions.ts` 删除、不留转出**；`manualQuestionOpenWriter.ts` 改为存储实现；四个停靠预言移入测试助手（无生产调用方）。路由适配改取 application（经一个延迟载入的入口，入口静态取用例与依赖工厂）；
   问题派发（仍在 infrastructure，RFC-689 迁）改取 domain 的规则与 application 的 `taskNodeHasRun`。
 - **不变**：
   - 每条语句（SQL、绑定值、次序、句柄）、五笔事务的原语与回调内次序、锁 B 的位置；

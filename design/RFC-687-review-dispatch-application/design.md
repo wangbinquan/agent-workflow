@@ -15,7 +15,7 @@ RFC-294 S15 第六批之三。
    - **开门**：准备 → 停门 → 收尾（`:917-973`）。停门取 RFC-684 的 `HumanGateParkPort`（infrastructure 以 HEAD 的入参对象调 `parkPreparedHumanGate`）；准备与收尾的命令上下文由依赖里的
      工厂在 HEAD 的位置造出（今天每次派发造两次，原样）。
    - **其余端口**：根句柄上的读取读端口（一成员一条 HEAD 语句，交回查询本身）；产物读取、文档文件写入、铸行经端口；提交后的信号与发布照 HEAD 的位置。
-   - **延迟 import**：运行期机制适配的派发载入（`collaborationRuntimeMechanics.ts:52`）照旧延迟，用例与依赖工厂两个都延迟；评审只经延迟 import 载入，这里的延迟守载入时机。
+   - **延迟 import**：运行期机制适配的派发载入（`collaborationRuntimeMechanics.ts:52`）照旧延迟，只延迟一个 import——静态绑定用例与依赖工厂的入口（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，锁与写的时序与 HEAD 不同）；评审只经延迟 import 载入，这里的延迟守载入时机。
 3. **不变量（实现与守卫都按这个写）**：
    - 每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；
    - 文档版本的创建先写文件、再取 id 与时钟（`:1353-1356`）；
@@ -34,7 +34,7 @@ RFC-294 S15 第六批之三。
    | `application/ports/reviewDispatch.ts`（新）          | 会话、运行器、读端口、依赖                                 |
    | `infrastructure/review/reviewDispatchStore.ts`（新） | 运行器、会话与读端口的实现（语句逐字）、依赖工厂           |
    | `infrastructure/review.ts`                           | 删除                                                       |
-   | `collaborationRuntimeMechanics.ts`                   | 派发改取 application 的用例与依赖工厂（两个都延迟）        |
+   | `collaborationRuntimeMechanics.ts`                   | 派发改取入口（只延迟它一个，入口静态取用例与依赖工厂）     |
    | `taskRepair.ts`、评审节点执行器                      | 改取新位置                                                 |
 
 ## 1. 盘点（HEAD `d2deb49c`，调研；`review.ts` 此后未变，RFC-686 提交后由设计门复核行号）

@@ -30,8 +30,8 @@
 3. **RFC-683 的两个派发依赖成员保留**（`ClarifyAutoDispatchDependencies.dispatchTaskQuestions` / `.dispatchDeferredTaskQuestions`）：`autoDispatchStore.ts:288-300, :327-329` 改调 application
    的用例（以 `createQuestionDispatchDependencies({ db, taskExecutionParticipants })` 造依赖），静态 import 同 HEAD。RFC-683 的用例、端口、助手与守卫的钉不动；派发的结果类型取 domain 的
    孪生类型（`domain/clarifyDispatchMerge.ts`），操作者与身份类型放派发端口，两个端口互不取用。
-4. **延迟 `import`**：决定命令（`questionDispatchCommand.ts:31`）与运行期机制的借壳（`collaborationRuntimeMechanics.ts:119`）照旧延迟，各延迟两个（application 的用例、infrastructure 的
-   依赖工厂）。理由更正（调研实测）：派发早已由 collaboration 的组合根静态载入（`composition.ts:161` → `clarifyContinuationConvergence.ts:7` → `clarify/autoDispatchStore.ts:25`，
+4. **延迟 `import`**：决定命令（`questionDispatchCommand.ts:31`）与运行期机制的借壳（`collaborationRuntimeMechanics.ts:119`）照旧延迟，各只延迟一个 import——静态绑定用例与
+   依赖工厂的入口（RFC-685 实现门 N1：两个顺序的延迟 import 让用例晚几个微任务轮次才开始，锁与写的时序与 HEAD 不同）。RFC-683 的两处（`clarifyDecisionCommand.ts:37-39`、`taskDagCollaborationOperations.ts:139-141`，用例与工厂两个顺序的延迟 import）随本批收口为同一形状。理由更正（调研实测）：派发早已由 collaboration 的组合根静态载入（`composition.ts:161` → `clarifyContinuationConvergence.ts:7` → `clarify/autoDispatchStore.ts:25`，
    RFC-683 之前经 `clarify/autoDispatch.ts`），这两处延迟不改变 daemon 的载入时机，保留的是 HEAD 的写法（`rfc349-collaboration-route-operations` 断言决定命令里有 `await import(`，
    `rfc395-wave2-followup-composition` 以模块 mock 依赖它）；推送上的行为测试分不出延迟与静态，新守卫按文本钉。
 5. **不变量（实现与守卫都按这个写）**：
@@ -59,7 +59,7 @@
    | `application/ports/questionDispatch.ts`（新）                    | 读端口、运行器与会话、存储、依赖、结构化行与事件类型、操作者与身份类型                                                           |
    | `infrastructure/questions/questionDispatchStore.ts`（新）        | 读端口、会话与存储的实现（语句逐字）、依赖工厂、行类型检查                                                                       |
    | `infrastructure/taskQuestionDispatch.ts`                         | 删除                                                                                                                             |
-   | `questionDispatchCommand.ts`、`collaborationRuntimeMechanics.ts` | 改取 application 的用例与 infrastructure 的依赖工厂（两个都延迟）                                                                |
+   | `questionDispatchCommand.ts`、`collaborationRuntimeMechanics.ts` | 改取入口（每处只延迟它一个，入口静态取用例与依赖工厂）                                                                           |
    | `clarify/autoDispatchStore.ts`                                   | 两个派发依赖成员改调 application 的用例（静态）                                                                                  |
    | `tests/helpers/questionUseCases.ts`                              | 补派发与借壳的 HEAD 签名包装                                                                                                     |
 
