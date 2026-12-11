@@ -1,3 +1,9 @@
+## 2026-12-11 RFC-692 S15 第八批（Draft；`design/RFC-692-task-cancel-delete-application/`）
+
+- **本 RFC**：收口盘点发现任务路由的取消、续跑、删除与 repo 准备重试仍整段在 task-execution 的 infrastructure（路由工厂早已把它们转交给 infrastructure 的端口，RFC-681 / 682 没看到）。本批迁取消（`childTaskLifecycleParticipant.ts` 的取消半边，约 300 行）与删除（`taskDelete.ts` 整个文件）进 application，清理计划类型进 domain；参与者的 `cancel` 改绑用例，`children` 端口与它的众多调用方（路由、MCP、重试级联、触发器、融合、宿主任务、回收器、引擎）不变；两条路径在 HEAD 都没有延迟 import，不立入口。续跑与 repo 准备重试共这个文件，排在下一批。
+- **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-687 之后；与 RFC-693 并行，模块不同）。
+- **调研**（只读 subagent，HEAD `ced721404`）：错误构造点 15（取消 5、删除 10，八个码只出自这两个文件）；取消在可串行化事务外有最多 8 次的重试循环，跨尝试的闭包状态（停止令牌、已撤销的修订号）照 HEAD 保留；CI 今天走不到的分支：停止超时、所有者回退取令牌、撤销失手、已有清理认领的饥饿、级联吞错、删除事务内的认领 / 404 / 级联不符、写锁在抛错时的释放等，由新黄金补。两处 HEAD 注释不准（盖戳分支是父级联的常规路径；删除的 `transaction` 只在 SQLite 上重放），随迁移订正。
+
 ## 2026-12-11 RFC-693 S15 第十一批（Draft；`design/RFC-693-clarify-remainder-application/`）
 
 - **本 RFC**：S15 原清单随 RFC-687 迁完后的收口盘点（只读 subagent，两个模块 `infrastructure/` 的 410 个文件）在 collaboration 找到五项：快捷决定的准备（`clarifyDecision.ts` 411 行，RFC-685 为评审迁走的那一段在澄清里的对应物）、终态扫门（`humanGateTerminalSweep.ts`）、草稿保存（`saveClarifyDraft` 与 `clarifyAnswerWrite.ts` 的草稿准入）、追问存储里的判定（`clarifyFollowupStore.ts`）、工作组反问许可（`workgroupClarifyAskGate.ts`），约 650 行，进 application；决定参与者经依赖成员在作答落定的事务上开会话（`sealRound.ts` / `sealStore.ts` 与其 SHA 锁不动），写入协议与决定日志留在 infrastructure，保留三处绑定工厂的签名。
