@@ -7,24 +7,24 @@
 
 1. **范围**：五项一个 RFC（迁约 650 行；RFC-689 一批迁了 2.5k 行）：五项共用 `rfc395-a4`、`rfc372`、`rfc490`、`rfc395-clarify-target-concurrency` 等测试与
    `rfc395-clarify-answer-boundary`、各账本，一批改一次。若设计门对第 1 项（决定参与者怎样在作答落定的事务上开会话）有异议，把第 1 项拆出另立，不拖住其余四项。
-   - 测试取 HEAD 签名的新助手 `tests/helpers/clarifyUseCases.ts`（以生产工厂构造，RFC-683 / 688 的做法）。
+   - 测试取 HEAD 签名的助手：既有的 `tests/helpers/clarifyUseCases.ts` 补包装（以生产工厂构造，RFC-683 / 688 的做法；设计门细项 N3）。
    - 叠在 RFC-687 上（共改 `rfc341` 同一数组、`rfc616` 相邻行、`rfc633`、RFC-684 守卫与共有计数）；叠加后每个共有计数重新实测（`docs/dev-gotchas.md`：3-way 合并会吞掉一次）。
 2. **形状**（调研逐笔核对，设计门按整批模拟定稿）：
    - **第 1 项 快捷决定的准备**（`clarifyDecision.ts` 删除）：重放、准备与 `acceptTx` 的回调体、遗留种子进 `application/clarify/clarifyDecision.ts`，纯的 `clarifyDecisionPayload` 进
-     `domain/clarifyDecision.ts`。
+     既有的 `domain/clarifyDecision.ts`（那里已有回执与清单的编解码；设计门细项 N2）。日志助手名不叫 `journalOf`（RFC-689 守卫把它列为只声明一次的名字），叫 `decisionJournalOf`（设计门 SF2b）。
      - 读（根句柄）：`decisionOperations(taskId, gateRef)`（`:151-163`，`ORDER BY created_at DESC`、无 `LIMIT`）、`latestGateRevisions(gateRef)`（`:234-248`）；重放的行带 `idempotencyKey`，
        用结构化类型。
      - 会话（作答落定的事务 `sealed.tx` 上，8 个成员，RFC-689 的命名；日志成员入参带 `{ taskLock, historyRestrictions }`）：`latestGateRevision`、`beginOperation`、
        `markOperationPrepared`、`commitOperation`、`completeOperation`（种子与决定共用）、`humanGateProjection`、`acceptGateDecision`、`appendDecisionEvent`；参与者工厂在成员里、HEAD 的位置
        上调（RFC-683 的黄金记着每次工厂调用的句柄与语句序号）。
-     - **会话怎样打开**：`ClarifySealDecisionParticipantInTx` 不变；决定参与者经依赖成员 `session(tx)` 在落定事务上开会话（先例：task-execution `application/ports/taskDeletionCollaboration.ts:17`、
+     - **会话怎样打开**（设计门按整批模拟确认）：`ClarifySealDecisionParticipantInTx` 不变；决定参与者在内联的 `acceptTx` 里、过时检查之后紧接着经依赖成员 `session(sealed.tx)` 在落定事务上开会话（事务类型取落定参与者 `acceptTx` 的形参类型，application 不取持久化类型；每条语句、工厂位置与锁照旧，抛错照旧回滚落定）（先例：task-execution `application/ports/taskDeletionCollaboration.ts:17`、
        `humanGateOpenFactory.ts` 的 `inTransaction(tx, …)`）。另一案（把成员加到落定会话）要改 `sealRound.ts` / `sealStore.ts`，连带
        `fixtures/rfc395-serialized-insert-source-locks.json` 的 SHA、RFC-683 守卫的 `SEAL_SESSION_CALLS` 与 `participant?.acceptTx(` 计数、`rfc395-clarify-answer-boundary:95`——不取。
      - 依赖：`ClarifyAutoDispatchDependencies` 的两个成员合为 `decision: ClarifyDecisionDependencies`，实现在新文件 `infrastructure/clarify/clarifyDecisionStore.ts`（RFC-683 的
        `AUTO_READ_CALLS` 不动）；两次 `ulid` 不能落进 `autoDispatch.ts` 或 `autoDispatchStore.ts`（RFC-683 守卫要求两者为 0）。
    - **第 2 项 终态扫门**：用例 `application/humanGateTerminalSweep.ts`（扩既有端口 `application/ports/humanGateTerminalSweep.ts`）。运行器一个成员内联转交
-     `databaseSessionFor(db).transaction`；会话：`openRounds`（`:30-41`，无 `ORDER BY`）、`humanGate()`（在读之后、HEAD 的位置造参与者，同 RFC-689 的 `nodeRunMint()`）、`transitionRound`、
-     `cancelClarifyRun`、`cancelTaskGateRuns`、`appendNodeStatusEvent`；依赖 `publishAfterCommit`（提交后总发布，空时 `[]`）。保留 `createHumanGateTerminalSweepCommand(db, tep)` 作绑定工厂
+     `databaseSessionFor(db).transaction`；会话：`openRounds`（`:30-41`，无 `ORDER BY`）、`humanGate()`（在读之后、HEAD 的位置造人工门参与者并交回它，同 RFC-689 的 `nodeRunMint()`；两次取消照 HEAD 在这个参与者上调——拆成会话成员会改变工厂位置，黄金 S01 记着；设计门细项 N1）、`transitionRound`、
+     `appendNodeStatusEvent`；依赖 `publishAfterCommit`（提交后总发布，空时 `[]`）。保留 `createHumanGateTerminalSweepCommand(db, tep)` 作绑定工厂
      （六个行为测试、daemon、`composition.ts`、`architecture/rfc328TaskExecutionLedger.ts` 与 RFC-692 的取消测试都不必改）；`composition.ts:37-38` 两个无人用的别名删除（面向代码最合理）。
    - **第 3 项 草稿保存**：用例 `application/clarify/clarifyDraft.ts`（规范化、事务回调：持轮次、读轮次、四个拒绝连同 `JSON.parse`、写；提交后发布草稿帧）。运行器转交
      `databaseSessionFor(db).transaction`；会话 `holdRound`（`:32`）、`round`（`:33-36`，复用 RFC-683 的 28 列 `ClarifySealRound`）、`writeDraft(round, input)`。`writeDraft` 调
@@ -36,8 +36,8 @@
      投影交回）；会话加 `lockRound`（`:117`）与 `appendQuestions`（`:146`，写入协议）；运行器转交 `:116`；依赖含草稿事件发布器。保留 `createClarifyFollowupStore(db, tep, events)` 返回
      `{ read, append }`（约 9 个测试、`createClarifyFollowupOperations` 与 `ClarifyFollowupActivity` 都不改）。归属：判定是 S15 的；S20 只管 `clarifyFollowupActivity.ts` 的模块级活动状态，
      两者不冲突（RFC-683 design.md:117 的余项由本批了结其判定部分）。
-   - **第 5 项 工作组反问许可**：规则 `isWorkgroupClarifyAskAllowed(reads, input)` 逐字进 `application/clarify/workgroupClarify.ts`（`:50-67`），已问次数复用 `countClarifyAsks` 与
-     `selfRoundAskers`（同表、同列、同谓词，只有 JS 别名 `shard` / `shardKey` 不同；设计门实测两者的 SQL 相同）；指令读加一个照 HEAD `persistence.get(...)` 的成员。**外层不与
+   - **第 5 项 工作组反问许可**：规则 `isWorkgroupClarifyAskAllowed(reads, input)` 逐字进 `application/clarify/workgroupClarify.ts`（`:50-67`）——**照旧取 task-execution 公开的 `WORKGROUP_TURN_LEADER_NODE_ID`**（`@/modules/task-execution/public/commands`；HEAD 的门是它唯一的消费者，改用同文件里 shared 的别名会让 `unconsumed-public-symbols-task-execution` 0 → 1、rfc376 推送即红；设计门 SF1，守卫钉住），输入与门的类型 `WorkgroupClarifyAskInput` / `WorkgroupClarifyAskGate` 进 `application/ports/clarifyRounds.ts`（P0 夹具 `rfc359-p0-mutations.ts:24` 改取那里），已问次数复用 `countClarifyAsks` 与
+     `selfRoundAskers`（同表、同列、同谓词，只有 JS 别名 `shard` / `shardKey` 不同；设计门实测两者的 SQL 相同）；指令读加一个照 HEAD `persistence.get(...)` 的成员 `ClarifyRoundReads.askGateDirective`（RFC-684 守卫的 `READ_MEMBERS` 随之加一项，设计门 SF2a）。**外层不与
      `isTaskClarifySuppressed` 合并**：许可先多读 `dispatchContexts`、成员与预算取自配置、吞掉所有错误返回 false、有 `nodeId === undefined` 分支、分片取 `?? null`；门取自轮次快照、错误外抛——
      输入合同不同，合并要改其中一边的调用路径（黄金会看到 `get` 与 `getRow` 的差别）与 RFC-684 守卫的 `permitFindings`。保留 `createWorkgroupClarifyAskGate(db, tep)` 作绑定工厂（P0-12 的
      模拟目标不变）。
@@ -45,7 +45,7 @@
    - 每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；无 `ORDER BY` 的读（扫门的开轮读、取消的 `RETURNING`、追问的轮次读）输出次序原样；
    - 锁：落定事务在决定路径上先锁任务根、再锁轮次（`sealRound.ts` 不改）；每次 `beginTx`（种子与决定）在日志里再锁一次任务（`humanGateOperationJournal.ts:392`）；草稿的 `holdAggregateRoot`
      （PostgreSQL `FOR KEY SHARE`）、按问题的咨询锁与条件的排序咨询锁原样；追问的 `lockClarifyRound` 原样；
-   - 时钟与 id：决定的 `ulid()`（根读之后、落定之前）与种子的 `ulid(input.now)`（`now` 是落定的 `ts`），无 `Date.now`；扫门 `input.now ?? Date.now()` 在事务之前；草稿的 `Date.now()` 在
+   - 时钟与 id：决定的 `ulid()`（根读之后、落定之前）与种子的 `ulid(input.now)`（`now` 是落定的 `ts`），无 `Date.now`；扫门 `input.now ?? Date.now()` 在事务之前，扫门的计数器照 HEAD 在运行器回调之外声明（SQLite 写争用重放时计数与事件的 `nodeChanges` 会翻倍——HEAD 的缺陷，本批原样保留，随后单独修，见 §3；设计门观察 O1）；草稿的 `Date.now()` 在
      咨询锁之后（写入协议里）；追问的发布 `occurredAt: Date.now()` 在提交之后；
    - 错误构造点原样：决定 4、草稿 4（另 `JSON.parse` 的 500）、追问 9、扫门与许可 0；RFC-662 按码计；
    - RFC-633：决定不发提示（已提交事件携带）；扫门的轮次转移经写入协议发 `transition` 提示、取消门运行发任务事实提示；草稿与追加问题经写入协议发提示——都留在写入协议与参与者里，
@@ -87,12 +87,14 @@
 - 测试：第 1 项 3 个文件取 `prepareClarifyDecision`，锁 `rfc341:198`、`rfc349-null-ordering-parity:52-54`（证明键改到新存储）、`rfc294-architecture-preflight:452`（排序清单）、RFC-683 守卫
   `:619-634`；第 2 项 6 个导入者与 `rfc202-source-locks:110-111`、`rfc328TaskExecutionLedger.ts:205,449`；第 3 项 3 个导入者、3 个直接调用写入协议的测试、`rfc395-clarify-answer-boundary:101,118`、
   `rfc341:159-166`、SHA 锁夹具、P0 的 `collaborationDraft`；第 4 项 6 个导入者；第 5 项经 `public/participants` 的导入者与 P0-12 的模拟目标。
-- CI 今天走不到：决定的过时 409、`beginTx` 重放（带 / 不带回执）、遗留清单的哈希重放、门修订号已 ≥ 1 的非种子路径（黄金都走种子）、同一门上的第二次决定；草稿的歧义、别的运行的轮次、
-  坏的问题 JSON、比较并交换冲突；扫门里转移返回 false 时计数照加（未核实）。
+- CI 今天走不到（设计门在 128 个既有澄清行为文件上逐个变异实测订正）：决定的过时 409（只能经 HEAD 签名的助手走到，黄金 D09）、事务内重放的分支、遗留清单的哈希重放、追问幂等返回时的发布、
+  `canAppend` 对 done / canceled 任务；草稿的歧义、别的运行的轮次、坏的问题 JSON、比较并交换冲突；扫门里转移返回 false 时计数照加（已核实，黄金 S04）。门修订号已 ≥ 1 的非种子路径**有**覆盖
+  （生产开的轮次都 ≥ 1，6 个既有套件走它；只有 RFC-683 的黄金播种没有门操作的轮次）；追问的 `task-not-found`（`:61`）经公开入口到不了（`clarify_rounds` 对任务的外键级联删除），“模式先于任务”
+  只能由守卫钉（变异 M13）。
 
 ## 2. 测试策略
 
-- **新守卫** `tests/rfc693-clarify-remainder-application-boundary.test.ts`：落位（`clarifyDecision.ts` 不在、无转出，迁走与新立的名字各只声明一次）；分层；语句只在读端口、会话、存储与写入协议；
+- **新守卫** `tests/rfc693-clarify-remainder-application-boundary.test.ts`：落位（`clarifyDecision.ts` 不在、无转出，迁走与新立的名字各只声明一次）；分层；语句只在读端口、会话、存储与写入协议；**每个会话与依赖工厂绑定的句柄**（`session: (tx) => createClarifyDecisionSession(tx, …)`、`dependencies.session(sealed.tx)`、草稿的持轮次与读轮次、追问的事务内重读——SQLite 上根句柄与事务同一连接、澄清的黄金不在推送的 PostgreSQL 清单里，挪到根句柄在推送上只有守卫看得见；设计门 SF3）；许可规则取 task-execution 的领导节点 id；
   决定参与者经依赖成员开会话、回调内联；运行器一处转交；草稿入口的单一延迟 import；时钟与 id 的位置；按函数的错误构造点；RFC-633 的提示只在写入协议与参与者；绑定工厂的签名；负对照；语料下限与
   guard-manifest 一行。
 - **入库黄金** `tests/rfc693-clarify-remainder-goldens.test.ts`（HEAD 录、候选重放），复用 RFC-683 / 684 的记录面（语句流、参与者工厂及其句柄与位置、时钟与 id、发布及其句柄、RFC-633 汇、事件身份、
@@ -107,17 +109,42 @@
     录完跑 prettier；一次性钩子在每次录制开始时清（RFC-689 实现门）。
 - **原样重放**：RFC-683 的黄金（13 个场景，尤其 D01～D08）、RFC-684 的 S09 与撤销、RFC-689 的黄金。
 - **行为套件**（两个引擎）：决定、扫门、草稿、追问、许可各自的套件（调研 §3 列全），时序敏感的不以重跑掩盖。
-- **随改的锁**：§1 所列；RFC-624 新规则（旧路径 `infrastructure/clarifyDecision` 与 `clarifyRounds` / `workgroupClarifyAskGate` 的禁取名字）；RFC-653 下限按叠加实测（预计 +3 作用域 / +9 入口声明 /
+- **随改的锁**：§1 所列（`rfc341` 那一行在 RFC-687 之后是 `:201`；`rfc395-clarify-answer-boundary:101` 改为断言持轮次在 `draftStore.ts`，`:118` 不变；设计门细项 N7），另有设计门 SF2 补的：RFC-684 守卫的 `READ_MEMBERS`、RFC-689 守卫的 `journalOf`（新存储用 `decisionJournalOf`）、P0 夹具的类型 import、`fixtures/rfc395-direct-write-ledger.json`（新黄金助手直接写行）；直接调写入协议的三个测试（rfc616、rfc395-clarify-target-concurrency、rfc633）改经 `writeClarifyDraft(db, input)` 助手或用例，`rfc633-collaboration-fact-changes` 直接取用例与存储（经助手会把它从内存池推到应用池）；RFC-624 新规则（旧路径 `infrastructure/clarifyDecision` 与 `clarifyRounds` / `workgroupClarifyAskGate` 的禁取名字）；RFC-653 下限按叠加实测（预计 +3 作用域 / +9 入口声明 /
   +3 转交）；guard-manifest；池文件重生成；SHA 锁夹具（`clarifyAnswerWrite.ts` 与新的草稿运行器、用例作为依赖）；P0 清单。
 
 ## 3. 偏离与余项
 
 - 无偏离。
-- 余项：工作组许可与 `isTaskClarifySuppressed` 的外层合并（输入合同不同，另行处理）；追问的模块级活动状态（S20）；`clarify/queue.ts`（RFC-683 / 684 裁定留在 infrastructure，评审的对应物
+- 余项：扫门的计数器在回调外，SQLite 写争用重放时 `sealedSelfRounds` / `abandonedCrossRounds` 翻倍、已提交的 `task.node-statuses-transitioned.v1` 的 `nodeChanges` 把澄清运行列两次（PostgreSQL 不受影响）——HEAD 的缺陷（设计门观察 O1），本批原样保留（黄金 S05 记着），RFC-693 提交之后单独修复（缺陷修复，连同回归用例与 S05 的预期改变）；工作组许可与 `isTaskClarifySuppressed` 的外层合并（输入合同不同，另行处理）；追问的模块级活动状态（S20）；`clarify/queue.ts`（RFC-683 / 684 裁定留在 infrastructure，评审的对应物
   RFC-686 已迁——是否同样迁移留给 2026-12-23 的对账）。
 
 ## 4. RFC-294 演进
 
 S15 第十一批：collaboration 的澄清余部进 application；collaboration 的提问与澄清在 infrastructure 只剩端口实现、写入协议、读投影与入口。
 
-## 5. 设计门（待做；排在 RFC-687 提交之后）
+## 5. 设计门（2026-12-11；派生只读 subagent，只审功能；在 RFC-687 的候选 `fccd590` 上按整批模拟）
+
+- **结论**：通过，无阻断项；3 条应改与 7 条细项已并入 §0–§3（模拟补丁 55 个文件：新增 12、修改 42、重命名 1；在发布的 RFC-687〔`1ac7db6`，即 `6f65373a`〕上同样干净合入，tsgo、eslint、prettier 无问题）。
+  - SF1 许可规则必须照旧取 task-execution 公开的领导节点 id（否则 `unconsumed-public-symbols-task-execution` 0 → 1，rfc376 推送即红；模拟第一版就撞上）；
+  - SF2 锁清单不全：RFC-684 守卫的 `READ_MEMBERS`、RFC-689 守卫的 `journalOf`、P0 夹具的类型 import、直接写行账本、池文件与 `rfc633` 测试的取法、直接调写入协议的三个测试；
+  - SF3 守卫要钉每个会话与依赖工厂绑定的句柄：变异 M01（决定会话开在根句柄上）在 40 个推送文件上全绿，PostgreSQL 上每个快捷决定都等在自己的落定事务之后直到连接空闲超时（RFC-683 黄金的 D01、
+    D02、D03、D05、D06、C01 红）；M02、M11、M34、M39 同类，推送上只有守卫（或守卫加 SHA 锁）抓，夜间 PostgreSQL 黄金都抓；
+  - 细项：扫门的取消在参与者上调（N1）；决定载荷进既有的 domain 文件（N2）；测试助手已存在（N3）；proposal 的“7 个拒绝”订正（N4）；“CI 今天走不到”订正（N5）；两个经公开入口到不了的拒绝
+    （N6：追问的 `task-not-found`、过时 409）；行号（N7）。
+  - 观察：O1 扫门计数器在回调外的 HEAD 缺陷（§3 余项）；O2 RFC-359 的 P0 运行器在本机能跑——Claude Code 的 shell 带 `CLAUDECODE=1`，bun 因此不打印通过行；以
+    `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT` 跑，SQLite 的 20 个阶段在候选上全过（`docs/dev-gotchas.md` 说本机跑不了的那一条待订正）。
+- **对拍**：本批黄金 25 个场景、每个引擎 71 次调用，HEAD 与候选各 51 / 51；完整记录（调用、完整记录、RFC-633 汇的投递）25 × 2 × 3 部分 0 差异；REST 每个引擎 9 次调用相同；真实 `/api/mcp` 的
+  `tools/call` 每个引擎 8 次（`save_clarify_draft` 连同拒绝与不在等待，`answer_clarify` 与它无键的重放）相同；RFC-681～689 与 687 的黄金在候选上两个引擎 449 / 0；澄清行为选集 130 个文件两个引擎
+  2,429 / 0（HEAD 129 个文件 2,410 / 1——那一败是模拟的临时文件撞了 rfc629 的池检查）；黄金的确定性 SQLite 10 / 10、两个引擎 `autovacuum_naptime=1s` 下 4 / 4。记录总数：SQLite 1,239 条语句、
+  PostgreSQL 1,603 条（根 285、事务 1,283、5 个多重集合铸造窗口里 35 条）；BEGIN / COMMIT / ROLLBACK 53 / 34 / 19 与 45 / 31 / 14；已提交事件身份各 20；发布各 23；RFC-633 提示 / 汇 32 / 25 与
+  29 / 26。
+- **门的计数（HEAD → 候选）**：RFC-653 615 / 204 / 81 / 25 / 0 → 618 / 213 / 84 / 25 / 0（正好 +3 / +9 / +3，下限随之收紧）；RFC-673 235 不变；RFC-662 2,472 不变（触及文件里的 22 个构造点
+  是同一个多重集合）；rfc376 的 `counts.json` 全部相同（后端生产文件 3,699 → 3,707）；`architecture-report --gates` 除 SHA 与时间外一致；模块分层、`backend-value-scc`、application 直接副作用
+  0；RFC-624 规则 50 → 51；guard-manifest 486 → 487（7 行的行数随之同步）；池文件只读池 814 → 815；depcheck 5,024 → 5,032 个模块 0 违例；`lint:promises`、tsgo、eslint、prettier 无问题；
+  启动静态闭包严格 2,998 → 3,001、保守 3,016 → 3,019（得决定与追问的用例、扫门的用例与决定存储，失旧文件；草稿的模块延迟载入、不进闭包）。RFC-359 P0 运行器的 SQLite 半边 20 个阶段全过。
+- **后端全量**（SQLite、`--isolate --randomize`、三路、提交后的副本）：3,329 个文件、28,638 过 / 138 跳 / 1 败——`rfc321`（副本的合成历史里没有账本记的 SHA，HEAD 副本同样失败），不归本批；没有重跑。
+- **变异**（46 个）：0 个只在夜间被抓、0 个漏；只有新黄金抓的 6 个（M14、M23、M24、M25b、M32、M43——今天 128 个澄清行为文件都不抓的分支）；只有守卫抓的：M01、M02、M11、M34、M39
+  （句柄类，夜间 PostgreSQL 黄金也抓）、M13（不可观测）、M16（等价）、M20、M21（延迟 import 形状）。
+- **模拟相对设计的偏离**（已并入上文）：名字照 Q1 定；许可的类型进 application 端口、RFC-624 规则禁取基础设施文件里的旧名；保留 task-execution 的领导节点 id；日志助手名 `decisionJournalOf`；扫门的取消在
+  参与者上；载荷进既有的 domain 文件；守卫多钉工厂句柄；SHA 锁夹具把 `clarifyDraft.ts` 与 `draftStore.ts` 记为草稿插入点的依赖；黄金加 SQLite 写争用重放（D10、S05、W04、F04）、注入的比较并交换冲突（W03）
+  与 F05。

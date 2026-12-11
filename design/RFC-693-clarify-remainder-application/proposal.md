@@ -1,6 +1,7 @@
 # RFC-693 澄清余部的用例归位 application（RFC-294 S15 第十一批）
 
-- **状态**：Draft（2026-12-11：调研完成〔只读 subagent，HEAD `ced721404`；五项与 RFC-687 的候选 `fccd590` 逐字节相同〕，待设计门；设计门与实现排在 RFC-687 提交之后——
+- **状态**：In Progress（2026-12-11：设计门通过〔在 RFC-687 的候选上按整批模拟，两个引擎 0 差异；3 条应改与 7 条细项已并入，design §5〕；待集中验证与实现门）。
+  Draft 时的记载：2026-12-11 调研完成〔只读 subagent，HEAD `ced721404`；五项与 RFC-687 的候选 `fccd590` 逐字节相同〕，待设计门；设计门与实现排在 RFC-687 提交之后——
   共改 `rfc341`、`rfc633`、`rfc616` 等锁与 RFC-653 下限、RFC-624 规则、guard-manifest、池文件，叠在 RFC-687 上；与 RFC-692（task-execution 的任务取消与删除）不共源文件，只共计数）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读
   subagent 执行，只审功能。
@@ -17,7 +18,7 @@
   门运行、追加节点状态事件，提交后发布。
 - **草稿保存**（`clarifyRounds.ts` 的 `saveClarifyDraft` 与 `clarifyAnswerWrite.ts` 的 `saveDraft`）：`PUT /api/clarify/:nodeRunId/draft` 与 MCP `save_clarify_draft`；事务里持轮次、读轮次、
   四个拒绝（轮次不在、不在等待、问题不在、问题有歧义），再写草稿与归属；提交后发草稿帧。
-- **追问存储**（`clarifyFollowupStore.ts`，158 行）：读里的“可追加”规则与 7 个拒绝，追加事务里的关闭 / 取消 / 请求冲突 / 过时 / 非法判定。
+- **追问存储**（`clarifyFollowupStore.ts`，158 行）：读里的“可追加”规则与 4 个拒绝，追加事务里的关闭 / 取消 / 请求冲突 / 过时 / 非法 5 个判定（共 9 个错误构造点）。
 - **工作组反问许可**（`workgroupClarifyAskGate.ts`，77 行）：工作组每轮问“能不能反问”的策略判定（人类成员、预算、指令、已问次数）。
 - 判定与编排在 infrastructure，按 RFC-294 C10 应在 application。只读写 collaboration 自己的表与已提交事件，任务执行侧经既有参与者。
 
