@@ -1,6 +1,6 @@
 # RFC-688 提问看板与手动提问打开的用例归位 application（RFC-294 S15 第七批之一）
 
-- **状态**：In Progress（2026-12-11：设计门通过〔在 `a7c921f7f` 上按整批模拟，两个引擎 0 差异；2 条应改与 11 条细项已并入，design §5〕；集中验证与实现门通过，实现门的 1 条应改已修〔design §6、§7〕；待 exact SHA CI）。
+- **状态**：Done（2026-12-11；`fdde7a19`；设计门、集中验证与实现门见 design §5–§7）。exact SHA `fdde7a19` 的主 CI run 48781264828（完整档）31 个作业里 28 个通过、3 个按档跳过，同 SHA 的 windows-platform run 48781264784 通过。
   Draft 时的记载：调研完成〔只读 subagent，在 RFC-683 的代码上（`91f9053c`）；`taskQuestions.ts` 与 `manualQuestionOpenWriter.ts` 自 `da32c89e` 起未变〕，待设计门；
   设计门与实现排在 RFC-685 提交之后——RFC-683 的落定与自动派发调本批的写入协议，RFC-684 与本批共改问题派发与 20 个测试文件，RFC-685 立决定日志作会话成员的先例；
   共享 RFC-624 迁移规则、RFC-653 下限与 guard-manifest）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，

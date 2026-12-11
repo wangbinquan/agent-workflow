@@ -746,6 +746,10 @@ S15 各批把用例从 infrastructure 搬进 application 时，用“在 HEAD �
 - **驱动与内容**（RFC-685 设计门）：PostgreSQL 运行时为连接记账会读时钟（`platform/persistence/postgresqlRuntime.ts:280`），落在并发读的窗口里会挪动窗口边界——
   记录时钟时去掉调用方在 `platform/persistence/` 下的读取；内联内容以 Buffer 绑定，`Buffer#toJSON` 先于 JSON replacer 执行，先解码字节再遮蔽；PostgreSQL 上
   多重集合里的 id 与摘要先遮蔽再排序，窗口按事件位置而不是语句个数划；录完对夹具跑 prettier，否则格式门红。
+- **重放与只在文案里看得见的分支**（RFC-688 设计门与实现门）：要证明重放（同门冲突、重放的裸 `Error`）就固定 id（模拟 `ulid`）并预置同一请求的日志；要证明
+  PostgreSQL 40001 重放时回调里重取 id，就在取号之后注入一次 40001——单连接的黄金碰不到自然的串行化失败。墙钟遮蔽用 `\b` 边界：只看数字的环视把十六进制摘要里的
+  13 位数字遮掉，黄金因此抖动；PostgreSQL 的并发投影窗口按带 schema 的 SQL 匹配。只在错误文案里看得见的分支要从能看见它的入口走：轮次已不在时确认的 409 报
+  'staged' / 'pending'，黄金只经改派走到（改派只看 `done`），把已暂存说成 'pending' 的变异过了全部测试，补确认场景 C02。
 
 ## 延迟 import 的个数就是时序：每个 HEAD 的延迟处只留一个（RFC-685 实现门，2026-12-10）
 
@@ -758,6 +762,10 @@ HEAD 的评审决定适配 `await import('./review')` 一次就调用例，用�
   只在 import 与调用之间插一次 `await Promise.resolve()`，守卫、组合测试与黄金都不报，而竞态结果与 HEAD 不同。
 - 目标早在启动闭包里的延迟（RFC-684 §0.5）也一样：等待次数照 HEAD。RFC-683 的两处（`clarifyDecisionCommand.ts`、`taskDagCollaborationOperations.ts`）
   仍是两个，归 RFC-689 收口；RFC-686～689 的设计已按一个写。
+- 入口模块本身没有静态取用者，第一次调用要等它载入（RFC-688 实现门实测约 1 毫秒、四百多个微任务轮次），此后与 HEAD 一样是对已载入模块的一次延迟 import；
+  目标早在启动闭包里时，设计照实写“入口第一次调用时载入”，不写“延迟不改变载入时机”（RFC-688 设计门细项 2）。
+- 端口成员交回查询本身，不在成员里 `.then` 映射结果：`.then` 在调用时就发出语句，比 HEAD 的 `await db.update(...)` 早一个微任务轮次（RFC-688 实现门 N1：
+  移入待下发在锁 B 里，无功能差异，记录在案）。
 
 ## 别的会话可能把你未提交的候选连同它的改动一起提交推送（RFC-685，2026-12-10 实撞）
 
