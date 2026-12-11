@@ -23,6 +23,7 @@ if (process.env.AW_DEV_AUTH === '0') {
   process.exit(0)
 }
 
+const initialParentPid = process.ppid
 const repoRoot = resolve(import.meta.dir, '..', '..', '..', '..')
 const daemonEntry = join(repoRoot, 'packages', 'backend', 'src', 'main.ts')
 const home = process.env.AGENT_WORKFLOW_HOME ?? join(homedir(), '.agent-workflow')
@@ -62,21 +63,8 @@ const service = await startDevAuthServer({
   throw error
 })
 
-log(`role login page: ${service.url}`)
-log(`mock identity provider: ${service.issuerUrl}`)
-log(`seeding database: ${home}`)
-
-const stopWatchdog = startOrphanWatchdog({
-  parentPid: process.ppid,
-  currentParentPid: () => process.ppid,
-  isAlive: pidIsAlive,
-  onOrphaned: (reason) => {
-    log(`${reason}; shutting down so the login port is not left held`)
-    void stop(0)
-  },
-})
-
 let stopping = false
+let stopWatchdog: () => void = () => undefined
 async function stop(code = 0): Promise<void> {
   if (stopping) return
   stopping = true
@@ -93,4 +81,22 @@ process.once('SIGTERM', () => void stop())
 // Closing the terminal window delivers SIGHUP rather than SIGINT; without this
 // the service survives exactly the case people assume kills everything.
 process.once('SIGHUP', () => void stop())
+
+// Arm the orphan watchdog BEFORE printing readiness (`role login page`), using the
+// startup `initialParentPid` captured before `startDevAuthServer`: otherwise a fast
+// parent `SIGKILL` immediately after readiness can reparent us to PID 1 before
+// `process.ppid` is read, silently disabling the watchdog (`parentPid <= 1`).
+stopWatchdog = startOrphanWatchdog({
+  parentPid: initialParentPid,
+  currentParentPid: () => process.ppid,
+  isAlive: pidIsAlive,
+  onOrphaned: (reason) => {
+    log(`${reason}; shutting down so the login port is not left held`)
+    void stop(0)
+  },
+})
+
+log(`role login page: ${service.url}`)
+log(`mock identity provider: ${service.issuerUrl}`)
+log(`seeding database: ${home}`)
 await new Promise<void>(() => {})

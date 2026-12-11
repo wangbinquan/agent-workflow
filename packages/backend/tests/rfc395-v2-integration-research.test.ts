@@ -13,8 +13,8 @@ import { seedRequiredRows, seedSimpleTask, nodeSlot } from './helpers/rfc395V2/i
 import { runValues } from './helpers/rfc395V2/runFixtures'
 import { question, answer, roundRow } from './helpers/rfc395V2/collabFixtures'
 
-// Full frozen-source conversion and restart take about 8 s per CI-scaled case; allow 25 s.
-setDefaultTimeout(25000)
+// Full frozen-source conversion and restart take about 8–32 s under 4-worker CI load; allow 60 s.
+setDefaultTimeout(60_000)
 
 describeV2Providers(
   'RFC-395 V2 research recovery population',
