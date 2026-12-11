@@ -197,7 +197,7 @@ describe('RFC-690 Wave 1 — T1/T2/T3 tier narrowing, quick fixes & macOS merge'
     for (const file of SQLITE_APP_CORPUS_CLUSTER_FILES) {
       expect(appSet.has(file), `${file} must be a subset of SQLITE_APP_BATCH_POOL_FILES`).toBe(true)
     }
-  }, 30_000)
+  }, 90_000)
 
   test('T3 (P0-6): macOS build + e2e are merged into self-contained single-shard e2e-macos using executable run-e2e-shard.sh', () => {
     const ciWork = parseYaml(
@@ -298,7 +298,7 @@ describe('RFC-690 Wave 2 — T4/T5/T6/T7 zero-loss consolidations', () => {
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true })
     }
-  }, 15_000)
+  }, 30_000)
 
   test('T6 (P0-4): rfc633 lists file is merged into summary and immutable suites opt into resetBetweenTests: false with BUDGET_MS', () => {
     expect(

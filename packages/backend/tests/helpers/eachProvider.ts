@@ -2397,11 +2397,11 @@ function registerPostgresql(
     ))
 
   const bindPostgresqlState = (index: number, database: PostgresqlHarnessDatabase): void => {
-    const { client, raw, snapshot, sinks } = database
+    const { client, raw, snapshot, sinks, applicationBinding } = database
     const state = states[index]!
     const query = raw
     state.db = client
-    state.applicationBinding = database.applicationBinding
+    state.applicationBinding = applicationBinding
     state.session = databaseSessionFor(client)
     state.record = () => startRecording(sinks)
     state.explain = async (statement) => await postgresqlExplain(query, statement)
@@ -2536,7 +2536,8 @@ function registerPostgresql(
           )
         }
         if (options.resetBetweenTests === false) {
-          for (const [index, database] of databases.entries()) {
+          for (let index = 0; index < databases.length; index += 1) {
+            const database = databases[index]!
             await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
               resetToSnapshot(database.raw, database.snapshot, options),
             )
@@ -2597,6 +2598,8 @@ function registerPostgresql(
               resetToSnapshot(raw, snapshot, options),
             )
             resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
+            const state = states[index]!
+            state.applicationBinding = database.applicationBinding
             bindPostgresqlState(index, database)
           }
         } catch (error) {
