@@ -1,6 +1,7 @@
 # RFC-694 任务续跑与 repo 准备重试的用例归位 application（RFC-294 S15 第九批）
 
-- **状态**：Draft（2026-12-11：调研完成〔只读 subagent，HEAD `3376c3d8c`〕，待设计门；设计门与实现排在 RFC-692 提交之后——共 `childTaskLifecycleParticipant.ts`、它的依赖类型、
+- **状态**：In Progress（2026-12-11：设计门通过〔在 RFC-692 的候选上按整批模拟，两个引擎 0 差异；8 条应改与细项已并入，design §5〕；待叠到已发布的 RFC-692 与 RFC-695 之上做集中验证与实现门）。
+  Draft 时的记载：2026-12-11：调研完成〔只读 subagent，HEAD `3376c3d8c`〕，待设计门；设计门与实现排在 RFC-692 提交之后——共 `childTaskLifecycleParticipant.ts`、它的依赖类型、
   `rfc359-w8` 一致性测试、rfc328 与 s14 账本、`windows-platform.yml` 的两处清单与共有计数，必须串行）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）。2026-12-11 的收口盘点就地补入 S15 清单的 task-execution 余项之二：任务续跑与

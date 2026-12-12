@@ -21,7 +21,10 @@
    - **重试**：`application/repositoryPreparationRetry.ts`（工厂与两步：快照读与准入），输入解析与重试状态集进 domain（状态集改名或保持私有，避开 `domain/taskRetry.ts` 的同名常量，
      设计门定）；先读任务行、再等落定、再查活跃（与续跑的次序不同，照 HEAD）。
    - **运行器与准入会话**（续跑与重试共用）：运行器 `serializable(body)` 内联 `withSerializableTaskExecution`，`snapshotRead(body)`（回滚目标的快照读）；会话成员各为 HEAD 的一次调用——历史片段
-     五个（H1 选择、H2 租约、H3 族史、H4 限制检查、H5 分批的记录模式）、`findIntent`、`assertOwnerless`、`lockTaskAggregate`、`openOperationGeneration`、`admitResume`（续跑的比较并交换）、
+     六个（设计门 S2：HEAD 在 H1 之前先以 `task-history-restriction-provider-required` 拒绝未绑定的限制提供方〔`taskRecoveryOperations.ts:1070`〕，application 看不见提供方，片段多一个
+     `historyRestrictionsBound()` 成员、守卫把它钉为第一个锚点——否则把这一检查挪到 H1 之后的变异 M35 什么都抓不到〔只在组合接错时才走到〕；H1 选择 `listSelectedRunIds`、H2 租约
+     `listLeasedRunIds`、H3 族史 `taskRunHistory`〔不叫 `familyHistory`：选择语义账本把任何 `.familyHistory(` 调用记为站点，单条账本项随之改键〕、H4 限制检查 `checkHistoryRestrictions`、
+     H5 分批的记录模式 `listRunRecordModes`）、`findIntent`、`assertOwnerless`、`lockTaskAggregate`、`openOperationGeneration`、`admitResume`（续跑的比较并交换）、
      `admitRepositoryPreparationRetry`（重试的比较并交换，多一个未绑定工作区的谓词）、`submitContinuation`、`appendLifecycleTransition`。两条比较并交换各一个成员；两个回调各自内联在用例里、
      各抛各的 409（`task-not-resumable` 与 `task-still-running`）——不抽共用回调（否则 409 码变成参数，RFC-662 与守卫的次序锚点都会糊）。
    - **历史可执行检查**：判定进 application（新名字，例如 `assertTaskHistoryExecutable`——RFC-681 守卫把 `assertTaskHistoryExecutableInTx(` 当语句标记），语句片段在 infrastructure 只实现一次，
@@ -32,12 +35,15 @@
    - **效果**（经端口）：回滚目标（R5）、基线检查、杀陈旧进程树、工作树回滚——与 RFC-681 的续跑效果同形，但**以续跑自己的日志器**（`task-execution.postgresql-child-lifecycle`）构造；
      复用 RFC-681 的效果工厂会把 `rollbackNodeRunWorktrees` 的告警日志器悄悄改名，RFC-681 的黄金不记日志器、看不出来——守卫钉住日志器名。
    - **其余依赖**：`activity`、`workspacePresence`、`historyRestrictions`、`persistence`（`trySet`、`recordEvent`）、`runtimeSessionLeases`、`log`、`coordinatorFactory`（续跑）；`coordinator`、
-     `isTaskActive`、`awaitTaskSettled`、可选的 `id` / `now`（重试，`rfc349-repository-preparation-postgresql-adapter` 钉着取号次序）。依赖工厂惰性取用（`single-nonroot-member-workspace` 用会抛错的
+     `isTaskActive`、`awaitTaskSettled`、可选的 `id` / `now`（重试；HEAD 的重试不带 `historyRestrictions`〔`repositoryPreparationRetryCommand.ts:71-78`〕，但共用的准入会话由历史片段组成、要提供方——
+     重试的存储收它：`createRepositoryPreparationRetryStore({ db, historyRestrictions })`，`composition/providerRuntime.ts` 的构造点随之传入；设计门 S3），`rfc349-repository-preparation-postgresql-adapter` 钉着取号次序）。依赖工厂惰性取用（`single-nonroot-member-workspace` 用会抛错的
      取值器，准备不能碰 `runtimeSessionLeases` / `coordinatorFactory`）。
    - **参与者**：`createChildTaskLifecycleParticipant` 只剩工厂与依赖类型、`ProviderTaskExecutionModule` 的 import（`rfc517` 钉着）；`resume` 成员改调用例。
 4. **不变量（实现与守卫都按这个写）**：
    - 生产路径上每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；无 `ORDER BY` 的读（R6、`listWithCheckpoints`、H1 / H2、重放决定）次序原样；
-   - 事务原语与回调内次序：准入事务里 历史检查 →（续跑）意图读与重放返回 → 无主栅栏 → 聚合根锁 → 操作代 → 比较并交换 → 提交续跑意图 →（续跑）意图 id 核对 → 生命周期事件；回滚目标的快照读；
+   - 事务原语与回调内次序：准入事务里 历史检查 → 无主栅栏 → 聚合根锁 → 操作代 → 比较并交换 → 提交续跑意图 →（续跑）意图 id 核对 → 生命周期事件；回滚目标的快照读（设计门 S1 订正：原文在
+     历史检查之后列了“（续跑）意图读与重放返回”——HEAD 里那一读与重放、连同 `await command?.admitted` 只在 `if (command)` 下〔参与者 `:384-388`、`:437`〕，§0.2 删掉持久命令后不存在；
+     删命令也去掉两个 `await undefined` 的微任务跳〔`:437`、`:796`〕，两个引擎的黄金无差异）；
      两个引擎的重放行为照 HEAD（PostgreSQL SERIALIZABLE 40001 / 40P01 重放整个回调，SQLite BUSY 至多 3 次）；
    - 时钟与 id：续跑 `:417` 的 `ulid()`（无上下文时）、`:418` 与 `:507` 的 `Date.now()`、`:523` 的恢复事件 id；重试先取时钟、再（无授权时）取操作引用、再取意图 id；协议内部的取号原样；
    - 错误构造点：生产走得到的照 HEAD（续跑 17〔去掉持久命令那一处〕、重试 12、历史守卫 3、触发器预检 1）；RFC-662 按码计，只有 `resume-command-conflict` 6 → 5；
@@ -58,7 +64,7 @@
    | `repositoryPreparationRetryCommand.ts`、`frozenTaskTriggerPreflight.ts` | 删除                                                                   |
    | `taskRecoveryOperations.ts`                                             | 去掉守卫                                                               |
    | RFC-681 的端口、会话与 `retryNode.ts`                                   | 改接两个守卫                                                           |
-   | `composition/providerRuntime.ts:364-369`                                | 重试绑用例与存储                                                       |
+   | `composition/providerRuntime.ts:364-369`                                | 重试绑用例与存储（存储收 `historyRestrictions`，设计门 S3）            |
    | `childTaskLifecycleParticipant.ts`                                      | 只剩工厂；`resume` 改调用例                                            |
    | `.github/workflows/windows-platform.yml`                                | 两处清单加新文件                                                       |
 
@@ -70,12 +76,14 @@
   `runtimeAssembly.ts:34-35`）。
 - 重试的调用链：唯一的构造点 `providerRuntime.ts:364-369`；路由的 `__repo_prep__` 重试（`retryNode.ts:312-372`，自己的三道门在前）与自动续跑里 `preparing` 的任务（`autoResume.ts:113-160`）。
 - 语句、事务、锁、时钟、错误：调研 §1.3～§1.8；事务作用域续跑 5、重试 1（删除持久命令后续跑 3）。
-- CI 今天走不到：六处 `resume-command-conflict`（全部）、`task-git-identity-incomplete`、续跑的 `task-source-terminal-merged`、重试的 `workspace-pruning` 与栅栏 409、持有租约缺所有者、租约修复
+- 走不到的：`readResumeIntent` 的坏 JSON 分支（`:186-190`）——载荷有 JSON 检查约束，两个引擎都到不了（设计门细项）。删除持久命令后 `resume-command-conflict` 剩 5 处（不是 6 处），黄金走到其中 4 处。
+- CI 今天走不到：`resume-command-conflict`（全部）、`task-git-identity-incomplete`、续跑的 `task-source-terminal-merged`、重试的 `workspace-pruning` 与栅栏 409、持有租约缺所有者、租约修复
   ≠ 1、持有租约的三种不安全结果、驱动的两处提前返回、`continuation` 未就绪的返回、两处比较并交换失手——由新黄金补（防御性的 409 以播种的行走到，RFC-689 的先例）。
 
 ## 2. 测试策略
 
-- **新守卫** `tests/rfc694-task-resume-retry-application-boundary.test.ts`：落位（两个文件不在、无转出、续跑的名字不在参与者文件）；分层；语句只在读端口、会话与效果；运行器一处转交、两个回调
+- **新守卫** `tests/rfc694-task-resume-retry-application-boundary.test.ts`（只扫 `src`——扫 `packages/backend/tests` 就成了未登记的元守卫，`rfc629-ci-optimization-invariants:3317` 红；测试一侧交给
+  `RFC694_RULE`；设计门 S7）：落位（两个文件不在、无转出、续跑的名字不在参与者文件）；分层；语句只在读端口、会话与效果；运行器一处转交、两个回调
   内联；两条比较并交换各一个成员、409 码与次序锚点；历史片段只实现一次且组进两个会话；效果的日志器名；时钟与 id；按函数的错误构造点；负对照；语料下限与 guard-manifest 一行。
 - **入库黄金** `tests/rfc694-task-resume-retry-goldens.test.ts`（在 RFC-692 之后的 HEAD 上录、候选重放）：经参与者的 `resume`、路由操作的 `resume` 与 `__repo_prep__` 重试、自动续跑的两支、
   引擎的 `resumeChild` 与 HEAD 签名的准备 / 驱动 / 重试包装驱动；约 30 个续跑场景（每个准入拒绝、栅栏、操作代重放、续跑冲突、`requires-actor`、比较并交换失手、回滚的各种结果、驱动的返回、
@@ -84,11 +92,17 @@
   - 确定性风险：后台尾巴（每次调用等落定，`rfc386` 的 `awaitDriverSettled` 做法）；挂接会起 15 秒心跳与取评审变更锁（场景之间 `clearTaskDriverLifecycleForTesting()`）；真实注册表的
     `awaitReleasedSettled` 受残留驱动影响（用假活动或新模块）；无 `ORDER BY` 的读（PostgreSQL 每个文件关 autovacuum）；ULID 与墙钟按首次出现遮蔽；PostgreSQL 的退避随机——以脚本注入 40001
     而不靠竞争；文件系统存在性用真实临时目录或编排的端口；`mock.module` 进程级，黄金独立成文件；RFC-681～689 的其余规矩。
-- **原样重放**：RFC-681（助手的触发器模拟改指新位置、事件逐字节不变）、RFC-682 的黄金。
+  - 设计门补的（S5、S8）：400 个 id 的分批场景不能靠播种选择行——H1 无 `ORDER BY`，批次按插入次序切 `[...ids]`，超过 400 行时每批的 `IN` 清单随 PostgreSQL 的计划（索引扫描或堆扫描）变，
+    关了 autovacuum 也一样（HEAD 与候选同样两种哈希）；改从运行历史取 401 个依赖（按 seq 有序）、删掉那个世界的选择行、让夹具分配 seq。夹具搭建里引用被移列的 Drizzle 写法会让
+    `rfc395-fixture-direct-reads`（`:29`）红——搭建用原生 SQL。
+- **原样重放**：RFC-681（助手的触发器模拟改指新位置、事件逐字节不变——事件的 `root` 字段原是 `db === state.db`，迁移后预检收的是 `Pick<TaskRouteCommandReads, 'frozenTrigger'>` 不是句柄：
+  助手包住 `createTaskRouteCommandStore`、追踪读对象来重新得出 `root`，不得写死 `root: true`；设计门 S6）、RFC-682 的黄金。
 - **行为套件**（两个引擎）：调研 §3.6 所列；时序敏感的不以重跑掩盖。
 - **随改的锁**：调研 §3.2～§3.5——`rfc108`、`scheduler-audit-s02`、`s15`、`subagent-live-capture`、`source-text-rfc066`、`rfc359-w8` 一致性测试、`rfc386-drive-factory`、`rfc517`、
   `rfc395-port-role-classification`、`rfc319-task27`、`rfc663`、`scheduler-audit-s13`、`rfc395-repository-boundary`、`rfc349-repository-preparation-postgresql-adapter`、
-  `rfc395-a3-site-regressions`（以注入的绑定求值 `loadRetrySnapshot` 的源码，须改写）、RFC-681 守卫与 HOMONYMS、`rfc395-run-restrictions`、`rfc359-converged-twins`、
+  `rfc395-a3-site-regressions`（以注入的绑定求值 `loadRetrySnapshot` 的源码，须改写）、`rfc386-task-drive-coordinator-factory`（从参与者取三个续跑名字 `:52-58`、手造依赖 `:223-236`）、
+  `single-nonroot-member-workspace`（`:57`、`:672-690`）、`rfc387-continuation-semantics`（以 `db` 造重试 `:42`、`:366`、`:426`、`:488`）、RFC-624 守卫的 `toBe` 计数（设计门 S4 补；
+  原列的 rfc359-w8 一致性测试、`rfc517`、`rfc395-port-role-classification` 实测不用改）、RFC-681 守卫与 HOMONYMS、`rfc395-run-restrictions`、`rfc359-converged-twins`、
   `rfc359-w8-frozen-trigger-preflight`、选择语义账本的站点键、`rfc328TaskExecutionLedger.ts`（`:388` 改键、`:569` 加新文件、新名字避开 `cancel` / `terminalize`）、s14 的两行、RFC-653 下限、
   RFC-624 新规则 `RFC694_RULE`（旧路径两个，禁取名字：参与者里的续跑名字、`taskRecoveryOperations` 里的守卫）、RFC-662 预言（`resume-command-conflict` 6 → 5，理由入档）、guard-manifest、池文件、
   `windows-platform.yml` 两处；测试助手 `tests/helpers/resumeEngine.ts`（20 个导入者）与 `retryEngine.ts`（16 个）改在生产工厂上、保持 HEAD 签名。不碰
@@ -103,4 +117,34 @@
 
 S15 第九批：任务续跑、repo 准备重试与 RFC-681 留下的两个守卫进 application；task-execution 的路由操作在 infrastructure 只剩端口实现与写入协议。
 
-## 5. 设计门（待做；排在 RFC-692 提交之后）
+## 5. 设计门（2026-12-11；派生只读 subagent，只审功能；在 RFC-692 的候选〔`c5d064a`，代码即已发布的 `6886219f` 去掉测试的细改〕上按整批模拟）
+
+- **结论**：通过，无阻断项；8 条应改（都是设计文档的缺口与不一致）与细项已并入 §0–§2。模拟补丁 53 个文件（+9,651 / −1,407），在 RFC-692 的终版（`2bd3edb`）上只有 s14 一处同 hunk 的注释冲突
+  （`markCanceled` → `cancelStatus`），手工合后 tsgo 通过、两个引擎上 RFC-692 与 RFC-694 的黄金与守卫、RFC-681 的黄金、s14 共 190 个用例通过。
+  - S1 准入次序里不存在的“意图读与重放”；S2 历史片段第六个成员 `historyRestrictionsBound()`（变异 M35 否则谁都抓不到）；S3 重试存储收 `historyRestrictions`；S4 锁清单补全；S5 400 个 id 分批场景的
+    PostgreSQL 不确定性与改法；S6 RFC-681 事件 `root` 字段的推导规则；S7 守卫只扫 `src`；S8 夹具搭建用原生 SQL。
+  - 细项：坏 JSON 分支走不到、`resume-command-conflict` 剩 5 处（黄金走到 4 处、5 个结果）；H3 成员名避开 `familyHistory`；删命令去掉两个 `await undefined`；R4 是根读、与快照读成员分开，无须改。
+  - 与 RFC-692 / 695 的依赖：结论假定 RFC-692 保留参与者工厂、依赖类型与 `ProviderTaskExecutionModule` 的 import（已发布的终版如此）；RFC-695 在 `rfc328TaskExecutionLedger.ts` 改同一行正则
+    （约 `:581`）、`windows-platform.yml` 改相邻行——叠合时都是文本冲突。
+- **定下的细节**：续跑用例 `application/taskResume.ts` 保留 HEAD 的名字；重试 `application/repositoryPreparationRetry.ts` 导出 `createRepositoryPreparationRetryCommand({ store, coordinator, isTaskActive,
+awaitTaskSettled, id?, now? })`；历史检查 `application/taskHistoryExecutable.ts` 的 `assertTaskHistoryExecutable`；触发器预检 `assertFrozenTaskTriggerPreflight(reads, taskId, candidate?)` 只在
+  `application/taskRoutes/taskRouteGates.ts`、唯一调用方 `retryNode.ts` 经 RFC-681 的读成员 `frozenTrigger`；domain 收 `REPOSITORY_PREPARATION_RETRYABLE_TASK_STATUSES` /
+  `…_ATTEMPT_STATUSES`、`retryPreparationInput`、`retryGitIdentity`（RFC-681 守卫 HOMONYMS 里这几个名字的项清空）；运行器 `TaskContinuationTransactions { serializable, snapshotRead }` 各内联转交一次；
+  准入会话 = 片段六个成员 + `findIntent`、`assertOwnerless`、`lockTaskAggregate`、`openOperationGeneration`、`admitResume`、`admitRepositoryPreparationRetry`、`submitContinuation`、
+  `appendLifecycleTransition`；快照会话 `listRunsWithCheckpoints`、`runSelection`；效果取 RFC-681 的形状、在存储里以 `task-execution.postgresql-child-lifecycle` 日志器造；惰性依赖工厂对
+  `runtimeSessionLeases` / `coordinatorFactory` 用取值器；参与者 868 → 93 行，只留工厂与类型，`resume` 成员改调用例。
+- **对拍**（入库黄金：18 个场景、78 次调用——续跑 47、重试 19、守卫 12，52 次拒绝覆盖 22 个码）：与 HEAD 深比较两个引擎 0 差异。SQLite 1,317 条语句、事务 86 / 71 / 15、注入的争用重放 3；
+  PostgreSQL 1,683 条（根 263、事务 1,420）、90 / 74 / 16、注入 3 次加一次真实的 40001 重放、65 个 SERIALIZABLE 与 14 个只读快照事务；时钟 / id 74 / 44（SQLite）、发布 32；日志行与日志器名一致。
+  行为套件 110 个文件两个引擎（PostgreSQL 833 格）：HEAD 1,841 过 / 1 败、候选 1,856 / 1——两边同一个 G01 的 PostgreSQL 不确定（即 S5，随后修好）；RFC-681～693 的黄金原样重放、没有夹具重录。
+- **门的计数（HEAD → 候选）**：depcheck 5,037 → 5,042 个模块 0 违例；`architecture:report --gates` 60 个基线相同；rfc376 计数（分层、`backend-value-scc`…）全 0、226 过；RFC-653 620 / 219 / 86 / 25 / 0 / 0 →
+  620 / 225 / 88 / 25 / 0 / 0（下限随之更新）；RFC-673 235 不变；RFC-662 2,472 → 2,471（预言 6 → 5）；RFC-328 108 项、0 未知、两项改键（`admitResume`、`admitRepositoryPreparationRetry`）、分类不变；
+  s14 参与者 1 + 重试 1 → `taskContinuationStore` 2；RFC-624 52 → 53；guard-manifest +1 行、行数同步；池文件同步；启动静态闭包 3,004 → 3,008（新 6 个、删 2 个）；tsgo、eslint（src + tests）、
+  prettier（51 个文件）、`lint:promises` 无问题。
+- **后端全量**（SQLite，两路）：3,334 个文件里 3,325 个跑了（另 9 个只 PostgreSQL）、28,854 个用例、3 败——设计门自己的守卫草稿（S7，已修）、黄金助手（S8，已修）、`rfc321`（副本缺历史，
+  HEAD 同样失败）；两处修复后，守卫、黄金与所有遍历测试树的文件（80 个已登记的元守卫加 manifest、账本、扫描与普查测试）98 个文件 1,400 个用例 0 败。
+- **变异**（42 个）：推送上由新守卫与黄金抓的 M01～M11、M17～M20、M22～M26、M28、M29、M31、M32、M36、M37、M40（M09、M40 另有 RFC-653 扫描，M26、M37 另有 RFC-662 预言）；只有黄金抓的 M21、
+  M27（rfc386、rfc663 也抓）、M33、M34、M41（M34、M41 也让 RFC-681 的黄金红）、M38（RFC-681 的黄金与守卫也抓）；只有守卫抓、行为不变的 M05b（s14 也抓）、M12（单非根成员测试也抓）、M13
+  （选择账本也抓）、M15（rfc376 分层也抓）、M30；M14 由黄金、RFC-662 预言与守卫的错误点计数抓；M16（外层累加）只由 RFC-653 扫描抓；M39（快照读取串行化）推送上由守卫在 SQLite 上抓、行为上只有
+  夜间 PostgreSQL 黄金抓；0 个只在夜间；未抓 1 个——M35（S2，加第六个成员与守卫锚点后可抓）。
+- **模拟相对设计的偏离**（已并入上文）：片段第六个成员（S2）；重试存储收历史提供方（S3）；H3 成员名 `taskRunHistory`；守卫只扫 `src`；黄金 G01 从运行历史取依赖、原生 SQL 搭建；RFC-681 助手从读对象
+  推导 `root`；黄金只覆盖坏载荷拒绝的外形一半。
