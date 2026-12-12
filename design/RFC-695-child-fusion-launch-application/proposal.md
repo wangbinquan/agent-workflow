@@ -1,6 +1,6 @@
 # RFC-695 子任务与融合启动的用例归位 application（RFC-294 S15 第十批）
 
-- **状态**：In Progress（2026-12-11：设计门通过〔在发布的 RFC-687 上按整批模拟，两个引擎 0 差异；5 条应改与 7 条细项已并入，design §5〕；待叠到 RFC-692 之上做集中验证与实现门）。
+- **状态**：Done（2026-12-11；`337264d1`，叠在 RFC-692 `6886219f` 之上；设计门、集中验证与实现门见 design §5–§7）。CI：exact SHA `337264d1` 的主 CI run 48927859383（完整档，池文件改动）第 1 次尝试全绿——28 个作业通过、3 个按档跳过，含后端 SQLite 四分片、真实 PostgreSQL、迁移八分片、前端两分片、两平台构建烟测与 Playwright e2e（macOS 1 片、Ubuntu 4 片、Windows 2 片）；同 SHA 的 windows-platform run 48927859387 通过。
   Draft 时的记载：2026-12-11：调研完成〔只读 subagent，HEAD `3376c3d8c`〕，待设计门；与 RFC-692 / 694 不共源文件，共 `taskExecutionRuntimeParticipants.ts` 的不同段、rfc386 与
   live-capture 两个清单、`windows-platform.yml` 的两处清单与共有计数——设计门可与 RFC-694 并行，实现叠在先提交的一方上、重测共有计数）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以
   最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。

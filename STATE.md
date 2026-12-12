@@ -14,8 +14,9 @@
   记录见 `design/RFC-653-transaction-effect-gate/design.md` §9 与 `docs/dev-gotchas.md`。
 - **CI**：exact SHA `3667c39b` 的主 CI run 48905499741（完整档，池文件改动）第 1 次尝试全绿：28 个作业通过、3 个按档跳过；同 SHA 的 integration-opencode run 48907754258 通过。
 
-## 2026-12-11 RFC-695 S15 第十批（Draft；`design/RFC-695-child-fusion-launch-application/`）
+## 2026-12-11 RFC-695 S15 第十批（Done；`337264d1`；`design/RFC-695-child-fusion-launch-application/`）
 
+- **CI**：exact SHA `337264d1` 的主 CI run 48927859383（完整档，池文件改动）第 1 次尝试全绿：28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 48927859387 通过。RFC-695 Done；子任务与融合启动进 application，三个 infrastructure 文件删除。设计门与实现门都通过（两个引擎 0 差异，含融合路由；实现门 48 个变异全部在推送上被抓，细项随提交修）。另一会话未提交的 RFC-696 改着其中三个文件，本 RFC 在那三处以对 HEAD 的补丁入库、工作树里对方的改动原样保留。下一批：RFC-694（续跑与 repo 准备重试）集中验证中，RFC-697（S20 第一族）设计门进行中。
 - **本 RFC**：task-execution 的子任务启动（`childExecutionLaunchOperations.ts` 680 行：调用工作流 / 工作组节点的唯一启动链，一笔可串行化事务里祖先链最多 64 次读、排序后的聚合根锁、建任务与意图、逐个祖先推进 `branch_started_at`）与融合（`fusionEngineTaskOperations.ts` + `fusionWorkspaceLaunch.ts`：根启动内核之外的第二条完整启动，连同 load / collect / release / cancel）进 `application/launch/`；两条启动共用运行器与一个 13 成员的事务内会话。根启动的准入事务 `rootTaskAdmission.ts` 不随本批（RFC-486 裁定留在 infrastructure，且不在 S15 清单）。
 - **计数**：12-09 对账分隔行之后的后继，按收口次序计（与 RFC-692 / 694 不共源文件，实现叠在先提交的一方上）。
 - **调研**（只读 subagent，HEAD `3376c3d8c`）：子任务 14 个带码的错误构造点与 2 个裸 `Error`、融合 3 个与 1 个；启动的错误类决定调用行的失败码，必须原样；CI 今天走不到：子任务链上的工作组拒绝、祖先链的环 / 悬空 / 65 层、PostgreSQL 的多祖先锁、事务重放，融合的释放与探测失败，由新黄金补。
