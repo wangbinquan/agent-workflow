@@ -219,7 +219,9 @@ export async function writeTree(
   for (const file of files) {
     const path = normalizeSkillPath(file.path)
     const attempt = crypto.randomUUID()
-    await store.put(
+    // The row is built from the ref `put` returns, not inside its commit hook (2026-12-11): nothing in a transaction
+    // callback accumulates into state outside it. `put` hands its commit hook the ref it returns.
+    const ref = await store.put(
       {
         publication: {
           owner: 'skill-content',
@@ -235,20 +237,18 @@ export async function writeTree(
         mediaType: null,
         references: 'single',
       },
-      async (_tx, ref) => {
-        const encoded = contentRefColumns.encode(ref)
-        rows.push({
-          skillId,
-          tree,
-          path,
-          contentRefJson: encoded.json,
-          contentInlineBytes:
-            encoded.inlineBytes === null ? null : Buffer.from(encoded.inlineBytes),
-          size: file.bytes.byteLength,
-          updatedAt: now,
-        })
-      },
+      async () => undefined,
     )
+    const encoded = contentRefColumns.encode(ref)
+    rows.push({
+      skillId,
+      tree,
+      path,
+      contentRefJson: encoded.json,
+      contentInlineBytes: encoded.inlineBytes === null ? null : Buffer.from(encoded.inlineBytes),
+      size: file.bytes.byteLength,
+      updatedAt: now,
+    })
   }
   const { skillContentEntries } = tablesOf(db)
   for (let offset = 0; offset < rows.length; offset += 200)

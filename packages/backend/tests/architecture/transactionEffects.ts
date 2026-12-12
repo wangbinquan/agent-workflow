@@ -30,6 +30,18 @@
 // Reading files is not an effect here (RFC-653 non-goal), nor is appending a committed event
 // inside the transaction (it writes the transaction's own outbox).
 //
+// Replay (2026-12-11, after RFC-693's design gate): a runner replays the whole callback — SQLite's
+// `transaction` / `serializable` / `snapshotRead` on writer contention (`retrySqliteWrite`, at most three
+// attempts), PostgreSQL's `serializable` on 40001 / 40P01 — and a rolled-back attempt must leave nothing
+// behind. A callback that accumulates into state declared outside it counts the rolled-back attempt
+// again: an arithmetic compound assignment (`+=`, `-=`, ...), `++` / `--`, or an array append
+// (`push`, `unshift`, `splice` on an `Array`) whose target is a binding declared outside every
+// transaction scope that contains the mutation, or a member of `this`, is an `outerAccumulations`
+// finding. Plain and logical assignments are not (one attempt's value stands, and it is the
+// committed one for `=`), nor are keyed writes (`Map.set`, `Set.add`). The mutation must be written
+// in the scope (nested function literals included, the `queueAfterCommit` callback excluded): a
+// function the callback calls is not followed.
+//
 // Known blind spots (not statically resolvable; RFC-653 non-goals):
 //   - a callback argument that is not a function literal or a named function. Measured on the
 //     live backend (`unresolvedCallbacks`, 25): 7 callbacks read from a parameter's property
@@ -142,6 +154,8 @@ export interface TransactionEffectScan {
   /** Functions each allowance kept out of the following, by allowance path. */
   readonly allowanceHits: Readonly<Record<string, number>>
   readonly findings: readonly TransactionEffectFinding[]
+  /** Accumulations into state that outlives one attempt of a replayed callback. */
+  readonly outerAccumulations: readonly TransactionOuterAccumulation[]
 }
 
 export interface TransactionEffectException {
@@ -163,6 +177,40 @@ export const transactionEffectKey = (entry: {
   readonly category: EffectCategory
   readonly target: string
 }): string => `${entry.site} ${entry.category} ${entry.target}`
+
+/** A transaction callback accumulating into state that outlives one attempt (see "Replay" above). */
+export interface TransactionOuterAccumulation {
+  /** `<src path>#<top-level symbol>`, with `#n` from the second finding of the same key on. */
+  readonly site: string
+  readonly file: string
+  readonly line: number
+  /** The outer binding accumulated into (`this` for a member of the instance). */
+  readonly binding: string
+  readonly kind: 'compound' | 'increment' | 'append'
+  /** `<src path>:<line>` of the entry call whose callback contains the mutation. */
+  readonly scope: string
+}
+
+export interface TransactionOuterAccumulationException {
+  readonly site: string
+  readonly binding: string
+  readonly kind: TransactionOuterAccumulation['kind']
+  readonly reason: string
+}
+
+/**
+ * Exact exception ledger of `outerAccumulations`: rfc629 matches every entry with a live finding and
+ * every finding with an entry. Empty since the replay fix (2026-12-11) and pinned to `[]` by rfc653:
+ * it may only shrink.
+ */
+export const TRANSACTION_OUTER_ACCUMULATION_EXCEPTIONS: readonly TransactionOuterAccumulationException[] =
+  []
+
+export const transactionOuterAccumulationKey = (entry: {
+  readonly site: string
+  readonly binding: string
+  readonly kind: TransactionOuterAccumulation['kind']
+}): string => `${entry.site} ${entry.kind} ${entry.binding}`
 
 const slash = (path: string): string => path.replaceAll('\\', '/')
 
@@ -428,6 +476,25 @@ function skipOuter(expression: ts.Expression): ts.Expression {
 
 const isFunctionLiteral = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node)
+
+/** Replay: the compound assignments that accumulate (logical assignments keep one attempt's value). */
+const ARITHMETIC_COMPOUND_ASSIGNMENTS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.PlusEqualsToken,
+  ts.SyntaxKind.MinusEqualsToken,
+  ts.SyntaxKind.AsteriskEqualsToken,
+  ts.SyntaxKind.AsteriskAsteriskEqualsToken,
+  ts.SyntaxKind.SlashEqualsToken,
+  ts.SyntaxKind.PercentEqualsToken,
+  ts.SyntaxKind.LessThanLessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken,
+  ts.SyntaxKind.AmpersandEqualsToken,
+  ts.SyntaxKind.BarEqualsToken,
+  ts.SyntaxKind.CaretEqualsToken,
+])
+
+/** Replay: `Array` methods that add elements. */
+const ARRAY_APPENDS: ReadonlySet<string> = new Set(['push', 'unshift', 'splice'])
 
 function declName(declaration: ts.Node): string {
   const name = (declaration as { readonly name?: ts.Node }).name
@@ -1241,9 +1308,79 @@ export function scanTransactionEffects(
   const raw: { readonly key: string; readonly finding: Omit<TransactionEffectFinding, 'site'> }[] =
     []
   const seenCalls = new Set<ts.Node>()
+  // Replay: the outer binding a mutation accumulates into, or undefined. A binding declared inside any
+  // scope that contains the mutation is re-created by that scope's replay (a nested transaction reuses
+  // the outer frame, so the outermost scope is the unit of replay).
+  const containsNode = (outer: ts.Node, inner: ts.Node): boolean =>
+    outer.getSourceFile() === inner.getSourceFile() &&
+    outer.getStart() <= inner.getStart() &&
+    inner.getEnd() <= outer.getEnd()
+  const accumulationOf = (
+    node: ts.Node,
+  ):
+    | { readonly target: ts.Expression; readonly kind: TransactionOuterAccumulation['kind'] }
+    | undefined => {
+    if (ts.isBinaryExpression(node) && ARITHMETIC_COMPOUND_ASSIGNMENTS.has(node.operatorToken.kind))
+      return { target: node.left, kind: 'compound' }
+    if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken ||
+        node.operator === ts.SyntaxKind.MinusMinusToken)
+    )
+      return { target: node.operand, kind: 'increment' }
+    if (ts.isCallExpression(node)) {
+      const callee = skipOuter(node.expression)
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        ARRAY_APPENDS.has(callee.name.text) &&
+        symbolDeclarations(checker.getSymbolAtLocation(callee.name)).some(
+          (declaration) => containerName(declaration) === 'Array',
+        )
+      )
+        return { target: callee.expression, kind: 'append' }
+    }
+    return undefined
+  }
+  const outerBindingOf = (target: ts.Expression, at: ts.Node): string | undefined => {
+    let current = skipOuter(target)
+    while (ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current))
+      current = skipOuter(current.expression)
+    if (current.kind === ts.SyntaxKind.ThisKeyword) return 'this'
+    if (!ts.isIdentifier(current)) return undefined
+    const declarations = checker.getSymbolAtLocation(current)?.declarations ?? []
+    if (declarations.length === 0) return undefined
+    const enclosing = scopes.filter(({ root: scopeRoot }) => containsNode(scopeRoot, at))
+    const inside = declarations.some((declaration) =>
+      enclosing.some(({ root: scopeRoot }) => containsNode(scopeRoot, declaration)),
+    )
+    return inside ? undefined : current.text
+  }
+  const rawAccumulations: {
+    readonly key: string
+    readonly finding: Omit<TransactionOuterAccumulation, 'site'>
+  }[] = []
+  const seenAccumulations = new Set<ts.Node>()
   for (const { root: scopeRoot, scope } of scopes) {
     const visit = (node: ts.Node): void => {
       if (node !== scopeRoot && isFnLike(node) && isAfterCommitCallback(node)) return
+      const accumulation = seenAccumulations.has(node) ? undefined : accumulationOf(node)
+      if (accumulation !== undefined) {
+        seenAccumulations.add(node)
+        const binding = outerBindingOf(accumulation.target, node)
+        if (binding !== undefined) {
+          const where = locate(node)
+          rawAccumulations.push({
+            key: `${where.source}#${topLevelSymbol(node)}`,
+            finding: {
+              file: where.source!,
+              line: lineOf(node),
+              binding,
+              kind: accumulation.kind,
+              scope: scope.site,
+            },
+          })
+        }
+      }
       if (isCallLike(node) && !seenCalls.has(node)) {
         const where = locate(node)
         const at = { file: where.source!, line: lineOf(node), scope: scope.site }
@@ -1325,6 +1462,21 @@ export function scanTransactionEffects(
     return { ...finding, site: n === 1 ? key : `${key}#${n}` }
   })
 
+  rawAccumulations.sort(
+    (left, right) =>
+      left.key.localeCompare(right.key) ||
+      left.finding.line - right.finding.line ||
+      left.finding.kind.localeCompare(right.finding.kind) ||
+      left.finding.binding.localeCompare(right.finding.binding),
+  )
+  const accumulationOrdinal = new Map<string, number>()
+  const outerAccumulations = rawAccumulations.map(({ key, finding }) => {
+    const identity = `${key} ${finding.kind} ${finding.binding}`
+    const n = (accumulationOrdinal.get(identity) ?? 0) + 1
+    accumulationOrdinal.set(identity, n)
+    return { ...finding, site: n === 1 ? key : `${key}#${n}` }
+  })
+
   // ---------- corpus: every live row still resolves somewhere ----------
   const resolvedTargets: Record<string, number> = Object.fromEntries(
     EFFECT_TARGET_ROWS.map((row) => [row.id, 0]),
@@ -1354,5 +1506,6 @@ export function scanTransactionEffects(
     resolvedTargets,
     allowanceHits,
     findings,
+    outerAccumulations,
   }
 }

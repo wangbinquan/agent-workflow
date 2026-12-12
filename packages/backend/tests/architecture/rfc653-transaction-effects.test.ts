@@ -11,6 +11,11 @@
 // that the judgement bites (positive controls) and does not over-report (negative controls), that a
 // port is followed through concrete helpers but never through a second port, and that the exception
 // ledger is exact in both directions.
+//
+// Replay (2026-12-11): RFC-693's design gate found the terminal gate sweep counting its rounds into
+// variables declared outside its transaction callback. SQLite replays the whole callback on writer
+// contention, so a replayed sweep counted twice and committed a node-status event listing every canceled
+// run twice. The `r0*` controls prove the `outerAccumulations` judgement that now forbids the shape.
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
 import { exactAllowlist } from './rfc294Gates'
@@ -19,8 +24,10 @@ import {
   EFFECT_TARGET_ROWS,
   TRANSACTION_EFFECT_ALLOWANCES,
   TRANSACTION_EFFECT_EXCEPTIONS,
+  TRANSACTION_OUTER_ACCUMULATION_EXCEPTIONS,
   scanTransactionEffects,
   transactionEffectKey,
+  transactionOuterAccumulationKey,
   type TransactionEffectScan,
 } from './transactionEffects'
 
@@ -594,6 +601,85 @@ const FIXTURE: Readonly<Record<string, string>> = {
   `,
 }
 
+// Replay controls: a callback accumulating into state that outlives one attempt.
+const REPLAY_FIXTURE: Readonly<Record<string, string>> = {
+  [`${ROOT}/fixture/r01-accumulates.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    export async function accumulates(db: object): Promise<number> {
+      let total = 0
+      const tally = { rows: 0 }
+      const seen: string[] = []
+      await databaseSessionFor(db).transaction(async (tx) => {
+        total += 1
+        tally.rows++
+        seen.push(tx.id)
+        return 0
+      })
+      return total + tally.rows + seen.length
+    }
+  `,
+  [`${ROOT}/fixture/r02-per-attempt.ts`]: `
+    import { databaseSessionFor, queueAfterCommit } from '../platform/persistence/databaseTransaction'
+    class Bag {
+      push(id: string): number {
+        return id.length
+      }
+    }
+    export async function perAttempt(db: object, bag: Bag): Promise<number> {
+      let last = 0
+      let first: number | undefined
+      const total = await databaseSessionFor(db).transaction(async (tx) => {
+        let inner = 0
+        const rows: string[] = []
+        inner += 1
+        rows.push(tx.id)
+        last = inner
+        first ??= inner
+        bag.push(tx.id)
+        queueAfterCommit(tx, () => {
+          last += 1
+        })
+        await databaseSessionFor(db).transaction(async () => {
+          inner += 1
+          rows.push('nested')
+        })
+        return inner + rows.length
+      })
+      return total + last + (first ?? 0)
+    }
+  `,
+  [`${ROOT}/fixture/r03-named-callback.ts`]: `
+    import { databaseSessionFor, type PersistenceTx } from '../platform/persistence/databaseTransaction'
+    let counter = 0
+    async function body(tx: PersistenceTx): Promise<number> {
+      counter++
+      return tx.id.length
+    }
+    export async function named(db: object): Promise<number> {
+      return (await databaseSessionFor(db).transaction(body)) + counter
+    }
+  `,
+  [`${ROOT}/fixture/r04-this-member.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    export class Counter {
+      count = 0
+      async run(db: object): Promise<number> {
+        await databaseSessionFor(db).transaction(async () => {
+          this.count++
+        })
+        return this.count
+      }
+    }
+  `,
+}
+const REPLAY_FINDINGS: readonly string[] = [
+  'fixture/r01-accumulates.ts#accumulates append seen',
+  'fixture/r01-accumulates.ts#accumulates compound total',
+  'fixture/r01-accumulates.ts#accumulates increment tally',
+  'fixture/r03-named-callback.ts#body increment counter',
+  'fixture/r04-this-member.ts#Counter increment this',
+]
+
 const POSITIVE: readonly (readonly [string, string])[] = [
   ['p01-direct-broadcast', 'ws-broadcast'],
   ['p02-aliased-publish', 'committed-publish'],
@@ -835,5 +921,43 @@ describe('RFC-653 transaction effects: exact exception ledger', () => {
       'platform/logging/': 2,
       'modules/system-operations/infrastructure/local/autoUpgradeTestHooks.ts': 1,
     })
+  })
+})
+
+describe('Replay: a transaction callback accumulates into nothing that outlives an attempt (2026-12-11)', () => {
+  const files = { ...FIXTURE, ...REPLAY_FIXTURE }
+  let replayScan: TransactionEffectScan | undefined
+  const scanReplay = (): TransactionEffectScan => (replayScan ??= scanFixture(files))
+  test('outer compound assignments, increments and array appends are reported at their sites', () => {
+    const scan = scanReplay()
+    expect(scan.outerAccumulations.map(transactionOuterAccumulationKey).sort()).toEqual(
+      [...REPLAY_FINDINGS].sort(),
+    )
+    expect(
+      scan.outerAccumulations.map((finding) => `${finding.file}:${finding.line} ${finding.scope}`),
+    ).toEqual(
+      expect.arrayContaining([
+        'fixture/r01-accumulates.ts:8 fixture/r01-accumulates.ts:7',
+        'fixture/r03-named-callback.ts:5 fixture/r03-named-callback.ts:9',
+      ]),
+    )
+  })
+  test('inner bindings, plain and logical assignments, a non-array push, after-commit callbacks and nested scopes are not', () => {
+    expect(
+      scanReplay().outerAccumulations.filter(
+        (finding) => finding.file === 'fixture/r02-per-attempt.ts',
+      ),
+    ).toEqual([])
+    // The effect controls accumulate nothing either (n07 pushes into an array of its own callback).
+    expect(scanFixture(FIXTURE).outerAccumulations).toEqual([])
+  })
+  test('the exception ledger is empty and exact in both directions', () => {
+    expect(TRANSACTION_OUTER_ACCUMULATION_EXCEPTIONS).toEqual([])
+    const observed = scanReplay().outerAccumulations.map(transactionOuterAccumulationKey)
+    // `exactAllowlist` hands back sorted, unique keys.
+    expect(exactAllowlist(observed, []).unregistered).toEqual([...new Set(observed)].sort())
+    expect(exactAllowlist(observed, [...observed, 'fabricated stale']).stale).toEqual([
+      'fabricated stale',
+    ])
   })
 })

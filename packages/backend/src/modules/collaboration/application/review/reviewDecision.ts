@@ -834,9 +834,13 @@ async function submitReviewDecisionUnlocked(
       await session.deleteDocumentComments(d.id)
     }
 
-    if (returnDecision && outputs !== null) {
+    // Replay: SQLite replays the whole callback on writer contention, so the attempt writes the planned outputs
+    // plus its own decision meta port — appended to the outer list, a replayed attempt wrote the meta port once
+    // per attempt (2026-12-11).
+    const attemptOutputs = outputs === null ? null : [...outputs]
+    if (returnDecision && attemptOutputs !== null) {
       const decidedDocuments = await session.decidedDocuments(dvs.map((document) => document.id))
-      outputs.push({
+      attemptOutputs.push({
         portName: REVIEW_DECISION_META_PORT,
         kind: null,
         archiveJson: null,
@@ -861,11 +865,11 @@ async function submitReviewDecisionUnlocked(
         }),
       })
     }
-    if (outputs !== null) {
+    if (attemptOutputs !== null) {
       // 4a. approve — publish the declared output ports into node_run_outputs so
       //     downstream bindings + the task-detail Outputs tab can resolve them.
       //     Upsert (RFC-052): defense-in-depth against a re-entered approve.
-      for (const out of outputs) {
+      for (const out of attemptOutputs) {
         await session.writeReviewOutput({
           nodeRunId: args.nodeRunId,
           portName: out.portName,

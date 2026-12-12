@@ -8,7 +8,9 @@
 // goldens recorded at HEAD (`tests/helpers/clarifyRemainderGoldens.ts` describes what each call keeps) and fails on any
 // difference: a statement added, dropped, reordered or re-bound (or moved to another connection), a participant factory
 // or call moved across a statement, a clock or id draw moved, a publication or frame lost, a different response, error,
-// row or committed event. `AW_RFC693_RECORD_GOLDENS=1` re-records (only ever on HEAD).
+// row or committed event. `AW_RFC693_RECORD_GOLDENS=1` re-records (only ever on HEAD). One exception: S05 was re-recorded
+// on the replay fix of 2026-12-11 — HEAD's sweep counted a replayed SQLite attempt twice (result and committed event);
+// the fixed sweep counts only the committed attempt (`tests/transaction-replay-accumulation.test.ts`).
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

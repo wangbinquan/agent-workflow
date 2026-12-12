@@ -1,3 +1,12 @@
+## 2026-12-11 事务回调的重放累加（修复；RFC-653 事后补充，RFC-294 计划规则 11）
+
+- **缺陷**：SQLite 写者争用时运行器重放整个事务回调，回调外累加的计数与列表把回滚的尝试再算一遍。RFC-693 设计门（O1）实撞终态人工门
+  清扫：重放后结果翻倍、已提交的节点状态事件把每个澄清运行列两次。全仓同形 10 处（6 个文件：清扫、内容回收、CrewStation 启动恢复、
+  评审决定、技能树写入、迁移悬空引用），全部改为每次尝试的状态在回调里建、返回后再累加。
+- **门**：RFC-653 的事务门加 `outerAccumulations`（例外账本精确为空），`rfc629` 全仓断言、`rfc653` 对照；行为回归
+  `tests/transaction-replay-accumulation.test.ts`；RFC-693 的守卫与黄金 S05 随之更新（S05 在 SQLite 上的结果与 PostgreSQL 一致了）。
+  记录见 `design/RFC-653-transaction-effect-gate/design.md` §9 与 `docs/dev-gotchas.md`。
+
 ## 2026-12-11 RFC-695 S15 第十批（Draft；`design/RFC-695-child-fusion-launch-application/`）
 
 - **本 RFC**：task-execution 的子任务启动（`childExecutionLaunchOperations.ts` 680 行：调用工作流 / 工作组节点的唯一启动链，一笔可串行化事务里祖先链最多 64 次读、排序后的聚合根锁、建任务与意图、逐个祖先推进 `branch_started_at`）与融合（`fusionEngineTaskOperations.ts` + `fusionWorkspaceLaunch.ts`：根启动内核之外的第二条完整启动，连同 load / collect / release / cancel）进 `application/launch/`；两条启动共用运行器与一个 13 成员的事务内会话。根启动的准入事务 `rootTaskAdmission.ts` 不随本批（RFC-486 裁定留在 infrastructure，且不在 S15 清单）。

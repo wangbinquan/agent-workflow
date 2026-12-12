@@ -1098,9 +1098,9 @@
     ],
     "S05 a SQLite writer contention replays the sweep": [
       {
-        "label": "the callback runs again; the counters keep the first attempt",
+        "label": "the callback runs again; only the committed attempt is counted",
         "outcome": {
-          "ok": "c4a4afd6e6cb655684e2ec19"
+          "ok": "3b8958711913f60cc0451ee1"
         },
         "steps": [
           [2, "factory.createHumanGatePersistenceParticipantInTx"],
@@ -1123,10 +1123,10 @@
           [21, "participant.createTaskNodeStatusEventsParticipantInTx.append"],
           [29, "publish"]
         ],
-        "stepDetails": "fa1b5759002a9b00134f77d5",
+        "stepDetails": "55418c98ff09aa723ac3882f",
         "statementCount": 29,
-        "statements": "786ad859999449b09f9dafc5",
-        "rows": "997c51358cb8fff142179953",
+        "statements": "06948ba36fec2ea3cbbd4f41",
+        "rows": "923307b048f0706cdb6846f3",
         "committed": [
           [
             "committed-event:<sha0>",
@@ -2643,7 +2643,7 @@
     ],
     "S05 a SQLite writer contention replays the sweep": [
       {
-        "label": "the callback runs again; the counters keep the first attempt",
+        "label": "the callback runs again; only the committed attempt is counted",
         "outcome": {
           "ok": "3b8958711913f60cc0451ee1"
         },

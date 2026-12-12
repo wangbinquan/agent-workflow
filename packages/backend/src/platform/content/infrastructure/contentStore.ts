@@ -1061,11 +1061,14 @@ export function createContentMaintenance(input: {
             if (!input.localFiles?.remove) throw new Error('content-file-removal-unconfigured')
             await input.localFiles.remove(ref)
           }
-          await session.transaction(async (tx) => {
+          // Replay: SQLite replays the whole callback on writer contention, so the attempt counts its own
+          // releases and the tally is added once, after the commit (2026-12-11).
+          const released = await session.transaction(async (tx) => {
+            let attemptReleased = 0
             for (const row of publications)
               if (row.state === 'releasing') {
                 await ledger.released(tx, row, now())
-                result.released++
+                attemptReleased++
               }
             await tx
               .update(contentPublications)
@@ -1078,8 +1081,10 @@ export function createContentMaintenance(input: {
               )
             await tx.delete(contentBytes).where(eq(contentBytes.contentId, object.contentId))
             await tx.delete(contentObjects).where(eq(contentObjects.contentId, object.contentId))
-            result.purged++
+            return attemptReleased
           })
+          result.released += released
+          result.purged++
         }
         return result
       })

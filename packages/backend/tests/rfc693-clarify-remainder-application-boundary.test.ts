@@ -25,7 +25,8 @@
 // ⑤ the transactions: each runner forwards its primitive inline once; each use case calls its runner once with an inline
 //    `async (session) =>` callback, the refusals thrown inside it, the publication after it (the sweep's always); the
 //    draft holds, reads, refuses and then writes; the follow-up re-reads under the round lock; the sweep builds the
-//    human-gate participant after its read and keeps its counters outside the callback;
+//    human-gate participant after its read and keeps its tally inside the callback (one attempt's: SQLite replays the
+//    callback on writer contention — HEAD's counters outside it counted the replay again; fixed 2026-12-11);
 // ⑥ HEAD's clock and id draws (count and place) and error construction sites per function (RFC-662 counts them by code);
 // ⑦ RFC-633: the hints stay in the write protocols (the draft's in the answer write port's `saveDraft`, which no longer
 //    opens a transaction, holds or refuses); no new file sends one;
@@ -826,17 +827,17 @@ function transactionFindings(texts: Readonly<Record<string, string>>): string[] 
   const sweep = functionBody(SWEEP, texts[SWEEP]!, 'sweepTerminalHumanGates')
   findings.push(
     ...orderFindings(sweep, [
-      'const result: {',
       'const now = input.now ?? Date.now();',
-      'const eventRef = await dependencies.transaction(async (session) => {',
+      'const { result, eventRef } = await dependencies.transaction(async (session) => {',
+      'const result: {',
       'const openRounds = await session.openRounds(input.taskId);',
       'const taskHumanGate = session.humanGate();',
       'for (const round of openRounds) {',
       'await session.transitionRound({',
       'if (await taskHumanGate.cancelClarifyRun({',
       'result.canceledRuns.push(...(await taskHumanGate.cancelTaskGateRuns({',
-      'if (result.canceledRuns.length === 0) return null;',
-      'return await session.appendNodeStatusEvent({',
+      'if (result.canceledRuns.length === 0) return { result, eventRef: null };',
+      'return { result, eventRef: await session.appendNodeStatusEvent({',
       'await dependencies.publishAfterCommit(eventRef === null ? [] : [eventRef]);',
       'return result satisfies HumanGateTerminalSweepResult;',
     ]).map((f) => `sweep: ${f}`),
@@ -1267,7 +1268,7 @@ describe('RFC-693 ⑤ the transactions: one inline runner each, refusals inside,
     expect(dependencyFindings(texts())).toEqual([])
     expect(transactionFindings(texts())).toEqual([])
   })
-  test('negative controls: a split runner, the participant before the read, a conditional publication, a reordered refusal', () => {
+  test('negative controls: a split runner, the participant before the read, a hoisted tally, a conditional publication, a reordered refusal', () => {
     const base = texts()
     const split = {
       ...base,
@@ -1295,6 +1296,19 @@ describe('RFC-693 ⑤ the transactions: one inline runner each, refusals inside,
       ),
     }
     expect(transactionFindings(early).length).toBeGreaterThan(0)
+    // HEAD's shape: the tally declared before the runner, outside the callback (a replay counts again).
+    const hoisted = {
+      ...base,
+      [SWEEP]: base[SWEEP]!.replace(
+        '  const now = input.now ?? Date.now()\n  const { result, eventRef } = await dependencies.transaction(async (session) => {\n    const result: {',
+        '  const result: {',
+      ).replace(
+        '    } = { sealedSelfRounds: 0, abandonedCrossRounds: 0, canceledRuns: [] }\n',
+        '    } = { sealedSelfRounds: 0, abandonedCrossRounds: 0, canceledRuns: [] }\n  const now = input.now ?? Date.now()\n  const { eventRef } = await dependencies.transaction(async (session) => {\n',
+      ),
+    }
+    expect(hoisted[SWEEP]).not.toBe(base[SWEEP])
+    expect(transactionFindings(hoisted).length).toBeGreaterThan(0)
     const conditional = {
       ...base,
       [SWEEP]: base[SWEEP]!.replace(

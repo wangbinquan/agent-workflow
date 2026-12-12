@@ -58,7 +58,10 @@ export function createHostedBootRecovery(input: {
               adoptableRuns.add(binding.nodeRunId)
             }
             const lease = input.fence.current()
-            await databaseSessionFor(input.db).transaction(async (tx) => {
+            // Replay: SQLite replays the whole callback on writer contention, so the attempt collects its own
+            // hand-offs and only the committed attempt's are kept (2026-12-11).
+            const handedOff = await databaseSessionFor(input.db).transaction(async (tx) => {
+              const attemptHandedOff: string[] = []
               await input.fence.assertHeld(tx, lease)
               const {
                 taskExecutionEffectAttempts,
@@ -128,9 +131,11 @@ export function createHostedBootRecovery(input: {
                       isNull(taskExecutionEffectFences.releasedAt),
                     ),
                   )
-                handedOffEffects.push(effect.id)
+                attemptHandedOff.push(effect.id)
               }
+              return attemptHandedOff
             })
+            handedOffEffects.push(...handedOff)
             const snapshot = await boot.persistence.recoveryAdministration.loadBootOrphanSnapshot()
             for (const task of snapshot.tasks) {
               if (

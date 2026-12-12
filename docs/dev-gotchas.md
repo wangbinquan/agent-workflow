@@ -3796,6 +3796,25 @@ Bun 按路径确定性分配，每个文件仍恰好跑一次，覆盖面不变�
 连接 `BEGIN IMMEDIATE` + 写 + 睡 100ms 再 COMMIT，另一个连接在这个窗口里跑「先 select 后
 insert」的事务，必现。
 
+## 事务回调会被整个重放：别往回调外的变量里累加（2026-12-11，RFC-693 设计门实撞）
+
+SQLite 的 `transaction` / `serializable` / `snapshotRead` 在写者争用（`SQLITE_BUSY*` / `SQLITE_LOCKED*`）时把**整个回调**重跑，至多 3 次
+（`retrySqliteWrite`，`platform/persistence/databaseTransaction.ts`）；PostgreSQL 的 `serializable` 在 40001 / 40P01 时重跑，至多 10 次；
+PostgreSQL 的 `transaction` 不重跑。回滚的那一次写进数据库的东西会消失，**写进回调外 JS 变量的东西不会**。
+
+实撞：终态人工门清扫把轮次计数与取消的运行累加进回调外声明的 `result`——SQLite 上一次重放后返回 `sealedSelfRounds` 4 而不是 2，
+已提交的 `task.node-statuses-transitioned.v1` 把每个澄清运行列两次（RFC-693 的黄金 S05 记下了它；PostgreSQL 上数对）。同一形状另有
+5 处：内容回收的 `released` / `purged` 计数、CrewStation 启动恢复的交接列表、评审决定的元端口（每次尝试 push 一遍）、技能树写入
+（在 `put` 的提交钩子里 push 行）、迁移悬空引用的 `changed++`（它的运行器 `withNativeTransaction` 不重放，照样改掉）。
+
+**规则**：每次尝试的状态在回调**里面**建、从回调**返回**，运行器返回之后再加到外面的累计上。普通赋值（最后一次尝试的值留下，正是
+提交的那次）与按键写（`Map.set`、`Set.add`）不算。RFC-653 的事务门现在带 `outerAccumulations`：任何事务回调里对回调外绑定（或
+`this` 的成员）的算术复合赋值、`++` / `--`、数组的 `push` / `unshift` / `splice`，都让 `rfc629-shared-program-guards` 红（例外账本精确、
+为空）；`rfc653-transaction-effects` 的 `r0*` 对照写明什么算、什么不算。**盲区**：经回调调用的函数去改外面的状态不跟进。
+
+**复现**：行为上用一个把回调跑两遍的运行器假件（`tests/transaction-replay-accumulation.test.ts`），或像黄金那样让一次参与者调用抛一次
+`{ code: 'SQLITE_BUSY' }`。
+
 ## 站点账本的「安全理由」只回答了一半危害时，它比没有更危险（RFC-351 实测，2026-09-02）
 
 上面那 37 处裸 `db.transaction` **早就在账本里**（`RAW_TRANSACTION_SITES`，RFC-317 T37/CC-04），

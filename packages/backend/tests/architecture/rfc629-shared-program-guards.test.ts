@@ -24,8 +24,10 @@ import {
   EFFECT_TARGET_ROWS,
   TRANSACTION_EFFECT_ALLOWANCES,
   TRANSACTION_EFFECT_EXCEPTIONS,
+  TRANSACTION_OUTER_ACCUMULATION_EXCEPTIONS,
   scanTransactionEffects,
   transactionEffectKey,
+  transactionOuterAccumulationKey,
 } from './transactionEffects'
 import {
   BARE_TRANSACTION_DEBT,
@@ -344,7 +346,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
   // checker's heap by about 3 GB; RFC-374 and RFC-395 D4 should not run on that heap. (CI passes
   // `--randomize`, so this order only holds for unrandomized runs; `afterAll` below releases the
   // programs in either case.)
-  test('RFC-653: no transaction callback reaches an external effect before commit (exact ledger)', () => {
+  test('RFC-653: no transaction callback reaches an external effect before commit or accumulates across a replay (exact ledgers)', () => {
     const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const scan = scanTransactionEffects(backendSharedProgram, backendChecker, {
       sourceRoot: BACKEND_SRC,
@@ -372,6 +374,20 @@ describe('RFC-629 shared TypeScript program guards', () => {
         return `${key} at ${finding.file}:${finding.line} via ${finding.chain.join(' -> ')}`
       }),
       stale,
+    }).toEqual({ unregistered: [], stale: [] })
+    // Replay (2026-12-11): no callback accumulates into state that outlives one attempt (a replayed
+    // SQLite transaction counted the rolled-back attempt again; RFC-693 design gate O1).
+    const accumulations = scan.outerAccumulations.map(transactionOuterAccumulationKey)
+    const replay = exactAllowlist(
+      accumulations,
+      TRANSACTION_OUTER_ACCUMULATION_EXCEPTIONS.map(transactionOuterAccumulationKey),
+    )
+    expect({
+      unregistered: replay.unregistered.map((key) => {
+        const finding = scan.outerAccumulations[accumulations.indexOf(key)]!
+        return `${key} at ${finding.file}:${finding.line} (scope ${finding.scope})`
+      }),
+      stale: replay.stale,
     }).toEqual({ unregistered: [], stale: [] })
   }, 180_000)
 

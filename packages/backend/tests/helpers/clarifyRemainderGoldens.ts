@@ -1330,7 +1330,7 @@ scenario('S05 a SQLite writer contention replays the sweep', async (h) => {
     call: 'createHumanGatePersistenceParticipantInTx.cancelTaskGateRuns',
     remaining: 1,
   }
-  await call(h, 'the callback runs again; the counters keep the first attempt', () =>
+  await call(h, 'the callback runs again; only the committed attempt is counted', () =>
     sweep(h.db, { taskId: world.taskId, cause: 'task-canceled', now: 1_780_000_903_000 }),
   )
 })

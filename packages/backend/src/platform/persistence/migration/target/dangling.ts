@@ -61,8 +61,10 @@ export async function resolveDanglingReferences(
       return left < right ? -1 : left > right ? 1 : 0
     })
     if (!violations.length) return
-    let changed = 0
-    await target.transaction(async (tx) => {
+    // The attempt counts its own changes (2026-12-11): nothing in a transaction callback accumulates into state
+    // outside it, whether or not the runner replays (`withNativeTransaction` does not).
+    const changed = await target.transaction(async (tx) => {
+      let attemptChanged = 0
       for (const violation of violations) {
         const table = tables.get(violation.table ?? '')
         const foreignKey = table?.foreignKeys.find((entry) => entry.name === violation.constraint)
@@ -159,8 +161,9 @@ export async function resolveDanglingReferences(
             { ref, bytes },
           )
         }
-        changed++
+        attemptChanged++
       }
+      return attemptChanged
     })
     // Every round clears a reference or removes a row; no change with violations left is a bug.
     if (!changed) throw new Error('v3-finalize-reference-no-progress')
