@@ -10,19 +10,25 @@
    自己模块的 infrastructure）；路由只取类型。`clear` 删除（只有测试与共享池复位在调，按实例之后不再需要）；`sweepExpired` 保留为实例方法、不接调度（接上要在守护进程会话里加一个后台作业，
    是行为变化，记为余项）。文件路径不变（RFC-624 规则、rfc284 与 S15 / S20 的冲突矩阵按路径记它）。
 2. **谁造实例——宿主级，不按应用**：每次守护进程启动在 `daemonStart.ts` 造一次，放进会话输入（与 `secretBox`、`token` 同一条路：`DaemonProviderSessionComposeInput` →
-   `composeDaemonApplication` 的输入 → `composeProviderAppComposition` → `identityRoutes.oidcAuth.bindings.loginFlows`）。源与候选两个提供方应用共用它：OIDC 登录流程是浏览器回到的那个
+   `composeDaemonApplication` 的输入 → `composeProviderAppComposition` → `identityRoutes.oidcAuth.bindings.oidcLoginFlows`）。源与候选两个提供方应用共用它：OIDC 登录流程是浏览器回到的那个
    守护进程的短暂状态、不碰数据库，自然属于宿主、比任何一个提供方应用活得久。
    - 否决“在 HTTP 组合里按应用造”（调研的首选）：它会让 RFC-349 提供方切换中途的登录作废——今天一个在冻结前开始、割接后 5 分钟内回调的登录在候选应用上能完成，按应用造之后回调会看到“登录会话已
      过期”。那是以隔离为名收缩既有能力（CLAUDE.md RFC 第 7 条要逐项呈用户确认）；宿主级既消掉模块状态、又不收缩任何能力。
    - 否决“守护进程之外的进程级持有者”或改记为账本例外：那样分别组合的两个应用（测试）又会共用，S20 的退出门不成立。
-3. **注入**：必填字段，绑定名 `oidcLoginFlows`（路由的绑定字段也叫这个名字，守卫据此禁旧标识符）；测试的组合夹具（`createProviderHttpCompositionFixture` 等）每次组合新造一个——设计门核对所有直接组合
-   应用的调用方。
-4. **不变量**：起始与回调的每一步（`:151`、`:185` 的调用点与前后次序）、错误与应答、同步与不碰数据库；RFC-662 预言不变；不加新的跨模块 import 或 facade（bootstrap 从 identity-access 的
-   `composition/routes` 取工厂，那个文件本就转出 `createOidcProviderProbe`）。
+3. **注入**：每一层都是必填字段、同一个名字 `oidcLoginFlows`（会话输入、应用输入、HTTP 组合的输入、路由绑定；路由里调 `oidcLoginFlows.start(` / `.consume(`；守卫据此锚定并禁旧标识符）。端口类型
+   `OidcLoginFlows` 只在 `flow.ts` 声明、不转出；bootstrap 各层的字段类型从已在作用域里的类型推出（会话输入取 `DaemonApplicationInput['oidcLoginFlows']`，应用输入取
+   `ProviderAppOwnerInput<P>['oidcLoginFlows']`，HTTP 组合取 `ProviderAppCompositionInput<…>['identity']['oidcAuth']['bindings']['oidcLoginFlows']`），不再多出类型边（设计门 S4：从
+   `composition/routes` 取类型会多两条跨 context 的类型边、rfc305 还要再登记一行）。`composeProviderAppComposition` 直接收这个顶层字段（与 `token`、`secretBox` 同样平铺，没有宿主服务对象）；会话
+   把它与 `token` 并列交给应用，不经 `deploymentSelectionsOf`（它不是部署选择）。测试夹具：`helpers/providerHttpApplication.ts` 新增可选输入、默认每个应用新造一个（也覆盖
+   `createProviderHttpApplication`、`registerProviderHttpApplicationLifetime` 与应用作用域的助手），`helpers/providerHttpComposition.ts` 每次 `compose()` 新造一个，
+   `rfc391-neutral-daemon-graph` 每个夹具一个；`rfc370-v9-sqlite-root-selections` 不改（它对输入做类型断言、在开库之前就停）。CLI 与维护 worker 的根不组合 HTTP、不造表（守卫钉 `src` 里恰好一处构造）。
+4. **不变量**：起始与回调的每一步（调用点、实参与前后次序）、错误与应答、同步与不碰数据库；RFC-662 预言不变；不加 facade。跨模块的 import 只多一条：`daemonStart.ts` 从 identity-access 的
+   `composition/routes` 按值取工厂（那个文件本就转出 `createOidcProviderProbe`；`crossContextImports` +1，rfc305“组合与 public 合同只有审过的消费方”的清单登记这一行、它的“只有 HTTP”注释随之改写）。
+   清单变化预期：`ambientWiring` −5、`crossContextImports` +1、`moduleSymbolOwners` −3、`mutationEntrypoints` 不变（`startFlow` 换成 `createOidcLoginFlows`）。
 
 ## 1. 盘点（调研于 HEAD `aa9f2c573`）
 
-- 流程表 `:20-92`；消费链：`composition/routes.ts:7`（只转出）→ `server.ts:630-631` → `routes.oidcAuth(app)`（`:726`）；绑定在 `daemonHttpComposition.ts:833-840`，`composeProviderAppComposition`
+- 流程表 `:20-92`；消费链：`composition/routes.ts:7`（只转出）→ `server.ts:630-631` → `routes.oidcAuth(app)`（`:726`）；绑定在 `daemonHttpComposition.ts:833-840`（RFC-697 之后 `:835-842`），`composeProviderAppComposition`
   每个应用调一次（`daemonApplication.ts:792`，rfc390 钉着），每个提供方会话组合一个应用（`daemonSession.ts:263`），源与候选会话都由 `daemonStart.ts:362`、`:392` 以同一份 `sessionInput` 组合。
 - 走不到的：`linkUserId` 自 RFC-036 起没有调用方（账户绑定分支 `:243-269`）；`sweepExpiredFlows` 无生产调用方；MCP 与 WebSocket 没有这条面（`rfc329McpSurfaceLedger.ts:269`、`:279`）。
 - 切换窗口：迁移期间所有 `/api` 业务请求 503 `database-maintenance`（`databaseMigrationDaemonAdmission.ts:88-97`、`:312-322`），`openPostgresqlAdmission` 之后监听转给候选
@@ -30,25 +36,70 @@
 
 ## 2. 测试策略
 
-- **新守卫** `tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts`：`flow.ts` 无模块状态（普查同判据外加 let / 集合 / 值检查）、`src` 里无旧的四个函数名；工厂在 `src` 里恰好调一次，以
-  `const oidcLoginFlows` 在 `daemonStart.ts` 的启动函数体里（普查跳过 bootstrap 文件，模块作用域的构造只有守卫能拦）；从构造到消费的锚点（会话输入、应用输入、HTTP 组合、路由绑定、路由里的
-  `loginFlows.start(` / `.consume(`、路由只取类型）；负对照（伪造语料一份、真实源码的变体一份）。
-- **两个应用的测试** `tests/rfc698-oidc-login-flows-two-applications.test.ts`（两个引擎，不登记 manifest）：单元——两个实例，A 的 state 在 B 里为空、回收各自独立；组合——同一个库上组合两个应用
-  （避开 `Bun.serve` 与 `spyOn`，以便落共享池），各自的实例：A 起始、B 回调“登录会话已过期”、A 回调走到“交换授权码失败”（发行方是关着的端口）、A 再回调过期；再反过来；同一个宿主实例交给两个
-  应用时 A 起始、B 回调走到交换授权码（切换连续性）。运行期锚点：组合好的应用里路由用的就是交进来的那个实例。
+- **新守卫** `tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts`：① `flow.ts` 无模块状态（普查同判据外加 let / 集合 / 值检查，只留 `TTL_MS` 常量）、只导出工厂与
+  `sanitizePostLoginRedirect`、工厂返回普通对象字面量、`src` 里无旧的四个函数名、生产代码不调 `oidcLoginFlows.sweepExpired(`；② 工厂在 `src` 里恰好调一次，以 `const oidcLoginFlows` 在
+  `daemonStart.ts` 的启动函数体里、从 `composition/routes` 按值取（普查跳过 bootstrap 文件，模块作用域的构造只有守卫能拦）；`flow.ts` 只被 `composition/routes`（转出）与路由（只取类型）引用，
+  模块根不出现工厂名；③ 从构造到消费的锚点（会话输入、两次组合会话、会话交给应用、应用交给 HTTP 组合、路由绑定、路由的两处调用），连同两处调用的实参——`start(provider.id, { redirectUri, …有条件的
+postLoginRedirect })` 与 `consume(state)`（设计门 S5：只锚 `.start(` / `.consume(` 时改调用处的时钟谁都抓不到，M30 起始把 `now` 提前一小时推送全过）；四个接口上的字段必填；五个文件里每个
+  `oidcLoginFlows:` 属性都等于 `input.oidcLoginFlows`；④ 表的语义：两张表不共享、5 分钟 TTL 含边界、过期即删、回收按表、`start` 净化重定向；⑤ 负对照（伪造语料一份、真实源码的变体八份）。
+- **两个应用的测试** `tests/rfc698-oidc-login-flows-two-applications.test.ts`（两个引擎，不登记 manifest；单张表的单元用例在守卫的 ④，同 RFC-697）：同一个库上组合两个应用（避开 `Bun.serve` 与
+  `spyOn`，以便落共享池），各自的实例：A 起始、B 回调“登录会话已过期”、A 回调走到“交换授权码失败”（提供方配手工的授权与令牌端点、指向关着的端口——只关发行方的话起始就 503）、A 再回调过期；再反过来；
+  同一个宿主实例交给两个应用时 A 起始、B 回调走到交换授权码（切换连续性）；运行期锚点：组合好的应用里路由用的就是交进来的那个实例。PostgreSQL 半边与 RFC-697 一样只在夜间（推送的核心层跑 SQLite）。
 - **随改的测试**：`oidc-login-chain`（每个用例新造实例）、`oidc-redirect-sanitize`（取工厂）、`rfc220-oauth2-callback-route`（去掉清表；它经 `composeDaemonApplication` 证明起始与回调共用实例）、
-  `helpers/sharedPoolReset.ts`（去掉清表）、`rfc639` 的转出名字清单（加工厂）、直接组合应用的夹具与测试（加字段）；可选：rfc390 的 `HTTP_OWNERS`。
+  `helpers/sharedPoolReset.ts`（去掉清表）、`rfc639` 的转出名字清单（加工厂）、`rfc305` 的审过的消费方清单（加 `daemonStart.ts` 这一行，设计门 S1：不加即红）、直接组合应用的夹具与测试（加字段，
+  见 §0 第 3 条）。rfc390 的 `HTTP_OWNERS` 不动（设计门 S2：它禁止 `daemonStart.ts` 出现其中任何名字，而宿主级的构造正在那里）。
 - **账本与锁**：`module-singleton-exceptions.json` 5 条 `pending` 删除；`rfc546` 的 `MAX_PENDING` 与 `FAMILIES`；分析器两张手工清单去掉这个文件；rfc629 的可变单例清单少一项（与 RFC-697、另一会话的
   RFC-696 逐文件避让，后落地的一方重数）；guard-manifest 一行；池文件重生成（调研模拟：`oidc-redirect-sanitize` 应用池 → 只读池、`oidc-login-chain` 应用池 → 内存池、新守卫进只读池与语料簇、两个应用
   的测试进应用池）。
 
 ## 3. 偏离与余项
 
-- 无偏离。
+- **偏离一条**（设计门 S6）：RFC-294 plan S20 的目标写的是“由组合根构造、随应用启停”；这张表由守护进程的启动构造、比任何一个提供方应用活得久，源与候选两个应用有意共用——理由是不收缩切换中
+  登录的连续性（§0 第 2 条）。S20 退出门的“两个应用不串”在本族指分别组合的应用（测试与任何新的组合根各造各的）。
 - 余项：过期回收没有调度（`sweepExpired` 保留为实例方法）；走不到的账户绑定分支；回调的编排仍在 inbound；其余 S20 族（intent、resource-catalog、workspace-insight、platform/workspace、task-execution）。
 
 ## 4. RFC-294 演进
 
 S20 第二族：identity-access 的模块级服务状态清零（宿主级实例）。
 
-## 5. 设计门（待做）
+## 5. 设计门（2026-12-12；派生只读 subagent，只审功能；在叠合的 `ed5b18b`〔RFC-697 的设计门候选〕上按整批模拟，期间 RFC-697、RFC-696 与 `aca5b5b7d` 上库，又在 `aca5b5b7d` 上重放一遍）
+
+- **结论**：通过，6 条应改（都在文档，已并入）与 3 条细项：
+  - S1：§2 漏了 `rfc305-architecture-lock` 的“组合与 public 合同只有审过的消费方”清单——`daemonStart.ts` 取 identity-access 的 `composition/routes` 是新消费方，不登记即红（对照 D1）。
+  - S2：§2 的“可选：rfc390 `HTTP_OWNERS`”是被否决的按应用方案的遗留——rfc390 禁止 `daemonStart.ts` 出现这张清单里的任何名字，加上工厂名就红（对照 V1）；删去。
+  - S3：绑定名三处说法不一（§0 第 2 条 `bindings.loginFlows`、第 3 条 `oidcLoginFlows`、§2 的 `loginFlows.start(`）；统一为 `oidcLoginFlows`（RFC-697 的“一个名字一以贯之”）。
+  - S4：没说 bootstrap 各层怎么写端口类型，而显然的写法（从 `composition/routes` 取类型）违背 §0 第 4 条“不加跨模块 import”——`crossContextImports` 8385 → 8388、rfc305 还要再登记一行；改为从作用域里
+    已有的类型推出，只多 `daemonStart.ts` 按值取工厂这一条；并写明清单变化预期。
+  - S5：守卫应钉住两处路由调用的实参——只锚 `.start(` / `.consume(` 时，改调用处的时钟谁都抓不到（M30：起始传 `now: Date.now() + 3_600_000`，推送全过；M29：`consume(state, 0)` 只是碰巧被真实源码
+    变体的锚点失配抓到）；没有任何测试驱动路由层的过期，HEAD 上就有这个缺口。
+  - S6：§3 写“无偏离”，而 S20 的目标是“随应用启停”；记为有意的偏离并写明退出门的含义。
+  - 细项：N1 §1 的 `daemonHttpComposition.ts:833-840` 在 RFC-697 之后是 `:835-842`（其余行号复核相符）；N2 两个应用的测试要给提供方配手工端点（只关发行方的话起始就 503）；N3 两个应用测试的
+    PostgreSQL 半边只在夜间，同 RFC-697。
+- **接线**（模拟定稿，名字一律 `oidcLoginFlows`）：`daemonStart.ts` 的 `startCommand` 里、`runDaemonStartupWithLease` 回调中紧挨 `token` 造一次 → 冻结的 `sessionInput` 简写带上 → 初始与候选两次
+  `composeDaemonSession` 都展开 `sessionInput`、不覆盖这个字段 → `DaemonProviderSessionComposeInput` → 会话与 `token` 并列交给应用 → `DaemonApplicationInput` → `ProviderAppOwnerInput` 的顶层字段 →
+  `identityRoutes.oidcAuth.bindings.oidcLoginFlows` → 路由只取类型、在原调用点调 `oidcLoginFlows.start(` / `.consume(`。候选由 `sessionFactory.create` → `composeDaemonSession({...sessionInput, …})`
+  组合，拿到同一个实例；回滚复用冻结的源组合（`daemonProviderSession.ts:220-234`），实例不变；迁移期间非控制请求一律 503，冻结前开始的登录在 5 分钟内可在候选上完成，同 HEAD。`src` 里
+  `composeDaemonSession` 只有 daemonStart 的两处调用、`composeDaemonApplication` 只有 `daemonSession.ts:263`、`composeProviderAppComposition` 只有 `daemonApplication.ts:794`。
+- **对拍**（一次性探针驱动组合好的 HTTP 应用；HEAD 用 `spyOn`、候选用记录表；22 步：起始的成功、未知 slug 404、停用的提供方 404、无端点 503、绝对重定向被净化、相对重定向保留；回调缺 code / state、
+  未知 state、有效 state 走到对关着端口的交换授权码、重放、起始后停用提供方再重放、TTL + 1 毫秒过期再重放、恰在 TTL 边界仍有效）：记录状态、内容类型、`location`、正文、每条语句及规整后的值
+  （SQLite 43 条、PostgreSQL 44 条）与 16 次表调用的实参和结果——**两个引擎都 0 差异**。新行为：两个应用的测试 4 条（分别组合 A→B、B→A；一张表交给两个应用；运行期锚点）两个引擎 4 / 4，
+  SQLite 重复 5 遍、两个引擎重复 3 遍都绿；HEAD 上同样的两个应用场景 B 的回调走到交换授权码（两个引擎），正是本 RFC 去掉的共用。
+- **套件**：两个引擎的 OIDC 相关 16 个文件 160 / 160（HEAD 14 个文件 142 / 142）：`oidc-login-chain`、`oidc-redirect-sanitize`、`rfc220` 的回调路由 / 展示名同步 / 探测 / 提供方模式服务、`rfc221`
+  的引导认证 / 登录策略路由 / 账户认证策略、`rfc312-default-grant`、`rfc443-oidc-into-auth`、`oidc-providers-service`、两个 rfc391 文件、`rfc370-v9` 与两个新文件；推送 PostgreSQL 门里的路由面与性能
+  守卫两个引擎 17 / 17。
+- **门（`ed5b18b` → 候选）**：RFC-673 普查 233 → 228；账本例外 / `pending` / 族 203 / 30 / 6 → 203 / 25 / 5；`rfc546` 30 / 6 → 25 / 5（`OPEN_SUCCESSORS` 不变）；`architecture:report --gates`
+  退出 0、60 个门基线除 SHA 行外相同；清单 `ambientWiring` 233 → 228、`crossContextImports` 8385 → 8386、`moduleSymbolOwners` 36,535 → 36,532、`mutationEntrypoints` 2,678 不变；模块分层与
+  `backend-value-scc` 0；RFC-653 621 / 228 / 89 / 25（0 发现、0 回调外累加）、RFC-662 2,471、RFC-624 54、depcheck 5,043 个模块 0 违例都不变；guard-manifest 491 → 492；分析器两张手工清单各少一项；
+  rfc629 清单 23 → 22；池：只读 820 → 822、语料簇 163 → 164、内存 386 → 387、应用 1,344 → 1,343、纯单元 590 → 589（`oidc-redirect-sanitize` 应用池 → 只读池、`oidc-login-chain` 应用池 → 内存池、
+  新守卫进只读池与语料簇、两个应用的测试进应用池）。在已上库的 `aca5b5b7d`（RFC-696 先落地）上：rfc629 清单 22 → 21、手工清单 16 → 15、可复位 / 安全清单 17 → 16、池只读 822 → 824、语料簇
+  163 → 164、内存 399 → 400、应用 1,395 → 1,394、纯单元 618 → 617（RFC-696 新立的池不变），`crossContextImports` 8,389 → 8,390、`moduleSymbolOwners` 36,538 → 36,535，其余同上。
+- **全量**（SQLite，`461b817` 提交后的副本，`--isolate --randomize`，三条线）：3,347 个文件、28,927 条用例，28,787 过 / 138 跳 / 2 败——`rfc321-repository-publication-ratchet`（副本的历史里没有账本的
+  提交，`ed5b18b` 的副本同样败，环境所致）与 `rfc370-m2-git-credentials`（本地 HTTP `git clone` 在负载 20～25 时 185 毫秒退出 128；计入上面的总数、没有靠重跑掩盖，事后单独跑只为归因：HEAD 与候选各
+  7 / 7；任务镜像的 git 凭据助手与 OIDC、bootstrap 的接线无关，判为环境）。在 `aca5b5b7d` 上重放的候选：tsgo 干净、`architecture:report --gates` 退出 0、27 个关键文件 SQLite 531 / 531。
+- **变异**（28 个，全在推送上被抓、没有只在夜间的；“守卫”指新守卫、“两个应用”指新测试）：只有守卫抓的——M03 构造提到 daemonStart 的模块作用域、M07 切换的候选拿到新表、M15b 带类型参数的
+  `Object.freeze`、M19 在会话里排每小时回收、M20 路由里可选字段加新表兜底、M29 / M30 两处调用的实参（钉实参之后）；只有两个应用的测试抓的——M12 过期或未知 state 答 `invalid-callback`、M13 改
+  `state-expired` 页面文案、M14 400 改 401、M24 测试助手默认共用一张模块级表；`rfc546` 看不见冻结的持有者（M16，由 tsgo、守卫与两个应用的测试抓）；其余由 `oidc-login-chain`、`oidc-redirect-sanitize`、
+  rfc220、rfc305、tsgo 连同守卫抓。对照：V1（设计里的 rfc390 选项）让 rfc390 红，D1（漏登 rfc305）让 rfc305 红。
+- **模拟与设计的差别**（都已并入上文）：一个名字一以贯之；bootstrap 字段类型从作用域推出、不多转出；rfc305 登记、rfc390 不动；守卫多了普通字面量返回、`TTL_MS` 的值、两处调用的实参、引用方清单、
+  生产不调回收、字段必填；单张表的单元用例在守卫里；夹具字段如 §0 第 3 条。补丁：`rfc698-gate-sim.patch`（对 `ed5b18b`，25 个文件 +1,158 / −146）与 `rfc698-gate-sim-on-aca5b5b7d.patch`
+  （重放到已上库的 `aca5b5b7d`，rfc629 清单与重生成的池两处重放）。
