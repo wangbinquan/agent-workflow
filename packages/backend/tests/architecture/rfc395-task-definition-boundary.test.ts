@@ -624,15 +624,21 @@ test(
       expect(source.indexOf(fence!)).toBeGreaterThanOrEqual(0)
       expect(source.indexOf(rootLock!)).toBeGreaterThan(source.indexOf(fence!))
     }
+    // RFC-695: the child launch is an application use case over the launch session (`taskLaunchStore.ts`).
     const child = readFileSync(
-      resolve(root, 'modules/task-execution/infrastructure/childExecutionLaunchOperations.ts'),
+      resolve(root, 'modules/task-execution/application/launch/childTaskLaunch.ts'),
       'utf8',
     )
-    const locks = child.indexOf('await lockTaskAggregateRoots(tx, ancestorIds)')
+    const locks = child.indexOf('await session.lockTaskAggregateRoots(ancestorIds)')
     expect(locks).toBeGreaterThanOrEqual(0)
-    expect(locks).toBeLessThan(child.indexOf('await admitTransferredWorkspace(tx,'))
+    expect(locks).toBeLessThan(child.indexOf('await session.admitTransferredWorkspace({'))
     expect(child).toContain('[...ancestorIds].sort()')
-    expect(child).not.toContain('insertOne(tx, workgroupTaskState')
+    const launchStore = readFileSync(
+      resolve(root, 'modules/task-execution/infrastructure/taskLaunchStore.ts'),
+      'utf8',
+    )
+    expect(launchStore).toContain('return lockTaskAggregateRoots(tx, taskIds)')
+    expect(launchStore).not.toContain('insertOne(tx, workgroupTaskState')
     const scheduler = readFileSync(
       resolve(root, 'modules/task-execution/infrastructure/schedulerCompletionPersistence.ts'),
       'utf8',

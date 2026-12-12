@@ -90,7 +90,7 @@ RFC-294 S15 第十批（2026-12-11 补入清单）。
   融合的读在根句柄上〕与用例重写）、`rfc349-task-execution-provider-runtime`（`:116-149`：启动代码里不再有 `await publishCommittedEventsAfterCommit`）、`rfc319-cfg45`、`rfc108-launch-budget-timeout-floor`
   （见 §0.2 接线）、去掉未用的 `persistence` 依赖动到的 7 处 HEAD 签名调用（rfc386 `:386`、`:834`，rfc349-child `:230`、`:464`，rfc359-w8-child-launch `:418`、`:450`，
   `helpers/productionTaskLaunch.ts:292`；`helpers/taskExecutionTestTopology.ts:545-553` 只为这个实参造了一整个 `TaskExecutionPersistence`）、编解码移入 domain 动到的 3 个测试文件（§0.2）、
-  HEAD 签名的助手 `tests/helpers/childFusionLaunch.ts`（以生产工厂构造，9 个测试文件与 2 个助手取用）；过时注释（`domain/workgroupRuntimeConfig.ts:3-4`、`:11-12`，
+  HEAD 签名的助手 `tests/helpers/childFusionLaunch.ts`（以生产工厂构造；实现门细项 4 订正：取用的是 7 个测试文件〔rfc199、rfc349-adapter、rfc359-w8-child-launch、rfc370-closure、rfc386、rfc387、rfc658〕与 3 个助手〔topology、productionTaskLaunch、childFusionLaunchGoldens〕，原写“9 个测试文件与 2 个助手”）；过时注释（`domain/workgroupRuntimeConfig.ts:3-4`、`:11-12`，
   `application/adapters/knowledge-evolution-adapter.ts:2-3`）；RFC-653 下限（实测 615 / 204 / 81 / 25 / 0 → 616 / 207 / 82 / 25 / 0：两个回调仍是两个作用域，运行器加 1 个作用域、1 个转交、3 个入口
   声明；设计门 N1）；RFC-624 新规则（四个旧路径，含编解码）；guard-manifest；池文件；`windows-platform.yml` 两处清单各列四个新文件。不动：P0 变异清单、推送的 PostgreSQL 门清单、RFC-662 预言总数。
 
@@ -147,3 +147,37 @@ S15 第十批：子任务与融合的启动进 application；task-execution 的�
 - **PostgreSQL**（`r681-pg`，17.12，两个引擎）：设计门的双引擎选集（调用工作流、调用工作组、子任务启动、融合与融合路由、锁）加 RFC-681～689、692、693 的黄金与新守卫、新黄金，52 个文件 1,159 个用例
   全过（993 秒）。
 - **黄金重复**：SQLite 20 / 20（每次 26 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 51 个用例）。
+
+## 7. 实现门（2026-12-11；派生只读 subagent，只审功能；候选 `3c22aba`〔叠在 RFC-692 的候选 `c5d064a` 上〕，行为的 HEAD 是 `c5d064a`）
+
+- **结论**：通过；无阻断、无应改，4 条细项，只动测试的补丁修了前三条（候选在 RFC-692 终版上的叠合是 `745d03e`）：
+  - 细项 1：黄金助手只在模块载入时装一次日志捕获（`tests/helpers/childFusionLaunchGoldens.ts:161-166`）；设了 `AW_TEST_SHARED_APP_POOL=1` 时 `sharedPoolReset` 每个用例后
+    `resetLoggerForTest()`，C16 与 F08 在 SQLite 上丢掉记录的 BUSY 重试行（单独跑在那种复位下 49 / 2、排在共享 PostgreSQL 批末尾 128 / 2）。CI 碰不到（分析器因 `Date` 写、`mock.module` 与日志改写器把黄金隔离），
+    但这是黄金唯一依赖进程状态的地方——改为每次录制开始时再装一次（那种复位下 51 / 51、隔离两个引擎 51 / 51）。
+  - 细项 2：C06 的外键开关（SQLite `PRAGMA foreign_keys`、PostgreSQL `DISABLE TRIGGER ALL`）在播种写抛错时不复原——改用 try / finally（PostgreSQL 一侧要超级用户，CI 用 `postgres`）。
+  - 细项 3：守卫只按位置检查清理状态的标记——把标记挪进可串行化回调、在追加事件与 COMMIT 之前（变异 N17）能过正面判据，只因一个负对照的前置 `childText.includes(from)` 断了才在推送上被抓
+    （后果：追加或 COMMIT 失败时调用节点的清理会读到 `committed`）。补了显式检查“回调里不碰 `space.cleanup.state`”与它的负对照，guard-manifest 的行数 1099 → 1110；修补后的守卫 15 / 15，对 N17
+    正面用例红“the cleanup state marked in the callback”。
+  - 细项 4：§2 里取用 HEAD 签名助手的文件数订正（已改）。
+- **对拍**：黄金完整记录（`AW_RFC695_FULL_DUMP`）深比较两个引擎 0 差异；HEAD 的记录与设计门在 `1ac7db6` 上的相同、候选的与设计门的候选相同；入库夹具在 `c5d064a` 上原样重放 51 / 51，证实 `1ac7db6`
+  的录制在 HEAD 上仍成立。每个引擎 HEAD 与候选各项计数相等：25 个场景 / 64 次调用 / 41 个错误结果；语句 SQLite 799、PostgreSQL 1,347（根 30、事务 1,317）；BEGIN / COMMIT / ROLLBACK 39 / 19 / 20
+  （PostgreSQL 39 个 BEGIN 都是 SERIALIZABLE）；失败语句 1 条（挂载的 CHECK）；行 +378 / −80；时钟 / id 60 / 36；发布 19（都在根句柄上）；提交 14 个子任务 + 5 个融合、`coordinatorFor` 14；
+  工厂调用 28 / 25 / 19；事件 368。融合路由：一个一次性记录器经引导的 `composeDaemonTaskExecutionModules`（提供方运行时的 `fusion` 成员由新的存储工厂造）驱动 `createFusion`、`reconcileFusion`、
+  `rejectFusion`、`cancelFusion`、再 `reconcileFusion`、缺技能的 `createFusion`，每步记结果、语句（连同值、失败与连接）、驱动请求与行差，每个引擎 6 步（SQLite 182 条语句、PostgreSQL 252 条）
+  ——HEAD 对候选 0 差异（HEAD 对 HEAD 的噪声底只有 PostgreSQL 驳回一步里两条独立根读的良性换序）。调用节点执行器未逐语句对比（真实驱动在后台写），执行器套件两个引擎 HEAD 39 个文件 550 / 0、
+  候选 41 个文件 618 / 0（差的正好是守卫 15、黄金 51 与 rfc359-w10 两个新的审计项）。
+- **门的计数**：`architecture:report --gates` 退出 0、除 SHA 外输出相同；模块分层 / 值 SCC / application 直接副作用 0；task-execution 组合控制流 9；不可达 4；RFC-653 620 / 219 / 86 / 25 / 0 / 0 →
+  621 / 222 / 87 / 25 / 0 / 0（下限贴住）；RFC-673 235（同样的点）；RFC-662 2,472、预言相同（17 个带码的点移进 application）；RFC-624 52 → 53；guard-manifest 488 → 489（8 个触及行的行数都等于
+  `wc -l`，rfc386 与 rfc568 在 HEAD 上就是旧数，现已正确）；RFC-328 108 项、分布相同——启动存储只有一条账本项 `taskLaunchStore.ts#advanceBranchStartedAt#tasks#1`，分类与 HEAD 的
+  `launchPreparedChild#tasks#1` 相同，显式块对它正确；depcheck 5,037 → 5,038；tsgo、eslint（46 个文件）、prettier、`lint:promises` 无问题，池文件同步。
+- **四处走不到的分支**：都逐字随迁（所有者缺失的 409、主仓库的裸 `Error`、空分支回退、遍历遇悬空链接即停）；守卫数两个错误点、锚定另两处，负对照覆盖 64 链上限与重复检查；HEAD 上重放证实 C02
+  （第二次调用两个引擎都撞挂载 CHECK、回滚）与 C06（遍历读 `t-parent`、再读不存在的 `t-gone` 即停、只锁 `[t-parent]`、启动成功）记录的就是 HEAD 的行为。
+- **变异**（48 个）：全部在推送上被抓；只有守卫抓的 M03、N09（`insertLaunchIntent` 变 async）、N16 / N17（N17 原来只靠负对照的前置，补丁后正面判据直接抓）；只有黄金抓的 M20、M31、M41；
+  N05 / N06（提供方接线的等价改写）由 rfc108 与 rfc319-cfg45 抓。推送的 PostgreSQL 门清单里的 17 个文件都不碰子任务与融合启动，PostgreSQL 黄金只在夜间。
+- **确定性**：ULID 按语句次序编号、编号后行再排序；启动里的读都按主键或当集合用，C04 乱序插入；墙钟遮蔽有词边界；PostgreSQL 驱动的时钟读按帧排除；一次性钩子每个场景开始与 `finally` 里复位；
+  注入在取号之后、一次性；`LOG_LEVEL=warn` 26 / 0；模块 mock、`Date.now` 补丁与日志不复原——只因文件隔离才安全。两个引擎隔离再跑 4 次都过；非隔离的共享 PostgreSQL 批（排在 rfc349-adapter、
+  rfc359-w8、rfc370-v20、rfc658 之后，三种次序）130 / 130——没有 RFC-682 那样对新进程的依赖；唯一的进程状态依赖是细项 1。
+- **共享测试设施**：守卫在只读池（推送 2 / 4、夜间 15 / 16，分析器无违例）；黄金隔离（推送 4 / 4 只 SQLite、夜间 11 / 16 `isolated-pg-1` 双引擎）。经分片运行器自己的单元规划跑守卫、黄金与 43 个
+  启动 / 融合 / 锁文件：推送形态只读 135 / 0、内存 26 / 0、应用池 214 / 0、隔离 154 / 0；夜间形态 135 / 0、9 / 0、128 / 0、PostgreSQL 内存 29 / 0、PostgreSQL 应用 18 / 0 与 128 / 0、隔离 304 / 0。
+- **其他运行**：候选的相关 SQLite 集 385 个文件 4,401 过 / 4 跳 / 1 败（`rfc321`，HEAD 同样）。
+- **补丁复验**（本会话，叠在 RFC-692 终版上的 `745d03e`）：tsgo、eslint、prettier 无问题；两个引擎上黄金与守卫 66 / 0；guard-manifest 与池文件无漂移。

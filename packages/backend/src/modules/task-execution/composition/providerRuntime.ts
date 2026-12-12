@@ -69,7 +69,11 @@ import type { TaskRealtimeTopic, TasksListRealtimeTopic } from '../infrastructur
 import { createTaskLifecycleAlertNotices } from '../infrastructure/taskLifecycleAlertNotices'
 import type { TaskLifecycleAlertNotices } from '../application/ports/taskDiagnostics'
 import { createTaskOverviewQuery } from './taskOverview'
-import { createFusionEngineTaskOperations } from '../infrastructure/fusionEngineTaskOperations'
+import { createFusionEngineTaskOperations } from '../application/launch/fusionEngineTasks'
+import {
+  createFusionEngineTaskDependencies,
+  type FusionEngineTaskBinding,
+} from '../infrastructure/taskLaunchStore'
 import {
   createRootTaskLaunchKernel,
   type RootTaskLaunchKernel,
@@ -279,7 +283,7 @@ export interface TaskExecutionProviderRuntimeDependencies {
   }
   readonly lifecycleRepair: Omit<AutomaticTaskRepairOptions, 'resume' | 'notices'>
   readonly fusion: Omit<
-    Parameters<typeof createFusionEngineTaskOperations>[0],
+    FusionEngineTaskBinding,
     'db' | 'coordinator' | 'cancellation' | 'createWorkflowExecutionQueries' | 'memberAdmission'
   >
   readonly workgroupTaskRoom: Readonly<{
@@ -486,14 +490,16 @@ export function composeTaskExecutionProviderRuntime(
       dependencies.tasksList,
     ),
     overview: createTaskOverviewQuery(db, dependencies.memberTaskIds),
-    fusion: createFusionEngineTaskOperations({
-      db,
-      createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
-      ...dependencies.fusion,
-      memberAdmission: dependencies.memberAdmission,
-      coordinator: dependencies.coordinatorFactory.session,
-      cancellation,
-    }),
+    fusion: createFusionEngineTaskOperations(
+      createFusionEngineTaskDependencies({
+        db,
+        createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+        ...dependencies.fusion,
+        memberAdmission: dependencies.memberAdmission,
+        coordinator: dependencies.coordinatorFactory.session,
+        cancellation,
+      }),
+    ),
     cancellation,
     trigger: Object.freeze({
       taskExecutions,

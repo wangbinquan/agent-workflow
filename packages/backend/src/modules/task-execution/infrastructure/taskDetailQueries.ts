@@ -16,7 +16,7 @@ import {
   taskReadSubjectFromDefinition,
   taskSubjectWorkflowVersion,
 } from '../domain/taskSubject'
-import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
+import { decodeTaskRepositoryMount } from '../domain/taskRepositoryCodec'
 import { type TaskReadRow, taskMountReadColumns, taskReadColumns } from './taskRepositorySql'
 
 import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'

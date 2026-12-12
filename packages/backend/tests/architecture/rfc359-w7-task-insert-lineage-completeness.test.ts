@@ -191,11 +191,8 @@ describe('RFC-359 W7 —— insert(tasks) 的血缘 / 启动来源三列完整�
 
   test('唯一 participant 承接根启动、子任务和 fusion', () => {
     expect(TASK_INSERT_SITES).toHaveLength(1)
-    for (const file of [
-      'rootTaskAdmission',
-      'childExecutionLaunchOperations',
-      'fusionEngineTaskOperations',
-    ]) {
+    // RFC-695: the child and fusion launches create their task through the launch session's one member.
+    for (const file of ['rootTaskAdmission', 'taskLaunchStore']) {
       const source = readFileSync(
         join(SRC, 'modules/task-execution/infrastructure', `${file}.ts`),
         'utf8',

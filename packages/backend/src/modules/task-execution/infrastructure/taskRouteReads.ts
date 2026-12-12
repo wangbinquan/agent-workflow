@@ -42,7 +42,7 @@ import {
 } from '../domain/taskSubject'
 import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
 import type { TaskArchivedEventsReader, TaskRouteListFilters } from '../public/types'
-import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
+import { decodeTaskRepositoryMount } from '../domain/taskRepositoryCodec'
 import {
   projectStoredTaskRepositorySummary,
   projectStoredTaskRepositorySurface,

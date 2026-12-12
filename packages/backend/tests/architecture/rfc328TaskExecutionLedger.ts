@@ -409,6 +409,18 @@ export function classifyTaskExecutionAuthority(input: {
       requiredBrandedProof: 'CanonicalControlTransaction',
     }
   }
+  // RFC-695: the child launch's and the fusion launch's statements moved from `childExecutionLaunchOperations.ts` and
+  // `fusionEngineTaskOperations.ts` into the launch store's session members. HEAD 1ac7db6 classified those writes through
+  // the task-execution control regex below as continuation-admission (no terminal or membership word in their callables);
+  // the store keeps that classification explicitly, so a member name never moves it (RFC-695 design gate N2).
+  if (input.file === `${MODULE_PREFIX}task-execution/infrastructure/taskLaunchStore.ts`) {
+    return {
+      authorityKind: 'control-revision',
+      controlSubtype: 'continuation-admission',
+      revisionPredicate: 'task-lifecycle-revision-and-provider-transaction-cas',
+      requiredBrandedProof: 'CanonicalControlTransaction',
+    }
+  }
   if (/terminalizeExecutionIntent/.test(value)) {
     return {
       authorityKind: 'control-revision',

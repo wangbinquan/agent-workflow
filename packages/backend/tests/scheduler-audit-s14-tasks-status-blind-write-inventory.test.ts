@@ -66,7 +66,8 @@ const NON_STATUS_UPDATE_TASKS_SNAPSHOT: Record<string, number> = {
   // RFC-395 O1: the source-sealing Task write moved to its owner; still one write.
   // RFC-359 W7：两份 provider 资源上限实现合成一份（`writeLimitReason` 的那一处覆写）。
   'modules/task-execution/infrastructure/taskResourceLimitFacts.ts': 1,
-  'modules/task-execution/infrastructure/childExecutionLaunchOperations.ts': 1,
+  // RFC-695: the ancestors' `branch_started_at` write is the launch session's member (`advanceBranchStartedAt`).
+  'modules/task-execution/infrastructure/taskLaunchStore.ts': 1,
   // RFC-359 AC-1（plan §5hn 之后的盘点，第 4 / 5 刀）：`taskRouteOperations.ts`
   // **整行销账**（2 → 1 → 0）。第 4 刀删掉 PG 内联的 `replaceTaskMembers`（那处
   // `update(tasks).set({ownerUserId})` 随成员替换走共用的 `updateTaskMembersLocked`）；

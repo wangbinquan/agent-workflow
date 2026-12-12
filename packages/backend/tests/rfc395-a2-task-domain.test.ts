@@ -28,7 +28,7 @@ import {
   type TaskRepositoryMount,
   type RequestedSource,
 } from '@/modules/task-execution/domain/taskRepository'
-import { decodeTaskRepositoryMount } from '@/modules/task-execution/infrastructure/taskRepositoryCodec'
+import { decodeTaskRepositoryMount } from '@/modules/task-execution/domain/taskRepositoryCodec'
 import {
   decodeTaskCheckpoints,
   encodeTaskCheckpoints,

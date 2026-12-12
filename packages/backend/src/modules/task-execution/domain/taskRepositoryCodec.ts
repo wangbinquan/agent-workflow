@@ -1,5 +1,7 @@
+// RFC-695: the stored repository mount codec is pure; it moved from `infrastructure/taskRepositoryCodec.ts` so the child
+// task launch (application) builds its creation input verbatim.
 import { redactGitUrl } from '@agent-workflow/shared'
-import type { TaskRepositoryMount } from '../domain/taskRepository'
+import type { TaskRepositoryMount } from './taskRepository'
 
 /** New epoch-1 writes encode directory names from mounts; historical reads may differ. */
 export function taskRepositoryMountIdentity(mountPath: string) {

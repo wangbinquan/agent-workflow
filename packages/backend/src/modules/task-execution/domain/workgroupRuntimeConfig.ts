@@ -9,7 +9,7 @@
 //
 // 落在 task-execution 而不是 shared：`FrozenWorkgroupGroup` 是 backend 侧的类型（RFC-454 起在 resource-catalog 的
 // `domain/callClosure.ts`，经其 `public/types` 取）。RFC-486：纯函数，从 infrastructure 迁入 domain，两个调用点是 application 的
-// 工作组启动臂与 infrastructure 的子任务启动。
+// 工作组启动臂与子任务启动（RFC-695 起也在 application；子任务启动那份逐字相同的宿主快照私有副本随之删除，改取这里的）。
 
 import {
   WorkgroupRuntimeConfigSchema,

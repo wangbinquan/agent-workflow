@@ -1,52 +1,71 @@
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { taskReadColumns } from './taskRepositorySql'
-import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
-// RFC-387: fusion uses the session's drive and cancellation commands on both engines.
-import type {
-  FusionEngineTaskLaunch,
-  FusionEngineTaskOperations,
-} from '../application/adapters/knowledge-evolution-adapter'
+// RFC-695 (RFC-294 S15 batch 10) — the fusion engine task operations Knowledge Evolution requires (`launch`, `load`,
+// `collect`, `release`, `cancel`), moved from `infrastructure/fusionEngineTaskOperations.ts` and
+// `infrastructure/fusionWorkspaceLaunch.ts` (HEAD 1ac7db6, both deleted). The launch prepares the workspace, reads the
+// workflow document and checks the members on the root handle, then admits the task in one serializable transaction (its
+// callback inline here) whose statements are members of the launch session (`application/ports/taskLaunchSession.ts`,
+// implemented in `infrastructure/taskLaunchStore.ts`); a launch that fails before the task row exists gives the
+// workspace back.
+import { ulid } from 'ulid'
 import type {
   FusionWorkspaceEffects,
   FusionWorkspacePreparation,
 } from '@/modules/source-control/public/participants'
-import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-
-import { insertOne } from '@/platform/persistence/singleInsert'
-import { layoutBuiltinWorkflowSnapshotJson } from '../domain/builtinWorkflowLayout'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
-import { eq } from 'drizzle-orm'
-import { ulid } from 'ulid'
-import type { TaskDriveCoordinator } from '../application/drive/taskDriveTypes'
-import { sha256Hex } from '../domain/digest'
-import type { TaskCancellationCommand } from '../application/ports/taskCancellationCommand'
-import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
-import { launchInFusionWorkspace, releaseFusionWorkspace } from './fusionWorkspaceLaunch'
-import { createTaskCreationParticipantInTx } from './taskCreationParticipant'
-import { appendTaskCreatedCommittedEvent } from './taskLifecycleCommittedEvents'
-import { withSerializableTaskExecution } from './taskLifecycleTransaction'
-import { admitTransferredWorkspace } from './transferredWorkspaceAdmission'
+import { layoutBuiltinWorkflowSnapshotJson } from '../../domain/builtinWorkflowLayout'
+import { sha256Hex } from '../../domain/digest'
+// RFC-387: fusion uses the session's drive and cancellation commands on both engines.
+import type {
+  FusionEngineTaskLaunch,
+  FusionEngineTaskOperations,
+} from '../adapters/knowledge-evolution-adapter'
+import type { FusionEngineTaskDependencies, FusionLaunchReads } from '../ports/taskLaunchSession'
 
-export interface FusionEngineTaskDependencies {
-  readonly db: PersistenceDb
-  /** RFC-568: Resource Catalog's workflow read factory (the fusion workflow's stored document), handed over by bootstrap. */
-  readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-  readonly coordinator: TaskDriveCoordinator
-  readonly cancellation: TaskCancellationCommand
+/**
+ * RFC-370 §10 V20 — the fusion engine task's pre-materialized lane. Source Control prepares the workspace from the seed
+ * (a failed preparation leaves nothing behind); the launch admits the task with it as its transferred workspace. A
+ * launch that fails before the task row exists gives the workspace back; once the task exists, the task owns it and
+ * the fusion releases it when the task has settled.
+ */
+async function launchInFusionWorkspace(input: {
   readonly workspaces: FusionWorkspaceEffects
-  /** RFC-658: identity-access's active-user read and collaboration's member rows (bootstrap hands them over). */
-  readonly memberAdmission: TaskMemberAdmissionPorts
+  readonly request: Parameters<FusionWorkspaceEffects['prepare']>[0]
+  /** Whether the task row exists; an unanswerable check keeps the workspace. */
+  readonly admitted: () => Promise<boolean>
+  readonly launch: (workspace: FusionWorkspacePreparation) => Promise<void>
+}): Promise<void> {
+  const workspace = await input.workspaces.prepare(input.request)
+  try {
+    await input.launch(workspace)
+  } catch (error) {
+    if (!(await input.admitted().catch(() => true))) {
+      await input.workspaces
+        .release({
+          taskId: input.request.taskId,
+          worktreePath: workspace.worktreePath,
+          mode: 'abandon',
+        })
+        .catch(() => undefined)
+    }
+    throw error
+  }
+}
+
+/** The settled task's workspace back to Source Control (`finished`). */
+async function releaseFusionWorkspace(
+  workspaces: FusionWorkspaceEffects,
+  task: { readonly taskId: string; readonly worktreePath: string } | null,
+): Promise<void> {
+  if (task === null) return
+  await workspaces.release({ ...task, mode: 'finished' })
 }
 
 async function validateCollaborators(
-  db: PersistenceDb,
-  memberAdmission: TaskMemberAdmissionPorts,
+  reads: FusionLaunchReads,
   command: FusionEngineTaskLaunch,
 ): Promise<readonly string[]> {
   const userIds = [...new Set([command.ownerUserId, ...(command.collaboratorUserIds ?? [])])]
   // RFC-658: identity-access's account status read (before the launch transaction, as before).
-  const activeIds = new Set(await memberAdmission.activeUsers(db).activeUserIds(userIds))
+  const activeIds = new Set(await reads.activeUserIds(userIds))
   const invalid = userIds.filter((id) => !activeIds.has(id))
   if (invalid.length > 0) {
     throw new ValidationError(
@@ -62,9 +81,8 @@ async function insertFusionTask(
   command: FusionEngineTaskLaunch,
   workspace: FusionWorkspacePreparation,
 ): Promise<string> {
-  const workflowRows = await dependencies
-    .createWorkflowExecutionQueries(dependencies.db)
-    .documents([command.workflowId])
+  const workflowRows = await dependencies.reads
+    .workflowDocuments([command.workflowId])
     .then((rows) =>
       rows.map((row) => ({ id: row.id, definition: row.definition, version: row.version })),
     )
@@ -75,25 +93,18 @@ async function insertFusionTask(
       `fusion workflow '${command.workflowId}' not found`,
     )
   }
-  const memberIds = await validateCollaborators(
-    dependencies.db,
-    dependencies.memberAdmission,
-    command,
-  )
+  const memberIds = await validateCollaborators(dependencies.reads, command)
   const now = Date.now()
   const intentId = ulid()
-  const eventRefs = await withSerializableTaskExecution(dependencies.db, async (tx) => {
-    await admitTransferredWorkspace(tx, {
+  const eventRefs = await dependencies.transactions.serializable(async (session) => {
+    await session.admitTransferredWorkspace({
       kind: 'fusion',
       taskId: command.taskId,
       worktreePath: workspace.worktreePath,
       baseCommit: workspace.baseCommit,
       ownerRef: command.taskId,
     })
-    const { taskExecutionIntents } = tablesOf(tx)
-    const { lineageSlotPathJson: slotPathJson } = await createTaskCreationParticipantInTx(
-      tx,
-    ).create({
+    const { lineageSlotPathJson: slotPathJson } = await session.createTask({
       subject: { kind: 'workflow', sourceId: workflow.id },
       core: {
         id: command.taskId,
@@ -147,7 +158,7 @@ async function insertFusionTask(
       ],
       nodePaths: [''],
     })
-    await dependencies.memberAdmission.seedMembers(tx).seed(
+    await session.seedMembers(
       memberIds.map((userId) => ({
         taskId: command.taskId,
         userId,
@@ -156,7 +167,7 @@ async function insertFusionTask(
         addedAt: now,
       })),
     )
-    await insertOne(tx, taskExecutionIntents, {
+    await session.insertLaunchIntent({
       id: intentId,
       taskId: command.taskId,
       kind: 'launch',
@@ -181,7 +192,7 @@ async function insertFusionTask(
       createdAt: now,
       updatedAt: now,
     })
-    const eventRef = await appendTaskCreatedCommittedEvent(tx, {
+    const eventRef = await session.appendTaskCreated({
       taskId: command.taskId,
       status: 'pending',
       errorSummary: null,
@@ -189,7 +200,7 @@ async function insertFusionTask(
     })
     return eventRef === null ? [] : [eventRef]
   })
-  await publishCommittedEventsAfterCommit(dependencies.db, eventRefs)
+  await dependencies.publishAfterCommit(eventRefs)
   return intentId
 }
 
@@ -197,17 +208,7 @@ export function createFusionEngineTaskOperations(
   dependencies: FusionEngineTaskDependencies,
 ): FusionEngineTaskOperations {
   async function loadTask(taskId: string) {
-    const { tasks } = tablesOf(dependencies.db)
-    const rows = await dependencies.db
-      .select({
-        status: tasks.status,
-        errorSummary: tasks.errorSummary,
-        worktreePath: taskReadColumns(dependencies.db).worktreePath,
-        baseCommit: taskReadColumns(dependencies.db).baseCommit,
-      })
-      .from(tasks)
-      .where(eq(tasks.id, taskId))
-      .limit(1)
+    const rows = await dependencies.reads.task(taskId)
     return rows[0] ?? null
   }
   async function launchPrepared(

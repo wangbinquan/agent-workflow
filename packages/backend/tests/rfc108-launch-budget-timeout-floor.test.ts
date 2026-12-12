@@ -85,9 +85,14 @@ describe('RFC-108 T4 源码层接线断言（floor 覆盖全部 TaskContinuation
       'requireReviewOperations(operations).submitDecision({',
     )
     const providers = src('modules/task-execution/composition/providerRuntime.ts')
-    for (const fusion of providers.matchAll(
-      /fusion: createFusionEngineTaskOperations\(\{([\s\S]*?)\}\)/g,
-    ))
+    // RFC-695: the application use case over the launch store's dependency factory.
+    const fusions = [
+      ...providers.matchAll(
+        /fusion: createFusionEngineTaskOperations\(\s*createFusionEngineTaskDependencies\(\{([\s\S]*?)\}\)/g,
+      ),
+    ]
+    expect(fusions).toHaveLength(1)
+    for (const fusion of fusions)
       expect(fusion[1]).toContain('coordinator: dependencies.coordinatorFactory.session')
     expect(providers.match(/fusion: createFusionEngineTaskOperations\(/g)).toHaveLength(1)
   })

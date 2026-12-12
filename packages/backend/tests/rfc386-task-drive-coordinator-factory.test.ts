@@ -48,7 +48,7 @@ import {
   shouldRebuildWorkspaceProfiles,
 } from '@/modules/task-execution/domain/executionIntent'
 import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
-import { createChildExecutionLaunchOperations } from '@/modules/task-execution/infrastructure/childExecutionLaunchOperations'
+import { createChildExecutionLaunchOperations } from './helpers/childFusionLaunch'
 import {
   resumeTaskProjection,
   prepareResumeTaskProjection,
@@ -383,7 +383,6 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
           memberAdmission: TEST_MEMBER_ADMISSION,
           db: harness.db,
           createWorkflowExecutionQueries,
-          persistence: bundle.persistence,
           coordinatorFactory: factory,
           workgroup: composeTestChildLaunchWorkgroup(harness.db),
         })
@@ -831,7 +830,6 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
         memberAdmission: TEST_MEMBER_ADMISSION,
         db: harness.db,
         createWorkflowExecutionQueries,
-        persistence: bundle.persistence,
         coordinatorFactory: bundle.coordinatorFactory,
         workgroup: composeTestChildLaunchWorkgroup(harness.db),
       })

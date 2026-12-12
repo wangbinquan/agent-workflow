@@ -1,97 +1,48 @@
+// RFC-695 (RFC-294 S15 batch 10) — the child task launch behind `ChildExecutionLaunchOperations` (call-workflow and
+// call-workgroup nodes), moved from `infrastructure/childExecutionLaunchOperations.ts` (HEAD 1ac7db6, deleted). The two
+// subjects' preparation, the parent admission, the serializable mint transaction (its callback inline here: the ancestor
+// walk is recomputed when PostgreSQL replays it) and the hand-off after commit; every statement is a member of the
+// launch session (`application/ports/taskLaunchSession.ts`, implemented in `infrastructure/taskLaunchStore.ts`).
 import {
   assertWorkflowLaunchInputs,
   parseFrozenWorkgroupGroup,
 } from '@/modules/resource-catalog/public/queries'
-import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
-import { lockTaskAggregateRoots } from './taskDefinitionWriteParticipant'
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { insertOne } from '@/platform/persistence/singleInsert'
 import {
-  WORKFLOW_SCHEMA_VERSION,
   WorkflowDefinitionSchema,
-  buildClarifyEdges,
   initialDwState,
   migrateWorkflowDefinitionToLatest,
   redactGitUrl,
-  type TaskCatalogVisibility,
-  type TaskLaunchOrigin,
   type TaskStartOptions,
   type WorkflowDefinition,
   type WorkgroupRuntimeConfig,
-  WORKGROUP_TURN_CLARIFY_NODE_ID as WG_CLARIFY_NODE_ID,
-  WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
-  WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID,
 } from '@agent-workflow/shared'
-import { eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { definitionAnchorId, definitionHost, type TaskSubject } from '../domain/taskSubject'
-import { createTaskCreationParticipantInTx } from './taskCreationParticipant'
-import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
-import { taskReadColumns } from './taskRepositorySql'
-import { admitTransferredWorkspace } from './transferredWorkspaceAdmission'
-
-import type { AgentLaunchResourceIntegrityParticipant } from '@/modules/resource-catalog/public/participants'
-import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-import { engineOf } from '@/platform/persistence/databaseTransaction'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { definitionAnchorId, definitionHost, type TaskSubject } from '../../domain/taskSubject'
+import { decodeTaskRepositoryMount } from '../../domain/taskRepositoryCodec'
 import {
   assertTriggerPreflight,
   triggerSourceFromContext,
 } from '@/modules/resource-catalog/public/queries'
-import { buildDynamicWorkflowGenerateSnapshot } from '../domain/dynamicWorkflowOrchestrator'
+import { buildDynamicWorkflowGenerateSnapshot } from '../../domain/dynamicWorkflowOrchestrator'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import {
-  CHILD_LAUNCH_FAILURE,
-  type TaskDriveCoordinatorFactory,
-} from '../application/drive/taskDriveCoordinatorFactory'
+import { CHILD_LAUNCH_FAILURE } from '../drive/taskDriveCoordinatorFactory'
 import type {
   ChildExecutionLaunchOperations,
   ChildWorkflowLaunchRequest,
   ChildWorkgroupLaunchRequest,
-} from '../application/ports/childExecutionLaunchOperations'
-import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
+} from '../ports/childExecutionLaunchOperations'
 import type {
-  TaskActiveUserReadsFactory,
-  TaskMemberAdmissionPorts,
-} from '../application/ports/taskMemberAdmission'
-import { childLaunchAdmissionIssue } from '../domain/childLaunchAdmission'
-import { sha256Hex } from '../domain/digest'
-import { appendTaskCreatedCommittedEvent } from './taskLifecycleCommittedEvents'
+  ChildExecutionLaunchDependencies,
+  TaskLaunchParentRow,
+  TaskLaunchParentRunRow,
+  TaskLaunchSession,
+} from '../ports/taskLaunchSession'
+import { childLaunchAdmissionIssue } from '../../domain/childLaunchAdmission'
+import { sha256Hex } from '../../domain/digest'
 import {
-  withSerializableTaskExecution,
-  type TaskExecutionTransaction,
-} from './taskLifecycleTransaction'
-import { buildWorkgroupRuntimeConfig } from '../domain/workgroupRuntimeConfig'
-
-export interface ChildWorkgroupLaunchResources {
-  loadExistingAgentIds(agentIds: readonly string[]): Promise<readonly string[]>
-  readonly integrity: AgentLaunchResourceIntegrityParticipant
-}
-
-export interface ChildExecutionLaunchDependencies {
-  /**
-   * RFC-359 AC-1（plan §5hn 批次二 ⑤）：**中立句柄**——两个引擎共用这台子任务铸造机。
-   * 体内唯一与引擎相关的一处是 `engineOf(tx).greatest(...)`（能力矩阵按引擎渲染），
-   * 事务走的已经是中立的 `withSerializableTaskExecution`。
-   */
-  readonly db: PersistenceDb
-  /**
-   * RFC-568: Resource Catalog's workflow read factory — the child's workflow anchor is checked inside the launch
-   * transaction, so the call site passes that transaction handle (bootstrap hands the factory over).
-   */
-  readonly createWorkflowExecutionQueries: WorkflowExecutionQueriesFactory
-  readonly persistence: TaskExecutionPersistence
-  /** RFC-386: the session factory owns the provider lifecycle and live configuration. */
-  readonly coordinatorFactory: TaskDriveCoordinatorFactory
-  readonly workgroup: ChildWorkgroupLaunchResources
-  /**
-   * RFC-658: identity-access's active-user read and collaboration's member rows, both bound to the mint transaction
-   * (bootstrap hands the owners' factories over).
-   */
-  readonly memberAdmission: TaskMemberAdmissionPorts
-  readonly id?: () => string
-  readonly now?: () => number
-}
+  buildWorkgroupHostSnapshot,
+  buildWorkgroupRuntimeConfig,
+} from '../../domain/workgroupRuntimeConfig'
 
 interface ChildLaunchSubject {
   readonly subject: Extract<TaskSubject, { kind: 'workflow' | 'workgroup' }>
@@ -105,56 +56,6 @@ interface ChildLaunchSubject {
 }
 
 type ChildLaunchRequest = ChildWorkflowLaunchRequest | ChildWorkgroupLaunchRequest
-
-interface ParentLaunchSnapshot {
-  readonly id: string
-  readonly status: string
-  readonly ownerUserId: string | null
-  readonly launchOrigin: TaskLaunchOrigin
-  readonly catalogVisibility: TaskCatalogVisibility
-  readonly rootTaskId: string | null
-  readonly executionLineageId: string | null
-  readonly lineageSlotPathJson: string | null
-  readonly invocationDepth: number
-  readonly triggerContextJson: string | null
-  readonly sourceTerminationBinding: string | null
-  readonly sourceTerminationLaunchRev: number | null
-  readonly sourceTerminationFence: 'closed' | 'merged' | null
-  readonly sourceTerminationEffectRev: number | null
-  readonly gitUserName: string | null
-  readonly gitUserEmail: string | null
-  readonly repoGroupId: string | null
-  readonly repoGroupName: string | null
-}
-
-interface ParentRunSnapshot {
-  readonly taskId: string
-  readonly status: string
-  readonly childTaskId: string | null
-  readonly continuationSlotKey: string | null
-  readonly lineageSlotPathJson: string | null
-  readonly operationGeneration: number
-}
-
-function buildWorkgroupHostSnapshot(config: WorkgroupRuntimeConfig): WorkflowDefinition {
-  const leader = config.members.find((member) => member.id === config.leaderMemberId)
-  const firstAgent = config.members.find((member) => member.memberType === 'agent')
-  const leaderAgentName = leader?.agentName ?? firstAgent?.agentName ?? 'workgroup-member'
-  const memberAgentName = firstAgent?.agentName ?? 'workgroup-member'
-  return WorkflowDefinitionSchema.parse({
-    $schema_version: WORKFLOW_SCHEMA_VERSION,
-    inputs: [],
-    nodes: [
-      { id: WG_LEADER_NODE_ID, kind: 'agent-single', agentName: leaderAgentName },
-      { id: WG_MEMBER_NODE_ID, kind: 'agent-single', agentName: memberAgentName },
-      { id: WG_CLARIFY_NODE_ID, kind: 'clarify', sessionMode: 'isolated' },
-    ],
-    edges: [
-      ...buildClarifyEdges(WG_LEADER_NODE_ID, WG_CLARIFY_NODE_ID),
-      ...buildClarifyEdges(WG_MEMBER_NODE_ID, WG_CLARIFY_NODE_ID),
-    ],
-  })
-}
 
 function prepareWorkflowSubject(request: ChildWorkflowLaunchRequest): Readonly<{
   task: TaskStartOptions
@@ -287,8 +188,7 @@ async function prepareWorkgroupSubject(
 }
 
 async function activeCollaborators(
-  tx: TaskExecutionTransaction,
-  activeUsers: TaskActiveUserReadsFactory,
+  session: TaskLaunchSession,
   ownerUserId: string | null,
   collaboratorUserIds: readonly string[],
 ): Promise<readonly string[]> {
@@ -300,7 +200,7 @@ async function activeCollaborators(
   ]
   if (requested.length === 0) return []
   // RFC-658: identity-access's account status read, in the mint transaction.
-  const active = new Set(await activeUsers(tx).activeUserIds(requested))
+  const active = new Set(await session.activeUserIds(requested))
   const missing = requested.find((userId) => !active.has(userId))
   if (missing !== undefined) {
     throw new ValidationError('invalid-collaborator', `referenced user '${missing}' is not active`)
@@ -311,13 +211,13 @@ async function activeCollaborators(
 /**
  * RFC-359 W8-A: the parent admission judgement itself now lives in
  * `domain/childLaunchAdmission.ts` and is shared with the legacy engine, so a
- * gate can never again exist on one provider only. This adapter still owns
+ * gate can never again exist on one provider only. The launch still owns
  * WHERE it runs — inside the serializable mint transaction, on rows read there.
  */
 function assertParentAdmission(
   request: ChildLaunchRequest,
-  parent: ParentLaunchSnapshot,
-  parentRun: ParentRunSnapshot,
+  parent: TaskLaunchParentRow,
+  parentRun: TaskLaunchParentRunRow,
 ): void {
   const issue = childLaunchAdmissionIssue(parent, parentRun, {
     parentNodeRunId: request.parentNodeRunId,
@@ -355,71 +255,26 @@ async function launchPreparedChild(
   const primary = space.repos[0]
   if (primary === undefined) throw new Error('child-materialized-space-missing-primary-repo')
 
-  const eventRef = await withSerializableTaskExecution(dependencies.db, async (tx) => {
-    const { taskExecutionIntents } = tablesOf(tx)
-    const { nodeRuns } = tablesOf(tx)
-    const { tasks, workgroupTaskState } = tablesOf(tx)
+  const eventRef = await dependencies.transactions.serializable(async (session) => {
     const ancestorIds: string[] = []
     let cursor: string | null = request.parentTaskId
     for (let depth = 0; cursor !== null && depth < 64; depth += 1) {
       const ancestor: { id: string; parentTaskId: string | null } | undefined = (
-        await tx
-          .select({ id: tasks.id, parentTaskId: tasks.parentTaskId })
-          .from(tasks)
-          .where(eq(tasks.id, cursor))
-          .limit(1)
+        await session.ancestorLink(cursor)
       )[0]
       if (!ancestor || ancestorIds.includes(ancestor.id)) break
       ancestorIds.push(ancestor.id)
       cursor = ancestor.parentTaskId
     }
-    await lockTaskAggregateRoots(tx, ancestorIds)
-    const parent = (
-      await tx
-        .select({
-          id: tasks.id,
-          status: tasks.status,
-          ownerUserId: tasks.ownerUserId,
-          launchOrigin: taskReadColumns(tx).launchOrigin,
-          catalogVisibility: tasks.catalogVisibility,
-          rootTaskId: tasks.rootTaskId,
-          executionLineageId: taskReadColumns(tx).executionLineageId,
-          lineageSlotPathJson: taskReadColumns(tx).lineageSlotPathJson,
-          invocationDepth: tasks.invocationDepth,
-          triggerContextJson: taskReadColumns(tx).triggerContextJson,
-          sourceTerminationBinding: taskReadColumns(tx).sourceTerminationBinding,
-          sourceTerminationLaunchRev: taskReadColumns(tx).sourceTerminationLaunchRev,
-          sourceTerminationFence: tasks.sourceTerminationFence,
-          sourceTerminationEffectRev: tasks.sourceTerminationEffectRev,
-          gitUserName: taskReadColumns(tx).gitUserName,
-          gitUserEmail: taskReadColumns(tx).gitUserEmail,
-          repoGroupId: taskReadColumns(tx).repoGroupId,
-          repoGroupName: taskReadColumns(tx).repoGroupName,
-        })
-        .from(tasks)
-        .where(eq(tasks.id, request.parentTaskId))
-        .limit(1)
-    )[0]
+    await session.lockTaskAggregateRoots(ancestorIds)
+    const parent = (await session.parent(request.parentTaskId))[0]
     if (parent === undefined) {
       throw new NotFoundError(
         'parent-task-not-found',
         `parent task '${request.parentTaskId}' was not found`,
       )
     }
-    const parentRun = (
-      await tx
-        .select({
-          taskId: nodeRuns.taskId,
-          status: nodeRuns.status,
-          childTaskId: nodeRuns.childTaskId,
-          continuationSlotKey: nodeRuns.continuationSlotKey,
-          lineageSlotPathJson: nodeRuns.lineageSlotPathJson,
-          operationGeneration: nodeRuns.operationGeneration,
-        })
-        .from(nodeRuns)
-        .where(eq(nodeRuns.id, request.parentNodeRunId))
-        .limit(1)
-    )[0]
+    const parentRun = (await session.parentRun(request.parentNodeRunId))[0]
     if (parentRun === undefined) {
       throw new NotFoundError(
         'parent-node-run-not-found',
@@ -441,9 +296,8 @@ async function launchPreparedChild(
         )
       }
       const anchor = (
-        await dependencies
-          .createWorkflowExecutionQueries(tx)
-          .summaries([prepared.subject.subject.sourceId])
+        await session
+          .workflowAnchors([prepared.subject.subject.sourceId])
           .then((rows) => rows.map((row) => ({ id: row.id })))
       )[0]
       if (anchor === undefined) {
@@ -454,12 +308,7 @@ async function launchPreparedChild(
       }
     }
 
-    const members = await activeCollaborators(
-      tx,
-      dependencies.memberAdmission.activeUsers,
-      parent.ownerUserId,
-      prepared.collaborators,
-    )
+    const members = await activeCollaborators(session, parent.ownerUserId, prepared.collaborators)
     const sourceTermination =
       parent.sourceTerminationBinding === null || parent.sourceTerminationLaunchRev === null
         ? null
@@ -473,16 +322,14 @@ async function launchPreparedChild(
       parentRun.continuationSlotKey ?? `legacy-call:${request.parentNodeRunId}`
     const branch = space.branch === '' ? `agent-workflow/${taskId}` : space.branch
 
-    await admitTransferredWorkspace(tx, {
+    await session.admitTransferredWorkspace({
       kind: 'call',
       taskId,
       worktreePath: space.worktreePath,
       baseCommit: space.baseCommit,
       ownerRef: request.parentNodeRunId,
     })
-    const { executionLineageId, lineageSlotPathJson } = await createTaskCreationParticipantInTx(
-      tx,
-    ).create({
+    const { executionLineageId, lineageSlotPathJson } = await session.createTask({
       subject: prepared.subject.subject,
       core: {
         id: taskId,
@@ -571,7 +418,7 @@ async function launchPreparedChild(
         )
       }
       const ownerUserId = parent.ownerUserId
-      await dependencies.memberAdmission.seedMembers(tx).seed(
+      await session.seedMembers(
         members.map((userId) => {
           const role: 'owner' | 'collaborator' = userId === ownerUserId ? 'owner' : 'collaborator'
           return {
@@ -584,7 +431,7 @@ async function launchPreparedChild(
         }),
       )
     }
-    await insertOne(tx, taskExecutionIntents, {
+    await session.insertLaunchIntent({
       id: intentId,
       taskId,
       kind: 'launch',
@@ -613,32 +460,17 @@ async function launchPreparedChild(
       updatedAt: occurredAt,
     })
     if (prepared.subject.workgroup !== null) {
-      await tx
-        .update(workgroupTaskState)
-        .set({
-          gateStatus: 'idle',
-          dwStateJson: prepared.subject.workgroup.dynamic ? JSON.stringify(initialDwState()) : null,
-          updatedAt: occurredAt,
-        })
-        .where(eq(workgroupTaskState.taskId, taskId))
+      await session.resetWorkgroupGate(taskId, {
+        gateStatus: 'idle',
+        dwStateJson: prepared.subject.workgroup.dynamic ? JSON.stringify(initialDwState()) : null,
+        updatedAt: occurredAt,
+      })
     }
 
     for (const ancestorId of [...ancestorIds].sort()) {
-      await tx
-        .update(tasks)
-        .set({
-          // RFC-359 W11：「只前进不后退」的回填走能力矩阵——PG 渲染 `greatest(a, b)`，
-          // SQLite 渲染两参数标量 `max(a, b)`。可空侧必须自己 COALESCE：SQLite 的多参数
-          // max 对 NULL 传染（任一参数 NULL ⇒ 结果 NULL），PG 的 GREATEST 忽略 NULL，
-          // 这一格分歧矩阵没有抹平（`rfc359-w11-dialect-ledger-conformance` 双引擎钉死）。
-          branchStartedAt: engineOf(tx).greatest(
-            sql`coalesce(${tasks.branchStartedAt}, 0)`,
-            sql`${occurredAt}`,
-          ),
-        })
-        .where(eq(tasks.id, ancestorId))
+      await session.advanceBranchStartedAt(ancestorId, occurredAt)
     }
-    return await appendTaskCreatedCommittedEvent(tx, {
+    return await session.appendTaskCreated({
       taskId,
       status: 'pending',
       errorSummary: null,
@@ -647,7 +479,7 @@ async function launchPreparedChild(
   })
 
   space.cleanup.state = 'committed'
-  await publishCommittedEventsAfterCommit(dependencies.db, eventRef === null ? [] : [eventRef])
+  await dependencies.publishAfterCommit(eventRef === null ? [] : [eventRef])
   await dependencies.coordinatorFactory
     .coordinatorFor({
       runConfig: { kind: 'inherit-parent', parent: request.runtime.runConfig },

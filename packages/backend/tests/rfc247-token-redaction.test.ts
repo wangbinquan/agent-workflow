@@ -235,7 +235,8 @@ describe('RFC-247 — every redactor has an outlet', () => {
     expect(stored).toContain(
       "urlProjection === 'stored' || primaryUrl === null ? primaryUrl : redactGitUrl(primaryUrl)",
     )
-    expect(read('modules/task-execution/infrastructure/taskRepositoryCodec.ts')).toContain(
+    // RFC-695: the pure stored-mount codec moved to domain.
+    expect(read('modules/task-execution/domain/taskRepositoryCodec.ts')).toContain(
       'repoUrl: row.repoUrl === null ? null : redactGitUrl(row.repoUrl)',
     )
     expect(read('platform/taskRepository.ts')).toContain('repoUrl: source.repoUrl')

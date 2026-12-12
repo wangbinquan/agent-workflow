@@ -28,7 +28,7 @@ import {
 } from '../src/modules/task-execution/composition/actionExecutionEnvironment'
 import type { TaskExecutionProviderRuntimeDependencies } from '../src/modules/task-execution/composition/providerRuntime'
 import type { bindTaskSubjectQueries } from '../src/modules/task-execution/composition/taskSubjectQueries'
-import type { ChildExecutionLaunchDependencies } from '../src/modules/task-execution/infrastructure/childExecutionLaunchOperations'
+import type { ChildExecutionLaunchBinding } from '../src/modules/task-execution/infrastructure/taskLaunchStore'
 import type { DeferredRepositoryPreparationDependencies } from '../src/modules/task-execution/infrastructure/deferredRepositoryPreparation'
 import type {
   AgentExecutionQueriesFactory,
@@ -163,7 +163,7 @@ const providerRuntimeTakesWorkflows = (
 ): TaskExecutionProviderRuntimeDependencies['createWorkflowExecutionQueries'] => factory
 const childLaunchTakesWorkflows = (
   factory: OwnerWorkflows,
-): ChildExecutionLaunchDependencies['createWorkflowExecutionQueries'] => factory
+): ChildExecutionLaunchBinding['createWorkflowExecutionQueries'] => factory
 const deferredPreparationTakesWorkflows = (
   factory: OwnerWorkflows,
 ): DeferredRepositoryPreparationDependencies['createWorkflowExecutionQueries'] => factory
@@ -246,13 +246,14 @@ describe('RFC-568 —— 工厂经入参到达消费方，调用点传的还是�
         `${TE}infrastructure/taskRouteCommandSession.ts`,
         ['        .createWorkflowExecutionQueries(db)'],
       ],
+      // RFC-695: the fusion's document read (root handle) and the child's anchor read (the mint transaction) are the
+      // launch store's members now.
       [
-        `${TE}infrastructure/fusionEngineTaskOperations.ts`,
-        ['    .createWorkflowExecutionQueries(dependencies.db)'],
-      ],
-      [
-        `${TE}infrastructure/childExecutionLaunchOperations.ts`,
-        ['          .createWorkflowExecutionQueries(tx)'],
+        `${TE}infrastructure/taskLaunchStore.ts`,
+        [
+          '      return bindings.createWorkflowExecutionQueries(tx).summaries(workflowIds)',
+          '      return bindings.createWorkflowExecutionQueries(db).documents(workflowIds)',
+        ],
       ],
       [
         `${TE}infrastructure/taskSubjectQueries.ts`,

@@ -83,7 +83,8 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
     const childLaunchAdapters = [
       'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
       'packages/backend/src/modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/childExecutionLaunchOperations.ts',
+      // RFC-695: the child launch is task-execution's application use case.
+      'packages/backend/src/modules/task-execution/application/launch/childTaskLaunch.ts',
     ]
       .map(read)
       .join('\n')

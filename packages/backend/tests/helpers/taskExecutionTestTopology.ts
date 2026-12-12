@@ -61,8 +61,7 @@ import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '../../src/mod
 import { composeWorkgroupTurnsOperations } from '../../src/modules/task-execution/composition/workgroupTurns'
 import { composeWorkgroupHostLedgerParticipantFactory } from '../../src/modules/task-execution/composition/workgroupHostLedger'
 import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/workgroupLaunchResources'
-import { createChildExecutionLaunchOperations } from '../../src/modules/task-execution/infrastructure/childExecutionLaunchOperations'
-import { createTaskExecutionPersistence as createChildPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
+import { createChildExecutionLaunchOperations } from './childFusionLaunch'
 
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeDatabaseAgentResourceIntegrity } from '../../src/modules/resource-catalog/composition/agentResourceIntegrity'
@@ -542,15 +541,6 @@ export function runTaskWithRealTestTopology(
           memberAdmission: TEST_MEMBER_ADMISSION,
           db: options.db,
           createWorkflowExecutionQueries,
-          persistence: createChildPersistence(options.db, {
-            workspacePresence: createFileWorkspacePresenceQueries(),
-            terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-            humanGateOpen: composeHumanGateOpenParticipantFactory(),
-            historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
-            collaborationReads: o2Ports(options.db).collaborationReads,
-            activeUsers: o2Ports(options.db).memberAdmission.activeUsers,
-            recoveryEvents: o2Ports(options.db).recoveryEvents,
-          }),
           coordinatorFactory: testDriveFactory(
             options.db,
             createDatabaseTaskDriverLifecyclePort({

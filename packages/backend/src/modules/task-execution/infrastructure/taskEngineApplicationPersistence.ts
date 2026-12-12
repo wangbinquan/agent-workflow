@@ -19,7 +19,7 @@ import type {
 } from '../application/ports/taskEngineApplicationPersistence'
 import { fenceTaskWrite, withTaskExecutionWrite } from './ownedTaskExecution'
 import type { TaskMembershipFactsPort } from '../composition/required-ports'
-import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
+import { decodeTaskRepositoryMount } from '../domain/taskRepositoryCodec'
 
 export class DrizzleTaskEngineApplicationPersistence implements TaskEngineApplicationPersistence {
   constructor(

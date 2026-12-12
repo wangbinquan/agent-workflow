@@ -6,7 +6,7 @@ import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts
 
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { createFusionEngineTaskOperations } from '@/modules/task-execution/infrastructure/fusionEngineTaskOperations'
+import { createFusionEngineTaskOperations } from './helpers/childFusionLaunch'
 import {
   createFileFusionWorkspaceEffects,
   fusionWorkDirectory,

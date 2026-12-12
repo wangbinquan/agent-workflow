@@ -789,7 +789,10 @@ const AUDITED = [
   'modules/task-execution/infrastructure/deferredRepositoryPreparation.ts',
   // RFC-486: the root task admission transaction moved out of the route launch file unchanged.
   'modules/task-execution/infrastructure/rootTaskAdmission.ts',
-  'modules/task-execution/infrastructure/childExecutionLaunchOperations.ts',
+  // RFC-695: the child and fusion launches' runner forwards to the primitive here; their callbacks are application's.
+  'modules/task-execution/infrastructure/taskLaunchStore.ts',
+  'modules/task-execution/application/launch/childTaskLaunch.ts',
+  'modules/task-execution/application/launch/fusionEngineTasks.ts',
   'modules/task-execution/infrastructure/sourceTerminationParticipant.ts',
 ] as const
 

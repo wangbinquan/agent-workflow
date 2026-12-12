@@ -19,7 +19,8 @@ const RETIRED = [
   'composeTestTaskDriveFactory',
 ]
 const CONSUMERS = [
-  'modules/task-execution/infrastructure/childExecutionLaunchOperations.ts',
+  // RFC-695: the child launch's one drive profile is its application use case.
+  'modules/task-execution/application/launch/childTaskLaunch.ts',
   'modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
 ] as const
 

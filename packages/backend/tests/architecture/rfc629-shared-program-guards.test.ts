@@ -125,9 +125,13 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // transaction became inline callbacks of the cancel store's and the deletion store's runners (still two scopes) and each
 // runner forwards inline to its primitive (`withSerializableTaskExecution`, `databaseSessionFor(db).transaction`: two
 // more scopes, two forwarders, six entry declarations: 618 -> 620, 213 -> 219, 84 -> 86; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 620
-const ENTRY_DECLARATIONS_FLOOR = 219
-const FORWARDERS_FLOOR = 86
+// RFC-695 (measured 2026-12-11, on RFC-692): the child launch's and the fusion launch's serializable transactions became
+// inline callbacks of the one launch runner (still two scopes) and its member forwards inline to
+// `withSerializableTaskExecution` (one more scope, one forwarder, three entry declarations: 620 -> 621, 219 -> 222,
+// 86 -> 87; unresolved callbacks unchanged).
+const SCOPES_FLOOR = 621
+const ENTRY_DECLARATIONS_FLOOR = 222
+const FORWARDERS_FLOOR = 87
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

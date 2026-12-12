@@ -74,10 +74,8 @@ import {
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 // 两侧实现各值 import 一条：这一对的对拍见证判据就锁在这里（`rfc359-w5-provider-pair-conformance`），
 // 走 composition 的再导出会让这份对拍在账本里看不见。
-import {
-  createChildExecutionLaunchOperations,
-  type ChildWorkgroupLaunchResources,
-} from '@/modules/task-execution/infrastructure/childExecutionLaunchOperations'
+import { createChildExecutionLaunchOperations } from './helpers/childFusionLaunch'
+import type { ChildWorkgroupLaunchResources } from '@/modules/task-execution/application/ports/taskLaunchSession'
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
 import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
 import type {
@@ -415,7 +413,6 @@ function operationsFor(
         memberAdmission: TEST_MEMBER_ADMISSION,
         db,
         createWorkflowExecutionQueries,
-        persistence,
         // SQLite 组合根那一条（`taskExecutionRuntimeParticipants.ts` 逐字同形）。
         coordinatorFactory: testDriveFactory(
           db,
@@ -447,7 +444,6 @@ function operationsFor(
     memberAdmission: TEST_MEMBER_ADMISSION,
     db,
     createWorkflowExecutionQueries,
-    persistence,
     // RFC-359 AC-1（plan §5hn 批次二 ⑤）：铸造机改收**端口**。PG 这一侧绑实例的
     // `claimPersisted({ intentId })`；SQLite 组合根绑进程级单例的 `claim({ db, intentId })`
     // 并带 `legacyConnection`——两条拼法本来就并存于 `taskDriverLifecycle.ts`。

@@ -38,7 +38,7 @@ import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { ulid } from 'ulid'
-import { createFusionEngineTaskOperations } from '@/modules/task-execution/infrastructure/fusionEngineTaskOperations'
+import { createFusionEngineTaskOperations } from './helpers/childFusionLaunch'
 import {
   createFileFusionWorkspaceEffects,
   fusionWorkDirectory,

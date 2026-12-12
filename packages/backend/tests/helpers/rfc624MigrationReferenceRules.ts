@@ -1242,6 +1242,24 @@ export const RFC693_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-695 (RFC-294 S15 batch 10): the child task launch and the fusion engine task operations left task-execution's
+// infrastructure — `childExecutionLaunchOperations.ts`, `fusionEngineTaskOperations.ts` and `fusionWorkspaceLaunch.ts` are
+// deleted (no forwarding module): the use cases for application (`application/launch/childTaskLaunch.ts`,
+// `application/launch/fusionEngineTasks.ts`), the statements for `infrastructure/taskLaunchStore.ts`; the pure repository
+// mount codec moved to `domain/taskRepositoryCodec.ts`.
+export const RFC695_RULE: MigrationReferenceRule = {
+  id: 'RFC-695',
+  sourceFile: 'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取子任务启动、融合启动与仓库挂载编解码在 task-execution infrastructure 的旧位置',
+  oldPaths: [
+    'modules/task-execution/infrastructure/childExecutionLaunchOperations',
+    'modules/task-execution/infrastructure/fusionEngineTaskOperations',
+    'modules/task-execution/infrastructure/fusionWorkspaceLaunch',
+    'modules/task-execution/infrastructure/taskRepositoryCodec',
+  ],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1295,6 +1313,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC689_RULE,
   RFC692_RULE,
   RFC693_RULE,
+  RFC695_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

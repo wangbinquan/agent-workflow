@@ -29,11 +29,11 @@ import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { createActiveUserReads } from '@/modules/identity-access/infrastructure/activeUserReads'
 import { createTaskMembershipSeedParticipantInTx } from '@/modules/collaboration/infrastructure/taskMembershipSeedParticipant'
 import type { createRootTaskAdmission } from '@/modules/task-execution/infrastructure/rootTaskAdmission'
-import type { ChildExecutionLaunchDependencies } from '@/modules/task-execution/infrastructure/childExecutionLaunchOperations'
-import {
-  createFusionEngineTaskOperations,
-  type FusionEngineTaskDependencies,
-} from '@/modules/task-execution/infrastructure/fusionEngineTaskOperations'
+import type {
+  ChildExecutionLaunchBinding,
+  FusionEngineTaskBinding,
+} from '@/modules/task-execution/infrastructure/taskLaunchStore'
+import { createFusionEngineTaskOperations } from './helpers/childFusionLaunch'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import type { TaskExecutionRuntimeParticipantsInput } from '@/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants'
 import type { createTaskRecoveryAdministration } from '@/modules/task-execution/infrastructure/taskRecoveryAdministration'
@@ -66,14 +66,14 @@ const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
 const TE = 'task-execution/infrastructure/'
 
+// RFC-695: the child and fusion launches' statements moved into one store (`taskLaunchStore.ts`), so their four pairs
+// are two now (the use cases are application files, which reference no table).
 const BATCH = [
   ['users', `${TE}rootTaskAdmission.ts`],
-  ['users', `${TE}childExecutionLaunchOperations.ts`],
-  ['users', `${TE}fusionEngineTaskOperations.ts`],
+  ['users', `${TE}taskLaunchStore.ts`],
   ['users', `${TE}taskRecoveryOperations.ts`],
   ['taskCollaborators', `${TE}rootTaskAdmission.ts`],
-  ['taskCollaborators', `${TE}childExecutionLaunchOperations.ts`],
-  ['taskCollaborators', `${TE}fusionEngineTaskOperations.ts`],
+  ['taskCollaborators', `${TE}taskLaunchStore.ts`],
   ['taskCollaborators', `${TE}workgroupTaskRoomTaskParticipant.ts`],
   ['taskCollaborators', `${TE}taskRecoveryOperations.ts`],
 ] as const
@@ -189,8 +189,8 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
       ((): RequiredKey<AdmissionInput, 'memberAdmission'> => 'required')(),
       ((): RequiredKey<KernelPortsInput, 'memberAdmission'> => 'required')(),
       ((): RequiredKey<LaunchPortsInput, 'memberAdmission'> => 'required')(),
-      ((): RequiredKey<ChildExecutionLaunchDependencies, 'memberAdmission'> => 'required')(),
-      ((): RequiredKey<FusionEngineTaskDependencies, 'memberAdmission'> => 'required')(),
+      ((): RequiredKey<ChildExecutionLaunchBinding, 'memberAdmission'> => 'required')(),
+      ((): RequiredKey<FusionEngineTaskBinding, 'memberAdmission'> => 'required')(),
       ((): RequiredKey<RoomFactoryInput, 'seedMembers'> => 'required')(),
       ((): RequiredKey<TaskExecutionRuntimeParticipantsInput, 'memberAdmission'> => 'required')(),
       ((): RequiredKey<TaskExecutionProviderRuntimeDependencies, 'memberAdmission'> =>
@@ -272,23 +272,41 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
     expect(root).toMatch(
       /withSerializableTaskExecution\(dependencies\.db, async \(tx\) => \{[\s\S]*?activeTaskMembers\(\s*tx,\s*dependencies\.memberAdmission\.activeUsers,\s*\{[\s\S]*?await dependencies\.memberAdmission\.seedMembers\(tx\)\.seed\(\n\s*activeMembers\.map\([\s\S]*?\n\s*await insertOne\(tx, taskExecutionIntents, \{/,
     )
-    const child = read(`${MODULES}${TE}childExecutionLaunchOperations.ts`)
-    expect(child).toContain(
-      'const active = new Set(await activeUsers(tx).activeUserIds(requested))',
+    // RFC-695: the child and fusion launches are application use cases; the store binds the ports to the handles —
+    // the launch session on the mint transaction, the fusion's reads on the root handle.
+    const store = read(`${MODULES}${TE}taskLaunchStore.ts`)
+    const session = store.slice(
+      store.indexOf('export function createTaskLaunchSession('),
+      store.indexOf('export function createTaskLaunchTransactions('),
+    )
+    expect(session).toContain(
+      'return bindings.memberAdmission.activeUsers(tx).activeUserIds(userIds)',
+    )
+    expect(session).toContain('return bindings.memberAdmission.seedMembers(tx).seed(rows)')
+    expect(store).toContain(
+      'withSerializableTaskExecution(db, async (tx) => body(createTaskLaunchSession(tx, bindings)))',
+    )
+    const fusionReads = store.slice(
+      store.indexOf('export function createFusionLaunchReads('),
+      store.indexOf('export interface ChildExecutionLaunchBinding'),
+    )
+    expect(fusionReads).toContain(
+      'return bindings.memberAdmission.activeUsers(db).activeUserIds(userIds)',
+    )
+    expect(fusionReads).not.toContain('seedMembers')
+    const child = read(`${MODULES}task-execution/application/launch/childTaskLaunch.ts`)
+    expect(child).toContain('const active = new Set(await session.activeUserIds(requested))')
+    expect(child).toMatch(
+      /const members = await activeCollaborators\(session, parent\.ownerUserId, prepared\.collaborators\)/,
     )
     expect(child).toMatch(
-      /const members = await activeCollaborators\(\n\s*tx,\n\s*dependencies\.memberAdmission\.activeUsers,/,
-    )
-    expect(child).toMatch(
-      /const ownerUserId = parent\.ownerUserId\n\s*await dependencies\.memberAdmission\.seedMembers\(tx\)\.seed\(\n\s*members\.map\(/,
+      /const ownerUserId = parent\.ownerUserId\n\s*await session\.seedMembers\(\n\s*members\.map\(/,
     )
     // Fusion: the check on the root handle before the transaction, the rows inside it.
-    const fusion = read(`${MODULES}${TE}fusionEngineTaskOperations.ts`)
-    expect(fusion).toContain(
-      'const activeIds = new Set(await memberAdmission.activeUsers(db).activeUserIds(userIds))',
-    )
+    const fusion = read(`${MODULES}task-execution/application/launch/fusionEngineTasks.ts`)
+    expect(fusion).toContain('const activeIds = new Set(await reads.activeUserIds(userIds))')
     expect(fusion).toMatch(
-      /const memberIds = await validateCollaborators\(\s*dependencies\.db,\s*dependencies\.memberAdmission,\s*command,?\s*\)\n[\s\S]*?withSerializableTaskExecution\(dependencies\.db, async \(tx\) => \{[\s\S]*?await dependencies\.memberAdmission\.seedMembers\(tx\)\.seed\(\n\s*memberIds\.map/,
+      /const memberIds = await validateCollaborators\(dependencies\.reads, command\)\n[\s\S]*?dependencies\.transactions\.serializable\(async \(session\) => \{[\s\S]*?await session\.seedMembers\(\n\s*memberIds\.map/,
     )
     // The room: the insert that skips rows already present, in the room's transaction.
     expect(read(`${MODULES}${TE}workgroupTaskRoomTaskParticipant.ts`)).toMatch(
@@ -358,7 +376,7 @@ async function memberRows(db: PersistenceDb, taskId: string) {
 
 describeEachProvider('RFC-658 — the owner ports do what the removed statements did', (harness) => {
   // The removed statements (rootTaskAdmission.ts, childExecutionLaunchOperations.ts, fusionEngineTaskOperations.ts and
-  // taskRecoveryOperations.ts at fedfd230e), verbatim.
+  // taskRecoveryOperations.ts at fedfd230e — the child and fusion launches are RFC-695's taskLaunchStore.ts since), verbatim.
   const removedActiveIds = async (db: PersistenceDb, ids: string[]) => {
     const { users } = tablesOf(db)
     const rows = await db

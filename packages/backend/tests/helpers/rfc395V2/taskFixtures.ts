@@ -11,7 +11,7 @@ import { V2MemorySink } from '../rfc395V2MemorySink'
 import { conversion } from '@/modules/task-execution/infrastructure/migration/task'
 import { conversion as repositoryUrls } from '@/modules/source-control/infrastructure/migration/repositoryUrlRule'
 import { mountedWorktreePath } from '@/modules/task-execution/infrastructure/migration/task/workspace'
-import { decodeTaskRepositoryMount } from '@/modules/task-execution/infrastructure/taskRepositoryCodec'
+import { decodeTaskRepositoryMount } from '@/modules/task-execution/domain/taskRepositoryCodec'
 import {
   decodeRequestedSourceJson,
   requestedSourceView,

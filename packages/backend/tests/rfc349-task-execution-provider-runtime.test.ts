@@ -113,7 +113,10 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
   // 这条判据原本读 PG 那份适配器，现在读合一后的那一份——铸造机由谁选、工作组资源面从哪来，
   // 两个引擎问的是同一份源码。
   test('child launch is owner-native and selected inside the shared participant factory', () => {
-    const adapter = read('modules/task-execution/infrastructure/childExecutionLaunchOperations.ts')
+    // RFC-695: the child launch is an application use case over the launch store; the assertions read both.
+    const adapter =
+      read('modules/task-execution/application/launch/childTaskLaunch.ts') +
+      read('modules/task-execution/infrastructure/taskLaunchStore.ts')
     const participants = read(
       'modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
     )
@@ -134,7 +137,8 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
     }
     expect(creation).toContain('insertOne(tx, tables.workgroupTaskState,')
     expect(adapter).toContain('.update(workgroupTaskState)')
-    expect(adapter).toContain('await publishCommittedEventsAfterCommit')
+    expect(adapter).toContain('await dependencies.publishAfterCommit(')
+    expect(adapter).toContain('publishCommittedEventsAfterCommit(input.db, eventRefs)')
     expect(adapter).toContain("completionMode: 'background'")
     expect(adapter).toContain('dependencies.workgroup.loadExistingAgentIds')
     expect(adapter).toContain('dependencies.workgroup.integrity.assertUsable')
@@ -144,7 +148,9 @@ describe('RFC-349 TaskExecution selected-provider runtime', () => {
     expect(adapter).not.toContain("from '@/db/client'")
     expect(adapter).not.toContain('createSqliteChildExecutionLaunchOperations')
     expect(port).toContain('readonly frozenWorkflowVersion: number')
-    expect(participants).toContain('createChildExecutionLaunchOperations({')
+    expect(participants).toMatch(
+      /createChildExecutionLaunchOperations\(\n\s*createChildExecutionLaunchDependencies\(\{/,
+    )
     expect(participants).toContain('childLaunchWorkgroup: ChildWorkgroupLaunchResources')
     expect(participants).not.toContain('readonly childLaunch: ChildExecutionLaunchOperations')
     expect(provider).toContain('childLaunchWorkgroup: dependencies.routeLaunch.workgroup')

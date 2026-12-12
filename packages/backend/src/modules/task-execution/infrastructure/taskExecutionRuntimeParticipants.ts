@@ -43,10 +43,9 @@ import { createNodeStatusEvents } from './nodeStatusEvents'
 import { composeExecutionMergeRecovery } from '../composition/isolationMechanicsBinding'
 import { driveTaskEngineApplication } from '../composition/taskEngineApplication'
 import { composeWrapperRuntime } from '../composition/wrapperRuntime'
-import {
-  createChildExecutionLaunchOperations,
-  type ChildWorkgroupLaunchResources,
-} from './childExecutionLaunchOperations'
+import { createChildExecutionLaunchOperations } from '../application/launch/childTaskLaunch'
+import type { ChildWorkgroupLaunchResources } from '../application/ports/taskLaunchSession'
+import { createChildExecutionLaunchDependencies } from './taskLaunchStore'
 import {
   createChildTaskLifecycleParticipant,
   type ChildTaskLifecycleRuntimePorts,
@@ -150,15 +149,18 @@ export function createTaskExecutionRuntimeParticipants(
     mergeRecoveryFactory: composeExecutionMergeRecovery,
   })
   const nodeStatus = createNodeStatusEvents(input.realtime)
-  const childLaunch = createChildExecutionLaunchOperations({
-    db: input.db,
-    createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
-    persistence: input.persistence,
-    // 会话工厂持有认领端口与实时配置；铸造机只选择子任务画像。
-    coordinatorFactory: input.coordinatorFactory,
-    workgroup: input.childLaunchWorkgroup,
-    memberAdmission: input.memberAdmission,
-  })
+  // RFC-695: the child launch is task-execution's application use case (`application/launch/childTaskLaunch.ts`) over
+  // its store (`infrastructure/taskLaunchStore.ts`), built once here on the participant's handle.
+  const childLaunch = createChildExecutionLaunchOperations(
+    createChildExecutionLaunchDependencies({
+      db: input.db,
+      createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
+      // 会话工厂持有认领端口与实时配置；铸造机只选择子任务画像。
+      coordinatorFactory: input.coordinatorFactory,
+      workgroup: input.childLaunchWorkgroup,
+      memberAdmission: input.memberAdmission,
+    }),
+  )
 
   const drive: TaskExecutionDriveParticipant = Object.freeze({
     async drive(

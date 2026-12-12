@@ -41,7 +41,7 @@ import { admitTransferredWorkspace } from '@/modules/task-execution/infrastructu
 import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { createChildExecutionLaunchOperations } from '@/modules/task-execution/infrastructure/childExecutionLaunchOperations'
+import { createChildExecutionLaunchOperations } from './childFusionLaunch'
 import type { ChildWorkflowLaunchRequest } from '@/modules/task-execution/application/ports/childExecutionLaunchOperations'
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
@@ -289,7 +289,6 @@ export async function launchTestTask(
       memberAdmission: TEST_MEMBER_ADMISSION,
       db,
       createWorkflowExecutionQueries,
-      persistence,
       coordinatorFactory: {
         session: factory.session,
         coordinatorFor(profile) {

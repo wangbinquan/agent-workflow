@@ -2009,7 +2009,8 @@ function buildGovernedFieldSurfaces(allUnits: readonly SourceUnit[]): GovernedFi
       ),
       writers: [
         anchor({
-          file: 'packages/backend/src/modules/task-execution/infrastructure/childExecutionLaunchOperations.ts',
+          // RFC-695: the child launch moved to application with its function name.
+          file: 'packages/backend/src/modules/task-execution/application/launch/childTaskLaunch.ts',
           symbol: 'launchPreparedChild',
           sourceToken: 'catalogVisibility: parent.catalogVisibility',
         }),

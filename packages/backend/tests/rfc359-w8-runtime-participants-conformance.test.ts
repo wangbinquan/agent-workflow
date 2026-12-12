@@ -737,6 +737,9 @@ test('第 12 刀 · drive 的内核是同一份：一处 driveTaskEngineApplicat
   expect(participants).toContain('await driveTaskEngineApplication(')
   expect(participants).toContain('wrapperRuntimeFactory: composeWrapperRuntime')
   expect(participants).toContain('mergeRecoveryFactory: composeExecutionMergeRecovery')
-  expect(participants).toContain('createChildExecutionLaunchOperations({')
+  // RFC-695: the participant builds the application use case once over the launch store's dependencies.
+  expect(participants).toMatch(
+    /const childLaunch = createChildExecutionLaunchOperations\(\n\s*createChildExecutionLaunchDependencies\(\{/,
+  )
   expect(participants).not.toContain('createSqliteChildExecutionLaunchOperations')
 })

@@ -1,0 +1,2984 @@
+{
+  "sqlite": {
+    "C06 a dangling parent pointer stops the walk (foreign key off while seeding)": [
+      {
+        "label": "launch under a dangling chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "factory.workflowQueries"],
+          [5, "workflowQueries.summaries"],
+          [6, "factory.activeUsers"],
+          [6, "activeUsers.activeUserIds"],
+          [7, "clock"],
+          [18, "factory.seedMembers"],
+          [18, "seedMembers.seed"],
+          [29, "publish"],
+          [29, "coordinatorFor"],
+          [29, "submit"],
+          [29, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 29,
+        "statements": "78bde97cf0d9e22d1415cf6d",
+        "rows": "87d20717e78c904fa7c0ac02",
+        "logs": []
+      }
+    ],
+    "F07 fusion load, collect, release and cancel": [
+      {
+        "label": "load a task",
+        "outcome": {
+          "ok": "e2b6a59d90ee6ab24c1bf84f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "11069bdee9904e165fb61c50",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "load a missing task",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "657dcaa53c00c29b4dedb14d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "collect a settled task",
+        "outcome": {
+          "ok": "0eb5e4783c2462cda7ffa9da"
+        },
+        "steps": [[1, "fusion.collect"]],
+        "stepDetails": "e8f87dd366683b2b50da9439",
+        "statementCount": 1,
+        "statements": "11069bdee9904e165fb61c50",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "collect a missing task",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "657dcaa53c00c29b4dedb14d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "collect a task without a baseline",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "fusion engine task has no baseline commit",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "69515c806f815fa0c03fc770",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "release a settled task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [[1, "fusion.release"]],
+        "stepDetails": "7cd70e46d5041e501a52246d",
+        "statementCount": 1,
+        "statements": "11069bdee9904e165fb61c50",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "release a missing task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "657dcaa53c00c29b4dedb14d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "cancel a task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [[0, "fusion.cancel"]],
+        "stepDetails": "f94548b6b5747f25772c0dd6",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "F06 fusion failure handling: a throwing probe keeps, a throwing release is swallowed": [
+      {
+        "label": "the probe throws after a refusal",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-not-found",
+            "category": "validation",
+            "message": "fusion workflow 'wf-gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "inject.probe"]
+        ],
+        "stepDetails": "5d0e37e9f64d24ae56d38c5c",
+        "statementCount": 1,
+        "statements": "d37509606ecdd0f27c254088",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the abandon release throws",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-not-found",
+            "category": "validation",
+            "message": "fusion workflow 'wf-gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [2, "fusion.release"]
+        ],
+        "stepDetails": "1c9396cc6cfcc61aef054d04",
+        "statementCount": 2,
+        "statements": "b4994f1dc47b16f24867efb0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the preparation throws",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "injected preparation failure",
+            "details": null
+          }
+        },
+        "steps": [[0, "fusion.prepare"]],
+        "stepDetails": "63ffc7f0a38738fb0ef0f548",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C12 workgroup children: leader and human members, then a dynamic workflow group": [
+      {
+        "label": "a leader-worker group with a human member",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "workgroup.assertUsable"],
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.activeUsers"],
+          [4, "activeUsers.activeUserIds"],
+          [5, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [29, "publish"],
+          [29, "coordinatorFor"],
+          [29, "submit"],
+          [29, "cleanup.final"]
+        ],
+        "stepDetails": "2cb24310ad4a524d06d26b21",
+        "statementCount": 29,
+        "statements": "10c945b9d161fe54472855ac",
+        "rows": "2e4154110aba80ac6382bb7f",
+        "logs": []
+      },
+      {
+        "label": "a dynamic-workflow group",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "workgroup.assertUsable"],
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.activeUsers"],
+          [4, "activeUsers.activeUserIds"],
+          [5, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [29, "publish"],
+          [29, "coordinatorFor"],
+          [29, "submit"],
+          [29, "cleanup.final"]
+        ],
+        "stepDetails": "89605d230c0552eb55c92b7e",
+        "statementCount": 29,
+        "statements": "b08894b803d1226113ee6054",
+        "rows": "08dd0af1ffda584d558b3f75",
+        "logs": []
+      }
+    ],
+    "C11 the transferred workspace hand-off refuses a journal row already standing": [
+      {
+        "label": "a journal row for another request",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workspace-preparation-request-mismatch",
+            "category": "conflict",
+            "message": "workspace preparation request changed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [9, "cleanup.final"]
+        ],
+        "stepDetails": "3e96ed25df4c7d7e926b3f50",
+        "statementCount": 9,
+        "statements": "de193617062cc80d1d97cdbc",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the same request already admitted for another task",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "workspace-preparation-owner-changed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [9, "cleanup.final"]
+        ],
+        "stepDetails": "3e96ed25df4c7d7e926b3f50",
+        "statementCount": 9,
+        "statements": "dfa62c33be09d6dd63ca4b81",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "F03 fusion refusals before the transaction release the workspace": [
+      {
+        "label": "an unknown fusion workflow",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-not-found",
+            "category": "validation",
+            "message": "fusion workflow 'wf-gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [2, "fusion.release"]
+        ],
+        "stepDetails": "d2ae9187f3af28205ea90c50",
+        "statementCount": 2,
+        "statements": "3710f88cd8ecc36496ea0db9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "inactive or missing members",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-collaborator-invalid",
+            "category": "validation",
+            "message": "inactive or missing task member(s): u-off, u-gone",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [3, "fusion.release"]
+        ],
+        "stepDetails": "812a5bb7340d97d9e72bf789",
+        "statementCount": 3,
+        "statements": "3aea36979f48b2708d398a43",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "F08 a fusion replay after the draws draws nothing new": [
+      {
+        "label": "the member rows fail once inside the transaction",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "clock"],
+          [14, "factory.seedMembers"],
+          [14, "seedMembers.seed"],
+          [14, "inject.seedMembers.seed"],
+          [16, "clock"],
+          [27, "factory.seedMembers"],
+          [27, "seedMembers.seed"],
+          [37, "publish"],
+          [37, "fusion.submit"]
+        ],
+        "stepDetails": "56164b6513d568d66f225d98",
+        "statementCount": 37,
+        "statements": "22bcf48409e932852bf8efa7",
+        "rows": "1b5d7f330fcd7ed2ba09da37",
+        "logs": [
+          "15 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ],
+    "C07 sixty-six tasks in the chain: the walk stops after sixty-four links": [
+      {
+        "label": "launch under a sixty-six task chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [67, "factory.workflowQueries"],
+          [67, "workflowQueries.summaries"],
+          [68, "factory.activeUsers"],
+          [68, "activeUsers.activeUserIds"],
+          [69, "clock"],
+          [80, "factory.seedMembers"],
+          [80, "seedMembers.seed"],
+          [154, "publish"],
+          [154, "coordinatorFor"],
+          [154, "submit"],
+          [154, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 154,
+        "statements": "125d8cf6573f9b78af4a96dc",
+        "rows": "69d94091377d2bce9904df16",
+        "logs": []
+      }
+    ],
+    "F01 fusion launch: owner and a collaborator, background": [
+      {
+        "label": "launch the fusion engine task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "clock"],
+          [14, "factory.seedMembers"],
+          [14, "seedMembers.seed"],
+          [24, "publish"],
+          [24, "fusion.submit"]
+        ],
+        "stepDetails": "8f2e8ea3c50fdc7c1ab897c2",
+        "statementCount": 24,
+        "statements": "f913e592ba0c4b7c602491f9",
+        "rows": "1b5d7f330fcd7ed2ba09da37",
+        "logs": []
+      }
+    ],
+    "C04 three ancestors walked out of id order: locks and branch starts in sorted order": [
+      {
+        "label": "launch under a three-level chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [19, "factory.seedMembers"],
+          [19, "seedMembers.seed"],
+          [32, "publish"],
+          [32, "coordinatorFor"],
+          [32, "submit"],
+          [32, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 32,
+        "statements": "9fbef995085aa3e953a6c518",
+        "rows": "bfea701e61a9852fec2d6dc5",
+        "logs": []
+      }
+    ],
+    "C14 source termination inherited, a null continuation slot, a stored-only trigger context": [
+      {
+        "label": "launch with the parent’s source termination binding",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [28, "publish"],
+          [28, "coordinatorFor"],
+          [28, "submit"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 28,
+        "statements": "724e8598bcdd6c656ef56a5a",
+        "rows": "4377de2cd0c4af4d557e5204",
+        "logs": []
+      }
+    ],
+    "F02 fusion launch: system owner, await-settle, platform input paths, an overlay": [
+      {
+        "label": "launch as the system with an overlay",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "clock"],
+          [14, "factory.seedMembers"],
+          [14, "seedMembers.seed"],
+          [24, "publish"],
+          [24, "fusion.submit"]
+        ],
+        "stepDetails": "890e176b88e807c702471b1b",
+        "statementCount": 24,
+        "statements": "076c1f907b72ac4f7a507e98",
+        "rows": "f931f34dce4d4fb45540573e",
+        "logs": []
+      }
+    ],
+    "C01 workflow child: members deduplicated, stored trigger context, anchor in the transaction": [
+      {
+        "label": "launch the workflow child",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [28, "publish"],
+          [28, "coordinatorFor"],
+          [28, "submit"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "2858e665abb8170e04c62d71",
+        "statementCount": 28,
+        "statements": "2180a0eb31f3fbc7c9e43f7d",
+        "rows": "41e8e35d2398845d1da8c427",
+        "logs": []
+      }
+    ],
+    "F05 fusion after admission: not attached (409) and a throwing submission keep the workspace": [
+      {
+        "label": "the launch intent is not attached",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-launch-not-attached",
+            "category": "conflict",
+            "message": "fusion task 't-fusion-1' could not attach its launch intent",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "clock"],
+          [14, "factory.seedMembers"],
+          [14, "seedMembers.seed"],
+          [24, "publish"],
+          [24, "fusion.submit"]
+        ],
+        "stepDetails": "8aeee4922e441549105cccd9",
+        "statementCount": 25,
+        "statements": "3b3db6e6a74df5ab21999986",
+        "rows": "9065b0df4bc8fdf0c6832749",
+        "logs": []
+      },
+      {
+        "label": "the submission throws",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "injected submission failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "clock"],
+          [14, "factory.seedMembers"],
+          [14, "seedMembers.seed"],
+          [24, "publish"],
+          [24, "fusion.submit"]
+        ],
+        "stepDetails": "37cd350395fc80fb9ddddc97",
+        "statementCount": 25,
+        "statements": "463b2a94ee47d135f66c7bf6",
+        "rows": "829740b3e16ae55d05285c5e",
+        "logs": []
+      }
+    ],
+    "F04 a refusal inside the fusion transaction releases the workspace": [
+      {
+        "label": "the hand-off is already admitted",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "workspace-preparation-owner-changed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "clock"],
+          [7, "fusion.release"]
+        ],
+        "stepDetails": "a0580bc8ac107d45b62961bb",
+        "statementCount": 7,
+        "statements": "70140fcd0da201e8e0352db4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C05 a cycle in the parent chain stops the walk at the first repeat": [
+      {
+        "label": "launch under a cyclic chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [19, "factory.seedMembers"],
+          [19, "seedMembers.seed"],
+          [31, "publish"],
+          [31, "coordinatorFor"],
+          [31, "submit"],
+          [31, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 31,
+        "statements": "3ba6d0df13bf1bedaaa39ff3",
+        "rows": "ac0921f6c5ee2df6aaf65aa1",
+        "logs": []
+      }
+    ],
+    "C17 the id and clock seams": [
+      {
+        "label": "launch with the seams",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "seam.id"],
+          [0, "seam.now"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [28, "publish"],
+          [28, "coordinatorFor"],
+          [28, "submit"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "4902bacc155b7fae8ba3b976",
+        "statementCount": 28,
+        "statements": "302b541bae6b4002f4121e24",
+        "rows": "ce3fc61b657a9c001d32fe30",
+        "logs": []
+      }
+    ],
+    "C03 workflow child of a parent without an owner: no member check, no member rows": [
+      {
+        "label": "launch under an ownerless parent",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "clock"],
+          [26, "publish"],
+          [26, "coordinatorFor"],
+          [26, "submit"],
+          [26, "cleanup.final"]
+        ],
+        "stepDetails": "2363dffe87eafa3e39724c11",
+        "statementCount": 26,
+        "statements": "e55bdfb4420f21acb99451ef",
+        "rows": "74f6049fefd5740f3973db71",
+        "logs": []
+      }
+    ],
+    "C08 workflow child refusals before the transaction": [
+      {
+        "label": "the ref and the payload name different workflows",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "execution-ref-mismatch",
+            "category": "validation",
+            "message": "ref targets workflow 'wf-child' but payload.workflowId is 'wf-other'",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an unparsable frozen snapshot",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-call-ref-missing",
+            "category": "validation",
+            "message": "frozen child definition for workflow 'wf-child' is unreadable",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a frozen snapshot that is not a workflow",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-call-ref-missing",
+            "category": "validation",
+            "message": "frozen child definition for workflow 'wf-child' is unreadable",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a trigger field without a trigger context",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "worker",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a required input the payload does not give",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-inputs-invalid",
+            "category": "validation",
+            "message": "workflow launch inputs failed validation (2 issues)",
+            "details": {
+              "issues": [
+                {
+                  "key": "req",
+                  "code": "unknown-input",
+                  "message": "input 'req' is not declared by this workflow"
+                },
+                {
+                  "key": "needed",
+                  "code": "required-input-missing",
+                  "message": "input 'needed' is required"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a space that is not inherited",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a space with an early error",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a space without repositories",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a cleanup lease for another task",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C15 after commit: a throwing submission propagates, a not-attached receipt is ignored": [
+      {
+        "label": "the submission throws after the commit",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "injected submission failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [28, "publish"],
+          [28, "coordinatorFor"],
+          [28, "submit"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 28,
+        "statements": "037e9af07cf18a2a4536aa7a",
+        "rows": "51889c96bb1b69ef47d89a13",
+        "logs": []
+      },
+      {
+        "label": "the submission is not attached",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [28, "publish"],
+          [28, "coordinatorFor"],
+          [28, "submit"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "cf0577828bfce6744356a6d2",
+        "statementCount": 28,
+        "statements": "21383a9d1b1c14eda213d71d",
+        "rows": "c6c0285cc42334083af24051",
+        "logs": []
+      }
+    ],
+    "C10 run, reservation, depth and actor refusals, then git identity and members": [
+      {
+        "label": "the call row is not running",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "parent-node-run-not-running",
+            "category": "conflict",
+            "message": "parent node_run 'nr-call' is 'done'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the call row reserved another child",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "child-task-reservation-mismatch",
+            "category": "conflict",
+            "message": "parent node_run 'nr-call' reserved a different child task",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reservation for this child but a skipped depth",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "child-invocation-depth-mismatch",
+            "category": "conflict",
+            "message": "child depth 3 does not follow parent depth 0",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an actor who is not the parent owner",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "child-launch-actor-mismatch",
+            "category": "conflict",
+            "message": "child launch actor does not match parent task 't-parent' owner",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an incomplete git identity snapshot",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "git-identity-snapshot-invalid",
+            "category": "conflict",
+            "message": "parent task 't-parent' has an incomplete Git identity snapshot",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a host definition id is never an anchor",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-found",
+            "category": "not-found",
+            "message": "workflow '00000000000000WORKGROUP00' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an inactive collaborator",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "invalid-collaborator",
+            "category": "validation",
+            "message": "referenced user 'u-off' is not active",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "7dab88ffee991634aa2df20f",
+        "statementCount": 7,
+        "statements": "6dd075cbdf2f95514659b21e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a workflow without an anchor row",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-found",
+            "category": "not-found",
+            "message": "workflow anchor 'wf-missing' was not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [6, "cleanup.final"]
+        ],
+        "stepDetails": "b84289bda81d76a7d0d95503",
+        "statementCount": 6,
+        "statements": "2d3886efc8c465c834eb534c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C09 parent and run refusals in the transaction, in the admission order": [
+      {
+        "label": "no parent task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "parent-task-not-found",
+            "category": "not-found",
+            "message": "parent task 't-parent' was not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 4,
+        "statements": "876dc12faf87194e79772e5d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no parent call row",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "parent-node-run-not-found",
+            "category": "not-found",
+            "message": "parent node_run 'nr-call' was not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "parent not running wins over every other refusal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "parent-task-not-running",
+            "category": "conflict",
+            "message": "parent task 't-parent' is 'done'; refusing to mint child 't-child'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the closed fence wins over the run refusals",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task-source-terminal-closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the merged fence",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task-source-terminal-merged",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a call row of another task wins over its own status",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "parent-node-run-task-mismatch",
+            "category": "conflict",
+            "message": "node_run 'nr-call' does not belong to parent task 't-parent'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "1af41b316595ce42861d52d1",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C02 workflow child: runtime trigger context, two mounts, limits, a closure; then an empty branch": [
+      {
+        "label": "launch with the runtime trigger context on a multi-repo space",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "factory.seedMembers"],
+          [17, "seedMembers.seed"],
+          [28, "publish"],
+          [28, "coordinatorFor"],
+          [28, "submit"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "d123be71257ca2a38a2d4a81",
+        "statementCount": 28,
+        "statements": "4525d7416ca65888ffd141c3",
+        "rows": "59b7dc4405b540526a5d8ed2",
+        "logs": []
+      },
+      {
+        "label": "an empty space branch",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": "SQLITE_CONSTRAINT_CHECK",
+            "category": null,
+            "message": "CHECK constraint failed: task_repository_mounts_base_shape",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [4, "factory.workflowQueries"],
+          [4, "workflowQueries.summaries"],
+          [5, "factory.activeUsers"],
+          [5, "activeUsers.activeUserIds"],
+          [6, "clock"],
+          [17, "cleanup.final"]
+        ],
+        "stepDetails": "3e96ed25df4c7d7e926b3f50",
+        "statementCount": 17,
+        "statements": "510d1d692ac4120e17660c7b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C13 workgroup refusals": [
+      {
+        "label": "the frozen identity does not match its envelope",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-frozen-identity-mismatch",
+            "category": "validation",
+            "message": "frozen workgroup identity does not match its closure envelope",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no agent member and no leader",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-not-ready",
+            "category": "validation",
+            "message": "workgroup is not launch-ready",
+            "details": {
+              "reasons": ["no-agent-member", "leader-missing"]
+            }
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an agent the catalog no longer has",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-not-ready",
+            "category": "validation",
+            "message": "workgroup is not launch-ready",
+            "details": {
+              "reasons": ["agent-missing"],
+              "missingAgentNames": ["alpha"]
+            }
+          }
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "cleanup.final"]
+        ],
+        "stepDetails": "2363440658c02fd807651bf6",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an agent member without an agent id",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-not-ready",
+            "category": "validation",
+            "message": "workgroup is not launch-ready",
+            "details": {
+              "reasons": ["agent-missing"],
+              "missingAgentNames": ["beta"]
+            }
+          }
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "cleanup.final"]
+        ],
+        "stepDetails": "abf04e63d0a828aa0d794ef8",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the integrity participant refuses the agents",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "agent-launch-resource-unusable",
+            "category": "conflict",
+            "message": "the agents are not usable",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "workgroup.assertUsable"],
+          [0, "cleanup.final"]
+        ],
+        "stepDetails": "6a0eb567229157c0fa8086a5",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C16 a replay after the draws re-walks the chain and draws nothing new": [
+      {
+        "label": "the member check fails once inside the transaction",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "factory.workflowQueries"],
+          [5, "workflowQueries.summaries"],
+          [6, "factory.activeUsers"],
+          [6, "activeUsers.activeUserIds"],
+          [6, "inject.activeUsers.activeUserIds"],
+          [12, "factory.workflowQueries"],
+          [12, "workflowQueries.summaries"],
+          [13, "factory.activeUsers"],
+          [13, "activeUsers.activeUserIds"],
+          [14, "clock"],
+          [25, "factory.seedMembers"],
+          [25, "seedMembers.seed"],
+          [37, "publish"],
+          [37, "coordinatorFor"],
+          [37, "submit"],
+          [37, "cleanup.final"]
+        ],
+        "stepDetails": "a9b776b80423e9a071a9f277",
+        "statementCount": 37,
+        "statements": "961627e6b3b7bd8e12a77526",
+        "rows": "0e92dc2dacd7731ea4ab9eba",
+        "logs": [
+          "7 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ]
+  },
+  "postgresql": {
+    "C12 workgroup children: leader and human members, then a dynamic workflow group": [
+      {
+        "label": "a leader-worker group with a human member",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "workgroup.assertUsable"],
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.activeUsers"],
+          [6, "activeUsers.activeUserIds"],
+          [7, "clock"],
+          [30, "factory.seedMembers"],
+          [30, "seedMembers.seed"],
+          [50, "publish"],
+          [50, "coordinatorFor"],
+          [50, "submit"],
+          [50, "cleanup.final"]
+        ],
+        "stepDetails": "0fa66940a9e7e9015d18321f",
+        "statementCount": 50,
+        "statements": "1d582cd4728d3a80233dfc2d",
+        "rows": "6dbbbe3d6ea782a782de6dff",
+        "logs": []
+      },
+      {
+        "label": "a dynamic-workflow group",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "workgroup.assertUsable"],
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.activeUsers"],
+          [6, "activeUsers.activeUserIds"],
+          [7, "clock"],
+          [30, "factory.seedMembers"],
+          [30, "seedMembers.seed"],
+          [50, "publish"],
+          [50, "coordinatorFor"],
+          [50, "submit"],
+          [50, "cleanup.final"]
+        ],
+        "stepDetails": "920d3df5932d5ce170096bd4",
+        "statementCount": 50,
+        "statements": "367c6cb9de37e32cf08b50ff",
+        "rows": "844accc7f35c93492ac41e60",
+        "logs": []
+      }
+    ],
+    "C05 a cycle in the parent chain stops the walk at the first repeat": [
+      {
+        "label": "launch under a cyclic chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [9, "factory.workflowQueries"],
+          [9, "workflowQueries.summaries"],
+          [10, "factory.activeUsers"],
+          [10, "activeUsers.activeUserIds"],
+          [11, "clock"],
+          [32, "factory.seedMembers"],
+          [32, "seedMembers.seed"],
+          [52, "publish"],
+          [52, "coordinatorFor"],
+          [52, "submit"],
+          [52, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 52,
+        "statements": "6cd5b4faf6d6041bbd13a6c2",
+        "rows": "9396610da69a0a778eaed105",
+        "logs": []
+      }
+    ],
+    "F01 fusion launch: owner and a collaborator, background": [
+      {
+        "label": "launch the fusion engine task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "clock"],
+          [25, "factory.seedMembers"],
+          [25, "seedMembers.seed"],
+          [41, "publish"],
+          [41, "fusion.submit"]
+        ],
+        "stepDetails": "34d3af4417c127f149cf39a9",
+        "statementCount": 41,
+        "statements": "71406c6a09457b232f00ec79",
+        "rows": "11c44d29546be27ae5faaa86",
+        "logs": []
+      }
+    ],
+    "C07 sixty-six tasks in the chain: the walk stops after sixty-four links": [
+      {
+        "label": "launch under a sixty-six task chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [132, "factory.workflowQueries"],
+          [132, "workflowQueries.summaries"],
+          [133, "factory.activeUsers"],
+          [133, "activeUsers.activeUserIds"],
+          [134, "clock"],
+          [155, "factory.seedMembers"],
+          [155, "seedMembers.seed"],
+          [299, "publish"],
+          [299, "coordinatorFor"],
+          [299, "submit"],
+          [299, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 299,
+        "statements": "ba073e1dc8b2c1b8bacf3e49",
+        "rows": "b81ea714efc51cae63d3bc56",
+        "logs": []
+      }
+    ],
+    "C17 the id and clock seams": [
+      {
+        "label": "launch with the seams",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "seam.id"],
+          [0, "seam.now"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [29, "factory.seedMembers"],
+          [29, "seedMembers.seed"],
+          [47, "publish"],
+          [47, "coordinatorFor"],
+          [47, "submit"],
+          [47, "cleanup.final"]
+        ],
+        "stepDetails": "04dc07d07844b02558770985",
+        "statementCount": 47,
+        "statements": "1cabe2982679e1d13858e9c8",
+        "rows": "8445b94d88c2beb41a57062a",
+        "logs": []
+      }
+    ],
+    "F08 a fusion replay after the draws draws nothing new": [
+      {
+        "label": "the member rows fail once inside the transaction",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "clock"],
+          [25, "factory.seedMembers"],
+          [25, "seedMembers.seed"],
+          [25, "inject.seedMembers.seed"],
+          [28, "clock"],
+          [49, "factory.seedMembers"],
+          [49, "seedMembers.seed"],
+          [65, "publish"],
+          [65, "fusion.submit"]
+        ],
+        "stepDetails": "3d948856a4285e2055bc09eb",
+        "statementCount": 65,
+        "statements": "85362a8b0ba5b246675128aa",
+        "rows": "11c44d29546be27ae5faaa86",
+        "logs": []
+      }
+    ],
+    "F02 fusion launch: system owner, await-settle, platform input paths, an overlay": [
+      {
+        "label": "launch as the system with an overlay",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "clock"],
+          [25, "factory.seedMembers"],
+          [25, "seedMembers.seed"],
+          [41, "publish"],
+          [41, "fusion.submit"]
+        ],
+        "stepDetails": "9f025f8e860295c897b63310",
+        "statementCount": 41,
+        "statements": "6acc958f10d0e125b3c3e1d6",
+        "rows": "fce3fd40d9c439537a68bb73",
+        "logs": []
+      }
+    ],
+    "F06 fusion failure handling: a throwing probe keeps, a throwing release is swallowed": [
+      {
+        "label": "the probe throws after a refusal",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-not-found",
+            "category": "validation",
+            "message": "fusion workflow 'wf-gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "inject.probe"]
+        ],
+        "stepDetails": "5d0e37e9f64d24ae56d38c5c",
+        "statementCount": 1,
+        "statements": "4015cb531ea9bfef703c2485",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the abandon release throws",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-not-found",
+            "category": "validation",
+            "message": "fusion workflow 'wf-gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [2, "fusion.release"]
+        ],
+        "stepDetails": "1c9396cc6cfcc61aef054d04",
+        "statementCount": 2,
+        "statements": "62dacb39681522c6413985e6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the preparation throws",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "injected preparation failure",
+            "details": null
+          }
+        },
+        "steps": [[0, "fusion.prepare"]],
+        "stepDetails": "63ffc7f0a38738fb0ef0f548",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "F07 fusion load, collect, release and cancel": [
+      {
+        "label": "load a task",
+        "outcome": {
+          "ok": "e2b6a59d90ee6ab24c1bf84f"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "e815ab29785a4ad2a8934730",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "load a missing task",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "cc4b828f5a70fb30c97c219d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "collect a settled task",
+        "outcome": {
+          "ok": "0eb5e4783c2462cda7ffa9da"
+        },
+        "steps": [[1, "fusion.collect"]],
+        "stepDetails": "e8f87dd366683b2b50da9439",
+        "statementCount": 1,
+        "statements": "e815ab29785a4ad2a8934730",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "collect a missing task",
+        "outcome": {
+          "ok": "74234e98afe7498fb5daf1f3"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "cc4b828f5a70fb30c97c219d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "collect a task without a baseline",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "fusion engine task has no baseline commit",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "99ee15f5a1c7e1ea50f71048",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "release a settled task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [[1, "fusion.release"]],
+        "stepDetails": "7cd70e46d5041e501a52246d",
+        "statementCount": 1,
+        "statements": "e815ab29785a4ad2a8934730",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "release a missing task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "cc4b828f5a70fb30c97c219d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "cancel a task",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [[0, "fusion.cancel"]],
+        "stepDetails": "f94548b6b5747f25772c0dd6",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C13 workgroup refusals": [
+      {
+        "label": "the frozen identity does not match its envelope",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-frozen-identity-mismatch",
+            "category": "validation",
+            "message": "frozen workgroup identity does not match its closure envelope",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no agent member and no leader",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-not-ready",
+            "category": "validation",
+            "message": "workgroup is not launch-ready",
+            "details": {
+              "reasons": ["no-agent-member", "leader-missing"]
+            }
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an agent the catalog no longer has",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-not-ready",
+            "category": "validation",
+            "message": "workgroup is not launch-ready",
+            "details": {
+              "reasons": ["agent-missing"],
+              "missingAgentNames": ["alpha"]
+            }
+          }
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "cleanup.final"]
+        ],
+        "stepDetails": "2363440658c02fd807651bf6",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an agent member without an agent id",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workgroup-not-ready",
+            "category": "validation",
+            "message": "workgroup is not launch-ready",
+            "details": {
+              "reasons": ["agent-missing"],
+              "missingAgentNames": ["beta"]
+            }
+          }
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "cleanup.final"]
+        ],
+        "stepDetails": "abf04e63d0a828aa0d794ef8",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the integrity participant refuses the agents",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "agent-launch-resource-unusable",
+            "category": "conflict",
+            "message": "the agents are not usable",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "workgroup.loadExistingAgentIds"],
+          [0, "workgroup.assertUsable"],
+          [0, "cleanup.final"]
+        ],
+        "stepDetails": "6a0eb567229157c0fa8086a5",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C01 workflow child: members deduplicated, stored trigger context, anchor in the transaction": [
+      {
+        "label": "launch the workflow child",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [29, "factory.seedMembers"],
+          [29, "seedMembers.seed"],
+          [47, "publish"],
+          [47, "coordinatorFor"],
+          [47, "submit"],
+          [47, "cleanup.final"]
+        ],
+        "stepDetails": "e12487962b10ccbb8e150416",
+        "statementCount": 47,
+        "statements": "5c2309bf78f517e77f2e22a0",
+        "rows": "183267f0ee61e7d41e02aa10",
+        "logs": []
+      }
+    ],
+    "C14 source termination inherited, a null continuation slot, a stored-only trigger context": [
+      {
+        "label": "launch with the parent’s source termination binding",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [29, "factory.seedMembers"],
+          [29, "seedMembers.seed"],
+          [47, "publish"],
+          [47, "coordinatorFor"],
+          [47, "submit"],
+          [47, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 47,
+        "statements": "20aa2b069584abd31521274f",
+        "rows": "70d50d209bc37b507eb78ddc",
+        "logs": []
+      }
+    ],
+    "C04 three ancestors walked out of id order: locks and branch starts in sorted order": [
+      {
+        "label": "launch under a three-level chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [10, "factory.workflowQueries"],
+          [10, "workflowQueries.summaries"],
+          [11, "factory.activeUsers"],
+          [11, "activeUsers.activeUserIds"],
+          [12, "clock"],
+          [33, "factory.seedMembers"],
+          [33, "seedMembers.seed"],
+          [55, "publish"],
+          [55, "coordinatorFor"],
+          [55, "submit"],
+          [55, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 55,
+        "statements": "7ba5a51476f498472797f047",
+        "rows": "9702b9a917f0210fb03f6af2",
+        "logs": []
+      }
+    ],
+    "F05 fusion after admission: not attached (409) and a throwing submission keep the workspace": [
+      {
+        "label": "the launch intent is not attached",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-launch-not-attached",
+            "category": "conflict",
+            "message": "fusion task 't-fusion-1' could not attach its launch intent",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "clock"],
+          [25, "factory.seedMembers"],
+          [25, "seedMembers.seed"],
+          [41, "publish"],
+          [41, "fusion.submit"]
+        ],
+        "stepDetails": "9227b601f397bfdbd0a5fe2e",
+        "statementCount": 42,
+        "statements": "f878fce251c7222cead9250c",
+        "rows": "6a3ff2bbb02c4205b1bdf375",
+        "logs": []
+      },
+      {
+        "label": "the submission throws",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "injected submission failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "clock"],
+          [25, "factory.seedMembers"],
+          [25, "seedMembers.seed"],
+          [41, "publish"],
+          [41, "fusion.submit"]
+        ],
+        "stepDetails": "54efabb3b2a00ad112efce62",
+        "statementCount": 42,
+        "statements": "d96b2b5c85fdd9daa89db008",
+        "rows": "62ba08f10ff887e6da8488d0",
+        "logs": []
+      }
+    ],
+    "C16 a replay after the draws re-walks the chain and draws nothing new": [
+      {
+        "label": "the member check fails once inside the transaction",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [8, "factory.workflowQueries"],
+          [8, "workflowQueries.summaries"],
+          [9, "factory.activeUsers"],
+          [9, "activeUsers.activeUserIds"],
+          [9, "inject.activeUsers.activeUserIds"],
+          [18, "factory.workflowQueries"],
+          [18, "workflowQueries.summaries"],
+          [19, "factory.activeUsers"],
+          [19, "activeUsers.activeUserIds"],
+          [20, "clock"],
+          [41, "factory.seedMembers"],
+          [41, "seedMembers.seed"],
+          [61, "publish"],
+          [61, "coordinatorFor"],
+          [61, "submit"],
+          [61, "cleanup.final"]
+        ],
+        "stepDetails": "b42faa08bd4300001367626e",
+        "statementCount": 61,
+        "statements": "6c87cbd529ad0dd33b1f983f",
+        "rows": "1de3f159f9c45f1ec51d67b7",
+        "logs": []
+      }
+    ],
+    "C06 a dangling parent pointer stops the walk (foreign key off while seeding)": [
+      {
+        "label": "launch under a dangling chain",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "factory.workflowQueries"],
+          [7, "workflowQueries.summaries"],
+          [8, "factory.activeUsers"],
+          [8, "activeUsers.activeUserIds"],
+          [9, "clock"],
+          [30, "factory.seedMembers"],
+          [30, "seedMembers.seed"],
+          [48, "publish"],
+          [48, "coordinatorFor"],
+          [48, "submit"],
+          [48, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 48,
+        "statements": "467fb7041a1af0c3be50c3a9",
+        "rows": "cec0da6b6da299ad00d06e0b",
+        "logs": []
+      }
+    ],
+    "F04 a refusal inside the fusion transaction releases the workspace": [
+      {
+        "label": "the hand-off is already admitted",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "workspace-preparation-owner-changed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "clock"],
+          [9, "fusion.release"]
+        ],
+        "stepDetails": "a0580bc8ac107d45b62961bb",
+        "statementCount": 9,
+        "statements": "bd42b12cb6e08328ee54597d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C09 parent and run refusals in the transaction, in the admission order": [
+      {
+        "label": "no parent task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "parent-task-not-found",
+            "category": "not-found",
+            "message": "parent task 't-parent' was not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [5, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 5,
+        "statements": "40fdae616316962b45151684",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "no parent call row",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "parent-node-run-not-found",
+            "category": "not-found",
+            "message": "parent node_run 'nr-call' was not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "parent not running wins over every other refusal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "parent-task-not-running",
+            "category": "conflict",
+            "message": "parent task 't-parent' is 'done'; refusing to mint child 't-child'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the closed fence wins over the run refusals",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task-source-terminal-closed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the merged fence",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task-source-terminal-merged",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a call row of another task wins over its own status",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "parent-node-run-task-mismatch",
+            "category": "conflict",
+            "message": "node_run 'nr-call' does not belong to parent task 't-parent'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C11 the transferred workspace hand-off refuses a journal row already standing": [
+      {
+        "label": "a journal row for another request",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workspace-preparation-request-mismatch",
+            "category": "conflict",
+            "message": "workspace preparation request changed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [12, "cleanup.final"]
+        ],
+        "stepDetails": "bb2863da0129373f4f89fd9f",
+        "statementCount": 12,
+        "statements": "2b9e0892d2836f17946be20f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the same request already admitted for another task",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "workspace-preparation-owner-changed",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [12, "cleanup.final"]
+        ],
+        "stepDetails": "bb2863da0129373f4f89fd9f",
+        "statementCount": 12,
+        "statements": "5f2cc475ad14f439a1d0ffb3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C15 after commit: a throwing submission propagates, a not-attached receipt is ignored": [
+      {
+        "label": "the submission throws after the commit",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": null,
+            "category": null,
+            "message": "injected submission failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [29, "factory.seedMembers"],
+          [29, "seedMembers.seed"],
+          [47, "publish"],
+          [47, "coordinatorFor"],
+          [47, "submit"],
+          [47, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 47,
+        "statements": "d987464ace2b326ad454e30e",
+        "rows": "5106b23555b9493b107a2d22",
+        "logs": []
+      },
+      {
+        "label": "the submission is not attached",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [29, "factory.seedMembers"],
+          [29, "seedMembers.seed"],
+          [47, "publish"],
+          [47, "coordinatorFor"],
+          [47, "submit"],
+          [47, "cleanup.final"]
+        ],
+        "stepDetails": "0aaeae8c109a214f84f648f5",
+        "statementCount": 47,
+        "statements": "4bca25250abc16c023052b0e",
+        "rows": "90f3cdfa230542cc7730f978",
+        "logs": []
+      }
+    ],
+    "C10 run, reservation, depth and actor refusals, then git identity and members": [
+      {
+        "label": "the call row is not running",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "parent-node-run-not-running",
+            "category": "conflict",
+            "message": "parent node_run 'nr-call' is 'done'",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the call row reserved another child",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "child-task-reservation-mismatch",
+            "category": "conflict",
+            "message": "parent node_run 'nr-call' reserved a different child task",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a reservation for this child but a skipped depth",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "child-invocation-depth-mismatch",
+            "category": "conflict",
+            "message": "child depth 3 does not follow parent depth 0",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an actor who is not the parent owner",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "child-launch-actor-mismatch",
+            "category": "conflict",
+            "message": "child launch actor does not match parent task 't-parent' owner",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an incomplete git identity snapshot",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "git-identity-snapshot-invalid",
+            "category": "conflict",
+            "message": "parent task 't-parent' has an incomplete Git identity snapshot",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a host definition id is never an anchor",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-found",
+            "category": "not-found",
+            "message": "workflow '00000000000000WORKGROUP00' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [7, "cleanup.final"]
+        ],
+        "stepDetails": "03ad53514ab1d54a4fc8f453",
+        "statementCount": 7,
+        "statements": "01835e3eaa5eaea62bab5681",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an inactive collaborator",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "invalid-collaborator",
+            "category": "validation",
+            "message": "referenced user 'u-off' is not active",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [9, "cleanup.final"]
+        ],
+        "stepDetails": "5cc6abbba4ddbec334236db4",
+        "statementCount": 9,
+        "statements": "7e5bd15f6df8b9218d52aad8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a workflow without an anchor row",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "workflow-not-found",
+            "category": "not-found",
+            "message": "workflow anchor 'wf-missing' was not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [8, "cleanup.final"]
+        ],
+        "stepDetails": "3978c1c7173b2301030f9697",
+        "statementCount": 8,
+        "statements": "6cd6ad46a16a75bad8925d35",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "F03 fusion refusals before the transaction release the workspace": [
+      {
+        "label": "an unknown fusion workflow",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-not-found",
+            "category": "validation",
+            "message": "fusion workflow 'wf-gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [2, "fusion.release"]
+        ],
+        "stepDetails": "d2ae9187f3af28205ea90c50",
+        "statementCount": 2,
+        "statements": "b9b9f0d80c7f86a0f70ec743",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "inactive or missing members",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "task-collaborator-invalid",
+            "category": "validation",
+            "message": "inactive or missing task member(s): u-off, u-gone",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "fusion.prepare"],
+          [0, "factory.workflowQueries"],
+          [0, "workflowQueries.documents"],
+          [1, "factory.activeUsers"],
+          [1, "activeUsers.activeUserIds"],
+          [3, "fusion.release"]
+        ],
+        "stepDetails": "812a5bb7340d97d9e72bf789",
+        "statementCount": 3,
+        "statements": "6759353ff04e2c7217dffe10",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C02 workflow child: runtime trigger context, two mounts, limits, a closure; then an empty branch": [
+      {
+        "label": "launch with the runtime trigger context on a multi-repo space",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [29, "factory.seedMembers"],
+          [29, "seedMembers.seed"],
+          [47, "publish"],
+          [47, "coordinatorFor"],
+          [47, "submit"],
+          [47, "cleanup.final"]
+        ],
+        "stepDetails": "967512ae8fc338c828955818",
+        "statementCount": 47,
+        "statements": "8bd65558b67805259f462794",
+        "rows": "4b2a95c4236d51e07ff76340",
+        "logs": []
+      },
+      {
+        "label": "an empty space branch",
+        "outcome": {
+          "error": {
+            "class": "DrizzleQueryError",
+            "code": null,
+            "category": null,
+            "message": "Failed query: insert into \"agent_workflow\".\"task_repository_mounts\" (\"task_id\", \"repo_key\", \"ordinal\", \"repo_path\", \"repo_url\", \"cached_repo_id\", \"working_branch\", \"base_commit\", \"mount_path\", \"subdir\", \"readonly\", \"readonly_dirty_count\", \"workspace_profile_version\", \"workspace_profile_digest\", \"has_submodules\", \"submodule_init_ok\", \"submodule_init_error\", \"schema_version\", \"base_branch\", \"branch\", \"branch_state\") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)\nparams: t-child-2,t-child-2:mount:,0,/rfc695/repo0,,,,snap-0,,,false,,,,false,true,,1,main,,detached",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "factory.activeUsers"],
+          [7, "activeUsers.activeUserIds"],
+          [8, "clock"],
+          [28, "cleanup.final"]
+        ],
+        "stepDetails": "bb2863da0129373f4f89fd9f",
+        "statementCount": 28,
+        "statements": "338c90537942a06d7bde5314",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C08 workflow child refusals before the transaction": [
+      {
+        "label": "the ref and the payload name different workflows",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "execution-ref-mismatch",
+            "category": "validation",
+            "message": "ref targets workflow 'wf-child' but payload.workflowId is 'wf-other'",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an unparsable frozen snapshot",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-call-ref-missing",
+            "category": "validation",
+            "message": "frozen child definition for workflow 'wf-child' is unreadable",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a frozen snapshot that is not a workflow",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-call-ref-missing",
+            "category": "validation",
+            "message": "frozen child definition for workflow 'wf-child' is unreadable",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a trigger field without a trigger context",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "worker",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a required input the payload does not give",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "workflow-inputs-invalid",
+            "category": "validation",
+            "message": "workflow launch inputs failed validation (2 issues)",
+            "details": {
+              "issues": [
+                {
+                  "key": "req",
+                  "code": "unknown-input",
+                  "message": "input 'req' is not declared by this workflow"
+                },
+                {
+                  "key": "needed",
+                  "code": "required-input-missing",
+                  "message": "input 'needed' is required"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a space that is not inherited",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a space with an early error",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a space without repositories",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a cleanup lease for another task",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "child-materialized-space-invalid",
+            "category": "validation",
+            "message": "child execution requires an exact inherited workspace lease",
+            "details": null
+          }
+        },
+        "steps": [[0, "cleanup.final"]],
+        "stepDetails": "546110e7155d73d363859266",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C03 workflow child of a parent without an owner: no member check, no member rows": [
+      {
+        "label": "launch under an ownerless parent",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "id"],
+          [0, "clock"],
+          [6, "factory.workflowQueries"],
+          [6, "workflowQueries.summaries"],
+          [7, "clock"],
+          [44, "publish"],
+          [44, "coordinatorFor"],
+          [44, "submit"],
+          [44, "cleanup.final"]
+        ],
+        "stepDetails": "28ec842b5771f6dab140911c",
+        "statementCount": 44,
+        "statements": "b751dcdbbcba1ea3af065d1d",
+        "rows": "867477e4cc1462c3a8128a8c",
+        "logs": []
+      }
+    ]
+  }
+}

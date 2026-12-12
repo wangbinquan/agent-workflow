@@ -38,7 +38,7 @@ import {
   resolveTaskDriveConfig,
   type TaskDriveCoordinator,
 } from '@/modules/task-execution/application/drive/taskDriveTypes'
-import { createFusionEngineTaskOperations } from '@/modules/task-execution/infrastructure/fusionEngineTaskOperations'
+import { createFusionEngineTaskOperations } from './helpers/childFusionLaunch'
 import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/infrastructure/repositoryPreparationRetryCommand'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'

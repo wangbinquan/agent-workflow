@@ -359,7 +359,7 @@ describe('RFC-376 committed report contract', () => {
       'packages/backend/src/modules/development-automation/application/employeeTypePackage.ts',
       'packages/backend/src/modules/task-execution/infrastructure/persistence/schema.ts',
       'packages/backend/src/modules/task-execution/application/launch/rootTaskLaunch.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/childExecutionLaunchOperations.ts',
+      'packages/backend/src/modules/task-execution/application/launch/childTaskLaunch.ts',
       'packages/backend/src/modules/task-execution/infrastructure/taskExecutionCatalogSources.ts',
       'packages/backend/src/modules/task-execution/infrastructure/taskListPage/filters.ts',
       'packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts',

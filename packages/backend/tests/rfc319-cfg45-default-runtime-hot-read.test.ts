@@ -314,9 +314,14 @@ test('RFC-381 roots connect fusion adapters and routes to the same live session 
   expect(pg).not.toContain('fusionRunConfiguration')
   expect(bundle).not.toContain('fusionRunConfiguration')
   const providers = source('modules/task-execution/composition/providerRuntime.ts')
-  expect(providers.match(/fusion: createFusionEngineTaskOperations\(\{/g)).toHaveLength(1)
+  // RFC-695: the application use case over the launch store's dependency factory.
+  expect(
+    providers.match(
+      /fusion: createFusionEngineTaskOperations\(\s*createFusionEngineTaskDependencies\(\{/g,
+    ),
+  ).toHaveLength(1)
   for (const fusion of providers.matchAll(
-    /fusion: createFusionEngineTaskOperations\(\{([\s\S]*?)\}\)/g,
+    /fusion: createFusionEngineTaskOperations\(\s*createFusionEngineTaskDependencies\(\{([\s\S]*?)\}\)/g,
   )) {
     expect(fusion[1]).toContain('coordinator: dependencies.coordinatorFactory.session')
     expect(fusion[1]).toContain('cancellation')

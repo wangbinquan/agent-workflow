@@ -17,7 +17,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { definitionAnchorId, projectTaskSubject } from '../domain/taskSubject'
 import { createTaskCreationParticipantInTx } from './taskCreationParticipant'
-import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
+import { decodeTaskRepositoryMount } from '../domain/taskRepositoryCodec'
 import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
 import { ValidationError } from '@/platform/errors/domainErrors'
