@@ -3,14 +3,16 @@
 - **本 RFC**：基于 RFC-691 后主 CI（`48905499741`/`48904981814`）与 Nightly（`48836339237`）实测瓶颈推进四线零防护降级深度优化——Track 1：修复 `eachProvider` 共享 PG 批跑 `DatabaseHandleContext` 隔离、细化 Migration `pgIsolated` 工作窃取、16 GiB 拆分内存巨兽并加速 `transactionEffects`/`rfc629`、加 `source-manifest` 进程内冻结缓存与 CLI 并行隐藏、补齐 `.github/frontend-test-timings.json` 自动采集并改造 19 处前端真实防抖；Track 2：落地 Migration V2/V3/626 共享 PG 批跑池、并行 `release-upgrade-matrix` 负控与空 schema 模板复用、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/`shared-sqlite-git-http` 再收回 Core 隔离单测；Track 3：接线 `mrTerminalControlWorker` 与 `digital-employee` E2E 节拍（消除 30s 租约空等）、前置 `OS_CORE` `timeout`/`cancel`、拆分重型 Linux E2E 并扩迁 3 份至 `sharedBasicTest`（保持 `a11y` 空库隔离）；Track 4：启用 PG Gate 共享批跑、优化前端 `setup.ts` 并迁 25 份 `dom-isolated`→`dom-shared`（129→104）、瘦身 `rfc630`/`rfc633` 热点。
 - **当前进度**：已完成设计门 v2 PASS、四线全部 12 项实现、本地集中验证与独立功能实现门 PASS；推送主干等待远端 Full CI 全绿后闭环。
 
-## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（Draft；`design/RFC-698-oidc-login-flows-host-instance/`）
+## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（In Progress；`design/RFC-698-oidc-login-flows-host-instance/`）
 
+- **设计门**（2026-12-12，派生只读 subagent、只审功能）：通过——一个应用内两个引擎对 HEAD 0 差异，分别组合的两个应用不再共用、同一个宿主实例交给两个应用时切换中的登录照旧完成，28 个变异全在推送上被抓；6 条应改都在文档、已并入 design §0～§5（rfc305 登记 daemonStart、绑定名统一为 `oidcLoginFlows`、bootstrap 字段类型从作用域推出、守卫钉住两处路由调用的实参、“随应用启停”记为有意的偏离）。
 - **本 RFC**：identity-access 的 OIDC 登录流程表（`oidc/flow.ts` 的模块级 Map）改为工厂，每次守护进程启动造一次、作为宿主级服务（同 `secretBox`）交到起始与回调路由；`pending` 少 5 条。
 - **裁定**：不按应用造（调研的首选）——那会让 RFC-349 提供方切换中途的登录作废（以隔离为名收缩既有能力）；宿主级既消掉模块状态、又保留切换中的登录连续性。
 - **调研**（只读 subagent，HEAD `aa9f2c573`）：只有两条路由消费；`sweepExpiredFlows` 从未接上调度（保留为实例方法，余项）；与 RFC-697、另一会话的 CI RFC-696 共分析器清单、rfc629 清单与池文件，叠在 RFC-697 之上、后落地的一方重数。
 
-## 2026-12-11 RFC-697 S20 第一族：澄清追问在途表归应用实例（Draft；`design/RFC-697-clarify-followup-activity-instance/`）
+## 2026-12-11 RFC-697 S20 第一族：澄清追问在途表归应用实例（Done；`db1fdafb`；`design/RFC-697-clarify-followup-activity-instance/`）
 
+- **CI**：exact SHA `db1fdafb` 的主 CI run 48951987412 26 个作业通过、3 个按档跳过，红在后端 4 / 4：本会话 RFC-694 守卫的两条读全语料用例超时（与本 RFC 的改动无关），守卫修在 `aca5b5b7`（语料只解析打印一次、读全语料的用例都带 CORPUS_TIMEOUT、自检）——`aca5b5b7` 的 CI run 48953856766：后端四个 SQLite 分片与真实 PostgreSQL 都过（修过的守卫最慢一条 5.5 秒、片段用例 43 毫秒），红的只有迁移层四个分片——另一会话 RFC-696 新加的夹具模板代码报 `SQLITE_LOCKED`（同 `8797e337`），它在 `30ab33f5` 自修；后继 `30ab33f5`（祖先含 `db1fdafb` 与 `aca5b5b7`，其上只改了 `releaseUpgrade/build.ts`）的 run 48954106937 后端四分片、迁移八分片与真实 PostgreSQL 全过，只剩前端 1 / 2 分片一条 `workgroup-studio-panel` 用例红（RFC-696 改过并归入 dom-shared 池的文件，`8797e337` 与 `aca5b5b7` 的 run 上都过，归 RFC-696）。RFC-697 Done：追问在途表归应用实例，`pending` 32 → 30；设计门与实现门都通过（实现门补了守卫对 collaboration `composition` 转出的锚点与两个应用测试的两条断言）。另一会话 RFC-696（`8797e337`）的 CI 红在迁移层（它新加的夹具模板代码报 `SQLITE_LOCKED`），归它自己修。下一批：RFC-698（S20 第二族，OIDC 登录流程表）设计门已过、集中验证进行中；RFC-699（S20 第三族，intent）调研中。
 - **本 RFC**：collaboration 的追问在途表（`clarifyFollowupActivity.ts` 的模块级 Map）改为工厂，每个应用在任务执行的守护包里造一次，交到追问操作、路由封存、快捷决定命令与续跑支持；`module-singleton-exceptions.json` 的 `pending` 32 → 30，单例普查预计 235 → 233。
 - **调研**（只读 subagent，HEAD `950a11bcc`）：3 个 `clarify-followup-busy` 构造点与事务内次序不变；快捷通道在追问在途时今天没有测试，由“两个应用不串”的双引擎测试补上；与另一会话的 CI RFC-696 共分析器的手工清单、rfc629 的清单与池文件，逐文件避让、后落地的一方重数。
 - **次序与编号**：设计门排在 RFC-695 / 694 的门之后；编号取 697（696 已被另一会话占用）。

@@ -1,8 +1,6 @@
 # RFC-697 澄清追问在途表归应用实例（RFC-294 S20 第一族：collaboration）
 
-- **状态**：In Progress（2026-12-11：设计门通过〔在 origin/main `143232a68` 的代码上按整批模拟；一个应用内两个引擎 0 差异、两个应用之间 6 处预期的差异；5 条应改与 9 条细项已并入，design §5〕；
-  待叠到 RFC-694 之上做集中验证与实现门）。Draft 时的记载：2026-12-11：调研完成〔只读 subagent，HEAD `950a11bcc`〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为
-  已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能）。
+- **状态**：Done（2026-12-12；`db1fdafb`，叠在 RFC-694 `bb0db168` 之上；设计门、集中验证与实现门见 design §5–§7，CI 见 §8）。CI：exact SHA `db1fdafb` 的主 CI run 48951987412（完整档，池文件改动）26 个作业通过、3 个按档跳过，红在后端 4/4 分片——本会话 RFC-694 守卫的两条读全语料用例超时（34.7 秒、15.1 秒，超过 Bun 的 15 秒默认；`bb0db168` 的绿 run 上 10.1 / 4.7 秒），与本 RFC 的改动无关；本 RFC 的 14 条用例（守卫 11 条在 2 / 4、两个应用的测试 3 条在 4 / 4）、迁移八分片与真实 PostgreSQL 都过。守卫修在 `aca5b5b7`（语料只解析打印一次、读全语料的用例都带 CORPUS_TIMEOUT、加自检），`aca5b5b7` 的 CI run 48953856766：后端四个 SQLite 分片与真实 PostgreSQL 都过（修过的守卫最慢一条 5.5 秒、片段用例 43 毫秒），红的只有迁移层四个分片——另一会话 RFC-696 新加的夹具模板代码报 `SQLITE_LOCKED`（同 `8797e337`），它在 `30ab33f5` 自修；后继 `30ab33f5`（祖先含 `db1fdafb` 与 `aca5b5b7`，其上只改了 `releaseUpgrade/build.ts`）的 run 48954106937 后端四分片、迁移八分片与真实 PostgreSQL 全过，只剩前端 1 / 2 分片一条 `workgroup-studio-panel` 用例红（RFC-696 改过并归入 dom-shared 池的文件，`8797e337` 与 `aca5b5b7` 的 run 上都过，归 RFC-696）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S20（模块级服务状态归实例，2026-12-09 由 RFC-673 新立）。S20 按族逐个 RFC；本 RFC 是第一族
   （collaboration）。编号说明：调研时另一会话已以 RFC-696 立了 CI 的 RFC（未提交），本 RFC 取 697。
 

@@ -149,3 +149,15 @@ S20 第一族：collaboration 的模块级服务状态清零；`pending` 32 → 
 - **其他运行**：SQLite 相关 377 个文件 3,641 / 0；两个引擎 198 个文件 3,500 / 0；静态检查（工作区 tsgo、整个后端 eslint、改动的 42 个文件、`lint:repo-ui`、`lint:promises`、全仓 `format:check`、
   depcheck、架构门、池 `--check`）都过。
 - **补丁复验**（本会话，`e842c10`）：tsgo、eslint、prettier 无问题；两个引擎上守卫、两个应用的测试、rfc382 与 rfc546 39 / 0；池与 guard-manifest 无漂移。
+
+## 8. CI（2026-12-12）
+
+- **`db1fdafb`**：主 CI run 48951987412（完整档：池文件在 `FULL_TRIGGER_EXACT_PATHS` 里）26 个作业通过、3 个按档跳过；红的是后端 4 / 4 分片（与汇总的 `CI required`）：本会话 RFC-694 守卫
+  （`rfc694-task-resume-retry-application-boundary`）的两条读全语料用例超时——片段用例 34.7 秒、预检用例 15.1 秒，超过 Bun 的 15 秒默认（`bb0db168` 的绿 run 上 10.1 秒与 4.7 秒；这个分片
+  整体慢 2～3 倍，同分片别的用例同样变慢）。归因：守卫不读追问在途表，也不在本 RFC 改动的导入闭包里；根因是守卫自身的开销（读全语料的几条用例各自把约 3,300 个生产文件解析并打印好几遍）
+  而这两条没带 CORPUS_TIMEOUT，负载一高就越线——本会话的缺陷，不是本 RFC 的代码。本 RFC 的 14 条用例（守卫 11 条在 2 / 4、两个应用的测试 3 条在 4 / 4）、迁移八分片、真实 PostgreSQL 都过。
+- **修复 `aca5b5b7`**：守卫每个文件只解析打印一次（以文件对象为键的 WeakMap 记忆；负对照改过的文件是新对象，照旧重新打印），读全语料的五条用例都带 CORPUS_TIMEOUT，另加一条自检（解析守卫自身：
+  读 `PRODUCTION` 或 `walk(…)` 的用例必须带 CORPUS_TIMEOUT，带伪造负对照）；本机交替各三遍（`--timeout=15000`）守卫合计 16.9 秒 → 5.5 秒、片段用例 7 秒 → 0.03 秒；两个变异（去掉超时、
+  记忆改按路径）分别被自检与片段用例的负对照抓到。其余 S15 / S20 守卫里 CI 上 ≥ 1.5 秒又走默认超时的用例只有这两条。`aca5b5b7` 的 CI run 48953856766：后端四个 SQLite 分片与真实 PostgreSQL 都过（修过的守卫最慢一条 5.5 秒、片段用例 43 毫秒），红的只有迁移层四个分片——另一会话 RFC-696 新加的夹具模板代码报 `SQLITE_LOCKED`（同 `8797e337`），它在 `30ab33f5` 自修；后继 `30ab33f5`（祖先含 `db1fdafb` 与 `aca5b5b7`，其上只改了 `releaseUpgrade/build.ts`）的 run 48954106937 后端四分片、迁移八分片与真实 PostgreSQL 全过，只剩前端 1 / 2 分片一条 `workgroup-studio-panel` 用例红（RFC-696 改过并归入 dom-shared 池的文件，`8797e337` 与 `aca5b5b7` 的 run 上都过，归 RFC-696）。
+- **另一会话**：RFC-696（`8797e337`，落在本 RFC 之上）的 CI run 48952818757 红在迁移层四个分片——`releaseUpgrade/build.ts:1229` 的 `PRAGMA wal_checkpoint(TRUNCATE)` 报 `SQLITE_LOCKED`，
+  出自 RFC-696 新加的夹具模板代码（`db1fdafb` 上迁移八分片都过）；归它自己修，本会话未动。
