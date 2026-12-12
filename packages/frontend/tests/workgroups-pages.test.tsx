@@ -366,16 +366,20 @@ function savedSnapshot(call: Recorded['calls'][number] | undefined): WorkgroupDr
 
 // RFC-696 T1e: advance the 1,000ms autosave debounce on surgical fake timers and immediately
 // restore real timers before Testing Library `waitFor`/`findBy*` polling runs.
+// RFC-696 T1e: advance the 1,000ms autosave debounce synchronously on surgical fake timers and
+// restore real timers BEFORE any async fetch / TanStack Query notifyManager microtask runs,
+// so `vi.useRealTimers()` can never drop a pending `setTimeout(..., 0)` from QueryClient.
 async function flushDebounceAction(action: () => void, ms = 1_100): Promise<void> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     action()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ms)
+    act(() => {
+      vi.advanceTimersByTime(ms)
     })
   } finally {
     vi.useRealTimers()
   }
+  await Promise.resolve()
 }
 
 async function waitForPut(
