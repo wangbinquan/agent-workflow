@@ -115,7 +115,7 @@
 ## 3. 偏离与余项
 
 - 无偏离。
-- 余项：扫门的计数器在回调外，SQLite 写争用重放时 `sealedSelfRounds` / `abandonedCrossRounds` 翻倍、已提交的 `task.node-statuses-transitioned.v1` 的 `nodeChanges` 把澄清运行列两次（PostgreSQL 不受影响）——HEAD 的缺陷（设计门观察 O1），本批原样保留（黄金 S05 记着），RFC-693 提交之后单独修复（缺陷修复，连同回归用例与 S05 的预期改变）；工作组许可与 `isTaskClarifySuppressed` 的外层合并（输入合同不同，另行处理）；追问的模块级活动状态（S20）；`clarify/queue.ts`（RFC-683 / 684 裁定留在 infrastructure，评审的对应物
+- 余项：扫门的计数器在回调外，SQLite 写争用重放时 `sealedSelfRounds` / `abandonedCrossRounds` 翻倍、已提交的 `task.node-statuses-transitioned.v1` 的 `nodeChanges` 把澄清运行列两次（PostgreSQL 不受影响）——HEAD 的缺陷（设计门观察 O1），本批原样保留（黄金 S05 记着），RFC-693 提交之后单独修复——已由 `3667c39b` 修复（2026-12-11：清扫的计数在回调里建；全仓同形的 10 处一并改掉，RFC-653 的事务门加 `outerAccumulations` 账本，S05 修复后重录；见 `design/RFC-653-transaction-effect-gate/design.md` §9）；工作组许可与 `isTaskClarifySuppressed` 的外层合并（输入合同不同，另行处理）；追问的模块级活动状态（S20）；`clarify/queue.ts`（RFC-683 / 684 裁定留在 infrastructure，评审的对应物
   RFC-686 已迁——是否同样迁移留给 2026-12-23 的对账）。
 
 ## 4. RFC-294 演进

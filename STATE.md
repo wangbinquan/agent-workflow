@@ -25,8 +25,9 @@
 - **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-687 之后；与 RFC-693 并行，模块不同）。
 - **调研**（只读 subagent，HEAD `ced721404`）：错误构造点 15（取消 5、删除 10，八个码只出自这两个文件）；取消在可串行化事务外有最多 8 次的重试循环，跨尝试的闭包状态（停止令牌、已撤销的修订号）照 HEAD 保留；CI 今天走不到的分支：停止超时、所有者回退取令牌、撤销失手、已有清理认领的饥饿、级联吞错、删除事务内的认领 / 404 / 级联不符、写锁在抛错时的释放等，由新黄金补。两处 HEAD 注释不准（盖戳分支是父级联的常规路径；删除的 `transaction` 只在 SQLite 上重放），随迁移订正。
 
-## 2026-12-11 RFC-693 S15 第十一批（Draft；`design/RFC-693-clarify-remainder-application/`）
+## 2026-12-11 RFC-693 S15 第十一批（Done；`c73933c7`；`design/RFC-693-clarify-remainder-application/`）
 
+- **CI**：exact SHA `c73933c7` 的主 CI run 48904981814（完整档，池文件改动）第 1 次尝试全绿：28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 48904981754 通过。RFC-693 Done；澄清余部五项进 application，`clarifyDecision.ts` 删除。设计门与实现门都通过（两个引擎 0 差异；实现门 62 个变异 61 个在推送上被抓、余 1 个等价，细项两条随提交修）。设计门发现的清扫计数翻倍（HEAD 缺陷）由 `3667c39b` 修复（见本文件顶部的条目）。下一批：RFC-692（任务取消与删除）集中验证中，RFC-695 设计门进行中，RFC-694 排在 RFC-692 之后。
 - **本 RFC**：S15 原清单随 RFC-687 迁完后的收口盘点（只读 subagent，两个模块 `infrastructure/` 的 410 个文件）在 collaboration 找到五项：快捷决定的准备（`clarifyDecision.ts` 411 行，RFC-685 为评审迁走的那一段在澄清里的对应物）、终态扫门（`humanGateTerminalSweep.ts`）、草稿保存（`saveClarifyDraft` 与 `clarifyAnswerWrite.ts` 的草稿准入）、追问存储里的判定（`clarifyFollowupStore.ts`）、工作组反问许可（`workgroupClarifyAskGate.ts`），约 650 行，进 application；决定参与者经依赖成员在作答落定的事务上开会话（`sealRound.ts` / `sealStore.ts` 与其 SHA 锁不动），写入协议与决定日志留在 infrastructure，保留三处绑定工厂的签名。
 - **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-687 之后；与 RFC-692 并行，模块不同）。
 - **调研**（只读 subagent，HEAD `ced721404`）：错误构造点 17（决定 4、草稿 4、追问 9）；CI 今天走不到的分支：决定的过时 409、`beginTx` 重放、遗留清单的哈希重放、门修订号已 ≥ 1 的非种子路径（现有黄金都走种子）、同一门上的第二次决定，草稿的歧义与坏 JSON，由新黄金补；工作组许可与 `isTaskClarifySuppressed` 的外层不合并（输入合同与错误处理不同），只共用计数助手。
