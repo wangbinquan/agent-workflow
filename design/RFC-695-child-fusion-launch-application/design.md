@@ -1,6 +1,6 @@
 # RFC-695 设计：子任务与融合启动的用例归位 application
 
-落点：task-execution 的 `application/launch/`（用例）、`application/ports/`（运行器、会话、读端口与依赖）、`domain/`（工作组宿主快照）、`infrastructure/`（会话与读端口的实现、依赖工厂）。
+落点：task-execution 的 `application/launch/`（用例）、`application/ports/`（运行器、会话、读端口与依赖）、`domain/`（仓库挂载的编解码）、`infrastructure/`（会话与读端口的实现、依赖工厂）。
 RFC-294 S15 第十批（2026-12-11 补入清单）。
 
 ## 0. 本次裁定（按用户 2026-12-04 授权；设计门按整批模拟定稿）
@@ -16,36 +16,47 @@ RFC-294 S15 第十批（2026-12-11 补入清单）。
    - **运行器**（一个，两条启动共用）：`serializable(body)` 内联 `withSerializableTaskExecution(db, async (tx) => body(session(tx)))`。
    - **事务内会话**（13 个成员，各为 HEAD 的一次调用，查询交回本身）：`ancestorLink`、`lockTaskAggregateRoots`、`parent`、`parentRun`、`workflowAnchors`（即 `summaries`；`.then` 的映射照 HEAD
      留在用例里）、`activeUserIds`、`admitTransferredWorkspace`、`createTask`、`seedMembers`、`insertLaunchIntent`、`resetWorkgroupGate`、`advanceBranchStartedAt`、`appendTaskCreated`。融合用其中
-     第 7～10 与 13 个（调用与子任务的相同，一个会话不改行为）。参与者照 HEAD 的位置造：`activeUsers(tx)` 只在父任务有所有者时、`createWorkflowExecutionQueries(tx)` 只在工作流分支且非宿主 id 时
-     （是否需要 RFC-687 的取用器形状，看黄金是否观测工厂调用——设计门定）。
+     第 7～10 与 13 个（调用与子任务的相同，一个会话不改行为）。参与者照 HEAD 的位置造：`activeUsers(tx)` 只在父任务有所有者时、`createWorkflowExecutionQueries(tx)` 只在工作流分支且非宿主 id 时；
+     普通成员即可（设计门定：成员参数没有副作用，黄金记着每次工厂调用连同句柄与位置，与 HEAD 一致；“参与者提前造”的变异由黄金与守卫抓）。`insertLaunchIntent` 交回单插入终端自己的结果
+     （SQLite 上同步、PostgreSQL 上是 promise，`singleInsert.ts:11`），类型取 `unknown`，不包一层 `async`（否则多出微任务跳；设计门 N6）。
    - **融合读端口**（根句柄，3 个成员）：`workflowDocuments`、`activeUserIds`、`task`（失败探测的 `loadTask`）。
    - **依赖**：子任务——运行器、工作组资源（既有的 `Pick<WorkgroupRouteLaunchResources, 'loadExistingAgentIds' | 'integrity'>`）、`coordinatorFactory` 与 `CHILD_LAUNCH_FAILURE`（已在
      application）、根句柄上的提交后发布、可选的 `id` / `now`；融合——读端口、运行器、协调器、取消、工作区、提交后发布。未用的 `persistence` 依赖删除（行为中性）。
-   - **纯构造**：`buildWorkgroupHostSnapshot` 进 domain。`decodeTaskRepositoryMount` 留在建任务的成员里解码（挪到 domain 要动 5 个 infrastructure 文件与几个夹具，重排不可观测，不值）——设计门核对。
-   - **接线**：参与者工厂（`taskExecutionRuntimeParticipants.ts:153-161`）以存储的依赖调 application 的工厂（RFC-692 的先例）；提供方运行时照旧 `fusion: createFusionEngineTaskOperations({...})`，
-     不加控制流。融合的用例不放进 knowledge-evolution 的适配文件（`rfc560` 钉着它的导出）。
+   - **纯构造**（设计门定）：`buildWorkgroupHostSnapshot` 早在 domain（`domain/workgroupRuntimeConfig.ts:67-85`，RFC-486 起）——子任务文件里那份（`:139-157`）是逻辑相同的私有副本，删除、改调
+     domain 的（再在 domain 声明一份是同名重复，守卫的“只声明一次”会拒；设计门 S2）。仓库挂载的编解码整个文件（`infrastructure/taskRepositoryCodec.ts`，36 行纯函数）进
+     `domain/taskRepositoryCodec.ts`：两条启动共用的 `createTask` 成员只能收 `TaskCreationInput`（`repos` 已是解码后的挂载），子任务从继承的租约解码、另加两个子任务专属的默认
+     （`workingBranch: null, readonlyDirtyCount: null`，HEAD `:561-563`），融合传字面挂载——编解码留在 infrastructure 就只能给成员一个联合输入、在存储里分支（把这两个默认、一个判定挪进
+     infrastructure），或者加第 14 个成员；挪进 domain 后用例的实参逐字、在同一处解码（设计门 S1）。代价：4 个生产 import（`rootTaskAdmission.ts:20`、`taskEngineApplicationPersistence.ts:22`、
+     `taskRouteReads.ts:45`、`taskDetailQueries.ts:19`）、3 个测试文件（`rfc247-token-redaction.test.ts:238` 的路径锁、`rfc395-a2-task-domain.test.ts:31`、`helpers/rfc395V2/taskFixtures.ts:14`）、
+     RFC-624 规则多一个旧路径；池文件改动本已让 CI 走完整档，不加成本。
+   - **接线**（设计门定）：参与者工厂（`taskExecutionRuntimeParticipants.ts:153-161`）与提供方运行时都取 RFC-692 的形状 `createX(createXDependencies({…HEAD 的依赖记录…}))`，不加控制流
+     （`composition-control-flow-task-execution` 仍是 9）；原文“提供方运行时照旧 `fusion: createFusionEngineTaskOperations({...})`”与 §2 要改 `rfc319-cfg45` / `rfc108` 自相矛盾（设计门 S3）。
+     随改：`rfc319-cfg45-default-runtime-hot-read.test.ts:317` 的 `toHaveLength(1)` 找的是 `fusion: createFusionEngineTaskOperations\(\{`，会红；`rfc108-launch-budget-timeout-floor.test.ts:88-91`
+     不会红而是悄悄落空（`matchAll` 什么都匹配不到，`coordinator: dependencies.coordinatorFactory.session` 的断言从不执行）——两处的正则改写，rfc108 加显式的 `toHaveLength(1)`。融合的用例不放进
+     knowledge-evolution 的适配文件（`rfc560` 钉着它的导出）。
 3. **不变量（实现与守卫都按这个写）**：
    - 每条语句逐字（SQL、绑定值、次序、句柄），不加 `ORDER BY`；融合的两条读在根句柄上、事务之前；子任务的读都在事务里；
    - 祖先链在回调里算（重放时重算），锁按去重排序后的 id；`branch_started_at` 按排序后的祖先逐个推进；
    - 时钟与 id：子任务 `:353` 的 `(deps.id ?? ulid)()` 与 `:354` 的 `(deps.now ?? Date.now)()` 在事务之前（注入口保留）；融合 `:83` 的 `Date.now()` 与 `:84` 的 `ulid()`；转移工作区准入自己的
      `Date.now()` 在协议里原样；
-   - 错误构造点：子任务 14 个带码（含 `ConflictError(issue.code)`，表达式名照旧）与 2 个裸 `Error`，融合 3 个带码与 `collect` 的 1 个裸 `Error`；RFC-662 按码计、零漂移；错误类原样（决定调用行的
-     失败码与 HTTP 状态）；
+   - 错误构造点：子任务 14 个带码（含 `ConflictError(issue.code)`，表达式名照旧）与 2 个裸 `Error`，融合 3 个带码与 `collect` 的 1 个裸 `Error`（设计门复数相同）；RFC-662 按码计、零漂移；错误类原样
+     ——对子任务，类只决定“带码还是 `child-launch-failed`”（`application/childCallErrors.ts:13-19`），`ConflictError` → `ValidationError` 的互换不改调用行的码、只有黄金与守卫看得见；HTTP 状态只对融合
+     由类决定（设计门 N5）；
    - 提交后：子任务先把 `space.cleanup.state` 置为 `committed`（改的是调用方的对象），再发布、再交协调器（回执不看）；融合先发布、再提交、未挂接则 409；事件引用的包装位置照 HEAD（子任务在回调外、
      融合在回调里）；失败时融合探任务行、不存在才以 `abandon` 释放，释放的失败被吞掉，再抛原错；
    - 不在事务之前加 await；不加模块级状态（RFC-673）；application 不取 `PersistenceTables`。
 4. **文件布局**（设计门定稿）：
 
-   | 文件                                                        | 内容                                                   |
-   | ----------------------------------------------------------- | ------------------------------------------------------ |
-   | `application/launch/childTaskLaunch.ts`（新）               | 子任务启动（两种主体的准备、父准入、事务回调、提交后） |
-   | `application/launch/fusionEngineTasks.ts`（新）             | 融合的启动与 `load` / `collect` / `release` / `cancel` |
-   | `application/ports/taskLaunchSession.ts`（新）              | 运行器、会话、融合读端口、依赖、结构化行与事件类型     |
-   | `domain/`                                                   | 工作组宿主快照                                         |
-   | `infrastructure/taskLaunchStore.ts`（新）                   | 语句逐字、发布转交、依赖工厂、意图行的双向类型检查     |
-   | 三个 infrastructure 文件                                    | 删除                                                   |
-   | `taskExecutionRuntimeParticipants.ts`、`providerRuntime.ts` | 改调 application 的工厂                                |
-   | `.github/workflows/windows-platform.yml`                    | 两处清单改指新文件                                     |
+   | 文件                                                          | 内容                                                      |
+   | ------------------------------------------------------------- | --------------------------------------------------------- |
+   | `application/launch/childTaskLaunch.ts`（新）                 | 子任务启动（两种主体的准备、父准入、事务回调、提交后）    |
+   | `application/launch/fusionEngineTasks.ts`（新）               | 融合的启动与 `load` / `collect` / `release` / `cancel`    |
+   | `application/ports/taskLaunchSession.ts`（新）                | 运行器、会话、融合读端口、依赖、结构化行与事件类型        |
+   | `domain/taskRepositoryCodec.ts`（自 infrastructure 整体移入） | 仓库挂载的编解码（宿主快照早在 domain，删子任务里的副本） |
+   | `infrastructure/taskLaunchStore.ts`（新）                     | 语句逐字、发布转交、依赖工厂、意图行的双向类型检查        |
+   | 三个 infrastructure 文件                                      | 删除                                                      |
+   | `taskExecutionRuntimeParticipants.ts`、`providerRuntime.ts`   | 改调 application 的工厂                                   |
+   | `.github/workflows/windows-platform.yml`                      | 两处清单列全四个新文件（RFC-687 实现门细项 1 的先例）     |
 
 ## 1. 盘点（调研于 HEAD `3376c3d8c`）
 
@@ -54,7 +65,10 @@ RFC-294 S15 第十批（2026-12-11 补入清单）。
   `childCallErrors.ts:13-19` 变成调用行的失败码（`DomainError` 子类取自己的码，否则 `child-launch-failed`）。
 - 融合：`POST /api/fusions`（`createFusion`）与 `POST /api/fusions/:id/reject`（`rejectFusion`）启动；`reconcileFusion`（含守护进程的轮询）用 `load` / `collect` / `release`；
   `cancelFusionEngineTask` 用 `cancel`。构造在 `providerRuntime.ts:489-496`，协调器取会话协调器。
-- 语句、事务、锁、时钟、错误：调研 §1.2（S1～S13）、§1.3；CI 今天走不到的分支：子任务链上的工作组身份 / 就绪 / 完整性拒绝、物化空间、宿主 id 404、来源终止的继承、`legacy-call:` 回退、
+- 语句、事务、锁、时钟、错误：调研 §1.2（S1～S13）、§1.3。**根本走不到**的四处（设计门 S5；防御性代码，逐字随迁、由守卫按构造点计数，RFC-689 的先例）：`child-collaborator-owner-missing`
+  （HEAD `:566-572`：所有者为空时 `activeCollaborators` 交回 `[]`〔`:297`〕，成员非空即所有者非空）、`child-materialized-space-missing-primary-repo`（`:356`：空仓库清单在 `:344` 已被拒）、
+  空分支的回退（`space.branch === ''`，`:474`：继承的挂载带着同一个空分支，`task_repository_mounts_base_shape` 这条 CHECK 在事务里就拒了——黄金 C02 在两个引擎上记下这次 CHECK 失败与回滚）、
+  父链中间的悬空指针（`tasks.parent_task_id` 的外键 `ON DELETE CASCADE` 不让它出现；黄金只在播种时关掉外键才造得出，C06；`parent-task-not-found` 覆盖深度 0）。CI 今天走不到的分支：子任务链上的工作组身份 / 就绪 / 完整性拒绝、物化空间、宿主 id 404、来源终止的继承、`legacy-call:` 回退、
   所有者缺失的 409、祖先链的环 / 悬空 / 65 层、PostgreSQL 的多祖先锁与 `greatest`、提交抛错、两个引擎的事务重放；融合的探测失败、释放失败、事务内失败后的释放、`collect` 的空基线与缺任务。
 
 ## 2. 测试策略
@@ -68,19 +82,53 @@ RFC-294 S15 第十批（2026-12-11 补入清单）。
   融合的成功、`await-settle`、成员与系统所有者、两种导致释放的拒绝、事务内失败、未挂接与提交抛错〔不释放〕、探测 / 释放 / 准备抛错、其余四个成员）。不用真实协调器（后台驱动在调用返回后写库，会卡住
   PostgreSQL 的清表）；按 RFC-681～694 的规矩录。
 - **行为套件**（两个引擎）：调研 §3 所列；时序敏感的不以重跑掩盖。
-- **随改的锁**：`architecture/architectureReport.ts:2012`（受控字段写者锚点改指新文件）与 `rfc376-report`、`rfc328TaskExecutionLedger.ts:569`（加新存储；新名字避开 `cancel` / `terminalize` /
-  `SourceTermination` / `revoke`）、`rfc386-drive-factory` 的 `CONSUMERS`、`rfc395-task-definition-boundary:627-635`、`rfc359-w7-task-insert-lineage-completeness`、`rfc359-w10` 的 `AUDITED`、
-  `rfc349-task-execution-provider-runtime`、`rfc359-w8-runtime-participants-conformance:726`、`scheduler-audit-s14` 的非状态快照、`scheduler-subagent-live-capture-passthrough`、`rfc568`、
-  `rfc658`、`rfc319-cfg45`、`rfc108-launch-budget-timeout-floor`、两个测试助手（`productionTaskLaunch.ts`、`taskExecutionTestTopology.ts`）与导入工厂的测试；RFC-653 下限；RFC-624 新规则（三个旧路径）；
-  guard-manifest；池文件；`windows-platform.yml` 两处。不动：P0 变异清单、推送的 PostgreSQL 门清单、RFC-662 预言总数。
+- **随改的锁**：`architecture/architectureReport.ts:2012`（受控字段写者锚点改指新文件）与 `rfc376-report`、`rfc328TaskExecutionLedger.ts:569`（加新存储，并给 `taskLaunchStore.ts` 一个显式的块交回
+  HEAD 的分类——设计门模拟里被移的写者 `advanceBranchStartedAt` 只是靠名字躲过终止类正则才仍是 control-revision / continuation-admission，没有测试断言子类型；RFC-692 设计门 S1 同一类，显式块
+  不怕日后改名；设计门 N2）、`rfc386-drive-factory` 的 `CONSUMERS`、`rfc395-task-definition-boundary:627-635`、`rfc359-w7-task-insert-lineage-completeness`、`rfc359-w10` 的 `AUDITED`、
+  `rfc349-task-execution-provider-runtime`、`rfc359-w8-runtime-participants-conformance:726`、`scheduler-audit-s14` 的非状态快照、`scheduler-subagent-live-capture-passthrough`、`rfc568`（`:166` 的类型检查、`:250-254` 的逐行清单）、
+  `rfc658`（`BATCH` `:66-76` 的四个子任务与融合键并成两个 `taskLaunchStore.ts` 键，九 → 七，标题里的“nine”随改；`RequiredKey` `:192-193` 指向存储的绑定类型；句柄检查 `:274-296` 按存储〔会话在事务上、
+  融合的读在根句柄上〕与用例重写）、`rfc349-task-execution-provider-runtime`（`:116-149`：启动代码里不再有 `await publishCommittedEventsAfterCommit`）、`rfc319-cfg45`、`rfc108-launch-budget-timeout-floor`
+  （见 §0.2 接线）、去掉未用的 `persistence` 依赖动到的 7 处 HEAD 签名调用（rfc386 `:386`、`:834`，rfc349-child `:230`、`:464`，rfc359-w8-child-launch `:418`、`:450`，
+  `helpers/productionTaskLaunch.ts:292`；`helpers/taskExecutionTestTopology.ts:545-553` 只为这个实参造了一整个 `TaskExecutionPersistence`）、编解码移入 domain 动到的 3 个测试文件（§0.2）、
+  HEAD 签名的助手 `tests/helpers/childFusionLaunch.ts`（以生产工厂构造，9 个测试文件与 2 个助手取用）；过时注释（`domain/workgroupRuntimeConfig.ts:3-4`、`:11-12`，
+  `application/adapters/knowledge-evolution-adapter.ts:2-3`）；RFC-653 下限（实测 615 / 204 / 81 / 25 / 0 → 616 / 207 / 82 / 25 / 0：两个回调仍是两个作用域，运行器加 1 个作用域、1 个转交、3 个入口
+  声明；设计门 N1）；RFC-624 新规则（四个旧路径，含编解码）；guard-manifest；池文件；`windows-platform.yml` 两处清单各列四个新文件。不动：P0 变异清单、推送的 PostgreSQL 门清单、RFC-662 预言总数。
 
 ## 3. 偏离与余项
 
 - 无偏离。
+- 推送 CI 看不见的一类（设计门 N4，接受，同 RFC-681 §2.1）：SQLite 上 BEGIN IMMEDIATE 下锁不发语句、事务句柄就是根对象，锁的次序与位置（M02、M03）与句柄的挪动（M04、M42）在推送上
+  只有源码守卫抓，夜间 PostgreSQL 黄金抓。
+- 与姊妹批的共享文件（设计门 N3）：把本批补丁 3-way 合到 RFC-692 的模拟上，`windows-platform.yml`、guard-manifest、RFC-624 守卫与规则、RFC-629 下限、池文件 6 个文件冲突；与 RFC-694
+  在 rfc386 `CONSUMERS`、实时捕获适配清单、rfc328 `:569` 与 `windows-platform.yml` 是相邻行——“不共源文件”只对 `src` 成立，叠合后所有共享计数重测。
 - 余项：根启动的准入事务（RFC-486 的裁定，不在 S15）；创建事件的命令身份（W9-C2，排在本批之后）；协调器与生命周期端口（S20）。
 
 ## 4. RFC-294 演进
 
 S15 第十批：子任务与融合的启动进 application；task-execution 的启动在 infrastructure 只剩根启动的准入适配器（RFC-486）与写入协议。
 
-## 5. 设计门（待做）
+## 5. 设计门（2026-12-11；派生只读 subagent，只审功能；在发布的 RFC-687〔`1ac7db6`，代码即 `6f65373a`〕上按整批模拟）
+
+- **结论**：通过，无阻断项；5 条应改（都是设计文字错、含糊或不全）与 7 条细项已并入 §0–§3。模拟补丁 51 个路径（+6,540 / −456）：两条启动进 `application/launch/`、一个运行器、13 个成员的
+  会话、3 个成员的融合读端口、存储在 `infrastructure/taskLaunchStore.ts`、三个 infrastructure 文件删除。
+  - S1 编解码进 domain（共用的建任务成员只能收解码后的挂载）；S2 宿主快照早在 domain、删子任务里的副本；S3 两处接线都取 RFC-692 的形状、rfc319-cfg45 与 rfc108 的正则随改（rfc108 否则悄悄落空）；
+    S4 锁清单补全（去掉 `persistence` 的 7 处、rfc658、rfc568、rfc349 提供方运行时、路径清单四个文件、过时注释）；S5 四处根本走不到的分支记为防御性代码。
+  - 细项：N1 RFC-653 计数；N2 RFC-328 的子类型靠名字躲正则（改为显式块）；N3 与 RFC-692 / 694 的共享文件；N4 只在 PostgreSQL 看得见的变异；N5 错误类对子任务的作用；N6 `insertLaunchIntent`
+    的返回类型；N7 rfc658 标题。
+- **对拍**（入库黄金：子任务经 `ChildExecutionLaunchOperations` 端口、请求由 `inheritedCallSpace` 造，融合经五个成员；25 个场景、每个引擎 64 次调用、其中 41 次走错误路径）：HEAD 对候选完整
+  记录深比较两个引擎 0 差异（HEAD 对 HEAD、候选对候选的第二份也 0）；候选上重复 SQLite 10 / 10、两个引擎 3 / 3。每个引擎：语句 SQLite 799、PostgreSQL 1,347（根 30、事务 1,317）；BEGIN / COMMIT /
+  ROLLBACK 39 / 19 / 20（PostgreSQL 每个都带 SET SERIALIZABLE）；失败语句 1 条 CHECK；行 +378 / −80；时钟 / id 60 / 36；发布 / 提交 19 / 14 个子任务 + 5 个融合；工厂调用（工作流读 / 活跃用户 /
+  成员行）28 / 25 / 19；注入的重放 2 次（在取号之后）；日志 SQLite 2 行（BUSY 重试）、PostgreSQL 0。行为套件：相关 SQLite 集合 385 个文件候选 4,395 过 / 4 跳 / 1 败（rfc321，HEAD 383 个文件
+  4,352 / 4 / 1 同样那一败）；双引擎选集（调用工作流、调用工作组、子任务启动、融合与融合路由、锁、RFC-681～689 的黄金）HEAD 48 个文件 999 / 0、候选 50 个文件 1,066 / 0（+67 是守卫 14、黄金 51 与
+  rfc359-w10 两个新的 AUDITED 用例）；RFC-681～689 的黄金在两个引擎上原样重放。
+- **门的计数（HEAD → 候选）**：RFC-653 615 / 204 / 81 / 25 / 0 → 616 / 207 / 82 / 25 / 0（下限收紧）；RFC-673 235 不变（同样的点）；RFC-662 2,472 不变（17 个带码的点移进 application，预言相同）；
+  `architecture-report --gates` 退出 0、计数相同；模块分层、`backend-value-scc`、上下文值 SCC、application 直接副作用 0；不可达 4；RFC-624 规则 50 → 51；guard-manifest 486 → 487（8 个触及行的行数
+  同步）；s14 非状态快照 `childExecutionLaunchOperations.ts` 1 → `taskLaunchStore.ts` 1；RFC-328 账本 `launchPreparedChild` → `advanceBranchStartedAt`、同一类、总数不变；depcheck 5,024 → 5,025
+  个模块 0 违例；`lint:promises`、tsgo、eslint（46 个文件）、prettier 无问题；池文件只读池 814 → 815；启动静态闭包两种口径都不变（出 4 个文件、进 4 个）。
+- **后端全量**（SQLite、提交后的副本）：3,329 个文件、28,777 个用例，28,638 过 / 138 跳 / 1 败——`rfc321`（副本没有可达的账本历史，HEAD 同样失败）；重的一对（rfc629 两个）35 / 35；最后一次守卫
+  修改连同 rfc317 与 rfc624 复验 129 / 129。
+- **测试与变异**：新守卫 15 个用例（语料下限 3,000，每条判据带负对照）；入库黄金 `tests/rfc695-child-fusion-launch-goldens.test.ts`（助手 `tests/helpers/childFusionLaunchGoldens.ts`、夹具 2,984 行）——
+  C01～C17（子任务）与 F01～F08（融合）。变异 42 个，全部在推送上被抓：守卫抓 39 个、SQLite 黄金 34 个、夜间 PostgreSQL 黄金 39 个；只有守卫抓的 M03、M21、M24、M25（后两个行为等价），只有黄金抓的
+  M20、M31、M41；既有行为套件只抓 8 个。
+- **模拟相对设计的偏离**（已并入上文）：编解码进 domain（S1）；两处接线取存储的依赖工厂、rfc319 与 rfc108 的正则随改（S3）；删宿主快照的副本（S2）；`windows-platform.yml` 列四个文件、RFC-624
+  规则四个旧路径、rfc658 七个键；`insertLaunchIntent` 返回 `unknown`（N6）；黄金在 C06 关掉外键播种；HEAD 签名助手定名 `tests/helpers/childFusionLaunch.ts`。
