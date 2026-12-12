@@ -1,4 +1,4 @@
-## 2026-12-11 事务回调的重放累加（修复；RFC-653 事后补充，RFC-294 计划规则 11）
+## 2026-12-11 事务回调的重放累加（修复（`3667c39b`）；RFC-653 事后补充，RFC-294 计划规则 11）
 
 - **缺陷**：SQLite 写者争用时运行器重放整个事务回调，回调外累加的计数与列表把回滚的尝试再算一遍。RFC-693 设计门（O1）实撞终态人工门
   清扫：重放后结果翻倍、已提交的节点状态事件把每个澄清运行列两次。全仓同形 10 处（6 个文件：清扫、内容回收、CrewStation 启动恢复、
@@ -6,6 +6,7 @@
 - **门**：RFC-653 的事务门加 `outerAccumulations`（例外账本精确为空），`rfc629` 全仓断言、`rfc653` 对照；行为回归
   `tests/transaction-replay-accumulation.test.ts`；RFC-693 的守卫与黄金 S05 随之更新（S05 在 SQLite 上的结果与 PostgreSQL 一致了）。
   记录见 `design/RFC-653-transaction-effect-gate/design.md` §9 与 `docs/dev-gotchas.md`。
+- **CI**：exact SHA `3667c39b` 的主 CI run 48905499741（完整档，池文件改动）第 1 次尝试全绿：28 个作业通过、3 个按档跳过；同 SHA 的 integration-opencode run 48907754258 通过。
 
 ## 2026-12-11 RFC-695 S15 第十批（Draft；`design/RFC-695-child-fusion-launch-application/`）
 
