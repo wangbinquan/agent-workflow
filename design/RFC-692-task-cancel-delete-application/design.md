@@ -151,3 +151,16 @@ S15 第八批：任务取消与删除进 application，`taskDelete.ts` 删除；
 - **模拟相对设计的偏离**（已并入上文）：S1 的显式账本块、S2 的直接写行账本项、S4 的 4 个成员的删除会话、S5 的 `TaskDeletionResult`；domain 文件名 `domain/taskDeleteCleanupPlan.ts`；停止端口就是
   注册表对象本身；`windows-platform.yml` 两处清单加 `application/taskCancel.ts` 与 `infrastructure/taskCancelStore.ts`；`application/ports/taskDeletionCollaboration.ts` 的头注释随改；
   rfc671 的 manifest 行订正。
+
+## 6. 集中验证（2026-12-11；提交后的副本：叠在 RFC-693〔`c73933c71`〕与重放累加修复〔`3667c39bf`〕之上，RFC-692 一个提交，41 个路径）
+
+- **候选**：设计门补丁 3-way 合到 RFC-693 的候选上，冲突只在共享计数（RFC-624 的规则列表与 `toBe` 计数——3-way 合并把两边相同的 “50 → 51” 吞成一处，手工改为 52；RFC-653 下限按两批相加
+  620 / 219 / 86 并在叠合候选上实测；guard-manifest 两行都留、只同步改过的守卫行数；池文件重生成）。随后两次重叠到已发布的 RFC-693 终版与重放修复上，RFC-692 的差异逐字不变。
+- **静态**：tsgo、eslint `--max-warnings 0`（36 个后端 TS 文件）、prettier（41 个文件）、`lint:promises` 无问题；depcheck 5,037 个模块 0 违例；`architecture:report --gates` 退出 0（模块分层、
+  `backend-value-scc`、application 直接副作用、`unconsumed-public-symbols-task-execution` 0，不可达 4）；RFC-653 全仓扫描连同重放累加规则 61 / 61（新回调没有向回调外累加）。
+- **后端全量**（SQLite、`--isolate --randomize`、三路并行，叠在 RFC-693 候选与重放修复上）：3,332 个文件、28,819 个用例，28,679 过 / 138 跳 / 2 败——`rfc321`（副本没有 git 历史）；
+  `rfc167-dynamic-workflow-engine` 的 “approve: snapshot swap …” 在 5 秒的轮询期限到时任务仍是 `running`（5.27 秒；那一刻机器负载 25～30、10 核，两个门的测试进程与三路全量同跑），同一个文件在同一候选上
+  单独跑 29 / 29——判为负载造成的超时，不是本批的缺陷（失败形态是轮询期限，没有错误、没有错的终态）。RFC-695 的全量（叠在本批之上）里同一条又在 5.31 秒失败，于是在同一负载下交错测时（基线 `d6ec3bb` 对本批的叠合候选各 4 次）：基线 3.62 / 3.43 / 2.92 / 3.52 秒，候选 3.26 / 2.99 / 3.08 / 2.90 秒——没有回归，是这条用例本身在高负载下离 5 秒太近；按仓库规则修测试：`settleTask` 的上限 5 → 12 秒（到终态即返回，仍低于 CI 的 15 秒单用例超时；`972219eb`）。真实 home 下无遗留。
+- **PostgreSQL**（`r681-pg`，17.12，两个引擎；在最终叠合候选上〔RFC-693 终版与重放修复之上〕）：设计门的取消 / 删除行为选集 107 个文件（含 HTTP 与 MCP、RFC-681～689 的黄金、新守卫与新黄金），
+  2,312 个用例全过（971 秒）。
+- **黄金重复**：SQLite 20 / 20（每次 21 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 41 个用例）。

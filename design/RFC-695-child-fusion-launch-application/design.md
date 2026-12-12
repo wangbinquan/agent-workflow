@@ -132,3 +132,18 @@ S15 第十批：子任务与融合的启动进 application；task-execution 的�
   M20、M31、M41；既有行为套件只抓 8 个。
 - **模拟相对设计的偏离**（已并入上文）：编解码进 domain（S1）；两处接线取存储的依赖工厂、rfc319 与 rfc108 的正则随改（S3）；删宿主快照的副本（S2）；`windows-platform.yml` 列四个文件、RFC-624
   规则四个旧路径、rfc658 七个键；`insertLaunchIntent` 返回 `unknown`（N6）；黄金在 C06 关掉外键播种；HEAD 签名助手定名 `tests/helpers/childFusionLaunch.ts`。
+
+## 6. 集中验证（2026-12-11；提交后的副本：叠在 RFC-692 的候选之上〔其下是已发布的 RFC-693 与重放累加修复〕，RFC-695 一个提交，51 个路径）
+
+- **候选**：设计门补丁 3-way 合到 RFC-692 的候选上，冲突只在共享文件（`windows-platform.yml`、guard-manifest、RFC-624 守卫与规则、RFC-629 下限、池文件）——各取 RFC-692 一侧，再逐项加上本批的改动
+  （两处路径清单：删掉的两个旧文件换成四个新文件；RFC-624 规则列表加 `RFC695_RULE`、`toBe` 52 → 53；下限按两批相加并实测；guard-manifest 加一行、只同步改过的守卫行数；池文件重生成）。另按设计门
+  N2 的裁定给 RFC-328 账本加 `taskLaunchStore.ts` 的显式块（交回 HEAD 的 continuation-admission），去掉模拟加进文件正则的那一项（显式块在前，那一项已走不到；RFC-692 的存储同样不在正则里）。
+- **静态**：tsgo、eslint `--max-warnings 0`（46 个后端 TS 文件）、prettier、`lint:promises` 无问题；depcheck 5,038 个模块 0 违例；`architecture:report --gates` 退出 0（模块分层、`backend-value-scc`、
+  application 直接副作用、`unconsumed-public-symbols-task-execution` 0；task-execution 组合的控制流 9 不变；不可达 4）。
+- **RFC-653 全仓实测**（叠合候选上）：作用域 / 入口声明 / 转交 / 未解析 621 / 222 / 87 / 25、0 条发现、0 处外层累加——下限 621 / 222 / 87 正好贴住。关键检查一次跑：rfc629 全仓扫描、rfc653 对照、
+  `rfc328-architecture-guards`（显式块后账本总数与分布不变）、`rfc376-report`、新守卫、SQLite 黄金、RFC-624 守卫，185 / 185。
+- **后端全量**（SQLite、`--isolate --randomize`、三路并行）：3,334 个文件、28,863 个用例，28,723 过 / 138 跳 / 2 败——`rfc321`（副本没有 git 历史）；`rfc167` 的 “approve: snapshot swap …” 又在 5 秒轮询上限
+  越线（5.31 秒；那一段负载 25～35，两个门同跑）。同一负载下交错测时证明与本批及其下各层无关（见 RFC-692 design §6），按仓库规则修测试：`settleTask` 上限 5 → 12 秒（`972219eb`）。真实 home 下无遗留。
+- **PostgreSQL**（`r681-pg`，17.12，两个引擎）：设计门的双引擎选集（调用工作流、调用工作组、子任务启动、融合与融合路由、锁）加 RFC-681～689、692、693 的黄金与新守卫、新黄金，52 个文件 1,159 个用例
+  全过（993 秒）。
+- **黄金重复**：SQLite 20 / 20（每次 26 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 51 个用例）。
