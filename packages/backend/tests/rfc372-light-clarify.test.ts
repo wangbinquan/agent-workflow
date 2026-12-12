@@ -32,17 +32,22 @@ import { createClarifyRound, saveClarifyDraft, sealRoundQuestions } from './help
 import { freezeAnswerAttributions } from '@/modules/collaboration/domain/clarifyAnswers'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
-import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import type {
+  ClarifyFollowupActivity,
   ClarifyFollowupGenerator,
   ClarifyFollowupStore,
 } from '@/modules/collaboration/application/ports/clarifyFollowup'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
 const editor = { userId: 'fixture', displayName: 'Reviewer', role: 'owner' as const }
-// The production composition shares one in-flight registry with the round seal.
-const followups = (store: ClarifyFollowupStore, generator: ClarifyFollowupGenerator) =>
-  createClarifyFollowupOperations(store, generator, clarifyFollowupActivity)
+// The production composition shares one in-flight registry with the round seal (RFC-697: the application's); a test
+// that seals while a generation runs hands both the same one.
+const followups = (
+  store: ClarifyFollowupStore,
+  generator: ClarifyFollowupGenerator,
+  activity: ClarifyFollowupActivity = createClarifyFollowupActivity(),
+) => createClarifyFollowupOperations(store, generator, activity)
 const events = { publish: async () => {} }
 const q = (id: string, parentQuestionId?: string) =>
   ClarifyQuestionSchema.parse({
@@ -374,6 +379,8 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
         basis: clarifyContentKey(clarifyFollowupContext(snap.questions, snap.drafts, 'b')),
       }
     }
+    // One application's registry: the generations below and the seals that race them share it.
+    const clarifyFollowups = createClarifyFollowupActivity()
     for (const effect of ['edit', 'cancel', 'cancel-reject', 'submit', 'failure'] as const) {
       if (effect === 'failure') continue // Failure recovery has its own open round below.
       let release!: () => void, started!: () => void
@@ -383,14 +390,18 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
       const gate = new Promise<void>((resolve) => {
         release = resolve
       })
-      const ops = followups(store, {
-        generate: async ({ signal }) => {
-          started()
-          await gate
-          if (effect === 'cancel-reject' && signal.aborted) throw new Error('native CLI aborted')
-          return generated
+      const ops = followups(
+        store,
+        {
+          generate: async ({ signal }) => {
+            started()
+            await gate
+            if (effect === 'cancel-reject' && signal.aborted) throw new Error('native CLI aborted')
+            return generated
+          },
         },
-      })
+        clarifyFollowups,
+      )
       const request = await makeRequest()
       const pending = ops.append(fixture.nodeRunId, request, editor)
       const outcome = pending.then(
@@ -416,6 +427,7 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
           sealRoundQuestions({
             taskExecutionParticipants,
             db: h.db,
+            clarifyFollowups,
             originNodeRunId: fixture.nodeRunId,
             answers: fixture.questions.map(answer),
           }),
@@ -424,6 +436,7 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
           sealRoundQuestions({
             taskExecutionParticipants,
             db: h.db,
+            clarifyFollowups,
             originNodeRunId: fixture.nodeRunId,
             wholeRound: true,
             questionSetKey: clarifyQuestionSetKey(fixture.questions),
@@ -434,6 +447,7 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
         await sealRoundQuestions({
           taskExecutionParticipants,
           db: h.db,
+          clarifyFollowups,
           originNodeRunId: fixture.nodeRunId,
           wholeRound: true,
           questionSetKey: clarifyQuestionSetKey(fixture.questions),

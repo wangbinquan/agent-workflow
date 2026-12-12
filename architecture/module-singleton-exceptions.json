@@ -1425,22 +1425,6 @@
   ],
   "pending": [
     {
-      "file": "packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts",
-      "symbol": "active",
-      "kind": "module-instance",
-      "family": "collaboration-followup",
-      "reason": "In-flight clarify follow-up generations by node run; live service state of one application.",
-      "removeWhen": "RFC-294 S20（collaboration）"
-    },
-    {
-      "file": "packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts",
-      "symbol": "clarifyFollowupActivity",
-      "kind": "exported-state-mutator",
-      "family": "collaboration-followup",
-      "reason": "Writes active above; moves with that state.",
-      "removeWhen": "RFC-294 S20（collaboration）"
-    },
-    {
       "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
       "symbol": "clearPendingFlows",
       "kind": "exported-state-mutator",

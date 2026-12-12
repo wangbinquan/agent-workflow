@@ -72,6 +72,8 @@ import {
   createWorkgroupClarifyDependencies,
 } from '@/modules/collaboration/infrastructure/clarify/roundStore'
 import { createClarifySealStore } from '@/modules/collaboration/infrastructure/clarify/sealStore'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import type { ClarifyFollowupActivity } from '@/modules/collaboration/application/ports/clarifyFollowup'
 import { createClarifyDecisionDependencies } from '@/modules/collaboration/infrastructure/clarify/clarifyDecisionStore'
 import { createClarifyDraftDependencies } from '@/modules/collaboration/infrastructure/clarify/draftStore'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
@@ -102,28 +104,46 @@ interface Handle {
   readonly taskExecutionParticipants: TaskExecutionParticipantBindings
   db: PersistenceDb
 }
+/**
+ * RFC-697: the application's follow-up registry the seal reads. A suite that holds a generation passes the registry its
+ * follow-up operations use; without one each call gets a fresh (idle) registry.
+ */
+interface FollowupRegistry {
+  readonly clarifyFollowups?: ClarifyFollowupActivity
+}
 
-export type SealRoundQuestionsArgs = SealUseCaseArgs & Handle
+export type SealRoundQuestionsArgs = SealUseCaseArgs & Handle & FollowupRegistry
 
 /** HEAD's `sealRoundQuestions(args)`: the seal store on `args.db`, the rest of the arguments as given. */
 export function sealRoundQuestions(
   args: SealRoundQuestionsArgs,
 ): Promise<SealRoundQuestionsResult> {
-  const { taskExecutionParticipants, db, ...rest } = args
-  return sealRoundQuestionsUseCase(createClarifySealStore({ db, taskExecutionParticipants }), rest)
+  const { taskExecutionParticipants, db, clarifyFollowups, ...rest } = args
+  return sealRoundQuestionsUseCase(
+    createClarifySealStore({
+      db,
+      taskExecutionParticipants,
+      clarifyFollowups: clarifyFollowups ?? createClarifyFollowupActivity(),
+    }),
+    rest,
+  )
 }
 
 export type AutoDispatchClarifyRoundArgs = AutoDispatchUseCaseArgs &
-  Handle & {
+  Handle &
+  FollowupRegistry & {
     /** Provider-selected, bootstrap-owned post-commit memory participant. */
     memoryDistillEnqueuer: CollaborationMemoryDistillPort
   }
 
-function dependenciesOf(args: Handle & { memoryDistillEnqueuer: CollaborationMemoryDistillPort }) {
+function dependenciesOf(
+  args: Handle & FollowupRegistry & { memoryDistillEnqueuer: CollaborationMemoryDistillPort },
+) {
   return createClarifyAutoDispatchDependencies({
     db: args.db,
     taskExecutionParticipants: args.taskExecutionParticipants,
     memoryDistillEnqueuer: args.memoryDistillEnqueuer,
+    clarifyFollowups: args.clarifyFollowups ?? createClarifyFollowupActivity(),
   })
 }
 
@@ -131,7 +151,13 @@ function dependenciesOf(args: Handle & { memoryDistillEnqueuer: CollaborationMem
 export function autoDispatchClarifyRound(
   args: AutoDispatchClarifyRoundArgs,
 ): Promise<AutoDispatchClarifyRoundResult> {
-  const { taskExecutionParticipants: _p, db: _db, memoryDistillEnqueuer: _m, ...rest } = args
+  const {
+    taskExecutionParticipants: _p,
+    db: _db,
+    memoryDistillEnqueuer: _m,
+    clarifyFollowups: _f,
+    ...rest
+  } = args
   return autoDispatchClarifyRoundUseCase(dependenciesOf(args), rest)
 }
 
@@ -143,21 +169,34 @@ export function autoDispatchClarifyRoundWithDecision(
     readonly decision?: ClarifyDecisionArgs
   },
 ): Promise<AutoDispatchClarifyDecisionResult> {
-  const { taskExecutionParticipants: _p, db: _db, memoryDistillEnqueuer: _m, ...rest } = args
+  const {
+    taskExecutionParticipants: _p,
+    db: _db,
+    memoryDistillEnqueuer: _m,
+    clarifyFollowups: _f,
+    ...rest
+  } = args
   return autoDispatchClarifyRoundWithDecisionUseCase(dependenciesOf(args), rest)
 }
 
 /** HEAD's `finishCommittedClarifyAutoDispatch(input)`. */
 export function finishCommittedClarifyAutoDispatch(
-  input: Handle & {
-    readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
-    readonly operationId: string
-    readonly expectedTaskId?: string
-    readonly expectedOriginNodeRunId?: string
-    readonly expectedContinuationRef?: string
-  },
+  input: Handle &
+    FollowupRegistry & {
+      readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
+      readonly operationId: string
+      readonly expectedTaskId?: string
+      readonly expectedOriginNodeRunId?: string
+      readonly expectedContinuationRef?: string
+    },
 ): Promise<AutoDispatchClarifyRoundResult> {
-  const { taskExecutionParticipants: _p, db: _db, memoryDistillEnqueuer: _m, ...rest } = input
+  const {
+    taskExecutionParticipants: _p,
+    db: _db,
+    memoryDistillEnqueuer: _m,
+    clarifyFollowups: _f,
+    ...rest
+  } = input
   return finishCommittedClarifyAutoDispatchUseCase(dependenciesOf(input), rest)
 }
 

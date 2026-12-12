@@ -89,6 +89,7 @@ import {
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import type { ProviderHarness } from './eachProvider'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 // ---------------------------------------------------------------- instrumentation
 type Ev = { at: number; kind: string; detail?: unknown }
@@ -399,6 +400,7 @@ function auto(
     db,
     taskExecutionParticipants: bind(db).participants,
     memoryDistillEnqueuer: memory,
+    clarifyFollowups: createClarifyFollowupActivity(),
   }).dispatchTaskQuestions(taskId, entryIds, ACTOR, identity)
 }
 /** RFC-683's narrowed deferred dispatch member (the tick's), with an explicit marker predicate. */

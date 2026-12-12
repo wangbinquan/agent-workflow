@@ -401,6 +401,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     }),
     db: input.db,
     context: boundCollaborationContext,
+    // RFC-697: the application's follow-up registry, the one the task bundle hands its quick decision command.
+    clarifyFollowups: taskExecutionProvider.clarifyFollowups,
     realtime: input.taskRealtime,
   })
   const workgroupTaskRoom = composeWorkgroupTaskRoom({

@@ -1,5 +1,6 @@
 // RFC-382: HTTP and the real MCP launch tool must consume the injected session graph and coordinator.
 import * as collaborationComposition from '@/modules/collaboration/composition/collaborationRouteOperations'
+import * as decisionCommands from '@/modules/collaboration/composition/decisionCommands'
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
 
 import { expect, spyOn, test } from 'bun:test'
@@ -31,6 +32,7 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
       secretBox,
     })
     const core = opened.core
+    const decision = spyOn(decisionCommands, 'createClarifyDecisionCommand')
     const bundle = composeDaemonTaskExecutionModules({ ...fixture.input, core })
     const submit = spyOn(bundle.coordinator, 'submit')
     const collaboration = spyOn(collaborationComposition, 'composeCollaborationRouteOperations')
@@ -47,6 +49,11 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
       expect('taskExecutionReadModels' in http.composition.taskExecution.tasks).toBe(false)
       expect(http.composition.taskExecution.tasks.workspaceInsight).toBeDefined()
       expect(collaboration.mock.calls[0]?.[0].context).toBe(bundle.collaboration)
+      // RFC-697: the application's follow-up registry is the one the bundle built — the route operations (follow-up
+      // generation and the control-channel seal) and the quick decision command get that same instance.
+      expect(decision).toHaveBeenCalledTimes(1)
+      expect(decision.mock.calls[0]?.[3].clarifyFollowups).toBe(bundle.clarifyFollowups)
+      expect(collaboration.mock.calls[0]?.[0].clarifyFollowups).toBe(bundle.clarifyFollowups)
       const seeded = await seedBundleTask(harness, home, 'running', false)
       const response = await http.app.request('/api/tasks', {
         method: 'POST',
@@ -87,6 +94,7 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
       expect(fixture.driven.map((request) => request.taskId)).toEqual([first.id, second.id])
     } finally {
       collaboration.mockRestore()
+      decision.mockRestore()
       submit.mockRestore()
       await opened.dispose()
       fixture.identityAccess.shutdown()

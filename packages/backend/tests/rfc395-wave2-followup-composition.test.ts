@@ -22,6 +22,7 @@ import type * as ClarifyCommands from '@/modules/collaboration/infrastructure/cl
 import type * as QuestionCommands from '@/modules/collaboration/infrastructure/questionDispatchCommand'
 import type * as ReviewCommands from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import type * as HostedRecovery from '@/modules/collaboration/composition/crewstationHumanGateRecovery'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 function factory<T>(path: string, dependencies: Record<string, unknown>): T {
   const source = readFileSync(resolve(import.meta.dir, '../src', path), 'utf8')
@@ -42,6 +43,7 @@ const actor = { user: { id: 'actor' } } as Parameters<
   ClarifyDecisionCommandPort['submit']
 >[0]['actor']
 const memoryDistillEnqueuer = {} as MemoryDistillEnqueuer
+const clarifyFollowups = createClarifyFollowupActivity()
 const denied = new Error('history-only-test-provider')
 const restrictions: HistoryRestrictionPort = {
   check: async () => {
@@ -65,12 +67,14 @@ test('clarify factory and context bridge forward the same restriction provider i
       // implementation gate N1): the entry that binds the two is the one module the adapter loads on submit.
       './clarify/clarifyDecisionEntry': {
         async submitClarifyDecisionCommand(
-          dependencyInput: { taskExecutionParticipants?: unknown },
+          dependencyInput: { taskExecutionParticipants?: unknown; clarifyFollowups?: unknown },
           input: {
             historyRestrictions?: HistoryRestrictionPort
           },
         ) {
           expect(dependencyInput.taskExecutionParticipants).toBe(taskExecutionParticipants)
+          // RFC-697: the factory and the bridge hand the decision's seal the registry they were given.
+          expect(dependencyInput.clarifyFollowups).toBe(clarifyFollowups)
           seen.push(input.historyRestrictions)
           if (!input.historyRestrictions)
             throw new Error('gate-history-restriction-provider-required')
@@ -96,6 +100,7 @@ test('clarify factory and context bridge forward the same restriction provider i
       .createClarifyDecisionCommand(db, memoryDistillEnqueuer, taskLock, {
         taskExecutionParticipants,
         historyRestrictions: restrictions,
+        clarifyFollowups,
       })
       .submit(input),
   ).rejects.toBe(denied)
@@ -108,6 +113,7 @@ test('clarify factory and context bridge forward the same restriction provider i
     taskLock,
     memoryDistillEnqueuer,
     historyRestrictions: restrictions,
+    clarifyFollowups,
   })
   expect(contexts[0]!.historyRestrictions).toBe(restrictions)
   await expect(contexts[0]!.clarifyDecisions!.submit(input)).rejects.toBe(denied)
@@ -116,6 +122,7 @@ test('clarify factory and context bridge forward the same restriction provider i
       // @ts-expect-error Verify runtime refusal for an untyped caller without a provider.
       .createClarifyDecisionCommand(db, memoryDistillEnqueuer, taskLock, {
         taskExecutionParticipants,
+        clarifyFollowups,
       })
       .submit(input),
   ).rejects.toThrow('gate-history-restriction-provider-required')

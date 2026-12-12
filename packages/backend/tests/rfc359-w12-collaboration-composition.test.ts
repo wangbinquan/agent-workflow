@@ -61,6 +61,7 @@ import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const ulid = monotonicFactory()
 
@@ -120,6 +121,8 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
       epoch2RuntimeTestPorts(db).content,
     ),
   })
+  // RFC-697: the application's follow-up registry, shared by the quick decision command and the route operations.
+  const clarifyFollowups = createClarifyFollowupActivity()
   const context = createCollaborationCommandContext(
     withO2Closure({
       db,
@@ -137,16 +140,17 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
         {
           taskExecutionParticipants,
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+          clarifyFollowups,
         },
       ),
     }),
   )
   return harness.capabilities.isolation === 'exclusive'
     ? composeCollaborationRouteOperations(
-        withO2Closure({ db, context, realtime: testTaskRealtimeTopic() }),
+        withO2Closure({ db, context, clarifyFollowups, realtime: testTaskRealtimeTopic() }),
       )
     : composeCollaborationRouteOperations(
-        withO2Closure({ db, context, realtime: testTaskRealtimeTopic() }),
+        withO2Closure({ db, context, clarifyFollowups, realtime: testTaskRealtimeTopic() }),
       )
 }
 

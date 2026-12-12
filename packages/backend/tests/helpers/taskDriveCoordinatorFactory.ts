@@ -20,6 +20,7 @@ import {
 } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
 import type { TaskDriveRuntimeOptions } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 export function testDriveFactory(
   db: PersistenceDb,
@@ -47,6 +48,7 @@ export function testDriveFactory(
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         taskLock: composeHumanGateTaskLockPort,
         memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+        clarifyFollowups: createClarifyFollowupActivity(),
       }),
     }),
     repositoryPreparation: skipRepositoryPreparation,

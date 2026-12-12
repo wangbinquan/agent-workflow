@@ -34,7 +34,7 @@ import type {
 import { composeCollaborationRouteOperations } from '@/modules/collaboration/composition/collaborationRouteOperations'
 import {
   assertClarifyFollowupIdle,
-  clarifyFollowupActivity,
+  createClarifyFollowupActivity,
 } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import { createClarifyFollowupEvents } from '@/modules/collaboration/infrastructure/collaborationClarifyDraftEventPublisher'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
@@ -162,12 +162,15 @@ function operations(store: ClarifyFollowupStore, generator: ClarifyFollowupGener
   let clock = 1_000_000
   const changes: string[] = []
   const events: ClarifyFollowupEvents = { changed: (input) => changes.push(input.nodeRunId) }
-  const followup = createClarifyFollowupOperations(store, generator, clarifyFollowupActivity, {
+  // RFC-697: the application's registry, the one its round seal reads.
+  const activity = createClarifyFollowupActivity()
+  const followup = createClarifyFollowupOperations(store, generator, activity, {
     events,
     now: () => clock,
   })
   return {
     followup,
+    activity,
     changes,
     advance: (ms: number) => {
       clock += ms
@@ -179,7 +182,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
   test('an accepted request answers running and the round reports it until the questions land', async () => {
     const fixture = await seed(h)
     const model = controlledGenerator()
-    const { followup, changes } = operations(fixture.store, model.generator)
+    const { followup, activity, changes } = operations(fixture.store, model.generator)
     const request = await fixture.request()
 
     expect(await followup.start(fixture.nodeRunId, request, editor)).toEqual({ state: 'running' })
@@ -194,7 +197,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
       startedAt: 1_000_000,
     })
     expect(changes).toEqual([fixture.nodeRunId])
-    expect(() => assertClarifyFollowupIdle(fixture.nodeRunId)).toThrow(
+    expect(() => assertClarifyFollowupIdle(activity, fixture.nodeRunId)).toThrow(
       'follow-up is being generated',
     )
 
@@ -226,7 +229,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
   test('failed checks still reject the request itself and leave no failure behind', async () => {
     const fixture = await seed(h)
     const model = controlledGenerator()
-    const { followup, changes } = operations(fixture.store, model.generator)
+    const { followup, activity, changes } = operations(fixture.store, model.generator)
     const stale = await fixture.request('v2:outdated')
 
     await expect(followup.start(fixture.nodeRunId, stale, editor)).rejects.toMatchObject({
@@ -235,14 +238,14 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     })
     expect(model.runs).toHaveLength(0)
     expect(followup.status(fixture.nodeRunId)).toBeUndefined()
-    expect(clarifyFollowupActivity.current(fixture.nodeRunId)).toBeUndefined()
+    expect(activity.current(fixture.nodeRunId)).toBeUndefined()
     expect(changes).toEqual([])
   })
 
   test('a failed generation stays visible for ten minutes or until the next one starts', async () => {
     const fixture = await seed(h)
     const model = controlledGenerator()
-    const { followup, changes, advance } = operations(fixture.store, model.generator)
+    const { followup, activity, changes, advance } = operations(fixture.store, model.generator)
     const first = {
       ...(await fixture.request()),
       instruction: 'Quoted passage: "No baseline"\n\nCheck the evidence before deciding.',
@@ -267,7 +270,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     expect(followup.status(fixture.nodeRunId)).toEqual(failure)
     expect(changes).toHaveLength(2)
     // The round is free again and nothing was appended.
-    expect(clarifyFollowupActivity.current(fixture.nodeRunId)).toBeUndefined()
+    expect(activity.current(fixture.nodeRunId)).toBeUndefined()
     expect((await fixture.store.read(fixture.nodeRunId, 'a')).questions).toHaveLength(1)
     advance(CLARIFY_FOLLOWUP_FAILURE_TTL_MS - 1)
     expect(followup.status(fixture.nodeRunId)).toEqual(failure)
@@ -289,7 +292,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
   test('canceling stops reporting the generation and records it as canceled once settled', async () => {
     const fixture = await seed(h)
     const model = controlledGenerator()
-    const { followup } = operations(fixture.store, model.generator)
+    const { followup, activity } = operations(fixture.store, model.generator)
     const request = await fixture.request()
     await followup.start(fixture.nodeRunId, request, editor)
     const settled = followup.append(fixture.nodeRunId, request, editor)
@@ -297,7 +300,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
     await followup.cancel(fixture.nodeRunId, request.requestId)
     expect(followup.status(fixture.nodeRunId)?.state).not.toBe('running')
     // A canceled generation no longer blocks submitting the round.
-    expect(() => assertClarifyFollowupIdle(fixture.nodeRunId)).not.toThrow()
+    expect(() => assertClarifyFollowupIdle(activity, fixture.nodeRunId)).not.toThrow()
     await expect(settled).rejects.toMatchObject({ code: 'clarify-followup-canceled' })
     expect(followup.status(fixture.nodeRunId)).toMatchObject({
       requestId: request.requestId,
@@ -335,6 +338,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
         db: h.db,
         context: {} as never,
         followupGenerator: model.generator,
+        clarifyFollowups: createClarifyFollowupActivity(),
         realtime,
       }),
     )

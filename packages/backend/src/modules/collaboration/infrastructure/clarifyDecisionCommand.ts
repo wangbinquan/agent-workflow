@@ -22,6 +22,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ClarifyDecisionCommandPort } from '@/modules/collaboration/application/ports/clarifyDecisionCommand'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import type { CollaborationMemoryDistillPort } from '../application/ports/taskFeedbackMemoryDistill'
+import type { ClarifyFollowupActivity } from '../application/ports/clarifyFollowup'
 import type { TaskActorRole } from '@agent-workflow/shared'
 import { createCollaborationCommandContext } from './collaborationCommandContext'
 
@@ -32,13 +33,20 @@ export function createClarifyDecisionCommand(
   options: {
     readonly historyRestrictions: HistoryRestrictionPort
     readonly taskExecutionParticipants: TaskExecutionParticipantBindings
+    /** RFC-697: the application's follow-up registry; the quick channel's seal refuses while a generation runs. */
+    readonly clarifyFollowups: ClarifyFollowupActivity
   },
 ): ClarifyDecisionCommandPort {
   return {
     async submit(command) {
       const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry')
       const decided = await submitClarifyDecisionCommand(
-        { db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer },
+        {
+          db,
+          taskExecutionParticipants: options.taskExecutionParticipants,
+          memoryDistillEnqueuer,
+          clarifyFollowups: options.clarifyFollowups,
+        },
         {
           taskLock,
           historyRestrictions: options?.historyRestrictions,
@@ -90,6 +98,7 @@ export function createClarifyDecisionCommandContext(input: {
   readonly actor: Actor
   readonly role: TaskActorRole
   readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
+  readonly clarifyFollowups: ClarifyFollowupActivity
 }): CollaborationCommandContext<'clarifyDecisions'> {
   return createCollaborationCommandContext({
     taskExecutionParticipants: input.taskExecutionParticipants,
@@ -104,6 +113,7 @@ export function createClarifyDecisionCommandContext(input: {
       {
         taskExecutionParticipants: input.taskExecutionParticipants,
         historyRestrictions: input.historyRestrictions,
+        clarifyFollowups: input.clarifyFollowups,
       },
     ),
   })

@@ -36,7 +36,7 @@ import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructu
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
 import {
   assertClarifyFollowupIdle,
-  clarifyFollowupActivity,
+  createClarifyFollowupActivity,
 } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import type { ClarifyFollowupGenerator } from '@/modules/collaboration/application/ports/clarifyFollowup'
 import { createClarifyFollowupGeneration } from '@/modules/task-execution/infrastructure/clarifyFollowupGeneration'
@@ -265,7 +265,11 @@ describeEachProvider('RFC-372 review O1: task background for follow-ups', (h) =>
         basis: clarifyContentKey(clarifyFollowupContext(snapshot.questions, snapshot.drafts, 'a')),
       }
     }
-    const operations = createClarifyFollowupOperations(store, generator, clarifyFollowupActivity)
+    const operations = createClarifyFollowupOperations(
+      store,
+      generator,
+      createClarifyFollowupActivity(),
+    )
     await operations.append(fixture.nodeRunId, await request(randomUUID()), editor)
     expect(prompt).toContain('taskContext is the original task input')
     expect(JSON.parse(prompt.split('\n\n').at(-1)!).taskContext).toEqual(background)
@@ -281,7 +285,7 @@ describeEachProvider('RFC-372 review O1: task background for follow-ups', (h) =>
           return generated
         },
       },
-      clarifyFollowupActivity,
+      createClarifyFollowupActivity(),
     )
     const retried = await failing.append(fixture.nodeRunId, await request(randomUUID()), editor)
     expect(retried.questionIds).toHaveLength(1)
@@ -320,7 +324,7 @@ describeEachProvider('RFC-372 review O4: canonical keys across property order', 
   })
 })
 
-describe('RFC-372 review O3: one in-flight registry shared with the seal', () => {
+describe('RFC-372 review O3: one in-flight registry shared with the seal (RFC-697: per application)', () => {
   const entry = (requestId: string, abort = new AbortController()) => ({
     requestId,
     requestKey: `key-${requestId}`,
@@ -333,28 +337,30 @@ describe('RFC-372 review O3: one in-flight registry shared with the seal', () =>
   })
 
   test('a canceled generation stops blocking the seal but still occupies its round until settled', () => {
+    const activity = createClarifyFollowupActivity()
     const abort = new AbortController()
-    const release = clarifyFollowupActivity.begin('round-o3', entry('r1', abort))
+    const release = activity.begin('round-o3', entry('r1', abort))
     try {
-      expect(() => assertClarifyFollowupIdle('round-o3')).toThrow('follow-up is being generated')
-      abort.abort()
-      expect(() => assertClarifyFollowupIdle('round-o3')).not.toThrow()
-      expect(clarifyFollowupActivity.current('round-o3')?.requestId).toBe('r1')
-      expect(() => clarifyFollowupActivity.begin('round-o3', entry('r2'))).toThrow(
-        'already being generated',
+      expect(() => assertClarifyFollowupIdle(activity, 'round-o3')).toThrow(
+        'follow-up is being generated',
       )
+      abort.abort()
+      expect(() => assertClarifyFollowupIdle(activity, 'round-o3')).not.toThrow()
+      expect(activity.current('round-o3')?.requestId).toBe('r1')
+      expect(() => activity.begin('round-o3', entry('r2'))).toThrow('already being generated')
     } finally {
       release()
     }
-    expect(clarifyFollowupActivity.current('round-o3')).toBeUndefined()
+    expect(activity.current('round-o3')).toBeUndefined()
   })
 
   test('a stale release never removes a newer generation', () => {
-    const first = clarifyFollowupActivity.begin('round-o3-release', entry('r1'))
+    const activity = createClarifyFollowupActivity()
+    const first = activity.begin('round-o3-release', entry('r1'))
     first()
-    const second = clarifyFollowupActivity.begin('round-o3-release', entry('r2'))
+    const second = activity.begin('round-o3-release', entry('r2'))
     first()
-    expect(clarifyFollowupActivity.current('round-o3-release')?.requestId).toBe('r2')
+    expect(activity.current('round-o3-release')?.requestId).toBe('r2')
     second()
   })
 
@@ -370,7 +376,8 @@ describe('RFC-372 review O3: one in-flight registry shared with the seal', () =>
       'utf8',
     )
     expect(store).toContain("from '../clarifyFollowupActivity'")
-    expect(store).toContain('assertClarifyFollowupIdle(originNodeRunId)')
+    // RFC-697: the store reads the registry the caller hands in (the application's), not a module-level one.
+    expect(store).toContain('assertClarifyFollowupIdle(input.clarifyFollowups, originNodeRunId)')
     expect(seal).toContain('store.assertFollowupIdle(args.originNodeRunId)')
     expect(seal).not.toMatch(/clarifyFollowupActivity|from '\.\.\/\.\.\/infrastructure\//)
     const storePortImport =

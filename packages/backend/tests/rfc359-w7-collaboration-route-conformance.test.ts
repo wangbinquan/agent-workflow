@@ -41,6 +41,7 @@ import { encodeLineageSlotPath } from '@/modules/task-execution/domain/execution
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const ulid = monotonicFactory()
 
@@ -78,6 +79,7 @@ function operations(db: PersistenceDb): CollaborationRoutePersistenceOperations 
     withO2Closure({
       db,
       clarifyDraftEvents: createCollaborationClarifyDraftEventPublisher(testTaskRealtimeTopic()),
+      clarifyFollowups: createClarifyFollowupActivity(),
     }),
   )
 }

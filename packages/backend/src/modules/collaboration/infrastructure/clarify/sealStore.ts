@@ -152,11 +152,15 @@ export function createClarifySealSession(
   })
 }
 
-/** The seal store on the root handle: the runner forwards inline to HEAD's primitive and opens the session. */
+/**
+ * The seal store on the root handle: the runner forwards inline to HEAD's primitive and opens the session. RFC-697: the
+ * follow-up check reads the application's registry the caller hands in (bootstrap builds one per application).
+ */
 export function createClarifySealStore(
   input: Readonly<{
     db: PersistenceDb
     taskExecutionParticipants: TaskExecutionParticipantBindings
+    clarifyFollowups: Parameters<typeof assertClarifyFollowupIdle>[0]
   }>,
 ): ClarifySealStore {
   const db = input.db
@@ -174,7 +178,7 @@ export function createClarifySealStore(
         body(createClarifySealSession(db, tx, input.taskExecutionParticipants)),
       ),
     assertFollowupIdle(originNodeRunId) {
-      assertClarifyFollowupIdle(originNodeRunId)
+      assertClarifyFollowupIdle(input.clarifyFollowups, originNodeRunId)
     },
     publishAfterCommit(eventRefs) {
       return publishCommittedEventsAfterCommit(db, eventRefs)

@@ -47,6 +47,7 @@ import { createRuntimeSessionCapturePersistence } from '@/modules/task-execution
 import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-execution/infrastructure/taskEngineApplicationPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -253,6 +254,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— 人工门 continuation pre-dri
             throw new Error('a legacy continuation must not enqueue memory distillation')
           },
         },
+        clarifyFollowups: createClarifyFollowupActivity(),
       }),
     })
     const context = {

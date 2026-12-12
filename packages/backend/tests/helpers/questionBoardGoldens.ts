@@ -68,6 +68,7 @@ import {
 } from './model'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import type { ProviderHarness } from './eachProvider'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 // ---------------------------------------------------------------- instrumentation
 type Ev = { at: number; kind: string; detail?: unknown }
@@ -336,6 +337,7 @@ function questions(db: PersistenceDb) {
     taskLock: bound.taskLock,
     db,
     clarifyDraftEvents: { publish: async () => undefined },
+    clarifyFollowups: createClarifyFollowupActivity(),
   }).questions
 }
 /** The application entry `createManualQuestionOpen(context, input)` on the command context the board builds. */

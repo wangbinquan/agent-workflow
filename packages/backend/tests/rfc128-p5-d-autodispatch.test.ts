@@ -78,6 +78,7 @@ import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-w
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const ulid = monotonicFactory()
 
@@ -348,6 +349,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         taskLock: composeHumanGateTaskLockPort,
         memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+        clarifyFollowups: createClarifyFollowupActivity(),
       }),
     })
     await expect(step.run(context)).resolves.toEqual({ kind: 'ready' })
@@ -425,6 +427,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         taskLock: composeHumanGateTaskLockPort,
         memoryDistillEnqueuer: createSqliteMemoryDistillEnqueuer(db),
+        clarifyFollowups: createClarifyFollowupActivity(),
       }),
     })
     await expect(

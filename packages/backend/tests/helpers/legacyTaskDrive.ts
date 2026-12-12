@@ -60,6 +60,7 @@ import {
   createDatabaseTaskDriverLifecyclePort,
   isTaskDriverActive,
 } from './taskDriverLifecycle'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const log = createLogger('task')
 
@@ -231,6 +232,7 @@ export function composeTestTaskDriveFactory(input: {
           db: input.deps.db,
           taskLock: composeHumanGateTaskLockPort,
           memoryDistillEnqueuer: input.deps.memoryDistillEnqueuer ?? missingMemoryDistillEnqueuer,
+          clarifyFollowups: createClarifyFollowupActivity(),
         }),
       }),
     repositoryPreparation: input.repositoryPreparation ?? skipRepositoryPreparation,

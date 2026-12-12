@@ -60,6 +60,7 @@ import { o2Ports } from './o2Closure'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { agentFixture, nodeRunFixture, taskFixture, workflowFixture } from './model'
 import type { ProviderHarness } from './eachProvider'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 // ---------------------------------------------------------------- instrumentation
 type Ev = { at: number; kind: string; detail?: unknown }
@@ -385,6 +386,7 @@ function reviews(world: World, options: RouteOptions = {}) {
       : {}),
     db,
     clarifyDraftEvents: { publish: async () => undefined },
+    clarifyFollowups: createClarifyFollowupActivity(),
   }).reviews
 }
 /** The runtime mechanics as the daemon's task-execution bundle builds them. */

@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (819 files). */
+/** Pure read-only core backend tests (820 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -742,6 +742,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc693-clarify-remainder-application-boundary.test.ts',
   'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
   'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
+  'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -826,7 +827,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (162 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (163 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -990,6 +991,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc679-workgroup-room-use-cases-application-boundary.test.ts',
   'packages/backend/tests/rfc681-task-route-commands-application-boundary.test.ts',
   'packages/backend/tests/rfc684-clarify-round-open-application-boundary.test.ts',
+  'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
 ] as const)
 
 /** Pure SQLite migration-NNNN tests (84 files). */
@@ -1470,7 +1472,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/transition-cas-route-409.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1343 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1344 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2681,6 +2683,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc677-workgroup-assignment-requeue-participant-boundary.test.ts',
   'packages/backend/tests/rfc682-task-route-queries-application-boundary.test.ts',
   'packages/backend/tests/rfc682-task-route-read-goldens.test.ts',
+  'packages/backend/tests/rfc697-clarify-followup-two-applications.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',

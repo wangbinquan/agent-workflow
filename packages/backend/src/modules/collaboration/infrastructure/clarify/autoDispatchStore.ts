@@ -21,6 +21,7 @@ import type {
   ClarifyDeferredDispatchDependencies,
 } from '../../application/ports/clarifyAutoDispatch'
 import type { CollaborationMemoryDistillPort } from '../../application/ports/taskFeedbackMemoryDistill'
+import type { ClarifyFollowupActivity } from '../../application/ports/clarifyFollowup'
 import { waitAtHumanGateDecisionCommitBarrier } from '../humanGateDecisionE2eBarrier'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
 import {
@@ -274,12 +275,16 @@ export function createClarifyAutoDispatchReads(
   })
 }
 
-/** Everything the automatic dispatch takes, on the root handle (the four collaboration adapters build one per call). */
+/**
+ * Everything the automatic dispatch takes, on the root handle (the four collaboration adapters build one per call). RFC-697:
+ * the seal store takes the application's follow-up registry from the same input.
+ */
 export function createClarifyAutoDispatchDependencies(
   input: Readonly<{
     db: PersistenceDb
     taskExecutionParticipants: TaskExecutionParticipantBindings
     memoryDistillEnqueuer: CollaborationMemoryDistillPort
+    clarifyFollowups: ClarifyFollowupActivity
   }>,
 ): ClarifyAutoDispatchDependencies {
   const db = input.db

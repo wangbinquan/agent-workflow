@@ -81,6 +81,7 @@ import {
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 function composeCapabilities(db: PersistenceDb, appHome: string) {
   const memory = composeMemoryOperationsFor({
@@ -122,6 +123,7 @@ function composeCapabilities(db: PersistenceDb, appHome: string) {
       {
         taskExecutionParticipants,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        clarifyFollowups: createClarifyFollowupActivity(),
       },
     ),
     taskExecutionReadModels: createTaskExecutionOwnReadModels(db),

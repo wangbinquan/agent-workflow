@@ -715,7 +715,8 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
     expect(of(convergence, AUTO_STORE)).toEqual(['static'])
     const decisionCode = code(ADAPTERS.decision, read(ADAPTERS.decision))
     expect(decisionCode).toContain(
-      "const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry'); const decided = await submitClarifyDecisionCommand({ db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer }, { taskLock,",
+      // RFC-697: the dependencies carry the application's follow-up registry the command was given.
+      "const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry'); const decided = await submitClarifyDecisionCommand({ db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer, clarifyFollowups: options.clarifyFollowups, }, { taskLock,",
     )
     expect(code(ENTRIES.decision, read(ENTRIES.decision))).toContain(
       'return autoDispatchClarifyRoundWithDecision(createClarifyAutoDispatchDependencies(input), args)',
@@ -730,7 +731,8 @@ describe('RFC-683 ① the answer chain moved, nothing forwards it', () => {
       "const loadClarifySeal = () => import('./clarify/clarifySealEntry')",
     )
     expect(code(ADAPTERS.routes, read(ADAPTERS.routes))).toContain(
-      'await (await loadClarifySeal()).sealClarifyRoundQuestions({ db, taskExecutionParticipants: input.taskExecutionParticipants }, {',
+      // RFC-697: the seal's store reads the application's follow-up registry the route operations were given.
+      'await (await loadClarifySeal()).sealClarifyRoundQuestions({ db, taskExecutionParticipants: input.taskExecutionParticipants, clarifyFollowups: input.clarifyFollowups, }, {',
     )
     expect(code(SEAL_ENTRY, read(SEAL_ENTRY))).toContain(
       'return sealRoundQuestions(createClarifySealStore(input), args)',

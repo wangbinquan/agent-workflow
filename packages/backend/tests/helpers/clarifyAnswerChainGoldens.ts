@@ -43,7 +43,7 @@ import {
   decodeClarifyDecisionManifest,
   encodeClarifyDecisionManifest,
 } from '@/modules/collaboration/domain/clarifyDecision'
-import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import { createClarifyContinuationConvergence } from '@/modules/collaboration/infrastructure/clarifyContinuationConvergence'
 import { createClarifyDecisionCommand } from '@/modules/collaboration/infrastructure/clarifyDecisionCommand'
 import { createCollaborationRouteOperations } from '@/modules/collaboration/infrastructure/collaborationRouteOperations'
@@ -260,13 +260,16 @@ const memory: CollaborationMemoryDistillPort = {
 
 // ---------------------------------------------------------------- adapters (the public entry points)
 const actor = { user: { id: 'u1' } } as Parameters<ClarifyDecisionCommandPort['submit']>[0]['actor']
+// RFC-697: each adapter takes the follow-up registry the application builds; a scenario that holds a generation hands
+// the route seal the registry it registered it in (S01).
 function decisions(db: PersistenceDb): ClarifyDecisionCommandPort {
   return createClarifyDecisionCommand(db, memory, o2Ports(db).taskLock, {
     taskExecutionParticipants: participants(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+    clarifyFollowups: createClarifyFollowupActivity(),
   })
 }
-function routeSeal(db: PersistenceDb) {
+function routeSeal(db: PersistenceDb, clarifyFollowups = createClarifyFollowupActivity()) {
   return createCollaborationRouteOperations({
     taskExecutionParticipants: participants(),
     taskRolePolicy: {} as never,
@@ -274,6 +277,7 @@ function routeSeal(db: PersistenceDb) {
     taskLock: {} as never,
     db,
     clarifyDraftEvents: {} as never,
+    clarifyFollowups,
   }).clarify.seal
 }
 function convergence(db: PersistenceDb) {
@@ -281,6 +285,7 @@ function convergence(db: PersistenceDb) {
     taskExecutionParticipants: participants(),
     db,
     memoryDistillEnqueuer: memory,
+    clarifyFollowups: createClarifyFollowupActivity(),
   })
 }
 function tick(db: PersistenceDb) {
@@ -572,7 +577,8 @@ const scenario = (name: string, body: Scenario) => (SCENARIOS[name] = body)
 // ---- the seal (route operations `clarify.seal`)
 scenario('S01 seal refusals', async (h) => {
   const db = h.db
-  const seal = routeSeal(db)
+  const followups = createClarifyFollowupActivity()
+  const seal = routeSeal(db, followups)
   await call(h, 'round not found', {}, () =>
     seal({ originNodeRunId: 'missing-origin', answers: [ans('q1')] }),
   )
@@ -604,7 +610,7 @@ scenario('S01 seal refusals', async (h) => {
     seal({ originNodeRunId: open.origin, answers: [ans('q1', 1)], sealedBy: 'u1' }),
   )
   const mindmap = await openRound(db, 'self', [mindmapQ('m1')])
-  const release = clarifyFollowupActivity.begin(mindmap.origin, {
+  const release = followups.begin(mindmap.origin, {
     requestId: 'r1',
     abort: new AbortController(),
   } as never)

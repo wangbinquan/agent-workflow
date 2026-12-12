@@ -856,7 +856,8 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
     ],
     [
       CLARIFY_COMMAND,
-      "const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry'); const decided = await submitClarifyDecisionCommand({ db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer },",
+      // RFC-697: with the application's follow-up registry the command was given.
+      "const { submitClarifyDecisionCommand } = await import('./clarify/clarifyDecisionEntry'); const decided = await submitClarifyDecisionCommand({ db, taskExecutionParticipants: options.taskExecutionParticipants, memoryDistillEnqueuer, clarifyFollowups: options.clarifyFollowups, },",
     ],
     [
       DAG,
@@ -864,7 +865,8 @@ function adapterFindings(texts: Readonly<Record<string, string>>): string[] {
     ],
     [
       ROUTES,
-      'await (await loadClarifySeal()).sealClarifyRoundQuestions({ db, taskExecutionParticipants: input.taskExecutionParticipants }, {',
+      // RFC-697: with the application's follow-up registry the route operations were given.
+      'await (await loadClarifySeal()).sealClarifyRoundQuestions({ db, taskExecutionParticipants: input.taskExecutionParticipants, clarifyFollowups: input.clarifyFollowups, }, {',
     ],
   ]
   for (const [adapter, call] of calls)

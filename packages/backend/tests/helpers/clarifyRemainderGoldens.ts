@@ -70,7 +70,7 @@ import {
   encodeClarifyDecisionManifest,
   encodeClarifyDecisionReceipt,
 } from '@/modules/collaboration/domain/clarifyDecision'
-import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import { createClarifyDecisionCommand } from '@/modules/collaboration/infrastructure/clarifyDecisionCommand'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import { createCollaborationRouteOperations } from '@/modules/collaboration/infrastructure/collaborationRouteOperations'
@@ -422,6 +422,8 @@ function decide(
   return createClarifyDecisionCommand(db, memory, o2Ports(db).taskLock, {
     taskExecutionParticipants: observedParticipants(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+    // RFC-697: the application's follow-up registry (no scenario holds a generation across a decision).
+    clarifyFollowups: createClarifyFollowupActivity(),
   }).submit({
     actor: ACTOR,
     actorRole: 'owner',
@@ -495,6 +497,7 @@ function draft(
     taskLock: {} as never,
     db,
     clarifyDraftEvents: frames('draftFrame'),
+    clarifyFollowups: createClarifyFollowupActivity(),
   }).clarify.saveDraft({
     ...request,
     value: request.value as never,
@@ -1586,12 +1589,10 @@ scenario('F03 the follow-up operations generate and append', async (h) => {
       )
     },
   }
-  const operations = createClarifyFollowupOperations(
-    followupStore(db),
-    generator,
-    clarifyFollowupActivity,
-    { events: { changed: (input) => ev('followup.changed', input) } },
-  )
+  const followups = createClarifyFollowupActivity()
+  const operations = createClarifyFollowupOperations(followupStore(db), generator, followups, {
+    events: { changed: (input) => ev('followup.changed', input) },
+  })
   const request = await followupRequest(db, world.origin, 'm1', 'req-op')
   await call(h, 'generated under the question', () =>
     operations.append(world.origin, request, EDITOR),
@@ -1603,8 +1604,8 @@ scenario('F03 the follow-up operations generate and append', async (h) => {
   await call(h, 'generated under an empty category', () =>
     operations.append(world.origin, category, EDITOR),
   )
-  // The registry is module-level and keyed by clarify run (`clarifyFollowupActivity.ts`): nothing may stay registered.
-  if (clarifyFollowupActivity.current(world.origin) !== undefined)
+  // The registry (RFC-697: the application's, here this scenario's) is keyed by clarify run: nothing may stay registered.
+  if (followups.current(world.origin) !== undefined)
     throw new Error('rfc693 goldens: F03 left its follow-up registered')
 })
 scenario('F04 a SQLite writer contention replays the follow-up append', async (h) => {

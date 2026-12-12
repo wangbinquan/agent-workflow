@@ -94,6 +94,7 @@ import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/com
 import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { taskMembershipSubquery } from './taskMembershipFacts'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -197,6 +198,8 @@ export async function createProductionPerformanceApplication(
       createFileReviewArtifactContent(appHome),
     ),
   })
+  // RFC-697: the application's follow-up registry, shared by the quick decision command and the route operations.
+  const clarifyFollowups = createClarifyFollowupActivity()
   const collaborationContext = createCollaborationCommandContext(
     withO2Closure({
       db,
@@ -214,6 +217,7 @@ export async function createProductionPerformanceApplication(
         {
           taskExecutionParticipants,
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+          clarifyFollowups,
         },
       ),
     }),
@@ -221,10 +225,20 @@ export async function createProductionPerformanceApplication(
   const collaboration =
     session.engine.isolation === 'exclusive'
       ? composeCollaborationRouteOperations(
-          withO2Closure({ db, context: collaborationContext, realtime: taskRealtime }),
+          withO2Closure({
+            db,
+            context: collaborationContext,
+            clarifyFollowups,
+            realtime: taskRealtime,
+          }),
         )
       : composeCollaborationRouteOperations(
-          withO2Closure({ db, context: collaborationContext, realtime: taskRealtime }),
+          withO2Closure({
+            db,
+            context: collaborationContext,
+            clarifyFollowups,
+            realtime: taskRealtime,
+          }),
         )
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
     db,

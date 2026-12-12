@@ -62,6 +62,7 @@ import { composeTestChildLaunchWorkgroup } from './helpers/taskExecutionTestTopo
 import { mintSequenceRun } from './helpers/rfc374Fixtures'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 type Bundle = ReturnType<ReturnType<typeof taskBundleInput>['compose']>
 const homes: string[] = []
@@ -792,6 +793,7 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
                 historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
                 taskLock: composeHumanGateTaskLockPort,
                 memoryDistillEnqueuer: fixture.input.memory.memoryOperations.distillCommands,
+                clarifyFollowups: createClarifyFollowupActivity(),
               }),
             }),
             repositoryPreparation: skipRepositoryPreparation,

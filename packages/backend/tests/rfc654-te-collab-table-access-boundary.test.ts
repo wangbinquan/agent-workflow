@@ -49,6 +49,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture } from './helpers/model'
 import { seedUsers } from './helpers/observationSeed'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/modules/'
@@ -510,6 +511,7 @@ describeEachProvider(
         taskExecutionParticipants,
         db,
         memoryDistillEnqueuer: {} as never,
+        clarifyFollowups: createClarifyFollowupActivity(),
       })
       const { taskQuestions } = tablesOf(db)
       // The removed pre-drive query (gateContinuationPreDrivePersistence.ts at 432f3f5a6, :57-75), verbatim.

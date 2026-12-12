@@ -4,9 +4,11 @@ import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestric
 import type { HumanGateTaskLockPort } from './required-ports'
 import { requireCommittedReviewArtifactReader } from '../application/commandContext'
 import { createClarifyFollowupOperations } from '../application/clarifyFollowup'
-import { clarifyFollowupActivity } from '../infrastructure/clarifyFollowupActivity'
 import { createClarifyFollowupStore } from '../infrastructure/clarifyFollowupStore'
-import type { ClarifyFollowupGenerator } from '../application/ports/clarifyFollowup'
+import type {
+  ClarifyFollowupActivity,
+  ClarifyFollowupGenerator,
+} from '../application/ports/clarifyFollowup'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   CollaborationRouteOperations,
@@ -77,6 +79,11 @@ export function composeCollaborationRouteOperations(input: {
   readonly db: PersistenceDb
   readonly context: CollaborationRouteContext
   readonly followupGenerator?: ClarifyFollowupGenerator
+  /**
+   * RFC-697: the application's follow-up registry (bootstrap's task bundle builds it once) — the follow-up operations
+   * register their generations in it and the route seal refuses while one runs.
+   */
+  readonly clarifyFollowups: ClarifyFollowupActivity
   /** RFC-669: the application's task topic — draft and follow-up frames go there. */
   readonly realtime: RealtimeTopicFamily<TaskWsMessage>
 }): CollaborationRouteOperations {
@@ -88,6 +95,7 @@ export function composeCollaborationRouteOperations(input: {
     db: input.db,
     taskLock: input.taskLock,
     clarifyDraftEvents: events,
+    clarifyFollowups: input.clarifyFollowups,
     // Resolved at read time: the committed review content belongs to the
     // composed command context, which a route surface may be built before.
     reviewReader: {
@@ -99,7 +107,7 @@ export function composeCollaborationRouteOperations(input: {
     createClarifyFollowupOperations(
       createClarifyFollowupStore(input.db, input.taskExecutionParticipants, events),
       input.followupGenerator,
-      clarifyFollowupActivity,
+      input.clarifyFollowups,
       { events: createClarifyFollowupEvents(input.realtime) },
     )
   return bindCollaborationRouteContext(input.context, {

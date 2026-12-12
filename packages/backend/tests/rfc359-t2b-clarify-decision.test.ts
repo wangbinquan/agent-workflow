@@ -33,6 +33,7 @@ import {
   seedTask,
 } from './helpers/questionDispatchFixture'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 const actor = { user: { id: 'u1' } } as Parameters<ClarifyDecisionCommandPort['submit']>[0]['actor']
 
@@ -113,6 +114,7 @@ describeEachProvider('RFC-359 T2b —— 快速澄清决定命令（clarifyDecis
         clarifyDecisions: createClarifyDecisionCommand(db, enqueuer, o2Ports(db).taskLock, {
           taskExecutionParticipants,
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+          clarifyFollowups: createClarifyFollowupActivity(),
         }),
       }),
     )
@@ -177,6 +179,7 @@ describeEachProvider('RFC-359 T2b —— 快速澄清决定命令（clarifyDecis
     const command = createClarifyDecisionCommand(db, enqueuer, o2Ports(db).taskLock, {
       taskExecutionParticipants,
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      clarifyFollowups: createClarifyFollowupActivity(),
     })
     const submit = (idempotencyKey: string) =>
       command.submit({
@@ -211,6 +214,7 @@ describeEachProvider('RFC-359 T2b —— 快速澄清决定命令（clarifyDecis
       await createClarifyDecisionCommand(db, enqueuer, o2Ports(db).taskLock, {
         taskExecutionParticipants,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        clarifyFollowups: createClarifyFollowupActivity(),
       }).submit({
         actor,
         actorRole: 'owner',
@@ -243,6 +247,7 @@ describeEachProvider('RFC-359 T2b —— 快速澄清决定命令（clarifyDecis
       {
         taskExecutionParticipants,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        clarifyFollowups: createClarifyFollowupActivity(),
       },
     ).submit({
       actor,

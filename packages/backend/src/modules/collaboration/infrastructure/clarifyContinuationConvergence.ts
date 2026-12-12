@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CollaborationMemoryDistillPort } from '../application/ports/taskFeedbackMemoryDistill'
+import type { ClarifyFollowupActivity } from '../application/ports/clarifyFollowup'
 import { finishCommittedClarifyAutoDispatch } from '../application/clarify/autoDispatch'
 import { createClarifyAutoDispatchDependencies } from './clarify/autoDispatchStore'
 import type {
@@ -26,6 +27,11 @@ export function createClarifyContinuationConvergence(input: {
   readonly taskExecutionParticipants: TaskExecutionParticipantBindings
   readonly db: PersistenceDb
   readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
+  /**
+   * RFC-697: the application's follow-up registry. The committed convergence never seals (the decision's seal is already
+   * committed), but its dependencies carry the seal store, which reads the application's registry.
+   */
+  readonly clarifyFollowups: ClarifyFollowupActivity
 }): ClarifyContinuationConvergence {
   return Object.freeze({
     async finish(request: ClarifyContinuationConvergenceRequest) {
@@ -34,6 +40,7 @@ export function createClarifyContinuationConvergence(input: {
           db: input.db,
           taskExecutionParticipants: input.taskExecutionParticipants,
           memoryDistillEnqueuer: input.memoryDistillEnqueuer,
+          clarifyFollowups: input.clarifyFollowups,
         }),
         request,
       )

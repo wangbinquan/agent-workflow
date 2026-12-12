@@ -26,6 +26,7 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 // RFC-359 W12：这些正典文件与消费路径已统一使用中立名称。
 
 import type { CommittedReviewArtifactReader } from '../application/ports/committedReviewArtifactReader'
+import type { ClarifyFollowupActivity } from '../application/ports/clarifyFollowup'
 import type { HumanGateBadgeReadModel } from '../application/ports/humanGateBadgeReadModel'
 import { countAwaitingClarifyBadge, countPendingReviewBadge } from '../application/humanGateBadges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -62,6 +63,8 @@ export interface CreateCollaborationRouteOperationsInput {
   readonly db: PersistenceDb
   /** 草稿提交后的实时投影：装配点注入，持久化实现不直接够全局广播器。 */
   readonly clarifyDraftEvents: CollaborationClarifyDraftEventPublisher
+  /** RFC-697: the application's follow-up registry; the seal refuses while a generation runs for the round. */
+  readonly clarifyFollowups: ClarifyFollowupActivity
 }
 
 export function createCollaborationRouteOperations(
@@ -199,7 +202,11 @@ export function createCollaborationRouteOperations(
       await (
         await loadClarifySeal()
       ).sealClarifyRoundQuestions(
-        { db, taskExecutionParticipants: input.taskExecutionParticipants },
+        {
+          db,
+          taskExecutionParticipants: input.taskExecutionParticipants,
+          clarifyFollowups: input.clarifyFollowups,
+        },
         {
           originNodeRunId: request.originNodeRunId,
           answers: [...request.answers],

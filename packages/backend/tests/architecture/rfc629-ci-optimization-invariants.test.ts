@@ -1122,9 +1122,9 @@ export function collectTransitiveBackendFrontendRefs(
 describe('RFC-631 backend shared batch purity & frontend-contract bidirectional invariants', () => {
   test('RFC-673 pool-safe files are ledgered with mutable state and carry a reason', () => {
     // CI batching reads this set: a ledger or pool-safe change that moves a file in or out of it must be deliberate
-    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 pool-purity cases). 24 files, as before RFC-673.
+    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 pool-purity cases). 24 files, as before RFC-673;
+    // 23 since RFC-697 (the clarify follow-up registry is the application's).
     expect([...MUTABLE_SINGLETON_FILES].sort()).toEqual([
-      'packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts',
       'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
       'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
       'packages/backend/src/modules/intent/application/turnEngine.ts',

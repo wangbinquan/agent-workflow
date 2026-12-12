@@ -24,6 +24,9 @@ export { createClarifyRepairParticipant } from './infrastructure/clarifyRepairPa
 export { createReviewRepairParticipant } from './infrastructure/reviewRepairParticipant'
 // RFC-482: bootstrap composes the route context's clarify-directive store from task-execution's directive persistence.
 export { createClarifyDirectiveStore } from './infrastructure/clarifyDirectiveStore'
+// RFC-697 (RFC-294 S20, collaboration): bootstrap builds the application's follow-up registry once (the task bundle) and
+// hands it to the decision command, the continuation support and the route operations.
+export { createClarifyFollowupActivity } from './infrastructure/clarifyFollowupActivity'
 // RFC-359 W7：运行期机制合一后只剩一个工厂（`infrastructure/collaborationRuntimeMechanics.ts`）。
 export { createCollaborationRuntimeMechanics } from './infrastructure/collaborationRuntimeMechanics'
 // RFC-359 W9：已提交事件的 WS 投影合一后只剩一个工厂

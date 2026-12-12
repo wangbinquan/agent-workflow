@@ -116,7 +116,7 @@ export interface ClarifyFollowupInFlight {
   readonly accepted: Promise<ClarifyFollowupStart>
   readonly result: Promise<{ questionIds: string[] }>
 }
-/** Process-local registry shared with the round seal: one generation per round. */
+/** The application's registry (RFC-697: one per application), shared with the round seal: one generation per round. */
 export interface ClarifyFollowupActivity {
   current(nodeRunId: string): ClarifyFollowupInFlight | undefined
   /** Registers a generation; another one for the round is a busy conflict. */

@@ -53,6 +53,7 @@ import {
   createFilePortArtifactContent,
 } from '@/modules/task-execution/composition/portArtifacts'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 test('object pin replay is idempotent for one owner lifetime and release is idempotent', async () => {
   const f = objectFixture()
@@ -342,6 +343,7 @@ describeEachProvider('RFC-370 CS review journal content', (harness) => {
         db,
         reviewReader: reader,
         clarifyDraftEvents: { publish: async () => undefined },
+        clarifyFollowups: createClarifyFollowupActivity(),
       }),
     )
     const detail = await routes.reviews.versionDetail({

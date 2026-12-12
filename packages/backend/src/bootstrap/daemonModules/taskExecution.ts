@@ -47,6 +47,7 @@ import {
 } from '@/modules/source-control/composition/repositoryPreparation'
 import {
   createClarifyDirectiveStore,
+  createClarifyFollowupActivity,
   createCollaborationCommandContext,
   createCollaborationRuntimeMechanics,
   createTaskDeletionCollaborationParticipantInTx,
@@ -251,6 +252,9 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   // RFC-535: the session's terminal watch, next to the budget: the child-call nodes (run options) and the action
   // executions (`hostTasks`) wait on it; the session's committed lifecycle consumer notifies the same one.
   const terminalWatch = createTaskTerminalWatch()
+  // RFC-697 (RFC-294 S20, collaboration): the application's clarify follow-up registry, next to the watch: the quick
+  // decision command and the continuation support (below) and the HTTP route operations (through this bundle) share it.
+  const clarifyFollowups = createClarifyFollowupActivity()
   const collaboration: CollaborationRouteContext = createCollaborationCommandContext({
     taskExecutionParticipants: closure.taskExecutionParticipants,
     content: input.content,
@@ -284,6 +288,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       {
         taskExecutionParticipants: closure.taskExecutionParticipants,
         historyRestrictions: input.historyRestrictions,
+        clarifyFollowups,
       },
     ),
   })
@@ -352,6 +357,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
         taskLock: closure.taskLock,
         historyRestrictions: input.historyRestrictions,
         memoryDistillEnqueuer: memory.memoryOperations.distillCommands,
+        clarifyFollowups,
       }),
     }),
     repositoryPreparation: {
@@ -561,6 +567,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     executionPermits,
     childTaskBudget,
     terminalWatch,
+    clarifyFollowups,
     terminalWorkspacePrune: input.terminalWorkspacePrune,
     processConcurrencyScope: input.adapters.processConcurrencyScope,
     hostTasks,

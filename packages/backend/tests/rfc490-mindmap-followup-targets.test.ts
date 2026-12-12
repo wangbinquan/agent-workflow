@@ -34,7 +34,7 @@ import { createClarifyRound, saveClarifyDraft, sealRoundQuestions } from './help
 import { listTaskQuestions } from './helpers/questionUseCases'
 import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructure/clarifyFollowupStore'
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
-import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
+import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import type { ClarifyFollowupGenerator } from '@/modules/collaboration/application/ports/clarifyFollowup'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS } from './helpers/mcpToolSurface'
@@ -159,7 +159,11 @@ function operations(h: ProviderHarness) {
       return generated
     },
   }
-  const followups = createClarifyFollowupOperations(store, generator, clarifyFollowupActivity)
+  const followups = createClarifyFollowupOperations(
+    store,
+    generator,
+    createClarifyFollowupActivity(),
+  )
   /** A request against the round as it is now, the way the page builds one. */
   const request = async (
     nodeRunId: string,
@@ -525,7 +529,8 @@ describeEachProvider('RFC-490 §2.4 a generated question keeps where it came fro
               throw new Error('must not generate again')
             },
           },
-          clarifyFollowupActivity,
+          // RFC-697: another process has its own registry.
+          createClarifyFollowupActivity(),
         ).append(fixture.nodeRunId, first, editor),
       ).toEqual(appended)
       expect(await fixture.stored()).toHaveLength(count)
