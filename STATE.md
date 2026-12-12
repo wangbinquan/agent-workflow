@@ -1,3 +1,9 @@
+## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（Draft；`design/RFC-698-oidc-login-flows-host-instance/`）
+
+- **本 RFC**：identity-access 的 OIDC 登录流程表（`oidc/flow.ts` 的模块级 Map）改为工厂，每次守护进程启动造一次、作为宿主级服务（同 `secretBox`）交到起始与回调路由；`pending` 少 5 条。
+- **裁定**：不按应用造（调研的首选）——那会让 RFC-349 提供方切换中途的登录作废（以隔离为名收缩既有能力）；宿主级既消掉模块状态、又保留切换中的登录连续性。
+- **调研**（只读 subagent，HEAD `aa9f2c573`）：只有两条路由消费；`sweepExpiredFlows` 从未接上调度（保留为实例方法，余项）；与 RFC-697、另一会话的 CI RFC-696 共分析器清单、rfc629 清单与池文件，叠在 RFC-697 之上、后落地的一方重数。
+
 ## 2026-12-11 RFC-697 S20 第一族：澄清追问在途表归应用实例（Draft；`design/RFC-697-clarify-followup-activity-instance/`）
 
 - **本 RFC**：collaboration 的追问在途表（`clarifyFollowupActivity.ts` 的模块级 Map）改为工厂，每个应用在任务执行的守护包里造一次，交到追问操作、路由封存、快捷决定命令与续跑支持；`module-singleton-exceptions.json` 的 `pending` 32 → 30，单例普查预计 235 → 233。
