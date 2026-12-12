@@ -150,11 +150,9 @@ describe('RFC-108 T9 (AR-14) — spawn-binary identity gate', () => {
 describe('RFC-108 T9 — refuse-on-survivor wiring (source-text)', () => {
   // RFC-478: services/task.ts is gone; the files that inherited its content stand in for it.
   const taskSrc = readTaskServiceSuccessors()
+  // RFC-694: the resume (with `markUnsafeResume`) moved to task-execution's application.
   const resumeSrc = readFileSync(
-    join(
-      import.meta.dir,
-      '../src/modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
-    ),
+    join(import.meta.dir, '../src/modules/task-execution/application/taskResume.ts'),
     'utf8',
   )
   // RFC-681: retry / sync's continuation safety moved to task-execution's application.

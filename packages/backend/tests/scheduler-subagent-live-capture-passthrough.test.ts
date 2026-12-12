@@ -80,9 +80,10 @@ describe('RFC-048 subagentLiveCapture passthrough', () => {
     // RFC-359 AC-1（plan §5hn 批次二 ⑤）：`sqliteChildExecutionLaunchOperations.ts` 已随
     // 子任务启动合一删除，两个引擎共用 `childExecutionLaunchOperations.ts`。
     // 这份清单锁的是「每一条子启动路都把 runConfig 透传下去」，少一个文件不代表少一条路。
+    // RFC-694: the child resume's inherit-parent run configuration moved with the resume to application.
     const childLaunchAdapters = [
       'packages/backend/src/modules/task-execution/infrastructure/taskExecutionRuntimeParticipants.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
+      'packages/backend/src/modules/task-execution/application/taskResume.ts',
       // RFC-695: the child launch is task-execution's application use case.
       'packages/backend/src/modules/task-execution/application/launch/childTaskLaunch.ts',
     ]

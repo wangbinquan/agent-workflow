@@ -52,8 +52,9 @@ import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 // RFC-387 moves the retry command into the neutral session implementation.
+// RFC-694: the retry is task-execution's application use case (the file above it is deleted).
 const RETRY_WIRING_ROOTS = [
-  'packages/backend/src/modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts',
+  'packages/backend/src/modules/task-execution/application/repositoryPreparationRetry.ts',
 ] as const
 
 describe('RFC-319 TASK-27 —— 演员发起的仓库准备重试必须带着发起人', () => {

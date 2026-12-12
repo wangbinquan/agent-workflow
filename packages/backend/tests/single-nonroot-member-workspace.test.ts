@@ -54,7 +54,10 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 // mechanics ports the composition binds over the execution state.
 import { createOrRebuildWrapperIso } from '@/modules/task-execution/engine/kernel/wrapperIsolation'
 import { createIsolationMechanicsPorts } from '@/modules/task-execution/composition/isolationMechanicsBinding'
-import { prepareResumeTaskProjection } from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
+// RFC-694: the resume admission is the application's use case over the production store's lazy dependency factory —
+// the throwing getters below prove the admission never reads the runtime session leases or the coordinator factory.
+import { prepareResumeTaskProjection } from '@/modules/task-execution/application/taskResume'
+import { createTaskResumeDependencies } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import {
   createTaskExecutionOwnReadModels,
   createTaskExecutionReadModels,
@@ -669,7 +672,10 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           },
         }
         const input = { taskId: task.id, runtime: { runConfig: { appHome } } }
-        expect((await prepareResumeTaskProjection(dependencies, input)).taskId).toBe(task.id)
+        expect(
+          (await prepareResumeTaskProjection(createTaskResumeDependencies(dependencies), input))
+            .taskId,
+        ).toBe(task.id)
         await settle(task.id, 'interrupted')
 
         for (const repo of task.repos) rmSync(repo.worktreePath, { recursive: true, force: true })
@@ -677,7 +683,9 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           code: 'task-worktree-missing',
           category: 'gone',
         })
-        await expect(prepareResumeTaskProjection(dependencies, input)).rejects.toMatchObject({
+        await expect(
+          prepareResumeTaskProjection(createTaskResumeDependencies(dependencies), input),
+        ).rejects.toMatchObject({
           code: 'task-worktree-missing',
           category: 'gone',
         })

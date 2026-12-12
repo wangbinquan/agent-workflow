@@ -1214,6 +1214,42 @@ export const RFC692_RULE: MigrationReferenceRule = {
   ],
 }
 
+// RFC-694 (RFC-294 S15 batch 9): the task resume, the repository preparation retry and RFC-681's two guards left
+// task-execution's infrastructure — `repositoryPreparationRetryCommand.ts` and `frozenTaskTriggerPreflight.ts` are deleted
+// (no forwarding modules): the resume for application (`application/taskResume.ts`), the retry for application
+// (`application/repositoryPreparationRetry.ts`), the history check for application (`application/taskHistoryExecutable.ts`)
+// and the trigger preflight for the route gates (`application/taskRoutes/taskRouteGates.ts`). The participant file and
+// `taskRecoveryOperations.ts` offer none of those names any more.
+export const RFC694_RULE: MigrationReferenceRule = {
+  id: 'RFC-694',
+  sourceFile: 'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
+  title:
+    '没有文件再取 task-execution infrastructure 已删除的 repositoryPreparationRetryCommand.ts / frozenTaskTriggerPreflight.ts，也不再从参与者文件取续跑的名字、从 taskRecoveryOperations 取历史守卫',
+  oldPaths: [
+    'modules/task-execution/infrastructure/repositoryPreparationRetryCommand',
+    'modules/task-execution/infrastructure/frozenTaskTriggerPreflight',
+  ],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/task-execution/infrastructure/childTaskLifecycleParticipant',
+      names: [
+        'resumeTaskProjection',
+        'prepareResumeTaskProjection',
+        'drivePreparedTaskResume',
+        'assertResumeTaskBusinessAdmission',
+        'TaskResumeDependencies',
+        'TaskResumeProjectionOptions',
+        'PreparedTaskResume',
+        'DurableTaskResumeCommand',
+      ],
+    },
+    {
+      target: 'modules/task-execution/infrastructure/taskRecoveryOperations',
+      names: ['assertTaskHistoryExecutableInTx'],
+    },
+  ],
+}
+
 // RFC-693 (RFC-294 S15 batch 11): the clarify remainder left collaboration's infrastructure — `clarifyDecision.ts` is
 // deleted (no forwarding module): the quick decision's replay and preparation for application
 // (`application/clarify/clarifyDecision.ts`), its payload for domain, its reads and session for
@@ -1313,6 +1349,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC689_RULE,
   RFC692_RULE,
   RFC693_RULE,
+  RFC694_RULE,
   RFC695_RULE,
 ] as const
 

@@ -1,0 +1,4392 @@
+{
+  "sqlite": {
+    "R11 the engine resumeChild and the route resume": [
+      {
+        "label": "engine resumeChild",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [3, "workspace.exists"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"]
+        ],
+        "stepDetails": "4480d79416279ce2572c0ef5",
+        "statementCount": 36,
+        "statements": "f20c277d42742092652555ab",
+        "rows": "507093466ec12fed3356cee9",
+        "logs": []
+      },
+      {
+        "label": "route resume",
+        "outcome": {
+          "ok": "91f7320c17e7ebfb8ceface2"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"],
+          [34, "activity.isActive"],
+          [35, "coordinator.for"],
+          [35, "coordinator.submit"]
+        ],
+        "stepDetails": "93998a27daa18a2703d36695",
+        "statementCount": 39,
+        "statements": "eb8280bd951f504517c6e59a",
+        "rows": "dec7a6edc18bd4d7a8a809a0",
+        "logs": [
+          "39 INFO  [task-command] task command command=task.resume outcome=ok taskId=route operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R10 the admission replays on writer contention": [
+      {
+        "label": "contention at the submit (after the generation opened)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [17, "contention.submitContinuation"],
+          [22, "history.check"],
+          [23, "history.decision"],
+          [24, "protocol.ownerless"],
+          [25, "protocol.lockAggregate"],
+          [25, "protocol.generation"],
+          [27, "clock"],
+          [30, "protocol.generation.result"],
+          [31, "protocol.submitContinuation"],
+          [38, "protocol.submitContinuation.result"],
+          [38, "protocol.lifecycleEvent"],
+          [46, "publish"],
+          [49, "activity.isActive"],
+          [50, "coordinator.for"],
+          [50, "coordinator.submit"]
+        ],
+        "stepDetails": "1efeabe9f0bcfd83e5c7678e",
+        "statementCount": 50,
+        "statements": "beae18d43fb7bdf494cbf6fd",
+        "rows": "f66be834bd7d565612e8fb61",
+        "logs": [
+          "18 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      },
+      {
+        "label": "contention at the ownerless fence",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [9, "contention.ownerless"],
+          [14, "history.check"],
+          [15, "history.decision"],
+          [15, "protocol.ownerless"],
+          [16, "protocol.lockAggregate"],
+          [16, "protocol.generation"],
+          [18, "clock"],
+          [21, "protocol.generation.result"],
+          [22, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [37, "publish"],
+          [40, "activity.isActive"],
+          [41, "coordinator.for"],
+          [41, "coordinator.submit"]
+        ],
+        "stepDetails": "4e0dbfdf244be185232033e8",
+        "statementCount": 41,
+        "statements": "fc1f99e9ac6ffbaffcc2f6c0",
+        "rows": "582a6919a1983379596a6ac6",
+        "logs": [
+          "10 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ],
+    "T02 retry refusals before admission": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "fb82edc49f1e9934dd81f2b4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'busy' has an active scheduler attached",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "c1aa448bba4b8e37cea5cfa5",
+        "statementCount": 1,
+        "statements": "08ab6992194db9735e0ed74e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: running",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'running' is running; repository preparation cannot be retried",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "6ad7b198f8b540fbd782649a",
+        "statementCount": 1,
+        "statements": "1a9dc40073af4cf6a7859b6e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: bound",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-already-complete",
+            "category": "conflict",
+            "message": "task 'bound' already has a materialized workspace",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "2d53821b763571b6f58e4e7e",
+        "statementCount": 1,
+        "statements": "ff482c0605ec497c48f98f3d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruned",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "workspace-pruned",
+            "category": "gone",
+            "message": "task 'pruned' workspace was reclaimed",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "a7f72ae2219fb08684850e48",
+        "statementCount": 1,
+        "statements": "bcb04e993508679510f5719e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruning",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workspace-pruning",
+            "category": "conflict",
+            "message": "task 'pruning' workspace is being reclaimed",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "8a22cc33e720d3bf46846622",
+        "statementCount": 1,
+        "statements": "fcdaff20a5efa81ffe6f2d91",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: closed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task 'closed' is fenced by its source termination",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "7783856c48b7f49dda1a7e20",
+        "statementCount": 1,
+        "statements": "48d6f9d2c22fbaede36bcf4e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: merged",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task 'merged' is fenced by its source termination",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "07baf384935a49f89f1068f9",
+        "statementCount": 1,
+        "statements": "0ca63a7fff2ad851856e89d3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: no-run",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-run-missing",
+            "category": "conflict",
+            "message": "task 'no-run' has no repository-preparation attempt to retry",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "2507bbdc0f3784e9fa14ddd7",
+        "statementCount": 2,
+        "statements": "528340184770f77d14cbec05",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: done-run",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-not-retryable",
+            "category": "conflict",
+            "message": "repository preparation for task 'done-run' is 'done'",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "9a8e1ae9a8fbff6f432c057d",
+        "statementCount": 2,
+        "statements": "01321617e3776e1ac237bd03",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: no-source",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-source-unavailable",
+            "category": "conflict",
+            "message": "task 'no-source' has no persisted repository preparation source",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "5b843d70b2792cc021c40002",
+        "statementCount": 2,
+        "statements": "638208cb010e3a2b4612b869",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: half-git",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-git-identity-incomplete",
+            "category": "conflict",
+            "message": "task 'half-git' has an incomplete frozen Git identity",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "dd7f23a5a06e6808f0ee1b87",
+        "statementCount": 2,
+        "statements": "5171db5349bffc8d142faefa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R02 participant resume with a command context and an actor": [
+      {
+        "label": "resume with context and actor",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [19, "id"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"]
+        ],
+        "stepDetails": "617cf02a89d8a0a6a399bf40",
+        "statementCount": 36,
+        "statements": "4c61c7af26840492a1575a5c",
+        "rows": "86c0b0b95304b2f568f09d20",
+        "logs": []
+      }
+    ],
+    "R01 participant resume: admission, drive and the rollback after admission": [
+      {
+        "label": "internal resume (no context): killed child, resets",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [47, "git.checkBaseline"],
+          [47, "git.checkBaseline"],
+          [47, "process.kill"],
+          [47, "process.kill"],
+          [47, "git.reset"],
+          [47, "git.reset"],
+          [47, "coordinator.continuation"]
+        ],
+        "stepDetails": "e5a899ef6b19d2314ecb9361",
+        "statementCount": 47,
+        "statements": "e1e4d63aa7987a79236d4e7c",
+        "rows": "1dc88e9c649bfd92a7d7f615",
+        "logs": [
+          "47 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-m checkOnly=true",
+          "47 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-z checkOnly=true",
+          "47 WARN  [rfc694-golden.resume-dependencies] stale runtime child reaped before task resume taskId=r1 nodeRunId=r1-m pid=4242",
+          "47 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-m checkOnly=false",
+          "47 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-z checkOnly=false"
+        ]
+      }
+    ],
+    "R04 frozen trigger: authoritative refusal, and a corrupt snapshot swallowed": [
+      {
+        "label": "valid snapshot needs a trigger: 422",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "agent",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "fd40f622dc4072e4138fb50d",
+        "statementCount": 1,
+        "statements": "16470ea2eace369bdfb9d51d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "corrupt snapshot with an invalid trigger: resumes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"],
+          [34, "activity.isActive"],
+          [35, "coordinator.for"],
+          [35, "coordinator.submit"]
+        ],
+        "stepDetails": "2cffdd78637a99b505b11741",
+        "statementCount": 35,
+        "statements": "82937aa5daba641a2cbc3ca8",
+        "rows": "89a620b7ed8c1d879d936982",
+        "logs": []
+      },
+      {
+        "label": "valid snapshot with an invalid trigger",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "a0a9a79e8086caac84b0d1dc",
+        "statementCount": 1,
+        "statements": "70e1d8e0a7422c928e83b25a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "G02 the route node retry checks the history in both transactions": [
+      {
+        "label": "the snapshot read denies",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task nr has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "nr-a",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [6, "history.decision"]
+        ],
+        "stepDetails": "7093a3eb132bccfe770c5e40",
+        "statementCount": 7,
+        "statements": "597c5a47b4fd605dfb6c8182",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "7 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=nr operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "the admission denies",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task nr2 has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "nr2-a",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [13, "clock"],
+          [17, "history.check"],
+          [17, "history.decision"]
+        ],
+        "stepDetails": "2e24f5f4d3919a578f8113f1",
+        "statementCount": 18,
+        "statements": "4755d9bb3d81c700fd901cdf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "18 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=nr2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "G01 the history check batches 401 dependencies": [
+      {
+        "label": "two batches, all executable",
+        "outcome": {
+          "ok": "9283336851ad6c08f5a18bef"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [17, "protocol.generation.result"],
+          [18, "protocol.submitContinuation"],
+          [25, "protocol.submitContinuation.result"],
+          [25, "protocol.lifecycleEvent"],
+          [33, "publish"]
+        ],
+        "stepDetails": "0c3451e64f7831ac2492e740",
+        "statementCount": 33,
+        "statements": "8201f7c416afb43fe00192cf",
+        "rows": "3584727f14da2f97a40aaa91",
+        "logs": []
+      },
+      {
+        "label": "two batches, the last holds a history-only run",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task wide-bad has unresolved resume dependencies",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"]
+        ],
+        "stepDetails": "5074d4c2f0e41f57d3e0c4e4",
+        "statementCount": 12,
+        "statements": "9cb01dba26f724ac466a5522",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R07 drive returns and the drive-time conflicts": [
+      {
+        "label": "terminal intent: silent return",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 3,
+        "statements": "32425bc19838a8810c5ed559",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "another action owns the intent",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "command identity belongs to another action",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 3,
+        "statements": "4a6b1596501ea4becbe0051a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "foreign intent payload",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "command identity belongs to another action",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 3,
+        "statements": "4506f983c92df41c670a49ef",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "not admitted",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "resume command was not admitted",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 3,
+        "statements": "4531cb0a781d5cb16e97cb04",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "identity changed before drive",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "resume command identity changed before drive",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active at drive: silent return",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [[3, "activity.isActive"]],
+        "stepDetails": "5b2e988c4194e840474998bd",
+        "statementCount": 3,
+        "statements": "746a945c4bb3a327cc86c6cf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "claimed intent drives (await-settle)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [3, "activity.isActive"],
+          [4, "coordinator.for"],
+          [4, "coordinator.submit"]
+        ],
+        "stepDetails": "bb7eca8ab58ba2832a808de9",
+        "statementCount": 4,
+        "statements": "eca34f1cb4053f8f0d46fd54",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R03 prepare refusals: missing, active, status, finalized call row": [
+      {
+        "label": "missing task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [[0, "activity.awaitReleasedSettled"]],
+        "stepDetails": "ce5ddeb111be91a32c8d2a39",
+        "statementCount": 1,
+        "statements": "ae10ca9e8e7b1df75fb12c3b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active at prepare",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "task 'busy' is actively running (scheduler attached); cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "c1aa448bba4b8e37cea5cfa5",
+        "statementCount": 1,
+        "statements": "98656cedfe7a3daaf6d16fe9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "done is not resumable",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "task 'done' is done; only [failed/interrupted/awaiting_review/awaiting_human] tasks can resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "6256f2d22be60e65936f8393",
+        "statementCount": 1,
+        "statements": "19b7e889c9a8bb44db121b6b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "child of a finalized call row",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "call-row-finalized",
+            "category": "conflict",
+            "message": "task 'kid-done' is a child execution whose call node run already settled ('done'); resume the parent's call node instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "d79f17736fc233c4bb990a17",
+        "statementCount": 2,
+        "statements": "0312a20f2df8c9459cd9b997",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "child of a live call row: inherit-parent drive",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [3, "workspace.exists"],
+          [5, "id"],
+          [5, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"]
+        ],
+        "stepDetails": "7f9946d65fc2e774913795bf",
+        "statementCount": 36,
+        "statements": "89432aaac9a91bf7ca911957",
+        "rows": "a82cc0911ede82291f15bed9",
+        "logs": []
+      }
+    ],
+    "R08 prepare then drive with a recovery continuation": [
+      {
+        "label": "prepare",
+        "outcome": {
+          "ok": "8a1874c0a463552867afb4be"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"]
+        ],
+        "stepDetails": "3abaaac58302bb769ea30d47",
+        "statementCount": 32,
+        "statements": "decad4fe37b3dfecf7cab03a",
+        "rows": "66451c9104f763b00da83b70",
+        "logs": []
+      },
+      {
+        "label": "drive with the continuation (not ready)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [3, "activity.isActive"],
+          [4, "coordinator.for"],
+          [4, "coordinator.submit"],
+          [4, "continuation.prepare"],
+          [4, "rollback.loadTarget"],
+          [6, "rollback.loadTarget.result"],
+          [13, "git.checkBaseline"],
+          [13, "process.kill"],
+          [13, "git.reset"],
+          [13, "coordinator.continuation"],
+          [13, "continuation.ready"]
+        ],
+        "stepDetails": "2f93ac62ccdef6bf9ac79f41",
+        "statementCount": 13,
+        "statements": "416105b08ce6ef33f5752f88",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "13 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=c1-a checkOnly=true",
+          "13 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=c1-a checkOnly=false"
+        ]
+      },
+      {
+        "label": "prepare a second",
+        "outcome": {
+          "ok": "51bbdf46a69198ea63030eeb"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"]
+        ],
+        "stepDetails": "18baa2b949c8b117f2eaf77f",
+        "statementCount": 31,
+        "statements": "0e81dcada948a75c04df6c9b",
+        "rows": "8be5d116170c1c93112b6e9f",
+        "logs": []
+      },
+      {
+        "label": "drive with a ready continuation: the engine drives",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [3, "activity.isActive"],
+          [4, "coordinator.for"],
+          [4, "coordinator.submit"],
+          [4, "continuation.prepare"],
+          [4, "rollback.loadTarget"],
+          [6, "rollback.loadTarget.result"],
+          [10, "coordinator.continuation"],
+          [10, "continuation.ready"],
+          [10, "engine.drive"]
+        ],
+        "stepDetails": "f680f65a97cc642de1657b45",
+        "statementCount": 10,
+        "statements": "19f2ad8bf9991c632e6b8bd7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R06 admission refusals: history, owner, CAS race, another winner": [
+      {
+        "label": "history restriction denies",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task hist has history-only resume dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": null,
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [8, "history.decision"]
+        ],
+        "stepDetails": "1bcbf3d4362ebcd6f7268790",
+        "statementCount": 9,
+        "statements": "9538fd0e10fbe504e55b00ea",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "history-only dependency",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task mode has unresolved resume dependencies",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"]
+        ],
+        "stepDetails": "3a0b01a76e8b29b9aaae90f8",
+        "statementCount": 11,
+        "statements": "84fc79fee7b493fec5dd5594",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "claimed owner: the ownerless fence refuses",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-execution-stale-owner",
+            "category": "conflict",
+            "message": "ownerless task mutation refused durable owner for 'owned'",
+            "details": {}
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"]
+        ],
+        "stepDetails": "c8a4cdb08ac71647977444ae",
+        "statementCount": 11,
+        "statements": "3ace83028ffc293384bbe6f0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "status moved before the CAS",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "task 'race' changed state while admitting resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [9, "hook.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"]
+        ],
+        "stepDetails": "4d18ab901aa4934d342a9e2b",
+        "statementCount": 18,
+        "statements": "342a5036eeccdf66694027e8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "another continuation won admission",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "another continuation won admission",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"]
+        ],
+        "stepDetails": "3ec44793d790d8ab54132136",
+        "statementCount": 24,
+        "statements": "55f924b46934fee1b5837a14",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "T03 retry admission: owner fence, CAS race and writer contention": [
+      {
+        "label": "claimed owner",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-execution-stale-owner",
+            "category": "conflict",
+            "message": "ownerless task mutation refused durable owner for 'owned'",
+            "details": {}
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [3, "protocol.ownerless"]
+        ],
+        "stepDetails": "ff93d2e51dc953d08e23322a",
+        "statementCount": 5,
+        "statements": "1ff82dfc298ff365297919cb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "status moved before the CAS",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'race' changed during repository preparation",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [3, "protocol.ownerless"],
+          [3, "hook.ownerless"],
+          [5, "protocol.lockAggregate"],
+          [5, "protocol.generation"],
+          [7, "clock"],
+          [10, "protocol.generation.result"]
+        ],
+        "stepDetails": "f7d45be469537f6507988dd5",
+        "statementCount": 12,
+        "statements": "da633db15d1980638015f228",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "contention at the submit",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "retry.now"],
+          [2, "retry.id"],
+          [2, "retry.id"],
+          [3, "protocol.ownerless"],
+          [4, "protocol.lockAggregate"],
+          [4, "protocol.generation"],
+          [6, "clock"],
+          [9, "protocol.generation.result"],
+          [10, "protocol.submitContinuation"],
+          [10, "contention.submitContinuation"],
+          [12, "protocol.ownerless"],
+          [13, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [18, "protocol.generation.result"],
+          [19, "protocol.submitContinuation"],
+          [26, "protocol.submitContinuation.result"],
+          [26, "protocol.lifecycleEvent"],
+          [34, "publish"],
+          [34, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "63946f89c56edebf5404f2b0",
+        "statementCount": 34,
+        "statements": "a08b512c17ed006d3796dd73",
+        "rows": "d2c77a5558295059400d703e",
+        "logs": [
+          "11 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ],
+    "T04 the route retry of __repo_prep__ and the boot auto-resume": [
+      {
+        "label": "route retry of the preparation",
+        "outcome": {
+          "ok": "6c5fbcee5db0241a6b0162b7"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"],
+          [14, "retry.awaitTaskSettled"],
+          [14, "retry.isTaskActive"],
+          [15, "clock"],
+          [15, "id"],
+          [16, "protocol.ownerless"],
+          [17, "protocol.lockAggregate"],
+          [17, "protocol.generation"],
+          [19, "clock"],
+          [22, "protocol.generation.result"],
+          [23, "protocol.submitContinuation"],
+          [25, "id"],
+          [30, "protocol.submitContinuation.result"],
+          [30, "protocol.lifecycleEvent"],
+          [38, "publish"],
+          [38, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "255c82e4b62602d0554d7aa0",
+        "statementCount": 42,
+        "statements": "850ae0cbabb10bf7929eb7d1",
+        "rows": "486d99884d56493dbf829524",
+        "logs": [
+          "42 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=route-prep operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "boot auto-resume: one preparation, one run",
+        "outcome": {
+          "ok": "3b5743b08e2fc3c99c3451ce"
+        },
+        "steps": [
+          [4, "clock"],
+          [9, "retry.awaitTaskSettled"],
+          [9, "retry.isTaskActive"],
+          [10, "clock"],
+          [10, "id"],
+          [10, "id"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [17, "protocol.generation.result"],
+          [18, "protocol.submitContinuation"],
+          [25, "protocol.submitContinuation.result"],
+          [25, "protocol.lifecycleEvent"],
+          [33, "publish"],
+          [33, "retry.coordinator.submit"],
+          [33, "clock"],
+          [33, "id"],
+          [33, "recovery.recordEvent"],
+          [35, "clock"],
+          [39, "activity.awaitReleasedSettled"],
+          [40, "activity.isActive"],
+          [41, "workspace.exists"],
+          [43, "id"],
+          [43, "clock"],
+          [47, "history.check"],
+          [48, "history.decision"],
+          [49, "protocol.ownerless"],
+          [50, "protocol.lockAggregate"],
+          [50, "protocol.generation"],
+          [52, "clock"],
+          [55, "protocol.generation.result"],
+          [56, "protocol.submitContinuation"],
+          [63, "protocol.submitContinuation.result"],
+          [63, "protocol.lifecycleEvent"],
+          [71, "publish"],
+          [74, "activity.isActive"],
+          [75, "coordinator.for"],
+          [75, "coordinator.submit"],
+          [75, "clock"],
+          [75, "id"],
+          [75, "recovery.recordEvent"]
+        ],
+        "stepDetails": "0928548e0e940323005f0a0d",
+        "statementCount": 76,
+        "statements": "3bfa2ca54c819919eb715774",
+        "rows": "96b24bb0624a7717cb166597",
+        "logs": [
+          "76 INFO  [auto-resume] boot auto-resume swept interrupted tasks resumed=2 skipped=0"
+        ]
+      }
+    ],
+    "R09 rollback outcomes: held leases, missing owner, unsafe kills, lost snapshots": [
+      {
+        "label": "held lease taken after admission, its run missing",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "native runtime session owner node_run l1-ghost is missing",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"],
+          [34, "activity.isActive"],
+          [35, "coordinator.for"],
+          [35, "coordinator.submit"],
+          [35, "hook.coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [42, "clock"],
+          [42, "lifecycle.trySet"],
+          [44, "protocol.ownerless"],
+          [45, "protocol.lockAggregate"],
+          [45, "protocol.lockAggregate"],
+          [47, "protocol.lifecycleEvent"],
+          [55, "publish"],
+          [55, "lifecycle.trySet.result"],
+          [55, "id"],
+          [55, "recovery.recordEvent"],
+          [56, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "f7a51feba54f7da8b2a94096",
+        "statementCount": 56,
+        "statements": "6e8eb4cc2255cc37c9f40ce2",
+        "rows": "5d98556ed48e432ff81924ad",
+        "logs": []
+      },
+      {
+        "label": "held lease kept after reap",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run l2-a retained a native runtime session lease after reap",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [45, "process.kill"],
+          [45, "leases.repairAfterOrphanReap"],
+          [45, "leases.repairAfterOrphanReap.result"],
+          [45, "clock"],
+          [45, "lifecycle.trySet"],
+          [47, "protocol.ownerless"],
+          [48, "protocol.lockAggregate"],
+          [48, "protocol.lockAggregate"],
+          [50, "protocol.lifecycleEvent"],
+          [58, "publish"],
+          [58, "lifecycle.trySet.result"],
+          [58, "id"],
+          [58, "recovery.recordEvent"],
+          [59, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "8b5ee2dbfaf1c6f62f796dc0",
+        "statementCount": 59,
+        "statements": "04ed12ac670dc59f8b44e4e6",
+        "rows": "9740b1eea22cf75262e67d59",
+        "logs": []
+      },
+      {
+        "label": "held lease, window expired",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run l3-a child reap could not be proven (window-expired, pid 98); refusing workspace rollback",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [45, "process.kill"],
+          [45, "clock"],
+          [45, "lifecycle.trySet"],
+          [47, "protocol.ownerless"],
+          [48, "protocol.lockAggregate"],
+          [48, "protocol.lockAggregate"],
+          [50, "protocol.lifecycleEvent"],
+          [58, "publish"],
+          [58, "lifecycle.trySet.result"],
+          [58, "id"],
+          [58, "recovery.recordEvent"],
+          [59, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "fcaef87871e9d56406fac637",
+        "statementCount": 59,
+        "statements": "9bf1e7555df909378e56b2df",
+        "rows": "dd8e66a78ff3671d754fc7cb",
+        "logs": []
+      },
+      {
+        "label": "baseline missing",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run l4-a pre-snapshot is missing: snapshot of l4-a not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [45, "git.checkBaseline"],
+          [45, "clock"],
+          [45, "lifecycle.trySet"],
+          [47, "protocol.ownerless"],
+          [48, "protocol.lockAggregate"],
+          [48, "protocol.lockAggregate"],
+          [50, "protocol.lifecycleEvent"],
+          [58, "publish"],
+          [58, "lifecycle.trySet.result"],
+          [58, "id"],
+          [58, "recovery.recordEvent"],
+          [59, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "88c2b55e8744d28451124e4b",
+        "statementCount": 59,
+        "statements": "06bda04d57cac4c21326e1e8",
+        "rows": "3da30acec7932fb0204b58c0",
+        "logs": [
+          "45 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l4-a checkOnly=true"
+        ]
+      },
+      {
+        "label": "kill failed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run l5-a child reap could not be proven (kill-failed, pid 97); refusing workspace rollback",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [45, "git.checkBaseline"],
+          [45, "process.kill"],
+          [45, "clock"],
+          [45, "lifecycle.trySet"],
+          [47, "protocol.ownerless"],
+          [48, "protocol.lockAggregate"],
+          [48, "protocol.lockAggregate"],
+          [50, "protocol.lifecycleEvent"],
+          [58, "publish"],
+          [58, "lifecycle.trySet.result"],
+          [58, "id"],
+          [58, "recovery.recordEvent"],
+          [59, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "3b6e48b60521e7a701a336ea",
+        "statementCount": 59,
+        "statements": "b691544e8ef81af990aaf7ae",
+        "rows": "05e80f148a83d0b75955e028",
+        "logs": [
+          "45 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l5-a checkOnly=true"
+        ]
+      },
+      {
+        "label": "plain run, the engine drives",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"],
+          [34, "activity.isActive"],
+          [35, "coordinator.for"],
+          [35, "coordinator.submit"],
+          [35, "rollback.loadTarget"],
+          [37, "rollback.loadTarget.result"],
+          [41, "coordinator.continuation"],
+          [41, "engine.drive"]
+        ],
+        "stepDetails": "6723325667908845466677b6",
+        "statementCount": 41,
+        "statements": "47ed2954f1c0e9f9a4efd07a",
+        "rows": "562ca2671c6d9624f0d61f13",
+        "logs": []
+      },
+      {
+        "label": "the task vanished before the rollback",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'l8' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"],
+          [34, "activity.isActive"],
+          [35, "coordinator.for"],
+          [35, "coordinator.submit"],
+          [35, "hook.coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [37, "rollback.loadTarget.result"],
+          [37, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "084667f1a235b7658d0bde36",
+        "statementCount": 37,
+        "statements": "e1d117891a923d19d9e83230",
+        "rows": "c8466335d6b77279b90abe27",
+        "logs": []
+      },
+      {
+        "label": "held lease repaired, reset finds the snapshot gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run l6-b pre-snapshot is missing: snapshot of l6-b not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [11, "protocol.generation"],
+          [13, "clock"],
+          [16, "protocol.generation.result"],
+          [17, "protocol.submitContinuation"],
+          [24, "protocol.submitContinuation.result"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "publish"],
+          [35, "activity.isActive"],
+          [36, "coordinator.for"],
+          [36, "coordinator.submit"],
+          [36, "rollback.loadTarget"],
+          [38, "rollback.loadTarget.result"],
+          [46, "process.kill"],
+          [46, "leases.repairAfterOrphanReap"],
+          [46, "leases.repairAfterOrphanReap.result"],
+          [46, "git.checkBaseline"],
+          [46, "git.checkBaseline"],
+          [46, "process.kill"],
+          [46, "git.reset"],
+          [46, "git.reset"],
+          [46, "clock"],
+          [46, "lifecycle.trySet"],
+          [48, "protocol.ownerless"],
+          [49, "protocol.lockAggregate"],
+          [49, "protocol.lockAggregate"],
+          [51, "protocol.lifecycleEvent"],
+          [59, "publish"],
+          [59, "lifecycle.trySet.result"],
+          [59, "id"],
+          [59, "recovery.recordEvent"],
+          [60, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "89e77a36b53eff20f4097a73",
+        "statementCount": 60,
+        "statements": "fbad7eea1758e45065c5dc61",
+        "rows": "f16eb3576142b6b401680e4e",
+        "logs": [
+          "46 WARN  [rfc694-golden.resume-dependencies] stale runtime child reaped before task resume taskId=l6 nodeRunId=l6-a pid=96",
+          "46 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-a checkOnly=true",
+          "46 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-b checkOnly=true",
+          "46 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-a checkOnly=false",
+          "46 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-b checkOnly=false"
+        ]
+      }
+    ],
+    "R05 workspace refusals: preparing, pruning, pruned, unbound, missing, members, fences": [
+      {
+        "label": "refused: prep",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-repo-prep-incomplete",
+            "category": "conflict",
+            "message": "task 'prep' has no worktree yet; retry repository preparation instead of resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "5e9a9c8f17ca54f57727a931",
+        "statementCount": 2,
+        "statements": "7c248e8b63e4e492cb314d23",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruning",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workspace-pruning",
+            "category": "conflict",
+            "message": "task 'pruning' workspace is being reclaimed by GC",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "8a22cc33e720d3bf46846622",
+        "statementCount": 2,
+        "statements": "b16eb7178061aaaf0570501d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruned",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'pruned' worktree is unavailable; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "a7f72ae2219fb08684850e48",
+        "statementCount": 2,
+        "statements": "3c66451215c974da98414751",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: unbound",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'unbound' worktree is unavailable; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "a5944368be0c96974e17245e",
+        "statementCount": 2,
+        "statements": "3eac8285d183e1f0c3e995bf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: gone",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'gone' worktree is unavailable; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"]
+        ],
+        "stepDetails": "345a7d624e3b7bc5bb92f33b",
+        "statementCount": 2,
+        "statements": "b0eb1234a5b0a7adf21b7f57",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: members",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'members' has no remaining repository worktree; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "workspace.exists"],
+          [4, "workspace.exists"]
+        ],
+        "stepDetails": "53171e7fd5756f201cf02c0a",
+        "statementCount": 4,
+        "statements": "02edf66a28b6d8de6cbc5cbb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: closed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task 'closed' is fenced by an MR/PR closed event",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"]
+        ],
+        "stepDetails": "d830d0a72fa13b87ae9a8df5",
+        "statementCount": 4,
+        "statements": "d4416c72b2a03c2c05e61f53",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: merged",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task 'merged' is fenced by an MR/PR merged event",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"]
+        ],
+        "stepDetails": "e677849e01ed29e70de72b34",
+        "statementCount": 4,
+        "statements": "567ff863add21e4278d6ccad",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "one member worktree left: admitted",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "workspace.exists"],
+          [4, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [8, "history.check"],
+          [9, "history.decision"],
+          [9, "protocol.ownerless"],
+          [10, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [15, "protocol.generation.result"],
+          [16, "protocol.submitContinuation"],
+          [23, "protocol.submitContinuation.result"],
+          [23, "protocol.lifecycleEvent"],
+          [31, "publish"],
+          [34, "activity.isActive"],
+          [35, "coordinator.for"],
+          [35, "coordinator.submit"]
+        ],
+        "stepDetails": "4776b0323844e5fa5a54cb6d",
+        "statementCount": 35,
+        "statements": "e36d0124129ebe3b8c7b4278",
+        "rows": "3fff018c3c64e1332031763c",
+        "logs": []
+      }
+    ],
+    "G03 the frozen trigger preflight": [
+      {
+        "label": "preflight: ok",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "63c51636352fc595ad9a22c6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "5f7b9e78574494dd911afc56",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: corrupt",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "c63f44b8f8f20ae7239dff21",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: needs",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "agent",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "0af02ee9dc47bdfb2554191f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: needs-ok",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "79fe3da70bfd23a679b14444",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: missing",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "a90872a9a6d1b9ff3f4d33ae",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "candidate replaces the definition, not the trigger",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "agent",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "63c51636352fc595ad9a22c6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "route node retry: the preflight refuses before admission",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [6, "history.check"],
+          [7, "history.decision"]
+        ],
+        "stepDetails": "8193ec639bbc8e2dcc4e50de",
+        "statementCount": 13,
+        "statements": "77bbedc0fe322f68038f79d0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "13 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=trigger-context-invalid taskId=invalid operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "T01 retry without and with an authorization": [
+      {
+        "label": "boot retry (no authorization), scripted ids",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "retry.now"],
+          [2, "retry.id"],
+          [2, "retry.id"],
+          [3, "protocol.ownerless"],
+          [4, "protocol.lockAggregate"],
+          [4, "protocol.generation"],
+          [6, "clock"],
+          [9, "protocol.generation.result"],
+          [10, "protocol.submitContinuation"],
+          [17, "protocol.submitContinuation.result"],
+          [17, "protocol.lifecycleEvent"],
+          [25, "publish"],
+          [25, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "75a1eb0d82bde2e0a2d2408f",
+        "statementCount": 25,
+        "statements": "a506910cc1a68be5bcc93f12",
+        "rows": "d7d6e54f080c819f6cc5aa06",
+        "logs": []
+      },
+      {
+        "label": "actor retry with its command context",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "clock"],
+          [2, "id"],
+          [3, "protocol.ownerless"],
+          [4, "protocol.lockAggregate"],
+          [4, "protocol.generation"],
+          [6, "clock"],
+          [9, "protocol.generation.result"],
+          [10, "protocol.submitContinuation"],
+          [12, "id"],
+          [17, "protocol.submitContinuation.result"],
+          [17, "protocol.lifecycleEvent"],
+          [25, "publish"],
+          [25, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "9bfcf591a86b700e539efba0",
+        "statementCount": 25,
+        "statements": "7a14418d83db56b96826caab",
+        "rows": "6fd3c22df7bb49b6f14bc1ae",
+        "logs": []
+      }
+    ]
+  },
+  "postgresql": {
+    "R07 drive returns and the drive-time conflicts": [
+      {
+        "label": "terminal intent: silent return",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "d5cc5a876728c000b9598800",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "another action owns the intent",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "command identity belongs to another action",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "62b0c2ebdd6f0ff38f103eff",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "foreign intent payload",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "command identity belongs to another action",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "7358846c27341d12f270554a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "not admitted",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "resume command was not admitted",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 4,
+        "statements": "2afe64adfa0ce91fa0e58362",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "identity changed before drive",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "resume command identity changed before drive",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 0,
+        "statements": "4f53cda18c2baa0c0354bb5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active at drive: silent return",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [[4, "activity.isActive"]],
+        "stepDetails": "5b2e988c4194e840474998bd",
+        "statementCount": 4,
+        "statements": "0f85625aed4252699c5076f3",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "claimed intent drives (await-settle)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [4, "activity.isActive"],
+          [5, "coordinator.for"],
+          [5, "coordinator.submit"]
+        ],
+        "stepDetails": "bb7eca8ab58ba2832a808de9",
+        "statementCount": 5,
+        "statements": "3de930917bdcb303d814067d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "T03 retry admission: owner fence, CAS race and writer contention": [
+      {
+        "label": "claimed owner",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-execution-stale-owner",
+            "category": "conflict",
+            "message": "ownerless task mutation refused durable owner for 'owned'",
+            "details": {}
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [4, "protocol.ownerless"]
+        ],
+        "stepDetails": "3d62e20ed40dbcd999f1d548",
+        "statementCount": 6,
+        "statements": "2be3493c47d96095a17e9ff6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "status moved before the CAS",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'race' changed during repository preparation",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "clock"],
+          [2, "id"],
+          [2, "id"],
+          [4, "protocol.ownerless"],
+          [4, "hook.ownerless"],
+          [9, "protocol.lockAggregate"],
+          [10, "protocol.generation"],
+          [12, "clock"],
+          [16, "protocol.generation.result"]
+        ],
+        "stepDetails": "d5aa58cbd3c22d18e06cd97a",
+        "statementCount": 19,
+        "statements": "7586a3fa13af80342ce099fd",
+        "rows": "4b817fdce1c6cdac79294aa9",
+        "logs": []
+      },
+      {
+        "label": "contention at the submit",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "retry.now"],
+          [2, "retry.id"],
+          [2, "retry.id"],
+          [4, "protocol.ownerless"],
+          [5, "protocol.lockAggregate"],
+          [6, "protocol.generation"],
+          [8, "clock"],
+          [12, "protocol.generation.result"],
+          [14, "protocol.submitContinuation"],
+          [14, "contention.submitContinuation"],
+          [17, "protocol.ownerless"],
+          [18, "protocol.lockAggregate"],
+          [19, "protocol.generation"],
+          [21, "clock"],
+          [25, "protocol.generation.result"],
+          [27, "protocol.submitContinuation"],
+          [35, "protocol.submitContinuation.result"],
+          [35, "protocol.lifecycleEvent"],
+          [47, "publish"],
+          [47, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "f9eab65bc62120f2c8ad02b1",
+        "statementCount": 47,
+        "statements": "19a9a440c0f52d92fe8e23e6",
+        "rows": "e739f485fd4acadea4bce939",
+        "logs": []
+      }
+    ],
+    "R06 admission refusals: history, owner, CAS race, another winner": [
+      {
+        "label": "history restriction denies",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task hist has history-only resume dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": null,
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [9, "history.decision"]
+        ],
+        "stepDetails": "b36113236f290676bd7e1fb2",
+        "statementCount": 10,
+        "statements": "52e8e7607f30154d68ba2d9f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "history-only dependency",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task mode has unresolved resume dependencies",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"]
+        ],
+        "stepDetails": "d0abea0f6ec8cad53e467a84",
+        "statementCount": 12,
+        "statements": "06781f9c85965c1f3f449501",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "claimed owner: the ownerless fence refuses",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-execution-stale-owner",
+            "category": "conflict",
+            "message": "ownerless task mutation refused durable owner for 'owned'",
+            "details": {}
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"]
+        ],
+        "stepDetails": "7475e4da3dc5a115b50c2dec",
+        "statementCount": 12,
+        "statements": "b5cbf9e8c1f482885289589b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "status moved before the CAS",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "task 'race' changed state while admitting resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [10, "hook.ownerless"],
+          [15, "protocol.lockAggregate"],
+          [22, "history.check"],
+          [23, "history.decision"],
+          [23, "protocol.ownerless"],
+          [24, "protocol.lockAggregate"],
+          [25, "protocol.generation"],
+          [27, "clock"],
+          [31, "protocol.generation.result"]
+        ],
+        "stepDetails": "4f97c9ed4099f52a438f098d",
+        "statementCount": 34,
+        "statements": "ab7252688d7b731954a06cec",
+        "rows": "b1249acd5e6354936eeeee36",
+        "logs": []
+      },
+      {
+        "label": "another continuation won admission",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "resume-command-conflict",
+            "category": "conflict",
+            "message": "another continuation won admission",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"]
+        ],
+        "stepDetails": "03f072c2ba8a1320cd1f2f37",
+        "statementCount": 29,
+        "statements": "5324c3ffbd81197dfefa6d0f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R03 prepare refusals: missing, active, status, finalized call row": [
+      {
+        "label": "missing task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [[0, "activity.awaitReleasedSettled"]],
+        "stepDetails": "ce5ddeb111be91a32c8d2a39",
+        "statementCount": 1,
+        "statements": "880bcbf309a2af93654bcf8b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active at prepare",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "task 'busy' is actively running (scheduler attached); cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "c1aa448bba4b8e37cea5cfa5",
+        "statementCount": 1,
+        "statements": "e054d2faa64d42982d72588c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "done is not resumable",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-resumable",
+            "category": "conflict",
+            "message": "task 'done' is done; only [failed/interrupted/awaiting_review/awaiting_human] tasks can resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "6256f2d22be60e65936f8393",
+        "statementCount": 1,
+        "statements": "f2a9a255bac6f58e67deb719",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "child of a finalized call row",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "call-row-finalized",
+            "category": "conflict",
+            "message": "task 'kid-done' is a child execution whose call node run already settled ('done'); resume the parent's call node instead",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "d79f17736fc233c4bb990a17",
+        "statementCount": 2,
+        "statements": "c69c05bad4aa40b8a7b69264",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "child of a live call row: inherit-parent drive",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [3, "workspace.exists"],
+          [5, "id"],
+          [5, "clock"],
+          [10, "history.check"],
+          [11, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"]
+        ],
+        "stepDetails": "2fe46c67f00725e77c7a5f0b",
+        "statementCount": 46,
+        "statements": "76882770028ffa50141bd76f",
+        "rows": "374e978d667203cd62a170c3",
+        "logs": []
+      }
+    ],
+    "R09 rollback outcomes: held leases, missing owner, unsafe kills, lost snapshots": [
+      {
+        "label": "held lease taken after admission, its run missing",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "native runtime session owner node_run l1-ghost is missing",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"],
+          [44, "activity.isActive"],
+          [45, "coordinator.for"],
+          [45, "coordinator.submit"],
+          [45, "hook.coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [53, "clock"],
+          [53, "lifecycle.trySet"],
+          [55, "protocol.ownerless"],
+          [56, "protocol.lockAggregate"],
+          [57, "protocol.lockAggregate"],
+          [61, "protocol.lifecycleEvent"],
+          [73, "publish"],
+          [73, "lifecycle.trySet.result"],
+          [73, "id"],
+          [73, "recovery.recordEvent"],
+          [74, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "847d80ade59f548cd8a73922",
+        "statementCount": 74,
+        "statements": "0b9457850d4ee241efecc6d7",
+        "rows": "009c92c76857cd0ebb3208f6",
+        "logs": []
+      },
+      {
+        "label": "held lease kept after reap",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run l2-a retained a native runtime session lease after reap",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [56, "process.kill"],
+          [56, "leases.repairAfterOrphanReap"],
+          [56, "leases.repairAfterOrphanReap.result"],
+          [56, "clock"],
+          [56, "lifecycle.trySet"],
+          [58, "protocol.ownerless"],
+          [59, "protocol.lockAggregate"],
+          [60, "protocol.lockAggregate"],
+          [64, "protocol.lifecycleEvent"],
+          [76, "publish"],
+          [76, "lifecycle.trySet.result"],
+          [76, "id"],
+          [76, "recovery.recordEvent"],
+          [77, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "2c9072a2e69d9d3ab7c2e20d",
+        "statementCount": 77,
+        "statements": "7868da3640842f5c9cbaa722",
+        "rows": "6bcd00f8f52164cefb3c3a1f",
+        "logs": []
+      },
+      {
+        "label": "held lease, window expired",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run l3-a child reap could not be proven (window-expired, pid 98); refusing workspace rollback",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [56, "process.kill"],
+          [56, "clock"],
+          [56, "lifecycle.trySet"],
+          [58, "protocol.ownerless"],
+          [59, "protocol.lockAggregate"],
+          [60, "protocol.lockAggregate"],
+          [64, "protocol.lifecycleEvent"],
+          [76, "publish"],
+          [76, "lifecycle.trySet.result"],
+          [76, "id"],
+          [76, "recovery.recordEvent"],
+          [77, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "5924a254bbf5a54225eb5a43",
+        "statementCount": 77,
+        "statements": "a6c0ef3901a6bd0926ce351c",
+        "rows": "3b4212b492f8d4225c972477",
+        "logs": []
+      },
+      {
+        "label": "baseline missing",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run l4-a pre-snapshot is missing: snapshot of l4-a not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [56, "git.checkBaseline"],
+          [56, "clock"],
+          [56, "lifecycle.trySet"],
+          [58, "protocol.ownerless"],
+          [59, "protocol.lockAggregate"],
+          [60, "protocol.lockAggregate"],
+          [64, "protocol.lifecycleEvent"],
+          [76, "publish"],
+          [76, "lifecycle.trySet.result"],
+          [76, "id"],
+          [76, "recovery.recordEvent"],
+          [77, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "7ef122cdcede24dec7945fd3",
+        "statementCount": 77,
+        "statements": "ce298d67ef9b3905cb0c1b21",
+        "rows": "ac557781fcbabcfa258da68a",
+        "logs": [
+          "56 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l4-a checkOnly=true"
+        ]
+      },
+      {
+        "label": "kill failed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "live-child-survived",
+            "category": "conflict",
+            "message": "node_run l5-a child reap could not be proven (kill-failed, pid 97); refusing workspace rollback",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [56, "git.checkBaseline"],
+          [56, "process.kill"],
+          [56, "clock"],
+          [56, "lifecycle.trySet"],
+          [58, "protocol.ownerless"],
+          [59, "protocol.lockAggregate"],
+          [60, "protocol.lockAggregate"],
+          [64, "protocol.lifecycleEvent"],
+          [76, "publish"],
+          [76, "lifecycle.trySet.result"],
+          [76, "id"],
+          [76, "recovery.recordEvent"],
+          [77, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "1a69af8312613a62d041a20b",
+        "statementCount": 77,
+        "statements": "8e98cb40271191f891375f0c",
+        "rows": "fc9dd3117314e0b467e57106",
+        "logs": [
+          "56 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l5-a checkOnly=true"
+        ]
+      },
+      {
+        "label": "plain run, the engine drives",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"],
+          [44, "activity.isActive"],
+          [45, "coordinator.for"],
+          [45, "coordinator.submit"],
+          [45, "rollback.loadTarget"],
+          [47, "rollback.loadTarget.result"],
+          [52, "coordinator.continuation"],
+          [52, "engine.drive"]
+        ],
+        "stepDetails": "ee2f347efaac1274d5c87b8e",
+        "statementCount": 52,
+        "statements": "660d8f344fcad45ee71f37b5",
+        "rows": "f16a064ae6f3a642d439af5b",
+        "logs": []
+      },
+      {
+        "label": "the task vanished before the rollback",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'l8' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"],
+          [44, "activity.isActive"],
+          [45, "coordinator.for"],
+          [45, "coordinator.submit"],
+          [45, "hook.coordinator.submit"],
+          [49, "rollback.loadTarget"],
+          [50, "rollback.loadTarget.result"],
+          [50, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "41c8e210e4b38279949ff96a",
+        "statementCount": 50,
+        "statements": "468b5befcf1bf791bee8f317",
+        "rows": "5342d920d73c082898503a96",
+        "logs": []
+      },
+      {
+        "label": "held lease repaired, reset finds the snapshot gone",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "snapshot-lost",
+            "category": "conflict",
+            "message": "node_run l6-b pre-snapshot is missing: snapshot of l6-b not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [57, "process.kill"],
+          [57, "leases.repairAfterOrphanReap"],
+          [57, "leases.repairAfterOrphanReap.result"],
+          [57, "git.checkBaseline"],
+          [57, "git.checkBaseline"],
+          [57, "process.kill"],
+          [57, "git.reset"],
+          [57, "git.reset"],
+          [57, "clock"],
+          [57, "lifecycle.trySet"],
+          [59, "protocol.ownerless"],
+          [60, "protocol.lockAggregate"],
+          [61, "protocol.lockAggregate"],
+          [65, "protocol.lifecycleEvent"],
+          [77, "publish"],
+          [77, "lifecycle.trySet.result"],
+          [77, "id"],
+          [77, "recovery.recordEvent"],
+          [78, "coordinator.continuation.error"]
+        ],
+        "stepDetails": "618b1cc2e389bd21e5b6275e",
+        "statementCount": 78,
+        "statements": "39bd8c5b311618adcb1ba274",
+        "rows": "d67ab692a993489eb8b02bd7",
+        "logs": [
+          "57 WARN  [rfc694-golden.resume-dependencies] stale runtime child reaped before task resume taskId=l6 nodeRunId=l6-a pid=96",
+          "57 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-a checkOnly=true",
+          "57 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-b checkOnly=true",
+          "57 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-a checkOnly=false",
+          "57 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=l6-b checkOnly=false"
+        ]
+      }
+    ],
+    "R11 the engine resumeChild and the route resume": [
+      {
+        "label": "engine resumeChild",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [3, "workspace.exists"],
+          [5, "id"],
+          [5, "clock"],
+          [10, "history.check"],
+          [11, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"]
+        ],
+        "stepDetails": "dcd91a065383afbbd2c3f8d0",
+        "statementCount": 46,
+        "statements": "c15a2c9606f765fb3c8dba7f",
+        "rows": "bb3b7da68d7c5bfeeb110b50",
+        "logs": []
+      },
+      {
+        "label": "route resume",
+        "outcome": {
+          "ok": "91f7320c17e7ebfb8ceface2"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"],
+          [44, "activity.isActive"],
+          [45, "coordinator.for"],
+          [45, "coordinator.submit"]
+        ],
+        "stepDetails": "cbe3ed89c4fbeabdcfb3df3f",
+        "statementCount": 49,
+        "statements": "ab58baba8d1846cf1f53a476",
+        "rows": "66389851a75c69fb61a37308",
+        "logs": [
+          "49 INFO  [task-command] task command command=task.resume outcome=ok taskId=route operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R01 participant resume: admission, drive and the rollback after admission": [
+      {
+        "label": "internal resume (no context): killed child, resets",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"],
+          [46, "rollback.loadTarget"],
+          [48, "rollback.loadTarget.result"],
+          [58, "git.checkBaseline"],
+          [58, "git.checkBaseline"],
+          [58, "process.kill"],
+          [58, "process.kill"],
+          [58, "git.reset"],
+          [58, "git.reset"],
+          [58, "coordinator.continuation"]
+        ],
+        "stepDetails": "ee2fd348bfc033454a0bd7da",
+        "statementCount": 58,
+        "statements": "4f68137356f949c8faa5b77d",
+        "rows": "0ac6d8ee95f65c57a32aa27c",
+        "logs": [
+          "58 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-m checkOnly=true",
+          "58 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-z checkOnly=true",
+          "58 WARN  [rfc694-golden.resume-dependencies] stale runtime child reaped before task resume taskId=r1 nodeRunId=r1-m pid=4242",
+          "58 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-m checkOnly=false",
+          "58 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=r1-z checkOnly=false"
+        ]
+      }
+    ],
+    "G03 the frozen trigger preflight": [
+      {
+        "label": "preflight: ok",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "23af856e647344e87dd93857",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: invalid",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "ad3e8cf6b3cf64748a8fb852",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: corrupt",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "90da76c748974c4eef789ef8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: needs",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "agent",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "3abb277131f822c05c743ce8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: needs-ok",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "7be3f9635d10dc78aa1009e0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "preflight: missing",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "865aa7d100b79424fa79a8fa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "candidate replaces the definition, not the trigger",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "agent",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "23af856e647344e87dd93857",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "route node retry: the preflight refuses before admission",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"]
+        ],
+        "stepDetails": "357ee97cf3d4b012d96e415f",
+        "statementCount": 14,
+        "statements": "4792adfa2a663dd981d25662",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "14 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=trigger-context-invalid taskId=invalid operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "T01 retry without and with an authorization": [
+      {
+        "label": "boot retry (no authorization), scripted ids",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "retry.now"],
+          [2, "retry.id"],
+          [2, "retry.id"],
+          [4, "protocol.ownerless"],
+          [5, "protocol.lockAggregate"],
+          [6, "protocol.generation"],
+          [8, "clock"],
+          [12, "protocol.generation.result"],
+          [14, "protocol.submitContinuation"],
+          [22, "protocol.submitContinuation.result"],
+          [22, "protocol.lifecycleEvent"],
+          [34, "publish"],
+          [34, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "d5ebc82fee8e8cc4ef9250dd",
+        "statementCount": 34,
+        "statements": "659d76764ee66b71e8b2e596",
+        "rows": "25f0d1c9ed0c90e23ee28b45",
+        "logs": []
+      },
+      {
+        "label": "actor retry with its command context",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"],
+          [2, "clock"],
+          [2, "id"],
+          [4, "protocol.ownerless"],
+          [5, "protocol.lockAggregate"],
+          [6, "protocol.generation"],
+          [8, "clock"],
+          [12, "protocol.generation.result"],
+          [14, "protocol.submitContinuation"],
+          [16, "id"],
+          [22, "protocol.submitContinuation.result"],
+          [22, "protocol.lifecycleEvent"],
+          [34, "publish"],
+          [34, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "281e256569b418ac6929c6d2",
+        "statementCount": 34,
+        "statements": "276530007fff2e3bac8e8e72",
+        "rows": "25d558ddc950ab5f64879d17",
+        "logs": []
+      }
+    ],
+    "G01 the history check batches 401 dependencies": [
+      {
+        "label": "two batches, all executable",
+        "outcome": {
+          "ok": "9283336851ad6c08f5a18bef"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [12, "protocol.ownerless"],
+          [13, "protocol.lockAggregate"],
+          [14, "protocol.generation"],
+          [16, "clock"],
+          [20, "protocol.generation.result"],
+          [22, "protocol.submitContinuation"],
+          [30, "protocol.submitContinuation.result"],
+          [30, "protocol.lifecycleEvent"],
+          [42, "publish"]
+        ],
+        "stepDetails": "16ef2de54dd729725ada3073",
+        "statementCount": 42,
+        "statements": "9f5bd7b13810e50fcc8a8bd2",
+        "rows": "bc6dbd749c69a13efa20d50b",
+        "logs": []
+      },
+      {
+        "label": "two batches, the last holds a history-only run",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task wide-bad has unresolved resume dependencies",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"]
+        ],
+        "stepDetails": "880ef9805314413f4014055d",
+        "statementCount": 13,
+        "statements": "a742259ccc6dff4b54953600",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R04 frozen trigger: authoritative refusal, and a corrupt snapshot swallowed": [
+      {
+        "label": "valid snapshot needs a trigger: 422",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-missing",
+            "category": "validation",
+            "message": "workflow requires event trigger context",
+            "details": {
+              "source": "webhook",
+              "field": "comment_text",
+              "nodeId": "agent",
+              "pointer": "/nodes/0/promptTemplate"
+            }
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "fd40f622dc4072e4138fb50d",
+        "statementCount": 1,
+        "statements": "90dbcb566d95cd67ab9165ef",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "corrupt snapshot with an invalid trigger: resumes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"],
+          [44, "activity.isActive"],
+          [45, "coordinator.for"],
+          [45, "coordinator.submit"]
+        ],
+        "stepDetails": "fba0ee4eb2cc05e07c498094",
+        "statementCount": 45,
+        "statements": "457ae60bdc085213b7902683",
+        "rows": "a2bb9a950713117aabaab344",
+        "logs": []
+      },
+      {
+        "label": "valid snapshot with an invalid trigger",
+        "outcome": {
+          "error": {
+            "class": "ValidationError",
+            "code": "trigger-context-invalid",
+            "category": "validation",
+            "message": "the frozen task trigger context is invalid",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "a0a9a79e8086caac84b0d1dc",
+        "statementCount": 1,
+        "statements": "7c322f37ff913c47a8cbcdff",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R05 workspace refusals: preparing, pruning, pruned, unbound, missing, members, fences": [
+      {
+        "label": "refused: prep",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-repo-prep-incomplete",
+            "category": "conflict",
+            "message": "task 'prep' has no worktree yet; retry repository preparation instead of resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "5e9a9c8f17ca54f57727a931",
+        "statementCount": 2,
+        "statements": "45fb217245b461ac1783599b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruning",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workspace-pruning",
+            "category": "conflict",
+            "message": "task 'pruning' workspace is being reclaimed by GC",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "8a22cc33e720d3bf46846622",
+        "statementCount": 2,
+        "statements": "8a8108c394b4d0c075085a90",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruned",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'pruned' worktree is unavailable; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "a7f72ae2219fb08684850e48",
+        "statementCount": 2,
+        "statements": "1bdc6bc9db0cdd0e2a368b54",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: unbound",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'unbound' worktree is unavailable; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"]
+        ],
+        "stepDetails": "a5944368be0c96974e17245e",
+        "statementCount": 2,
+        "statements": "5c29248e5e1648d82e5144e7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: gone",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'gone' worktree is unavailable; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"]
+        ],
+        "stepDetails": "345a7d624e3b7bc5bb92f33b",
+        "statementCount": 2,
+        "statements": "0f17d636d20965a9f1179376",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: members",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "task-worktree-missing",
+            "category": "gone",
+            "message": "task 'members' has no remaining repository worktree; cannot resume",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "workspace.exists"],
+          [4, "workspace.exists"]
+        ],
+        "stepDetails": "53171e7fd5756f201cf02c0a",
+        "statementCount": 4,
+        "statements": "1482eb52fc054dba409ab43e",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: closed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task 'closed' is fenced by an MR/PR closed event",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"]
+        ],
+        "stepDetails": "d830d0a72fa13b87ae9a8df5",
+        "statementCount": 4,
+        "statements": "0ecd9fa2c99ca4e09376faf2",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: merged",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task 'merged' is fenced by an MR/PR merged event",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"]
+        ],
+        "stepDetails": "e677849e01ed29e70de72b34",
+        "statementCount": 4,
+        "statements": "605e45a601e2e5dad7281ff8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "one member worktree left: admitted",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "workspace.exists"],
+          [4, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"],
+          [44, "activity.isActive"],
+          [45, "coordinator.for"],
+          [45, "coordinator.submit"]
+        ],
+        "stepDetails": "9b4c578dcea9253abb1a4128",
+        "statementCount": 45,
+        "statements": "78a46a2d70792cdf454735a8",
+        "rows": "8fdfa9f9630ee05de7252fce",
+        "logs": []
+      }
+    ],
+    "R08 prepare then drive with a recovery continuation": [
+      {
+        "label": "prepare",
+        "outcome": {
+          "ok": "8a1874c0a463552867afb4be"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"]
+        ],
+        "stepDetails": "efb643214e60dfacbf218d94",
+        "statementCount": 41,
+        "statements": "3da37d699e5540f8b8bd09fb",
+        "rows": "db0d78efc4c905e5a38a137e",
+        "logs": []
+      },
+      {
+        "label": "drive with the continuation (not ready)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [4, "activity.isActive"],
+          [5, "coordinator.for"],
+          [5, "coordinator.submit"],
+          [5, "continuation.prepare"],
+          [5, "rollback.loadTarget"],
+          [7, "rollback.loadTarget.result"],
+          [15, "git.checkBaseline"],
+          [15, "process.kill"],
+          [15, "git.reset"],
+          [15, "coordinator.continuation"],
+          [15, "continuation.ready"]
+        ],
+        "stepDetails": "2f93ac62ccdef6bf9ac79f41",
+        "statementCount": 15,
+        "statements": "81fb265df55b4d983ae712dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "15 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=c1-a checkOnly=true",
+          "15 WARN  [task-execution.postgresql-child-lifecycle] rfc694 golden: rollback logger probe runId=c1-a checkOnly=false"
+        ]
+      },
+      {
+        "label": "prepare a second",
+        "outcome": {
+          "ok": "51bbdf46a69198ea63030eeb"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [11, "protocol.lockAggregate"],
+          [12, "protocol.generation"],
+          [14, "clock"],
+          [18, "protocol.generation.result"],
+          [20, "protocol.submitContinuation"],
+          [28, "protocol.submitContinuation.result"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "publish"]
+        ],
+        "stepDetails": "257c28a231a07f132fa85239",
+        "statementCount": 40,
+        "statements": "ea56b79af6a5d30515c82863",
+        "rows": "8b1fa1a955229c1392179590",
+        "logs": []
+      },
+      {
+        "label": "drive with a ready continuation: the engine drives",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [4, "activity.isActive"],
+          [5, "coordinator.for"],
+          [5, "coordinator.submit"],
+          [5, "continuation.prepare"],
+          [5, "rollback.loadTarget"],
+          [7, "rollback.loadTarget.result"],
+          [12, "coordinator.continuation"],
+          [12, "continuation.ready"],
+          [12, "engine.drive"]
+        ],
+        "stepDetails": "f680f65a97cc642de1657b45",
+        "statementCount": 12,
+        "statements": "c1d9d5666e61c78cba947493",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "T02 retry refusals before admission": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "1268bd3ae23652bacbfab4c0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'busy' has an active scheduler attached",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "c1aa448bba4b8e37cea5cfa5",
+        "statementCount": 1,
+        "statements": "18cf99282d0b937664d3bffa",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: running",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-still-running",
+            "category": "conflict",
+            "message": "task 'running' is running; repository preparation cannot be retried",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "6ad7b198f8b540fbd782649a",
+        "statementCount": 1,
+        "statements": "da2150c8d1428ede0dda1e04",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: bound",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-already-complete",
+            "category": "conflict",
+            "message": "task 'bound' already has a materialized workspace",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "2d53821b763571b6f58e4e7e",
+        "statementCount": 1,
+        "statements": "468e5ce0be6e752cf59e07f4",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruned",
+        "outcome": {
+          "error": {
+            "class": "DomainError",
+            "code": "workspace-pruned",
+            "category": "gone",
+            "message": "task 'pruned' workspace was reclaimed",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "a7f72ae2219fb08684850e48",
+        "statementCount": 1,
+        "statements": "9f039c17e39da1f162ddd384",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: pruning",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "workspace-pruning",
+            "category": "conflict",
+            "message": "task 'pruning' workspace is being reclaimed",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "8a22cc33e720d3bf46846622",
+        "statementCount": 1,
+        "statements": "fd1e57a6c58a160b378bee53",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: closed",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-closed",
+            "category": "conflict",
+            "message": "task 'closed' is fenced by its source termination",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "7783856c48b7f49dda1a7e20",
+        "statementCount": 1,
+        "statements": "bc87afdf476690b61cc1a5fb",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: merged",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-source-terminal-merged",
+            "category": "conflict",
+            "message": "task 'merged' is fenced by its source termination",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "07baf384935a49f89f1068f9",
+        "statementCount": 1,
+        "statements": "44077a6233b7b2ccd1e20ec6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: no-run",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-run-missing",
+            "category": "conflict",
+            "message": "task 'no-run' has no repository-preparation attempt to retry",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "2507bbdc0f3784e9fa14ddd7",
+        "statementCount": 2,
+        "statements": "6dbb0b72dd8ec8dcba0f93c5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: done-run",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-not-retryable",
+            "category": "conflict",
+            "message": "repository preparation for task 'done-run' is 'done'",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "9a8e1ae9a8fbff6f432c057d",
+        "statementCount": 2,
+        "statements": "1327a90eafb8a0db39e87c05",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: no-source",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "repo-prep-source-unavailable",
+            "category": "conflict",
+            "message": "task 'no-source' has no persisted repository preparation source",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "5b843d70b2792cc021c40002",
+        "statementCount": 2,
+        "statements": "c8a9da54c19530f1fc7dfd1f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "refused: half-git",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-git-identity-incomplete",
+            "category": "conflict",
+            "message": "task 'half-git' has an incomplete frozen Git identity",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "retry.awaitTaskSettled"],
+          [1, "retry.isTaskActive"]
+        ],
+        "stepDetails": "dd7f23a5a06e6808f0ee1b87",
+        "statementCount": 2,
+        "statements": "e02d6816da6c766a473c0f05",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "R10 the admission replays on writer contention": [
+      {
+        "label": "contention at the submit (after the generation opened)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [21, "contention.submitContinuation"],
+          [27, "history.check"],
+          [28, "history.decision"],
+          [29, "protocol.ownerless"],
+          [30, "protocol.lockAggregate"],
+          [31, "protocol.generation"],
+          [33, "clock"],
+          [37, "protocol.generation.result"],
+          [39, "protocol.submitContinuation"],
+          [47, "protocol.submitContinuation.result"],
+          [47, "protocol.lifecycleEvent"],
+          [59, "publish"],
+          [63, "activity.isActive"],
+          [64, "coordinator.for"],
+          [64, "coordinator.submit"]
+        ],
+        "stepDetails": "88dca1c0bfe6066406265200",
+        "statementCount": 64,
+        "statements": "4aef3670b16181526b1cb7d7",
+        "rows": "ccceacb30b8a3f2fa4c6d629",
+        "logs": []
+      },
+      {
+        "label": "contention at the ownerless fence",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "id"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [10, "protocol.ownerless"],
+          [10, "contention.ownerless"],
+          [16, "history.check"],
+          [17, "history.decision"],
+          [17, "protocol.ownerless"],
+          [18, "protocol.lockAggregate"],
+          [19, "protocol.generation"],
+          [21, "clock"],
+          [25, "protocol.generation.result"],
+          [27, "protocol.submitContinuation"],
+          [35, "protocol.submitContinuation.result"],
+          [35, "protocol.lifecycleEvent"],
+          [47, "publish"],
+          [51, "activity.isActive"],
+          [52, "coordinator.for"],
+          [52, "coordinator.submit"]
+        ],
+        "stepDetails": "aed33a6db8ac822dae4ff241",
+        "statementCount": 52,
+        "statements": "35be7119f55f0db530452090",
+        "rows": "93118c4bc924b96c00ae95fd",
+        "logs": []
+      }
+    ],
+    "T04 the route retry of __repo_prep__ and the boot auto-resume": [
+      {
+        "label": "route retry of the preparation",
+        "outcome": {
+          "ok": "6c5fbcee5db0241a6b0162b7"
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [15, "retry.awaitTaskSettled"],
+          [15, "retry.isTaskActive"],
+          [16, "clock"],
+          [16, "id"],
+          [18, "protocol.ownerless"],
+          [19, "protocol.lockAggregate"],
+          [20, "protocol.generation"],
+          [22, "clock"],
+          [26, "protocol.generation.result"],
+          [28, "protocol.submitContinuation"],
+          [30, "id"],
+          [36, "protocol.submitContinuation.result"],
+          [36, "protocol.lifecycleEvent"],
+          [48, "publish"],
+          [48, "retry.coordinator.submit"]
+        ],
+        "stepDetails": "4a6a993acbaea4e8b076ccf6",
+        "statementCount": 52,
+        "statements": "86baf4ca46df327f9ab5780a",
+        "rows": "7b101ae088d5875a9c4ae85e",
+        "logs": [
+          "52 INFO  [task-command] task command command=task.retry-node outcome=ok taskId=route-prep operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "boot auto-resume: one preparation, one run",
+        "outcome": {
+          "ok": "3b5743b08e2fc3c99c3451ce"
+        },
+        "steps": [
+          [4, "clock"],
+          [11, "retry.awaitTaskSettled"],
+          [11, "retry.isTaskActive"],
+          [12, "clock"],
+          [12, "id"],
+          [12, "id"],
+          [14, "protocol.ownerless"],
+          [15, "protocol.lockAggregate"],
+          [16, "protocol.generation"],
+          [18, "clock"],
+          [22, "protocol.generation.result"],
+          [24, "protocol.submitContinuation"],
+          [32, "protocol.submitContinuation.result"],
+          [32, "protocol.lifecycleEvent"],
+          [44, "publish"],
+          [44, "retry.coordinator.submit"],
+          [44, "clock"],
+          [44, "id"],
+          [44, "recovery.recordEvent"],
+          [46, "clock"],
+          [52, "activity.awaitReleasedSettled"],
+          [53, "activity.isActive"],
+          [54, "workspace.exists"],
+          [56, "id"],
+          [56, "clock"],
+          [61, "history.check"],
+          [62, "history.decision"],
+          [63, "protocol.ownerless"],
+          [64, "protocol.lockAggregate"],
+          [65, "protocol.generation"],
+          [67, "clock"],
+          [71, "protocol.generation.result"],
+          [73, "protocol.submitContinuation"],
+          [81, "protocol.submitContinuation.result"],
+          [81, "protocol.lifecycleEvent"],
+          [93, "publish"],
+          [97, "activity.isActive"],
+          [98, "coordinator.for"],
+          [98, "coordinator.submit"],
+          [98, "clock"],
+          [98, "id"],
+          [98, "recovery.recordEvent"]
+        ],
+        "stepDetails": "7195dc2621b61328a2d8f3e5",
+        "statementCount": 99,
+        "statements": "f6eaa3cb52344a969d5632af",
+        "rows": "7a28ed2d416a3b59686c5688",
+        "logs": [
+          "99 INFO  [auto-resume] boot auto-resume swept interrupted tasks resumed=2 skipped=0"
+        ]
+      }
+    ],
+    "G02 the route node retry checks the history in both transactions": [
+      {
+        "label": "the snapshot read denies",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task nr has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "nr-a",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [7, "history.decision"]
+        ],
+        "stepDetails": "b54667b4f3704fc9bca83a43",
+        "statementCount": 8,
+        "statements": "09725171300ce695088cc39c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "8 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=nr operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "the admission denies",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "history-only",
+            "category": "conflict",
+            "message": "task nr2 has history-only retry dependencies",
+            "details": {
+              "restrictions": [
+                {
+                  "runId": "nr2-a",
+                  "execution": "history-only"
+                }
+              ]
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [7, "history.check"],
+          [8, "history.decision"],
+          [14, "clock"],
+          [19, "history.check"],
+          [19, "history.decision"]
+        ],
+        "stepDetails": "7585e882fe4eebc00b69b269",
+        "statementCount": 20,
+        "statements": "d89e8d2bce48622e0eae446f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": [
+          "20 WARN  [task-command] task command command=task.retry-node outcome=failed errorCode=history-only taskId=nr2 operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      }
+    ],
+    "R02 participant resume with a command context and an actor": [
+      {
+        "label": "resume with context and actor",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "activity.awaitReleasedSettled"],
+          [1, "activity.isActive"],
+          [2, "workspace.exists"],
+          [4, "clock"],
+          [9, "history.check"],
+          [10, "history.decision"],
+          [11, "protocol.ownerless"],
+          [12, "protocol.lockAggregate"],
+          [13, "protocol.generation"],
+          [15, "clock"],
+          [19, "protocol.generation.result"],
+          [21, "protocol.submitContinuation"],
+          [23, "id"],
+          [29, "protocol.submitContinuation.result"],
+          [29, "protocol.lifecycleEvent"],
+          [41, "publish"],
+          [45, "activity.isActive"],
+          [46, "coordinator.for"],
+          [46, "coordinator.submit"]
+        ],
+        "stepDetails": "05cd1f82b15bef43c20c8703",
+        "statementCount": 46,
+        "statements": "ce8565fcb1b1ef63c505d084",
+        "rows": "f4e996001bae5cf2f0261ac6",
+        "logs": []
+      }
+    ]
+  }
+}

@@ -1,20 +1,28 @@
 // RFC-681 (RFC-294 S15 batch 4a) — the reads and gates the task route commands share, moved from
 // `infrastructure/taskRouteOperations.ts` (HEAD 68a8a1b0) with their bodies unchanged except that each statement became
 // a call of the commands' read port (`application/ports/taskRouteCommands.ts`): the task row with its 404, the frozen
-// definition decode, the manual-execution gate and the visible-workflow read.
+// definition decode, the manual-execution gate and the visible-workflow read. RFC-694: the frozen task trigger preflight
+// (moved verbatim from the deleted `infrastructure/frozenTaskTriggerPreflight.ts`, HEAD c5d064a) reads its row through
+// the same port.
 import {
   WorkflowDefinitionSchema,
   migrateWorkflowDefinitionToLatest,
+  parseTriggerContextJson,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
+import { assertTriggerPreflight } from '@/modules/resource-catalog/public/queries'
 import type { FrozenTaskExecutionResourceSnapshot } from '@/modules/resource-catalog/public/types'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
-import { NotFoundError } from '@/platform/errors/domainErrors'
+import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { decodeTaskWorkgroupLaunchConfig } from '../../domain/taskWorkgroupConfig'
 import { isTurnEngineTaskSubject, taskSubjectFromDefinition } from '../../domain/taskSubject'
 import type { Actor } from '../ports/actor'
 import type { TaskExecutionResourceAuthority } from '../ports/taskExecutionResourceSnapshots'
-import type { TaskRouteCommandReads, TaskRouteTaskRow } from '../ports/taskRouteCommands'
+import type {
+  FrozenTaskTriggerRow,
+  TaskRouteCommandReads,
+  TaskRouteTaskRow,
+} from '../ports/taskRouteCommands'
 
 function parseJson(raw: string | null | undefined, fallback: unknown): unknown {
   if (raw === null || raw === undefined || raw === '') return fallback
@@ -121,5 +129,49 @@ export async function loadVisibleWorkflow(
         { kind: 'workflow-launch', workflowId },
       ]),
     ),
+  }
+}
+
+/** 调用方可以给一份候选 root+closure（syncWorkflow 换定义时用），但绝不能替换 trigger 源。 */
+export type FrozenTaskTriggerCandidate = Pick<
+  FrozenTaskTriggerRow,
+  'workflowSnapshot' | 'refClosureJson'
+>
+
+/**
+ * RFC-292 —— resume / retry / syncWorkflow 的任务行权威预检。
+ *
+ * webhook 上下文永远从 **durable 任务行**重读；它必须落在准入 CAS **之前**，否则一个注定
+ * 被拒的重试 / 同步会先把任务状态推走、铸出「queued for retry」的假尝试，然后才拒绝。
+ *
+ * RFC-359 W8：一份实现，两个 provider 共用（此前两份逐字相同的私有副本）。RFC-694：判据与 422 在这里，
+ * 那一行读是命令读端口的 `frozenTrigger`（根句柄）；与续跑私有的 `validateFrozenTrigger` 不是孪生——坏快照加
+ * 非法触发器时续跑吞掉错误继续，这里先抛 422；任务行缺失时这里静默返回。
+ */
+export async function assertFrozenTaskTriggerPreflight(
+  reads: Pick<TaskRouteCommandReads, 'frozenTrigger'>,
+  taskId: string,
+  candidate?: FrozenTaskTriggerCandidate,
+): Promise<void> {
+  const frozen = (await reads.frozenTrigger(taskId))[0]
+  if (frozen === undefined) return
+
+  const source = parseTriggerContextJson(frozen.triggerContextJson)
+  if (source.kind === 'invalid') {
+    throw new ValidationError(
+      'trigger-context-invalid',
+      'the frozen task trigger context is invalid',
+    )
+  }
+  const selected = candidate ?? frozen
+  try {
+    const root = migrateWorkflowDefinitionToLatest(
+      WorkflowDefinitionSchema.parse(JSON.parse(selected.workflowSnapshot)),
+    )
+    assertTriggerPreflight({ root, closureJson: selected.refClosureJson, source })
+  } catch (error) {
+    // 历史上损坏的工作流快照保留既有的恢复姿势；来自**合法**快照的 trigger 失败是权威的，
+    // 必须先于任何生命周期 / 调度副作用发生。
+    if (error instanceof ValidationError && error.code.startsWith('trigger-')) throw error
   }
 }

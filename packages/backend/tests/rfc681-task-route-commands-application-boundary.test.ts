@@ -109,13 +109,12 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
 const MOVED_NAMES = Object.values(MOVED).flat()
 /** Unrelated task-execution declarations that share a moved name (they predate RFC-681), pinned one by one. */
 const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
-  // The repository preparation retry's own (different) status list.
-  RETRYABLE_TASK_STATUSES: [`${TE}infrastructure/repositoryPreparationRetryCommand`],
+  // RFC-694: the repository preparation retry's own (different) status list left with its deleted file for domain,
+  // renamed (`REPOSITORY_PREPARATION_RETRYABLE_TASK_STATUSES`), so no homonym is left.
 }
 /** The session's members (HEAD's statements inside the four transaction callbacks), and how often HEAD issued each. */
 const SESSION_CALLS: Readonly<Record<string, number>> = {
   findTaskRun: 1,
-  assertHistoryExecutable: 2,
   listRunsWithCheckpoints: 1,
   interruptForRetry: 1,
   appendLifecycleTransition: 2,
@@ -370,6 +369,15 @@ function sessionMembers(
   const visit = (node: ts.Node) => {
     if (ts.isObjectLiteralExpression(node)) {
       for (const property of node.properties) {
+        // RFC-694: the history executable check's statements are the shared fragment, spread in once (its members are
+        // pinned by the RFC-694 guard); any other spread is reported as a member.
+        if (
+          ts.isSpreadAssignment(property) &&
+          flat(property.expression.getText(sf)) ===
+            'createTaskHistoryExecutableSession(tx, historyRestrictions)'
+        ) {
+          continue
+        }
         if (!ts.isMethodDeclaration(property) || property.body === undefined) {
           // A member written as a property (an arrow, a value) is a member too: it is reported, never skipped.
           out.set(property.name?.getText(sf) ?? '?', {
@@ -621,7 +629,7 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'await dependencies.store.transactions.snapshotRead(async (session) => {',
       'await session.findTaskRun(input.taskId, input.nodeRunId)',
       'throw new NotFoundError(',
-      "await session.assertHistoryExecutable('retry', input.taskId, [input.nodeRunId])",
+      "await assertTaskHistoryExecutable(session, 'retry', input.taskId, [input.nodeRunId])",
       'return session.listRunsWithCheckpoints(input.taskId)',
       'runs.find((row) => row.id === input.nodeRunId)',
       'throw new NotFoundError(',
@@ -631,7 +639,7 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'await dependencies.repositoryPreparationRetry.retry(input.taskId, {',
       'await dependencies.store.reads.loadTask(input.taskId)',
       'return prepared',
-      'await dependencies.store.reads.assertFrozenTriggerPreflight(input.taskId)',
+      'await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId)',
       'assertNotSourceTerminated(task)',
       'frozenDefinitionOf(task)',
       'if (!canceledWrapperRevival) {',
@@ -640,7 +648,7 @@ const ORDER: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       'const now = dependencies.now?.() ?? Date.now()',
       'const identity = taskCommandEventIdentity(input.context)',
       'await dependencies.store.transactions.serializable(async (session) => {',
-      "await session.assertHistoryExecutable('retry', input.taskId, [input.nodeRunId])",
+      "await assertTaskHistoryExecutable(session, 'retry', input.taskId, [input.nodeRunId])",
       'await session.interruptForRetry({',
       'throw new ConflictError(',
       'await session.appendLifecycleTransition({',
@@ -975,6 +983,14 @@ describe('RFC-681 ③ statements only in the session', () => {
     const texts = APPLICATION.map((rel) => code(rel, read(rel)))
     expect(sessionCallCounts(texts)).toEqual(SESSION_CALLS)
     expect(sessionCallCounts([...texts, 'await session.mintNodeRun({})'])['mintNodeRun']).toBe(2)
+    // RFC-694: HEAD's two history checks (the snapshot read and the admission) are the application's check over the
+    // session's fragment, once each.
+    expect(
+      texts.reduce(
+        (sum, text) => sum + count(text, 'await assertTaskHistoryExecutable(session, '),
+        0,
+      ),
+    ).toBe(2)
   })
 })
 
@@ -1083,10 +1099,13 @@ describe('RFC-681 ⑤ HEAD order, draws, error sites, allowTerminal', () => {
       )
     expect(orderFindings('retry', moved, ORDER['retryNodeProjection']![1]).length).toBe(1)
     const preflight = retry
-      .replace('await dependencies.store.reads.assertFrozenTriggerPreflight(input.taskId);', '')
+      .replace(
+        'await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId);',
+        '',
+      )
       .replace(
         'assertNotSourceTerminated(task);',
-        'assertNotSourceTerminated(task); await dependencies.store.reads.assertFrozenTriggerPreflight(input.taskId);',
+        'assertNotSourceTerminated(task); await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId);',
       )
     expect(orderFindings('retry', preflight, ORDER['retryNodeProjection']![1]).length).toBe(1)
   })

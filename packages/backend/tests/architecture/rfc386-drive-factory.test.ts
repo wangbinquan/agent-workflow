@@ -18,10 +18,11 @@ const RETIRED = [
   'retryRepositoryPreparation',
   'composeTestTaskDriveFactory',
 ]
+// RFC-694: the resume's drive profile moved with the resume to application (`application/taskResume.ts`).
 const CONSUMERS = [
   // RFC-695: the child launch's one drive profile is its application use case.
   'modules/task-execution/application/launch/childTaskLaunch.ts',
-  'modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
+  'modules/task-execution/application/taskResume.ts',
 ] as const
 
 function walk(node: ts.Node, visit: (node: ts.Node) => void): void {

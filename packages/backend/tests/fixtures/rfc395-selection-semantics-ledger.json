@@ -304,9 +304,9 @@
       "whyFrameless": "workgroup-host 槽本身不包含 iteration/container/wgRound。"
     },
     {
-      "site": "src/modules/task-execution/infrastructure/taskRecoveryOperations.ts#assertTaskHistoryExecutableInTx:1",
-      "path": "src/modules/task-execution/infrastructure/taskRecoveryOperations.ts",
-      "symbol": "assertTaskHistoryExecutableInTx",
+      "site": "src/modules/task-execution/infrastructure/taskHistoryExecutableSession.ts#taskRunHistory:1",
+      "path": "src/modules/task-execution/infrastructure/taskHistoryExecutableSession.ts",
+      "symbol": "taskRunHistory",
       "ordinal": 1,
       "source": "createRunSelectionReader(tx).familyHistory(taskId, {})",
       "reference": "RFC-395 II-b target/history reader",

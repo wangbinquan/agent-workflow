@@ -7,8 +7,10 @@
 //   · the reads outside the transactions, on the root handle, and the continuation's workspace effects (the rollback
 //     target carries no database handle, so the reset journals nothing, as in HEAD);
 //   · the after-commit publication.
-// It decides nothing: no business error is built or thrown here (the history restriction check and the trigger
-// preflight refuse inside the shared helpers they forward to, as in HEAD).
+// It decides nothing: no business error is built or thrown here. RFC-694: the history executable check and the trigger
+// preflight decide in application (`application/taskHistoryExecutable.ts`, `application/taskRoutes/taskRouteGates.ts`);
+// the session composes the history check's statements (`infrastructure/taskHistoryExecutableSession.ts`, the one
+// implementation) and the reads carry the frozen trigger row.
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
@@ -25,7 +27,6 @@ import type {
   TaskRouteContinuationEffects,
 } from '../application/ports/taskRouteCommands'
 import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
-import { assertFrozenTaskTriggerPreflight } from './frozenTaskTriggerPreflight'
 import { loadRollbackTargetFrom, rollbackNodeRunWorktrees } from './nodeRollback'
 import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'
 import { createNodeRunQueries } from './nodeRunQueries'
@@ -40,7 +41,7 @@ import {
   createTaskDefinitionWriteParticipantInTx,
   taskAggregateWrite,
 } from './taskDefinitionWriteParticipant'
-import { assertTaskHistoryExecutableInTx } from './taskRecoveryOperations'
+import { createTaskHistoryExecutableSession } from './taskHistoryExecutableSession'
 import { taskReadColumns } from './taskRepositorySql'
 import { DrizzleTaskRollbackQueries } from './taskRollbackQueries'
 import { createWorkflowSyncPreviewReads } from './workflowSyncPreviewReads'
@@ -53,6 +54,7 @@ export function createTaskRouteCommandSession(
   historyRestrictions: HistoryRestrictionPort,
 ): TaskRouteCommandSession {
   return Object.freeze<TaskRouteCommandSession>({
+    ...createTaskHistoryExecutableSession(tx, historyRestrictions),
     findTaskRun(taskId, nodeRunId) {
       const { nodeRuns } = tablesOf(tx)
       return tx
@@ -60,15 +62,6 @@ export function createTaskRouteCommandSession(
         .from(nodeRuns)
         .where(and(eq(nodeRuns.taskId, taskId), eq(nodeRuns.id, nodeRunId)))
         .limit(1)
-    },
-    assertHistoryExecutable(action, taskId, requestedRunIds) {
-      return assertTaskHistoryExecutableInTx(
-        tx,
-        historyRestrictions,
-        action,
-        taskId,
-        requestedRunIds,
-      )
     },
     listRunsWithCheckpoints(taskId) {
       return createNodeRunQueries(tx).listWithCheckpoints({ taskId })
@@ -178,8 +171,17 @@ export function createTaskRouteCommandReads(
         .from(nodeRunOutputs)
         .where(inArray(nodeRunOutputs.nodeRunId, [...nodeRunIds]))
     },
-    assertFrozenTriggerPreflight(taskId) {
-      return assertFrozenTaskTriggerPreflight(db, taskId)
+    frozenTrigger(taskId) {
+      const { tasks } = tablesOf(db)
+      return db
+        .select({
+          workflowSnapshot: taskReadColumns(db).workflowSnapshot,
+          refClosureJson: taskReadColumns(db).refClosureJson,
+          triggerContextJson: taskReadColumns(db).triggerContextJson,
+        })
+        .from(tasks)
+        .where(eq(tasks.id, taskId))
+        .limit(1)
     },
     syncPreviewReads: () => createWorkflowSyncPreviewReads(db),
   })

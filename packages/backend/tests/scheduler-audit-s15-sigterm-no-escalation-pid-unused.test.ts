@@ -61,12 +61,13 @@ const RECOVERY = resolve(
   'taskRecoveryOperations.ts',
 )
 // RFC-478：`services/task.ts` 退役。恢复与重试的「先杀后回滚」现场是下面两个生产文件。
+// RFC-694：续跑迁入 application（`application/taskResume.ts`），杀进程树与工作树重置经续跑存储的效果端口。
 const RESUME_PARTICIPANT = resolve(
   BACKEND_SRC,
   'modules',
   'task-execution',
-  'infrastructure',
-  'childTaskLifecycleParticipant.ts',
+  'application',
+  'taskResume.ts',
 )
 // RFC-681: retry / sync's continuation safety moved to task-execution's application; the kill and the reset are the
 // commands' continuation port (implemented in `infrastructure/taskRouteCommandSession.ts`).
@@ -220,10 +221,15 @@ describe('S-15 guard: nodeRuns.pid is consumed by process governance', () => {
     // so the lock now reads the two production sites. Resume reaps each run before the real
     // rollback; retry / sync kills each run's tree before resetting the worktree.
     const resume = readFileSync(RESUME_PARTICIPANT, 'utf8')
-    expect(countNonCommentMatches(resume, /await killStaleRunProcessTree\(input\.run\)/g)).toBe(1)
+    expect(
+      countNonCommentMatches(
+        resume,
+        /await dependencies\.effects\.killRunProcessTree\(input\.run\)/g,
+      ),
+    ).toBe(1)
     const resumeStart = resume.indexOf('async function rollbackForResume(')
     const resumeRollback = resume.indexOf(
-      'await rollbackNodeRunWorktrees(rollbackTarget, run.rollback, {}, log)',
+      'await dependencies.effects.rollbackRunWorktrees(rollbackTarget, run)',
       resumeStart,
     )
     expect(resumeStart).toBeGreaterThan(-1)

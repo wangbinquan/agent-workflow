@@ -196,9 +196,8 @@ describe('RFC-663 — composition', () => {
 // preparation is pinned twice: here at the source, and at run time in the provider block at the end of this file.
 describe('RFC-663 — the repo-prep branch of node retry', () => {
   test('the retry is named after the command and its lifecycle event carries the ids', () => {
-    const command = read(
-      'modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts',
-    )
+    // RFC-694: the retry is task-execution's application use case (the infrastructure command file is deleted).
+    const command = read('modules/task-execution/application/repositoryPreparationRetry.ts')
     expect(command).toContain(
       '`repo-prep-retry:${snapshot.task.id}:${authorization?.context.operation.operationId ?? nextId()}`',
     )

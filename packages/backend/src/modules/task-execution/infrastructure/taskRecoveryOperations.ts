@@ -1,7 +1,4 @@
-import { createRunSelectionReader } from './runSelection/table/reader'
-import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import type { PersistenceTx, PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { ConflictError } from '@/platform/errors/domainErrors'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { nodeRunReadColumns } from './nodeRunQueries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type {
@@ -1057,68 +1054,4 @@ export function createTaskRecoveryOperations(
     },
   }
   return Object.freeze(operations)
-}
-
-/** Admission covers the rows execution will use; recorded provenance is not an execution dependency. */
-export async function assertTaskHistoryExecutableInTx(
-  tx: PersistenceTx,
-  restrictions: HistoryRestrictionPort,
-  action: 'resume' | 'retry',
-  taskId: string,
-  requestedRunIds: readonly string[] = [],
-): Promise<void> {
-  if (!restrictions) throw new Error('task-history-restriction-provider-required')
-  const { nodeRuns, nodeRunSelections } = tablesOf(tx)
-  const selected = await tx
-    .select({ id: nodeRunSelections.selectedRunId })
-    .from(nodeRunSelections)
-    .where(eq(nodeRunSelections.taskId, taskId))
-  const { runtimeSessionLeases } = tablesOf(tx)
-  const held = await tx
-    .select({ id: runtimeSessionLeases.leaseNodeRunId })
-    .from(runtimeSessionLeases)
-    .where(eq(runtimeSessionLeases.taskId, taskId))
-  const ids = new Set([
-    ...requestedRunIds,
-    ...selected.flatMap((row) => (row.id === null ? [] : [row.id])),
-    ...held.flatMap((row) => (row.id === null ? [] : [row.id])),
-  ])
-  const history = await createRunSelectionReader(tx).familyHistory(taskId, {})
-  const newestTopLevel = new Map<string, (typeof history)[number]>()
-  const pendingSlots = new Map<string, (typeof history)[number]>()
-  for (const row of history) {
-    if (row.parentNodeRunId === null) newestTopLevel.set(row.nodeId, row)
-    if (row.status !== 'pending') continue
-    if (row.slot?.kind === 'workgroup-host') ids.add(row.id)
-    if (row.slot?.kind === 'node' && !row.structurallySuperseded)
-      pendingSlots.set(JSON.stringify(row.slot), row)
-  }
-  for (const row of newestTopLevel.values())
-    if ((row.status === 'failed' || row.status === 'interrupted') && row.childTaskId === null)
-      ids.add(row.id)
-  for (const row of pendingSlots.values()) ids.add(row.id)
-  const decision = await restrictions.check(tx, {
-    action,
-    taskId,
-    nodeRunIds: [...ids].sort(),
-    gates: [],
-  })
-  if (!decision.allowed)
-    throw new ConflictError(
-      'history-only',
-      `task ${taskId} has history-only ${action} dependencies`,
-      { restrictions: decision.restrictions },
-    )
-  for (let offset = 0; offset < ids.size; offset += 400) {
-    const batch = [...ids].slice(offset, offset + 400)
-    const rows = await tx
-      .select({ id: nodeRuns.id, recordMode: nodeRuns.recordMode })
-      .from(nodeRuns)
-      .where(and(eq(nodeRuns.taskId, taskId), inArray(nodeRuns.id, batch)))
-    if (rows.length !== batch.length || rows.some((row) => row.recordMode !== 'executable'))
-      throw new ConflictError(
-        'history-only',
-        `task ${taskId} has unresolved ${action} dependencies`,
-      )
-  }
 }

@@ -161,3 +161,38 @@ awaitTaskSettled, id?, now? })`；历史检查 `application/taskHistoryExecutabl
 - **后端全量**（SQLite、`--isolate --randomize`、三路并行）：3,336 个文件、28,899 个用例，28,760 过 / 138 跳 / 1 败——`rfc321`（副本没有 git 历史）；真实 home 下无遗留。
 - **PostgreSQL**（`r681-pg`，17.12，两个引擎）：设计门的续跑 / 重试行为选集加 RFC-681、692、695 的黄金与新守卫、新黄金，111 个文件 1,912 个用例全过（1,438 秒）。
 - **黄金重复**：SQLite 20 / 20（每次 19 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 37 个用例）。
+
+## 7. 实现门（2026-12-11；派生只读 subagent，只审功能；候选 `fdd7edd`，行为的 HEAD 是 `745d03e`〔即已发布的 RFC-695 `337264d1`〕）
+
+- **结论**：通过，1 条应改与 4 条细项（候选 `924c45b` 修了应改与 N1、N2）：
+  - 应改 S1：守卫没有给历史检查钉次序锚点——代码里存在性检查确是第一条（`application/taskHistoryExecutable.ts:16-17`），守卫却只在 `FRAGMENT_MEMBERS` 与 `ONE_CALL` 里提到
+    `historyRestrictionsBound`、对这个函数只数取号与错误点；把检查挪到 `listSelectedRunIds` 之后（M35）在推送集（13 个文件 381 个用例）、行为集（36 个文件 399 个用例）与 PostgreSQL 集上都绿——
+    `rfc395-run-restrictions` 只看拒绝文案，组合接错时会先发 H1 再抛。§0.3、§2、§5 写着守卫钉住它，与守卫不符。补了 `historyFindings`：HEAD 的八个锚点、每个片段成员恰好调一次、第一条语句检查，
+    连同 M35 与 H1 / H2 互换的负对照；修补后的守卫对未改的候选绿、对 M35 15 过 / 1 败。
+  - N1：黄金只在模块载入时装一次日志捕获（`tests/helpers/taskResumeRetryGoldens.ts:188-193`）；`AW_TEST_SHARED_APP_POOL=1` 下 `tests/setup.ts:97` 每个用例后 `resetLoggerForTest()`，捕获丢失
+    （隔离 SQLite 11 / 8、夜间形态的共享 PostgreSQL 批 77 / 16，只有日志不同）——CI 碰不到（分析器因 `mock.module` 把它隔离），改为每次录制开始时重装（同一批 93 / 93）。
+  - N2：RFC-681 黄金助手的 `root` 字段不再比句柄——`rootCommandReads.has(reads)` 对任何存储的读对象都真；改为在 WeakMap 里记下存储造它时的句柄、预检时比较，即 HEAD 的 `db === state.db`；
+    RFC-681 的夹具不变、两个引擎重放通过。
+  - N3：12 个入库文件写着 “HEAD c5d064a”，这个哈希在真仓库里解析不了（沿 RFC-692 / 695 写 “HEAD 1ac7db6” 的先例；那里的续跑与重试代码就是已发布的 `6886219f` 与 `337264d1` 的）——保留，记于此。
+  - N4：守卫“抓到” M16 只是偶然（它自己的负对照替换的文本被 M16 改掉了），M16 真正的抓手是 RFC-653 扫描。
+- **对拍**：入库夹具在 HEAD（带 HEAD 签名的助手）与候选上各 37 / 37；完整记录深比较 23 个场景、每个引擎 85 次调用（入库的 18 个加 5 个额外：宿主恢复消费者的 `context: null` 路由续跑、人工修复形状的无上下文执行者
+  与持有租约回收、路由节点重试准入后续跑与准入后的拒绝、子任务的路由续跑与第二次续跑、自动续跑的拒绝与争用重放）两个引擎 0 差异——SQLite 1,654 条语句（`begin immediate` 108、COMMIT 92、ROLLBACK 16）、
+  事件 939、时钟 / id 97 / 51、发布 40、日志 39 行连同日志器名、错误 55、行 +449 / −42；PostgreSQL 2,113 条（根 323、事务 1,790），BEGIN 112（`serializable` 76、`repeatable read read only` 19）、
+  COMMIT 95、ROLLBACK 17，一次真实的 40001（R06，确定性的）与四次注入的争用重放。入库的 18 个场景单独计与 §5 完全一致。行为套件 110 个共同文件按 CI 单元两边各 1,116 过 / 9 跳，逐用例 0 差异。
+- **门的计数**（HEAD → 候选）：RFC-653 621 / 222 / 87 / 25 / 0 / 0 → 621 / 228 / 89 / 25 / 0 / 0（下限贴住）；RFC-673 235；RFC-662 2,472 → 2,471（只有 `resume-command-conflict` 6 → 5）；
+  RFC-624 53 → 54；guard-manifest 489 → 490（11 个改过的守卫行数精确）；RFC-328 108、0 未知，`admitResume` 与 `admitRepositoryPreparationRetry` 改键、类 / 谓词 / 证明不变、直方图相同；s14
+  `taskContinuationStore` 2；选择账本 `taskHistoryExecutableSession#taskRunHistory:1`（同一来源）；`architecture:report --gates` 60 个门相同（分层、`backend-value-scc`、application 直接副作用、
+  task-execution 未消费公开符号 0；组合控制流 9、同样的点；不可达 4、同样四个）；depcheck 5,038 → 5,043；池文件只读 818 → 819、内存 387 → 386、应用 1342 → 1343（`rfc359-w8-frozen-trigger-preflight`
+  因取组合助手从内存池移到应用池）、`--check` 同步；tsgo、eslint（45 个文件）、prettier（51 个文件）、`lint:promises` 无问题。
+- **历史片段、重试的提供方与效果的日志器**：片段只在 `infrastructure/taskHistoryExecutableSession.ts:15-50` 实现一次、各展开一次进两个会话（`taskContinuationStore.ts:80`、`taskRouteCommandSession.ts:57`），
+  守卫钉住、M13 由守卫与选择账本抓；重试存储的 `historyRestrictions` 与续跑的是同一个提供方（`providerRuntime.ts:373` 与 `:321` 同一个 `dependencies.historyRestrictions`），重试照 HEAD 不调片段；
+  效果的日志器两处钉住（守卫查 `createLogger('task-execution.postgresql-child-lifecycle')` 与效果用它；黄金记日志器名），M10 / M11 两者都抓。
+- **变异**（50 个：设计门的 42 个加 8 个新的）：所有抓手都是核心层 SQLite 测试、推送上都跑（黄金不在推送的 PostgreSQL 清单里，其 PostgreSQL 半边只在夜间）；只有黄金抓的 M21、M27、M33、N01、N02；
+  只有守卫抓的 M30、M39（行为上只有夜间 PostgreSQL 黄金抓）、N05、N07（都行为中性）；哪里都抓不到的只有 M35——补丁后守卫抓。
+- **确定性**：钩子与注入在每次录制开始、每次调用后与 `finally` 里复位；ULID、摘要与墙钟按首次出现编号或遮蔽，行差编号后再排序；PostgreSQL 运行时自己的时钟读按来源排除；协调器与活动端口是假件，
+  没有心跳；SQLite 的 BUSY 重试日志的 `delayMs=100` 固定；G01 的批次按运行历史的 seq；`LOG_LEVEL=error` 绿；模块 mock 在共享进程里会泄漏（`rollbackNodeRunWorktrees` 的 mock），黄金必须隔离——
+  分析器保证了；种子 11、22、33 两个引擎各 37 / 37。
+- **共享测试设施**：守卫在两档的只读池；RFC-694 与 RFC-681 的黄金两档都隔离（推送只 SQLite、夜间两个引擎）；续跑 / 重试行为套件 60 个在应用池（推送 `shared-sqlite-app`，夜间 19 个留 SQLite、41 个进
+  `shared-pg-app`）、5 个内存池、11 个只读、34 个隔离。推送形态 14 个单元 112 个文件 1,150 过 / 9 跳 / 0 败；夜间形态 17 个单元两个引擎（PostgreSQL 769 个用例）1,928 / 0。
+- **其他运行**：推送集基线 13 个文件 381 / 0；相关 168 个文件（SQLite）1,868 过 / 4 跳 / 1 败（`rfc321`，HEAD 同样）。
+- **补丁复验**（本会话，`924c45b`）：tsgo、eslint、prettier 无问题；两个引擎上 RFC-694 的守卫与黄金、RFC-681 的守卫与黄金 148 / 0；guard-manifest 与池文件无漂移。

@@ -55,11 +55,14 @@ const NODE_MECHANICS_SRC = AGENT_MECHANICS_SOURCE
 const RUNNER_SRC = readTaskAgentSources()
 // RFC-478：`services/task.ts` 已退役，负向锁改读它的继任文件并集（判据不变）。
 const TASK_SRC = readTaskServiceSuccessors()
+// RFC-694: the resume moved to application (`application/taskResume.ts`); its baseline check and worktree reset are the
+// continuation store's effects (`infrastructure/taskContinuationStore.ts`), which call the shared rollback authority.
 const RESUME_SRC = readFileSync(
-  resolve(
-    import.meta.dir,
-    '../src/modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
-  ),
+  resolve(import.meta.dir, '../src/modules/task-execution/application/taskResume.ts'),
+  'utf-8',
+)
+const RESUME_STORE_SRC = readFileSync(
+  resolve(import.meta.dir, '../src/modules/task-execution/infrastructure/taskContinuationStore.ts'),
   'utf-8',
 )
 // RFC-681: the retry / sync rollback moved to `application/taskRoutes/retryNode.ts`; its worktree effects are the
@@ -157,7 +160,9 @@ describe('RFC-066 PR-B — source guards', () => {
     // (taskRouteOperations; RFC-681: the commands' continuation port in taskRouteCommandSession) both call the shared
     // `rollbackNodeRunWorktrees` (task-execution infrastructure/nodeRollback.ts; services/ before RFC-477).
     expect(RESUME_SRC.includes('async function rollbackForResume(')).toBe(true)
-    const calls = RESUME_SRC.match(/await rollbackNodeRunWorktrees\(/g) ?? []
+    expect(RESUME_SRC.includes('await dependencies.effects.checkRollbackBaseline(')).toBe(true)
+    expect(RESUME_SRC.includes('await dependencies.effects.rollbackRunWorktrees(')).toBe(true)
+    const calls = RESUME_STORE_SRC.match(/rollbackNodeRunWorktrees\(target, run\.rollback, /g) ?? []
     expect(calls.length).toBeGreaterThanOrEqual(2)
     expect(
       ROUTE_OPERATIONS_SRC.includes(

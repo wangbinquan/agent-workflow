@@ -28,7 +28,9 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import { retryNodeProjection } from '@/modules/task-execution/application/taskRoutes/retryNode'
 import { composeTaskRouteCommandStore } from '@/modules/task-execution/composition/taskRouteOperations'
 import type { TaskContinuationDependencies } from './taskContinuationDependencies'
-import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/infrastructure/repositoryPreparationRetryCommand'
+// RFC-694: the repository preparation retry is the application's use case over the production store.
+import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/application/repositoryPreparationRetry'
+import { createRepositoryPreparationRetryStore } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import type { RepositoryPreparationLookup } from '@/modules/task-execution/application/ports/repositoryPreparationLookup'
 import type { TaskRepositoryPreparationBinding } from '@/modules/task-execution/infrastructure/repositoryPreparationBinding'
@@ -90,7 +92,7 @@ export interface RetryEngineOptions {
   readonly cancelChildTaskForCascade?: (childTaskId: string, parentTaskId: string) => Promise<void>
   /**
    * `__repo_prep__` 的自有重试路径。不给、但给了 `resumeWith` 时，默认走**真的**
-   * 生产重试命令（`createRepositoryPreparationRetryCommand`），由下面的
+   * 生产重试命令（`createRepositoryPreparationRetryCommand`，RFC-694 起在 application），由下面的
    * `retryRepositoryPreparation` 用测试工厂驱动生产的延后仓库准备（RFC-424 从 `services/task.ts` 迁来）。
    */
   readonly repositoryPreparationRetry?: (taskId: string) => Promise<void>
@@ -314,7 +316,10 @@ async function retryRepositoryPreparation(
     }),
   })
   await createRepositoryPreparationRetryCommand({
-    db,
+    store: createRepositoryPreparationRetryStore({
+      db,
+      historyRestrictions: deps.historyRestrictions,
+    }),
     coordinator: {
       submit: (request) =>
         factory.session.submit({

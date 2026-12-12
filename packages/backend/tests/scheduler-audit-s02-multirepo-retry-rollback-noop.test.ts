@@ -356,10 +356,16 @@ function registerNativeCases2() {
     // scheduler-audit-s13-freshest-fork-source-guards.test.ts).
     // RFC-424: the resume path is the production resume participant — the legacy
     // services/task.ts shell went with the test-only resume entry.
+    // RFC-694: the resume is task-execution's application use case; its worktree reset is the continuation store's
+    // effect, which calls the shared rollback authority.
     const resumeSrc = readFileSync(
+      resolve(import.meta.dir, '../src/modules/task-execution/application/taskResume.ts'),
+      'utf-8',
+    )
+    const resumeStoreSrc = readFileSync(
       resolve(
         import.meta.dir,
-        '../src/modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
+        '../src/modules/task-execution/infrastructure/taskContinuationStore.ts',
       ),
       'utf-8',
     )
@@ -381,14 +387,17 @@ function registerNativeCases2() {
     // The resume rollback (PB-G4 of source-text-rfc066-pr-b-guards.test.ts)
     // delegates to the shared function…
     expect(resumeSrc.includes('async function rollbackForResume(')).toBe(true)
-    expect(resumeSrc.includes('await rollbackNodeRunWorktrees(')).toBe(true)
+    expect(resumeSrc.includes('await dependencies.effects.rollbackRunWorktrees(')).toBe(true)
+    expect(resumeStoreSrc.includes('rollbackNodeRunWorktrees(target, run.rollback, {}, log)')).toBe(
+      true,
+    )
     // …the per-repo map read lives in the shared authority…
     expect(rollbackSrc.includes('preSnapshotReposJson')).toBe(true)
     // …RFC-130 SUPERSEDES the scheduler retry-rollback: the fresh-session retry no
     // longer rolls the canonical worktree back (it never wrote it) — it DISCARDS
     // the failed iso and re-branches a fresh one. So the scheduler's runOneNode
     // path uses discardNodeIso + createIsoUnderLock, NOT
-    // rollbackNodeRunWorktrees. The resume path (childTaskLifecycleParticipant.ts)
+    // rollbackNodeRunWorktrees. The resume path (application/taskResume.ts, RFC-694)
     // keeps the rollback authority as defense-in-depth (D10).
     expect(mechanicsSrc.includes('discardNodeIso(')).toBe(true)
     expect(mechanicsSrc.includes('createIsoUnderLock(')).toBe(true)

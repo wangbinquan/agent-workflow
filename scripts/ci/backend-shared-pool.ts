@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (818 files). */
+/** Pure read-only core backend tests (819 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -740,6 +740,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc689-question-dispatch-application-boundary.test.ts',
   'packages/backend/tests/rfc692-task-cancel-delete-application-boundary.test.ts',
   'packages/backend/tests/rfc693-clarify-remainder-application-boundary.test.ts',
+  'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
   'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
@@ -1079,7 +1080,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (387 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (386 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
   'packages/backend/tests/architecture/rfc359-w5-t19g-schema-contract-reconciliation.test.ts',
@@ -1312,7 +1313,6 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w7-intent-sql-runner-conformance.test.ts',
   'packages/backend/tests/rfc359-w7-schema-uniqueness-parity.test.ts',
   'packages/backend/tests/rfc359-w7-terminal-maintenance-conformance.test.ts',
-  'packages/backend/tests/rfc359-w8-frozen-trigger-preflight.test.ts',
   'packages/backend/tests/rfc359-w8-harness-truncate-retry.test.ts',
   'packages/backend/tests/rfc359-w8-intent-apply-preflight.test.ts',
   'packages/backend/tests/rfc359-w8-maintenance-run-store-conformance.test.ts',
@@ -1470,7 +1470,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/transition-cas-route-409.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1342 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1343 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2275,6 +2275,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w8-auto-repair-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-child-launch-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-effect-persistence-conformance.test.ts',
+  'packages/backend/tests/rfc359-w8-frozen-trigger-preflight.test.ts',
   'packages/backend/tests/rfc359-w8-node-run-lifecycle-neutral-transaction.test.ts',
   'packages/backend/tests/rfc359-w8-package-skill-tree-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-resource-package-maintenance-conformance.test.ts',

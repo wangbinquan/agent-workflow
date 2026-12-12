@@ -25,7 +25,9 @@ import {
   createRuntimeSessionLeaseOperations,
   createTaskExecutionPersistence,
 } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { resumeTaskProjection } from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
+// RFC-694: the resume is the application's use case over the production store's (lazy) dependency factory.
+import { resumeTaskProjection } from '@/modules/task-execution/application/taskResume'
+import { createTaskResumeDependencies } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import { workspaceMaintenanceForTest } from './workspaceMaintenance'
 import { getTask } from './taskDetailRead'
 import { createLogger } from '@/platform/logging/logger'
@@ -65,7 +67,7 @@ export function createResumeEngine(db: PersistenceDb, options: ResumeEngineOptio
     appHome,
     async resume(taskId) {
       await resumeTaskProjection(
-        {
+        createTaskResumeDependencies({
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
           db,
           workspacePresence: options.workspacePresence ?? createFileWorkspacePresenceQueries(),
@@ -102,7 +104,7 @@ export function createResumeEngine(db: PersistenceDb, options: ResumeEngineOptio
             }),
             () => ({ appHome, ...options.runConfig }),
           ),
-        },
+        }),
         {
           taskId,
           runtime: {

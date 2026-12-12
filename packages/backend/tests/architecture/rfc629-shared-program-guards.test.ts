@@ -129,9 +129,15 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // inline callbacks of the one launch runner (still two scopes) and its member forwards inline to
 // `withSerializableTaskExecution` (one more scope, one forwarder, three entry declarations: 620 -> 621, 219 -> 222,
 // 86 -> 87; unresolved callbacks unchanged).
+// RFC-694 (measured 2026-12-11, on RFC-695): the resume's three transactions (its admission, the drive's intent read and
+// the rollback's snapshot read; the two durable-command transactions were deleted with the dead option) and the
+// repository preparation retry's admission became inline callbacks of the continuation runner's two members (six HEAD
+// scopes became four) and each member forwards inline to its primitive (`withSerializableTaskExecution`,
+// `databaseSessionFor(db).snapshotRead`: two more scopes, two forwarders, six entry declarations: 621 -> 621,
+// 222 -> 228, 87 -> 89; unresolved callbacks unchanged).
 const SCOPES_FLOOR = 621
-const ENTRY_DECLARATIONS_FLOOR = 222
-const FORWARDERS_FLOOR = 87
+const ENTRY_DECLARATIONS_FLOOR = 228
+const FORWARDERS_FLOOR = 89
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

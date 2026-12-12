@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 import type { TaskDriveSubmission } from '@/modules/task-execution/application/drive/taskDriveTypes'
-import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/infrastructure/repositoryPreparationRetryCommand'
+import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/application/repositoryPreparationRetry'
+import { createRepositoryPreparationRetryStore } from '@/modules/task-execution/infrastructure/taskContinuationStore'
+import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { createTaskWorkspaceMaterializer } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -74,7 +76,10 @@ describeEachProvider('RFC-349 repository preparation retry', (harness) => {
     })
     const ids = ['operation-1', 'intent-1', 'prep-1']
     const command = createRepositoryPreparationRetryCommand({
-      db,
+      store: createRepositoryPreparationRetryStore({
+        db,
+        historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      }),
       coordinator: {
         async submit(input) {
           expect(trace).toContain('event:publish')
@@ -123,11 +128,13 @@ describeEachProvider('RFC-349 repository preparation retry', (harness) => {
       resolve(backend, 'modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts'),
       'utf8',
     )
+    // RFC-694: the retry is the application's use case; its statements and runner are the continuation store's.
     const retry = readFileSync(
-      resolve(
-        backend,
-        'modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts',
-      ),
+      resolve(backend, 'modules/task-execution/application/repositoryPreparationRetry.ts'),
+      'utf8',
+    )
+    const store = readFileSync(
+      resolve(backend, 'modules/task-execution/infrastructure/taskContinuationStore.ts'),
       'utf8',
     )
     const provider = readFileSync(
@@ -140,13 +147,16 @@ describeEachProvider('RFC-349 repository preparation retry', (harness) => {
     expect(retry).not.toContain('dependencies.workspace')
     expect(retry).toContain("completionMode: 'background'")
     expect(retry).toContain('createRepositoryPreparationRetryCommand')
-    expect(retry).toContain('submitTaskContinuation')
-    expect(retry).toContain('await publishCommittedEventsAfterCommit')
+    expect(retry).toContain('await session.submitContinuation(')
+    expect(retry).toContain('await dependencies.store.publishAfterCommit(')
+    expect(store).toContain('return submitTaskContinuation(tx, input)')
+    expect(store).toContain('publishCommittedEventsAfterCommit(input.db, eventRefs)')
     expect(provider).toContain('createTaskRouteWorkspaceParticipant(workspaceDependencies)')
     expect(provider).toContain('createRepositoryPreparationRetryCommand({')
-    expect(`${workspace}\n${retry}`).not.toContain("from '@/db/client'")
-    expect(`${workspace}\n${retry}`).not.toContain('createSqlite')
-    expect(`${workspace}\n${retry}`).not.toContain('as DbClient')
+    expect(provider).toContain('store: createRepositoryPreparationRetryStore({')
+    expect(`${workspace}\n${retry}\n${store}`).not.toContain("from '@/db/client'")
+    expect(`${workspace}\n${retry}\n${store}`).not.toContain('createSqlite')
+    expect(`${workspace}\n${retry}\n${store}`).not.toContain('as DbClient')
   })
 })
 

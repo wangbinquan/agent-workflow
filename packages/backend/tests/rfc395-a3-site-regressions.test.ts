@@ -29,11 +29,13 @@ import { wakeSnapshotOf } from './helpers/workgroupWake'
 import { rfc395SourceFunction } from './helpers/rfc395SourceFunction'
 import { parseConsumedJson as headParseConsumedJson } from './helpers/rfc395HeadConsumed'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createRepositoryPreparationRetryReads } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 
 // RFC-478: the deferred repository preparation left services/task.ts; its one step factory became a reader and a
 // mechanics port implementation (composition assembles the step), so the site below evaluates both.
 const taskPath = 'modules/task-execution/infrastructure/deferredRepositoryPreparation.ts'
-const retryPath = 'modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts'
+// RFC-694: the retry's snapshot step moved to application (its reads are the continuation store's, on the handle).
+const retryPath = 'modules/task-execution/application/repositoryPreparationRetry.ts'
 const siteBindings = {
   tablesOf,
   eq,
@@ -133,13 +135,17 @@ describeEachProvider('RFC-395 A3 migrated synthetic sites', (harness) => {
       'loadRetrySnapshot',
       {
         ...siteBindings,
-        RETRYABLE_TASK_STATUSES: ['failed', 'interrupted'],
-        RETRYABLE_PREP_STATUSES: ['failed', 'interrupted'],
+        REPOSITORY_PREPARATION_RETRYABLE_TASK_STATUSES: ['failed', 'interrupted'],
+        REPOSITORY_PREPARATION_RETRYABLE_ATTEMPT_STATUSES: ['failed', 'interrupted'],
         retryPreparationInput: () => ({}),
         retryGitIdentity: () => null,
       },
     )
-    const deps = { db: harness.db, awaitTaskSettled: async () => {}, isTaskActive: () => false }
+    const deps = {
+      store: { reads: createRepositoryPreparationRetryReads(harness.db) },
+      awaitTaskSettled: async () => {},
+      isTaskActive: () => false,
+    }
     await expect(load(deps, 'site-task')).rejects.toMatchObject({ code: 'repo-prep-run-missing' })
     await nodeRunFixture(harness.db, {
       id: 'prep-high',

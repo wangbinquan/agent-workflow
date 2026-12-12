@@ -16,7 +16,26 @@ import type {
   HistoryRestrictionPort,
   HistoryRestrictionRequest,
 } from '@/platform/contracts/historyRestriction'
-import { assertTaskHistoryExecutableInTx } from '@/modules/task-execution/infrastructure/taskRecoveryOperations'
+// RFC-694: the check is the application's (`assertTaskHistoryExecutable`) over the one statement fragment.
+import { assertTaskHistoryExecutable } from '@/modules/task-execution/application/taskHistoryExecutable'
+import { createTaskHistoryExecutableSession } from '@/modules/task-execution/infrastructure/taskHistoryExecutableSession'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
+
+/** HEAD's call shape (`assertTaskHistoryExecutableInTx(tx, port, action, taskId, requested?)`) over the moved check. */
+function assertTaskHistoryExecutableInTx(
+  tx: PersistenceTx,
+  restrictions: HistoryRestrictionPort,
+  action: 'resume' | 'retry',
+  taskId: string,
+  requestedRunIds?: readonly string[],
+): Promise<void> {
+  return assertTaskHistoryExecutable(
+    createTaskHistoryExecutableSession(tx, restrictions),
+    action,
+    taskId,
+    requestedRunIds,
+  )
+}
 import { createRunSelectionParticipantInTx } from '@/modules/task-execution/infrastructure/runSelection/table/selectionWrite'
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 

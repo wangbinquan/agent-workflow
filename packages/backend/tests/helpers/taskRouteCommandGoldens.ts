@@ -28,7 +28,8 @@ import { eq, sql } from 'drizzle-orm'
 import * as nodeRollback from '@/modules/task-execution/infrastructure/nodeRollback'
 import * as processModule from '@/platform/execution/local/process'
 import * as committedRuntime from '@/platform/events/committed/runtime'
-import * as triggerModule from '@/modules/task-execution/infrastructure/frozenTaskTriggerPreflight'
+import * as triggerModule from '@/modules/task-execution/application/taskRoutes/taskRouteGates'
+import * as commandSessionModule from '@/modules/task-execution/infrastructure/taskRouteCommandSession'
 import { configureLogger, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
 import { testTaskCommandContext } from './taskCommandContext'
 import { testExecutionPermits } from './executionPermits'
@@ -143,6 +144,7 @@ const ORIGINAL = {
   killStaleRunProcessTree: processModule.killStaleRunProcessTree,
   publish: committedRuntime.publishCommittedEventsAfterCommit,
   trigger: triggerModule.assertFrozenTaskTriggerPreflight,
+  commandStore: commandSessionModule.createTaskRouteCommandStore,
 }
 mock.module('@/modules/task-execution/infrastructure/nodeRollback', () => ({
   ...nodeRollback,
@@ -203,15 +205,35 @@ mock.module('@/platform/events/committed/runtime', () => ({
     return await ORIGINAL.publish(handle, refs)
   },
 }))
-mock.module('@/modules/task-execution/infrastructure/frozenTaskTriggerPreflight', () => ({
+// RFC-694: the trigger preflight decides in application (`application/taskRoutes/taskRouteGates.ts`) over the commands'
+// read port, whose `frozenTrigger` row read runs on the handle the store was built on; `root` records whether that handle
+// is the harness's root handle (HEAD handed the preflight the root handle itself: `db === state.db`). The event is
+// unchanged.
+const commandReadsHandle = new WeakMap<object, unknown>()
+mock.module('@/modules/task-execution/infrastructure/taskRouteCommandSession', () => ({
+  ...commandSessionModule,
+  createTaskRouteCommandStore: (
+    dependencies: Parameters<typeof commandSessionModule.createTaskRouteCommandStore>[0],
+  ) => {
+    const store = ORIGINAL.commandStore(dependencies)
+    // The handle is compared when the preflight runs (the operations are built before a call sets `state.db`).
+    commandReadsHandle.set(store.reads, dependencies.db)
+    return store
+  },
+}))
+mock.module('@/modules/task-execution/application/taskRoutes/taskRouteGates', () => ({
   ...triggerModule,
   assertFrozenTaskTriggerPreflight: async (
-    db: Parameters<typeof triggerModule.assertFrozenTaskTriggerPreflight>[0],
+    reads: Parameters<typeof triggerModule.assertFrozenTaskTriggerPreflight>[0],
     taskId: string,
     candidate?: Parameters<typeof triggerModule.assertFrozenTaskTriggerPreflight>[2],
   ) => {
-    ev('triggerPreflight', { taskId, root: db === state.db, candidate: candidate ?? null })
-    return await ORIGINAL.trigger(db, taskId, candidate as never)
+    ev('triggerPreflight', {
+      taskId,
+      root: commandReadsHandle.has(reads) && commandReadsHandle.get(reads) === state.db,
+      candidate: candidate ?? null,
+    })
+    return await ORIGINAL.trigger(reads, taskId, candidate)
   },
 }))
 

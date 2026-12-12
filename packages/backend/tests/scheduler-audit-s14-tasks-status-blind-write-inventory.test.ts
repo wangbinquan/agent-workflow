@@ -45,16 +45,18 @@ const STATUS_WRITE_ALLOWLIST: Record<string, number> = {
   'modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts': 3,
   // RFC-681：retry 准入的 interrupted CAS 随命令用例的语句迁入命令会话（会话成员 `interruptForRetry`）。
   'modules/task-execution/infrastructure/taskRouteCommandSession.ts': 1,
-  'modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts': 1,
   'modules/task-execution/infrastructure/taskExecutionShutdownOperations.ts': 1,
   'modules/task-execution/infrastructure/postgresqlSourceTerminationParticipant.ts': 1,
   'modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts': 1,
   // RFC-359 W1-T1：human-gate 任务跃迁的一份中立实现（SQLite/PG 共用），CAS on lifecycleEventRevision。
   'modules/task-execution/infrastructure/humanGateTaskTransition.ts': 1,
   'modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts': 1,
-  // RFC-692：取消的状态 CAS 随取消用例的语句迁入取消存储（会话成员 `cancelStatus`）；参与者文件只剩续跑准入那一处。
-  'modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts': 1,
+  // RFC-692：取消的状态 CAS 随取消用例的语句迁入取消存储（会话成员 `cancelStatus`）。
   'modules/task-execution/infrastructure/taskCancelStore.ts': 1,
+  // RFC-694：续跑准入（参与者文件）与 repo 准备重试准入（`repositoryPreparationRetryCommand.ts`，已删）的两处
+  // `pending` CAS 随两个用例的语句迁入续跑存储（会话成员 `admitResume` / `admitRepositoryPreparationRetry`）；
+  // 参与者文件不再写任务状态。
+  'modules/task-execution/infrastructure/taskContinuationStore.ts': 2,
 }
 
 /**

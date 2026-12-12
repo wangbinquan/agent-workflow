@@ -88,7 +88,8 @@ import {
   createTaskRouteWorkspaceParticipant,
   type TaskRouteWorkspaceDependencies,
 } from '../infrastructure/taskRouteWorkspaceParticipant'
-import { createRepositoryPreparationRetryCommand } from '../infrastructure/repositoryPreparationRetryCommand'
+import { createRepositoryPreparationRetryCommand } from '../application/repositoryPreparationRetry'
+import { createRepositoryPreparationRetryStore } from '../infrastructure/taskContinuationStore'
 import { composeTaskExecutionRuntime, type TaskExecutionRuntime } from './runtimeAssembly'
 import { composeTaskAutoResumeCommand } from './taskAutoResume'
 import {
@@ -365,8 +366,12 @@ export function composeTaskExecutionProviderRuntime(
   const routeLaunch = createTaskRouteLaunchOperations(routeLaunchDependencies)
   // RFC-359 AC-1（plan §5hn 批次二 ⑥）：装配一次，路由（JSON / multipart）与触发器三处共用。
   const launches = createTaskExecutionLaunchParticipant(routeLaunchDependencies)
+  // RFC-694: the retry is task-execution's application use case over its store (the continuation runner on this handle).
   const repositoryPreparationRetry = createRepositoryPreparationRetryCommand({
-    db,
+    store: createRepositoryPreparationRetryStore({
+      db,
+      historyRestrictions: dependencies.historyRestrictions,
+    }),
     coordinator: dependencies.coordinatorFactory.session,
     isTaskActive: participants.activity.isActive,
     awaitTaskSettled: participants.activity.awaitReleasedSettled,

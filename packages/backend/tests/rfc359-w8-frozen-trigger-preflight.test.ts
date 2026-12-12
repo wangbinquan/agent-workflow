@@ -5,7 +5,9 @@
 // `assertFrozenTaskTriggerPreflight` 此前在仓里有**两份逐字相同**的文件私有副本，两条 provider
 // 路由路径各揣一份，差别只有 `db` 的类型标注。W8 把它们合成
 // `modules/task-execution/infrastructure/frozenTaskTriggerPreflight.ts` 的一份；合一前后的落位
-// 与代价记在 `architecture/commons-debt.json` 的对应条目里。
+// 与代价记在 `architecture/commons-debt.json` 的对应条目里。RFC-694：判据与 422 迁入 application
+// （`application/taskRoutes/taskRouteGates.ts`），那一行读是命令读端口的 `frozenTrigger`（根句柄）——
+// 这里经生产的命令存储驱动它，语义与语句预算不变。
 //
 // 合一之前，它的五条分支里只有一条（`trigger-context-invalid`，经 retry 端点）有双引擎覆盖
 // ——`rfc359-w8-task-route-capability-parity.test.ts` 的那条。另外四条**两个引擎都没有直测**：
@@ -24,11 +26,23 @@ import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { assertFrozenTaskTriggerPreflight } from '../src/modules/task-execution/infrastructure/frozenTaskTriggerPreflight'
+import { assertFrozenTaskTriggerPreflight } from '../src/modules/task-execution/application/taskRoutes/taskRouteGates'
+import { composeTaskRouteCommandStore } from '../src/modules/task-execution/composition/taskRouteOperations'
+import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { ValidationError } from '../src/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_788_278_400_000
+
+/** The production commands' read port on the handle (the preflight's one row read). */
+function reads(db: PersistenceDb) {
+  return composeTaskRouteCommandStore({
+    historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+    db,
+    createWorkflowExecutionQueries,
+  }).reads
+}
 
 /** 带一个 `{{trigger.webhook.comment_text}}` 依赖的定义——预检必须为它找到 trigger 源。 */
 const NEEDS_TRIGGER = {
@@ -107,7 +121,7 @@ async function codeOf(run: Promise<unknown>): Promise<string | null> {
 
 describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现，两个引擎）', (harness) => {
   test('任务行不存在 → 静默返回，不抛', async () => {
-    expect(await codeOf(assertFrozenTaskTriggerPreflight(harness.db, ulid()))).toBeNull()
+    expect(await codeOf(assertFrozenTaskTriggerPreflight(reads(harness.db), ulid()))).toBeNull()
   })
 
   test('冻结的 trigger 上下文损坏 → 权威拒绝 trigger-context-invalid', async () => {
@@ -115,7 +129,7 @@ describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现�
       snapshot: JSON.stringify(NEEDS_NOTHING),
       triggerContextJson: 'not-json',
     })
-    expect(await codeOf(assertFrozenTaskTriggerPreflight(harness.db, taskId))).toBe(
+    expect(await codeOf(assertFrozenTaskTriggerPreflight(reads(harness.db), taskId))).toBe(
       'trigger-context-invalid',
     )
   })
@@ -125,19 +139,19 @@ describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现�
       snapshot: 'not-json-either',
       triggerContextJson: 'not-json',
     })
-    expect(await codeOf(assertFrozenTaskTriggerPreflight(harness.db, taskId))).toBe(
+    expect(await codeOf(assertFrozenTaskTriggerPreflight(reads(harness.db), taskId))).toBe(
       'trigger-context-invalid',
     )
   })
 
   test('工作流快照本身损坏 → 吞掉，保留历史恢复姿势（不是权威拒绝理由）', async () => {
     const taskId = await seedTask(harness.db, { snapshot: 'not-json' })
-    expect(await codeOf(assertFrozenTaskTriggerPreflight(harness.db, taskId))).toBeNull()
+    expect(await codeOf(assertFrozenTaskTriggerPreflight(reads(harness.db), taskId))).toBeNull()
   })
 
   test('合法快照 + 需要 trigger 变量 + 任务不是事件起的 → trigger-context-missing', async () => {
     const taskId = await seedTask(harness.db, { snapshot: JSON.stringify(NEEDS_TRIGGER) })
-    expect(await codeOf(assertFrozenTaskTriggerPreflight(harness.db, taskId))).toBe(
+    expect(await codeOf(assertFrozenTaskTriggerPreflight(reads(harness.db), taskId))).toBe(
       'trigger-context-missing',
     )
   })
@@ -147,13 +161,13 @@ describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现�
       snapshot: JSON.stringify(NEEDS_TRIGGER),
       triggerContextJson: VALID_CONTEXT,
     })
-    expect(await codeOf(assertFrozenTaskTriggerPreflight(harness.db, taskId))).toBeNull()
+    expect(await codeOf(assertFrozenTaskTriggerPreflight(reads(harness.db), taskId))).toBeNull()
   })
 
   test('候选快照换掉定义：durable 行干净、候选要 trigger 变量 → 按候选判，拒绝', async () => {
     const taskId = await seedTask(harness.db, { snapshot: JSON.stringify(NEEDS_NOTHING) })
     const code = await codeOf(
-      assertFrozenTaskTriggerPreflight(harness.db, taskId, {
+      assertFrozenTaskTriggerPreflight(reads(harness.db), taskId, {
         workflowSnapshot: JSON.stringify(NEEDS_TRIGGER),
         refClosureJson: null,
       }),
@@ -167,7 +181,7 @@ describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现�
       triggerContextJson: VALID_CONTEXT,
     })
     const code = await codeOf(
-      assertFrozenTaskTriggerPreflight(harness.db, taskId, {
+      assertFrozenTaskTriggerPreflight(reads(harness.db), taskId, {
         workflowSnapshot: JSON.stringify(NEEDS_TRIGGER),
         refClosureJson: null,
       }),
@@ -181,7 +195,7 @@ describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现�
       triggerContextJson: 'not-json',
     })
     const code = await codeOf(
-      assertFrozenTaskTriggerPreflight(harness.db, taskId, {
+      assertFrozenTaskTriggerPreflight(reads(harness.db), taskId, {
         workflowSnapshot: JSON.stringify(NEEDS_NOTHING),
         refClosureJson: null,
       }),
@@ -193,7 +207,7 @@ describeEachProvider('RFC-359 W8 —— 冻结任务溯源预检（一份实现�
     const taskId = await seedTask(harness.db, { snapshot: JSON.stringify(NEEDS_NOTHING) })
     const recording = harness.recordStatements()
     try {
-      await assertFrozenTaskTriggerPreflight(harness.db, taskId)
+      await assertFrozenTaskTriggerPreflight(reads(harness.db), taskId)
     } finally {
       recording.stop()
     }

@@ -384,8 +384,10 @@ export function classifyTaskExecutionAuthority(input: {
       requiredBrandedProof: 'OwnershipToken+OwnedTaskTx',
     }
   }
+  // RFC-694: the repository preparation retry's admission CAS moved from `repositoryPreparationRetryCommand.ts#admitRetry`
+  // (deleted) to the continuation store's session member; it keeps HEAD's classification here.
   if (
-    /sqliteTaskExecutionIntent|taskContinuationAdmission|submitTaskContinuation|submitContinuationIntentTx|modules\/task-execution\/infrastructure\/repositoryPreparationRetryCommand\.ts#admitRetry/.test(
+    /sqliteTaskExecutionIntent|taskContinuationAdmission|submitTaskContinuation|submitContinuationIntentTx|modules\/task-execution\/infrastructure\/taskContinuationStore\.ts#admitRepositoryPreparationRetry$/.test(
       value,
     )
   ) {
@@ -591,7 +593,7 @@ export function classifyTaskExecutionAuthority(input: {
     }
   }
   if (
-    /modules\/task-execution\/infrastructure\/(?:(?:postgresql|sqlite)(?:TaskExecutionIntentPersistence|TaskExecutionIntentTerminalPersistence|TaskRouteLaunchOperations|ChildExecutionLaunchOperations|ChildTaskLifecycleParticipant|FusionEngineTaskOperations|SourceTerminationParticipant|TaskExecutionShutdownOperations|TaskRouteOperations|TaskRuntimeLifecyclePersistence|WorkgroupTaskRoomTaskParticipant)|fusionEngineTaskOperations|taskExecutionIntentPersistence|taskExecutionIntentTerminalPersistence|taskExecutionShutdownOperations|taskRuntimeLifecyclePersistence|workgroupTaskRoomTaskParticipant|sourceTerminationTarget|rootTaskAdmission|childExecutionLaunchOperations|childTaskLifecycleParticipant|taskRouteWorkspaceParticipant|taskRouteRepairOperations|taskRouteOperations|taskRouteCommandSession|taskDefinitionWriteParticipant)/.test(
+    /modules\/task-execution\/infrastructure\/(?:(?:postgresql|sqlite)(?:TaskExecutionIntentPersistence|TaskExecutionIntentTerminalPersistence|TaskRouteLaunchOperations|ChildExecutionLaunchOperations|ChildTaskLifecycleParticipant|FusionEngineTaskOperations|SourceTerminationParticipant|TaskExecutionShutdownOperations|TaskRouteOperations|TaskRuntimeLifecyclePersistence|WorkgroupTaskRoomTaskParticipant)|fusionEngineTaskOperations|taskExecutionIntentPersistence|taskExecutionIntentTerminalPersistence|taskExecutionShutdownOperations|taskRuntimeLifecyclePersistence|workgroupTaskRoomTaskParticipant|sourceTerminationTarget|rootTaskAdmission|childExecutionLaunchOperations|childTaskLifecycleParticipant|taskRouteWorkspaceParticipant|taskRouteRepairOperations|taskRouteOperations|taskRouteCommandSession|taskContinuationStore|taskDefinitionWriteParticipant)/.test(
       value,
     )
   ) {

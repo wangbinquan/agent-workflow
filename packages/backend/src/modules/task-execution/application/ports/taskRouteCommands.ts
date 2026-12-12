@@ -23,6 +23,7 @@ import type { AgentLaunchResourceOperations } from './agentLaunchResourceOperati
 import type { NodeRunMintInput } from './nodeRunLifecyclePersistence'
 import type { NodeRunCheckpointSnapshot } from './nodeRunQueries'
 import type { RunSelectionReader } from './runSelection'
+import type { TaskHistoryExecutableSession } from './taskResume'
 import type { RepositoryPreparationRetryCommand } from './taskAutoResumeCommand'
 import type { TaskCommandContext } from './taskCommandContext'
 import type { TaskDefinitionWritePort } from './taskDefinitionWrite'
@@ -80,17 +81,12 @@ export interface TaskRouteNodeStatusesEvent {
 /**
  * The task route commands' statements inside one of their transactions: each member is one statement (or one call of a
  * participant) of HEAD's transaction callbacks, verbatim; the use case decides which run and what they write. Reads
- * hand back the pending query itself (it runs when awaited).
+ * hand back the pending query itself (it runs when awaited). RFC-694: the history executable check's statements are the
+ * shared fragment (`TaskHistoryExecutableSession`); the check is `application/taskHistoryExecutable.ts`.
  */
-export interface TaskRouteCommandSession {
+export interface TaskRouteCommandSession extends TaskHistoryExecutableSession {
   /** The requested run under the task (`LIMIT 1`); empty when it is not there. */
   findTaskRun(taskId: string, nodeRunId: string): PromiseLike<readonly Readonly<{ id: string }>[]>
-  /** The history restriction check on this transaction (it refuses with `history-only` 409 itself). */
-  assertHistoryExecutable(
-    action: 'retry',
-    taskId: string,
-    requestedRunIds: readonly string[],
-  ): Promise<void>
   /** Every executable run of the task with its checkpoints. */
   listRunsWithCheckpoints(taskId: string): Promise<readonly NodeRunCheckpointSnapshot[]>
   /** The retry admission CAS to `interrupted` (status, revision and no source-termination fence); the new revision. */
@@ -147,10 +143,17 @@ export interface TaskRouteCommandReads {
   producedPorts(
     nodeRunIds: readonly string[],
   ): PromiseLike<readonly Readonly<{ nodeRunId: string; portName: string }>[]>
-  /** RFC-292: the frozen task's trigger provenance preflight (it refuses with its own `trigger-*` codes). */
-  assertFrozenTriggerPreflight(taskId: string): Promise<void>
+  /** RFC-292: the frozen task's trigger provenance row (`LIMIT 1`; empty when the task is gone). */
+  frozenTrigger(taskId: string): PromiseLike<readonly FrozenTaskTriggerRow[]>
   /** The sync preview's reads (RFC-478 port; a new set per preview, as HEAD built one). */
   syncPreviewReads(): WorkflowSyncPreviewReads
+}
+
+/** RFC-292: the frozen definition and trigger provenance the trigger preflight reads (a candidate can replace the first two). */
+export interface FrozenTaskTriggerRow {
+  readonly workflowSnapshot: string
+  readonly refClosureJson: string | null
+  readonly triggerContextJson: string | null
 }
 
 /** The workspace a continuation rolls back: the task's root and mounts, never a database handle. */

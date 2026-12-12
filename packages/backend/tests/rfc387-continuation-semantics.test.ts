@@ -39,7 +39,10 @@ import {
   type TaskDriveCoordinator,
 } from '@/modules/task-execution/application/drive/taskDriveTypes'
 import { createFusionEngineTaskOperations } from './helpers/childFusionLaunch'
-import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/infrastructure/repositoryPreparationRetryCommand'
+// RFC-694: the repository preparation retry is the application's use case over the production store.
+import { createRepositoryPreparationRetryCommand } from '@/modules/task-execution/application/repositoryPreparationRetry'
+import { createRepositoryPreparationRetryStore } from '@/modules/task-execution/infrastructure/taskContinuationStore'
+import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { composeDeferredRepositoryPreparation } from '@/modules/task-execution/composition/deferredRepositoryPreparation'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
@@ -363,7 +366,10 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         log: createLogger('rfc387'),
       })
       const command = createRepositoryPreparationRetryCommand({
-        db: harness.db,
+        store: createRepositoryPreparationRetryStore({
+          db: harness.db,
+          historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        }),
         coordinator: factory.session,
         isTaskActive: bundle.isTaskActive,
         awaitTaskSettled: (id) => bundle.executionModule.runtimeRegistry.awaitReleasedSettled(id),
@@ -423,7 +429,10 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
       submissions = 0
     const makeCommand = () =>
       createRepositoryPreparationRetryCommand({
-        db: harness.db,
+        store: createRepositoryPreparationRetryStore({
+          db: harness.db,
+          historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        }),
         coordinator: {
           async submit({ taskId }) {
             submissions++
@@ -485,7 +494,10 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
       log: createLogger('rfc387-boot'),
     })
     const retry = createRepositoryPreparationRetryCommand({
-      db: harness.db,
+      store: createRepositoryPreparationRetryStore({
+        db: harness.db,
+        historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+      }),
       coordinator: factory.session,
       isTaskActive: bundle.isTaskActive,
       awaitTaskSettled: (id) => bundle.executionModule.runtimeRegistry.awaitReleasedSettled(id),

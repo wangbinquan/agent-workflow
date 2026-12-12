@@ -49,11 +49,13 @@ import {
 } from '@/modules/task-execution/domain/executionIntent'
 import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
 import { createChildExecutionLaunchOperations } from './helpers/childFusionLaunch'
+// RFC-694: the resume is the application's use case over the production store's (lazy) dependency factory.
 import {
   resumeTaskProjection,
   prepareResumeTaskProjection,
   drivePreparedTaskResume,
-} from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
+} from '@/modules/task-execution/application/taskResume'
+import { createTaskResumeDependencies } from '@/modules/task-execution/infrastructure/taskContinuationStore'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { taskBundleInput, seedBundleTask, emptyWorkflow } from './helpers/daemonTaskExecutionBundle'
 import { composeTestChildLaunchWorkgroup } from './helpers/taskExecutionTestTopology'
@@ -220,7 +222,7 @@ function resumeDependencies(
   fixture: ReturnType<typeof taskBundleInput>,
   factory = bundle.coordinatorFactory,
 ) {
-  return {
+  return createTaskResumeDependencies({
     historyRestrictions: epoch2RuntimeTestPorts(fixture.input.db).historyRestrictions,
     db: fixture.input.db,
     persistence: bundle.persistence,
@@ -233,7 +235,7 @@ function resumeDependencies(
       awaitReleasedSettled: (id: string) =>
         bundle.executionModule.runtimeRegistry.awaitReleasedSettled(id),
     },
-  }
+  })
 }
 
 async function awaitDriverSettled(bundle: Bundle, taskId: string): Promise<void> {

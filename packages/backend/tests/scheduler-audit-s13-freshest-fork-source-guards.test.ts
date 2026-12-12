@@ -230,8 +230,9 @@ describe('S-13 freshest-run comparator forks — source-text guards (all forks c
   })
 
   test('G6 prep sites keep the retry-order oracle query and no private retryIndex SQL sort', () => {
+    // RFC-694: the retry's attempt read is the continuation store's (`latestAttempt`; the use case is in application).
     const retry = readFileSync(
-      join(SRC_ROOT, 'modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts'),
+      join(SRC_ROOT, 'modules/task-execution/infrastructure/taskContinuationStore.ts'),
       'utf8',
     )
     for (const site of [DEFERRED_PREPARATION_SRC, retry]) {

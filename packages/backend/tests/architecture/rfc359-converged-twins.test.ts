@@ -63,10 +63,12 @@ const CONVERGED_TWINS: readonly ConvergedTwin[] = [
   {
     what: 'RFC-292 冻结任务溯源预检：resume / retry / syncWorkflow 在准入 CAS 之前重读 durable 任务行',
     fn: 'assertFrozenTaskTriggerPreflight',
-    definedIn: `${B}modules/task-execution/infrastructure/frozenTaskTriggerPreflight.ts`,
+    // RFC-694：判据与 422 迁入 application 的命令门文件（原 `infrastructure/frozenTaskTriggerPreflight.ts` 删除），
+    // 那一行读是命令读端口的 `frozenTrigger`；唯一的消费者是 retry 用例本身。
+    definedIn: `${B}modules/task-execution/application/taskRoutes/taskRouteGates.ts`,
     // RFC-424：`services/task.ts` 的消费者（测试专用的 resume 准入）随入口删除。
     // RFC-681：retry 的命令用例迁入 application，读经命令端口，实现在 `taskRouteCommandSession.ts`。
-    consumers: [`${B}modules/task-execution/infrastructure/taskRouteCommandSession.ts`],
+    consumers: [`${B}modules/task-execution/application/taskRoutes/retryNode.ts`],
     // RFC-682: `taskRouteOperations.ts` is deleted; the fork's live successor is the retry use case (RFC-681).
     forkedFrom: [
       `${B}services/task.ts`,

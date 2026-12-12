@@ -35,7 +35,12 @@ import type {
   TaskRouteTaskRow,
 } from '../ports/taskRouteCommands'
 import type { TaskRouteOperations } from '../../public/commands'
-import { frozenDefinitionOf, requireTaskRow } from './taskRouteGates'
+import { assertTaskHistoryExecutable } from '../taskHistoryExecutable'
+import {
+  assertFrozenTaskTriggerPreflight,
+  frozenDefinitionOf,
+  requireTaskRow,
+} from './taskRouteGates'
 
 const log = createLogger('task-execution.postgresql-task-routes')
 
@@ -48,7 +53,7 @@ type NodeRunRow = NodeRunCheckpointSnapshot
 // （RFC-359 W8 收掉了那对逐字相同的私有副本）。另外两件里，`selectSyncRollbackTargets` 仍在
 // `services/task.ts`；快照基线丢失与存活子进程的升级，`services/task.ts` 那份随测试专用的 resume
 // 入口在 RFC-424 删除，下面这份是 retry / sync 唯一的实现（resume 的在
-// `childTaskLifecycleParticipant.ts` 的 `markUnsafeResume`）。
+// `application/taskResume.ts` 的 `markUnsafeResume`，RFC-694 迁自参与者文件）。
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** RFC-359 W8 —— MR/PR 终结栅栏的透传（SQLite 侧由准入 CAS 抛出同名码）。 */
@@ -150,7 +155,7 @@ export async function assertRollbackBaselinesPresent(
  *
  * 与 SQLite 的 `reapRunBeforeWorktreeReset` 的差别只有一处，且是**刻意**的：held native
  * session 租约的围栏与修复留在紧随其后的 `children.resume`
- * （`childTaskLifecycleParticipant.rollbackForResume` 对整棵任务做同一件事，
+ * （`application/taskResume.ts` 的 `rollbackForResume` 对整棵任务做同一件事，
  * 且它持有 `RuntimeSessionLeaseOperations`）。本处只做 SQLite 在**没有**租约那一支的判据：
  * 杀不掉就失败关闭。
  */
@@ -299,7 +304,7 @@ export async function retryNodeProjection(
         'node-run-not-found',
         `node_run '${input.nodeRunId}' not found under task '${input.taskId}'`,
       )
-    await session.assertHistoryExecutable('retry', input.taskId, [input.nodeRunId])
+    await assertTaskHistoryExecutable(session, 'retry', input.taskId, [input.nodeRunId])
     return session.listRunsWithCheckpoints(input.taskId)
   })
   const target = runs.find((row) => row.id === input.nodeRunId)
@@ -375,7 +380,7 @@ export async function retryNodeProjection(
   // SQLite 的同位实现在 `services/task.ts` 的 `retryNode`（RFC-292 预检 → CAS → 回滚）。
   //
   // ① RFC-292：重试复用任务不可变的 webhook 溯源。
-  await dependencies.store.reads.assertFrozenTriggerPreflight(input.taskId)
+  await assertFrozenTaskTriggerPreflight(dependencies.store.reads, input.taskId)
   // ② MR/PR 终结栅栏透传：SQLite 侧由准入 CAS（`setTaskStatus`）抛出这两个码并原样上抛；
   //    PG 的 CAS 是裸条件 UPDATE，栅栏既不在谓词里也没人判，于是被栅栏的任务照样被推进
   //    `interrupted`，直到 `children.resume` 才发现——那时任务已经改坏了。
@@ -434,7 +439,7 @@ export async function retryNodeProjection(
   // 事务因此拆成两笔——事件组 id 不变、ordinal 仍是 0 / 1（`appendProgram` 按
   // `(eventGroupId, eventGroupOrdinal)` 幂等，投递按同一对排序），跨两次提交不影响消费端。
   const admitted = await dependencies.store.transactions.serializable(async (session) => {
-    await session.assertHistoryExecutable('retry', input.taskId, [input.nodeRunId])
+    await assertTaskHistoryExecutable(session, 'retry', input.taskId, [input.nodeRunId])
     const changed = await session.interruptForRetry({
       taskId: input.taskId,
       expectedStatus: task.status,

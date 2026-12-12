@@ -371,9 +371,10 @@ test('detail, launch, lists and WS keep the repository projection boundary', () 
       'projectTaskRepositorySurface',
     ),
   ).toBe(true)
-  expect(
-    source('modules/task-execution/infrastructure/repositoryPreparationRetryCommand.ts'),
-  ).toContain('taskWorkspaceUnboundSql(tasks.workspaceRootRef)')
+  // RFC-694: the retry's admission CAS is the continuation store's session member.
+  expect(source('modules/task-execution/infrastructure/taskContinuationStore.ts')).toContain(
+    'taskWorkspaceUnboundSql(tasks.workspaceRootRef)',
+  )
   expect(
     source('modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts'),
   ).toContain('taskWorkspaceRootMatchesSql(tasks.workspaceRootRef, input.expectedWorktreePath)')
