@@ -1,6 +1,6 @@
 # RFC-694 任务续跑与 repo 准备重试的用例归位 application（RFC-294 S15 第九批）
 
-- **状态**：In Progress（2026-12-11：设计门通过〔在 RFC-692 的候选上按整批模拟，两个引擎 0 差异；8 条应改与细项已并入，design §5〕；待叠到已发布的 RFC-692 与 RFC-695 之上做集中验证与实现门）。
+- **状态**：Done（2026-12-11；`bb0db168`，叠在 RFC-695 `337264d1` 之上；设计门、集中验证与实现门见 design §5–§7）。CI：exact SHA `bb0db168` 的主 CI run 48941786155（完整档，池文件改动）第 1 次尝试全绿——28 个作业通过、3 个按档跳过，含后端 SQLite 四分片、真实 PostgreSQL、迁移八分片、前端两分片、两平台构建烟测与 Playwright e2e（macOS 1 片、Ubuntu 4 片、Windows 2 片）；同 SHA 的 windows-platform run 48941786069 通过。
   Draft 时的记载：2026-12-11：调研完成〔只读 subagent，HEAD `3376c3d8c`〕，待设计门；设计门与实现排在 RFC-692 提交之后——共 `childTaskLifecycleParticipant.ts`、它的依赖类型、
   `rfc359-w8` 一致性测试、rfc328 与 s14 账本、`windows-platform.yml` 的两处清单与共有计数，必须串行）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。

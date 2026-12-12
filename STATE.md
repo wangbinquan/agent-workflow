@@ -21,8 +21,9 @@
 - **计数**：12-09 对账分隔行之后的后继，按收口次序计（与 RFC-692 / 694 不共源文件，实现叠在先提交的一方上）。
 - **调研**（只读 subagent，HEAD `3376c3d8c`）：子任务 14 个带码的错误构造点与 2 个裸 `Error`、融合 3 个与 1 个；启动的错误类决定调用行的失败码，必须原样；CI 今天走不到：子任务链上的工作组拒绝、祖先链的环 / 悬空 / 65 层、PostgreSQL 的多祖先锁、事务重放，融合的释放与探测失败，由新黄金补。
 
-## 2026-12-11 RFC-694 S15 第九批（Draft；`design/RFC-694-task-resume-retry-application/`）
+## 2026-12-11 RFC-694 S15 第九批（Done；`bb0db168`；`design/RFC-694-task-resume-retry-application/`）
 
+- **CI**：exact SHA `bb0db168` 的主 CI run 48941786155（完整档，池文件改动）第 1 次尝试全绿：28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 48941786069 通过。RFC-694 Done；任务续跑、repo 准备重试与 RFC-681 留下的两个守卫进 application。设计门与实现门都通过（两个引擎 0 差异；实现门补了历史检查的守卫锚点，设计门留下的变异 M35 被抓到）。S15 清单（原清单与 2026-12-11 补入的余项）迁完；恢复与维护一族待 2026-12-23 的对账定段。另一会话未提交的 RFC-696 改着其中两个文件，本 RFC 在那两处以对 HEAD 的补丁入库。下一批：RFC-697（S20 第一族）实现门进行中。
 - **本 RFC**：task-execution 的任务续跑（`childTaskLifecycleParticipant.ts` 的续跑半边，约 600 行，八条生产调用链都经 `children` 端口的 `resume`）、repo 准备重试（`repositoryPreparationRetryCommand.ts`，330 行）与 RFC-681 留下的两个守卫（历史可执行检查、冻结触发器预检）进 application；续跑与重试共用一个准入形状（栅栏 → 锁 → 操作代 → 比较并交换 → 续跑意图 → 事件），共用运行器与会话；删除没有任何调用方的持久命令选项与零引用的 `assertResumeTaskBusinessAdmission`（RFC-662 预言 `resume-command-conflict` 6 → 5，理由入档）。
 - **计数**：12-09 对账分隔行之后的后继，按收口次序计（排在 RFC-692 之后，同一个参与者文件必须串行）。
 - **调研**（只读 subagent，HEAD `3376c3d8c`）：错误构造点续跑 18、重试 12、守卫 4；续跑私有的 `validateFrozenTrigger` 与共享的触发器预检不是孪生（坏快照时一个吞错、一个先抛 422），不合并；续跑回滚的日志器名与 RFC-681 的不同，复用其效果工厂会悄悄改名，守卫钉住。
