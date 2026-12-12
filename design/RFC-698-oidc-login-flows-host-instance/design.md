@@ -103,3 +103,14 @@ S20 第二族：identity-access 的模块级服务状态清零（宿主级实例
 - **模拟与设计的差别**（都已并入上文）：一个名字一以贯之；bootstrap 字段类型从作用域推出、不多转出；rfc305 登记、rfc390 不动；守卫多了普通字面量返回、`TTL_MS` 的值、两处调用的实参、引用方清单、
   生产不调回收、字段必填；单张表的单元用例在守卫里；夹具字段如 §0 第 3 条。补丁：`rfc698-gate-sim.patch`（对 `ed5b18b`，25 个文件 +1,158 / −146）与 `rfc698-gate-sim-on-aca5b5b7d.patch`
   （重放到已上库的 `aca5b5b7d`，rfc629 清单与重生成的池两处重放）。
+
+## 6. 集中验证（2026-12-12；候选 `ff8c9f4a`〔设计门在 `aca5b5b7d` 上重放的补丁，原样施加在 origin/main `30ab33f5d` 的代码 `59effe57` 上〕，提交后的副本）
+
+- **静态**：工作区 tsgo、改动的 23 个文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,043 个模块 0 违例）、`architecture:report --gates`（退出 0）、池 `--check`（只读 824、
+  语料簇 164、内存 400、应用 1,394、纯单元 617，与设计门在 `aca5b5b7d` 上的数相同）都过。另一会话 RFC-696 改过的 `eachProvider.ts`、`scopedRouteRegistry.ts`、`scopedSpy.ts` 等测试助手与本 RFC 改的
+  助手无交叠，补丁无冲突地落上去（RFC-696 之后的 `30ab33f5d` 只改了 `releaseUpgrade/build.ts`）。
+- **后端全量**（SQLite，`--isolate --randomize`，三条线加两个内存重的架构文件单独一条）：3,341 个文件，28,810 过 / 138 跳 / 1 败——`rfc321-repository-publication-ratchet` 的“可由可达历史复现”
+  （副本的历史里没有账本的提交；同一条在基线 `59effe57` 的副本上同样败，环境所致，与设计门所见相同）；真实 home 里没有残留。
+- **PostgreSQL**（两个引擎，36 个文件 416 / 0）：OIDC 相关 21 个文件（`oidc-login-chain`、`oidc-providers-service`、`oidc-redirect-sanitize`、`rfc220` 的端点解析 / 身份获取 / 回调路由 / 提供方
+  模式服务 / 展示名同步 / 探测、`rfc221` 的账户认证策略 / 认证策略 / 引导认证 / CLI 认证 / 登录策略路由、`rfc312-default-grant`、两个 `rfc370-v9` 文件、`rfc391-neutral-daemon-graph`、
+  `rfc443-oidc-into-auth` 与两个新文件），改过的组合助手的 221 个使用方里按种子抽的 12 个，`rfc305`、`rfc639`、`rfc546`。
