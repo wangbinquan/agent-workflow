@@ -1013,9 +1013,13 @@ describe('RFC-167 — dw-confirm gate + save-as (HTTP)', () => {
   }
 
   /** Poll the background fire-and-forget runTask to a terminal state so it
-   *  can't bleed into other tests. */
+   *  can't bleed into other tests. The wait returns as soon as the task is
+   *  terminal; the bound only matters on a loaded machine (2026-12-11: at load
+   *  ~20 on 10 cores the approve case settles in ~3–3.5 s on both the base and
+   *  later commits, interleaved, and a full local suite pushed it past the old
+   *  5 s bound twice). 12 s stays under CI's 15 s per-test timeout. */
   async function settleTask(taskId: string): Promise<TaskReadRow | undefined> {
-    const deadline = Date.now() + 5000
+    const deadline = Date.now() + 12_000
     let final: TaskReadRow | undefined
     while (Date.now() < deadline) {
       final = (await readTaskFixtures(db, { id: taskId }))[0]
