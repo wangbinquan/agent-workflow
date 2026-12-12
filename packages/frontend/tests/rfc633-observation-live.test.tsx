@@ -78,7 +78,6 @@ class MockSocket {
   }
 }
 
-const RealWebSocket = globalThis.WebSocket
 const socket = () => MockSocket.instances[MockSocket.instances.length - 1]!
 
 const WINDOW: ObservationWindow = { from: 1_000, to: 2_000, tzOffset: 480 }
@@ -115,16 +114,14 @@ beforeEach(() => {
   setToken('tok')
   MockSocket.instances = []
   states = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = MockSocket as unknown as typeof WebSocket
+  vi.stubGlobal('WebSocket', MockSocket as unknown as typeof WebSocket)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
 })
 
 afterEach(() => {
   cleanup()
   client.clear()
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = RealWebSocket
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })

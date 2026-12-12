@@ -17,44 +17,7 @@ import {
 import { fireEvent, render, screen } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { enUS } from '../src/i18n/en-US'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn().mockImplementation((path: string) =>
-        Promise.resolve(
-          path === '/api/auth/me'
-            ? {
-                permissions: [
-                  'repos:read',
-                  'repos:create',
-                  'repos:update',
-                  'repos:delete',
-                  'repos:execute',
-                ],
-              }
-            : path === '/api/cached-repos'
-              ? // RFC-311 T28:列表走分页封套(空库 facets 全 0)。
-                {
-                  items: [],
-                  nextCursor: null,
-                  facets: { all: 0, referenced: 0, attention: 0, unused: 0 },
-                }
-              : { items: [] },
-        ),
-      ),
-      post: vi.fn(),
-      delete: vi.fn(),
-      put: vi.fn(),
-      patch: vi.fn(),
-      postMultipart: vi.fn(),
-    },
-  }
-})
+import { api } from '../src/api/client'
 
 // The page owns URL-driven tabs, so its focused harness below clones the real
 // /repos route id instead of bypassing the TanStack router context.
@@ -63,6 +26,34 @@ import { ReposRoute, validateReposSearch } from '../src/routes/repos'
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
+  vi.spyOn(api, 'get').mockImplementation(
+    (path: string) =>
+      Promise.resolve(
+        path === '/api/auth/me'
+          ? {
+              permissions: [
+                'repos:read',
+                'repos:create',
+                'repos:update',
+                'repos:delete',
+                'repos:execute',
+              ],
+            }
+          : path === '/api/cached-repos'
+            ? // RFC-311 T28:列表走分页封套(空库 facets 全 0)。
+              {
+                items: [],
+                nextCursor: null,
+                facets: { all: 0, referenced: 0, attention: 0, unused: 0 },
+              }
+            : { items: [] },
+      ) as never,
+  )
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'delete').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'put').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'patch').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'postMultipart').mockImplementation((() => undefined) as never)
   try {
     localStorage.removeItem('repo-import-batch-id')
   } catch {

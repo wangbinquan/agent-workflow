@@ -29,6 +29,8 @@ const live = (file: string, anchor: string): CoverageEvidence => ({
 
 const workflowMatrix = (anchor: string): CoverageEvidence =>
   e2e('e2e/workflow-matrix.spec.ts', anchor)
+const workflowMatrixPart2 = (anchor: string): CoverageEvidence =>
+  e2e('e2e/workflow-matrix-part2.spec.ts', anchor)
 const workflowMatrixAdvanced = (anchor: string): CoverageEvidence =>
   e2e('e2e/workflow-matrix-advanced.spec.ts', anchor)
 
@@ -57,7 +59,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     },
     {
       id: 'wrapper-fanout',
-      evidence: [workflowMatrix('wrapper-fanout: shards paths')],
+      evidence: [workflowMatrixPart2('wrapper-fanout: shards paths')],
     },
     { id: 'review', evidence: [workflowMatrixAdvanced('mixed wrappers + humans:')] },
     { id: 'clarify', evidence: [workflowMatrixAdvanced('clarify: agent asks,')] },
@@ -193,22 +195,22 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     {
       id: 'wrapper-git::wrapper-git',
       classification: 'supported',
-      evidence: [workflowMatrix('git inside git preserves')],
+      evidence: [workflowMatrixPart2('git inside git preserves')],
     },
     {
       id: 'wrapper-git::wrapper-loop',
       classification: 'supported',
-      evidence: [workflowMatrix('loop inside git produces')],
+      evidence: [workflowMatrixPart2('loop inside git produces')],
     },
     {
       id: 'wrapper-git::wrapper-fanout',
       classification: 'supported',
-      evidence: [workflowMatrix('git around fanout merges')],
+      evidence: [workflowMatrixPart2('git around fanout merges')],
     },
     {
       id: 'wrapper-loop::wrapper-git',
       classification: 'supported',
-      evidence: [workflowMatrix('git inside loop exposes')],
+      evidence: [workflowMatrixPart2('git inside loop exposes')],
     },
     {
       // RFC-354: loop-in-loop is supported at any depth (frames). The daemon
@@ -224,7 +226,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     {
       id: 'wrapper-loop::wrapper-fanout',
       classification: 'supported',
-      evidence: [workflowMatrix('loop around fanout uses')],
+      evidence: [workflowMatrixPart2('loop around fanout uses')],
     },
     // RFC-354: a wrapper inside a fan-out body is rejected at SCHEMA time
     // (`wrapper-fanout-unsupported-inner-kind`, the launch gate never starts the
@@ -233,7 +235,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
       id: 'wrapper-fanout::wrapper-git',
       classification: 'static-rejected',
       evidence: [
-        workflowMatrix('a wrapper inside a fan-out never starts'),
+        workflowMatrixPart2('a wrapper inside a fan-out never starts'),
         fast(
           'packages/backend/tests/scheduler-wrapper-fanout-e2e.test.ts',
           'every nested wrapper kind fails closed',
@@ -244,7 +246,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
       id: 'wrapper-fanout::wrapper-loop',
       classification: 'static-rejected',
       evidence: [
-        workflowMatrix('a wrapper inside a fan-out never starts'),
+        workflowMatrixPart2('a wrapper inside a fan-out never starts'),
         fast(
           'packages/backend/tests/scheduler-wrapper-fanout-e2e.test.ts',
           'every nested wrapper kind fails closed',
@@ -255,7 +257,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
       id: 'wrapper-fanout::wrapper-fanout',
       classification: 'static-rejected',
       evidence: [
-        workflowMatrix('a wrapper inside a fan-out never starts'),
+        workflowMatrixPart2('a wrapper inside a fan-out never starts'),
         fast(
           'packages/backend/tests/scheduler-wrapper-fanout-e2e.test.ts',
           'every nested wrapper kind fails closed',

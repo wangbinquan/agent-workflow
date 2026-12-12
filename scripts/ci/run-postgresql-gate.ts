@@ -22,6 +22,7 @@ import {
 } from './rfc359-p0-mutations-core'
 
 const SLOT_DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/
+const SHARED_PG_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,48}$/
 const SKIPPED_REAL_POSTGRESQL_PATTERN = /\(skip\).*real PostgreSQL/
 
 /**
@@ -36,6 +37,26 @@ export const POSTGRESQL_GATE_DUAL_ENGINE_PARITY_FILES = Object.freeze([
 
 const POSTGRESQL_GATE_DUAL_ENGINE_PARITY_SET: ReadonlySet<string> = new Set(
   POSTGRESQL_GATE_DUAL_ENGINE_PARITY_FILES,
+)
+
+/**
+ * RFC-696 T4a: Fast PG-only gate suites that never execute `DROP SCHEMA ... CASCADE` on the
+ * slot database and share a single `AW_TEST_PG_SHARED_BATCH=1` Bun worker process inside one
+ * slot. All 3 `DROP SCHEMA` suites, all 5 heavy isolated suites, and both dual-engine parity
+ * suites remain strictly isolated in their own processes.
+ */
+export const POSTGRESQL_GATE_SHARED_BATCH_FILES = Object.freeze([
+  'packages/backend/tests/rfc357-page-parity.test.ts',
+  'packages/backend/tests/rfc357-task-list-authorization.test.ts',
+  'packages/backend/tests/rfc357-provider-portability.test.ts',
+  'packages/backend/tests/rfc359-each-provider-harness.test.ts',
+  'packages/backend/tests/rfc359-w8-migration-lock-scope.test.ts',
+  'packages/backend/tests/rfc359-t2c-review-decision.test.ts',
+  'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
+] as const)
+
+const POSTGRESQL_GATE_SHARED_BATCH_SET: ReadonlySet<string> = new Set(
+  POSTGRESQL_GATE_SHARED_BATCH_FILES,
 )
 
 export interface RunPostgresqlGateArgs {
@@ -68,8 +89,14 @@ export interface RunPostgresqlGateOptions {
   onP0Log?: (line: string) => void
   provisionSlot?: (baseUrl: string, databaseName: string) => Promise<void>
   cleanupSlot?: (baseUrl: string, databaseName: string) => Promise<void>
+  cleanupBatchPrefix?: (baseUrl: string, prefix: string) => Promise<string[]>
   runFile?: (
     file: string,
+    env: Record<string, string | undefined>,
+    repoRoot: string,
+  ) => Promise<{ exitCode: number; output: string }>
+  runBatch?: (
+    files: readonly string[],
     env: Record<string, string | undefined>,
     repoRoot: string,
   ) => Promise<{ exitCode: number; output: string }>
@@ -225,6 +252,33 @@ async function defaultCleanupSlot(baseUrl: string, databaseName: string): Promis
   }
 }
 
+async function defaultCleanupBatchPrefix(baseUrl: string, prefix: string): Promise<string[]> {
+  if (!SHARED_PG_PREFIX_PATTERN.test(prefix)) {
+    throw new Error(`Invalid PostgreSQL shared-batch database prefix: ${prefix}`)
+  }
+  const admin = new SQL(baseUrl)
+  const dropped: string[] = []
+  try {
+    const rows = (await admin.unsafe(
+      'SELECT datname FROM pg_database WHERE datname LIKE $1 AND datname <> current_database() ORDER BY datname',
+      [`${prefix}%`],
+    )) as readonly Record<string, unknown>[]
+    for (const row of rows) {
+      const dbName = String(row['datname'] ?? '')
+      if (!SLOT_DB_NAME_PATTERN.test(dbName) || !dbName.startsWith(prefix)) continue
+      await admin.unsafe(
+        'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+        [dbName],
+      )
+      await admin.unsafe(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`)
+      dropped.push(dbName)
+    }
+    return dropped
+  } finally {
+    await admin.close()
+  }
+}
+
 async function defaultRunFile(
   file: string,
   env: Record<string, string | undefined>,
@@ -245,6 +299,48 @@ async function defaultRunFile(
   return { exitCode, output }
 }
 
+async function defaultRunBatch(
+  files: readonly string[],
+  env: Record<string, string | undefined>,
+  repoRoot: string,
+): Promise<{ exitCode: number; output: string }> {
+  const child = Bun.spawn(['bun', 'test', ...files], {
+    cwd: repoRoot,
+    env: env as Record<string, string>,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  const output = stderr ? (stdout ? `${stdout}\n${stderr}` : stderr) : stdout
+  return { exitCode, output }
+}
+
+type PostgresqlGateWorkUnit =
+  | {
+      readonly kind: 'single'
+      readonly index: number
+      readonly file: string
+      readonly weight: number
+    }
+  | {
+      readonly kind: 'batch'
+      readonly indices: readonly number[]
+      readonly files: readonly string[]
+      readonly weight: number
+    }
+
+export function buildPostgresqlGateSharedBatchPrefix(pid: number, slot: number): string {
+  const prefix = `aw_pg_gb_${pid}_${slot}_`
+  if (!SHARED_PG_PREFIX_PATTERN.test(prefix)) {
+    throw new Error(`Invalid PostgreSQL gate shared-batch prefix: ${prefix}`)
+  }
+  return prefix
+}
+
 export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Promise<{
   results: PostgresqlGateFileResult[]
   combinedOutput: string
@@ -262,13 +358,65 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
   ) {
     throw new Error(`Invalid concurrency: ${options.concurrency}`)
   }
-  const slotCount = Math.min(options.concurrency, files.length)
   const provisionSlot = options.provisionSlot ?? defaultProvisionSlot
   const cleanupSlot = options.cleanupSlot ?? defaultCleanupSlot
+  const cleanupBatchPrefix = options.cleanupBatchPrefix ?? defaultCleanupBatchPrefix
   const runFile = options.runFile ?? defaultRunFile
+  const runBatch = options.runBatch ?? defaultRunBatch
   const baseEnv = options.baseEnv ?? process.env
   const weights = options.timingWeights ?? loadBackendTimingWeights(options.repoRoot, 'all')
-  const scheduledIndices = orderGateFilesLpt(files, weights)
+  const weightOf = (file: string): number =>
+    typeof weights[file] === 'number' && Number.isFinite(weights[file]) ? weights[file]! : 0
+
+  const explicitProviders = baseEnv.AW_TEST_PROVIDERS?.trim()
+  const allowSharedBatch =
+    (options.runBatch !== undefined || options.runFile === undefined) &&
+    (!explicitProviders || explicitProviders === 'postgresql')
+
+  const batchableIndices: number[] = []
+  const singleIndices: number[] = []
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index]!
+    if (
+      allowSharedBatch &&
+      POSTGRESQL_GATE_SHARED_BATCH_SET.has(file) &&
+      !POSTGRESQL_GATE_DUAL_ENGINE_PARITY_SET.has(file)
+    ) {
+      batchableIndices.push(index)
+    } else {
+      singleIndices.push(index)
+    }
+  }
+
+  const workUnits: PostgresqlGateWorkUnit[] = []
+  if (batchableIndices.length >= 2) {
+    const batchFiles = batchableIndices.map((idx) => files[idx]!)
+    const batchWeight = batchFiles.reduce((sum, file) => sum + weightOf(file), 0)
+    workUnits.push({
+      kind: 'batch',
+      indices: batchableIndices,
+      files: batchFiles,
+      weight: batchWeight,
+    })
+  } else {
+    singleIndices.push(...batchableIndices)
+  }
+
+  for (const index of singleIndices) {
+    const file = files[index]!
+    workUnits.push({
+      kind: 'single',
+      index,
+      file,
+      weight: weightOf(file),
+    })
+  }
+
+  const firstIndexOf = (unit: PostgresqlGateWorkUnit): number =>
+    unit.kind === 'single' ? unit.index : unit.indices[0]!
+  workUnits.sort((a, b) => b.weight - a.weight || firstIndexOf(a) - firstIndexOf(b))
+
+  const slotCount = Math.min(options.concurrency, workUnits.length)
 
   const p0Coordinator = options.withP0MutationsDir
     ? createP0MutationCoordinator({
@@ -302,7 +450,7 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
       createdSlots.push({ slot, dbName, url })
     }
 
-    let nextScheduledPos = 0
+    let nextUnitPos = 0
     const freeSlots = [...createdSlots]
     const workerCount = p0Coordinator !== null ? options.concurrency : createdSlots.length
 
@@ -319,22 +467,91 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
             continue
           }
         }
-        if (nextScheduledPos < scheduledIndices.length && freeSlots.length > 0) {
+        if (nextUnitPos < workUnits.length && freeSlots.length > 0) {
           const slotInfo = freeSlots.pop()!
-          const pos = nextScheduledPos++
-          const index = scheduledIndices[pos]!
-          const file = files[index]!
+          const unit = workUnits[nextUnitPos++]!
           const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url, workerIndex)
-          const fileEnv = buildPostgresqlGateFileEnv(file, slotEnv, baseEnv)
           try {
-            const startedAt = Date.now()
-            const { exitCode, output } = await runFile(file, fileEnv, options.repoRoot)
-            orderedResults[index] = {
-              file,
-              slot: slotInfo.slot,
-              exitCode,
-              durationMs: Date.now() - startedAt,
-              output,
+            if (unit.kind === 'single') {
+              const fileEnv = buildPostgresqlGateFileEnv(unit.file, slotEnv, baseEnv)
+              const startedAt = Date.now()
+              const { exitCode, output } = await runFile(unit.file, fileEnv, options.repoRoot)
+              orderedResults[unit.index] = {
+                file: unit.file,
+                slot: slotInfo.slot,
+                exitCode,
+                durationMs: Date.now() - startedAt,
+                output,
+              }
+            } else {
+              const batchPrefix = buildPostgresqlGateSharedBatchPrefix(process.pid, slotInfo.slot)
+              const batchEnv: Record<string, string | undefined> = {
+                ...slotEnv,
+                ...(explicitProviders ? {} : { AW_TEST_PROVIDERS: 'postgresql' }),
+                AW_TEST_PG_SHARED_BATCH: '1',
+                AW_TEST_PG_SHARED_BATCH_PREFIX: batchPrefix,
+              }
+              const startedAt = Date.now()
+              let batchResult: { exitCode: number; output: string }
+              try {
+                batchResult = await runBatch(unit.files, batchEnv, options.repoRoot)
+              } finally {
+                try {
+                  await cleanupBatchPrefix(options.baseUrl, batchPrefix)
+                } catch (error) {
+                  cleanupErrors.push(error instanceof Error ? error : new Error(String(error)))
+                }
+              }
+              const batchDurationMs = Date.now() - startedAt
+              if (batchResult.exitCode === 0) {
+                const perFileDurationMs = Math.max(
+                  1,
+                  Math.round(batchDurationMs / unit.indices.length),
+                )
+                unit.indices.forEach((fileIndex, pos) => {
+                  const file = files[fileIndex]!
+                  orderedResults[fileIndex] = {
+                    file,
+                    slot: slotInfo.slot,
+                    exitCode: 0,
+                    durationMs: pos === 0 ? batchDurationMs : perFileDurationMs,
+                    output:
+                      pos === 0
+                        ? `[shared-pg-batch ${unit.files.length} files]\n${batchResult.output}`
+                        : `[shared-pg-batch passed with ${unit.files[0]}]`,
+                  }
+                })
+              } else {
+                // RFC-696 H6: On shared-batch failure, re-run each batch member isolated to recover
+                // exact per-file `failedFiles` attribution while refusing silent green if every
+                // isolated retry passes.
+                let anyFallbackFailed = false
+                for (const fileIndex of unit.indices) {
+                  const file = files[fileIndex]!
+                  const fileEnv = buildPostgresqlGateFileEnv(file, slotEnv, baseEnv)
+                  const fallbackStart = Date.now()
+                  const res = await runFile(file, fileEnv, options.repoRoot)
+                  if (res.exitCode !== 0) anyFallbackFailed = true
+                  orderedResults[fileIndex] = {
+                    file,
+                    slot: slotInfo.slot,
+                    exitCode: res.exitCode,
+                    durationMs: Date.now() - fallbackStart,
+                    output: res.output,
+                  }
+                }
+                if (!anyFallbackFailed) {
+                  const firstIndex = unit.indices[0]!
+                  const firstResult = orderedResults[firstIndex]!
+                  orderedResults[firstIndex] = {
+                    ...firstResult,
+                    exitCode: batchResult.exitCode,
+                    output:
+                      `[shared-pg-batch failed (exit=${batchResult.exitCode}) despite isolated retries passing]\n` +
+                      `${batchResult.output}\n--- isolated retry ---\n${firstResult.output}`,
+                  }
+                }
+              }
             }
           } finally {
             freeSlots.push(slotInfo)
@@ -347,7 +564,7 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
             await p0Coordinator.executeTask(p0Task, { templateSlot: workerIndex })
             continue
           }
-          if (nextScheduledPos < scheduledIndices.length) {
+          if (nextUnitPos < workUnits.length) {
             continue
           }
         }

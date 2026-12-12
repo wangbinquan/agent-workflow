@@ -25,7 +25,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //       from B18 (one-of-two empty): here EVERY repo is empty.
 
 import { workflowFixture } from './helpers/model'
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -95,7 +95,6 @@ function filler(approxBytes: number): string {
 
 // RFC-254: file:// git clone is slow on Windows; the default 5s timeout kills
 // the in-flight clone (reported as 'git clone failed'). 60s gives it headroom.
-setDefaultTimeout(60_000)
 
 describe('RFC-066 PR-B — getTaskDiff multi-repo truncation + all-clean fall-through', () => {
   let h: Harness
@@ -140,7 +139,7 @@ describe('RFC-066 PR-B — getTaskDiff multi-repo truncation + all-clean fall-th
     expect(diff.diff).toContain(`# === Repo: ${task.repos[0]!.worktreeDirName} ===`)
     // The output never exceeds the byte cap (final slice == bodyBudget).
     expect(Buffer.byteLength(diff.diff, 'utf8')).toBeLessThanOrEqual(TASK_DIFF_MAX_BYTES)
-  })
+  }, 60_000)
 
   test('T-B two repos both clean (valid baseCommit, no changes) → empty diff, no 409, no header', async () => {
     h = await buildHarness(2)
@@ -174,5 +173,5 @@ describe('RFC-066 PR-B — getTaskDiff multi-repo truncation + all-clean fall-th
     expect(diff.baseCommit).toBeNull()
     expect(diff.truncated).toBe(false)
     expect(diff.diff.includes('# === Repo:')).toBe(false)
-  })
+  }, 60_000)
 })

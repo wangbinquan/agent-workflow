@@ -1,5 +1,6 @@
 // RFC-395 V3-F: original absence, freeze drift and byte identity across content codecs.
-import { setDefaultTimeout, afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   mkdirSync,
   mkdtempSync,
@@ -61,7 +62,7 @@ import { openLiveSnapshotSource } from '@/platform/persistence/migration/freeze/
 import { createContentInventoryAdapter } from '@/modules/system-operations/infrastructure/epochSwitch/contentInventoryAdapter'
 
 // The complete 65,537-row inventory and content verification take about 9 s per CI-scaled case; allow 30 s.
-setDefaultTimeout(30000)
+ensureMinDefaultTimeout(30000)
 
 let directory: string
 let root: ContentRootSpec

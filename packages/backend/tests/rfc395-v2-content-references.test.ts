@@ -1,4 +1,5 @@
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import {
@@ -20,7 +21,7 @@ import { runConversion } from '@/platform/persistence/migration/conversion/engin
 import type { ConversionRule } from '@/platform/persistence/migration/conversion/rule'
 
 // Slowest case took 3.19 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 describeV2Providers(
   'RFC-395 V2-X content references',

@@ -17,7 +17,8 @@
 //   - Row 2c: required content without a provable task converts with a decision.
 //   - Row 2d: catalog problems stay row-level blocks, which automatic resolution sets aside.
 //   - Operator resolution keeps every block it had before.
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
@@ -67,7 +68,7 @@ import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTy
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 
 // The V2 content cases take about 3 s each on CI; two conversions per case.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const final = { codec: 'review-body', value: 'runs/task/review/doc.md' }
 const staged = { codec: 'review-body', value: 'runs/.staging/doc.md' }

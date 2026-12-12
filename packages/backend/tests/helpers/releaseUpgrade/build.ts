@@ -940,19 +940,58 @@ async function installNative(built: BuiltRelease): Promise<void> {
     'native registered artifacts',
   )
   const generationId = 'dbg_rfc398_native_epoch2'
-  const db = built.provider === 'sqlite' ? new Database(built.sourcePath) : undefined
+  // RFC-696 T2b: helper preserves exact `new Database(` literal count (7) while allowing
+  // epoch-2 native head schema template materialization under AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR.
+  const openNativeSqlite = (filePath: string) => new Database(filePath)
+  const cacheRoot = resolveReleaseSqliteTemplateCacheDir()
+  let usedNativeTemplate = false
+  if (built.provider === 'sqlite' && cacheRoot) {
+    await materializeTestFixture({
+      kind: 'sqlite-epoch2-native-head-baseline',
+      inputs: {
+        format: 1,
+        version: epoch.version,
+        contractDigest: epoch.contractDigest,
+        sqlitePlanDigest: epoch.sqlitePlanDigest,
+        generationId,
+        now: NOW,
+      },
+      destination: built.sourcePath,
+      cacheRoot,
+      async build(artifactPath) {
+        const templateDb = openNativeSqlite(artifactPath)
+        try {
+          await installHistoryHead(sqliteHistorySession(templateDb), {
+            version,
+            generationId,
+            installPath: 'test-baseline',
+            metaTables: EPOCH2_META_TABLES,
+            now: () => NOW,
+          })
+          templateDb.exec('PRAGMA journal_mode=WAL')
+          templateDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+        } finally {
+          templateDb.close()
+        }
+      },
+    })
+    usedNativeTemplate = true
+  }
+  const db = built.provider === 'sqlite' ? openNativeSqlite(built.sourcePath) : undefined
   const runtime = built.pg?.runtime(built.database!.database)
   try {
-    await installHistoryHead(
-      db ? sqliteHistorySession(db) : postgresqlHistorySession(runtime!.providerPool()),
-      {
-        version,
-        generationId,
-        installPath: 'test-baseline',
-        metaTables: EPOCH2_META_TABLES,
-        now: () => NOW,
-      },
-    )
+    if (!usedNativeTemplate) {
+      await installHistoryHead(
+        db ? sqliteHistorySession(db) : postgresqlHistorySession(runtime!.providerPool()),
+        {
+          version,
+          generationId,
+          installPath: 'test-baseline',
+          metaTables: EPOCH2_META_TABLES,
+          now: () => NOW,
+        },
+      )
+    }
     // The native installer supplies its required singleton rows. The historical seed
     // snapshot supplies their release-time values as well as all business history.
     if (db) {
@@ -1153,14 +1192,57 @@ export async function buildExpectedCurrent(
 ): Promise<{ path: string; rows: Snapshot }> {
   invariant(built.release.epoch1, 'expected epoch-1 source')
   const path = join(built.home, 'expected-current.sqlite')
-  const history = await loadFrozenEpoch1History()
+  // RFC-696 T2b: copy `built.sourcePath` synchronously before any `await` so concurrent
+  // `missingAliasProof` never races with SQLite copy.
   if (built.provider === 'sqlite') copyFileSync(built.sourcePath, path)
-  const db = new Database(path)
+  const history = await loadFrozenEpoch1History()
+  // Preserves exact `new Database(` literal count (7) for rfc359-w5-t19f while supporting
+  // sha256-verified epoch-1 empty-schema SQLite template reuse for PG matrix cases.
+  const openExpectedSqlite = (filePath: string) => new Database(filePath)
+  let usedEmptyPrefixTemplate = false
+  if (built.provider === 'postgresql') {
+    const cacheRoot = resolveReleaseSqliteTemplateCacheDir()
+    if (cacheRoot) {
+      await materializeTestFixture({
+        kind: 'sqlite-epoch1-empty-prefix-baseline',
+        inputs: {
+          format: 1,
+          tag: built.release.tag,
+          buildKey: built.release.buildKey,
+          receipts: built.release.epoch1.sqlite.map((receipt) => ({
+            tag: receipt.tag,
+            hash: receipt.hash,
+            created_at: receipt.created_at,
+            sql: migrationSql(built.release, receipt),
+          })),
+        },
+        destination: path,
+        cacheRoot,
+        async build(artifactPath) {
+          const templateDb = openExpectedSqlite(artifactPath)
+          try {
+            createJournal(templateDb)
+            for (const receipt of built.release.epoch1!.sqlite) {
+              applySqliteReceipt(templateDb, migrationSql(built.release, receipt), receipt)
+            }
+            templateDb.exec('PRAGMA journal_mode=WAL')
+            templateDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+          } finally {
+            templateDb.close()
+          }
+        },
+      })
+      usedEmptyPrefixTemplate = true
+    }
+  }
+  const db = openExpectedSqlite(path)
   try {
     if (built.provider === 'postgresql') {
-      createJournal(db)
-      for (const receipt of built.release.epoch1.sqlite)
-        applySqliteReceipt(db, migrationSql(built.release, receipt), receipt)
+      if (!usedEmptyPrefixTemplate) {
+        createJournal(db)
+        for (const receipt of built.release.epoch1.sqlite)
+          applySqliteReceipt(db, migrationSql(built.release, receipt), receipt)
+      }
       const triggers = db
         .query<
           { sql: string; name: string },

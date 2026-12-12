@@ -15,17 +15,54 @@ export interface FixtureDatabase {
   drop(): Promise<void>
 }
 
+const PG_SHARED_BATCH_PREFIX_PATTERN = /^[a-z][a-z0-9_]{1,40}$/
+
+/**
+ * RFC-696 T2a (B4): Construct a PostgreSQL database name bounded to <= 63 characters.
+ * When `AW_TEST_PG_SHARED_BATCH === '1'` and `AW_TEST_PG_SHARED_BATCH_PREFIX` is valid,
+ * prefix the database name so `run-backend-shard.ts`'s `cleanupPostgresqlDatabasesByPrefix`
+ * deterministically reclaims all pooled fixture databases on exit.
+ */
+export function buildRfc395FixtureDatabaseName(
+  sourceUrl: string,
+  tag: 'r395' | 'v3h',
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const suffix = randomUUID().replaceAll('-', '')
+  if (env.AW_TEST_PG_SHARED_BATCH === '1') {
+    const rawBatchPrefix = env.AW_TEST_PG_SHARED_BATCH_PREFIX?.trim()
+    if (rawBatchPrefix && PG_SHARED_BATCH_PREFIX_PATTERN.test(rawBatchPrefix)) {
+      const normalized = rawBatchPrefix.endsWith('_') ? rawBatchPrefix : `${rawBatchPrefix}_`
+      const maxSuffixLen = Math.max(8, 63 - normalized.length - tag.length - 1)
+      return `${normalized}${tag}_${suffix.slice(0, maxSuffixLen)}`
+    }
+  }
+  const url = new URL(sourceUrl)
+  const rawBase = url.pathname
+    .slice(1)
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .slice(0, 16)
+  const prefix = /^[a-z]/.test(rawBase) ? rawBase : `db_${rawBase}`.slice(0, 16)
+  return `${prefix}_${tag}_${suffix}`
+}
+
+/**
+ * RFC-696 T2a (B4): Stable cluster cache key for PostgreSQL URLs (never `url.origin`,
+ * which WHATWG URL sets to `"null"` for `postgresql://` URLs).
+ */
+export function postgresqlFixtureClusterCacheKey(sourceUrl: string): string {
+  const parsed = new URL(sourceUrl)
+  return `${parsed.protocol}//${parsed.username}@${parsed.host}${parsed.search}`
+}
+
 /** Clone only an owned, disconnected fixture. No server-wide template or shared database is changed. */
 export async function createRfc395FixtureDatabase(
   sourceUrl: string,
   template?: FixtureDatabase,
 ): Promise<FixtureDatabase> {
   const url = new URL(sourceUrl)
-  const prefix = url.pathname
-    .slice(1)
-    .replace(/[^a-zA-Z0-9_]/g, '_')
-    .slice(0, 16)
-  const name = `${prefix}_r395_${randomUUID().replaceAll('-', '')}`
+  const name = buildRfc395FixtureDatabaseName(sourceUrl, 'r395')
   const adminUrl = new URL(sourceUrl)
   adminUrl.searchParams.set(
     'options',

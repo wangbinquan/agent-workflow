@@ -41,6 +41,7 @@ test('clarify and review continuations recover when SIGKILL lands after commit b
       stubMode: 'clarify',
       extraEnv: {
         CLARIFY_STUB_STATE: stubState,
+        AW_E2E_OS_CADENCE_MS: '150',
         ...crashBarrierEnv(barrierDir, 'clarify'),
       },
     })
@@ -94,6 +95,7 @@ test('clarify and review continuations recover when SIGKILL lands after commit b
       stubMode: 'clarify',
       extraEnv: {
         CLARIFY_STUB_STATE: stubState,
+        AW_E2E_OS_CADENCE_MS: '150',
         ...crashBarrierEnv(barrierDir, 'review'),
       },
     })
@@ -117,7 +119,7 @@ test('clarify and review continuations recover when SIGKILL lands after commit b
     daemonC = await startDaemon({
       home,
       stubMode: 'clarify',
-      extraEnv: { CLARIFY_STUB_STATE: stubState },
+      extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
     })
     await waitForTaskStatus(daemonC, taskId, 'done')
     const runsResponse = await fetch(`${daemonC.baseUrl}/api/tasks/${taskId}/node-runs`, {
@@ -153,7 +155,7 @@ test('question dispatch recovers the committed continuation after SIGKILL before
   try {
     daemonA = await startDaemon({
       stubMode: 'clarify',
-      extraEnv: { CLARIFY_STUB_STATE: stubState },
+      extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
     })
     home = daemonA.home
     const workflowId = await seedWorkflow(daemonA)
@@ -216,6 +218,7 @@ test('question dispatch recovers the committed continuation after SIGKILL before
       stubMode: 'clarify',
       extraEnv: {
         CLARIFY_STUB_STATE: stubState,
+        AW_E2E_OS_CADENCE_MS: '150',
         ...crashBarrierEnv(barrierDir, 'questions'),
       },
     })
@@ -239,7 +242,7 @@ test('question dispatch recovers the committed continuation after SIGKILL before
     daemonC = await startDaemon({
       home,
       stubMode: 'clarify',
-      extraEnv: { CLARIFY_STUB_STATE: stubState },
+      extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
     })
     const review = await pendingReview(daemonC, taskId)
     const approveResponse = await fetch(

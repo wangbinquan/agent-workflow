@@ -12,24 +12,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn(),
-      post: vi.fn(),
-      put: vi.fn(),
-      delete: vi.fn(),
-      patch: vi.fn(),
-    },
-  }
-})
-
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest'
 import { api } from '../src/api/client'
 import { AclPanel } from '../src/components/AclPanel'
 import { Dialog } from '../src/components/Dialog'
@@ -37,8 +20,8 @@ import { useResourceAccess } from '../src/hooks/useResourceAccess'
 import { setToken } from '../src/stores/auth'
 import '../src/i18n'
 
-const mockedGet = vi.mocked(api.get)
-const mockedPut = vi.mocked(api.put)
+let mockedGet: MockInstance<typeof api.get>
+let mockedPut: MockInstance<typeof api.put>
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
@@ -85,8 +68,11 @@ function installGet(
 
 beforeEach(() => {
   setToken('aws_s_test-token')
-  mockedGet.mockReset()
-  mockedPut.mockReset()
+  mockedGet = vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+  mockedPut = vi.spyOn(api, 'put').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'delete').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'patch').mockImplementation((() => undefined) as never)
 })
 afterEach(() => cleanup())
 

@@ -12,7 +12,7 @@ import { authCommand } from '@/cli/auth'
 import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 import { mountOidcRoutes } from '@/modules/identity-access/inbound/http/oidcProviderRoutes'
-import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 function source(relativePath: string): string {
   return readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
@@ -82,7 +82,7 @@ describeEachProvider(
     })
 
     test('OIDC policy route awaits its injected auth runtime without a database handle', async () => {
-      resetRouteMetaRegistry()
+      useScopedRouteRegistry({ reset: true })
       const db = harness.db
       const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => {} })
       await auth.completeBootstrap(

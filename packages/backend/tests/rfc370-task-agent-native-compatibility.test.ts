@@ -1,4 +1,5 @@
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { bindNativeTaskAgentRunPurpose, runNativeTaskAgent } from './helpers/nativeTaskAgentRun'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
 import type { RunNodeOptions } from './helpers/nativeTaskAgentRunOptions'
@@ -7,6 +8,8 @@ import type { AgentSpawnPlan } from '../src/modules/runtime-management/infrastru
 import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructure/drivers'
 import { emptyDeclaredManifest } from '@agent-workflow/shared'
 import { createLogger } from '../src/platform/logging/logger'
+
+const scopedSpies = useScopedSpy()
 
 function noRead(): never {
   throw new Error('premature native options read')
@@ -83,7 +86,7 @@ test('native material keeps fixture presence, early command, late evidence/diagn
       expect(this).toBe(plan)
     },
   }
-  const build = spyOn(driver, 'buildSpawn').mockImplementation(async (context) => {
+  const build = scopedSpies.spy(driver, 'buildSpawn').mockImplementation(async (context) => {
     // Undefined alone omits the original fixture property.
     expect(Object.prototype.hasOwnProperty.call(context, 'binaryOverride')).toBe(false)
     expect(context.injection.skills).toBeUndefined()
@@ -94,11 +97,11 @@ test('native material keeps fixture presence, early command, late evidence/diagn
     observe: () => false,
     snapshot: () => ({ state: 'partial' as const, models: [] }),
   }
-  const usage = spyOn(driver, 'usageMeter').mockImplementation((context) => {
+  const usage = scopedSpies.spy(driver, 'usageMeter').mockImplementation((context) => {
     expect(context.env).toBe(laterEnvironment)
     return meter
   })
-  const report = spyOn(log, 'info').mockImplementation((message, fields) => {
+  const report = scopedSpies.spy(log, 'info').mockImplementation((message, fields) => {
     expect(message).toBe('spawning agent runtime')
     state.reports.push(fields)
   })

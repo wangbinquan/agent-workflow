@@ -11,14 +11,27 @@ import {
 const REPO_ROOT = resolve(import.meta.dir, '..')
 const TARGET_PATH = resolve(REPO_ROOT, 'scripts/ci/backend-shared-pool.ts')
 
+export type RenderBackendSharedPoolInput = Omit<
+  ComputedBackendSharedPools,
+  'sqliteGitHttpBatchPoolFiles' | 'migrationPgV2V3BatchPoolFiles'
+> & {
+  readonly sqliteGitHttpBatchPoolFiles?: readonly string[]
+  readonly migrationPgV2V3BatchPoolFiles?: readonly string[]
+}
+
 function formatArray(name: string, doc: string, entries: readonly string[]): string {
+  if (entries.length === 0) {
+    return `${doc}\nexport const ${name} = Object.freeze([] as const)\n`
+  }
   const body = entries.map((entry) => `  '${entry}',`).join('\n')
   return `${doc}\nexport const ${name} = Object.freeze([\n${body}\n] as const)\n`
 }
 
-export function renderBackendSharedPoolModule(pools: ComputedBackendSharedPools): string {
+export function renderBackendSharedPoolModule(pools: RenderBackendSharedPoolInput): string {
+  const sqliteGitHttpBatchPoolFiles = pools.sqliteGitHttpBatchPoolFiles ?? []
+  const migrationPgV2V3BatchPoolFiles = pools.migrationPgV2V3BatchPoolFiles ?? []
   return [
-    '// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690: AST-verified backend test batch pools.',
+    '// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690 / RFC-696: AST-verified backend test batch pools.',
     '// Generated deterministically by `bun run sync:backend-pool` (`scripts/sync-backend-shared-pool.ts`).',
     '// Zero third-party dependencies: runs directly under Bun in no-install CI jobs.',
     '// Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.',
@@ -63,6 +76,16 @@ export function renderBackendSharedPoolModule(pools: ComputedBackendSharedPools)
       `/** AST-verified zero-PG migration-tier tests (${pools.pureSqliteMigrationTestFiles.length} files). */`,
       pools.pureSqliteMigrationTestFiles,
     ),
+    formatArray(
+      'SQLITE_GIT_HTTP_BATCH_POOL_FILES',
+      `/** RFC-696 T2c: AST-verified core SQLite git-http batch pool (${sqliteGitHttpBatchPoolFiles.length} files). */`,
+      sqliteGitHttpBatchPoolFiles,
+    ),
+    formatArray(
+      'MIGRATION_PG_V2_V3_BATCH_POOL_FILES',
+      `/** RFC-696 T2a: AST-verified migration PG V2/V3/626 shared batch pool (${migrationPgV2V3BatchPoolFiles.length} files). */`,
+      migrationPgV2V3BatchPoolFiles,
+    ),
     'const SHARED_BATCH_POOL_SET: ReadonlySet<string> = new Set(SHARED_BATCH_POOL_FILES)',
     'const SQLITE_MIGRATION_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
     '  SQLITE_MIGRATION_BATCH_POOL_FILES,',
@@ -75,6 +98,12 @@ export function renderBackendSharedPoolModule(pools: ComputedBackendSharedPools)
     'const PURE_SQLITE_UNIT_BATCH_SET: ReadonlySet<string> = new Set(PURE_SQLITE_UNIT_BATCH_FILES)',
     'const PURE_SQLITE_MIGRATION_TEST_SET: ReadonlySet<string> = new Set(',
     '  PURE_SQLITE_MIGRATION_TEST_FILES,',
+    ')',
+    'const SQLITE_GIT_HTTP_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
+    '  SQLITE_GIT_HTTP_BATCH_POOL_FILES,',
+    ')',
+    'const MIGRATION_PG_V2_V3_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
+    '  MIGRATION_PG_V2_V3_BATCH_POOL_FILES,',
     ')',
     '',
     '/**',
@@ -96,6 +125,14 @@ export function renderBackendSharedPoolModule(pools: ComputedBackendSharedPools)
     '',
     'export function isSqliteAppCorpusClusterFile(file: string): boolean {',
     '  return SQLITE_APP_CORPUS_CLUSTER_SET.has(file)',
+    '}',
+    '',
+    'export function isSqliteGitHttpBatchFile(file: string): boolean {',
+    '  return SQLITE_GIT_HTTP_BATCH_POOL_SET.has(file)',
+    '}',
+    '',
+    'export function isMigrationPgV2V3BatchFile(file: string): boolean {',
+    '  return MIGRATION_PG_V2_V3_BATCH_POOL_SET.has(file)',
     '}',
     '',
     'export function partitionSharedBatchFiles(files: readonly string[]): {',
@@ -155,12 +192,12 @@ if (import.meta.main) {
       process.exit(1)
     }
     console.log(
-      `backend-shared-pool.ts in sync (ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}).`,
+      `backend-shared-pool.ts in sync (ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}, gitHttp=${pools.sqliteGitHttpBatchPoolFiles.length}, migPgV2V3=${pools.migrationPgV2V3BatchPoolFiles.length}).`,
     )
   } else {
     writeFileSync(TARGET_PATH, rendered, 'utf8')
     console.log(
-      `Synced scripts/ci/backend-shared-pool.ts (ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}).`,
+      `Synced scripts/ci/backend-shared-pool.ts (ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}, gitHttp=${pools.sqliteGitHttpBatchPoolFiles.length}, migPgV2V3=${pools.migrationPgV2V3BatchPoolFiles.length}).`,
     )
   }
 }

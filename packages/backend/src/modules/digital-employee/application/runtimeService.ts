@@ -8,7 +8,10 @@ import {
   TaskLaunchOriginSchema,
   type TaskLaunchOrigin,
 } from '@agent-workflow/shared'
-import { effectiveE2eLeaseMs } from '@/platform/background/daemonCadence'
+import {
+  effectiveE2eLeaseMs,
+  effectiveE2eRetryBackoffMs,
+} from '@/platform/background/daemonCadence'
 import { retryAttemptCap } from '@/platform/contracts/retryAttemptCap'
 import {
   NO_PROCESS_FACT_CHANGES,
@@ -2708,7 +2711,9 @@ export class DigitalEmployeeRuntimeService {
       const terminal = limitTerminalKind !== null || outbox.attemptCount >= Math.max(1, maxAttempts)
       const initial = policy?.content.initialBackoffMs ?? 1_000
       const maximum = policy?.content.maxBackoffMs ?? 60_000
-      const backoff = Math.min(maximum, initial * 2 ** Math.max(0, outbox.attemptCount - 1))
+      const backoff = effectiveE2eRetryBackoffMs(
+        Math.min(maximum, initial * 2 ** Math.max(0, outbox.attemptCount - 1)),
+      )
       await this.#store.retryOutbox({
         id: outbox.id,
         workerId: this.#workerId,
@@ -2914,7 +2919,7 @@ export class DigitalEmployeeRuntimeService {
       await this.#store.retryReactionDispatch({
         roundId: round.id,
         workerId: this.#workerId,
-        nextAttemptAt: this.#now() + decision.delayMs,
+        nextAttemptAt: this.#now() + effectiveE2eRetryBackoffMs(decision.delayMs),
         error: detail,
         now: this.#now(),
       })
@@ -3471,7 +3476,7 @@ export class DigitalEmployeeRuntimeService {
         attemptOrdinal: decision.nextOrdinal,
         errorJson,
         reactionDispatch: { plan, retryFeedbackRef, lastDispatchError },
-        nextAttemptAt: now + decision.delayMs,
+        nextAttemptAt: now + effectiveE2eRetryBackoffMs(decision.delayMs),
         now,
       })
       return 'retried'

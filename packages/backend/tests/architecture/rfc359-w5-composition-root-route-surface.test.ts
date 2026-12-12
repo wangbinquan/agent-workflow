@@ -15,9 +15,10 @@
 // 而是**把两个根都装出来，直接比**：两条 lane 各自把自己量到的面记进模块级 map，
 // 末尾那个 describe 再做一次逐字比对。失败时打印的是对称差，指名道姓是哪条路由/哪个权限不一样。
 
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 
-import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from '../helpers/scopedRouteRegistry'
 import type { WebhookDispatcher } from '@/modules/integration/application/ports/webhookDispatcher'
 
 import type { TestProvider } from '../helpers/eachProvider'
@@ -64,8 +65,9 @@ describeEachProviderHttpApplication(
     // 实撞：本守卫刚加上时，`rfc329-mcp-surface-guard` 在同一次 `bun test tests/architecture/`
     // 里红了一格 `uncovered`，多出来的正是本文件挂上去的 webhook 入站路由（它单独跑是绿的）。
     // 与 `rfc305-architecture-lock` 的做法一致：前后各清一次。
-    beforeEach(resetRouteMetaRegistry)
-    afterEach(resetRouteMetaRegistry)
+    beforeEach(() => {
+      useScopedRouteRegistry({ reset: true })
+    })
 
     // **谁后跑谁负责比对**——不能把比对放进一个单独的、注册在后面的 `describe`。
     // CI 跑的是 `bun test --isolate --randomize`（`.github/workflows/ci-work.yml`，

@@ -2,10 +2,7 @@
 // response union onto the existing DOM states, keeping DOMPurify + the
 // frontend's syntax-error extractor.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
-
-vi.mock('@/api/client', () => ({ api: { post: vi.fn() } }))
-
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '../src/i18n'
 import { PlantUmlBlock } from '@/components/review/PlantUmlBlock'
 import { api } from '@/api/client'
@@ -14,7 +11,11 @@ async function flush() {
   await new Promise((r) => setTimeout(r, 0))
 }
 
-afterEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
+})
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('PlantUmlBlock.renderViaProxy', () => {
   test('svg response → sanitized .review-diagram__svg', async () => {

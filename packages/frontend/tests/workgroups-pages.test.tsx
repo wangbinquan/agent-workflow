@@ -30,7 +30,7 @@ import path, { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -67,6 +67,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  if (vi.isFakeTimers()) vi.useRealTimers()
   // Unmount React BEFORE clearing the body: an open <Dialog> portals into
   // document.body, and blowing the DOM away first makes React's portal
   // removal throw (happy-dom removeChild DOMException).
@@ -361,6 +362,20 @@ async function pickAgent(name: string): Promise<void> {
 
 function savedSnapshot(call: Recorded['calls'][number] | undefined): WorkgroupDraftSnapshot {
   return (call?.body as UpdateWorkgroup).snapshot
+}
+
+// RFC-696 T1e: advance the 1,000ms autosave debounce on surgical fake timers and immediately
+// restore real timers before Testing Library `waitFor`/`findBy*` polling runs.
+async function flushDebounceAction(action: () => void, ms = 1_100): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    action()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 async function waitForPut(
@@ -836,9 +851,11 @@ describe('/workgroups/$id — config editing', () => {
     await renderPage('/workgroups/wg_review-squad')
 
     const instr = (await screen.findByTestId('workgroup-field-instructions')) as HTMLTextAreaElement
-    fireEvent.change(instr, { target: { value: 'be thorough' } })
-    expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
-    expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Unsaved')
+    await flushDebounceAction(() => {
+      fireEvent.change(instr, { target: { value: 'be thorough' } })
+      expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
+      expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Unsaved')
+    })
 
     const put = await waitForPut(state, (call) =>
       call.url.endsWith('/api/workgroups/wg_review-squad'),
@@ -889,8 +906,11 @@ describe('/workgroups/$id — config editing', () => {
     installFetch(state)
     await renderPage('/workgroups/wg_review-squad')
 
-    fireEvent.change(await screen.findByTestId('workgroup-field-instructions'), {
-      target: { value: 'local draft after uncertain save' },
+    const instrErr = await screen.findByTestId('workgroup-field-instructions')
+    await flushDebounceAction(() => {
+      fireEvent.change(instrErr, {
+        target: { value: 'local draft after uncertain save' },
+      })
     })
     await waitForPut(state)
     await waitFor(() =>
@@ -921,10 +941,12 @@ describe('/workgroups/$id — config editing', () => {
     await screen.findByTestId('workgroup-field-instructions')
     expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
     expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Saved')
-    fireEvent.change(screen.getByTestId('workgroup-field-instructions'), {
-      target: { value: 'leaderless remains save-valid' },
+    await flushDebounceAction(() => {
+      fireEvent.change(screen.getByTestId('workgroup-field-instructions'), {
+        target: { value: 'leaderless remains save-valid' },
+      })
+      expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Unsaved')
     })
-    expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Unsaved')
     await waitForPut(state)
     await waitFor(() =>
       expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Saved'),
@@ -1120,8 +1142,10 @@ describe('/workgroups/$id — member gallery + context panel (RFC-168)', () => {
       'workgroup-member-displayname-input',
     )) as HTMLInputElement
     expect(input.value).toBe('Alice')
-    fireEvent.change(input, { target: { value: 'Alicia' } })
-    expect(screen.queryByTestId('workgroup-member-save')).toBeNull()
+    await flushDebounceAction(() => {
+      fireEvent.change(input, { target: { value: 'Alicia' } })
+      expect(screen.queryByTestId('workgroup-member-save')).toBeNull()
+    })
     const put = await waitForPut(state)
     expect(savedSnapshot(put).members.map((member) => member.displayName)).toEqual([
       'Coder',

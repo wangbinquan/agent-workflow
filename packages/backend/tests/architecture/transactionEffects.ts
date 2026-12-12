@@ -1008,20 +1008,33 @@ export function scanTransactionEffects(
   const sitesByDeclaration = new Map<ts.Node, ForwardSite[]>()
   for (const fn of functions) {
     if (fn.body === undefined) continue
-    const parameters = new Map<string, number>()
+    // RFC-696 T1c: index identifier parameters purely by AST first and check `isCallableParameter`
+    // lazily only when a parameter name actually appears in an argument of a call inside `fn.body`.
+    const candidateParameters = new Map<string, { index: number; node: ts.ParameterDeclaration }>()
     fn.parameters.forEach((parameter, index) => {
-      if (ts.isIdentifier(parameter.name) && isCallableParameter(parameter)) {
-        parameters.set(parameter.name.text, index)
+      if (ts.isIdentifier(parameter.name)) {
+        candidateParameters.set(parameter.name.text, { index, node: parameter })
       }
     })
-    if (parameters.size === 0) continue
+    if (candidateParameters.size === 0) continue
+    const callableChecked = new Map<string, boolean>()
+    const isCandidateCallable = (name: string): { index: number } | undefined => {
+      const candidate = candidateParameters.get(name)
+      if (candidate === undefined) return undefined
+      let callable = callableChecked.get(name)
+      if (callable === undefined) {
+        callable = isCallableParameter(candidate.node)
+        callableChecked.set(name, callable)
+      }
+      return callable ? candidate : undefined
+    }
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         node.arguments.forEach((argument, position) => {
           for (const name of namesIn(skipOuter(argument))) {
-            const index = parameters.get(name)
-            if (index === undefined) continue
-            const site: ForwardSite = { fn, index, call: node, position }
+            const candidate = isCandidateCallable(name)
+            if (candidate === undefined) continue
+            const site: ForwardSite = { fn, index: candidate.index, call: node, position }
             for (const declaration of targetsOf(node))
               for (const key of new Set([declaration, signatureOf(declaration)])) {
                 const sites = sitesByDeclaration.get(key)
@@ -1164,15 +1177,26 @@ export function scanTransactionEffects(
     }
     return target
   }
+  const directTargetCache = new Map<
+    CallLike,
+    { readonly row: EffectTargetRow; readonly declaration: ts.Node } | null
+  >()
   const directTarget = (
     call: CallLike,
   ): { readonly row: EffectTargetRow; readonly declaration: ts.Node } | null => {
+    const cached = directTargetCache.get(call)
+    if (cached !== undefined) return cached
     const construct = ts.isNewExpression(call)
     for (const declaration of targetsOf(call)) {
       const target: TargetDeclaration = { ...describe(declaration), construct }
       const row = EFFECT_TARGET_ROWS.find((item) => item.matches(target))
-      if (row !== undefined) return { row, declaration }
+      if (row !== undefined) {
+        const hit = { row, declaration }
+        directTargetCache.set(call, hit)
+        return hit
+      }
     }
+    directTargetCache.set(call, null)
     return null
   }
   const isCallbackArgument = (fn: ts.Node): boolean => {

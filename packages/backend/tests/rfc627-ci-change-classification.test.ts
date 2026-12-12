@@ -19,6 +19,7 @@ import {
   isFrontendFullTriggerPath,
   isFrontendOnlyPath,
   isFrontendTestOnlyPath,
+  isFrontendTimingsOnlyPath,
   isFullTriggerPath,
   MAX_ANCESTOR_DISTANCE,
   parseNullSeparatedPaths,
@@ -874,6 +875,38 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
       runBackendFull: false,
       runFrontendFull: false,
       runE2e: false,
+    })
+
+    // RFC-696 T1e: `.github/frontend-test-timings.json` stays timings-only without triggering E2E,
+    // while `scripts/ci/refresh-frontend-timings.ts` stays `mode=standard` with full frontend tests.
+    expect(isFrontendTimingsOnlyPath('.github/frontend-test-timings.json')).toBe(true)
+    expect(isFrontendTimingsOnlyPath('.github/e2e-test-timings.json')).toBe(false)
+    expect(classifyChangedPaths(['.github/frontend-test-timings.json'])).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      backendTestMode: 'contract',
+      backendContractScope: 'timings',
+      runFrontendFull: true,
+      frontendTestMode: 'full',
+      runE2e: false,
+      runCrossOsE2e: false,
+    })
+    expect(
+      classifyChangedPaths(['.github/frontend-test-timings.json', '.github/e2e-test-timings.json']),
+    ).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      backendTestMode: 'contract',
+      backendContractScope: 'all',
+      runFrontendFull: true,
+      runE2e: true,
+      runCrossOsE2e: true,
+    })
+    expect(classifyChangedPaths(['scripts/ci/refresh-frontend-timings.ts'])).toMatchObject({
+      mode: 'standard',
+      runBackendFull: true,
+      runFrontendFull: true,
+      runE2e: true,
     })
 
     // Empty / invalid diff fails closed to true/true/true.

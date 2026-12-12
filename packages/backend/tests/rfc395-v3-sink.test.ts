@@ -1,5 +1,6 @@
 // RFC-395 V3-R: authored for T18; offline target receipts never activate runtime wiring.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   describeV3Providers,
   describeV3CrossProvider,
@@ -32,7 +33,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Native target installation and conversion commit take about 17 s per CI-scaled case; allow 50 s.
-setDefaultTimeout(50000)
+ensureMinDefaultTimeout(50000)
 
 function sealUnit(output: UnitOutput): UnitOutput {
   const { digest: _digest, ...receipt } = output.receipt

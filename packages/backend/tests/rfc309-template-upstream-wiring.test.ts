@@ -17,7 +17,7 @@ import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastr
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { eq } from 'drizzle-orm'
 import { buildActor, type Actor } from './helpers/auth/actor'
@@ -38,7 +38,7 @@ import {
   mountCapabilityTemplateRoutes,
   type CapabilityTemplateRouteDeps,
 } from '../src/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   canViewResource,
   composeOwnedResourceAclEndpoints,
@@ -498,7 +498,7 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
     db = harness.db
     await seedUpstreamTemplate(db)
     ;({ row } = createProviderTemplateRows(db))
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     app = new Hono()
     const actor = buildActor({
       user: {
@@ -562,10 +562,6 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
       // RFC-641: resource-catalog's generic ACL endpoint mount is handed in.
       mountAclEndpoints,
     })
-  })
-  afterEach(() => {
-    // The harness owns the database lifecycle; only the route registry is ours.
-    resetRouteMetaRegistry()
   })
 
   const headers = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }

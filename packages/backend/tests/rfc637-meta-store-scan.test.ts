@@ -4,7 +4,8 @@
 // (v0.20.0, `RangeError: Out of memory`). These cases lock the paged read: every row exactly once,
 // in the order one `ORDER BY` on the key gives, the next page bounded on the key columns after the
 // ones the filter fixes, pages sized by the bytes they return, and the same inside a transaction.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
@@ -23,7 +24,7 @@ import {
   type MigrationMetaStore,
 } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 
-setDefaultTimeout(30_000)
+ensureMinDefaultTimeout(30_000)
 
 /**
  * Keys whose order by bytes and by a natural-language collation differ: case, punctuation,

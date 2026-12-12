@@ -18,11 +18,14 @@ import { createBoundOperationInvoker } from '@/platform/operations/boundOperatio
 import { lookupDeclaredHttpOperation } from '@/platform/operations/catalog'
 import {
   attachRouteOperationSink,
-  registerRoute,
   RouteMetaError,
   type RouteObservation,
   type RouteOperationRecord,
 } from '@/platform/http/routeRegistry'
+import {
+  useScopedRouteRegistry,
+  type ScopedRouteRegistryHandle,
+} from './helpers/scopedRouteRegistry'
 
 const admin = buildActor({
   user: { id: 'u-alice', username: 'alice', displayName: 'Alice', role: 'admin', status: 'active' },
@@ -59,12 +62,12 @@ const OBSERVE: RouteObservation = {
 function route(
   app: Hono,
   name: string,
-  handler: Parameters<typeof registerRoute>[2],
+  handler: Parameters<ScopedRouteRegistryHandle['registerRoute']>[2],
   // null: the route declares nothing. (An explicit `undefined` would take the default.)
   observe: RouteObservation | null = OBSERVE,
 ): string {
   const path = `/api/rfc616-ops/${name}/:id`
-  registerRoute(
+  useScopedRouteRegistry().registerRoute(
     app,
     {
       method: 'POST',
@@ -158,7 +161,7 @@ describe('RFC-616 route operations over HTTP', () => {
     expect((await daemon.request(url, { method: 'POST' })).status).toBe(200)
 
     const anonymous = appWith(null, records)
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       anonymous,
       {
         method: 'POST',
@@ -247,7 +250,7 @@ describe('RFC-616 route declarations', () => {
 
   test('the subject parameter must be a parameter of the path', () => {
     expect(() =>
-      registerRoute(
+      useScopedRouteRegistry().registerRoute(
         new Hono(),
         {
           method: 'POST',
@@ -264,7 +267,7 @@ describe('RFC-616 route declarations', () => {
 
   test('the same declaration may be registered again; a different observation may not', () => {
     const declare = (observe: RouteObservation | undefined) =>
-      registerRoute(
+      useScopedRouteRegistry().registerRoute(
         new Hono(),
         {
           method: 'POST',

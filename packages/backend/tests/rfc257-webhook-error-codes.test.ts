@@ -6,7 +6,8 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { rawExec } from '@/platform/persistence/queryHelpers'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
-import { describe, expect, test, spyOn } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { sql } from 'drizzle-orm'
@@ -465,7 +466,8 @@ describeEachProviderHttpApplication(
       ).rejects.toThrow()
       const endpoint = await h.endpoints.get('ep-1')
       if (endpoint === null) throw new Error('endpoint fixture missing')
-      const corrupt = spyOn(h.endpoints, 'get').mockResolvedValue({
+      const scopedSpies = useScopedSpy()
+      const corrupt = scopedSpies.spy(h.endpoints, 'get').mockResolvedValue({
         ...endpoint,
         provider: 'gitea' as typeof endpoint.provider,
       })

@@ -8,18 +8,22 @@ import ts from 'typescript'
 import { parse as parseYaml } from 'yaml'
 import { filterBackendTestsByTier } from '../../../../scripts/ci/backend-shards'
 import {
+  MIGRATION_PG_V2_V3_BATCH_POOL_FILES,
   PURE_SQLITE_MIGRATION_TEST_FILES,
   PURE_SQLITE_UNIT_BATCH_FILES,
   SHARED_BATCH_POOL_FILES,
   SHARED_CORPUS_CLUSTER_FILES,
   SQLITE_APP_BATCH_POOL_FILES,
   SQLITE_APP_CORPUS_CLUSTER_FILES,
+  SQLITE_GIT_HTTP_BATCH_POOL_FILES,
   SQLITE_INMEMORY_BATCH_POOL_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
 import {
+  analyzeMigrationPgV2V3BatchPurity,
   analyzeSharedBatchPurity,
   analyzeSqliteAppBatchPurity,
+  analyzeSqliteGitHttpBatchPurity,
   analyzeSqliteInMemoryBatchPurity,
   analyzeSqliteMigrationBatchPurity,
   ASSIGNMENT_OPS,
@@ -1122,8 +1126,8 @@ export function collectTransitiveBackendFrontendRefs(
 describe('RFC-631 backend shared batch purity & frontend-contract bidirectional invariants', () => {
   test('RFC-673 pool-safe files are ledgered with mutable state and carry a reason', () => {
     // CI batching reads this set: a ledger or pool-safe change that moves a file in or out of it must be deliberate
-    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 pool-purity cases). 24 files, as before RFC-673;
-    // 23 since RFC-697 (the clarify follow-up registry is the application's).
+    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 / RFC-696 pool-purity cases). 22 files
+    // (RFC-696 T2c made `schemaFixture.ts` truly immutable & read-only via `PRAGMA query_only = ON`).
     expect([...MUTABLE_SINGLETON_FILES].sort()).toEqual([
       'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
       'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
@@ -1147,7 +1151,6 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
       'packages/backend/src/platform/workspace/local/gitVersion.ts',
       'packages/backend/tests/helpers/gitHttpRemote.ts',
       'packages/backend/tests/helpers/rfc395SourceManifestFixture.ts',
-      'packages/backend/tests/helpers/schemaFixture.ts',
     ])
     const ledgered = new Set([
       ...SINGLETON_EXCEPTIONS.exceptions
@@ -2817,6 +2820,65 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ).toBe(true)
     }
 
+    // RFC-696 T2c: fail-closed static checks for `scopedSpy` and `scopedRouteRegistry`,
+    // plus `sqliteGitHttp` and `migrationPgV2V3` dedicated pools.
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/clean-scoped-spy.test.ts',
+        `import { test } from 'bun:test'\nimport { useScopedSpy, withScopedSpy } from './helpers/scopedSpy'\nconst spies = useScopedSpy()\ntest('ok', async () => { spies.spy(console, 'log'); await withScopedSpy((s) => { s.spy(console, 'warn') }) })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-scoped-spy-beforeall.test.ts',
+        `import { beforeAll } from 'bun:test'\nimport { useScopedSpy } from './helpers/scopedSpy'\nconst spies = useScopedSpy()\nbeforeAll(() => { spies.spy(console, 'log') })`,
+        mockResolve,
+      ).violations,
+    ).toContain('scoped-spy:disallowed-scope')
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/clean-scoped-routes.test.ts',
+        `import { beforeEach, test } from 'bun:test'\nimport { useScopedRouteRegistry, withScopedRouteRegistry } from './helpers/scopedRouteRegistry'\nbeforeEach(() => { useScopedRouteRegistry({ reset: true }) })\ntest('ok', async () => { const reg = useScopedRouteRegistry({ reset: true }); reg.registerRoute({} as never); await withScopedRouteRegistry((r) => { r.reset() }) })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteAppBatchPurity(
+        'packages/backend/tests/bad-scoped-routes-top.test.ts',
+        `import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'\nuseScopedRouteRegistry({ reset: true })`,
+        mockResolve,
+      ).violations,
+    ).toContain('scoped-route-registry:disallowed-scope')
+    expect(
+      analyzeSqliteGitHttpBatchPurity(
+        'packages/backend/tests/clean-git-http.test.ts',
+        `import { execFileSync } from 'node:child_process'\nexport const ok = () => execFileSync('git', ['status'])`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteGitHttpBatchPurity(
+        'packages/backend/tests/bad-git-http-cmd.test.ts',
+        `import { execFileSync } from 'node:child_process'\nexport const bad = () => execFileSync('sh', ['-c', 'echo hi'])`,
+        mockResolve,
+      ).violations,
+    ).toContain('banned-child-process-cmd:execFileSync')
+    expect(
+      analyzeMigrationPgV2V3BatchPurity(
+        'packages/backend/tests/clean-mig-v2.test.ts',
+        `import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'\nensureMinDefaultTimeout(30_000)\ndescribeV2Providers('ok', () => {})`,
+        mockResolve,
+      ),
+    ).toEqual({ violations: [], valueImports: [], usesV2V3Harness: true })
+    expect(
+      analyzeMigrationPgV2V3BatchPurity(
+        'packages/backend/tests/bad-mig-sdt.test.ts',
+        `import { setDefaultTimeout } from 'bun:test'\nsetDefaultTimeout(30_000)\ndescribeV2Providers('bad', () => {})`,
+        mockResolve,
+      ).violations,
+    ).toContain('test-global:setDefaultTimeout')
+
     // Frontend source-guards purity: rejects react/RTL/runtime i18n/vi.mock/process.env write; allows static locale dictionaries.
     expect(
       analyzeFrontendSourceGuardPurity(
@@ -3195,7 +3257,7 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(invalidMig).toEqual([])
   }, 60_000)
 
-  test('RFC-690 P0-7c / RFC-691 T1c: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 8 pools', () => {
+  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 10 pools', () => {
     const computed = computeBackendSharedPools(REPO_ROOT)
     expect(computed.sharedBatchPoolFiles).toEqual([...SHARED_BATCH_POOL_FILES])
     expect(computed.sharedCorpusClusterFiles).toEqual([...SHARED_CORPUS_CLUSTER_FILES])
@@ -3205,6 +3267,8 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(computed.sqliteAppCorpusClusterFiles).toEqual([...SQLITE_APP_CORPUS_CLUSTER_FILES])
     expect(computed.pureSqliteUnitBatchFiles).toEqual([...PURE_SQLITE_UNIT_BATCH_FILES])
     expect(computed.pureSqliteMigrationTestFiles).toEqual([...PURE_SQLITE_MIGRATION_TEST_FILES])
+    expect(computed.sqliteGitHttpBatchPoolFiles).toEqual([...SQLITE_GIT_HTTP_BATCH_POOL_FILES])
+    expect(computed.migrationPgV2V3BatchPoolFiles).toEqual([...MIGRATION_PG_V2_V3_BATCH_POOL_FILES])
   }, 60_000)
 
   test('IMPORTED_BACKEND_TEST_FILES and IMPORTED_FRONTEND_TEST_FILES match exact AST import graphs', () => {

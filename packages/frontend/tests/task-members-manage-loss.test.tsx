@@ -4,17 +4,7 @@
 import type { TaskMembers, UserPublic } from '@agent-workflow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: { ...actual.api, get: vi.fn(), put: vi.fn() },
-  }
-})
-
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest'
 import { api } from '../src/api/client'
 import { TaskMembersPanel } from '../src/components/tasks/TaskMembersPanel'
 import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
@@ -22,8 +12,8 @@ import i18n from '../src/i18n'
 import { getAuthSessionRevision, setToken } from '../src/stores/auth'
 import { TASK_QUERY_KEYS } from '../src/lib/query-keys'
 
-const mockedGet = vi.mocked(api.get)
-const mockedPut = vi.mocked(api.put)
+let mockedGet: MockInstance<typeof api.get>
+let mockedPut: MockInstance<typeof api.put>
 const membersKey = (taskId: string) => TASK_QUERY_KEYS.members(taskId, getAuthSessionRevision())
 
 function user(id: string, username: string): UserPublic {
@@ -89,8 +79,8 @@ function renderPanel(taskId = 'a') {
 
 beforeEach(async () => {
   setToken('tok-task-members-loss')
-  mockedGet.mockReset()
-  mockedPut.mockReset()
+  mockedGet = vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+  mockedPut = vi.spyOn(api, 'put').mockImplementation((() => undefined) as never)
   await i18n.changeLanguage('en-US')
 })
 

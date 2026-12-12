@@ -18,7 +18,8 @@
 //      to each side's own source, while the run evidence's `sourceValues` (read from the rewritten
 //      values) differ only in the reason and time.
 // The gate sweep's clarify part and the alerts belong to other modules and are not in scope here.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   runConversion as runContribution,
   taskConversion,
@@ -39,7 +40,7 @@ import { runValues } from './helpers/rfc395V2/runFixtures'
 import { taskRow, writeTaskFixture } from './helpers/rfc395V2/taskFixtures'
 
 // Two full conversions per case on a real provider; allow 120 s.
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 const PLAN_TIME = 123
 const CANCEL_TIME = 999

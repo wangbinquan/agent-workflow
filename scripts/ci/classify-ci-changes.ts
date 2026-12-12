@@ -168,6 +168,7 @@ export const STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS = Object.freeze([
  * while still triggering full frontend Vitest (`runFrontendFull=true`).
  */
 export const STANDARD_ONLY_FRONTEND_CI_SCRIPTS = Object.freeze([
+  'scripts/ci/refresh-frontend-timings.ts',
   'scripts/ci/run-frontend-contract-tests.ts',
   'scripts/ci/run-backend-frontend-contract-tests.ts',
 ] as const)
@@ -279,6 +280,7 @@ export const BACKEND_TEST_META_GUARD_FILES = Object.freeze([
   'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
   'packages/backend/tests/rfc691-ci-deep-consolidation.test.ts',
+  'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
@@ -416,8 +418,14 @@ export function isE2eTimingsOnlyPath(path: string): boolean {
   return path === '.github/e2e-test-timings.json'
 }
 
+export function isFrontendTimingsOnlyPath(path: string): boolean {
+  return path === '.github/frontend-test-timings.json'
+}
+
 export function isTimingsOnlyPath(path: string): boolean {
-  return isBackendTimingsOnlyPath(path) || isE2eTimingsOnlyPath(path)
+  return (
+    isBackendTimingsOnlyPath(path) || isE2eTimingsOnlyPath(path) || isFrontendTimingsOnlyPath(path)
+  )
 }
 
 export function isDepcheckTriggerPath(path: string): boolean {
@@ -674,11 +682,30 @@ export function classifyChangedPaths(
     }
   }
 
-  // RFC-635 Track D4: CI timings JSON refresh fast paths (backend-only, e2e-only, or mixed union).
+  // RFC-635 Track D4 / RFC-696 T1e: CI timings JSON refresh fast paths (backend, frontend, e2e, or mixed union).
   if (paths.every((path) => isTimingsOnlyPath(path) || isDocsOnlyPath(path))) {
     const hasBackendTimings = paths.some(isBackendTimingsOnlyPath)
     const hasE2eTimings = paths.some(isE2eTimingsOnlyPath)
-    if (hasBackendTimings && hasE2eTimings) {
+    const hasFrontendTimings = paths.some(isFrontendTimingsOnlyPath)
+    if (hasE2eTimings && (hasBackendTimings || hasFrontendTimings)) {
+      return {
+        mode: 'standard',
+        runBackendFull: false,
+        runFrontendFull: hasFrontendTimings,
+        runE2e: true,
+        runCrossOsE2e: true,
+        runBackendSrcLint: false,
+        runDepcheck: false,
+        backendTestMode: 'contract',
+        frontendTestMode: hasFrontendTimings ? 'full' : 'contract',
+        backendContractScope: 'all',
+        targetedBackendTests: [],
+        targetedBackendNeedsPg: false,
+        targetedFrontendTests: [],
+        reason: `mixed timing baseline refresh (${paths.length} file(s))`,
+      }
+    }
+    if (hasE2eTimings) {
       return {
         mode: 'standard',
         runBackendFull: false,
@@ -689,11 +716,29 @@ export function classifyChangedPaths(
         runDepcheck: false,
         backendTestMode: 'contract',
         frontendTestMode: 'contract',
+        backendContractScope: 'e2e',
+        targetedBackendTests: [],
+        targetedBackendNeedsPg: false,
+        targetedFrontendTests: [],
+        reason: `E2E timing baseline refresh (${paths.length} file(s))`,
+      }
+    }
+    if (hasBackendTimings && hasFrontendTimings) {
+      return {
+        mode: 'standard',
+        runBackendFull: false,
+        runFrontendFull: true,
+        runE2e: false,
+        runCrossOsE2e: false,
+        runBackendSrcLint: false,
+        runDepcheck: false,
+        backendTestMode: 'contract',
+        frontendTestMode: 'full',
         backendContractScope: 'all',
         targetedBackendTests: [],
         targetedBackendNeedsPg: false,
         targetedFrontendTests: [],
-        reason: `mixed backend + E2E timing baseline refresh (${paths.length} file(s))`,
+        reason: `backend + frontend timing baseline refresh (${paths.length} file(s))`,
       }
     }
     if (hasBackendTimings) {
@@ -717,18 +762,18 @@ export function classifyChangedPaths(
     return {
       mode: 'standard',
       runBackendFull: false,
-      runFrontendFull: false,
-      runE2e: true,
-      runCrossOsE2e: true,
+      runFrontendFull: true,
+      runE2e: false,
+      runCrossOsE2e: false,
       runBackendSrcLint: false,
       runDepcheck: false,
       backendTestMode: 'contract',
-      frontendTestMode: 'contract',
-      backendContractScope: 'e2e',
+      frontendTestMode: 'full',
+      backendContractScope: 'timings',
       targetedBackendTests: [],
       targetedBackendNeedsPg: false,
       targetedFrontendTests: [],
-      reason: `E2E timing baseline refresh (${paths.length} file(s))`,
+      reason: `frontend timing baseline refresh (${paths.length} file(s))`,
     }
   }
 
@@ -747,7 +792,8 @@ export function classifyChangedPaths(
       isBackendTestOnlyPath(path) ||
       isFrontendTestOnlyPath(path) ||
       isVisualSnapshotOnlyPath(path) ||
-      isBackendTimingsOnlyPath(path),
+      isBackendTimingsOnlyPath(path) ||
+      isFrontendTimingsOnlyPath(path),
   )
   // RFC-635 Track E2: pure frontend (+ docs/visual snapshots) runs Linux full 4-shard E2E
   // and defers macOS/Windows cross-OS E2E to nightly (all other E2E-triggering diffs run cross-OS).

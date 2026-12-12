@@ -21,11 +21,10 @@ import { errorHandler } from '@/platform/http/errorResponse'
 import {
   allRouteMeta,
   lookupRouteMeta,
-  registerRoute,
-  resetRouteMetaRegistry,
   RouteMetaError,
   type RouteMeta,
 } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 function appWithActor(actor: Actor): Hono {
   const app = new Hono()
@@ -57,14 +56,14 @@ function actorOfKind(
 const OK = () => new Response('ok')
 
 beforeEach(() => {
-  resetRouteMetaRegistry()
+  useScopedRouteRegistry({ reset: true })
 })
 
 describe('RFC-247 registry — declaration validation', () => {
   test('empty permissions without publicReason is refused at registration', () => {
     const app = new Hono()
     expect(() =>
-      registerRoute(
+      useScopedRouteRegistry().registerRoute(
         app,
         { method: 'GET', path: '/x', permissions: [], tokenAccess: 'allow', summary: 's' },
         OK,
@@ -75,7 +74,7 @@ describe('RFC-247 registry — declaration validation', () => {
   test('empty permissions WITH publicReason is accepted', () => {
     const app = new Hono()
     expect(() =>
-      registerRoute(
+      useScopedRouteRegistry().registerRoute(
         app,
         {
           method: 'GET',
@@ -93,7 +92,7 @@ describe('RFC-247 registry — declaration validation', () => {
   test('publicReason on a gated route is refused — it would read as public', () => {
     const app = new Hono()
     expect(() =>
-      registerRoute(
+      useScopedRouteRegistry().registerRoute(
         app,
         {
           method: 'GET',
@@ -111,7 +110,7 @@ describe('RFC-247 registry — declaration validation', () => {
   test('a blank summary is refused — the summary is published in the API doc', () => {
     const app = new Hono()
     expect(() =>
-      registerRoute(
+      useScopedRouteRegistry().registerRoute(
         app,
         {
           method: 'GET',
@@ -138,8 +137,8 @@ describe('RFC-247 registry — declaration validation', () => {
       tokenAccess: 'allow',
       summary: 's',
     }
-    registerRoute(new Hono(), meta, OK)
-    expect(() => registerRoute(new Hono(), meta, OK)).not.toThrow()
+    useScopedRouteRegistry().registerRoute(new Hono(), meta, OK)
+    expect(() => useScopedRouteRegistry().registerRoute(new Hono(), meta, OK)).not.toThrow()
     expect(allRouteMeta().length).toBe(1)
   })
 
@@ -151,9 +150,13 @@ describe('RFC-247 registry — declaration validation', () => {
       tokenAccess: 'allow',
       summary: 's',
     }
-    registerRoute(new Hono(), base, OK)
+    useScopedRouteRegistry().registerRoute(new Hono(), base, OK)
     expect(() =>
-      registerRoute(new Hono(), { ...base, permissions: ['agents:update'] }, OK),
+      useScopedRouteRegistry().registerRoute(
+        new Hono(),
+        { ...base, permissions: ['agents:update'] },
+        OK,
+      ),
     ).toThrow(RouteMetaError)
   })
 
@@ -165,17 +168,17 @@ describe('RFC-247 registry — declaration validation', () => {
       tokenAccess: 'allow',
       summary: 's',
     }
-    registerRoute(new Hono(), base, OK)
-    expect(() => registerRoute(new Hono(), { ...base, tokenAccess: 'never' }, OK)).toThrow(
-      RouteMetaError,
-    )
+    useScopedRouteRegistry().registerRoute(new Hono(), base, OK)
+    expect(() =>
+      useScopedRouteRegistry().registerRoute(new Hono(), { ...base, tokenAccess: 'never' }, OK),
+    ).toThrow(RouteMetaError)
   })
 })
 
 describe('RFC-247 registry — the registry is queryable', () => {
   test('registered routes are discoverable by method+path and in bulk', () => {
     const app = new Hono()
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       app,
       {
         method: 'POST',
@@ -205,7 +208,7 @@ describe('RFC-247 registry — tokenAccess: never', () => {
   test('a PAT is refused even holding every point the route names', async () => {
     const app = appWithActor(actorOfKind('pat', 'admin', ['tasks:update']))
     let handlerRan = false
-    registerRoute(app, meta, () => {
+    useScopedRouteRegistry().registerRoute(app, meta, () => {
       handlerRan = true
       return new Response('ok')
     })
@@ -218,7 +221,7 @@ describe('RFC-247 registry — tokenAccess: never', () => {
 
   test('a session actor passes the same route', async () => {
     const app = appWithActor(actorOfKind('session', 'admin'))
-    registerRoute(app, meta, OK)
+    useScopedRouteRegistry().registerRoute(app, meta, OK)
     const res = await app.request('/api/tasks/t1/members', { method: 'PUT' })
     expect(res.status).toBe(200)
   })
@@ -237,7 +240,7 @@ describe('RFC-247 registry — permissions is an AND', () => {
 
   test('holding only the surface-domain point is refused', async () => {
     const app = appWithActor(actorOfKind('pat', 'admin', ['scheduled-tasks:create']))
-    registerRoute(app, meta, OK)
+    useScopedRouteRegistry().registerRoute(app, meta, OK)
     const res = await app.request('/api/scheduled-tasks', { method: 'POST' })
     expect(res.status).toBe(403)
     const body = (await res.json()) as { details?: { requiredPermission?: string } }
@@ -248,14 +251,14 @@ describe('RFC-247 registry — permissions is an AND', () => {
     const app = appWithActor(
       actorOfKind('pat', 'admin', ['scheduled-tasks:create', 'tasks:execute']),
     )
-    registerRoute(app, meta, OK)
+    useScopedRouteRegistry().registerRoute(app, meta, OK)
     const res = await app.request('/api/scheduled-tasks', { method: 'POST' })
     expect(res.status).toBe(200)
   })
 
   test('the refusal names the MISSING point, not the first one', async () => {
     const app = appWithActor(actorOfKind('pat', 'admin', ['tasks:execute']))
-    registerRoute(app, meta, OK)
+    useScopedRouteRegistry().registerRoute(app, meta, OK)
     const res = await app.request('/api/scheduled-tasks', { method: 'POST' })
     const body = (await res.json()) as { details?: { requiredPermission?: string } }
     expect(body.details?.requiredPermission).toBe('scheduled-tasks:create')
@@ -265,7 +268,7 @@ describe('RFC-247 registry — permissions is an AND', () => {
 describe('RFC-247 registry — a public route stays reachable', () => {
   test('publicReason routes admit any actor, token included', async () => {
     const app = appWithActor(actorOfKind('pat', 'user', []))
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       app,
       {
         method: 'GET',

@@ -2,7 +2,8 @@
 // then prove process generations release crash/shutdown owners for a real successor claim.
 import { nodeRunFixture, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,6 +25,8 @@ import { gracefulShutdown } from '@/modules/task-execution/application/recovery/
 import { describeEachProvider } from './helpers/eachProvider'
 import { seedBundleTask, taskBundleInput } from './helpers/daemonTaskExecutionBundle'
 import { createLocalBootExecutionRecoveryFactory } from '@/modules/task-execution/composition/localBootExecutionRecovery'
+
+const scopedSpies = useScopedSpy()
 
 const homes: string[] = []
 function home() {
@@ -132,8 +135,8 @@ describeEachProvider('RFC-385 process execution generation', (harness) => {
   test('former wiring / crash: same generation leaves owner claimed, boot throws before finalize', async () => {
     const generation = 'dbg_former_standalone'
     const fixture = await previousProcess(generation, false)
-    const prepare = spyOn(fixture.persistence.recovery, 'prepare')
-    const finalize = spyOn(fixture.persistence.recovery, 'finalize')
+    const prepare = scopedSpies.spy(fixture.persistence.recovery, 'prepare')
+    const finalize = scopedSpies.spy(fixture.persistence.recovery, 'finalize')
     try {
       await expect(fixture.recover(generation)).rejects.toMatchObject({
         name: 'TaskExecutionError',

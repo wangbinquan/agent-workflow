@@ -490,8 +490,13 @@ async function insertAll<T extends Table>(
     await tx.insert(table).values(values.slice(offset, offset + size))
 }
 
-/** Tasks in the aggregate split task creation writes, 200 per transaction. */
-async function seedTasks(session: DatabaseSession, tasks: readonly PerfTask[]): Promise<void> {
+/** Tasks in the aggregate split task creation writes, batched inside the caller's transaction. */
+async function seedTasks(
+  session: DatabaseSession,
+  tx: PersistenceTx,
+  tasks: readonly PerfTask[],
+): Promise<void> {
+  const tables = tablesOf(tx)
   for (let offset = 0; offset < tasks.length; offset += 200) {
     const batch = tasks.slice(offset, offset + 200)
     const splits = batch.map((task) => ({
@@ -529,91 +534,89 @@ async function seedTasks(session: DatabaseSession, tasks: readonly PerfTask[]): 
         nodePaths: [],
       }),
     }))
-    await session.transaction(async (tx) => {
-      const tables = tablesOf(tx)
-      await insertAll(
-        session,
-        tx,
-        tables.tasks,
-        splits.map(({ task, split }) => ({
-          ...split.task,
-          // Ended tasks spent most of their lead time running; open ones run right now.
-          runningMs:
-            task.finishedAt === null
-              ? 20 * MINUTE
-              : Math.floor((task.finishedAt - task.startedAt) * 0.7),
-          runningSince: task.status === 'running' ? NOW - 10 * MINUTE : null,
-        })),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.taskDefinitions,
-        splits.map(({ split }) => split.definition),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.taskLaunchContexts,
-        splits.map(({ split }) => ({ ...split.launchContext, parentNodeRunId: null })),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.taskWorkspaces,
-        splits.map(({ split }) => split.workspace),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.taskExecutionGenerations,
-        splits.map(({ split }) => split.generation),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.taskRepositoryMounts,
-        splits.flatMap(({ split }) => split.mounts),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.taskSpaceNodes,
-        splits.flatMap(({ split }) =>
-          taskRepositoryNodePaths(
-            split.mounts.map((mount) => mount.mountPath ?? ''),
-            [],
-          ).map((nodePath) => ({ taskId: split.task.id, nodePath, schemaVersion: 1 })),
-        ),
-      )
-      await insertAll(
-        session,
-        tx,
-        tables.workgroupTaskState,
-        splits.flatMap(({ split }) =>
-          split.workgroupState === null ? [] : [split.workgroupState],
-        ),
-      )
-    })
+    await insertAll(
+      session,
+      tx,
+      tables.tasks,
+      splits.map(({ task, split }) => ({
+        ...split.task,
+        // Ended tasks spent most of their lead time running; open ones run right now.
+        runningMs:
+          task.finishedAt === null
+            ? 20 * MINUTE
+            : Math.floor((task.finishedAt - task.startedAt) * 0.7),
+        runningSince: task.status === 'running' ? NOW - 10 * MINUTE : null,
+      })),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.taskDefinitions,
+      splits.map(({ split }) => split.definition),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.taskLaunchContexts,
+      splits.map(({ split }) => ({ ...split.launchContext, parentNodeRunId: null })),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.taskWorkspaces,
+      splits.map(({ split }) => split.workspace),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.taskExecutionGenerations,
+      splits.map(({ split }) => split.generation),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.taskRepositoryMounts,
+      splits.flatMap(({ split }) => split.mounts),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.taskSpaceNodes,
+      splits.flatMap(({ split }) =>
+        taskRepositoryNodePaths(
+          split.mounts.map((mount) => mount.mountPath ?? ''),
+          [],
+        ).map((nodePath) => ({ taskId: split.task.id, nodePath, schemaVersion: 1 })),
+      ),
+    )
+    await insertAll(
+      session,
+      tx,
+      tables.workgroupTaskState,
+      splits.flatMap(({ split }) => (split.workgroupState === null ? [] : [split.workgroupState])),
+    )
   }
 }
 
-async function seedFixture(
-  db: Parameters<typeof seedUsers>[0],
-  session: DatabaseSession,
-  fixture: Fixture,
-): Promise<void> {
-  await seedUsers(
-    db,
-    [{ id: ADMIN, role: 'admin' }, ...OWNERS.map((id) => ({ id, role: 'user' as const }))],
-    WINDOW.from - 100 * DAY,
-  )
-  for (const id of WORKFLOW_IDS) await seedWorkflow(db, id, `Flow ${id}`, PERF_FLOW)
-  for (const id of EMPLOYEE_IDS)
-    await seedEmployee(db, { id, name: `Employee ${id}`, typeId: 'fixture.type', at: WINDOW.from })
-  await seedTasks(session, fixture.tasks)
+async function seedFixture(session: DatabaseSession, fixture: Fixture): Promise<void> {
   const callRows = fixture.calls.map(callRowsOf)
+  // RFC-696 T4c: write the entire benchmark fixture inside one single SQLite transaction,
+  // passing `tx` (never the outer `db`) to every helper so we pay one commit instead of 36.
   await session.transaction(async (tx) => {
+    await seedUsers(
+      tx,
+      [{ id: ADMIN, role: 'admin' }, ...OWNERS.map((id) => ({ id, role: 'user' as const }))],
+      WINDOW.from - 100 * DAY,
+    )
+    for (const id of WORKFLOW_IDS) await seedWorkflow(tx, id, `Flow ${id}`, PERF_FLOW)
+    for (const id of EMPLOYEE_IDS)
+      await seedEmployee(tx, {
+        id,
+        name: `Employee ${id}`,
+        typeId: 'fixture.type',
+        at: WINDOW.from,
+      })
+    await seedTasks(session, tx, fixture.tasks)
     const tables = tablesOf(tx)
     // Every run's task exists; review versions name their review runs.
     await insertAll(session, tx, tables.nodeRuns, fixture.runs)
@@ -657,7 +660,7 @@ describeEachProvider(
         const fixture = fixtureOf()
         expect(UNITS.workflow + UNITS.workgroup + UNITS.agent + UNITS.cases).toBe(BENCHMARK_UNITS)
         const seedStarted = performance.now()
-        await seedFixture(harness.db, harness.session, fixture)
+        await seedFixture(harness.session, fixture)
         await projectObservationDatabase({
           db: harness.db,
           facts: observationFactsOf(harness.db, () => NOW),

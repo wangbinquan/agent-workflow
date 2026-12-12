@@ -766,7 +766,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/identity-access.spec.ts",
+          "file": "e2e/identity-access-bootstrap.spec.ts",
           "test": "RFC-319 IAM-01/03: the first-admin handoff creates a real account and retires itself"
         }
       ]
@@ -780,7 +780,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/identity-access.spec.ts",
+          "file": "e2e/identity-access-bootstrap.spec.ts",
           "test": "RFC-319 IAM-01/03: the first-admin handoff creates a real account and retires itself"
         }
       ]
@@ -1362,7 +1362,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "Memory archive, delete, and unarchive stay target-scoped through pending/error/retry"
         }
       ]
@@ -1742,19 +1742,19 @@
           "test": "wrapper-git: a successful no-op inner scope completes with an empty generated diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "nested wrappers: git around fanout merges every shard change before computing one outer diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "nested wrappers: git inside loop exposes only the last iteration diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "nested wrappers: loop inside git produces one cumulative full-loop diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "nested wrappers: git inside git preserves the complete mutation at both boundaries"
         }
       ]
@@ -2270,19 +2270,19 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "wrapper-fanout: shards paths, broadcasts context, joins, aggregates, and renames output"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "wrapper-fanout: empty shard source completes without minting inner rows"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "wrapper-fanout: one failed shard waits for the join and fails the wrapper without aggregation"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-part2.spec.ts",
           "test": "wrapper-fanout: duplicate source values receive distinct stable shard keys and both reach aggregation"
         },
         {
@@ -5973,7 +5973,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "Memory archive, delete, and unarchive stay target-scoped through pending/error/retry"
         }
       ]
@@ -5987,7 +5987,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "Memory archive, delete, and unarchive stay target-scoped through pending/error/retry"
         }
       ]
@@ -8280,7 +8280,7 @@
           "test": "RFC-195 inbox dialog: populated 390px panel keeps content and footer in bounds"
         },
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "736 zh-CN Inbox keeps long known content when the peer source fails"
         },
         {
@@ -8360,7 +8360,7 @@
           "test": "Chinese page-section navigation stays discoverable at 1280 and 390"
         },
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "736 zh-CN Inbox keeps long known content when the peer source fails"
         },
         {
@@ -8552,11 +8552,11 @@
           "test": "input add/edit/delete keeps transactional data and deterministic focus hand-off"
         },
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "Scheduled list/detail share blocked reason, two-click confirmation, pending, and retry"
         },
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "Memory archive, delete, and unarchive stay target-scoped through pending/error/retry"
         }
       ]
@@ -8626,7 +8626,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc319-workflow-list-and-acl.spec.ts",
+          "file": "e2e/rfc319-workflow-acl-matrix.spec.ts",
           "test": "WF-06 卡片「启动」深链：跳到任务向导且工作流已预选，不用再挑一次"
         }
       ]
@@ -8640,7 +8640,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc319-workflow-list-and-acl.spec.ts",
+          "file": "e2e/rfc319-workflow-acl-matrix.spec.ts",
           "test": "WF-08 无 workflows:create/update 权限：列表没有新建入口，编辑器只读且整场零写请求"
         }
       ]
@@ -9039,7 +9039,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc319-workflow-list-and-acl.spec.ts",
+          "file": "e2e/rfc319-workflow-acl-matrix.spec.ts",
           "test": "WF-48 只读授权者另存为私有副本：精确修订版围栏拦下陈旧复制，成功的副本归自己且原作者看不见"
         }
       ]
@@ -9067,7 +9067,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc319-workflow-list-and-acl.spec.ts",
+          "file": "e2e/rfc319-workflow-acl-matrix.spec.ts",
           "test": "WF-51 工作流权限面板：授权让对方看得见但改不动、移交归属把治理权换手、撤销后回到与不存在同形"
         }
       ]
@@ -11263,7 +11263,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc250-interaction-integrity.spec.ts",
+          "file": "e2e/rfc250-interaction-integrity-surfaces.spec.ts",
           "test": "Memory archive, delete, and unarchive stay target-scoped through pending/error/retry"
         }
       ]
@@ -12481,7 +12481,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/rfc319-workflow-list-and-acl.spec.ts",
+          "file": "e2e/rfc319-workflow-acl-matrix.spec.ts",
           "test": "WF-53 内置工作流 aw-skill-fusion：列表隐藏、改 / 删 / 复制 / 改权限一律拒绝，同名的用户自建工作流照常可见"
         }
       ]

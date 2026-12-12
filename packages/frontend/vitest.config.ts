@@ -2,8 +2,11 @@ import { configDefaults, defineConfig } from 'vitest/config'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WeightedShardSequencer } from './tests/weightedShardSequencer'
+import { FrontendTimingReporter } from './tests/timingReporter'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.resolve(here, '../..')
+const frontendTimingsOut = process.env.AW_FRONTEND_TIMINGS_OUT?.trim()
 
 // RFC-624 / RFC-629 / RFC-634: audited pure-Node source guards and unit suites that need no DOM,
 // React, or i18n setup and perform zero process-global mutation. Runs in worker threads with
@@ -343,11 +346,9 @@ const nodeIsolatedFiles = ['tests/e2e-harness.test.ts']
 // prototype/globalThis/window/URL mutations, beforeAll, setGatewayReloadForTest, or singleton
 // helpers (canvasClipboard, usePresence, useWebSocket) stay in isolate: true vmThreads.
 const domIsolatedFiles = [
-  'tests/acl-manage-loss.test.tsx',
   'tests/app-shell-layout.test.tsx',
   'tests/batch-import-dialog.test.tsx',
   'tests/capability-grid.test.tsx',
-  'tests/change-review-panel.test.tsx',
   'tests/distill-job-detail-route.test.tsx',
   'tests/form-invalid-no-banner.test.tsx',
   'tests/fuse-dialog-entry.test.tsx',
@@ -362,7 +363,6 @@ const domIsolatedFiles = [
   'tests/language-switch.test.tsx',
   'tests/mcp-runtime-test-dialog.test.tsx',
   'tests/memory-actor-query-continuity.test.tsx',
-  'tests/memory-can-manage-oracle.test.tsx',
   'tests/memory-page-new-button.test.tsx',
   'tests/memory-panels-async-state.test.tsx',
   'tests/mermaid-block-labels.test.ts',
@@ -374,14 +374,12 @@ const domIsolatedFiles = [
   'tests/onboarding-guide.test.tsx',
   'tests/onboarding.test.tsx',
   'tests/pipeline-hero.test.tsx',
-  'tests/plantuml-proxy-render.test.ts',
   'tests/plugin-create-retry.test.tsx',
   'tests/prose-code-mermaid-theme.test.tsx',
   'tests/prose-code-mermaid.test.tsx',
   'tests/prose-code-plantuml.test.tsx',
   'tests/prose-image-zoom.test.tsx',
   'tests/repos-operations.test.tsx',
-  'tests/repos-page-batch-button.test.tsx',
   'tests/resource-split-route-states.test.tsx',
   'tests/review-detail-query-continuity.test.tsx',
   'tests/review-diff-prior-comments.test.tsx',
@@ -390,38 +388,24 @@ const domIsolatedFiles = [
   'tests/review-multidoc-stale-badge.test.tsx',
   'tests/review-multidoc-view.test.tsx',
   'tests/reviews-list-expand.test.tsx',
-  'tests/reviews-list-rounds-expand.test.tsx',
-  'tests/rfc099-acl-components.test.tsx',
-  'tests/rfc152-batch-import-ws-path.test.tsx',
-  'tests/rfc152-use-ws-invalidation.test.tsx',
   'tests/rfc152-ws-auth-rotation.test.tsx',
-  'tests/rfc152-ws-double-mount.test.tsx',
   'tests/rfc213-restore-ui.test.tsx',
   'tests/rfc218-agent-port-launch.test.tsx',
   'tests/rfc220-oidc-provider-form.test.tsx',
   'tests/rfc221-login-policy-settings.test.tsx',
   'tests/rfc253-script-snippet-inspector.test.tsx',
   'tests/rfc257-webhook-endpoint-card.test.tsx',
-  'tests/rfc258-code-viewer.test.tsx',
-  'tests/rfc258-graph-source-link.test.tsx',
   'tests/rfc267-script-editor-fullscreen.test.tsx',
   'tests/rfc269-code-host-inspector.test.tsx',
-  'tests/rfc269-code-host-settings.test.tsx',
   'tests/rfc270-privileged-inspector.test.tsx',
   'tests/rfc271-import-dialog.test.tsx',
-  'tests/rfc280-startup-verification-banner.test.tsx',
   'tests/rfc307-capability-flow.test.tsx',
   'tests/rfc312-impl-gate-fixes.test.tsx',
   'tests/rfc312-presence.test.tsx',
   'tests/rfc323-lane-adapter-binding-dialog.test.tsx',
-  'tests/rfc324-acl-panel-levels.test.tsx',
-  'tests/rfc330-case-members-panel.test.tsx',
   'tests/rfc340-task-reviewers-page.test.tsx',
-  'tests/rfc353-acl-conflict-draft.test.tsx',
-  'tests/rfc353-skill-provenance-expand.test.tsx',
   'tests/rfc370-m0-gateway-identity.test.tsx',
   'tests/rfc372-async-followup.test.tsx',
-  'tests/rfc372-followup-navigation.test.tsx',
   'tests/rfc372-mindmap-canvas.test.tsx',
   'tests/rfc372-workspace-ux.test.tsx',
   'tests/rfc372-workspace.test.tsx',
@@ -437,7 +421,6 @@ const domIsolatedFiles = [
   'tests/rfc630-observation-page.test.tsx',
   'tests/rfc630-stage-overview.test.tsx',
   'tests/rfc630-unit-view.test.tsx',
-  'tests/rfc633-observation-live.test.tsx',
   'tests/rfc633-observation-page.test.tsx',
   'tests/rfc636-workspace-density.test.tsx',
   'tests/schedule-dialog.test.tsx',
@@ -448,12 +431,10 @@ const domIsolatedFiles = [
   'tests/settings-gear-button.test.tsx',
   'tests/settings-restore-backup.test.tsx',
   'tests/settings-route-history.test.tsx',
-  'tests/skill-version-history-ux.test.tsx',
   'tests/skills-detail-save-channels.test.tsx',
   'tests/task-detail-route-history.test.tsx',
   'tests/task-detail-route-selection.test.tsx',
   'tests/task-markdown-preview-route.test.tsx',
-  'tests/task-members-manage-loss.test.tsx',
   'tests/task-operations-sync.test.tsx',
   'tests/task-output-panel.test.tsx',
   'tests/tasks-list-live-update.test.tsx',
@@ -463,15 +444,12 @@ const domIsolatedFiles = [
   'tests/tour-guards.test.tsx',
   'tests/unexpected-network-guard.test.ts',
   'tests/use-apply-language.test.tsx',
-  'tests/use-clarify-ws.test.tsx',
-  'tests/use-memory-ws.test.tsx',
   'tests/use-tasks-sync-lifecycle-alert.test.tsx',
   'tests/workflow-canvas-layout.test.tsx',
   'tests/workflow-edge-insert-render.test.tsx',
   'tests/workflow-editor-route-draft.test.tsx',
   'tests/workflow-node-picker-late-agent-list.test.tsx',
   'tests/worktree-files-preview-md.test.tsx',
-  'tests/ws-hooks.test.tsx',
 ]
 
 export default defineConfig({
@@ -490,6 +468,9 @@ export default defineConfig({
   test: {
     css: false,
     globals: false,
+    ...(frontendTimingsOut
+      ? { reporters: ['default', new FrontendTimingReporter(frontendTimingsOut, repoRoot)] }
+      : {}),
     sequence: {
       sequencer: WeightedShardSequencer,
     },

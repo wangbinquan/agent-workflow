@@ -59,9 +59,11 @@ jobs:
           core_count=$(printf '%s\n' "$names" | grep -Ec '^backend-core-timings-[0-9]+$' || true)
           full_count=$(printf '%s\n' "$names" | grep -Ec '^backend-full-timings-[0-9]+$' || true)
           e2e_count=$(printf '%s\n' "$names" | grep -Ec '^e2e-test-timings-' || true)
-          echo "Observed artifacts: workflow=$SOURCE_WORKFLOW event=$SOURCE_EVENT legacy=$legacy_count core=$core_count full=$full_count e2e=$e2e_count"
+          frontend_count=$(printf '%s\n' "$names" | grep -Ec '^frontend-test-timings-[0-9]+$' || true)
+          echo "Observed artifacts: workflow=$SOURCE_WORKFLOW event=$SOURCE_EVENT legacy=$legacy_count core=$core_count full=$full_count e2e=$e2e_count frontend=$frontend_count"
 
           mode=""
+          has_frontend_timings="false"
           if [ "$SOURCE_WORKFLOW" = "backend-full-nightly" ]; then
             if [ "$full_count" -gt 0 ]; then
               mode="full-nightly"
@@ -77,16 +79,16 @@ jobs:
               exit 1
             fi
           elif [ "$SOURCE_WORKFLOW" = "CI" ]; then
-            if [ -z "$names" ]; then
-              # Fail closed: allow zero-artifact skip ONLY for verified docs-only runs, verified
-              # frontend-test-only / visual-snapshot-only / timings-only contract runs, or verified
-              # targeted test-only runs (all full backend shards + PG + E2E/build skipped).
+            if [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -eq 0 ]; then
+              # Fail closed: allow zero backend/E2E artifacts ONLY for verified docs-only runs,
+              # frontend-only full runs (with 2/2 frontend-test-timings-*), frontend-test-only /
+              # snapshot / timings contract runs, or verified targeted test-only runs.
               jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
               docs_gate_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name == "Docs fast gate (links + doc contract tests)") | .conclusion')
               docs_gate_success=$(printf '%s\n' "$docs_gate_conclusions" | grep -Ec '^success$' || true)
               full_ci_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / ")) | .name')
               full_ci_jobs=$(printf '%s\n' "$full_ci_names" | grep -Ec '.+' || true)
-              if [ "$docs_gate_success" -eq 1 ] && [ "$full_ci_jobs" -eq 0 ]; then
+              if [ "$frontend_count" -eq 0 ] && [ "$docs_gate_success" -eq 1 ] && [ "$full_ci_jobs" -eq 0 ]; then
                 echo "docs-only CI run ${SOURCE_RUN}; no artifacts uploaded."
                 mode="skip-docs-only"
               else
@@ -105,8 +107,19 @@ jobs:
                 e2e_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e|e2e($|-)|Build production binary|build-binary($|-))")) | .conclusion')
                 e2e_build_jobs=$(printf '%s\n' "$e2e_conclusions" | grep -Ec '.+' || true)
                 e2e_non_skipped=$(printf '%s\n' "$e2e_conclusions" | grep -Evc '^skipped$|^$' || true)
-                echo "Observed zero-artifact CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} targeted_be_success=${targeted_be_success} targeted_fe_success=${targeted_fe_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped}"
-                if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
+                frontend_shard_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Frontend tests \\(ubuntu-latest shard ")) | .conclusion')
+                frontend_shard_success=$(printf '%s\n' "$frontend_shard_conclusions" | grep -Ec '^success$' || true)
+                echo "Observed zero-backend/e2e CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} targeted_be_success=${targeted_be_success} targeted_fe_success=${targeted_fe_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped} frontend_shard_success=${frontend_shard_success} frontend_count=${frontend_count}"
+                if [ "$frontend_count" -gt 0 ]; then
+                  if [ "$frontend_count" -eq 2 ] && [ "$frontend_shard_success" -eq 2 ] && [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ]; then
+                    echo "frontend-only full Vitest CI run ${SOURCE_RUN}; refreshing frontend timings."
+                    mode="frontend-only-ci"
+                    has_frontend_timings="true"
+                  else
+                    echo "::error::Inconsistent frontend-only CI timing artifacts on run ${SOURCE_RUN} (frontend_count=${frontend_count}, frontend_shard_success=${frontend_shard_success})"
+                    exit 1
+                  fi
+                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
                   echo "targeted test-only CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
                   mode="skip-targeted-test-only"
                 elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 5 ] && [ "$e2e_non_skipped" -eq 0 ]; then
@@ -173,17 +186,38 @@ jobs:
                 exit 1
               fi
             else
-              echo "::error::Inconsistent CI timing artifacts on run ${SOURCE_RUN} (legacy=${legacy_count}, core=${core_count}, full=${full_count}, e2e=${e2e_count})"
+              echo "::error::Inconsistent CI timing artifacts on run ${SOURCE_RUN} (legacy=${legacy_count}, core=${core_count}, full=${full_count}, e2e=${e2e_count}, frontend=${frontend_count})"
               exit 1
+            fi
+            # Orthogonal frontend timing verification for multi-artifact CI runs:
+            # 0 artifacts -> non-fatal false (compatible with historical/contract runs);
+            # 2 artifacts -> require 2/2 succeeded Frontend tests shards; partial count -> fail closed.
+            if [ "$has_frontend_timings" != "true" ]; then
+              if [ "$frontend_count" -eq 2 ]; then
+                if [ -z "${jobs_json:-}" ]; then
+                  jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
+                fi
+                fe_shard_success=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Frontend tests \\(ubuntu-latest shard ")) | .conclusion' | grep -Ec '^success$' || true)
+                if [ "$fe_shard_success" -eq 2 ]; then
+                  has_frontend_timings="true"
+                else
+                  echo "::error::CI run ${SOURCE_RUN} uploaded 2 frontend timing artifacts without 2/2 succeeded Frontend tests shards (succeeded=${fe_shard_success})"
+                  exit 1
+                fi
+              elif [ "$frontend_count" -ne 0 ]; then
+                echo "::error::Incomplete frontend timing artifacts on run ${SOURCE_RUN} (frontend=${frontend_count}, expected 0 or 2)"
+                exit 1
+              fi
             fi
           else
             echo "::error::Unexpected source workflow: ${SOURCE_WORKFLOW}"
             exit 1
           fi
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
+          echo "has_frontend_timings=${has_frontend_timings}" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true'
         with:
           bun-version: '1.4.3'
 
@@ -219,13 +253,22 @@ jobs:
           pattern: e2e-test-timings-*
           path: ${{ runner.temp }}/measured-e2e
 
+      - uses: actions/download-artifact@v6
+        if: steps.inspect.outputs.has_frontend_timings == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: frontend-test-timings-*
+          path: ${{ runner.temp }}/measured-frontend
+
       - name: Validate complete source measurements and prepare review artifacts
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ github.event.workflow_run.id }}
           COLLECTION_MODE: ${{ steps.inspect.outputs.mode }}
+          HAS_FRONTEND_TIMINGS: ${{ steps.inspect.outputs.has_frontend_timings }}
         run: |
           set -euo pipefail
           case "$COLLECTION_MODE" in
@@ -303,14 +346,22 @@ jobs:
                 "$RUNNER_TEMP/measured-e2e" "$SOURCE_RUN" \
                 "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
               ;;
+            frontend-only-ci)
+              ;;
             *)
               echo "::error::Unexpected COLLECTION_MODE=${COLLECTION_MODE}"
               exit 1
               ;;
           esac
+          if [ "${HAS_FRONTEND_TIMINGS:-false}" = "true" ] && [ -f scripts/ci/refresh-frontend-timings.ts ]; then
+            bun scripts/ci/refresh-frontend-timings.ts \
+              --merge-base .github/frontend-test-timings.json \
+              "$RUNNER_TEMP/measured-frontend" \
+              "$RUNNER_TEMP/timing-review/frontend-test-timings.json"
+          fi
 
       - uses: actions/upload-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true'
         with:
           name: reviewed-ci-timings-${{ github.event.workflow_run.id }}
           path: ${{ runner.temp }}/timing-review/

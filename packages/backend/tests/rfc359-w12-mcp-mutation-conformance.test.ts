@@ -2,7 +2,8 @@
 // captured-row match contracts and transactional runtime-test invalidation.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,6 +44,8 @@ import { standaloneResourcePackageProviderSelections } from './helpers/resourceC
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+
+const scopedSpies = useScopedSpy()
 const OWNER = 'mcp-publication-owner'
 const T0 = 1_700_000_000_000
 const HASH = 'a'.repeat(64)
@@ -703,7 +706,7 @@ describeEachProvider('RFC-359 legacy MCP mutation preservation', (harness) => {
   })
   test('legacy omitted update clock preserves the MCP timestamp and samples lifecycle fallback now', async () => {
     await fixture(OWNER, false)
-    const clock = spyOn(Date, 'now').mockReturnValue(T0 + 77)
+    const clock = scopedSpies.spy(Date, 'now').mockReturnValue(T0 + 77)
     try {
       const original = await stored()
       await harness.session.transaction((tx) =>

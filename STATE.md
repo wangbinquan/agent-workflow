@@ -1,3 +1,8 @@
+## 2026-12-11 RFC-696 后 RFC-691 CI 三波零防护降级调度优化、夹具共享与用例合并（In Progress；`design/RFC-696-ci-wave2-scheduling-consolidation-and-harness-pooling/`）
+
+- **本 RFC**：基于 RFC-691 后主 CI（`48905499741`/`48904981814`）与 Nightly（`48836339237`）实测瓶颈推进四线零防护降级深度优化——Track 1：修复 `eachProvider` 共享 PG 批跑 `DatabaseHandleContext` 隔离、细化 Migration `pgIsolated` 工作窃取、16 GiB 拆分内存巨兽并加速 `transactionEffects`/`rfc629`、加 `source-manifest` 进程内冻结缓存与 CLI 并行隐藏、补齐 `.github/frontend-test-timings.json` 自动采集并改造 19 处前端真实防抖；Track 2：落地 Migration V2/V3/626 共享 PG 批跑池、并行 `release-upgrade-matrix` 负控与空 schema 模板复用、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/`shared-sqlite-git-http` 再收回 Core 隔离单测；Track 3：接线 `mrTerminalControlWorker` 与 `digital-employee` E2E 节拍（消除 30s 租约空等）、前置 `OS_CORE` `timeout`/`cancel`、拆分重型 Linux E2E 并扩迁 3 份至 `sharedBasicTest`（保持 `a11y` 空库隔离）；Track 4：启用 PG Gate 共享批跑、优化前端 `setup.ts` 并迁 25 份 `dom-isolated`→`dom-shared`（129→104）、瘦身 `rfc630`/`rfc633` 热点。
+- **当前进度**：已完成设计门 v2 PASS、四线全部 12 项实现、本地集中验证与独立功能实现门 PASS；推送主干等待远端 Full CI 全绿后闭环。
+
 ## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（Draft；`design/RFC-698-oidc-login-flows-host-instance/`）
 
 - **本 RFC**：identity-access 的 OIDC 登录流程表（`oidc/flow.ts` 的模块级 Map）改为工厂，每次守护进程启动造一次、作为宿主级服务（同 `secretBox`）交到起始与回调路由；`pending` 少 5 条。

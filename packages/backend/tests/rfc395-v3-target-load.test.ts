@@ -1,5 +1,6 @@
 // RFC-395 V3-R: authored for T18; offline target receipts never activate runtime wiring.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   describeV3Providers,
   describeV3CrossProvider,
@@ -34,7 +35,7 @@ import { CODECS } from '@/platform/persistence/schema/codecs'
 
 // The first case in a process installs the source and target fixtures: 26.0 s on Ubuntu CI and 24.3 s on
 // the macOS nightly before the shared fixture templates, about 2 s locally after them; allow 30 s.
-setDefaultTimeout(30_000)
+ensureMinDefaultTimeout(30_000)
 
 function sealUnit(output: UnitOutput): UnitOutput {
   const { digest: _digest, ...receipt } = output.receipt

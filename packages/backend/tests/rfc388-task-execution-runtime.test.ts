@@ -1,6 +1,7 @@
 // RFC-388: both deployments preserve claim lifetime, legacy receipts, active/stop semantics and injected seams.
 import type { TaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +10,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { taskBundleInput, seedBundleTask } from './helpers/daemonTaskExecutionBundle'
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { clearTaskDriverLifecycleForTesting } from './helpers/taskDriverLifecycle'
+
+const scopedSpies = useScopedSpy()
 
 const homes: string[] = []
 function home() {
@@ -34,8 +37,8 @@ describeEachProvider('RFC-388 neutral task execution runtime', (harness) => {
       'provider',
     ])
     const statements = harness.recordStatements()
-    const interval = spyOn(globalThis, 'setInterval')
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const interval = scopedSpies.spy(globalThis, 'setInterval')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     try {
       const first = fixture.compose()
       const second = fixture.compose()

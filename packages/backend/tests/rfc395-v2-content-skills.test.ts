@@ -1,4 +1,5 @@
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import {
@@ -19,7 +20,7 @@ import {
 import type { SourceRow } from '@/platform/persistence/migration/conversion/types'
 
 // Slowest case took 3.60 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 test('skill decoder keeps BOM, invalid UTF-8 and empty bytes; UTF-8 and base64 agree', () => {
   for (const text of ['', '\ufeff技能\r\n', 'text\0tail']) {

@@ -1,6 +1,7 @@
 import * as epochBoot from '@/modules/system-operations/composition/epochBootAdmission'
 // RFC-394: exercise the real startup sequence for listen precedence, profile forwarding and fatal probes.
-import { expect, mock, spyOn, test } from 'bun:test'
+import { expect, mock, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { startCommand } from '@/bootstrap/daemonStart'
@@ -16,6 +17,8 @@ import * as migrations from '@/platform/persistence/migration/migrationsFolder'
 import * as logging from '@/platform/logging/logger'
 import * as tokens from '@/platform/crypto/tokenFile'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
+
+const scopedSpies = useScopedSpy()
 
 function fixture(input: {
   launch?: { host?: string; port?: number }
@@ -72,13 +75,15 @@ function fixture(input: {
     }),
   }
   // RFC-428: the startup lease is no deployment selection; the fixture replaces the composed native lease.
-  const startupLease = spyOn(operations, 'composeDaemonStartupLease').mockResolvedValue(lease)
-  const configLogger = spyOn(logging, 'configureLogger').mockImplementation(() => {})
-  const createLogger = spyOn(logging, 'createLogger').mockReturnValue(log)
-  const migration = spyOn(migrations, 'resolveMigrationsFolder').mockResolvedValue(
-    '/unused/rfc394/migrations',
-  )
-  const epochFacts = spyOn(epochBoot, 'readEpochBootFacts').mockReturnValue({
+  const startupLease = scopedSpies
+    .spy(operations, 'composeDaemonStartupLease')
+    .mockResolvedValue(lease)
+  const configLogger = scopedSpies.spy(logging, 'configureLogger').mockImplementation(() => {})
+  const createLogger = scopedSpies.spy(logging, 'createLogger').mockReturnValue(log)
+  const migration = scopedSpies
+    .spy(migrations, 'resolveMigrationsFolder')
+    .mockResolvedValue('/unused/rfc394/migrations')
+  const epochFacts = scopedSpies.spy(epochBoot, 'readEpochBootFacts').mockReturnValue({
     sourceExists: false,
     pointer: null,
     provider: 'sqlite',
@@ -88,33 +93,39 @@ function fixture(input: {
     targetState: null,
     rollbackIncomplete: false,
   })
-  const prepared = spyOn(database, 'prepareDaemonDatabaseProviderForBoot').mockResolvedValue({
-    databaseConfig: { provider: 'sqlite' },
-    runtime: { provider: 'sqlite', generation: { payload: { generationId: 'rfc394' } } },
-  } as Awaited<ReturnType<typeof database.prepareDaemonDatabaseProviderForBoot>>)
-  const token = spyOn(tokens, 'ensureTokenFile').mockReturnValue('rfc394-token')
+  const prepared = scopedSpies
+    .spy(database, 'prepareDaemonDatabaseProviderForBoot')
+    .mockResolvedValue({
+      databaseConfig: { provider: 'sqlite' },
+      runtime: { provider: 'sqlite', generation: { payload: { generationId: 'rfc394' } } },
+    } as Awaited<ReturnType<typeof database.prepareDaemonDatabaseProviderForBoot>>)
+  const token = scopedSpies.spy(tokens, 'ensureTokenFile').mockReturnValue('rfc394-token')
   const session = {
     application: { core: { authRuntime: { isBootstrapRequired: async () => false } } },
     session: { resume: async () => {} },
   } as unknown as ComposedDaemonProviderSession
-  const composeSession = spyOn(sessionGraph, 'composeDaemonSession').mockResolvedValue(session)
-  const composeBootstrap = spyOn(bootstrap, 'composeDaemonProviderBootstrap').mockImplementation(
-    async <Application, WebSocket>(
-      options: bootstrap.ComposeDaemonProviderBootstrapInput<Application, WebSocket>,
-    ) => {
-      const initial = await options.composeInitial(
-        {} as Parameters<typeof options.composeInitial>[0],
-      )
-      return { initial, bootstrap: {} as bootstrap.DaemonProviderBootstrap<WebSocket> }
-    },
-  )
-  const serve = spyOn(Bun, 'serve').mockImplementation(() => {
+  const composeSession = scopedSpies
+    .spy(sessionGraph, 'composeDaemonSession')
+    .mockResolvedValue(session)
+  const composeBootstrap = scopedSpies
+    .spy(bootstrap, 'composeDaemonProviderBootstrap')
+    .mockImplementation(
+      async <Application, WebSocket>(
+        options: bootstrap.ComposeDaemonProviderBootstrapInput<Application, WebSocket>,
+      ) => {
+        const initial = await options.composeInitial(
+          {} as Parameters<typeof options.composeInitial>[0],
+        )
+        return { initial, bootstrap: {} as bootstrap.DaemonProviderBootstrap<WebSocket> }
+      },
+    )
+  const serve = scopedSpies.spy(Bun, 'serve').mockImplementation(() => {
     throw stop
   })
-  const error = spyOn(console, 'error').mockImplementation((message) => {
+  const error = scopedSpies.spy(console, 'error').mockImplementation((message) => {
     events.push('print:' + String(message))
   })
-  const terminate = spyOn(process, 'exit').mockImplementation((): never => {
+  const terminate = scopedSpies.spy(process, 'exit').mockImplementation((): never => {
     events.push('exit')
     throw exit
   })

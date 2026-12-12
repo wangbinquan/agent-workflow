@@ -1,5 +1,6 @@
 // RFC-379: construction does no work; templates must be seeded before loading platform tools.
-import { expect, test, spyOn } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { DigitalEmployeeAuthoringService } from '../src/modules/digital-employee/application/authoringService'
 import { MrTerminalControlWorker } from '../src/modules/integration/application/mrTerminalControlWorker'
 import { mintSourceTerminationEffectCapability } from '../src/modules/task-execution/application/sourceTerminationCapability'
@@ -20,6 +21,8 @@ import { lifecycleFixture } from './helpers/daemonLifecycle'
 import { standaloneEventCenterSelections } from './helpers/eventCenter'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+
+const scopedSpies = useScopedSpy()
 test('authoring waits for initialize/ready; concurrent calls share initialization and rejection', async () => {
   let reads = 0
   const error = new Error('initialization failed')
@@ -55,7 +58,7 @@ test('MR boot reconciliation does not arm the interval; resume owns the timer', 
     { apply: async () => [] },
     mintSourceTerminationEffectCapability,
   )
-  const intervals = spyOn(globalThis, 'setInterval')
+  const intervals = scopedSpies.spy(globalThis, 'setInterval')
   try {
     await worker.reconcileOnBoot()
     expect(reconciled).toBe(1)
@@ -89,7 +92,7 @@ test('MR recovery persists retry state without arming a retry timer before resum
     { apply: async () => [] },
     mintSourceTerminationEffectCapability,
   )
-  const timers = spyOn(globalThis, 'setTimeout')
+  const timers = scopedSpies.spy(globalThis, 'setTimeout')
   try {
     await worker.reconcileOnBoot()
     expect(timers).not.toHaveBeenCalled()

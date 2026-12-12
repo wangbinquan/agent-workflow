@@ -19,7 +19,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -54,10 +54,25 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  if (vi.isFakeTimers()) vi.useRealTimers()
   cleanup()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
 })
+
+// RFC-696 T1e: advance the 1,000ms autosave debounce on surgical fake timers and immediately
+// restore real timers before any Testing Library `waitFor`/`findBy*` call runs.
+async function flushDebounceAction(action: () => void, ms = 1_100): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    action()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+}
 
 function draftOf(group: Workgroup): WorkgroupDraftSnapshot {
   const ordered = [...group.members].sort((left, right) => left.sortOrder - right.sortOrder)
@@ -597,8 +612,10 @@ describe('selection survives id-regenerating PUTs (§9.4, F4)', () => {
     const input = (await within(panelEl()).findByTestId(
       'workgroup-member-displayname-input',
     )) as HTMLInputElement
-    fireEvent.change(input, { target: { value: '审计员' } })
-    expect(within(panelEl()).queryByTestId('workgroup-member-save')).toBeNull()
+    await flushDebounceAction(() => {
+      fireEvent.change(input, { target: { value: '审计员' } })
+      expect(within(panelEl()).queryByTestId('workgroup-member-save')).toBeNull()
+    })
     await waitForPut(state)
     // Panel stays a member editor for the renamed member (fresh id resolved
     // by content), never collapsing back to config.
@@ -888,7 +905,9 @@ describe('RFC-171 split skin — pinned config entry / mutual exclusion / plural
     const input = (await within(panelEl()).findByTestId(
       'workgroup-member-displayname-input',
     )) as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'Auditor2' } })
+    await flushDebounceAction(() => {
+      fireEvent.change(input, { target: { value: 'Auditor2' } })
+    })
     const firstPut = await waitForPut(state)
     expect(releasePut).not.toBeNull()
 
@@ -921,9 +940,11 @@ describe('autosave stays on the page; persistent status never lies (§9.7/9.8, F
     installFetch(state)
     const router = await renderPage('/workgroups/wg_squad')
     const instr = (await screen.findByTestId('workgroup-field-instructions')) as HTMLTextAreaElement
-    fireEvent.change(instr, { target: { value: 'v2' } })
-    expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
-    expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Unsaved')
+    await flushDebounceAction(() => {
+      fireEvent.change(instr, { target: { value: 'v2' } })
+      expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
+      expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Unsaved')
+    })
     await waitForPut(state)
     await waitFor(() =>
       expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain('Saved'),
@@ -950,8 +971,9 @@ describe('autosave stays on the page; persistent status never lies (§9.7/9.8, F
     })
 
     await renderPage('/workgroups/wg_squad')
-    fireEvent.change(await screen.findByTestId('workgroup-field-instructions'), {
-      target: { value: 'v2' },
+    const instrInput = await screen.findByTestId('workgroup-field-instructions')
+    await flushDebounceAction(() => {
+      fireEvent.change(instrInput, { target: { value: 'v2' } })
     })
     const firstPut = await waitForPut(state)
     expect(releasePut).not.toBeNull()
@@ -991,7 +1013,9 @@ describe('autosave stays on the page; persistent status never lies (§9.7/9.8, F
     const input = (await within(panelEl()).findByTestId(
       'workgroup-member-displayname-input',
     )) as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'SubmittedAlias' } })
+    await flushDebounceAction(() => {
+      fireEvent.change(input, { target: { value: 'SubmittedAlias' } })
+    })
     const firstPut = await waitForPut(state)
     expect(releasePut).not.toBeNull()
 
@@ -1031,8 +1055,9 @@ describe('autosave stays on the page; persistent status never lies (§9.7/9.8, F
       },
     })
     const router = await renderPage('/workgroups/wg_squad')
-    fireEvent.change(await screen.findByTestId('workgroup-field-instructions'), {
-      target: { value: 'submitted charter' },
+    const instrConflict = await screen.findByTestId('workgroup-field-instructions')
+    await flushDebounceAction(() => {
+      fireEvent.change(instrConflict, { target: { value: 'submitted charter' } })
     })
 
     await waitForPut(state)
@@ -1083,7 +1108,9 @@ describe('composite PUT failure keeps every member draft (§9.9 / RFC-201)', () 
     const input = (await within(panelEl()).findByTestId(
       'workgroup-member-displayname-input',
     )) as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'Auditrix' } })
+    await flushDebounceAction(() => {
+      fireEvent.change(input, { target: { value: 'Auditrix' } })
+    })
 
     await waitForPut(state)
     await waitFor(() =>
@@ -1115,17 +1142,18 @@ describe('mode-transition error (§9.12, F3)', () => {
     installFetch(state)
     await renderPage('/workgroups/wg_squad')
     await screen.findByTestId('workgroup-mode-dynamic_workflow')
-    fireEvent.click(screen.getByTestId('workgroup-mode-dynamic_workflow'))
-    expect(
-      screen.getByText(
-        'Dynamic-workflow groups allow agent members only — remove the human members before saving.',
-      ),
-    ).toBeTruthy()
-    expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
-    expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain(
-      'Waiting for corrections',
-    )
-    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    await flushDebounceAction(() => {
+      fireEvent.click(screen.getByTestId('workgroup-mode-dynamic_workflow'))
+      expect(
+        screen.getByText(
+          'Dynamic-workflow groups allow agent members only — remove the human members before saving.',
+        ),
+      ).toBeTruthy()
+      expect(screen.queryByTestId('workgroup-save-button')).toBeNull()
+      expect(screen.getByTestId('workgroup-draft-phase').textContent).toContain(
+        'Waiting for corrections',
+      )
+    })
     expect(state.calls.filter((call) => call.method === 'PUT')).toHaveLength(0)
     // switching back clears it
     fireEvent.click(screen.getByTestId('workgroup-mode-leader_worker'))
@@ -1156,8 +1184,9 @@ describe('Codex impl-gate P1/P2 — lost-update and draft-loss guards', () => {
     })
     await renderPage('/workgroups/wg_squad')
     fireEvent.click(await screen.findByTestId('workgroup-card-open-Auditor'))
-    fireEvent.change(await within(panelEl()).findByTestId('workgroup-member-displayname-input'), {
-      target: { value: 'Auditrix' },
+    const auditInput = await within(panelEl()).findByTestId('workgroup-member-displayname-input')
+    await flushDebounceAction(() => {
+      fireEvent.change(auditInput, { target: { value: 'Auditrix' } })
     })
     const firstPut = await waitForPut(state)
     expect(releasePut).not.toBeNull()
@@ -1167,8 +1196,9 @@ describe('Codex impl-gate P1/P2 — lost-update and draft-loss guards', () => {
       'workgroup-member-displayname-input',
     ) as HTMLInputElement
     expect(coderInput.value).toBe('Coder')
-    fireEvent.change(coderInput, { target: { value: 'Builder' } })
-    await new Promise((resolve) => setTimeout(resolve, 1_100))
+    await flushDebounceAction(() => {
+      fireEvent.change(coderInput, { target: { value: 'Builder' } })
+    })
     expect(state.calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
 
     const freshRow = synthesizePutRow(wg('squad'), savedSnapshot(firstPut))
@@ -1198,7 +1228,9 @@ describe('Codex impl-gate P1/P2 — lost-update and draft-loss guards', () => {
     const input = (await within(panelEl()).findByTestId(
       'workgroup-member-displayname-input',
     )) as HTMLInputElement
-    fireEvent.change(input, { target: { value: 'DraftName' } })
+    await flushDebounceAction(() => {
+      fireEvent.change(input, { target: { value: 'DraftName' } })
+    })
 
     const put = await waitForPut(state)
     expect(savedSnapshot(put).instructions).toBe('v2')

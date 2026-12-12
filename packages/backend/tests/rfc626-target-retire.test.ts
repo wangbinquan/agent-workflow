@@ -8,7 +8,8 @@
 // therefore retires a generation by the identity the journal stored for it: the generation id
 // and the kind of database, nothing else. It runs the retirement the opened handle runs and
 // touches migration metadata only.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describeV3Providers } from './helpers/rfc395V3Harness'
@@ -30,7 +31,7 @@ import {
 
 // Installing the fixture schema and opening the target a second time takes a few seconds per
 // case on a CI-scaled PostgreSQL; 60 s leaves the margin the other target tests use.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const RETIRED_AT = 999
 

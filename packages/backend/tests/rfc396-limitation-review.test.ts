@@ -1,6 +1,7 @@
 // RFC-396 H5, hosted acceptance 2026-10-28, Case 01M5ZZCVCM0S9Y9JNQRQRPVW1V:
 // a person's exact-report judgment is evidence, not an implementation or obligation pass.
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { canonicalJson } from '@agent-workflow/shared'
 import {
   graphObligationCoverage,
@@ -13,6 +14,8 @@ import {
   implementationReport,
   limitationReviewCommand,
 } from './helpers/graphLimitationReview'
+
+const scopedSpies = useScopedSpy()
 
 const limitations = ['平台独立执行尚未发生。', '明确排除的需求未实现。']
 const request = {
@@ -219,7 +222,7 @@ describeEachProvider('RFC-396 H5 limitation review command', (harness) => {
   test('a retry completes the same prepared judgment after proposal rejection and an interrupted evidence write', async () => {
     const f = await fixture()
     const insert = f.store.insertLink.bind(f.store)
-    const failure = spyOn(f.store, 'insertLink').mockImplementation(async (link) => {
+    const failure = scopedSpies.spy(f.store, 'insertLink').mockImplementation(async (link) => {
       if (link.id.startsWith('limitation-review:')) throw new Error('interrupted-evidence-write')
       await insert(link)
     })

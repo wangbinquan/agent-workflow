@@ -1,4 +1,5 @@
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { TASK_DEFINITION_HOSTS, canonicalJson } from '@agent-workflow/shared'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import {
@@ -13,7 +14,7 @@ import destinations from '@/bootstrap/targetColumnDestinations.json'
 import type { DecodedSourceRow } from '@/platform/persistence/migration/sourceTypes'
 
 // Slowest case took 3.09 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 describeV2Providers(
   'RFC-395 V2-T subject and definition',

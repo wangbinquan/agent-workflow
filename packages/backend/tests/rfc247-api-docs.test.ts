@@ -16,7 +16,7 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
-import { registerRoute, resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { buildApiDocs, clientSnippets, wellKnownMcp } from '../src/platform/operations/apiDocs'
 import { createUser } from './helpers/userFixture'
 
@@ -48,10 +48,10 @@ describeEachProviderHttpApplication(
   },
   (scope) => {
     test('adding a route declaration adds it to the docs', async () => {
-      resetRouteMetaRegistry()
+      const routes = useScopedRouteRegistry({ reset: true })
       const app = new Hono()
       const before = buildApiDocs('admin').endpoints.length
-      registerRoute(
+      routes.registerRoute(
         app,
         {
           method: 'POST',
@@ -67,14 +67,14 @@ describeEachProviderHttpApplication(
       const probe = after.endpoints.find((e) => e.path === '/api/rfc247-doc-derivation-probe')
       expect(probe?.summary).toBe('A probe route that exists only in this test')
       expect(probe?.permissions).toEqual(['agents:create'])
-      resetRouteMetaRegistry()
+      routes.reset()
       await realApp(scope)
     })
 
     test('changing a route’s permission changes what the docs say it needs', async () => {
-      resetRouteMetaRegistry()
+      const routes = useScopedRouteRegistry({ reset: true })
       const app = new Hono()
-      registerRoute(
+      routes.registerRoute(
         app,
         {
           method: 'GET',
@@ -90,9 +90,9 @@ describeEachProviderHttpApplication(
           ?.permissions,
       ).toEqual(['agents:read'])
 
-      resetRouteMetaRegistry()
+      routes.reset()
       const app2 = new Hono()
-      registerRoute(
+      routes.registerRoute(
         app2,
         {
           method: 'GET',
@@ -107,7 +107,7 @@ describeEachProviderHttpApplication(
         buildApiDocs('admin').endpoints.find((e) => e.path === '/api/rfc247-doc-permission-probe')
           ?.permissions,
       ).toEqual(['workflows:delete'])
-      resetRouteMetaRegistry()
+      routes.reset()
       await realApp(scope)
     })
 

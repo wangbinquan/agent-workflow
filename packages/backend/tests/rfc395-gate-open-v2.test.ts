@@ -7,7 +7,8 @@ import {
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-395 C: v2 open manifests, content publication and history-only replay fences.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -70,7 +71,7 @@ import {
 } from '@/modules/collaboration/infrastructure/migration/gateOperationsRule'
 
 // Slowest case took 3.83 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 const allowed = { check: async () => ({ allowed: true as const }) }
 

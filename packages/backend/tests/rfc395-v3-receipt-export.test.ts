@@ -6,7 +6,8 @@
 // the database row and the journal hold a small manifest, no page exceeds its size, files are
 // written once and repaired only when cut short, an earlier format is kept once the journal holds
 // it and replaced before that, and a hosted deployment streams the files into its artifact store.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { createHash } from 'node:crypto'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
@@ -51,7 +52,7 @@ import { historyRestrictionsDigest } from '@/modules/system-operations/infrastru
 
 // The first case in a process installs the source and target fixtures: 28.2 s on Ubuntu CI and 19.1 s on
 // the macOS nightly before the shared fixture templates, under 1 s locally after them; allow 30 s.
-setDefaultTimeout(30_000)
+ensureMinDefaultTimeout(30_000)
 
 /** Pages of two rows growing to four: every table below spans several pages. */
 const SMALL_PAGES: Partial<MetaScanPaging> = { firstRows: 2, maxRows: 4 }

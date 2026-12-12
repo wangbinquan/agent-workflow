@@ -21,6 +21,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryRows } from '@/platform/persistence/queryHelpers'
 import { beforeAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import type { RepoGroupNodeInput } from '@agent-workflow/shared'
 import { execFileSync } from 'node:child_process'
 import {
@@ -53,17 +54,15 @@ import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopo
 import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
 import { createWorkflow } from './helpers/model/resourceWrites'
 
+const scopedEnv = useScopedEnv()
 let tmp = ''
 let db: DbClient
-const priorAppHome = process.env.AGENT_WORKFLOW_HOME
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'aw-rfc248-mat-'))
-  process.env.AGENT_WORKFLOW_HOME = join(tmp, 'home')
+  scopedEnv.set('AGENT_WORKFLOW_HOME', join(tmp, 'home'))
   db = createInMemoryDb()
 })
 afterEach(() => {
-  if (priorAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = priorAppHome
   // RFC-254: the clone opens a bun:sqlite cache DB whose handle Windows frees
   // only on GC, so a bare rm here hits EBUSY — removeTempDirSync forces a GC first.
   if (tmp !== '') removeTempDirSync(tmp)

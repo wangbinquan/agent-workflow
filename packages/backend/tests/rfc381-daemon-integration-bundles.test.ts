@@ -7,7 +7,8 @@ import { readTaskFixtures, taskFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +26,8 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskExecutionModule as taskExecutionModule } from './helpers/taskExecutionModule'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+
+const scopedSpies = useScopedSpy()
 
 const homes: string[] = []
 function home() {
@@ -100,10 +103,10 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
   test('all members are frozen, construction performs no SQL/timers, and sessions have separate state', async () => {
     const dir = home()
     const recording = harness.recordStatements()
-    const timeout = spyOn(globalThis, 'setTimeout').mockImplementation((() => {
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout').mockImplementation((() => {
       throw new Error('composition timer')
     }) as unknown as typeof setTimeout)
-    const interval = spyOn(globalThis, 'setInterval').mockImplementation(() => {
+    const interval = scopedSpies.spy(globalThis, 'setInterval').mockImplementation(() => {
       throw new Error('composition interval')
     })
     let sessions: ReturnType<typeof integrationBundleFixture>[] = []
@@ -190,16 +193,22 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
       token = 'x'.repeat(64)
     const graph = integrationBundleFixture(binding.db, dir)
     await graph.integrationModules.eventCenter.initialize()
-    const endpointReads = spyOn(
+    const endpointReads = scopedSpies.spy(
       graph.integrationModules.webhookEndpointService.administration,
       'list',
     )
-    const scheduleReads = spyOn(
+    const scheduleReads = scopedSpies.spy(
       graph.scheduledTaskModules.scheduledTaskRuntime.operations.persistence,
       'list',
     )
-    const fusionReads = spyOn(graph.fusionModules.fusionOperations.persistence, 'listSummaries')
-    const eventReads = spyOn(graph.integrationModules.eventCenter.queries.catalog, 'catalogJson')
+    const fusionReads = scopedSpies.spy(
+      graph.fusionModules.fusionOperations.persistence,
+      'listSummaries',
+    )
+    const eventReads = scopedSpies.spy(
+      graph.integrationModules.eventCenter.queries.catalog,
+      'catalogJson',
+    )
     const composition = await createProviderHttpCompositionFixture(harness, {
       appHome: dir,
       token,
@@ -253,7 +262,7 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
     const controller = new AbortController()
     expect(executionModule.runtimeRegistry.tryAttach({ ...claimed, controller })).toBe('attached')
     executionModule.claimGate.leave(claimed.permit)
-    const stop = spyOn(executionModule.runtimeRegistry, 'requestStop')
+    const stop = scopedSpies.spy(executionModule.runtimeRegistry, 'requestStop')
     const stopped = Promise.withResolvers<void>()
     controller.signal.addEventListener(
       'abort',

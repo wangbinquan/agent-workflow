@@ -27,7 +27,7 @@ import {
   checkpointValues,
 } from './helpers/model'
 
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -84,7 +84,6 @@ async function buildHarness(repoCount: number): Promise<Harness> {
 
 // RFC-254: file:// git clone is slow on Windows; the default 5s timeout kills
 // the in-flight clone (reported as 'git clone failed'). 60s gives it headroom.
-setDefaultTimeout(60_000)
 
 describe('RFC-066 PR-B T13 — resume per-repo rollback', () => {
   let h: Harness
@@ -138,7 +137,7 @@ describe('RFC-066 PR-B T13 — resume per-repo rollback', () => {
     const rerow = (await readNodeRunFixtures(h.db, { id: 'nr-single' }))[0]!
     expect(rerow.checkpoints.map((checkpoint) => checkpoint.mountPath)).toEqual([''])
     expect(checkpointValues(rerow.checkpoints, 'preSnapshot')).toEqual({ '': snapSha })
-  })
+  }, 60_000)
 
   test('B20 multi-repo: rollback honors mount checkpoints; each sub-worktree restored independently', async () => {
     h = await buildHarness(2)
@@ -192,7 +191,7 @@ describe('RFC-066 PR-B T13 — resume per-repo rollback', () => {
 
     expect(readFileSync(join(r0.worktreePath, 'data.txt'), 'utf-8')).toBe('SNAP-A\n')
     expect(readFileSync(join(r1.worktreePath, 'data.txt'), 'utf-8')).toBe('SNAP-B\n')
-  })
+  }, 60_000)
 
   test('B21 multi-repo: malformed historical checkpoints decode to no rollback and resume succeeds', async () => {
     h = await buildHarness(2)
@@ -245,5 +244,5 @@ describe('RFC-066 PR-B T13 — resume per-repo rollback', () => {
     expect(t).not.toBeNull()
     // resumeTask flips status to 'pending' on successful resume entry.
     expect(t!.status).toBe('pending')
-  })
+  }, 60_000)
 })

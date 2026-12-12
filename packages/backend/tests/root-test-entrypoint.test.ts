@@ -825,8 +825,14 @@ describe('repository test entrypoint', () => {
       expect(source).toContain('isTaskActive(taskId)')
     }
     for (const source of [cachedReposRegression, ...multipartLaunchRegressions]) {
-      expect(source).toContain('previousAppHome')
-      expect(source).toContain('process.env.AGENT_WORKFLOW_HOME = previousAppHome')
+      const usesScopedEnv =
+        source.includes('useScopedEnv()') &&
+        source.includes("scopedEnv.set('AGENT_WORKFLOW_HOME'") &&
+        !source.includes('process.env.AGENT_WORKFLOW_HOME =')
+      const usesManualRestore =
+        source.includes('previousAppHome') &&
+        source.includes('process.env.AGENT_WORKFLOW_HOME = previousAppHome')
+      expect(usesScopedEnv || usesManualRestore).toBe(true)
     }
   })
 

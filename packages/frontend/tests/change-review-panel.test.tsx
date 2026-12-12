@@ -17,31 +17,7 @@ import {
   type SymbolNode,
   type TaskDiff,
 } from '@agent-workflow/shared'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn().mockImplementation((url: string) => {
-        if (url.includes('/change-narrative')) {
-          return Promise.reject(new actual.ApiError(404, 'narrative-not-found', 'none'))
-        }
-        if (url.includes('/file-symbols')) {
-          return Promise.resolve({ lang: 'typescript', status: 'ok', symbols: [] })
-        }
-        if (url.includes('/file-content')) {
-          return Promise.resolve({ exists: true, content: '# doc\n', size: 6 })
-        }
-        return Promise.resolve({ targets: [] })
-      }),
-      post: vi.fn().mockResolvedValue({ status: 'generating', startedAt: 1 }),
-    },
-  }
-})
-
+import { ApiError, api } from '../src/api/client'
 import { ChangeReviewPanel } from '../src/components/changes/ChangeReviewPanel'
 import { ChangeNarrativeCard } from '../src/components/changes/ChangeNarrativeCard'
 import { DrilldownOverlay } from '../src/components/changes/DrilldownOverlay'
@@ -49,11 +25,24 @@ import { validateTaskDetailSearch } from '../src/lib/task-detail-route-tabs'
 
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  vi.restoreAllMocks()
   window.localStorage.clear()
 })
 beforeEach(() => {
   window.localStorage.clear()
+  vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    if (url.includes('/change-narrative')) {
+      return Promise.reject(new ApiError(404, 'narrative-not-found', 'none'))
+    }
+    if (url.includes('/file-symbols')) {
+      return Promise.resolve({ lang: 'typescript', status: 'ok', symbols: [] }) as never
+    }
+    if (url.includes('/file-content')) {
+      return Promise.resolve({ exists: true, content: '# doc\n', size: 6 }) as never
+    }
+    return Promise.resolve({ targets: [] }) as never
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({ status: 'generating', startedAt: 1 } as never)
 })
 
 const DIFF_TEXT = `diff --git a/src/ui/a.ts b/src/ui/a.ts

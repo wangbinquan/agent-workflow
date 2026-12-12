@@ -1,4 +1,5 @@
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,6 +22,8 @@ import { getRuntimeDriver } from '../src/modules/runtime-management/infrastructu
 import { createLogger } from '../src/platform/logging/logger'
 import { createNodeStatusEvents } from '../src/modules/task-execution/infrastructure/nodeStatusEvents'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+
+const scopedSpies = useScopedSpy()
 
 function noRead(): never {
   throw new Error('unselected family operation')
@@ -192,7 +195,9 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
     const home = mkdtempSync(join(tmpdir(), 'aw-task-family-'))
     const working = join(home, 'working')
     mkdirSync(working)
-    const legacy = spyOn(getRuntimeDriver(protocol), 'buildSpawn').mockImplementation(noRead)
+    const legacy = scopedSpies
+      .spy(getRuntimeDriver(protocol), 'buildSpawn')
+      .mockImplementation(noRead)
     let invocation: AgentInvocationBinding | undefined
     try {
       const family = composeLocalTaskAgentRunFamily(

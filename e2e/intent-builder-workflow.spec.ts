@@ -5,6 +5,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { startDaemon, type DaemonHandle } from './harness'
 
+test.describe.configure({ mode: 'parallel' })
+
 async function authPage(page: Page, targetDaemon: DaemonHandle): Promise<void> {
   await page.addInitScript(
     ([baseUrl, token]) => {

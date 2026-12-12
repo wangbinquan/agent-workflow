@@ -1,5 +1,6 @@
 // RFC-394: profile factories preserve every hosted selection, construction order and host diagnostic.
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeStandaloneProfile } from '@/bootstrap/standalone'
@@ -24,6 +25,8 @@ import {
   SESSION_BUILT_SELECTIONS,
   SESSION_FACTORY_SELECTIONS,
 } from './helpers/deploymentSelectionPartition'
+
+const scopedSpies = useScopedSpy()
 
 // The former hosted factory returned 70 keys: listen takes host/port and the host selector retires.
 // This explicit list must not be derived from the production key table.
@@ -96,9 +99,9 @@ const HOSTED_SELECTION_KEYS = [
 ] as const satisfies readonly (keyof DeploymentSelections)[]
 function probeInput(defaultRuntime: 'opencode' | 'claude-code' = 'opencode') {
   const log = createLogger('rfc394-probe')
-  const info = spyOn(log, 'info').mockImplementation(() => {})
-  const warn = spyOn(log, 'warn').mockImplementation(() => {})
-  const error = spyOn(log, 'error').mockImplementation(() => {})
+  const info = scopedSpies.spy(log, 'info').mockImplementation(() => {})
+  const warn = scopedSpies.spy(log, 'warn').mockImplementation(() => {})
+  const error = scopedSpies.spy(log, 'error').mockImplementation(() => {})
   return {
     input: { log, config: { ...DEFAULT_CONFIG, defaultRuntime } } satisfies HostProbeInput,
     info,
@@ -164,8 +167,8 @@ for (const version of ['git version 2.37.9', null])
   test('incompatible standalone git returns the unchanged fatal message: ' + version, async () => {
     const f = probeInput('claude-code')
     const caps = git.capabilitiesFromVersion(version === null ? null : git.parseGitVersion(version))
-    const detect = spyOn(git, 'detectGitCapabilities').mockResolvedValue(caps)
-    const runtime = spyOn(getRuntimeDriver('claude-code'), 'probe')
+    const detect = scopedSpies.spy(git, 'detectGitCapabilities').mockResolvedValue(caps)
+    const runtime = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
     try {
       expect(await composeStandaloneProfile().probeHost(f.input)).toBe(
         `agent-workflow: ${git.mergeTreeGateError(caps)}\n` +
@@ -187,9 +190,9 @@ for (const compatible of [false, true])
   test('the configured claude-code probe remains soft: ' + compatible, async () => {
     const f = probeInput('claude-code')
     const caps = git.capabilitiesFromVersion(git.parseGitVersion('git version 2.38.0'))
-    const detect = spyOn(git, 'detectGitCapabilities').mockResolvedValue(caps)
+    const detect = scopedSpies.spy(git, 'detectGitCapabilities').mockResolvedValue(caps)
     const driver = getRuntimeDriver('claude-code')
-    const probe = spyOn(driver, 'probe').mockResolvedValue({
+    const probe = scopedSpies.spy(driver, 'probe').mockResolvedValue({
       binary: 'claude',
       version: compatible ? '2.0.0' : null,
       compatible,
@@ -224,10 +227,10 @@ for (const compatible of [false, true])
   })
 test('another default runtime does not trigger a claude-code probe', async () => {
   const f = probeInput()
-  const detect = spyOn(git, 'detectGitCapabilities').mockResolvedValue(
-    git.capabilitiesFromVersion(git.parseGitVersion('git version 2.50.1')),
-  )
-  const probe = spyOn(getRuntimeDriver('claude-code'), 'probe')
+  const detect = scopedSpies
+    .spy(git, 'detectGitCapabilities')
+    .mockResolvedValue(git.capabilitiesFromVersion(git.parseGitVersion('git version 2.50.1')))
+  const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
   try {
     expect(await composeStandaloneProfile().probeHost(f.input)).toBeNull()
     expect(probe).not.toHaveBeenCalled()
@@ -245,10 +248,12 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
       databaseConfig: { provider: 'postgresql' },
       runtime: { runtime: {}, generation: { payload: { generationId: 'rfc394' } } },
     } as unknown as Awaited<ReturnType<typeof hosted.prepareCrewStationDatabase>>
-    const prepare = spyOn(hosted, 'prepareCrewStationDatabase').mockImplementation(async () => {
-      order.push('verify-database')
-      return prepared
-    })
+    const prepare = scopedSpies
+      .spy(hosted, 'prepareCrewStationDatabase')
+      .mockImplementation(async () => {
+        order.push('verify-database')
+        return prepared
+      })
     const config = composeApplicationConfigurationBinding({
       kind: 'file',
       configPath: '/unused/rfc394/config.json',
@@ -283,13 +288,13 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
       },
       secretBox: createSecretBoxFromKey(Buffer.alloc(32, 39)),
     }
-    const compose = spyOn(hosted, 'composeCrewStationSystemSelections').mockImplementation(
-      async ({ prepared: received }) => {
+    const compose = scopedSpies
+      .spy(hosted, 'composeCrewStationSystemSelections')
+      .mockImplementation(async ({ prepared: received }) => {
         expect(received).toBe(prepared)
         order.push('compose-system')
         return system
-      },
-    )
+      })
     const env = {
       AW_DEPLOYMENT_MODE: 'crewstation',
       CS_PROJECT: 'aw',
@@ -310,8 +315,8 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
       ]),
     }
     const f = probeInput('claude-code')
-    const detect = spyOn(git, 'detectGitCapabilities')
-    const probe = spyOn(getRuntimeDriver('claude-code'), 'probe')
+    const detect = scopedSpies.spy(git, 'detectGitCapabilities')
+    const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
     try {
       for (const factory of [
         composeCrewStationProfile,

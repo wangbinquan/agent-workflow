@@ -1,5 +1,6 @@
 // RFC-370 V9 / RFC-394: deployment provider requirements precede database opening and owner composition.
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { readFileSync } from 'node:fs'
 import { composeStandaloneProfile } from '@/bootstrap/standalone'
 import { composeDaemonSession } from '@/bootstrap/daemonSession'
@@ -9,13 +10,17 @@ import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createProviderHttpApplication } from './helpers/providerHttpApplication'
 
+const scopedSpies = useScopedSpy()
+
 for (const provider of ['sqlite', 'postgresql'] as const)
   for (const requiredProvider of [null, 'postgresql'] as const)
     test(`session admission: ${requiredProvider ?? 'standalone'} on ${provider}`, async () => {
       const reachedOpen = new Error('database-open-boundary')
-      const open = spyOn(DAEMON_SESSION_ADAPTERS[provider], 'open').mockImplementation(() => {
-        throw reachedOpen
-      })
+      const open = scopedSpies
+        .spy(DAEMON_SESSION_ADAPTERS[provider], 'open')
+        .mockImplementation(() => {
+          throw reachedOpen
+        })
       const input = {
         provider: { provider },
         requiredProvider,

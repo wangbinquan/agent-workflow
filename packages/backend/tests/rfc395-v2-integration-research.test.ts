@@ -1,5 +1,6 @@
 // research.md's 89 non-terminal tasks are a synthetic recovery population, not copied user data.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import {
   integrationInput,
@@ -14,7 +15,7 @@ import { runValues } from './helpers/rfc395V2/runFixtures'
 import { question, answer, roundRow } from './helpers/rfc395V2/collabFixtures'
 
 // Full frozen-source conversion and restart take about 8–32 s under 4-worker CI load; allow 60 s.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 describeV2Providers(
   'RFC-395 V2 research recovery population',

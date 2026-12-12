@@ -10,7 +10,7 @@ import { ExecutionStatusSchema, type ExecutionStatus } from '@agent-workflow/sha
 import type { Actor } from './helpers/auth/actor'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { errorHandler } from '../src/platform/http/errorResponse'
-import { registerRoute } from '../src/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { mountDaemonRoutes } from '../src/modules/system-operations/inbound/http/daemonRoutes'
 import { lookupDeclaredHttpOperation } from '../src/platform/operations/catalog'
 import { createBoundOperationInvoker } from '../src/platform/operations/boundOperationInvoker'
@@ -40,10 +40,11 @@ function hostedAuthority(state: ExecutionAuthorityState): ExecutionAuthorityPort
 const STANDBY: ExecutionStatus = { mode: 'crewstation', state: 'standby', reason: 'waiting' }
 
 function gatedApp(read?: () => ExecutionStatus): Hono {
+  const routes = useScopedRouteRegistry()
   const app = new Hono()
   app.onError(errorHandler)
   if (read !== undefined) attachExecutionAvailability(app, read)
-  registerRoute(
+  routes.registerRoute(
     app,
     {
       method: 'POST',
@@ -56,7 +57,7 @@ function gatedApp(read?: () => ExecutionStatus): Hono {
     },
     (c) => c.json({ ran: true }),
   )
-  registerRoute(
+  routes.registerRoute(
     app,
     {
       method: 'POST',

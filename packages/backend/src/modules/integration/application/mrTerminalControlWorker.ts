@@ -13,6 +13,11 @@ import type { TaskSourceTerminationParticipant } from '@/modules/task-execution/
 import type { SourceTerminationCapabilityMint } from './ports/mrTerminalControl'
 import { createLogger } from '@/platform/logging/logger'
 import { startInterval, type IntervalTimer } from '@/platform/background/intervalTimer'
+import {
+  effectiveE2eLeaseMs,
+  effectiveE2eRetryBackoffMs,
+  effectiveObserverPollIntervalMs,
+} from '@/platform/background/daemonCadence'
 
 const log = createLogger('webhook-mr-terminal-control')
 const LEASE_MS = 30_000
@@ -23,7 +28,9 @@ const MAX_BACKOFF_MS = 60_000
 type Receipt = Awaited<ReturnType<TaskSourceTerminationParticipant['apply']>>[number]
 
 function retryDelay(attempt: number): number {
-  return Math.min(MAX_BACKOFF_MS, 500 * 2 ** Math.min(10, Math.max(0, attempt - 1)))
+  return effectiveE2eRetryBackoffMs(
+    Math.min(MAX_BACKOFF_MS, 500 * 2 ** Math.min(10, Math.max(0, attempt - 1))),
+  )
 }
 
 function safeError(error: unknown): string {
@@ -49,7 +56,7 @@ export class MrTerminalControlWorker {
     if (this.timer !== null) return
     this.timer = startInterval({
       owner: 'integration.mr-terminal-control',
-      everyMs: RECOVERY_SCAN_MS,
+      everyMs: effectiveObserverPollIntervalMs(RECOVERY_SCAN_MS),
       tick: () => this.wake(),
     })
     this.timer.unref()
@@ -117,7 +124,7 @@ export class MrTerminalControlWorker {
     return await this.persistence.claimNextDue({
       workerId: this.workerId,
       now: Date.now(),
-      leaseMs: LEASE_MS,
+      leaseMs: effectiveE2eLeaseMs(LEASE_MS),
     })
   }
 

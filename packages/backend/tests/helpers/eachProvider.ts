@@ -2428,6 +2428,26 @@ function registerPostgresql(
         if (useSharedBatchPg) {
           const existing = checkoutSharedBatchPgHandle(baseUrl ?? '')
           if (existing !== undefined) {
+            // RFC-696 T1a: rebuild a fresh Drizzle client wrapper & DatabaseHandleContext around
+            // the pooled runtime (~0.1ms pure JS, zero DB/DDL I/O) so WeakMap/databaseStateKey
+            // caches (clarifyHistoryProjection, dispositionArchive, resourceAcl, factChanges, etc.)
+            // never leak across files sharing a pooled PG database.
+            const { createPostgresqlDatabaseClient, persistenceSchemaBinding } =
+              await loadPostgresqlHarnessModules()
+            const freshClient = createPostgresqlDatabaseClient(
+              existing.database.applicationBinding.runtime,
+              { liveSchema: persistenceSchemaBinding },
+            )
+            const freshBinding = Object.freeze({
+              ...existing.database.applicationBinding,
+              db: freshClient,
+              legacyDaemonTestAccess: options.bootstrap !== 'required',
+            })
+            const checkedOutDatabase: PostgresqlHarnessDatabase = {
+              ...existing.database,
+              client: freshClient,
+              applicationBinding: freshBinding,
+            }
             sharedBatchHandle = existing
             existing.tainted = false
             existing.taintWatch.onDdl = () => {
@@ -2443,7 +2463,7 @@ function registerPostgresql(
                 else process.env[urlEnv] = before
               }
             }
-            databases.push(existing.database)
+            databases.push(checkedOutDatabase)
             return
           }
           const prefix = resolvePostgresqlSharedBatchPrefix(process.env)

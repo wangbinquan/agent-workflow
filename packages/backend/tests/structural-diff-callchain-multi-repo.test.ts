@@ -11,7 +11,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 // splitRepoRef seam.
 
 import { workflowFixture } from './helpers/model'
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,7 +31,6 @@ import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopo
 
 // RFC-254: file:// git clone is slow on Windows; the default 5s timeout kills
 // the in-flight clone (reported as 'git clone failed'). 60s gives it headroom.
-setDefaultTimeout(60_000)
 
 describe('splitRepoRef', () => {
   test('strips the matching repo-dir prefix', () => {
@@ -39,19 +38,19 @@ describe('splitRepoRef', () => {
       dir: 'repo-b',
       innerRef: 'pkg/m.go#S.f',
     })
-  })
+  }, 60_000)
   test('no matching repo prefix → dir null, ref unchanged', () => {
     expect(splitRepoRef(['repo-a', 'repo-b'], 'src/x.ts#Y')).toEqual({
       dir: null,
       innerRef: 'src/x.ts#Y',
     })
-  })
+  }, 60_000)
   test('a bare dir name without a trailing slash does not match', () => {
     expect(splitRepoRef(['repo-a'], 'repo-a')).toEqual({ dir: null, innerRef: 'repo-a' })
-  })
+  }, 60_000)
   test('empty dir names are skipped (no false match)', () => {
     expect(splitRepoRef([''], 'foo/x#Y')).toEqual({ dir: null, innerRef: 'foo/x#Y' })
-  })
+  }, 60_000)
 })
 
 interface Harness {
@@ -143,7 +142,7 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
       // the next expand stays in repo-a.
       ref: `${dirA}/src/OrderService.java#OrderService.charge`,
     })
-  })
+  }, 60_000)
 
   test('a ref with no matching repo prefix → call-target-repo-unresolved', async () => {
     h = await buildHarness()
@@ -152,5 +151,5 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
     await expect(getCallTargets(readModel, task.id, 'nope/src/A.java#A.run')).rejects.toThrow(
       /does not match any repo/,
     )
-  })
+  }, 60_000)
 })

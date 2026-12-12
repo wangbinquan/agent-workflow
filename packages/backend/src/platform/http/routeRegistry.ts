@@ -472,6 +472,27 @@ export function resetRouteMetaRegistry(): void {
   resetOperationRouteProjections()
 }
 
+export interface RouteMetaRegistrySnapshot {
+  readonly entries: ReadonlyArray<readonly [string, RouteMeta]>
+}
+
+/**
+ * RFC-696 T2c: Test-only snapshot of the process-global route metadata registry.
+ * Paired with `restoreRouteMetaRegistryForTests` (and `OperationCatalog`'s snapshot hooks)
+ * so route-registry tests can run inside shared backend batches without leaking state.
+ */
+export function captureRouteMetaRegistryForTests(): RouteMetaRegistrySnapshot {
+  return { entries: [...REGISTRY.entries()] }
+}
+
+/** RFC-696 T2c: Test-only restoration of a snapshot captured by `captureRouteMetaRegistryForTests`. */
+export function restoreRouteMetaRegistryForTests(snapshot: RouteMetaRegistrySnapshot): void {
+  REGISTRY.clear()
+  for (const [k, meta] of snapshot.entries) {
+    REGISTRY.set(k, meta)
+  }
+}
+
 // -----------------------------------------------------------------------------
 // RFC-247 T4 — startup exhaustiveness self-check, in BOTH directions.
 //

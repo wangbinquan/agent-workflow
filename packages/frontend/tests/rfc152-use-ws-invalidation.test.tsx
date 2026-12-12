@@ -14,7 +14,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
-import { render, act } from '@testing-library/react'
+import { render, act, cleanup } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { useWsInvalidation, type WsInvalidationRules } from '../src/hooks/useWsInvalidation'
 
@@ -44,8 +44,6 @@ class MockSocket {
     for (const fn of this.listeners.message ?? []) fn({ data: JSON.stringify(data) })
   }
 }
-
-const RealWebSocket = globalThis.WebSocket
 
 type ProbeMsg = { type: 'ping'; n: number } | { type: 'side'; payload: string } | { type: 'zap' }
 
@@ -88,13 +86,12 @@ beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
   MockSocket.instances = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = MockSocket as unknown as typeof WebSocket
+  vi.stubGlobal('WebSocket', MockSocket as unknown as typeof WebSocket)
 })
 
 afterEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = RealWebSocket
+  cleanup()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

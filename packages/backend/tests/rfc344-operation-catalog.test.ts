@@ -3,7 +3,7 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import { Hono } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
@@ -12,13 +12,11 @@ import { createBoundOperationInvoker } from '../src/platform/operations/boundOpe
 // RFC-672: the tools moved to their owners; the surface (and each tool's binding) is the composition root's assembly.
 import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import {
-  captureOperationCatalogForTests,
   operationDependencies,
   operationId,
   lookupDeclaredHttpOperation,
   registerOperationAlias,
   registerHttpOperationProjection,
-  restoreOperationCatalogForTests,
   validateOperationCatalogSnapshot,
   type DeclaredHttpOperation,
   type OperationCatalogRouteProjection,
@@ -38,11 +36,8 @@ import {
 import { errorHandler } from '../src/platform/http/errorResponse'
 import { HTTP_STATUS_BY_CATEGORY } from '../src/platform/http/errorStatus'
 import { APP_ERROR_CATEGORIES, type AppErrorCategory } from '../src/platform/errors/errorCategory'
-import {
-  registerRoute,
-  registerRouteMiddleware,
-  resetRouteMetaRegistry,
-} from '../src/platform/http/routeRegistry'
+import { registerRouteMiddleware } from '../src/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { registerOperationRoute } from '../src/platform/http/operationRoute'
 import {
   AuthorityClaimRegistry,
@@ -53,15 +48,12 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeDevelopmentActivityOperations } from '../src/modules/development-automation/composition/activityOperations'
 
 const ROOT = join(import.meta.dir, '..')
-const operationCatalogCheckpoint = captureOperationCatalogForTests()
 
 // Route projections are process-global because production owns one daemon
-// root. This test deliberately registers synthetic routes, so each case must
-// release those projections before another test file builds a real app in the
-// same Bun worker.
-afterEach(() => {
-  resetRouteMetaRegistry()
-  restoreOperationCatalogForTests(operationCatalogCheckpoint)
+// root. This test deliberately registers synthetic routes, so each case snapshots
+// and restores both routeRegistry and OperationCatalog via useScopedRouteRegistry.
+beforeEach(() => {
+  useScopedRouteRegistry({ reset: true })
 })
 
 async function trustedDirectFixture(patScopes: ReadonlyArray<Permission> = []) {
@@ -589,7 +581,7 @@ describe('RFC-344 direct bound handler invocation', () => {
     app.use('*', () => {
       throw new Error('global Hono dispatch must not run')
     })
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       app,
       {
         method: 'POST',
@@ -631,7 +623,7 @@ describe('RFC-344 direct bound handler invocation', () => {
       order.push('middleware')
       await next()
     })
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       app,
       {
         method: 'GET',
@@ -661,7 +653,7 @@ describe('RFC-344 direct bound handler invocation', () => {
 
   test('preserves the error wire of every category on both adapters', async () => {
     const app = new Hono()
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       app,
       {
         method: 'GET',

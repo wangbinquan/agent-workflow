@@ -1,5 +1,6 @@
 // RFC-395 V3-R: authored for T18; offline target receipts never activate runtime wiring.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
@@ -26,7 +27,7 @@ import { createMigrationApproval } from '@/modules/system-operations/domain/epoc
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 
 // Slowest case took 5.21 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 function sealUnit(output: UnitOutput): UnitOutput {
   const { digest: _digest, ...receipt } = output.receipt

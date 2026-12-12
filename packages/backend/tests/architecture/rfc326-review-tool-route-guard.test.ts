@@ -20,7 +20,8 @@ import { Hono } from 'hono'
 import type { McpToolContext } from '@/platform/mcp/tools'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS } from '../helpers/mcpToolSurface'
-import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from '../helpers/scopedRouteRegistry'
 import { mountReviewRoutes } from '@/modules/collaboration/inbound/http/reviewRoutes'
 import { mountTaskRoutes } from '@/modules/task-execution/inbound/http/taskRoutes'
 import type { CollaborationRouteOperations } from '@/modules/collaboration/application/ports/collaborationRouteOperations'
@@ -131,14 +132,17 @@ export function reviewSurfaceDrift(
 }
 
 function mountedReviewRoutes(): string[] {
-  resetRouteMetaRegistry()
-  // Handlers are never invoked: the registry only needs the declarations.
-  mountReviewRoutes(new Hono(), {} as CollaborationRouteOperations, '')
-  const routes = allRouteMeta()
-    .filter((meta) => meta.path.startsWith(REVIEW_PREFIX))
-    .map((meta) => canonicalTemplate(meta.method, meta.path))
-  resetRouteMetaRegistry()
-  return [...new Set(routes)].sort()
+  const routesScope = useScopedRouteRegistry({ reset: true })
+  try {
+    // Handlers are never invoked: the registry only needs the declarations.
+    mountReviewRoutes(new Hono(), {} as CollaborationRouteOperations, '')
+    const routes = allRouteMeta()
+      .filter((meta) => meta.path.startsWith(REVIEW_PREFIX))
+      .map((meta) => canonicalTemplate(meta.method, meta.path))
+    return [...new Set(routes)].sort()
+  } finally {
+    routesScope.restore()
+  }
 }
 
 describe('RFC-326 AC-31 — /api/reviews* routes ⟷ MCP gate tools, both directions', () => {

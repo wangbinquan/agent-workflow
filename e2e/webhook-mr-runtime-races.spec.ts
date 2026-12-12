@@ -632,7 +632,9 @@ test.beforeAll(async () => {
     extraEnv: {
       SCENARIO_PLAN_FILE: planFile,
       SCENARIO_STATE_DIR: stateDir,
-      AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+      AW_E2E_LEASE_MS: '1500',
+      AW_E2E_OBSERVER_POLL_CAP_MS: '250',
+      AW_E2E_RETRY_BACKOFF_CAP_MS: '500',
       AW_E2E_OS_CADENCE_MS: '200',
     },
     configOverrides: {
@@ -1165,7 +1167,9 @@ if (process.platform !== 'win32') {
       extraEnv: {
         SCENARIO_PLAN_FILE: planFile,
         SCENARIO_STATE_DIR: stateDir,
-        AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+        AW_E2E_LEASE_MS: '1500',
+        AW_E2E_OBSERVER_POLL_CAP_MS: '250',
+        AW_E2E_RETRY_BACKOFF_CAP_MS: '500',
         AW_E2E_OS_CADENCE_MS: '200',
       },
       configOverrides: {

@@ -2144,10 +2144,22 @@ export function oracleEngines(input: {
   readonly sources: ProcessSources
   readonly store: ProjectionStore
   readonly clock: () => number
+  /**
+   * RFC-696 T4c (H7): strictly opt-in (default `false`) caching of `store.versions()` for
+   * read-only oracle worlds where projection versions never mutate after `projectAll()`.
+   * Mutable-world suites leave this `false` so every coverage check reads live versions.
+   */
+  readonly immutableWorld?: boolean
 }): OracleEngines {
-  const { db, sources, store, clock } = input
+  const { db, sources, store, clock, immutableWorld = false } = input
+  let cachedVersionsPromise: Promise<ReadonlyMap<string, number>> | undefined
+  const readVersions = (): Promise<ReadonlyMap<string, number>> => {
+    if (!immutableWorld) return store.versions()
+    cachedVersionsPromise ??= store.versions()
+    return cachedVersionsPromise
+  }
   const coverage = async (now: number, scopeKey: string): Promise<ObservationCoverage> => {
-    const [state, versions] = await Promise.all([coverageOf(store, now), store.versions()])
+    const [state, versions] = await Promise.all([coverageOf(store, now), readVersions()])
     return {
       coveredFrom: state.coveredFrom,
       complete: state.complete,
@@ -2194,7 +2206,7 @@ export function oracleEngines(input: {
     store,
     unplaced,
     async expectedCoverage(position) {
-      const versions = await store.versions()
+      const versions = await readVersions()
       const now = clock()
       return {
         coveredFrom: now - RETENTION_MS,
@@ -2209,10 +2221,16 @@ export function oracleEngines(input: {
   }
 }
 
+export interface OracleOfOptions {
+  /** Strictly opt-in (default `false`): cache `store.versions()` across read-only queries. */
+  readonly immutableWorld?: boolean
+}
+
 /** Install a world, project it and compose both engines over it. */
 export async function oracleOf(
   db: PersistenceDb,
   world: OracleWorld,
+  options?: OracleOfOptions,
 ): Promise<
   OracleEngines & {
     readonly data: FakeProcessData
@@ -2223,7 +2241,18 @@ export async function oracleOf(
   const clock = () => world.now
   const { sources, data } = await installOracleWorld(db, world)
   const store = await projectAll({ db, sources, clock, taskIds: world.projectTaskIds })
-  return { ...oracleEngines({ db, sources, store, clock }), data, world, sources }
+  return {
+    ...oracleEngines({
+      db,
+      sources,
+      store,
+      clock,
+      immutableWorld: options?.immutableWorld ?? false,
+    }),
+    data,
+    world,
+    sources,
+  }
 }
 
 // --- comparing answers ------------------------------------------------------------------------------

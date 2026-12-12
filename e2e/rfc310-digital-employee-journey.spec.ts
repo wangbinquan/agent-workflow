@@ -459,10 +459,10 @@ test.beforeAll(async () => {
   daemon = await startDaemon({
     stubMode: 'development',
     extraEnv: {
-      AW_E2E_OBSERVER_POLL_CAP_MS: '500',
-      AW_E2E_OS_CADENCE_MS: '200',
-      AW_E2E_LEASE_MS: '2000',
-      AW_E2E_RETRY_BACKOFF_CAP_MS: '1500',
+      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'win32' ? '500' : '250',
+      AW_E2E_OS_CADENCE_MS: '100',
+      AW_E2E_LEASE_MS: '1000',
+      AW_E2E_RETRY_BACKOFF_CAP_MS: '300',
     },
   })
   await requestJson('/api/code-hosts/gitlab', {

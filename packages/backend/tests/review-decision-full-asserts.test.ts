@@ -27,7 +27,8 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -47,6 +48,8 @@ import {
   installCommittedEventDeliveryHarness,
   type CommittedEventDeliveryTestHarness,
 } from './helpers/committedEventHarness'
+
+const scopedSpies = useScopedSpy()
 
 describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
   interface Harness {
@@ -205,9 +208,9 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
         return await callback()
       })
     }
-    const spy = spyOn(reviewMutationLock, 'withReviewNodeMutationLock').mockImplementation(
-      delayedFirstCallback,
-    )
+    const spy = scopedSpies
+      .spy(reviewMutationLock, 'withReviewNodeMutationLock')
+      .mockImplementation(delayedFirstCallback)
     try {
       return await runConcurrentReviewMutations(
         h,

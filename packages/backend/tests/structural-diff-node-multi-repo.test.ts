@@ -15,7 +15,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 // structural-diff-refselect.test.ts and structural-diff-multi-repo-merge.test.ts.
 
 import { nodeRunFixture, workflowFixture } from './helpers/model'
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -99,7 +99,6 @@ async function twoRepoTask(h: Harness) {
 
 // RFC-254: file:// git clone is slow on Windows; the default 5s timeout kills
 // the in-flight clone (reported as 'git clone failed'). 60s gives it headroom.
-setDefaultTimeout(60_000)
 
 describe('RFC-089 P3 — structural node scope, multi-repo', () => {
   let h: Harness
@@ -131,7 +130,7 @@ describe('RFC-089 P3 — structural node scope, multi-repo', () => {
     // All repos' snapshots unresolvable → pruned (graceful), not a 500/throw.
     expect(diff.status).toBe('pruned')
     expect(diff.degradedReason).toBe('snapshot-pruned')
-  })
+  }, 60_000)
 
   test('a node that wrote no repo (no snapshot map) → readonly, not unsupported', async () => {
     h = await buildHarness(2)
@@ -148,7 +147,7 @@ describe('RFC-089 P3 — structural node scope, multi-repo', () => {
     const diff = await getTaskStructuralDiff(h.db, task.id, 'node', nrId)
     expect(diff.scope).toBe('node')
     expect(diff.degradedReason).toBe('readonly-node-no-snapshot')
-  })
+  }, 60_000)
 
   test('unknown nodeRunId in a multi-repo task → node-run-not-found (not unsupported)', async () => {
     h = await buildHarness(2)
@@ -156,5 +155,5 @@ describe('RFC-089 P3 — structural node scope, multi-repo', () => {
     await expect(getTaskStructuralDiff(h.db, task.id, 'node', 'does-not-exist')).rejects.toThrow(
       /not found/,
     )
-  })
+  }, 60_000)
 })

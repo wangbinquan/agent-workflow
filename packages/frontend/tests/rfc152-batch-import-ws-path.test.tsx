@@ -12,28 +12,10 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type { BatchImportSnapshot } from '@agent-workflow/shared'
 import { WS_PATHS } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn(),
-      post: vi.fn(),
-      delete: vi.fn(),
-      put: vi.fn(),
-      patch: vi.fn(),
-      postMultipart: vi.fn(),
-    },
-  }
-})
-
 import { api } from '../src/api/client'
 import { BatchImportDialog } from '../src/components/repos/BatchImportDialog'
 
@@ -61,8 +43,6 @@ class MockSocket {
     for (const fn of this.listeners.message ?? []) fn({ data: JSON.stringify(data) })
   }
 }
-
-const RealWebSocket = globalThis.WebSocket
 
 function mkSnap(batchId: string): BatchImportSnapshot {
   return {
@@ -111,15 +91,18 @@ beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
   MockSocket.instances = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = MockSocket as unknown as typeof WebSocket
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
+  vi.stubGlobal('WebSocket', MockSocket as unknown as typeof WebSocket)
+  vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'delete').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'put').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'patch').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'postMultipart').mockImplementation((() => undefined) as never)
 })
 
 afterEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = RealWebSocket
+  cleanup()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

@@ -49,9 +49,13 @@ export function registerMatrixCase(id: (typeof matrixCases)[number]['id']): void
         let mock: string | undefined
         if (mode === 'start') mock = await installMockRuntime(built, built.before)
         if (release.epoch1) {
-          await missingAliasProof(built)
-          await missingBridgeProof(built)
-          const expected = await buildExpectedCurrent(built)
+          // RFC-696 T2b: negative proofs are read-only against `built.sourcePath` / independent PG DBs
+          // and overlap cleanly with `buildExpectedCurrent(built)`.
+          const [, , expected] = await Promise.all([
+            missingAliasProof(built),
+            missingBridgeProof(built),
+            buildExpectedCurrent(built),
+          ])
           if (mode === 'start') daemon = await startUpgradeAndCheck(built, expected)
           else {
             const { census } = await automaticUpgrade(built, expected)

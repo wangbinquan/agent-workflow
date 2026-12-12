@@ -10,7 +10,8 @@
 //   · 准入真的落在装配方交出的那个 store 上（`runSoon` → `enqueue`）；
 //   · 监工的 delta / event 真的接回服务的回调；
 //   · `stop()` 会关掉准入连接，而「没有本地连接可关」的形态（外部服务器）不会因此崩。
-import { expect, test, spyOn } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,6 +27,8 @@ import type { MaintenanceWorkerDelta } from '@/platform/background/maintenancePr
 import type { MaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { eventually } from './helpers/eventually'
 import { createConfigAppliedListeners } from '@/platform/configuration/configAppliedListeners'
+
+const scopedSpies = useScopedSpy()
 
 function configFixture(): { path: string; config: Config } {
   const dir = mkdtempSync(join(tmpdir(), 'rfc359-ac10-maintenance-'))
@@ -218,8 +221,8 @@ test('stop() 幂等：重复调用只停一次监工、只关一次连接', asyn
 
 // RFC-379: frozen construction must not open a connection, create a Worker or arm timers.
 test('passive maintenance is idle until snapshot and explicit start', async () => {
-  const intervals = spyOn(globalThis, 'setInterval')
-  const timers = spyOn(globalThis, 'setTimeout')
+  const intervals = scopedSpies.spy(globalThis, 'setInterval')
+  const timers = scopedSpies.spy(globalThis, 'setTimeout')
   const harness = await startHarness({ passive: true })
   expect(intervals).not.toHaveBeenCalled()
   expect(timers).not.toHaveBeenCalled()

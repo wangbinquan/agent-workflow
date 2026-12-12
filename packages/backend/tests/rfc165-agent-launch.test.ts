@@ -50,6 +50,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import type { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, test, beforeAll } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -97,6 +98,7 @@ import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/work
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { remoteUrlFor, startGitHttpRemote } from './helpers/gitHttpRemote'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
+import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
@@ -107,6 +109,18 @@ import { composeResourceAclContributions } from '@/bootstrap/resourceAclContribu
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
+
+const ACTIVE_TASK_SETTLE_TIMEOUT_MS = 5_000
+
+async function abortActiveTasksAndWait(reason: string): Promise<void> {
+  const taskIds = abortAllActiveTasks(reason)
+  const deadline = Date.now() + ACTIVE_TASK_SETTLE_TIMEOUT_MS
+  while (taskIds.some((taskId) => isTaskActive(taskId)) && Date.now() < deadline) {
+    await Bun.sleep(20)
+  }
+  const stuck = taskIds.filter((taskId) => isTaskActive(taskId))
+  if (stuck.length > 0) throw new Error(`active test tasks failed to settle: ${stuck.join(', ')}`)
+}
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
 // these service-level tests' original full-visibility expectations.
@@ -270,7 +284,13 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
     await seedLaunchUser(db)
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc165-agent-'))
   })
-  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+  afterEach(async () => {
+    try {
+      await abortActiveTasksAndWait('test-cleanup')
+    } finally {
+      rmSync(appHome, { recursive: true, force: true })
+    }
+  })
 
   const BODY = () =>
     StartAgentTaskSchema.parse({
@@ -546,6 +566,7 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
 })
 
 describe('RFC-165 — HTTP surface: launch + lifecycle guards (A6/A9)', () => {
+  const scopedEnv = useScopedEnv()
   let db: DbClient
   let app: Hono
   let appHome: string
@@ -556,7 +577,7 @@ describe('RFC-165 — HTTP surface: launch + lifecycle guards (A6/A9)', () => {
     db = createInMemoryDb()
     await seedTestDefaultOpencodeRuntime(db)
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc165-agent-http-'))
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     app = (
       await openTestApplication(
         { provider: 'sqlite', db },
@@ -583,7 +604,13 @@ describe('RFC-165 — HTTP surface: launch + lifecycle guards (A6/A9)', () => {
     // RFC-231 changes canonical creates to private.
     await patchAgentFixture(db, { id: soloId }, { visibility: 'public' })
   })
-  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+  afterEach(async () => {
+    try {
+      await abortActiveTasksAndWait('test-cleanup')
+    } finally {
+      rmSync(appHome, { recursive: true, force: true })
+    }
+  })
 
   async function req(path: string, token: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
@@ -945,7 +972,13 @@ describe('RFC-175 §2e — agent relaunch identity guard + launch reservation', 
     await seedLaunchUser(db)
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc175-agent-'))
   })
-  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+  afterEach(async () => {
+    try {
+      await abortActiveTasksAndWait('test-cleanup')
+    } finally {
+      rmSync(appHome, { recursive: true, force: true })
+    }
+  })
 
   const BODY = (extra: Record<string, unknown> = {}) =>
     StartAgentTaskSchema.parse({ name: 'solo run', description: 'do it', scratch: true, ...extra })

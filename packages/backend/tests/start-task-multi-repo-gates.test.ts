@@ -16,7 +16,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //       (v1 only blocks the multi-repo combo).
 
 import { workflowFixture } from './helpers/model'
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -76,7 +76,6 @@ async function seedWorkflow(db: DbClient, def: unknown): Promise<string> {
 
 // RFC-254: file:// git clone is slow on Windows; the default 5s timeout kills
 // the in-flight clone (reported as 'git clone failed'). 60s gives it headroom.
-setDefaultTimeout(60_000)
 
 describe('RFC-066 PR-A T6 — multi-repo gates', () => {
   let h: Harness
@@ -123,7 +122,7 @@ describe('RFC-066 PR-A T6 — multi-repo gates', () => {
     )
     expect(task.id).toBeTruthy()
     expect(task.repos).toHaveLength(2)
-  })
+  }, 60_000)
 
   test('B14 多仓 + 上传输入 → 不再被拒，正常启动（D12）', async () => {
     h = await buildHarness(2)
@@ -160,7 +159,7 @@ describe('RFC-066 PR-A T6 — multi-repo gates', () => {
     )
     expect(task.id).toBeTruthy()
     expect(task.repos).toHaveLength(2)
-  })
+  }, 60_000)
 
   test('B15 single-repo + wrapper-git → still launches (gate only fires when multi-repo)', async () => {
     h = await buildHarness(1)
@@ -195,5 +194,5 @@ describe('RFC-066 PR-A T6 — multi-repo gates', () => {
     // does not throw.
     expect(task.id).toBeDefined()
     expect(task.repoCount).toBe(1)
-  })
+  }, 60_000)
 })

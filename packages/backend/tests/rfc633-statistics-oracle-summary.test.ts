@@ -79,6 +79,7 @@ import {
   settledDifferences,
   without,
   type Rng,
+  type Settled,
 } from './helpers/statisticsOracle'
 
 /** Seeding, projecting and reading a few dozen scopes takes a while on PostgreSQL. */
@@ -473,10 +474,33 @@ async function summaryDifferences(env: Engines, item: SummaryCase): Promise<stri
   return found.map((line) => `${item.label}: ${line}`)
 }
 
+/** Bounded concurrent mapper preserving original input index order (RFC-696 T4c H7). */
+const ORACLE_QUERY_CONCURRENCY = 4
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let nextIndex = 0
+  const laneCount = Math.min(concurrency, items.length)
+  await Promise.all(
+    Array.from({ length: laneCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++
+        results[index] = await worker(items[index]!)
+      }
+    }),
+  )
+  return results
+}
+
 async function compareAll(env: Engines, cases: readonly SummaryCase[]): Promise<string[]> {
-  const failures: string[] = []
-  for (const item of cases) failures.push(...(await summaryDifferences(env, item)))
-  return failures
+  const perCase = await mapWithConcurrency(cases, ORACLE_QUERY_CONCURRENCY, (item) =>
+    summaryDifferences(env, item),
+  )
+  return perCase.flat()
 }
 
 /** Whole runs: every scope, window, time zone, comparison and visibility. */
@@ -675,7 +699,7 @@ async function readListDifferences<T extends { readonly coverage: unknown }>(
   label: string,
   position: Position,
   read: (engine: 'oracle' | 'projected') => Promise<T | null>,
-): Promise<string[]> {
+): Promise<{ readonly failures: string[]; readonly expected: Settled<T | null> }> {
   const [expected, actual] = await Promise.all([settle(read('oracle')), settle(read('projected'))])
   const found = settledDifferences(expected, actual, (left, right) =>
     differences(without(left, ['coverage']), without(right, ['coverage'])),
@@ -687,7 +711,7 @@ async function readListDifferences<T extends { readonly coverage: unknown }>(
       '$.coverage',
       found,
     )
-  return found.map((line) => `${label}: ${line}`)
+  return { failures: found.map((line) => `${label}: ${line}`), expected }
 }
 
 type SummaryRead = (
@@ -712,7 +736,7 @@ describeEachProvider(
     let sharedEnv: Engines | undefined
 
     beforeAll(async () => {
-      sharedEnv = await oracleOf(harness.db, WORLD)
+      sharedEnv = await oracleOf(harness.db, WORLD, { immutableWorld: true })
     }, BUDGET_MS)
 
     afterAll(() => {
@@ -856,6 +880,13 @@ describeEachProvider(
         const sorts = ['start', 'lead', 'cost', 'interventions'] as const
         const searches = [undefined, 'mr', '评审', 'HOTFIX', 'wr-0', 'child', 'zz-none'] as const
         let turn = 0
+        const descriptors: {
+          readonly position: Position
+          readonly actor: Actor
+          readonly base: Record<string, unknown>
+          readonly first: ReturnType<typeof ObservationUnitsQuerySchema.parse>
+          readonly label: string
+        }[] = []
         for (const position of LIST_POSITIONS) {
           for (const status of statuses) {
             const actor = ACTORS[turn % ACTORS.length]!
@@ -879,24 +910,35 @@ describeEachProvider(
             }
             const first = ObservationUnitsQuerySchema.parse({ ...base, page: 1 })
             const label = `${actor.user.id} ${JSON.stringify(base)}`
-            failures.push(
-              ...(await readListDifferences(env, `${label} page 1`, position, (engine) =>
-                env[engine].units(actor, first),
-              )),
+            descriptors.push({ position, actor, base, first, label })
+          }
+        }
+        const batchFailures = await mapWithConcurrency(
+          descriptors,
+          ORACLE_QUERY_CONCURRENCY,
+          async ({ position, actor, base, first, label }) => {
+            const local: string[] = []
+            const page1 = await readListDifferences(env, `${label} page 1`, position, (engine) =>
+              env[engine].units(actor, first),
             )
+            local.push(...page1.failures)
             // The last page, and one past it: every unit is reachable, nothing is cut.
-            const total = (await env.oracle.units(actor, first))?.total ?? 0
+            const total = (page1.expected.ok ? page1.expected.value?.total : undefined) ?? 0
             const last = Math.max(1, Math.ceil(total / OBSERVATION_UNIT_PAGE_SIZE))
             for (const page of new Set([2, last, last + 1])) {
               const query = ObservationUnitsQuerySchema.parse({ ...base, page })
-              failures.push(
-                ...(await readListDifferences(env, `${label} page ${page}`, position, (engine) =>
-                  env[engine].units(actor, query),
-                )),
+              local.push(
+                ...(
+                  await readListDifferences(env, `${label} page ${page}`, position, (engine) =>
+                    env[engine].units(actor, query),
+                  )
+                ).failures,
               )
             }
-          }
-        }
+            return local
+          },
+        )
+        failures.push(...batchFailures.flat())
         // A part of each run has no unit list: both refuse it alike (422).
         const part = ObservationUnitsQuerySchema.parse({
           type: 'workflow',
@@ -906,12 +948,14 @@ describeEachProvider(
           ...LIST_WINDOWS[2]!,
         })
         failures.push(
-          ...(await readListDifferences(
-            env,
-            'stage filter',
-            { type: 'workflow', capability: 'wf-review' },
-            (engine) => env[engine].units(admin, part),
-          )),
+          ...(
+            await readListDifferences(
+              env,
+              'stage filter',
+              { type: 'workflow', capability: 'wf-review' },
+              (engine) => env[engine].units(admin, part),
+            )
+          ).failures,
         )
         expect(failures).toEqual([])
       },
@@ -935,6 +979,13 @@ describeEachProvider(
           'version',
         ]
         let turn = 0
+        const descriptors: {
+          readonly position: Position
+          readonly actor: Actor
+          readonly base: Record<string, unknown>
+          readonly first: ReturnType<typeof ObservationCallsQuerySchema.parse>
+          readonly label: string
+        }[] = []
         for (const position of LIST_POSITIONS) {
           for (let round = 0; round < 4; round++) {
             const actor = ACTORS[turn % ACTORS.length]!
@@ -944,23 +995,34 @@ describeEachProvider(
             const base = { ...positionQuery(position), ...(filter ?? {}), ...window }
             const first = ObservationCallsQuerySchema.parse({ ...base, page: 1 })
             const label = `${actor.user.id} ${JSON.stringify(base)}`
-            failures.push(
-              ...(await readListDifferences(env, `${label} page 1`, position, (engine) =>
-                env[engine].calls(actor, first),
-              )),
+            descriptors.push({ position, actor, base, first, label })
+          }
+        }
+        const batchFailures = await mapWithConcurrency(
+          descriptors,
+          ORACLE_QUERY_CONCURRENCY,
+          async ({ position, actor, base, first, label }) => {
+            const local: string[] = []
+            const page1 = await readListDifferences(env, `${label} page 1`, position, (engine) =>
+              env[engine].calls(actor, first),
             )
-            const total = (await env.oracle.calls(actor, first))?.total ?? 0
+            local.push(...page1.failures)
+            const total = (page1.expected.ok ? page1.expected.value?.total : undefined) ?? 0
             const last = Math.max(1, Math.ceil(total / OBSERVATION_CALL_PAGE_SIZE))
             for (const page of new Set([2, last, last + 1])) {
               const query = ObservationCallsQuerySchema.parse({ ...base, page })
-              failures.push(
-                ...(await readListDifferences(env, `${label} page ${page}`, position, (engine) =>
-                  env[engine].calls(actor, query),
-                )),
+              local.push(
+                ...(
+                  await readListDifferences(env, `${label} page ${page}`, position, (engine) =>
+                    env[engine].calls(actor, query),
+                  )
+                ).failures,
               )
             }
-          }
-        }
+            return local
+          },
+        )
+        failures.push(...batchFailures.flat())
         expect(failures).toEqual([])
       },
       BUDGET_MS,
@@ -973,6 +1035,14 @@ describeEachProvider(
         const rng = seededRandom(13)
         const failures: string[] = []
         let turn = 0
+        const descriptors: {
+          readonly position: Position
+          readonly round: number
+          readonly actor: Actor
+          readonly base: Record<string, unknown>
+          readonly first: ReturnType<typeof ObservationLiveQuerySchema.parse>
+          readonly label: string
+        }[] = []
         for (const position of LIST_POSITIONS) {
           for (let round = 0; round < 3; round++) {
             const actor = ACTORS[turn % ACTORS.length]!
@@ -981,12 +1051,22 @@ describeEachProvider(
             const base = { ...positionQuery(position), ...(filter ?? {}) }
             const first = ObservationLiveQuerySchema.parse({ ...base })
             const label = `${actor.user.id} ${JSON.stringify(base)}`
-            failures.push(
-              ...(await readListDifferences(env, `${label} first pages`, position, (engine) =>
-                env[engine].live(actor, first),
-              )),
+            descriptors.push({ position, round, actor, base, first, label })
+          }
+        }
+        const batchFailures = await mapWithConcurrency(
+          descriptors,
+          ORACLE_QUERY_CONCURRENCY,
+          async ({ position, round, actor, base, first, label }) => {
+            const local: string[] = []
+            const firstRead = await readListDifferences(
+              env,
+              `${label} first pages`,
+              position,
+              (engine) => env[engine].live(actor, first),
             )
-            const found = await env.oracle.live(actor, first)
+            local.push(...firstRead.failures)
+            const found = firstRead.expected.ok ? firstRead.expected.value : null
             const lastWaiting = Math.max(
               1,
               Math.ceil((found?.waiting.total ?? 0) / OBSERVATION_LIVE_PAGE_SIZE),
@@ -1000,19 +1080,25 @@ describeEachProvider(
               waitingPage: lastWaiting + (round === 1 ? 1 : 0),
               alertsPage: lastAlerts + (round === 1 ? 1 : 0),
             })
-            failures.push(
-              ...(await readListDifferences(env, `${label} last pages`, position, (engine) =>
-                env[engine].live(actor, query),
-              )),
+            local.push(
+              ...(
+                await readListDifferences(env, `${label} last pages`, position, (engine) =>
+                  env[engine].live(actor, query),
+                )
+              ).failures,
             )
-          }
-        }
+            return local
+          },
+        )
+        failures.push(...batchFailures.flat())
         // "Right now" has nothing for a part of each run: both refuse it alike (422).
         const part = ObservationLiveQuerySchema.parse({ onlyKind: 'agent', only: 'agent-design' })
         failures.push(
-          ...(await readListDifferences(env, 'agent filter', {}, (engine) =>
-            env[engine].live(admin, part),
-          )),
+          ...(
+            await readListDifferences(env, 'agent filter', {}, (engine) =>
+              env[engine].live(admin, part),
+            )
+          ).failures,
         )
         expect(failures).toEqual([])
       },
@@ -1026,6 +1112,12 @@ describeEachProvider(
         const rng = seededRandom(14)
         const failures: string[] = []
         let turn = 0
+        const descriptors: {
+          readonly position: Position
+          readonly actor: Actor
+          readonly scopes: ReturnType<typeof ObservationScopesQuerySchema.parse>
+          readonly actuals: ReturnType<typeof ObservationActualQuerySchema.parse>[]
+        }[] = []
         for (const position of LIST_POSITIONS) {
           for (const window of [
             LIST_WINDOWS[turn % LIST_WINDOWS.length]!,
@@ -1039,39 +1131,55 @@ describeEachProvider(
               ...window,
               tzOffset,
             })
-            failures.push(
-              ...(await readListDifferences(
-                env,
-                `scopes ${actor.user.id} ${JSON.stringify(scopes)}`,
-                position,
-                (engine) => env[engine].scopes(actor, scopes),
-              )),
-            )
             // Actual spend: no filter, then a call filter or a run attribute; stage and cause are
             // refused alike (422), as is platform calls (their cost is their actual spend).
-            for (const filter of [
+            const actuals = [
               null,
               listFilterOf(rng, position, actor, ['agent', 'model', 'system']),
               listFilterOf(rng, position, actor, ATTRIBUTE_KINDS),
               rng.chance(0.2) ? listFilterOf(rng, position, actor, ['stage', 'cause']) : null,
-            ]) {
-              const actual = ObservationActualQuerySchema.parse({
+            ].map((filter) =>
+              ObservationActualQuerySchema.parse({
                 ...positionQuery(position),
                 ...(filter ?? {}),
                 ...window,
                 tzOffset,
-              })
-              failures.push(
-                ...(await readListDifferences(
-                  env,
-                  `actual ${actor.user.id} ${JSON.stringify(actual)}`,
-                  position,
-                  (engine) => env[engine].actual(actor, actual),
-                )),
-              )
-            }
+              }),
+            )
+            descriptors.push({ position, actor, scopes, actuals })
           }
         }
+        const batchFailures = await mapWithConcurrency(
+          descriptors,
+          ORACLE_QUERY_CONCURRENCY,
+          async ({ position, actor, scopes, actuals }) => {
+            const local: string[] = []
+            local.push(
+              ...(
+                await readListDifferences(
+                  env,
+                  `scopes ${actor.user.id} ${JSON.stringify(scopes)}`,
+                  position,
+                  (engine) => env[engine].scopes(actor, scopes),
+                )
+              ).failures,
+            )
+            for (const actual of actuals) {
+              local.push(
+                ...(
+                  await readListDifferences(
+                    env,
+                    `actual ${actor.user.id} ${JSON.stringify(actual)}`,
+                    position,
+                    (engine) => env[engine].actual(actor, actual),
+                  )
+                ).failures,
+              )
+            }
+            return local
+          },
+        )
+        failures.push(...batchFailures.flat())
         // Every call of the window is placed: no task had to be asked for (design §6).
         expect(env.unplaced).toEqual([])
         expect(failures).toEqual([])

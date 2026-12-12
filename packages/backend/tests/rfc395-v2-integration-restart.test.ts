@@ -1,4 +1,5 @@
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import { integrationInput, convertIntegration } from './helpers/model/mixedIntegration'
@@ -9,7 +10,7 @@ import type { UnitOutput } from '@/platform/persistence/migration/conversion/typ
 import { SourceBlockedError } from '@/platform/persistence/migration/sourceTypes'
 
 // Full frozen-source conversion and restart take about 10 s per CI-scaled case; allow 35 s.
-setDefaultTimeout(35000)
+ensureMinDefaultTimeout(35000)
 
 class LoseSeventhAcknowledgement extends V2MemorySink {
   private armed = true

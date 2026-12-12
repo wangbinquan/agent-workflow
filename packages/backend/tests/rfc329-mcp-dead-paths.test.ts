@@ -17,7 +17,8 @@ import { TASK_OPERATION_REFS } from '@/modules/task-execution/inbound/http/opera
 import { REPO_OPERATION_REFS } from '@/modules/source-control/inbound/http/operationRefs'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS, describeResource } from './helpers/mcpToolSurface'
-import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import {
@@ -54,15 +55,18 @@ function recordingCtx(
 
 describe('RFC-329 AC-1 — repos has no single-repo read, and the table no longer claims one', () => {
   test('`GET /api/cached-repos/:id` is not a mounted route (the premise of the whole finding)', () => {
-    resetRouteMetaRegistry()
-    // RFC-451: mounting only records route metadata; the operations are never called here.
-    mountCachedRepoRoutes(new Hono(), {} as Parameters<typeof mountCachedRepoRoutes>[1])
-    const mounted = allRouteMeta().map((m) => `${m.method} ${m.path}`)
-    resetRouteMetaRegistry()
-    // The DELETE on the same template exists; the GET never did. That asymmetry
-    // is exactly what made the bogus entry look plausible.
-    expect(mounted).toContain('DELETE /api/cached-repos/:id')
-    expect(mounted).not.toContain('GET /api/cached-repos/:id')
+    const routesScope = useScopedRouteRegistry({ reset: true })
+    try {
+      // RFC-451: mounting only records route metadata; the operations are never called here.
+      mountCachedRepoRoutes(new Hono(), {} as Parameters<typeof mountCachedRepoRoutes>[1])
+      const mounted = allRouteMeta().map((m) => `${m.method} ${m.path}`)
+      // The DELETE on the same template exists; the GET never did. That asymmetry
+      // is exactly what made the bogus entry look plausible.
+      expect(mounted).toContain('DELETE /api/cached-repos/:id')
+      expect(mounted).not.toContain('GET /api/cached-repos/:id')
+    } finally {
+      routesScope.restore()
+    }
   })
 
   test('describe_resource(repos) reports no `get` operation', () => {
@@ -75,13 +79,16 @@ describe('RFC-329 AC-1 — repos has no single-repo read, and the table no longe
   })
 
   test('every path describe_resource(repos) advertises is a real mounted route', () => {
-    resetRouteMetaRegistry()
-    // RFC-451: mounting only records route metadata; the operations are never called here.
-    mountCachedRepoRoutes(new Hono(), {} as Parameters<typeof mountCachedRepoRoutes>[1])
-    const mounted = new Set(allRouteMeta().map((m) => `${m.method} ${m.path}`))
-    resetRouteMetaRegistry()
-    const advertised = describeResource('repos').operations.map((o) => `${o.method} ${o.path}`)
-    expect(advertised.filter((p) => !mounted.has(p))).toEqual([])
+    const routesScope = useScopedRouteRegistry({ reset: true })
+    try {
+      // RFC-451: mounting only records route metadata; the operations are never called here.
+      mountCachedRepoRoutes(new Hono(), {} as Parameters<typeof mountCachedRepoRoutes>[1])
+      const mounted = new Set(allRouteMeta().map((m) => `${m.method} ${m.path}`))
+      const advertised = describeResource('repos').operations.map((o) => `${o.method} ${o.path}`)
+      expect(advertised.filter((p) => !mounted.has(p))).toEqual([])
+    } finally {
+      routesScope.restore()
+    }
   })
 
   test('the note tells the caller where `confirm` comes from, now that there is no get', () => {

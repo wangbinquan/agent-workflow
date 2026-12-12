@@ -6,11 +6,14 @@
 //    `ReturnType<typeof setInterval>`。
 // ② 原语的行为：就是 `setInterval(tick, everyMs)`，`stop` 调一次 `clearInterval` 且幂等，`unref` 转给句柄，owner 原样交出。
 // ③ 负对照。
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 import { startInterval } from '@/platform/background/intervalTimer'
+
+const scopedSpies = useScopedSpy()
 
 const REPO = resolve(import.meta.dir, '../../..')
 const PREFIX = 'packages/backend/src/'
@@ -110,10 +113,10 @@ describe('RFC-529 ② 平台定时原语', () => {
   test('就是 setInterval(tick, everyMs)；stop 只清一次；unref 转给句柄；owner 原样交出', () => {
     let unrefs = 0
     const handle = { unref: () => (unrefs += 1) }
-    const set = spyOn(globalThis, 'setInterval').mockImplementation(
-      (() => handle) as unknown as typeof setInterval,
-    )
-    const clear = spyOn(globalThis, 'clearInterval').mockImplementation(() => undefined)
+    const set = scopedSpies
+      .spy(globalThis, 'setInterval')
+      .mockImplementation((() => handle) as unknown as typeof setInterval)
+    const clear = scopedSpies.spy(globalThis, 'clearInterval').mockImplementation(() => undefined)
     restore.push(
       () => set.mockRestore(),
       () => clear.mockRestore(),

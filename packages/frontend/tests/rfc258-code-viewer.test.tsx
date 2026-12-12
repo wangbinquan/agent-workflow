@@ -6,36 +6,33 @@
 // input); the stale-drop guard is exercised by swapping file contents and
 // asserting the final render matches the LATEST content (P1-9④).
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import '../src/i18n'
-import type * as ApiClientModule from '../src/api/client'
+import { ApiError, api } from '../src/api/client'
+import { CodeViewer } from '../src/components/code/CodeViewer'
 
 const files = new Map<string, { exists: boolean; content?: string }>()
 
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn().mockImplementation((url: string) => {
-        const m = /path=([^&]+)/.exec(url)
-        const path = decodeURIComponent(m?.[1] ?? '')
-        const f = files.get(path)
-        if (f === undefined) return Promise.reject(new actual.ApiError(404, 'nf', 'nf'))
-        return Promise.resolve({ exists: f.exists, content: f.content, size: f.content?.length })
-      }),
-    },
-  }
+beforeEach(() => {
+  vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    const m = /path=([^&]+)/.exec(url)
+    const path = decodeURIComponent(m?.[1] ?? '')
+    const f = files.get(path)
+    if (f === undefined) return Promise.reject(new ApiError(404, 'nf', 'nf'))
+    return Promise.resolve({
+      exists: f.exists,
+      content: f.content,
+      size: f.content?.length,
+    }) as never
+  })
 })
-
-import { CodeViewer } from '../src/components/code/CodeViewer'
 
 afterEach(() => {
   cleanup()
   files.clear()
+  vi.restoreAllMocks()
 })
 
 function renderViewer(props: Partial<Parameters<typeof CodeViewer>[0]> = {}) {

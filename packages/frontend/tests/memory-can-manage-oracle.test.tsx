@@ -6,23 +6,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import type { MemorySummary } from '@agent-workflow/shared'
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: { ...actual.api, get: vi.fn() },
-  }
-})
-
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest'
 import { api } from '../src/api/client'
 import { MemoryByScopeBrowser } from '../src/components/memory/MemoryByScopeBrowser'
 import { MemoryScopedList } from '../src/components/memory/MemoryScopedList'
 import '../src/i18n'
 
-const mockedGet = vi.mocked(api.get)
+let mockedGet: MockInstance<typeof api.get>
 
 function memory(overrides: Partial<MemorySummary> = {}): MemorySummary {
   return {
@@ -45,9 +35,13 @@ function renderWithClient(node: ReactElement) {
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
 }
 
+beforeEach(() => {
+  mockedGet = vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+})
+
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  vi.restoreAllMocks()
 })
 
 describe('Memory canManage server oracle', () => {

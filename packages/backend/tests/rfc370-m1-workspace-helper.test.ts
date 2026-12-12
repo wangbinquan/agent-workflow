@@ -1,6 +1,7 @@
 // RFC-370 M1: the task-image helper delegates real Git/script semantics to
 // the same native owners, with a supplied fixture volume instead of /work.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -140,15 +141,16 @@ test('remote clone/fetch, worktree, Git diff and script all share the task volum
     // Stdout streams as the command's output (the control plane rebuilds the
     // retained copy from those events); the result file carries no second copy.
     const streamed: string[] = []
-    const log = console.log
-    console.log = (...args: unknown[]) => {
-      streamed.push(args.join(' '))
-    }
+    const logSpy = useScopedSpy()
+      .spy(console, 'log')
+      .mockImplementation((...args: unknown[]) => {
+        streamed.push(args.join(' '))
+      })
     let script: ScriptRunOutcome
     try {
       script = await call<ScriptRunOutcome>('run-script', request)
     } finally {
-      console.log = log
+      logSpy.mockRestore()
     }
     expect(script.result.outcome).toBe('exited')
     expect(script.result.exitCode).toBe(0)

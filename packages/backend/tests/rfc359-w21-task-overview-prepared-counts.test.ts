@@ -10,12 +10,15 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { OverviewTasks } from '@agent-workflow/shared'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { and, count, eq, gte, inArray, isNull, or, type SQL } from 'drizzle-orm'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import type { RecordedStatement, StatementRecording } from './helpers/statementRecorder'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+
+const scopedSpies = useScopedSpy()
 
 async function originalLoadOverview(
   db: PersistenceDb,
@@ -281,7 +284,7 @@ describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
       observations.map((input) => originalLoadOverview(harness.db, input)),
     )
     const recording = harness.recordStatements()
-    const select = spyOn(harness.db, 'select')
+    const select = scopedSpies.spy(harness.db, 'select')
     try {
       const current = await Promise.all(observations.map((input) => owner.load(input)))
       expect(current).toEqual(original)

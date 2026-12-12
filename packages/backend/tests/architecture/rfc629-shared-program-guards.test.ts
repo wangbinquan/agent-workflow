@@ -414,7 +414,8 @@ describe('RFC-629 shared TypeScript program guards', () => {
 
 describe('RFC-629 shared program guard negative fixtures', () => {
   test('forged violations bite across all six shared rules', () => {
-    const bareProgram = nodeRunOrderVirtualProgram({
+    // RFC-696 T1c: share one virtual program across both negative probe files.
+    const virtualProgram = nodeRunOrderVirtualProgram({
       '/probe.ts':
         'interface Promise<T> { then(): void }\n' +
         'interface Db { select(): Query; insert(): void; update(): void; delete(): void; transaction(fn: () => void): void; all(): void; run(): void }\n' +
@@ -424,9 +425,10 @@ describe('RFC-629 shared program guard negative fixtures', () => {
         'db.transaction(() => {});\n' +
         'void asyncWork();\n' +
         'db.select().get();\n',
+      '/order.ts': 'declare const runId: string; runId > "other"; runId.localeCompare("other")',
     })
-    const probeSource = bareProgram.getSourceFile('/probe.ts')!
-    const probeChecker = bareProgram.getTypeChecker()
+    const probeSource = virtualProgram.getSourceFile('/probe.ts')!
+    const probeChecker = virtualProgram.getTypeChecker()
     expect(countBareTransactions(probeSource, probeChecker)).toBe(1)
     expect(countUnattendedVoidPromises(probeSource, probeChecker)).toBe(1)
     expect(sqliteQueryFindings(probeSource, probeChecker)).toEqual(['SQLite query .get'])
@@ -437,14 +439,10 @@ describe('RFC-629 shared program guard negative fixtures', () => {
       ),
     ).toBe(1)
 
-    const orderProgram = nodeRunOrderVirtualProgram({
-      '/order.ts': 'declare const runId: string; runId > "other"; runId.localeCompare("other")',
-    })
     expect(
-      detectNodeRunIdOrder(
-        orderProgram.getSourceFile('/order.ts')!,
-        orderProgram.getTypeChecker(),
-      ).map((hit) => hit.rule),
+      detectNodeRunIdOrder(virtualProgram.getSourceFile('/order.ts')!, probeChecker).map(
+        (hit) => hit.rule,
+      ),
     ).toEqual(['R3', 'R4'])
 
     expect(

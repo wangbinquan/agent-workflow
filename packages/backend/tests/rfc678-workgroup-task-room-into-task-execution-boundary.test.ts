@@ -34,7 +34,7 @@
 // code that names the four tables. ① and ② follow the files to their RFC-679 homes; ⑧'s goldens are unchanged.
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import ts from 'typescript'
 import goldens from './fixtures/rfc678-workgroup-task-room-goldens.json'
@@ -81,12 +81,8 @@ import type {
   WorkgroupTaskRoomAgentVisibilityInTx,
   WorkgroupTaskRoomDynamicWorkflowOperations,
 } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
-import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
-import {
-  captureOperationCatalogForTests,
-  restoreOperationCatalogForTests,
-  type OperationCatalogTestCheckpoint,
-} from '@/platform/operations/catalog'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 /** RFC-683: typed — the cleared module ledger's empty JSON array would infer `never[]`. */
 const MODULE_DEBT: readonly Readonly<{
@@ -948,14 +944,8 @@ const HEAD_ROUTES = [
 ]
 
 describe('RFC-678 ⑥ the eight operation refs and the ten routes, as at HEAD', () => {
-  let checkpoint: OperationCatalogTestCheckpoint
   beforeEach(() => {
-    checkpoint = captureOperationCatalogForTests()
-    resetRouteMetaRegistry()
-  })
-  afterEach(() => {
-    resetRouteMetaRegistry()
-    restoreOperationCatalogForTests(checkpoint)
+    useScopedRouteRegistry({ reset: true })
   })
 
   test('task-execution’s refs are HEAD’s, ids unchanged (the `collaboration.` prefix kept)', () => {

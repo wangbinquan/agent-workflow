@@ -626,7 +626,7 @@ test("a digital employee's quality: the outcome split, the type's own duty map c
 
 // --- phone width ----------------------------------------------------------------------------------
 
-test('at phone width in both themes no scope of the page scrolls sideways', async ({ page }) => {
+test('at phone width in both themes no scope of the page scrolls sideways', async ({ browser }) => {
   const { daemon, workflow, group } = harness
   const addresses = [
     '',
@@ -635,18 +635,24 @@ test('at phone width in both themes no scope of the page scrolls sideways', asyn
     `?aspect=time&type=workgroup&cap=${group.id}`,
     `?aspect=records&type=workflow&cap=${workflow.id}`,
   ]
-  for (const theme of ['light', 'dark'] as const) {
-    await harness.prime(page, theme)
-    await page.setViewportSize({ width: 390, height: 844 })
-    for (const address of addresses) {
-      await page.goto(`${daemon.baseUrl}/observability${address}`)
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      await expect(page.getByTestId('observation-page')).toBeVisible()
-      await settled(page)
-      expect(await overflow(page), `${theme} ${address || '(everything)'}`).toBe(0)
-    }
-    await page.unrouteAll()
-  }
+  await Promise.all(
+    (['light', 'dark'] as const).map(async (theme) => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+      try {
+        const page = await context.newPage()
+        await harness.prime(page, theme)
+        for (const address of addresses) {
+          await page.goto(`${daemon.baseUrl}/observability${address}`)
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+          await expect(page.getByTestId('observation-page')).toBeVisible()
+          await settled(page)
+          expect(await overflow(page), `${theme} ${address || '(everything)'}`).toBe(0)
+        }
+      } finally {
+        await context.close()
+      }
+    }),
+  )
 })
 
 // The "only" picker is a narrow trigger at the right end of the scope bar, and its list is wider

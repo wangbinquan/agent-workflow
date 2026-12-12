@@ -19,14 +19,7 @@ import { render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
 import type { ReviewRoundSummary } from '@agent-workflow/shared'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return { ...actual, api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }
-})
-
 import { api } from '../src/api/client'
 import { RoundRows } from '../src/routes/reviews'
 import i18n from '../src/i18n'
@@ -122,11 +115,13 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-    if (url === '/api/reviews/run/rounds') return Promise.resolve(rounds)
-    return Promise.resolve(undefined)
+  vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    if (url === '/api/reviews/run/rounds') return Promise.resolve(rounds) as never
+    return Promise.resolve(undefined) as never
   })
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'patch').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'delete').mockImplementation((() => undefined) as never)
 })
 
 describe('RoundRows（多文档轮行）', () => {

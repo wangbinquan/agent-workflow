@@ -3,7 +3,8 @@ import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/co
 import { migratePostgresqlSchema } from '@/platform/persistence/migration/legacy/postgresqlMigrator'
 import { installFrozenSqlite } from './helpers/rfc395V1Harness'
 // AF-D21: live epoch-2 backup/restore, plus a released epoch-1 artifact as converter input.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +32,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { openDb } from '@/db/client'
 
 // Frozen backup conversion and reopen take about 18 s per CI-scaled case; allow 60 s.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const permission = 'users:presence'
 describeEachProvider(

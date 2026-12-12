@@ -1,6 +1,7 @@
 import type { SchemaContribution } from '@/platform/persistence/schema/contribution'
 // RFC-395 V3-R: authored for T18; offline target receipts never activate runtime wiring.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
 import { seedFrozenPostgresqlSource } from './helpers/rfc395V3/sourceSeeds'
@@ -49,7 +50,7 @@ import { markFirstLiveWrite } from '@/platform/persistence/schema/history/marker
 import { validateConversionRun } from '@/modules/system-operations/infrastructure/epochSwitch/validation'
 
 // Native loading, catalog validation and integrity checks take about 11 s per CI-scaled case; allow 35 s.
-setDefaultTimeout(35000)
+ensureMinDefaultTimeout(35000)
 
 async function fixture(h: V3Harness, acknowledged = false) {
   await h.source.install()

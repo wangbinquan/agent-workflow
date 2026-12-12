@@ -6,22 +6,21 @@
 // degradation behind the two 2026-08 "agent says the MCP does not exist"
 // incidents.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type { StartupVerificationResponse } from '@agent-workflow/shared'
-
-vi.mock('@/api/client', () => ({
-  api: { get: vi.fn() },
-}))
-
 import '../src/i18n'
 import { StartupVerificationBanner } from '../src/components/inventory/StartupVerificationBanner'
 import { api } from '@/api/client'
 
+beforeEach(() => {
+  vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+})
+
 afterEach(() => {
-  document.body.innerHTML = ''
-  vi.clearAllMocks()
+  cleanup()
+  vi.restoreAllMocks()
 })
 
 function renderBanner(response: StartupVerificationResponse) {

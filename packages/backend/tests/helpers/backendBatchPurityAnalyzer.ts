@@ -13,6 +13,11 @@ import {
 import { isReservedScopedEnvKey } from './scopedEnv'
 
 export const SCOPED_ENV_HELPER_FILE = 'packages/backend/tests/helpers/scopedEnv.ts'
+export const SCOPED_SPY_HELPER_FILE = 'packages/backend/tests/helpers/scopedSpy.ts'
+export const SCOPED_ROUTE_REGISTRY_HELPER_FILE =
+  'packages/backend/tests/helpers/scopedRouteRegistry.ts'
+export const MIN_DEFAULT_TIMEOUT_HELPER_FILE = 'packages/backend/tests/helpers/minDefaultTimeout.ts'
+export const GIT_HTTP_REMOTE_HELPER_FILE = 'packages/backend/tests/helpers/gitHttpRemote.ts'
 
 export const REPO_ROOT = resolve(import.meta.dir, '../../../..')
 
@@ -186,7 +191,6 @@ export const MUTABLE_SINGLETON_HAND_FILES = [
   'packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts',
   'packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts',
   'packages/backend/tests/helpers/gitHttpRemote.ts',
-  'packages/backend/tests/helpers/schemaFixture.ts',
   'packages/backend/tests/helpers/rfc395SourceManifestFixture.ts',
 ]
 
@@ -459,12 +463,48 @@ function isScopedEnvSpecifier(
   return /(?:^|\/)scopedEnv(?:\.ts)?$/.test(spec)
 }
 
+function isScopedSpySpecifier(
+  relPath: string,
+  spec: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): boolean {
+  const resolved = resolveImport(relPath, spec)
+  if (resolved === SCOPED_SPY_HELPER_FILE) return true
+  return /(?:^|\/)scopedSpy(?:\.ts)?$/.test(spec)
+}
+
+function isScopedRouteRegistrySpecifier(
+  relPath: string,
+  spec: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): boolean {
+  const resolved = resolveImport(relPath, spec)
+  if (resolved === SCOPED_ROUTE_REGISTRY_HELPER_FILE) return true
+  return /(?:^|\/)scopedRouteRegistry(?:\.ts)?$/.test(spec)
+}
+
+function isMinDefaultTimeoutSpecifier(
+  relPath: string,
+  spec: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): boolean {
+  const resolved = resolveImport(relPath, spec)
+  if (resolved === MIN_DEFAULT_TIMEOUT_HELPER_FILE) return true
+  return /(?:^|\/)minDefaultTimeout(?:\.ts)?$/.test(spec)
+}
+
 function getCalleeKind(
   call: ts.CallExpression,
 ): 'describe' | 'test' | 'beforeEach' | 'afterEach' | 'beforeAll' | 'afterAll' | null {
   const expr = unwrapExpr(call.expression)
   if (ts.isIdentifier(expr)) {
-    if (expr.text === 'describe') return 'describe'
+    if (
+      expr.text === 'describe' ||
+      expr.text === 'describeEachProvider' ||
+      expr.text === 'describeEachProviderHttpApplication'
+    ) {
+      return 'describe'
+    }
     if (expr.text === 'test' || expr.text === 'it') return 'test'
     if (expr.text === 'beforeEach') return 'beforeEach'
     if (expr.text === 'afterEach') return 'afterEach'
@@ -772,7 +812,7 @@ function validateScopedEnvUsage(
     if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true
     if (ts.isPropertyAccessExpression(p) && p.name === id) return true
     if (ts.isPropertyAssignment(p) && p.name === id) return true
-    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p)) return true
+    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p) || ts.isQualifiedName(p)) return true
     return false
   }
 
@@ -915,12 +955,688 @@ function validateScopedEnvUsage(
   }
 }
 
+function validateScopedSpyUsage(
+  relPath: string,
+  source: ts.SourceFile,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  violations: Set<string>,
+): void {
+  const useScopedSpyNames = new Set<string>()
+  const withScopedSpyNames = new Set<string>()
+  let importsScopedSpy = false
+  let hasConcurrent = false
+
+  const scanImportsAndConcurrent = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && isScopedSpySpecifier(relPath, node.moduleSpecifier.text, resolveImport)) {
+        importsScopedSpy = true
+        if (clause?.name) violations.add('scoped-spy:default-import-disallowed')
+        if (clause?.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            violations.add('scoped-spy:namespace-import-disallowed')
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              const local = el.name.text
+              if (orig === 'useScopedSpy') useScopedSpyNames.add(local)
+              else if (orig === 'withScopedSpy') withScopedSpyNames.add(local)
+              else violations.add(`scoped-spy:banned-import-symbol:${orig}`)
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      isScopedSpySpecifier(relPath, node.moduleSpecifier.text, resolveImport)
+    ) {
+      violations.add('scoped-spy:reexport-disallowed')
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
+      node.arguments.length >= 1
+    ) {
+      const arg = unwrapExpr(node.arguments[0]!)
+      if (
+        (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+        isScopedSpySpecifier(relPath, arg.text, resolveImport)
+      ) {
+        violations.add('scoped-spy:dynamic-import-disallowed')
+      }
+    } else if (ts.isPropertyAccessExpression(node) && node.name.text === 'concurrent') {
+      const base = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(base) &&
+        (base.text === 'test' || base.text === 'it' || base.text === 'describe')
+      ) {
+        hasConcurrent = true
+      }
+    }
+    ts.forEachChild(node, scanImportsAndConcurrent)
+  }
+  scanImportsAndConcurrent(source)
+
+  if (!importsScopedSpy) return
+  if (hasConcurrent) violations.add('scoped-spy:concurrent-disallowed')
+
+  const topHandleNames = new Set<string>()
+  const handleDeclIdNodes = new Set<ts.Identifier>()
+  const localHandleScopes = new Map<string, ts.Node>()
+  const localHelpers = new Map<
+    string,
+    { node: ts.FunctionLikeDeclaration; exported: boolean; mutatesSpy: boolean }
+  >()
+  const helperDeclIdNodes = new Set<ts.Identifier>()
+
+  const registerLocalHelper = (
+    name: ts.Identifier,
+    fn: ts.FunctionLikeDeclaration,
+    exported: boolean,
+  ) => {
+    if (!localHelpers.has(name.text)) {
+      localHelpers.set(name.text, { node: fn, exported, mutatesSpy: false })
+      helperDeclIdNodes.add(name)
+    }
+  }
+
+  const collectBindings = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name && isModuleOrDescribeBody(node)) {
+      const exported = Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+      registerLocalHelper(node.name, node, exported)
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapExpr(node.initializer)
+      const inModuleOrDescribe = isModuleOrDescribeBody(node.parent.parent)
+      if (
+        ts.isCallExpression(init) &&
+        ts.isIdentifier(unwrapExpr(init.expression)) &&
+        useScopedSpyNames.has((unwrapExpr(init.expression) as ts.Identifier).text)
+      ) {
+        const declList = node.parent
+        const isConst =
+          ts.isVariableDeclarationList(declList) &&
+          (declList.flags & ts.NodeFlags.Const) === ts.NodeFlags.Const
+        if (!isConst || init.arguments.length !== 0) {
+          violations.add('scoped-spy:invalid-useScopedSpy-declaration')
+        } else if (inModuleOrDescribe) {
+          if (topHandleNames.has(node.name.text)) {
+            violations.add('scoped-spy:duplicate-handle-name')
+          }
+          topHandleNames.add(node.name.text)
+          handleDeclIdNodes.add(node.name)
+        } else {
+          localHandleScopes.set(node.name.text, node.parent.parent)
+          handleDeclIdNodes.add(node.name)
+        }
+      } else if (
+        inModuleOrDescribe &&
+        (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+      ) {
+        const stmt = node.parent.parent
+        const exported = Boolean(
+          ts.isVariableStatement(stmt) &&
+          stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+        )
+        registerLocalHelper(node.name, init, exported)
+      }
+    }
+    ts.forEachChild(node, collectBindings)
+  }
+  collectBindings(source)
+
+  type ExecScope =
+    | { kind: 'allowed-hook-or-test' }
+    | { kind: 'disallowed' }
+    | { kind: 'local-helper'; helperName: string }
+
+  const helperNodeToName = new Map<ts.FunctionLikeDeclaration, string>()
+  for (const [name, info] of localHelpers) helperNodeToName.set(info.node, name)
+
+  const classifyExecScope = (node: ts.Node): ExecScope => {
+    let curr: ts.Node | undefined = node.parent
+    while (curr) {
+      if (
+        ts.isArrowFunction(curr) ||
+        ts.isFunctionExpression(curr) ||
+        ts.isFunctionDeclaration(curr) ||
+        ts.isMethodDeclaration(curr)
+      ) {
+        const helperName = helperNodeToName.get(curr)
+        if (helperName !== undefined) return { kind: 'local-helper', helperName }
+        if (
+          (ts.isArrowFunction(curr) || ts.isFunctionExpression(curr)) &&
+          curr.parent &&
+          ts.isCallExpression(curr.parent)
+        ) {
+          const calleeKind = getCalleeKind(curr.parent)
+          if (calleeKind === 'test' || calleeKind === 'beforeEach' || calleeKind === 'afterEach') {
+            return { kind: 'allowed-hook-or-test' }
+          }
+          if (
+            calleeKind === 'beforeAll' ||
+            calleeKind === 'afterAll' ||
+            calleeKind === 'describe'
+          ) {
+            return { kind: 'disallowed' }
+          }
+        }
+      }
+      if (ts.isSourceFile(curr)) return { kind: 'disallowed' }
+      curr = curr.parent
+    }
+    return { kind: 'disallowed' }
+  }
+
+  const isImportOrTypeIdentifier = (id: ts.Identifier): boolean => {
+    const p = id.parent
+    if (!p) return false
+    if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true
+    if (ts.isPropertyAccessExpression(p) && p.name === id) return true
+    if (ts.isPropertyAssignment(p) && p.name === id) return true
+    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p) || ts.isQualifiedName(p)) return true
+    return false
+  }
+
+  const helperCallers = new Map<string, Set<ExecScope>>()
+  const escapedHelpers = new Set<string>()
+  const allHandleNames = new Set([...topHandleNames, ...localHandleScopes.keys()])
+
+  const checkUsage = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && !isImportOrTypeIdentifier(node)) {
+      if (useScopedSpyNames.has(node.text)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        const isDeclCall =
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.expression === node &&
+          parent.arguments.length === 0 &&
+          grand &&
+          ts.isVariableDeclaration(grand) &&
+          grand.initializer === parent &&
+          ts.isIdentifier(grand.name) &&
+          handleDeclIdNodes.has(grand.name)
+        const isChainedCall =
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.expression === node &&
+          parent.arguments.length === 0 &&
+          grand &&
+          ts.isPropertyAccessExpression(grand) &&
+          grand.expression === parent &&
+          (grand.name.text === 'spy' || grand.name.text === 'restore') &&
+          grand.parent &&
+          ts.isCallExpression(grand.parent) &&
+          grand.parent.expression === grand
+        if (isDeclCall) {
+          if (!isModuleOrDescribeBody(grand.parent.parent)) {
+            const scope = classifyExecScope(parent)
+            if (scope.kind === 'disallowed') violations.add('scoped-spy:disallowed-scope')
+            else if (scope.kind === 'local-helper')
+              localHelpers.get(scope.helperName)!.mutatesSpy = true
+          }
+        } else if (isChainedCall) {
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') violations.add('scoped-spy:disallowed-scope')
+          else if (scope.kind === 'local-helper')
+            localHelpers.get(scope.helperName)!.mutatesSpy = true
+        } else {
+          violations.add('scoped-spy:useScopedSpy-invalid-call')
+        }
+      } else if (withScopedSpyNames.has(node.text)) {
+        const parent = node.parent
+        if (!parent || !ts.isCallExpression(parent) || parent.expression !== node) {
+          violations.add('scoped-spy:withScopedSpy-escape')
+        } else {
+          if (parent.arguments.length !== 1) violations.add('scoped-spy:withScopedSpy-arity')
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') violations.add('scoped-spy:disallowed-scope')
+          else if (scope.kind === 'local-helper')
+            localHelpers.get(scope.helperName)!.mutatesSpy = true
+        }
+      } else if (allHandleNames.has(node.text) && !handleDeclIdNodes.has(node)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        if (
+          !parent ||
+          !ts.isPropertyAccessExpression(parent) ||
+          parent.expression !== node ||
+          !grand ||
+          !ts.isCallExpression(grand) ||
+          grand.expression !== parent
+        ) {
+          violations.add('scoped-spy:handle-escape')
+        } else {
+          const method = parent.name.text
+          if (method !== 'spy' && method !== 'restore') {
+            violations.add(`scoped-spy:unknown-method:${method}`)
+          }
+          const scope = classifyExecScope(grand)
+          if (scope.kind === 'disallowed') violations.add('scoped-spy:disallowed-scope')
+          else if (scope.kind === 'local-helper')
+            localHelpers.get(scope.helperName)!.mutatesSpy = true
+        }
+      } else if (localHelpers.has(node.text) && !helperDeclIdNodes.has(node)) {
+        const parent = node.parent
+        if (parent && ts.isCallExpression(parent) && parent.expression === node) {
+          const scope = classifyExecScope(parent)
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add(scope)
+        } else if (
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.arguments[0] === node &&
+          (getCalleeKind(parent) === 'beforeEach' || getCalleeKind(parent) === 'afterEach')
+        ) {
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add({ kind: 'allowed-hook-or-test' })
+        } else {
+          escapedHelpers.add(node.text)
+        }
+      }
+    }
+    ts.forEachChild(node, checkUsage)
+  }
+  checkUsage(source)
+
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [calleeName, info] of localHelpers) {
+      if (!info.mutatesSpy) continue
+      const callers = helperCallers.get(calleeName)
+      if (!callers) continue
+      for (const caller of callers) {
+        if (caller.kind === 'local-helper') {
+          const callerInfo = localHelpers.get(caller.helperName)
+          if (callerInfo && !callerInfo.mutatesSpy) {
+            callerInfo.mutatesSpy = true
+            changed = true
+          }
+        }
+      }
+    }
+  }
+
+  for (const [name, info] of localHelpers) {
+    if (!info.mutatesSpy) continue
+    if (info.exported || escapedHelpers.has(name)) {
+      violations.add('scoped-spy:helper-escape')
+      continue
+    }
+    const callers = helperCallers.get(name)
+    if (!callers || callers.size === 0) {
+      violations.add('scoped-spy:uncalled-mutating-helper')
+      continue
+    }
+    for (const caller of callers) {
+      if (caller.kind === 'disallowed') violations.add('scoped-spy:disallowed-scope')
+    }
+  }
+}
+
+function validateScopedRouteRegistryUsage(
+  relPath: string,
+  source: ts.SourceFile,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  violations: Set<string>,
+): void {
+  const useNames = new Set<string>()
+  const withNames = new Set<string>()
+  let importsHelper = false
+  let hasConcurrent = false
+
+  const scanImportsAndConcurrent = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (
+        !isTypeOnly &&
+        isScopedRouteRegistrySpecifier(relPath, node.moduleSpecifier.text, resolveImport)
+      ) {
+        importsHelper = true
+        if (clause?.name) violations.add('scoped-route-registry:default-import-disallowed')
+        if (clause?.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            violations.add('scoped-route-registry:namespace-import-disallowed')
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              const local = el.name.text
+              if (orig === 'useScopedRouteRegistry') useNames.add(local)
+              else if (orig === 'withScopedRouteRegistry') withNames.add(local)
+              else violations.add(`scoped-route-registry:banned-import-symbol:${orig}`)
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      isScopedRouteRegistrySpecifier(relPath, node.moduleSpecifier.text, resolveImport)
+    ) {
+      violations.add('scoped-route-registry:reexport-disallowed')
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
+      node.arguments.length >= 1
+    ) {
+      const arg = unwrapExpr(node.arguments[0]!)
+      if (
+        (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+        isScopedRouteRegistrySpecifier(relPath, arg.text, resolveImport)
+      ) {
+        violations.add('scoped-route-registry:dynamic-import-disallowed')
+      }
+    } else if (ts.isPropertyAccessExpression(node) && node.name.text === 'concurrent') {
+      const base = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(base) &&
+        (base.text === 'test' || base.text === 'it' || base.text === 'describe')
+      ) {
+        hasConcurrent = true
+      }
+    }
+    ts.forEachChild(node, scanImportsAndConcurrent)
+  }
+  scanImportsAndConcurrent(source)
+
+  if (!importsHelper) return
+  if (hasConcurrent) violations.add('scoped-route-registry:concurrent-disallowed')
+
+  const handleNames = new Set<string>()
+  const handleDeclIdNodes = new Set<ts.Identifier>()
+  const localHelpers = new Map<
+    string,
+    { node: ts.FunctionLikeDeclaration; exported: boolean; mutatesRoutes: boolean }
+  >()
+  const helperDeclIdNodes = new Set<ts.Identifier>()
+
+  const registerLocalHelper = (
+    name: ts.Identifier,
+    fn: ts.FunctionLikeDeclaration,
+    exported: boolean,
+  ) => {
+    if (!localHelpers.has(name.text)) {
+      localHelpers.set(name.text, { node: fn, exported, mutatesRoutes: false })
+      helperDeclIdNodes.add(name)
+    }
+  }
+
+  const collectBindings = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name && isModuleOrDescribeBody(node)) {
+      const exported = Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+      registerLocalHelper(node.name, node, exported)
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapExpr(node.initializer)
+      if (
+        ts.isCallExpression(init) &&
+        ts.isIdentifier(unwrapExpr(init.expression)) &&
+        useNames.has((unwrapExpr(init.expression) as ts.Identifier).text)
+      ) {
+        const declList = node.parent
+        const isConst =
+          ts.isVariableDeclarationList(declList) &&
+          (declList.flags & ts.NodeFlags.Const) === ts.NodeFlags.Const
+        if (!isConst || init.arguments.length > 1) {
+          violations.add('scoped-route-registry:invalid-useScopedRouteRegistry-declaration')
+        } else {
+          handleNames.add(node.name.text)
+          handleDeclIdNodes.add(node.name)
+        }
+      } else if (
+        isModuleOrDescribeBody(node.parent.parent) &&
+        (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+      ) {
+        const stmt = node.parent.parent
+        const exported = Boolean(
+          ts.isVariableStatement(stmt) &&
+          stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+        )
+        registerLocalHelper(node.name, init, exported)
+      }
+    }
+    ts.forEachChild(node, collectBindings)
+  }
+  collectBindings(source)
+
+  type ExecScope =
+    | { kind: 'allowed-hook-or-test' }
+    | { kind: 'disallowed' }
+    | { kind: 'local-helper'; helperName: string }
+
+  const helperNodeToName = new Map<ts.FunctionLikeDeclaration, string>()
+  for (const [name, info] of localHelpers) helperNodeToName.set(info.node, name)
+
+  const classifyExecScope = (node: ts.Node): ExecScope => {
+    let curr: ts.Node | undefined = node.parent
+    while (curr) {
+      if (
+        ts.isArrowFunction(curr) ||
+        ts.isFunctionExpression(curr) ||
+        ts.isFunctionDeclaration(curr) ||
+        ts.isMethodDeclaration(curr)
+      ) {
+        const helperName = helperNodeToName.get(curr)
+        if (helperName !== undefined) return { kind: 'local-helper', helperName }
+        if (
+          (ts.isArrowFunction(curr) || ts.isFunctionExpression(curr)) &&
+          curr.parent &&
+          ts.isCallExpression(curr.parent)
+        ) {
+          const calleeKind = getCalleeKind(curr.parent)
+          if (calleeKind === 'test' || calleeKind === 'beforeEach' || calleeKind === 'afterEach') {
+            return { kind: 'allowed-hook-or-test' }
+          }
+          if (
+            calleeKind === 'beforeAll' ||
+            calleeKind === 'afterAll' ||
+            calleeKind === 'describe'
+          ) {
+            return { kind: 'disallowed' }
+          }
+        }
+      }
+      if (ts.isSourceFile(curr)) return { kind: 'disallowed' }
+      curr = curr.parent
+    }
+    return { kind: 'disallowed' }
+  }
+
+  const isImportOrTypeIdentifier = (id: ts.Identifier): boolean => {
+    const p = id.parent
+    if (!p) return false
+    if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true
+    if (ts.isPropertyAccessExpression(p) && p.name === id) return true
+    if (ts.isPropertyAssignment(p) && p.name === id) return true
+    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p) || ts.isQualifiedName(p)) return true
+    return false
+  }
+
+  const helperCallers = new Map<string, Set<ExecScope>>()
+  const escapedHelpers = new Set<string>()
+
+  const checkUsage = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && !isImportOrTypeIdentifier(node)) {
+      if (useNames.has(node.text)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        const isCall =
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.expression === node &&
+          parent.arguments.length <= 1
+        const isValidContext =
+          isCall &&
+          grand &&
+          (ts.isExpressionStatement(grand) ||
+            (ts.isVariableDeclaration(grand) &&
+              grand.initializer === parent &&
+              ts.isIdentifier(grand.name) &&
+              handleDeclIdNodes.has(grand.name)) ||
+            (ts.isPropertyAccessExpression(grand) &&
+              grand.expression === parent &&
+              (grand.name.text === 'registerRoute' ||
+                grand.name.text === 'reset' ||
+                grand.name.text === 'restore') &&
+              grand.parent &&
+              ts.isCallExpression(grand.parent) &&
+              grand.parent.expression === grand))
+        if (!isValidContext) {
+          violations.add('scoped-route-registry:useScopedRouteRegistry-invalid-call')
+        } else {
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') violations.add('scoped-route-registry:disallowed-scope')
+          else if (scope.kind === 'local-helper')
+            localHelpers.get(scope.helperName)!.mutatesRoutes = true
+        }
+      } else if (withNames.has(node.text)) {
+        const parent = node.parent
+        if (!parent || !ts.isCallExpression(parent) || parent.expression !== node) {
+          violations.add('scoped-route-registry:withScopedRouteRegistry-escape')
+        } else {
+          if (parent.arguments.length < 1 || parent.arguments.length > 2) {
+            violations.add('scoped-route-registry:withScopedRouteRegistry-arity')
+          }
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') violations.add('scoped-route-registry:disallowed-scope')
+          else if (scope.kind === 'local-helper')
+            localHelpers.get(scope.helperName)!.mutatesRoutes = true
+        }
+      } else if (handleNames.has(node.text) && !handleDeclIdNodes.has(node)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        if (
+          !parent ||
+          !ts.isPropertyAccessExpression(parent) ||
+          parent.expression !== node ||
+          !grand ||
+          !ts.isCallExpression(grand) ||
+          grand.expression !== parent
+        ) {
+          violations.add('scoped-route-registry:handle-escape')
+        } else {
+          const method = parent.name.text
+          if (method !== 'registerRoute' && method !== 'reset' && method !== 'restore') {
+            violations.add(`scoped-route-registry:unknown-method:${method}`)
+          }
+          const scope = classifyExecScope(grand)
+          if (scope.kind === 'disallowed') violations.add('scoped-route-registry:disallowed-scope')
+          else if (scope.kind === 'local-helper')
+            localHelpers.get(scope.helperName)!.mutatesRoutes = true
+        }
+      } else if (localHelpers.has(node.text) && !helperDeclIdNodes.has(node)) {
+        const parent = node.parent
+        if (parent && ts.isCallExpression(parent) && parent.expression === node) {
+          const scope = classifyExecScope(parent)
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add(scope)
+        } else if (
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.arguments[0] === node &&
+          (getCalleeKind(parent) === 'beforeEach' || getCalleeKind(parent) === 'afterEach')
+        ) {
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add({ kind: 'allowed-hook-or-test' })
+        } else {
+          escapedHelpers.add(node.text)
+        }
+      }
+    }
+    ts.forEachChild(node, checkUsage)
+  }
+  checkUsage(source)
+
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [calleeName, info] of localHelpers) {
+      if (!info.mutatesRoutes) continue
+      const callers = helperCallers.get(calleeName)
+      if (!callers) continue
+      for (const caller of callers) {
+        if (caller.kind === 'local-helper') {
+          const callerInfo = localHelpers.get(caller.helperName)
+          if (callerInfo && !callerInfo.mutatesRoutes) {
+            callerInfo.mutatesRoutes = true
+            changed = true
+          }
+        }
+      }
+    }
+  }
+
+  for (const [name, info] of localHelpers) {
+    if (!info.mutatesRoutes) continue
+    if (info.exported || escapedHelpers.has(name)) {
+      violations.add('scoped-route-registry:helper-escape')
+      continue
+    }
+    const callers = helperCallers.get(name)
+    if (!callers || callers.size === 0) {
+      violations.add('scoped-route-registry:uncalled-mutating-helper')
+      continue
+    }
+    for (const caller of callers) {
+      if (caller.kind === 'disallowed') violations.add('scoped-route-registry:disallowed-scope')
+    }
+  }
+}
+
 export function analyzeSharedBatchPurity(
   relPath: string,
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): SharedBatchFileAnalysis {
-  if (relPath === SCOPED_ENV_HELPER_FILE) {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+  ) {
     return { violations: [], valueImports: [], usesCorpus: false }
   }
   const checkIoVectors = !SHARED_BATCH_AUDITED_READONLY_LEAVES.has(relPath)
@@ -1203,6 +1919,8 @@ export function analyzeSharedBatchPurity(
   visit(source)
   if (relPath.startsWith('packages/backend/tests/')) {
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
   }
 
   return {
@@ -1293,7 +2011,7 @@ export function analyzeSqliteMigrationBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
-  if (relPath === SCOPED_ENV_HELPER_FILE) {
+  if (relPath === SCOPED_ENV_HELPER_FILE || relPath === SCOPED_SPY_HELPER_FILE) {
     return { violations: [], valueImports: [] }
   }
   const isAuditedSupport = SQLITE_MIGRATION_AUDITED_SUPPORT_FILES.has(relPath)
@@ -1514,6 +2232,7 @@ export function analyzeSqliteMigrationBatchPurity(
   visit(source)
   if (relPath.startsWith('packages/backend/tests/') && !isAuditedSupport) {
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
   }
 
   return {
@@ -1591,7 +2310,11 @@ export function analyzeSqliteInMemoryBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
-  if (relPath === SCOPED_ENV_HELPER_FILE) {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+  ) {
     return { violations: [], valueImports: [] }
   }
   const isAuditedSupport = SQLITE_INMEMORY_AUDITED_SUPPORT_FILES.has(relPath)
@@ -1863,6 +2586,8 @@ export function analyzeSqliteInMemoryBatchPurity(
   visit(source)
   if (isTestSide && !isAuditedSupport) {
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
   }
 
   return {
@@ -1951,7 +2676,11 @@ export function analyzeSqliteAppBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
-  if (relPath === SCOPED_ENV_HELPER_FILE) {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+  ) {
     return { violations: [], valueImports: [] }
   }
   const isAudited = SQLITE_APP_AUDITED_SUPPORT_FILES.has(relPath)
@@ -2011,6 +2740,19 @@ export function analyzeSqliteAppBatchPurity(
       if (resolved) valueImports.add(resolved)
     } else if (!isAudited && isTestSide && ts.isCallExpression(node)) {
       const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (
+          (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+          isMinDefaultTimeoutSpecifier(relPath, arg.text, resolveImport)
+        ) {
+          violations.add('min-default-timeout:dynamic-import-disallowed')
+        }
+      }
       if (ts.isIdentifier(expr)) {
         if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
           violations.add(`test-global:${expr.text}`)
@@ -2101,6 +2843,8 @@ export function analyzeSqliteAppBatchPurity(
   visit(source)
   if (isTestSide && !isAudited) {
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
   }
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -2271,6 +3015,573 @@ export function usesPostgresqlTransitively(
   return hit
 }
 
+export const SQLITE_GIT_HTTP_AUDITED_SUPPORT_FILES = new Set([
+  ...SQLITE_APP_AUDITED_SUPPORT_FILES,
+  GIT_HTTP_REMOTE_HELPER_FILE,
+])
+
+export const SQLITE_GIT_HTTP_BANNED_TEST_SYMBOLS = new Set(
+  [...SQLITE_APP_BANNED_TEST_SYMBOLS].filter((sym) => sym !== 'startGitHttpRemote'),
+)
+
+export const BANNED_SQLITE_GIT_HTTP_IMPORTS = new Set(
+  [...BANNED_SQLITE_INMEMORY_IMPORTS].filter(
+    (spec) => spec !== 'node:child_process' && spec !== 'child_process',
+  ),
+)
+
+export function analyzeSqliteGitHttpBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean } {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+  ) {
+    return { violations: [], valueImports: [], usesGitHttpRemote: false }
+  }
+  if (relPath === GIT_HTTP_REMOTE_HELPER_FILE) {
+    return { violations: [], valueImports: [], usesGitHttpRemote: true }
+  }
+  const isAudited = SQLITE_GIT_HTTP_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const source = parseCachedSourceFile(relPath, text)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  const gitChildProcNames = new Set<string>()
+  const gitChildProcImportIds = new Set<ts.Identifier>()
+
+  if (SQLITE_APP_UNRESETTABLE_SINGLETONS.has(relPath) && !isAudited) {
+    violations.add(`unresettable-singleton:${relPath}`)
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && !isAudited) {
+        const spec = node.moduleSpecifier.text
+        if (isTestSide && BANNED_SQLITE_GIT_HTTP_IMPORTS.has(spec)) {
+          violations.add(`banned-import:${spec}`)
+        }
+        if (isTestSide && (spec === 'node:child_process' || spec === 'child_process')) {
+          if (clause?.name) violations.add(`banned-child-process-import:default`)
+          if (!clause?.namedBindings || !ts.isNamedImports(clause.namedBindings)) {
+            violations.add(`banned-child-process-import:namespace`)
+          } else {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              if (orig === 'execFileSync' || orig === 'spawnSync') {
+                gitChildProcNames.add(el.name.text)
+                gitChildProcImportIds.add(el.name)
+              } else {
+                violations.add(`banned-child-process-import:${orig}`)
+              }
+            }
+          }
+        }
+        if (spec === '@agent-workflow/system-mocks') {
+          violations.add('banned-import:system-mocks')
+        }
+        if (isTestSide && clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue
+            const orig = (el.propertyName ?? el.name).text
+            if (SQLITE_GIT_HTTP_BANNED_TEST_SYMBOLS.has(orig)) {
+              violations.add(`banned-sym:${orig}`)
+            }
+          }
+        }
+        const resolved = resolveImport(relPath, spec)
+        if (resolved) valueImports.add(resolved)
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      !isAudited
+    ) {
+      const resolved = resolveImport(relPath, node.moduleSpecifier.text)
+      if (resolved) valueImports.add(resolved)
+    } else if (!isAudited && isTestSide && ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (
+          (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+          isMinDefaultTimeoutSpecifier(relPath, arg.text, resolveImport)
+        ) {
+          violations.add('min-default-timeout:dynamic-import-disallowed')
+        }
+      }
+      if (ts.isIdentifier(expr)) {
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+          violations.add(`test-global:${expr.text}`)
+        }
+        if (SQLITE_GIT_HTTP_BANNED_TEST_SYMBOLS.has(expr.text)) {
+          violations.add(`banned-call:${expr.text}`)
+        }
+        if (gitChildProcNames.has(expr.text)) {
+          const firstArg = node.arguments[0] ? unwrapExpr(node.arguments[0]) : undefined
+          const isGitCmd =
+            firstArg !== undefined &&
+            (ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg)) &&
+            firstArg.text === 'git'
+          if (!isGitCmd) {
+            violations.add(`banned-child-process-cmd:${expr.text}`)
+          }
+        }
+        if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
+          const third = unwrapExpr(node.arguments[2]!)
+          if (isExactSqliteOnlyProviderOption(third)) {
+            // Exact single-key literal `{ providers: ['sqlite'] }` is SQLite-only safe.
+          } else if (ts.isObjectLiteralExpression(third)) {
+            for (const p of third.properties) {
+              if (ts.isSpreadAssignment(p)) violations.add('provider-override:spread')
+              else if (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) {
+                if (ts.isComputedPropertyName(p.name)) violations.add('provider-override:computed')
+                else {
+                  const key =
+                    ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : null
+                  if (key === 'providers') violations.add('provider-override')
+                }
+              }
+            }
+          } else {
+            violations.add('provider-override:dynamic')
+          }
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (
+            recv.text === 'Bun' &&
+            (prop === 'spawn' || prop === 'spawnSync' || prop === 'serve')
+          ) {
+            violations.add(`bun-io:Bun.${prop}`)
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg)) violations.add('process-env-write')
+              else if (isMutableGlobalObjectExpr(firstArg)) {
+                violations.add(`global-write:${recv.text}.${prop}`)
+              }
+            }
+          }
+        }
+      }
+    } else if (!isAudited && isTestSide && ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr) && (expr.text === 'WebSocket' || expr.text === 'Worker')) {
+        violations.add(`new:${expr.text}`)
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      ts.isBinaryExpression(node) &&
+      ASSIGNMENT_OPS.has(node.operatorToken.kind)
+    ) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (!isAudited && isTestSide && ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+
+  if (isTestSide && !isAudited && gitChildProcNames.size > 0) {
+    const checkChildProcEscapes = (node: ts.Node) => {
+      if (
+        ts.isIdentifier(node) &&
+        gitChildProcNames.has(node.text) &&
+        !gitChildProcImportIds.has(node)
+      ) {
+        const p = node.parent
+        const isDirectCall = Boolean(p && ts.isCallExpression(p) && p.expression === node)
+        const isImportOrProp = Boolean(
+          p &&
+          (ts.isImportSpecifier(p) ||
+            (ts.isPropertyAccessExpression(p) && p.name === node) ||
+            (ts.isPropertyAssignment(p) && p.name === node) ||
+            ts.isTypeReferenceNode(p) ||
+            ts.isTypeQueryNode(p)),
+        )
+        if (!isDirectCall && !isImportOrProp) {
+          violations.add(`banned-child-process-escape:${node.text}`)
+        }
+      }
+      ts.forEachChild(node, checkChildProcEscapes)
+    }
+    checkChildProcEscapes(source)
+  }
+
+  if (isTestSide && !isAudited) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+  }
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+    usesGitHttpRemote: false,
+  }
+}
+
+export function collectTransitiveSqliteGitHttpBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }
+  >,
+): { violations: string[]; usesGitHttpRemote: boolean } {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  let usesGitHttpRemote = false
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeSqliteGitHttpBatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    if (result.usesGitHttpRemote) usesGitHttpRemote = true
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return { violations: violations.sort((a, b) => a.localeCompare(b)), usesGitHttpRemote }
+}
+
+export const MIGRATION_PG_V2_V3_EXCLUDED_FILENAME_RE = /(?:^|[-/])switch(?:[-.]|$)|pre-seq/
+
+export const MIGRATION_PG_V2_V3_HARNESS_CALLEES = new Set([
+  'describeV2Providers',
+  'describeV3Providers',
+  'describeV3CrossProvider',
+])
+
+export const MIGRATION_PG_V2_V3_BANNED_TEST_SYMBOLS = new Set([
+  ...SQLITE_APP_BANNED_TEST_SYMBOLS,
+  'describeV1Providers',
+  'describeQ3PhaseBoundary',
+  'describeQ3PhaseBoundaries',
+  'describeRfc398Postgresql',
+  'registerMatrixCase',
+  'registerCompositeResolutionCase',
+])
+
+export const MIGRATION_PG_V2_V3_AUDITED_SUPPORT_FILES = new Set([
+  ...SQLITE_APP_AUDITED_SUPPORT_FILES,
+  MIN_DEFAULT_TIMEOUT_HELPER_FILE,
+  'packages/backend/tests/helpers/rfc395V1Harness.ts',
+  'packages/backend/tests/helpers/rfc395V2Harness.ts',
+  'packages/backend/tests/helpers/rfc395V3Harness.ts',
+  'packages/backend/tests/helpers/rfc395R2Harness.ts',
+  'packages/backend/tests/helpers/rfc395FixtureGeneration.ts',
+  'packages/backend/tests/helpers/rfc395FixturePostgresql.ts',
+  'packages/backend/tests/helpers/rfc395SourceManifestFixture.ts',
+  'packages/backend/tests/helpers/nativeTransactions.ts',
+  'packages/backend/tests/helpers/rfc395R2Schema.ts',
+  'packages/backend/tests/helpers/rfc395V2MemorySink.ts',
+  'packages/backend/tests/helpers/rfc395V3SwitchFixture.ts',
+  'packages/backend/tests/helpers/rfc395V3/sourceSeeds.ts',
+  'packages/backend/tests/helpers/rfc395V2/sourceOverride.ts',
+  'packages/backend/tests/helpers/rfc395V2/integration.ts',
+  'packages/backend/tests/helpers/rfc395V2/integrationFixtures.ts',
+  'packages/backend/tests/helpers/rfc395V2/archivedHistoryFixtures.ts',
+  'packages/backend/tests/helpers/rfc395V2/collabFixtures.ts',
+  'packages/backend/tests/helpers/rfc395V2/contentFixtures.ts',
+  'packages/backend/tests/helpers/rfc395V2/runFixtures.ts',
+  'packages/backend/tests/helpers/rfc395V2/taskFixtures.ts',
+  'packages/backend/tests/helpers/rfc626CollabContentFixtures.ts',
+  'packages/backend/tests/helpers/rfc626RunConversion.ts',
+  'packages/backend/tests/helpers/model/index.ts',
+  'packages/backend/tests/helpers/model/mixedIntegration.ts',
+  'packages/backend/tests/helpers/legacyCapabilitySeed.ts',
+  'packages/backend/tests/helpers/taskExecutionParticipantBindings.ts',
+  'packages/backend/tests/helpers/taskMembershipFacts.ts',
+  'packages/backend/tests/rfc395-v2-generic-fixtures.test.ts',
+  'packages/backend/tests/rfc626-engine-fixtures.test.ts',
+  'packages/backend/tests/rfc626-target-fixtures.test.ts',
+])
+
+export function analyzeMigrationPgV2V3BatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean } {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
+  ) {
+    return { violations: [], valueImports: [], usesV2V3Harness: false }
+  }
+  const isAudited = MIGRATION_PG_V2_V3_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const source = parseCachedSourceFile(relPath, text)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  let usesV2V3Harness = false
+
+  if (isTestSide && !isAudited && MIGRATION_PG_V2_V3_EXCLUDED_FILENAME_RE.test(relPath)) {
+    violations.add('migration-v2v3:excluded-filename')
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && !isAudited) {
+        const spec = node.moduleSpecifier.text
+        if (isTestSide && BANNED_SQLITE_INMEMORY_IMPORTS.has(spec)) {
+          violations.add(`banned-import:${spec}`)
+        }
+        if (spec === '@agent-workflow/system-mocks') {
+          violations.add('banned-import:system-mocks')
+        }
+        if (isTestSide && isMinDefaultTimeoutSpecifier(relPath, spec, resolveImport)) {
+          if (clause?.name) violations.add('min-default-timeout:default-import-disallowed')
+          if (!clause?.namedBindings || !ts.isNamedImports(clause.namedBindings)) {
+            violations.add('min-default-timeout:namespace-import-disallowed')
+          } else {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              if (orig !== 'ensureMinDefaultTimeout') {
+                violations.add(`min-default-timeout:banned-import-symbol:${orig}`)
+              }
+            }
+          }
+        }
+        if (isTestSide && clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue
+            const orig = (el.propertyName ?? el.name).text
+            if (MIGRATION_PG_V2_V3_BANNED_TEST_SYMBOLS.has(orig)) {
+              violations.add(`banned-sym:${orig}`)
+            }
+          }
+        }
+        const resolved = resolveImport(relPath, spec)
+        if (resolved && resolved.startsWith('packages/backend/tests/')) {
+          valueImports.add(resolved)
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      !isAudited
+    ) {
+      const spec = node.moduleSpecifier.text
+      if (isTestSide && isMinDefaultTimeoutSpecifier(relPath, spec, resolveImport)) {
+        violations.add('min-default-timeout:reexport-disallowed')
+      }
+      const resolved = resolveImport(relPath, spec)
+      if (resolved && resolved.startsWith('packages/backend/tests/')) {
+        valueImports.add(resolved)
+      }
+    } else if (!isAudited && isTestSide && ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (
+          (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+          isMinDefaultTimeoutSpecifier(relPath, arg.text, resolveImport)
+        ) {
+          violations.add('min-default-timeout:dynamic-import-disallowed')
+        }
+      }
+      if (ts.isIdentifier(expr)) {
+        if (MIGRATION_PG_V2_V3_HARNESS_CALLEES.has(expr.text)) {
+          usesV2V3Harness = true
+        }
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+          violations.add(`test-global:${expr.text}`)
+        }
+        if (MIGRATION_PG_V2_V3_BANNED_TEST_SYMBOLS.has(expr.text)) {
+          violations.add(`banned-call:${expr.text}`)
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (
+            recv.text === 'Bun' &&
+            (prop === 'spawn' || prop === 'spawnSync' || prop === 'serve')
+          ) {
+            violations.add(`bun-io:Bun.${prop}`)
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg)) violations.add('process-env-write')
+              else if (isMutableGlobalObjectExpr(firstArg)) {
+                violations.add(`global-write:${recv.text}.${prop}`)
+              }
+            }
+          }
+        }
+      }
+    } else if (!isAudited && isTestSide && ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(expr) &&
+        (expr.text === 'SQL' || expr.text === 'WebSocket' || expr.text === 'Worker')
+      ) {
+        violations.add(`new:${expr.text}`)
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      ts.isBinaryExpression(node) &&
+      ASSIGNMENT_OPS.has(node.operatorToken.kind)
+    ) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (!isAudited && isTestSide && ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  if (isTestSide && !isAudited) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+  }
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+    usesV2V3Harness,
+  }
+}
+
+export function collectTransitiveMigrationPgV2V3BatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }
+  >,
+): { violations: string[]; usesV2V3Harness: boolean } {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  let usesV2V3Harness = false
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeMigrationPgV2V3BatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    if (result.usesV2V3Harness) usesV2V3Harness = true
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return { violations: violations.sort((a, b) => a.localeCompare(b)), usesV2V3Harness }
+}
+
 export interface ComputedBackendSharedPools {
   readonly sharedBatchPoolFiles: string[]
   readonly sharedCorpusClusterFiles: string[]
@@ -2280,6 +3591,8 @@ export interface ComputedBackendSharedPools {
   readonly sqliteAppCorpusClusterFiles: string[]
   readonly pureSqliteUnitBatchFiles: string[]
   readonly pureSqliteMigrationTestFiles: string[]
+  readonly sqliteGitHttpBatchPoolFiles: string[]
+  readonly migrationPgV2V3BatchPoolFiles: string[]
 }
 
 export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackendSharedPools {
@@ -2293,6 +3606,14 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
   const migrationCache = new Map<string, { violations: string[]; valueImports: string[] }>()
   const inMemoryCache = new Map<string, { violations: string[]; valueImports: string[] }>()
   const appCache = new Map<string, { violations: string[]; valueImports: string[] }>()
+  const gitHttpCache = new Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }
+  >()
+  const migV2V3Cache = new Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }
+  >()
   const pgMemo = new Map<string, boolean>()
 
   const sharedBatchPoolFiles: string[] = []
@@ -2303,6 +3624,8 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
   const sqliteAppCorpusClusterFiles: string[] = []
   const pureSqliteUnitBatchFiles: string[] = []
   const pureSqliteMigrationTestFiles: string[] = []
+  const sqliteGitHttpBatchPoolFiles: string[] = []
+  const migrationPgV2V3BatchPoolFiles: string[] = []
 
   for (const file of coreTests) {
     const ro = collectTransitiveSharedBatchPurity(file, readSource, resolveImport, sharedCache)
@@ -2351,12 +3674,33 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
       if (!usesPostgresqlTransitively(file, readSource, resolveImport, pgMemo)) {
         pureSqliteUnitBatchFiles.push(file)
       }
+      continue
+    }
+
+    const gitHttp = collectTransitiveSqliteGitHttpBatchPurity(
+      file,
+      readSource,
+      resolveImport,
+      gitHttpCache,
+    )
+    if (gitHttp.usesGitHttpRemote && gitHttp.violations.length === 0) {
+      sqliteGitHttpBatchPoolFiles.push(file)
     }
   }
 
   for (const file of migrationTests) {
     if (!usesPostgresqlTransitively(file, readSource, resolveImport, pgMemo)) {
       pureSqliteMigrationTestFiles.push(file)
+      continue
+    }
+    const v2v3 = collectTransitiveMigrationPgV2V3BatchPurity(
+      file,
+      readSource,
+      resolveImport,
+      migV2V3Cache,
+    )
+    if (v2v3.usesV2V3Harness && v2v3.violations.length === 0) {
+      migrationPgV2V3BatchPoolFiles.push(file)
     }
   }
 
@@ -2370,5 +3714,7 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
     sqliteAppCorpusClusterFiles: sort(sqliteAppCorpusClusterFiles),
     pureSqliteUnitBatchFiles: sort(pureSqliteUnitBatchFiles),
     pureSqliteMigrationTestFiles: sort(pureSqliteMigrationTestFiles),
+    sqliteGitHttpBatchPoolFiles: sort(sqliteGitHttpBatchPoolFiles),
+    migrationPgV2V3BatchPoolFiles: sort(migrationPgV2V3BatchPoolFiles),
   }
 }

@@ -22,22 +22,22 @@ import { Hono } from 'hono'
 import { ROUTE_BACKED_POINTS } from '@agent-workflow/shared'
 import {
   assertRouteMetaCoverage,
-  registerRoute,
-  resetRouteMetaRegistry,
   routeMetaCoverage,
   RouteMetaError,
 } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 const OK = () => new Response('ok')
 
 beforeEach(() => {
-  resetRouteMetaRegistry()
+  useScopedRouteRegistry({ reset: true })
 })
 
 /** Declare one route for every route-backed point, so the reverse check is satisfied. */
 function declareEveryPoint(app: Hono): void {
+  const routes = useScopedRouteRegistry()
   for (const [i, p] of ROUTE_BACKED_POINTS.entries()) {
-    registerRoute(
+    routes.registerRoute(
       app,
       {
         method: 'GET',
@@ -96,8 +96,9 @@ describe('RFC-247 T4 — reverse: a point no route references fails the boot', (
     const app = new Hono()
     // declare everything EXCEPT one point
     const [orphan, ...rest] = ROUTE_BACKED_POINTS
+    const routes = useScopedRouteRegistry()
     for (const [i, p] of rest.entries()) {
-      registerRoute(
+      routes.registerRoute(
         app,
         {
           method: 'GET',
@@ -118,8 +119,9 @@ describe('RFC-247 T4 — reverse: a point no route references fails the boot', (
   test('the thrown message explains WHY an unrouted point is a defect', () => {
     const app = new Hono()
     const [, ...rest] = ROUTE_BACKED_POINTS
+    const routes = useScopedRouteRegistry()
     for (const [i, p] of rest.entries()) {
-      registerRoute(
+      routes.registerRoute(
         app,
         {
           method: 'GET',
@@ -157,7 +159,7 @@ describe('RFC-247 T4 — reverse: a point no route references fails the boot', (
 
 describe('RFC-247 T4 — the real app satisfies both directions', () => {
   test('every ROUTE_BACKED point is referenced by at least one production route', async () => {
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     // Importing server.ts registers nothing on its own; createComposedApp does the
     // mounting, and it runs assertRouteMetaCoverage itself. If the production
     // app violated either direction, every backend test that builds an app

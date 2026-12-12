@@ -7,50 +7,42 @@
 //  - splitStructuralPath resolves the repo by the diff's EXPLICIT repoKey
 //    field, never by prefix shape (F-04).
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '../src/i18n'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn().mockImplementation((url: string) => {
-        if (url.includes('/file-symbols')) {
-          return Promise.resolve({
-            lang: 'typescript',
-            status: 'ok',
-            symbols: [
-              {
-                name: 'charge',
-                qualifiedName: 'OrderService.charge',
-                kind: 'method',
-                range: { startLine: 7, endLine: 9 },
-              },
-            ],
-          })
-        }
-        if (url.includes('/file-content')) {
-          return Promise.resolve({ exists: true, content: 'line1\nline2\n', size: 12 })
-        }
-        return Promise.resolve({ targets: [] })
-      }),
-    },
-  }
-})
-
+import { api } from '../src/api/client'
 import { SequenceDiagram } from '../src/components/structure/SequenceDiagram'
 import { SourcePane, splitStructuralPath } from '../src/components/code/SourcePane'
 import { buildSequence } from '../src/lib/sequence'
 import type { StructuralDiff } from '@agent-workflow/shared'
 
+beforeEach(() => {
+  vi.spyOn(api, 'get').mockImplementation((url: string) => {
+    if (url.includes('/file-symbols')) {
+      return Promise.resolve({
+        lang: 'typescript',
+        status: 'ok',
+        symbols: [
+          {
+            name: 'charge',
+            qualifiedName: 'OrderService.charge',
+            kind: 'method',
+            range: { startLine: 7, endLine: 9 },
+          },
+        ],
+      }) as never
+    }
+    if (url.includes('/file-content')) {
+      return Promise.resolve({ exists: true, content: 'line1\nline2\n', size: 12 }) as never
+    }
+    return Promise.resolve({ targets: [] }) as never
+  })
+})
+
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  vi.restoreAllMocks()
 })
 
 describe('splitStructuralPath (F-04)', () => {

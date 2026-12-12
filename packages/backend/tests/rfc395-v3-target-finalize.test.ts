@@ -1,5 +1,6 @@
 // RFC-395 V3-R: authored for T18; offline target receipts never activate runtime wiring.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
@@ -25,7 +26,7 @@ import { createHistoryVersion } from '@/platform/persistence/schema/history/comp
 import { r2Owner, r2Registry, parentTable, itemTable } from './helpers/rfc395R2Schema'
 
 // Native target installation, admission and finalization take about 13 s per CI-scaled case; allow 40 s.
-setDefaultTimeout(40000)
+ensureMinDefaultTimeout(40000)
 
 async function fixture(h: V3Harness) {
   await h.source.install()

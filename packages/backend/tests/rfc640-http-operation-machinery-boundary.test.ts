@@ -28,12 +28,8 @@ import type { Permission } from '@agent-workflow/shared'
 import ts from 'typescript'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { REQUEST_PRINCIPAL_KEY, type RequestPrincipal } from '@/platform/http/requestPrincipal'
-import {
-  attachRouteOperationSink,
-  registerRoute,
-  resetRouteMetaRegistry,
-  type RouteOperationRecord,
-} from '@/platform/http/routeRegistry'
+import { attachRouteOperationSink, type RouteOperationRecord } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { RFC640_OLD } from './helpers/rfc624MigrationReferenceRules'
 
 const BACKEND = resolve(import.meta.dir, '..')
@@ -264,7 +260,7 @@ describe('RFC-640 ③ —— 授权经 identity-access 绑定上的方法', () =
 
 describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
   beforeEach(() => {
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
   })
 
   const OK = () => new Response('ok')
@@ -301,8 +297,9 @@ describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
   }
 
   test('没有请求主体：无权限点的公开路由放行，有权限点的路由 401', async () => {
+    const routeRegistry = useScopedRouteRegistry()
     const target = app(null)
-    registerRoute(
+    routeRegistry.registerRoute(
       target,
       {
         method: 'GET',
@@ -314,7 +311,7 @@ describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
       },
       OK,
     )
-    registerRoute(
+    routeRegistry.registerRoute(
       target,
       {
         method: 'GET',
@@ -330,8 +327,9 @@ describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
   })
 
   test('never 路由拒 PAT（先于用途检查），仅限 MCP 的 PAT 走 REST 被拒、带 MCP 传输标记时放行，缺权限点 forbidden', async () => {
+    const routeRegistry = useScopedRouteRegistry()
     const routes = (target: Hono) => {
-      registerRoute(
+      routeRegistry.registerRoute(
         target,
         {
           method: 'GET',
@@ -342,7 +340,7 @@ describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
         },
         OK,
       )
-      registerRoute(
+      routeRegistry.registerRoute(
         target,
         {
           method: 'GET',
@@ -360,27 +358,28 @@ describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
       403,
       'token-forbidden-route',
     ])
-    resetRouteMetaRegistry()
+    routeRegistry.reset()
     expect(await call(routes(app(mcpOnly)), '/rfc640/allow')).toEqual([403, 'token-mcp-only'])
-    resetRouteMetaRegistry()
+    routeRegistry.reset()
     expect((await call(routes(app(mcpOnly, 'mcp')), '/rfc640/allow'))[0]).toBe(200)
-    resetRouteMetaRegistry()
+    routeRegistry.reset()
     expect(await call(routes(app(principal('session', []))), '/rfc640/allow')).toEqual([
       403,
       'forbidden',
     ])
-    resetRouteMetaRegistry()
+    routeRegistry.reset()
     expect(
       (await call(routes(app(principal('session', ['agents:read']))), '/rfc640/never'))[0],
     ).toBe(200)
   })
 
   test('操作记录读请求主体的 user.id，守护进程令牌的调用不记', async () => {
+    const routeRegistry = useScopedRouteRegistry()
     const records: RouteOperationRecord[] = []
     const build = (who: RequestPrincipal) => {
       const target = app(who)
       attachRouteOperationSink(target, { record: async (record) => void records.push(record) })
-      registerRoute(
+      routeRegistry.registerRoute(
         target,
         {
           method: 'POST',
@@ -397,7 +396,7 @@ describe('RFC-640 ④ —— 闸门行为（纯 platform）', () => {
     await build(principal('session', ['agents:read'])).request('/rfc640/tasks/t1/cancel', {
       method: 'POST',
     })
-    resetRouteMetaRegistry()
+    routeRegistry.reset()
     await build(principal('daemon', ['agents:read'])).request('/rfc640/tasks/t2/cancel', {
       method: 'POST',
     })

@@ -8,7 +8,8 @@
 //
 // The first group drives the sink by hand and needs nothing but the sink; the second runs
 // the engine against it, with an automatic conversion plan in the run row.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { join } from 'node:path'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
@@ -48,7 +49,7 @@ import {
 
 // Installing the whole target schema and committing against it takes about 17 s per case on a
 // CI-scaled PostgreSQL (the figure rfc395-v3-sink.test.ts measured); allow 60 s.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const LOAD_REJECTED = 'v3-target-load-rejected'
 const stateKey = (id: string) => sourceKey('maintenance_state', id)

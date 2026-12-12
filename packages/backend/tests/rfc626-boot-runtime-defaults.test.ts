@@ -9,7 +9,8 @@
 // - An unproven config.json (or no captured fact) cannot occur once the environment check ran;
 //   meeting it in the automatic conversion is an engine error. Operator resolution keeps the
 //   row and table blocks.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   conversion,
   judgeRuntimeConfigFile,
@@ -27,7 +28,7 @@ import { describeV2Providers, emptyV2Content } from './helpers/rfc395V2Harness'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const enoent = Object.assign(new Error('no such file'), { code: 'ENOENT' })

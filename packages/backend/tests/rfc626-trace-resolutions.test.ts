@@ -14,7 +14,8 @@
 // A run that has neither kind of record is traced exactly as before: no new field appears.
 // The cases run the real engine, sink, finalize and metadata store on a real target; the
 // replay port here does what the composition's does (explain the row by converting again).
-import { describe, setDefaultTimeout, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { rowBlock } from '@/platform/persistence/migration/conversion/blockCodes'
 import { TASK_FACTS } from '@/platform/persistence/migration/conversion/lookups/keys'
@@ -61,7 +62,7 @@ import {
 
 // Installing the fixture schema, converting into it, finalizing and replaying takes a few
 // seconds per case on a CI-scaled PostgreSQL; 60 s leaves the margin the other target tests use.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const scratch = scratchRoots()
 const dangling = { policies: keepPolicies }

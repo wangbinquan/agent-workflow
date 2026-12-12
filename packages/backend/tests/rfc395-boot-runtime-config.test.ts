@@ -1,5 +1,6 @@
 // RFC-395 B-5: preserve explicit runtime choices and block unproven legacy defaults.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   conversion,
   runtimeConfigEnvironment,
@@ -18,7 +19,7 @@ import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
 
 // Slowest case took 3.52 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 const config: RuntimeConfigFact = {
   state: 'present',

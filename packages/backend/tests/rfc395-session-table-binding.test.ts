@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm'
 import { rawExec } from '@/platform/persistence/queryHelpers'
 // RFC-395 T18 X1: frozen provider clients and inherited transaction handles retain their bindings.
 import { expect, test } from 'bun:test'
+import { describeEachProvider } from './helpers/eachProvider'
 import { schemaFixtureDb } from './helpers/schemaFixture'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
@@ -45,22 +46,33 @@ test('a re-bound frozen client uses its explicit context without changing its pr
   expect(tablesOf({ session: { client } })).toBe(tables)
 })
 
-test('proxy and original SQLite handles share one transaction and roll back together', async () => {
-  const db = schemaFixtureDb()
-  db.run(sql.raw('CREATE TABLE x1_transaction_probe (value INTEGER NOT NULL)'))
-  const proxy = new Proxy(db, {})
-  try {
-    await expect(
-      databaseSessionFor(proxy).transaction(async () => {
-        expect(databaseTransactionIsActive(db)).toBe(true)
-        await databaseSessionFor(db).transaction(async (tx) => {
-          await rawExec(tx, sql.raw('INSERT INTO x1_transaction_probe VALUES (1)'))
-        })
-        throw new Error('rollback-proxy')
-      }),
-    ).rejects.toThrow('rollback-proxy')
-    expect(db.all(sql.raw('SELECT value FROM x1_transaction_probe'))).toEqual([])
-  } finally {
-    db.run(sql.raw('DROP TABLE x1_transaction_probe'))
-  }
-})
+// RFC-696 T2c (B6): keep DDL/DML transaction probing on an isolated per-test SQLite DB instead of
+// mutating the shared read-only `schemaFixtureDb()` reflection handle.
+describeEachProvider(
+  'proxy and original SQLite handles share one transaction and roll back together',
+  (harness) => {
+    test('rolls back nested writes through a proxy handle', async () => {
+      const db = harness.db
+      await rawExec(db, sql.raw('CREATE TABLE x1_transaction_probe (value INTEGER NOT NULL)'))
+      const proxy = new Proxy(db, {})
+      try {
+        await expect(
+          databaseSessionFor(proxy).transaction(async () => {
+            expect(databaseTransactionIsActive(db)).toBe(true)
+            await databaseSessionFor(db).transaction(async (tx) => {
+              await rawExec(tx, sql.raw('INSERT INTO x1_transaction_probe VALUES (1)'))
+            })
+            throw new Error('rollback-proxy')
+          }),
+        ).rejects.toThrow('rollback-proxy')
+        const rows = (db as unknown as { all(q: ReturnType<typeof sql.raw>): unknown[] }).all(
+          sql.raw('SELECT value FROM x1_transaction_probe'),
+        )
+        expect(rows).toEqual([])
+      } finally {
+        await rawExec(db, sql.raw('DROP TABLE IF EXISTS x1_transaction_probe'))
+      }
+    })
+  },
+  { providers: ['sqlite'] },
+)

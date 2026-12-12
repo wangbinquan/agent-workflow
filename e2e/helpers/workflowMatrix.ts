@@ -395,9 +395,9 @@ export function createWorkflowMatrixHarness(
         // 计数全部翻倍；置 0 即退化成 1+defaultNodeRetries，逐字等于 RFC-313 落地前。
         sessionRestartBudget: 0,
         defaultPerNodeTimeoutMs: 2_000,
-        // RFC-634: allow 4 concurrent matrix tasks (including multi-branch fanout/DAG nodes)
-        // without queueing behind the default 4-node limit.
-        maxConcurrentNodes: 8,
+        // RFC-634 / RFC-696 T3c: allow up to 6 concurrent matrix tasks (including multi-branch
+        // fanout/DAG nodes) without queueing behind the default 4-node limit.
+        maxConcurrentNodes: 12,
       },
     })
 

@@ -7,7 +7,8 @@ import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/appli
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 import { createLogger } from '@/platform/logging/logger'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +41,8 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { composeUnstartedApplication } from './helpers/providerHttpApplication'
 import { standaloneSelections } from '@/bootstrap/standalone'
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
+
+const scopedSpies = useScopedSpy()
 
 function fixture(harness: ProviderDatabaseHarness) {
   const appHome = mkdtempSync(join(tmpdir(), 'rfc391-'))
@@ -160,7 +163,7 @@ describeEachProvider('RFC-391 neutral application and session behavior', (harnes
     const events: string[] = []
     const originalCore = adapter.core
     const originalAfter = adapter.afterCore
-    const core = spyOn(adapter, 'core').mockImplementation((input) => {
+    const core = scopedSpies.spy(adapter, 'core').mockImplementation((input) => {
       events.push('core')
       const selected = originalCore(input)
       return {
@@ -178,18 +181,17 @@ describeEachProvider('RFC-391 neutral application and session behavior', (harnes
         },
       }
     })
-    const after = spyOn(adapter, 'afterCore').mockImplementation(async (value) => {
+    const after = scopedSpies.spy(adapter, 'afterCore').mockImplementation(async (value) => {
       events.push('after-core')
       await originalAfter(value)
     })
     const originalResources = resourceCatalog.composeDaemonResourceCatalogModules
-    const resources = spyOn(
-      resourceCatalog,
-      'composeDaemonResourceCatalogModules',
-    ).mockImplementation((input) => {
-      events.push('resources')
-      return originalResources(input)
-    })
+    const resources = scopedSpies
+      .spy(resourceCatalog, 'composeDaemonResourceCatalogModules')
+      .mockImplementation((input) => {
+        events.push('resources')
+        return originalResources(input)
+      })
     try {
       const unstarted = await composeUnstartedApplication((scope) =>
         f.compose({ kind: 'unstarted', scope }),

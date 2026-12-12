@@ -1,7 +1,8 @@
 // SQL AST reuse must keep every original prepare/all, decoder and statement
 // boundary. Proxy probes stop at the actual client boundary, without PG I/O.
 import { patchTaskFixture, taskFixture, workflowFixture, readTaskFixtures } from './helpers/model'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { createHash } from 'node:crypto'
 import { Name, Param, Placeholder, SQL, StringChunk } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -20,6 +21,8 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import type { RecordedStatement, StatementRecording } from './helpers/statementRecorder'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+
+const scopedSpies = useScopedSpy()
 
 const T0 = 1_700_000_000_000
 const actor = buildActor({
@@ -130,29 +133,27 @@ function observeCountCompilation(db: PersistenceDb) {
   const originalBuild = SQLiteDialect.prototype.buildSelectQuery
   const originalCompile = SQLiteDialect.prototype.sqlToQuery
   let generations = 0
-  const build = spyOn(SQLiteDialect.prototype, 'buildSelectQuery').mockImplementation(function (
-    this: SQLiteDialect,
-    input: Parameters<typeof originalBuild>[0],
-  ) {
-    const result = originalBuild.call(this, input)
-    if (Object.keys(input.fields).join(',') === 'value') {
-      generations += 1
-      roots.add(result)
-    }
-    return result
-  })
-  const compile = spyOn(SQLiteDialect.prototype, 'sqlToQuery').mockImplementation(function (
-    this: SQLiteDialect,
-    query: SQL,
-  ) {
-    const before = roots.has(query) ? snapshot(query) : undefined
-    const result = originalCompile.call(this, query)
-    if (before !== undefined) {
-      expect(snapshot(query)).toBe(before)
-      retained.push({ root: query, before })
-    }
-    return result
-  })
+  const build = scopedSpies
+    .spy(SQLiteDialect.prototype, 'buildSelectQuery')
+    .mockImplementation(function (this: SQLiteDialect, input: Parameters<typeof originalBuild>[0]) {
+      const result = originalBuild.call(this, input)
+      if (Object.keys(input.fields).join(',') === 'value') {
+        generations += 1
+        roots.add(result)
+      }
+      return result
+    })
+  const compile = scopedSpies
+    .spy(SQLiteDialect.prototype, 'sqlToQuery')
+    .mockImplementation(function (this: SQLiteDialect, query: SQL) {
+      const before = roots.has(query) ? snapshot(query) : undefined
+      const result = originalCompile.call(this, query)
+      if (before !== undefined) {
+        expect(snapshot(query)).toBe(before)
+        retained.push({ root: query, before })
+      }
+      return result
+    })
   // Epoch-2 row-rule translation binds prepareQuery on the live session at
   // construction. A later prototype spy cannot observe that captured method.
   // Observe the same decorated session used by both native query builders.
@@ -160,23 +161,22 @@ function observeCountCompilation(db: PersistenceDb) {
     InstanceType<typeof BunSQLSession>,
     'prepareQuery'
   >
-  const prepare = spyOn(session, 'prepareQuery')
-  const nativeAll = spyOn(BunPreparedQuery.prototype, 'all')
-  const remoteExecute = spyOn(BunSQLPreparedQuery.prototype, 'execute')
+  const prepare = scopedSpies.spy(session, 'prepareQuery')
+  const nativeAll = scopedSpies.spy(BunPreparedQuery.prototype, 'all')
+  const remoteExecute = scopedSpies.spy(BunSQLPreparedQuery.prototype, 'execute')
   const originalPgBuild = PgDialect.prototype.buildSelectQuery
-  const pgBuild = spyOn(PgDialect.prototype, 'buildSelectQuery').mockImplementation(function (
-    this: PgDialect,
-    input: Parameters<typeof originalPgBuild>[0],
-  ) {
-    const result = originalPgBuild.call(this, input)
-    if (Object.keys(input.fields).join(',') === 'value') {
-      generations += 1
-      roots.add(result)
-    }
-    return result
-  })
+  const pgBuild = scopedSpies
+    .spy(PgDialect.prototype, 'buildSelectQuery')
+    .mockImplementation(function (this: PgDialect, input: Parameters<typeof originalPgBuild>[0]) {
+      const result = originalPgBuild.call(this, input)
+      if (Object.keys(input.fields).join(',') === 'value') {
+        generations += 1
+        roots.add(result)
+      }
+      return result
+    })
   const originalPgCompile = PgDialect.prototype.sqlToQuery
-  const pgCompile = spyOn(PgDialect.prototype, 'sqlToQuery').mockImplementation(function (
+  const pgCompile = scopedSpies.spy(PgDialect.prototype, 'sqlToQuery').mockImplementation(function (
     this: PgDialect,
     ...args: Parameters<typeof originalPgCompile>
   ) {
@@ -370,7 +370,7 @@ test('real client keeps every failed dispatch, fresh arrays and independent sche
   const roots: SQL[] = []
   let previousRoots = new Set<SQL>()
   const originalCompile = PgDialect.prototype.sqlToQuery
-  const compile = spyOn(PgDialect.prototype, 'sqlToQuery').mockImplementation(function (
+  const compile = scopedSpies.spy(PgDialect.prototype, 'sqlToQuery').mockImplementation(function (
     this: PgDialect,
     query: SQL,
     source: Parameters<typeof originalCompile>[1],
@@ -436,16 +436,15 @@ test('a failed first SQL AST generation is not retained and retries preserve the
   const original = PgDialect.prototype.buildSelectQuery
   const firstFailure = new Error('w25-first-real-count-generation')
   let fail = true
-  const generate = spyOn(PgDialect.prototype, 'buildSelectQuery').mockImplementation(function (
-    this: PgDialect,
-    input: Parameters<typeof original>[0],
-  ) {
-    if (fail && Object.keys(input.fields).join(',') === 'value') {
-      fail = false
-      throw firstFailure
-    }
-    return original.call(this, input)
-  })
+  const generate = scopedSpies
+    .spy(PgDialect.prototype, 'buildSelectQuery')
+    .mockImplementation(function (this: PgDialect, input: Parameters<typeof original>[0]) {
+      if (fail && Object.keys(input.fields).join(',') === 'value') {
+        fail = false
+        throw firstFailure
+      }
+      return original.call(this, input)
+    })
   try {
     const owner = createTaskOverviewQuery(probe.db, taskMembershipSubquery)
     await expectCause(owner.load({ actor, since: T0 }), firstFailure)

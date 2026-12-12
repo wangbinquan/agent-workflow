@@ -16,7 +16,8 @@
 //   - an unreadable cache URL keeps the task, linked to the cache by URL hash;
 //   - a task whose owner is gone is kept with the owner cleared;
 //   - ending a task takes its cancelable children along, level by level.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 import {
   runConversion as runContribution,
@@ -51,7 +52,7 @@ import { runValues } from './helpers/rfc395V2/runFixtures'
 import { repoRow, taskRow, writeTaskFixture } from './helpers/rfc395V2/taskFixtures'
 
 // Each case runs one or two full task conversions on a real provider; allow 60 s.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const preparations: ConversionContribution = {
   rules: [preservedRule('task_workspace_preparations'), preservedRule('hosted_workspace_commands')],

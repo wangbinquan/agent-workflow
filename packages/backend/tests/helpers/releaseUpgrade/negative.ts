@@ -35,7 +35,9 @@ export async function missingAliasProof(built: BuiltRelease): Promise<void> {
   const identity = String(receipt.created_at)
   invariant(copy.sqliteJournalAliases[identity]?.includes(receipt.hash), '0111 alias is present')
   delete (copy.sqliteJournalAliases as Record<string, readonly string[]>)[identity]
-  const db = new Database(built.sourcePath)
+  // RFC-696 T2b: open read-only so `missingAliasProof` never creates WAL sidecars while running
+  // concurrently with `buildExpectedCurrent` (exact `new Database` count === 1 preserved).
+  const db = new Database(built.sourcePath, { readonly: true })
   try {
     const fingerprint = collectSourceFingerprint(db)
     identifySource({ fingerprint, manifest })

@@ -4,7 +4,8 @@
 // past its 30 min deadline in `copying`. A chunk is now written with one multi-row INSERT per
 // batch and read back with one keyed SELECT per batch, and the read-back still proves that every
 // source row arrived exactly once and unchanged.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createPostgresqlCapabilities } from '@/platform/persistence/capabilities'
@@ -22,7 +23,7 @@ import type { LogicalTableContract } from '@/platform/persistence/schemaContract
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 
 // Native target installation takes a few seconds per case on CI.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 const OPERATION_ID = 'dbm_batched_copy_0001'
 const PLAN = buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {

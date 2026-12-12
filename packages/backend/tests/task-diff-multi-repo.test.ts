@@ -16,7 +16,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 //       is silently dropped; only the changed repo appears in output.
 
 import { workflowFixture } from './helpers/model'
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -75,7 +75,6 @@ async function buildHarness(repoCount: number): Promise<Harness> {
 
 // RFC-254: file:// git clone is slow on Windows; the default 5s timeout kills
 // the in-flight clone (reported as 'git clone failed'). 60s gives it headroom.
-setDefaultTimeout(60_000)
 
 describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
   let h: Harness
@@ -113,7 +112,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     expect(diff.truncated).toBe(false)
     expect(diff.diff).toContain('README.md')
     expect(diff.diff.includes('# === Repo:')).toBe(false)
-  })
+  }, 60_000)
 
   test('B17 two repos both with changes: concat with `# === Repo:` headers per repo in repoIndex order, baseCommit null', async () => {
     h = await buildHarness(2)
@@ -157,7 +156,7 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     // Each repo's own README change is in the diff body.
     expect(diff.diff).toContain('repo-A mutated')
     expect(diff.diff).toContain('repo-B mutated')
-  })
+  }, 60_000)
 
   test('B18 one of two repos has zero changes → its header + section is silently dropped', async () => {
     h = await buildHarness(2)
@@ -194,5 +193,5 @@ describe('RFC-066 PR-B T12 — getTaskDiff multi-repo concat', () => {
     // The clean repo's header is NOT emitted.
     expect(diff.diff.includes(`# === Repo: ${task.repos[1]!.worktreeDirName} ===`)).toBe(false)
     expect(diff.diff).toContain('repo-A mutated')
-  })
+  }, 60_000)
 })

@@ -41,6 +41,26 @@ import { createRfc395FixtureRuntime } from './rfc395FixturePostgresql'
 export const SOURCE_MANIFEST_PREPARE_MS = 90_000
 const kind = 'rfc395-source-manifest'
 const repositoryRoot = resolve(join(import.meta.dir, '../../../..'))
+// RFC-696 T1d: Process-local read-only cache of validated, deeply frozen manifests keyed by
+// (provider, ambientCacheRoot, key). Strictly bypassed whenever explicit `cacheRoot`, custom
+// `build`, custom `admitHistory`, or custom `identity` is supplied (keeping all rfc625 mutation /
+// tamper / isolation tests on the disk materialization path verbatim).
+const inProcessFrozenSourceManifests = new Map<string, SupportedSourceManifest>()
+
+function deepFreezePlain<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value
+  if (Object.isFrozen(value)) return value
+  if (Array.isArray(value)) {
+    for (const item of value) deepFreezePlain(item)
+  } else {
+    for (const item of Object.values(value as Record<string, unknown>)) deepFreezePlain(item)
+  }
+  return Object.freeze(value)
+}
+
+export function clearInProcessSourceManifestCacheForTests(): void {
+  inProcessFrozenSourceManifests.clear()
+}
 // RFC-632: Memoize only for the immutable canonical repositoryRoot; non-repo temp roots
 // (e.g. `rfc625-source-manifest-cache.test.ts` mutation tests) always hash live from disk.
 const canonicalImplementationDigestCache = new Map<string, Promise<string>>()
@@ -612,6 +632,24 @@ export async function prepareRfc395SourceManifest(
     const inputs = sourceManifestCacheInputs(options.provider, history, identity, pg)
     const key = fixtureCacheKey(kind, inputs)
     identityMs = performance.now() - keyStarted
+    const trimmedEnvRoot =
+      options.cacheRoot === undefined ? process.env[TEST_FIXTURE_CACHE_ENV]?.trim() : undefined
+    const ambientCacheRoot = trimmedEnvRoot && isAbsolute(trimmedEnvRoot) ? trimmedEnvRoot : null
+    const inProcessKey =
+      options.cacheRoot === undefined &&
+      !options.build &&
+      !options.admitHistory &&
+      !options.identity &&
+      ambientCacheRoot !== null
+        ? `${options.provider}\0${ambientCacheRoot}\0${key}`
+        : null
+    if (inProcessKey !== null) {
+      const cached = inProcessFrozenSourceManifests.get(inProcessKey)
+      if (cached !== undefined) {
+        state = 'hit'
+        return cached
+      }
+    }
     destination = await mkdtemp(join(tmpdir(), 'aw-r395-source-manifest-'))
     checkpoint()
     const materialized = await materializeTestFixture({
@@ -659,6 +697,11 @@ export async function prepareRfc395SourceManifest(
     validateManifest(envelope.manifest, options.provider, history, major)
     deserializeMs = performance.now() - decoding
     checkpoint()
+    if (inProcessKey !== null) {
+      const frozen = deepFreezePlain(envelope.manifest)
+      inProcessFrozenSourceManifests.set(inProcessKey, frozen)
+      return frozen
+    }
     return envelope.manifest
   } finally {
     clearTimeout(timer)

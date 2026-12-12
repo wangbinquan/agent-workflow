@@ -5,6 +5,7 @@
 import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { startGitHttpRemote, remoteUrlFor } from './helpers/gitHttpRemote'
 import { execFileSync } from 'node:child_process'
 import type { Hono } from 'hono'
@@ -73,6 +74,8 @@ async function req(app: Hono, path: string, init?: RequestInit): Promise<Respons
   })
 }
 
+const scopedEnv = useScopedEnv()
+
 beforeAll(async () => {
   await startGitHttpRemote()
 })
@@ -86,15 +89,12 @@ function registerProviderCachedRepoHttpCases(provider: ProviderHarness): void {
     application = undefined
     cleanup = undefined
     const tmp = mkdtempSync(join(tmpdir(), 'aw-cached-repos-http-'))
-    const previousAppHome = process.env.AGENT_WORKFLOW_HOME
     cleanup = () => {
       rmSync(tmp, { recursive: true, force: true })
-      if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = previousAppHome
     }
     const appHome = join(tmp, 'home')
     mkdirSync(appHome, { recursive: true })
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     const db = provider.db
     application = await createProviderHttpApplication(provider, {
       token: TOKEN,

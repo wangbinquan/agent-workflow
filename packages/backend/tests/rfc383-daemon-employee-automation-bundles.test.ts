@@ -2,7 +2,8 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-383: session identity, initialization and selected program reads, with former SQLite/PG controls.
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,6 +26,8 @@ import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBun
 import { seedBundleTask } from './helpers/daemonTaskExecutionBundle'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { composeTaskCancellation } from './helpers/taskCancellation'
+
+const scopedSpies = useScopedSpy()
 const homes: string[] = []
 function home() {
   const p = mkdtempSync(join(tmpdir(), 'rfc383-'))
@@ -39,11 +42,11 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
   test('construction is passive; complete frozen bundles share host tasks and the one writer', async () => {
     const f = employeeAutomationFixture(harness, home())
     const statements = harness.recordStatements()
-    const timer = spyOn(globalThis, 'setTimeout'),
-      interval = spyOn(globalThis, 'setInterval')
-    const employeeSpy = spyOn(employeeComposition, 'composeDigitalEmployee')
-    const reactionSpy = spyOn(reactionComposition, 'composeReactionExecutionProvider')
-    const agentSpy = spyOn(agentComposition, 'composeAgentActionExecution')
+    const timer = scopedSpies.spy(globalThis, 'setTimeout'),
+      interval = scopedSpies.spy(globalThis, 'setInterval')
+    const employeeSpy = scopedSpies.spy(employeeComposition, 'composeDigitalEmployee')
+    const reactionSpy = scopedSpies.spy(reactionComposition, 'composeReactionExecutionProvider')
+    const agentSpy = scopedSpies.spy(agentComposition, 'composeAgentActionExecution')
     try {
       const employee = composeDaemonDigitalEmployeeModules(f.employeeInput)
       const automation = composeDaemonDevelopmentAutomationModules({
@@ -88,7 +91,7 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
         expect(agentSpy.mock.calls[0]![0][key]).toBe(f.taskExecution.hostTasks[key])
       }
       statements.stop()
-      const analysis = spyOn(employee.writerCutover, 'analyze')
+      const analysis = scopedSpies.spy(employee.writerCutover, 'analyze')
       try {
         await employee.module.queries.getMigrationStatus()
         expect(analysis).toHaveBeenCalledTimes(1)
@@ -109,21 +112,20 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
       const f = employeeAutomationFixture(harness, home())
       const original = authoringStore.createDigitalEmployeeAuthoringPersistence
       const initializations: Record<string, number> = {}
-      const persistence = spyOn(
-        authoringStore,
-        'createDigitalEmployeeAuthoringPersistence',
-      ).mockImplementation((db) => {
-        const store = original(db)
-        return {
-          ...store,
-          async ensureTypePackage(...args) {
-            const { typeId, revision } = args[0].descriptor.typeRef
-            const key = typeId === 'graph-development' ? `${typeId}@${revision}` : typeId
-            initializations[key] = (initializations[key] ?? 0) + 1
-            return store.ensureTypePackage(...args)
-          },
-        }
-      })
+      const persistence = scopedSpies
+        .spy(authoringStore, 'createDigitalEmployeeAuthoringPersistence')
+        .mockImplementation((db) => {
+          const store = original(db)
+          return {
+            ...store,
+            async ensureTypePackage(...args) {
+              const { typeId, revision } = args[0].descriptor.typeRef
+              const key = typeId === 'graph-development' ? `${typeId}@${revision}` : typeId
+              initializations[key] = (initializations[key] ?? 0) + 1
+              return store.ensureTypePackage(...args)
+            },
+          }
+        })
       try {
         const session = composeDaemonDigitalEmployeeModules(f.employeeInput)
         const http = former ? composeDaemonDigitalEmployeeModules(f.employeeInput) : session
@@ -153,16 +155,15 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
       if (former) await f.employee.module.maintenance.ready()
       const original = authoringStore.createDigitalEmployeeAuthoringPersistence
       let attempts = 0
-      const persistence = spyOn(
-        authoringStore,
-        'createDigitalEmployeeAuthoringPersistence',
-      ).mockImplementation((db) => ({
-        ...original(db),
-        async ensureTypePackage() {
-          attempts++
-          throw new Error('initialization-unavailable')
-        },
-      }))
+      const persistence = scopedSpies
+        .spy(authoringStore, 'createDigitalEmployeeAuthoringPersistence')
+        .mockImplementation((db) => ({
+          ...original(db),
+          async ensureTypePackage() {
+            attempts++
+            throw new Error('initialization-unavailable')
+          },
+        }))
       try {
         const session = composeDaemonDigitalEmployeeModules(f.employeeInput)
         if (former) {
@@ -220,8 +221,11 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
           return { source: 'console.log("ok")', parameterValues: null }
         },
       }
-      const reaction = spyOn(reactionComposition, 'composeReactionExecutionProvider'),
-        fixtures = spyOn(fixtureComposition, 'createExecutionContractProgramFixtureAdapter')
+      const reaction = scopedSpies.spy(reactionComposition, 'composeReactionExecutionProvider'),
+        fixtures = scopedSpies.spy(
+          fixtureComposition,
+          'createExecutionContractProgramFixtureAdapter',
+        )
       try {
         composeDaemonDigitalEmployeeModules({
           ...f.employeeInput,
@@ -276,7 +280,7 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
       const signal = await entered.promise
       const registry = f.taskExecution.executionModule.runtimeRegistry
       const token = registry.tokenForTask(seeded.taskId)!
-      const cancellation = spyOn(f.taskExecution.cancellation, 'cancel')
+      const cancellation = scopedSpies.spy(f.taskExecution.cancellation, 'cancel')
       try {
         // Former SQLite constructed the facade per call, but it already reached the same registry (RFC-530: the
         // facade is a test helper now, handed the session's registry — there is no process-level one to reach).
@@ -330,7 +334,7 @@ describeEachProvider('RFC-383 HTTP uses the initialized session', (harness) => {
       dbVersion: 0,
       secretBox: createSecretBoxFromKey(Buffer.alloc(32, 8)),
     })
-    const constructEmployee = spyOn(employeeComposition, 'composeDigitalEmployee')
+    const constructEmployee = scopedSpies.spy(employeeComposition, 'composeDigitalEmployee')
     const http = opened.compose({
       digitalEmployee: f.employee,
       developmentAutomation: f.automation,

@@ -4,7 +4,8 @@ import { agentFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +19,8 @@ import * as deferredPreparation from '@/modules/task-execution/composition/defer
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskBundleInput, seedBundleTask, emptyWorkflow } from './helpers/daemonTaskExecutionBundle'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
+
+const scopedSpies = useScopedSpy()
 
 const homes: string[] = []
 function home() {
@@ -61,8 +64,8 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
   test('construction is passive, outputs are complete and frozen, session state is owned once', () => {
     const fixture = taskBundleInput(harness, home())
     const statements = harness.recordStatements()
-    const interval = spyOn(globalThis, 'setInterval')
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const interval = scopedSpies.spy(globalThis, 'setInterval')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     try {
       const first = fixture.compose(),
         second = fixture.compose()
@@ -113,7 +116,10 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
       const appHome = home(),
         fixture = taskBundleInput(harness, appHome, mode),
         bundle = fixture.compose()
-      const preparation = spyOn(deferredPreparation, 'composeDeferredRepositoryPreparation')
+      const preparation = scopedSpies.spy(
+        deferredPreparation,
+        'composeDeferredRepositoryPreparation',
+      )
       try {
         for (const [capture, clone, window] of [
           [{ pollMs: 100, consecutiveFailureLimit: 3 }, 12345, 23456],

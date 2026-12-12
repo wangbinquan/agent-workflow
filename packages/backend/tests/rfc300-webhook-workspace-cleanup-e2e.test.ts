@@ -14,7 +14,8 @@ import {
   parseGitUrl,
   type CodeHostEvent,
 } from '@agent-workflow/shared'
-import { afterEach, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeAll, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -53,18 +54,14 @@ import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-setDefaultTimeout(30_000)
 
+const scopedEnv = useScopedEnv()
 let currentRoot: string | null = null
-let previousHome: string | undefined
 let uninstallAfterCommitPump: (() => void) | null = null
 
 afterEach(() => {
   uninstallAfterCommitPump?.()
   uninstallAfterCommitPump = null
-  if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousHome
-  previousHome = undefined
   if (currentRoot !== null) rmSync(currentRoot, { recursive: true, force: true })
   currentRoot = null
 })
@@ -106,8 +103,7 @@ beforeAll(async () => {
 
 test('real Webhook remote/scratch done/canceled delete while failed/interrupted controls retain', async () => {
   currentRoot = mkdtempSync(join(tmpdir(), 'aw-rfc300-webhook-e2e-'))
-  previousHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = currentRoot
+  scopedEnv.set('AGENT_WORKFLOW_HOME', currentRoot)
   const configPath = join(currentRoot, 'config.json')
   writeFileSync(
     configPath,
@@ -436,12 +432,11 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
 
     await db.delete(webhookTriggers).where(eq(webhookTriggers.id, triggerId))
   }
-})
+}, 30_000)
 
 test('RFC-303 real GitLab close stops the task driver and prunes its remote workspace', async () => {
   currentRoot = mkdtempSync(join(tmpdir(), 'aw-rfc303-terminal-e2e-'))
-  previousHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = currentRoot
+  scopedEnv.set('AGENT_WORKFLOW_HOME', currentRoot)
   const configPath = join(currentRoot, 'config.json')
   writeFileSync(
     configPath,
@@ -703,4 +698,4 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
     await terminalControl.stop()
     await application.dispose()
   }
-})
+}, 30_000)

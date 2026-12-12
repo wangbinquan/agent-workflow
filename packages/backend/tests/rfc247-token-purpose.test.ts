@@ -16,16 +16,13 @@ import { describe, expect, test, beforeEach } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/http/errorResponse'
-import {
-  registerRoute,
-  resetRouteMetaRegistry,
-  type RouteMeta,
-} from '@/platform/http/routeRegistry'
+import type { RouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 
 const OK = () => new Response('ok')
 
 beforeEach(() => {
-  resetRouteMetaRegistry()
+  useScopedRouteRegistry({ reset: true })
 })
 
 function tokenActor(purpose: 'general' | 'mcp_only'): Actor {
@@ -45,7 +42,7 @@ function appWith(actor: Actor, meta: RouteMeta): Hono {
   }
   app.use('*', inject)
   app.onError(errorHandler)
-  registerRoute(app, meta, OK)
+  useScopedRouteRegistry().registerRoute(app, meta, OK)
   return app
 }
 

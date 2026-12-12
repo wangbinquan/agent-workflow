@@ -3,7 +3,8 @@ import * as collaborationComposition from '@/modules/collaboration/composition/c
 import * as decisionCommands from '@/modules/collaboration/composition/decisionCommands'
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
 
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +18,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { taskBundleInput, seedBundleTask } from './helpers/daemonTaskExecutionBundle'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { operationHandlesForInvoker } from './helpers/mcpOperationRecording'
+
+const scopedSpies = useScopedSpy()
 
 describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
   test('HTTP composition preserves member identity; HTTP and MCP launches submit to that exact coordinator', async () => {
@@ -32,10 +35,13 @@ describeEachProvider('RFC-382 task bundle HTTP injection', (harness) => {
       secretBox,
     })
     const core = opened.core
-    const decision = spyOn(decisionCommands, 'createClarifyDecisionCommand')
+    const decision = scopedSpies.spy(decisionCommands, 'createClarifyDecisionCommand')
     const bundle = composeDaemonTaskExecutionModules({ ...fixture.input, core })
-    const submit = spyOn(bundle.coordinator, 'submit')
-    const collaboration = spyOn(collaborationComposition, 'composeCollaborationRouteOperations')
+    const submit = scopedSpies.spy(bundle.coordinator, 'submit')
+    const collaboration = scopedSpies.spy(
+      collaborationComposition,
+      'composeCollaborationRouteOperations',
+    )
     const http = opened.compose({ taskExecution: bundle, resourceCatalog: fixture.resourceCatalog })
     try {
       expect(http.composition.taskExecution.tasks.operations).toBe(bundle.routes.tasks)

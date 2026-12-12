@@ -5,7 +5,8 @@
 // taken over with the set-aside missions listed instead of blocking the global row. A missing
 // global writer-state row is treated the same way instead of a table block. Operator
 // resolution still blocks.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
@@ -26,7 +27,7 @@ import {
 } from '@/platform/persistence/migration/conversion/migrationKey'
 import type { MigrationRecord } from '@/platform/persistence/migration/conversion/types'
 
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 test('a legacy mission is unfinished while terminal_at proves no end', () => {
   expect(legacyMissionUnfinished({ terminal_at: null })).toBe('open')

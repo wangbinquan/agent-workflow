@@ -97,15 +97,46 @@ export async function startGitHttpRemote(): Promise<number> {
       resolve(addr.port)
     })
   })
+  // RFC-696 T2c (B7): in shared git-http batches, keep the ephemeral localhost server resident
+  // across files and `unref()` it so Bun worker exit never hangs on an idle listener socket.
+  if (process.env.AW_TEST_SHARED_GIT_HTTP_BATCH === '1') {
+    srv.unref()
+  }
   server = srv
   return port
 }
 
+export function clearAllGitHttpBasicAuth(): void {
+  basicAuthRules.clear()
+}
+
+// RFC-696 T2c (B7): Self-register Basic-auth cleanup with `setup.ts` `afterEach` when loaded.
+const SETUP_AFTER_EACH_HOOKS_KEY = Symbol.for('agent-workflow.backendTestSetup.afterEachHooks')
+{
+  const holder = globalThis as Record<PropertyKey, unknown>
+  let hooks = holder[SETUP_AFTER_EACH_HOOKS_KEY] as
+    | Array<{ name: string; checkDanglingDepth?(): number; cleanup(): void }>
+    | undefined
+  if (hooks === undefined) {
+    hooks = []
+    holder[SETUP_AFTER_EACH_HOOKS_KEY] = hooks
+  }
+  if (!hooks.some((h) => h.name === 'gitHttpRemoteBasicAuth')) {
+    hooks.push({
+      name: 'gitHttpRemoteBasicAuth',
+      cleanup: clearAllGitHttpBasicAuth,
+    })
+  }
+}
+
 export function stopGitHttpRemote(): void {
+  basicAuthRules.clear()
+  if (process.env.AW_TEST_SHARED_GIT_HTTP_BATCH === '1') {
+    return
+  }
   server?.close()
   server = null
   port = null
-  basicAuthRules.clear()
 }
 
 /**

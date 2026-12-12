@@ -3,37 +3,14 @@
 // inside the operations surface while the page title and filters remain fixed.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test as base, type Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 import {
   routeTaskOperationsFixture,
   type TaskOperationsFixtureController,
 } from './task-operations-fixtures'
-
-const test = base.extend<{ isolatedDaemon: DaemonHandle }, { sharedDaemon: DaemonHandle }>({
-  sharedDaemon: [
-    // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
-      const handle = await startDaemon()
-      try {
-        await use(handle)
-      } finally {
-        await handle.stop()
-      }
-    },
-    { scope: 'worker' },
-  ],
-  // eslint-disable-next-line no-empty-pattern
-  isolatedDaemon: async ({}, use) => {
-    const handle = await startDaemon()
-    try {
-      await use(handle)
-    } finally {
-      await handle.stop()
-    }
-  },
-})
 
 async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
   await page.addInitScript(
@@ -124,10 +101,10 @@ test.describe('route-fixture task operations views', () => {
 
   test('task rows own vertical scrolling without moving the page title or filters', async ({
     page,
-    sharedDaemon,
+    daemon,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await openOperations(page, sharedDaemon)
+    await openOperations(page, daemon)
     const rootItems = page.locator('.task-operations__item[data-depth="0"]')
     await page.getByRole('button', { name: 'Load more tasks' }).click()
     await expect(rootItems.first()).toHaveAttribute('aria-setsize', '34')
@@ -186,10 +163,10 @@ test.describe('route-fixture task operations views', () => {
 
   test('1280px keeps 30+ tasks dense and paginates roots and child branches independently', async ({
     page,
-    sharedDaemon,
+    daemon,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await openOperations(page, sharedDaemon)
+    await openOperations(page, daemon)
 
     // RFC-311 T27:根层列表窗口化后 DOM 只保留可视窗口 ± overscan,"全部已加载
     // 行都在 DOM 里"不再成立。集合大小改由每行的 aria-setsize 承载(这也正是屏幕
@@ -263,9 +240,9 @@ test.describe('route-fixture task operations views', () => {
 
   test('debounced deep search restores its visible ancestry and advanced status filtering round-trips through URL', async ({
     page,
-    sharedDaemon,
+    daemon,
   }) => {
-    const controller = await openOperations(page, sharedDaemon)
+    const controller = await openOperations(page, daemon)
     const search = page.getByTestId('tasks-search')
     await search.fill('deep target')
     await expect(page).toHaveURL(/\/tasks\?q=deep(?:\+|%20)target/)
@@ -295,9 +272,9 @@ test.describe('route-fixture task operations views', () => {
 
   test('Event Center and API origin filters keep complete trees and reset cursor identity', async ({
     page,
-    sharedDaemon,
+    daemon,
   }) => {
-    const controller = await openOperations(page, sharedDaemon)
+    const controller = await openOperations(page, daemon)
     await page.getByRole('button', { name: 'Load more tasks' }).click()
     // CI 34196252484: click finished before the asynchronous page request was recorded.
     // Wait for the loaded collection, as the pagination case above does.
@@ -363,7 +340,7 @@ test.describe('route-fixture task operations views', () => {
 
   test('390px origin picker is touchable, internally scrollable, keyboard-complete, and theme-readable', async ({
     browser,
-    sharedDaemon,
+    daemon,
   }) => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 568 },
@@ -371,7 +348,7 @@ test.describe('route-fixture task operations views', () => {
     })
     const page = await context.newPage()
     try {
-      await openOperations(page, sharedDaemon)
+      await openOperations(page, daemon)
       await page.getByTestId('tasks-filter-button').tap()
       const dialog = page.getByTestId('tasks-filter-dialog').getByRole('dialog')
       const originGroup = dialog.getByRole('radiogroup', { name: 'Launch origin' })
@@ -436,12 +413,12 @@ test.describe('route-fixture task operations views', () => {
 
   test('root and branch failures are retryable and the populated view has no serious axe findings', async ({
     page,
-    sharedDaemon,
+    daemon,
   }) => {
     const controller = await routeTaskOperationsFixture(page)
     controller.failRoot = true
-    await primeAuth(page, sharedDaemon)
-    await page.goto(`${sharedDaemon.baseUrl}/tasks`)
+    await primeAuth(page, daemon)
+    await page.goto(`${daemon.baseUrl}/tasks`)
     const rootRetry = page.getByRole('button', { name: /retry/i }).first()
     await expect(rootRetry).toBeVisible()
     controller.failRoot = false
@@ -465,10 +442,10 @@ test.describe('route-fixture task operations views', () => {
 
   test('390×844 and 390×568 reflow the same nested list without horizontal scrolling', async ({
     page,
-    sharedDaemon,
+    daemon,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await openOperations(page, sharedDaemon)
+    await openOperations(page, daemon)
     await expectNoHorizontalOverflow(page)
     await page.getByTestId('task-expand-branch-many').click()
     await expect(page.getByTestId('task-row-branch-child-01')).toBeVisible()
@@ -496,7 +473,7 @@ test.describe('route-fixture task operations views', () => {
 })
 
 test('real session, PAT, schedule, and webhook launches filter exactly and scheduled children inherit', async ({
-  isolatedDaemon,
+  daemon,
 }) => {
   type TaskWire = {
     id: string
@@ -508,180 +485,209 @@ test('real session, PAT, schedule, and webhook launches filter exactly and sched
   type OperationsPage = { items: TaskWire[] }
   type WorkflowWire = { id: string; name: string }
 
+  const runTag = randomUUID().slice(0, 8)
   const createWorkflow = (name: string, nodes: unknown[] = []) =>
-    postJson<WorkflowWire>(isolatedDaemon, '/api/workflows', {
-      name,
+    postJson<WorkflowWire>(daemon, '/api/workflows', {
+      name: `${name}-${runTag}`,
       description: 'RFC-301 live launch-origin fixture',
       definition: { $schema_version: 5, inputs: [], nodes, edges: [] },
     })
 
-  const leaf = await createWorkflow('rfc301-live-leaf')
-  const middle = await createWorkflow('rfc301-live-middle', [
-    {
-      id: 'call-leaf',
-      kind: 'call-workflow',
-      workflowName: leaf.name,
-      workflowId: leaf.id,
-    },
-  ])
-  const root = await createWorkflow('rfc301-live-root', [
-    {
-      id: 'call-middle',
-      kind: 'call-workflow',
-      workflowName: middle.name,
-      workflowId: middle.id,
-    },
-  ])
+  let scheduleId: string | undefined
+  let triggerId: string | undefined
+  let endpointId: string | undefined
+  try {
+    const leaf = await createWorkflow('rfc301-live-leaf')
+    const middle = await createWorkflow('rfc301-live-middle', [
+      {
+        id: 'call-leaf',
+        kind: 'call-workflow',
+        workflowName: leaf.name,
+        workflowId: leaf.id,
+      },
+    ])
+    const root = await createWorkflow('rfc301-live-root', [
+      {
+        id: 'call-middle',
+        kind: 'call-workflow',
+        workflowName: middle.name,
+        workflowId: middle.id,
+      },
+    ])
 
-  const manual = await postJson<TaskWire>(isolatedDaemon, '/api/tasks', {
-    workflowId: leaf.id,
-    name: 'rfc301-live-manual',
-    scratch: true,
-    inputs: {},
-  })
-  expect(Object.hasOwn(manual, 'launchOrigin')).toBe(false)
-
-  const minted = await postJson<{ token: string; pat: { scopes: string[] } }>(
-    isolatedDaemon,
-    '/api/auth/pats',
-    {
-      name: 'rfc301-live-api',
-      scopes: ['tasks:execute'],
-      purpose: 'general',
-    },
-  )
-  expect(minted.pat.scopes).toEqual(['tasks:execute'])
-  const api = await postJson<TaskWire>(
-    isolatedDaemon,
-    '/api/tasks',
-    {
+    const manual = await postJson<TaskWire>(daemon, '/api/tasks', {
       workflowId: leaf.id,
-      name: 'rfc301-live-api',
+      name: `rfc301-live-manual-${runTag}`,
       scratch: true,
       inputs: {},
-    },
-    minted.token,
-  )
-  expect(Object.hasOwn(api, 'launchOrigin')).toBe(false)
+    })
+    expect(Object.hasOwn(manual, 'launchOrigin')).toBe(false)
 
-  const schedule = await postJson<{ id: string }>(isolatedDaemon, '/api/scheduled-tasks', {
-    name: 'rfc301-live-schedule',
-    launchKind: 'workflow',
-    launchPayload: {
-      workflowId: root.id,
-      name: 'rfc301-live-scheduled-root',
-      scratch: true,
-      inputs: {},
-    },
-    scheduleSpec: { kind: 'daily', at: '09:00', timezone: 'UTC' },
-    enabled: false,
-  })
-  const scheduled = await postJson<{ taskId: string }>(
-    isolatedDaemon,
-    `/api/scheduled-tasks/${schedule.id}/run-now`,
-    {},
-  )
-
-  const endpoint = await postJson<{ id: string; urlToken: string; secret: string }>(
-    isolatedDaemon,
-    '/api/webhook-endpoints',
-    { name: 'rfc301-live-endpoint' },
-  )
-  const trigger = await postJson<{ id: string }>(isolatedDaemon, '/api/webhook-triggers', {
-    name: 'rfc301-live-webhook',
-    endpointId: endpoint.id,
-    repoScope: { kind: 'exact', paths: ['platform/api'] },
-    eventTypes: ['pipeline_failed'],
-    ignoreUsernames: [],
-    autoRegisterRepos: false,
-    launchKind: 'workflow',
-    launchRefId: leaf.id,
-    launchPayload: { inputs: {}, scratch: true },
-  })
-  const ingress = await fetch(`${isolatedDaemon.baseUrl}/webhooks/gitlab/${endpoint.urlToken}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-gitlab-token': endpoint.secret,
-      'x-gitlab-event': 'Pipeline Hook',
-      'x-gitlab-event-uuid': 'rfc301-live-delivery',
-    },
-    body: JSON.stringify({
-      object_kind: 'pipeline',
-      user: { username: 'developer' },
-      project: {
-        path_with_namespace: 'platform/api',
-        git_http_url: 'https://gitlab.invalid/platform/api.git',
-        git_ssh_url: 'git@gitlab.invalid:platform/api.git',
+    const minted = await postJson<{ token: string; pat: { scopes: string[] } }>(
+      daemon,
+      '/api/auth/pats',
+      {
+        name: `rfc301-live-api-${runTag}`,
+        scopes: ['tasks:execute'],
+        purpose: 'general',
       },
-      object_attributes: {
-        id: 301,
-        ref: 'feature/rfc301',
-        status: 'failed',
-        sha: '301301',
+    )
+    expect(minted.pat.scopes).toEqual(['tasks:execute'])
+    const api = await postJson<TaskWire>(
+      daemon,
+      '/api/tasks',
+      {
+        workflowId: leaf.id,
+        name: `rfc301-live-api-${runTag}`,
+        scratch: true,
+        inputs: {},
       },
-    }),
-  })
-  expect(ingress.status).toBe(200)
+      minted.token,
+    )
+    expect(Object.hasOwn(api, 'launchOrigin')).toBe(false)
 
-  const fires = await waitFor(
-    () =>
-      requestJson<Array<{ outcome: string; taskId: string | null }>>(
-        isolatedDaemon,
-        `/api/webhook-triggers/${trigger.id}/fires`,
-      ),
-    (rows) => rows.some((row) => row.outcome === 'launched' && row.taskId !== null),
-  )
-  const webhookTaskId = fires.find((row) => row.outcome === 'launched')!.taskId!
-
-  const pageFor = (origin: string, parentId?: string) =>
-    requestJson<OperationsPage>(
-      isolatedDaemon,
-      `/api/task-catalog?scope=mine&limit=50&origin=${origin}${
-        parentId === undefined ? '' : `&parent_id=${encodeURIComponent(parentId)}`
-      }`,
+    const schedule = await postJson<{ id: string }>(daemon, '/api/scheduled-tasks', {
+      name: `rfc301-live-schedule-${runTag}`,
+      launchKind: 'workflow',
+      launchPayload: {
+        workflowId: root.id,
+        name: `rfc301-live-scheduled-root-${runTag}`,
+        scratch: true,
+        inputs: {},
+      },
+      scheduleSpec: { kind: 'daily', at: '09:00', timezone: 'UTC' },
+      enabled: false,
+    })
+    scheduleId = schedule.id
+    const scheduled = await postJson<{ taskId: string }>(
+      daemon,
+      `/api/scheduled-tasks/${schedule.id}/run-now`,
+      {},
     )
 
-  const manualPage = await pageFor('manual')
-  expect(manualPage.items.map((item) => item.id)).toContain(manual.id)
-  expect(manualPage.items.map((item) => item.id)).not.toContain(api.id)
-  const apiPage = await pageFor('api')
-  expect(apiPage.items.map((item) => item.id)).toContain(api.id)
-  expect(apiPage.items.map((item) => item.id)).not.toContain(manual.id)
-  const eventPage = await pageFor('event')
-  expect(eventPage.items.map((item) => item.id)).toContain(webhookTaskId)
+    const endpoint = await postJson<{ id: string; urlToken: string; secret: string }>(
+      daemon,
+      '/api/webhook-endpoints',
+      { name: `rfc301-live-endpoint-${runTag}` },
+    )
+    endpointId = endpoint.id
+    const trigger = await postJson<{ id: string }>(daemon, '/api/webhook-triggers', {
+      name: `rfc301-live-webhook-${runTag}`,
+      endpointId: endpoint.id,
+      repoScope: { kind: 'exact', paths: ['platform/api'] },
+      eventTypes: ['pipeline_failed'],
+      ignoreUsernames: [],
+      autoRegisterRepos: false,
+      launchKind: 'workflow',
+      launchRefId: leaf.id,
+      launchPayload: { inputs: {}, scratch: true },
+    })
+    triggerId = trigger.id
+    const ingress = await fetch(`${daemon.baseUrl}/webhooks/gitlab/${endpoint.urlToken}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-gitlab-token': endpoint.secret,
+        'x-gitlab-event': 'Pipeline Hook',
+        'x-gitlab-event-uuid': `rfc301-live-delivery-${runTag}`,
+      },
+      body: JSON.stringify({
+        object_kind: 'pipeline',
+        user: { username: 'developer' },
+        project: {
+          path_with_namespace: 'platform/api',
+          git_http_url: 'https://gitlab.invalid/platform/api.git',
+          git_ssh_url: 'git@gitlab.invalid:platform/api.git',
+        },
+        object_attributes: {
+          id: 301,
+          ref: 'feature/rfc301',
+          status: 'failed',
+          sha: '301301',
+        },
+      }),
+    })
+    expect(ingress.status).toBe(200)
 
-  const scheduledRootPage = await pageFor('scheduled')
-  expect(scheduledRootPage.items.map((item) => item.id)).toContain(scheduled.taskId)
-  const scheduledChildren = await waitFor(
-    () => pageFor('scheduled', scheduled.taskId),
-    (page) => page.items.length === 1,
-  )
-  const middleTaskId = scheduledChildren.items[0]!.id
-  const terminalTaskStatuses = new Set(['done', 'failed', 'canceled', 'interrupted'])
-  const scheduledGrandchildState = await waitFor(
-    async () => {
-      const [page, parent] = await Promise.all([
-        pageFor('scheduled', middleTaskId),
-        requestJson<TaskWire>(isolatedDaemon, `/api/tasks/${middleTaskId}`),
-      ])
-      return { page, parent }
-    },
-    ({ page, parent }) => page.items.length === 1 || terminalTaskStatuses.has(parent.status ?? ''),
-    60_000,
-  )
-  expect(
-    scheduledGrandchildState.page.items,
-    `scheduled middle task settled before launching its child: ${JSON.stringify({
-      status: scheduledGrandchildState.parent.status,
-      errorSummary: scheduledGrandchildState.parent.errorSummary,
-      errorMessage: scheduledGrandchildState.parent.errorMessage,
-    })}`,
-  ).toHaveLength(1)
-  const scheduledGrandchildren = scheduledGrandchildState.page
-  expect(scheduledGrandchildren.items).toHaveLength(1)
+    const fires = await waitFor(
+      () =>
+        requestJson<Array<{ outcome: string; taskId: string | null }>>(
+          daemon,
+          `/api/webhook-triggers/${trigger.id}/fires`,
+        ),
+      (rows) => rows.some((row) => row.outcome === 'launched' && row.taskId !== null),
+    )
+    const webhookTaskId = fires.find((row) => row.outcome === 'launched')!.taskId!
 
-  for (const page of [manualPage, apiPage, eventPage, scheduledRootPage, scheduledChildren]) {
-    for (const item of page.items) expect(Object.hasOwn(item, 'launchOrigin')).toBe(false)
+    const pageFor = (origin: string, parentId?: string) =>
+      requestJson<OperationsPage>(
+        daemon,
+        `/api/task-catalog?scope=mine&limit=50&origin=${origin}${
+          parentId === undefined ? '' : `&parent_id=${encodeURIComponent(parentId)}`
+        }`,
+      )
+
+    const manualPage = await pageFor('manual')
+    expect(manualPage.items.map((item) => item.id)).toContain(manual.id)
+    expect(manualPage.items.map((item) => item.id)).not.toContain(api.id)
+    const apiPage = await pageFor('api')
+    expect(apiPage.items.map((item) => item.id)).toContain(api.id)
+    expect(apiPage.items.map((item) => item.id)).not.toContain(manual.id)
+    const eventPage = await pageFor('event')
+    expect(eventPage.items.map((item) => item.id)).toContain(webhookTaskId)
+
+    const scheduledRootPage = await pageFor('scheduled')
+    expect(scheduledRootPage.items.map((item) => item.id)).toContain(scheduled.taskId)
+    const scheduledChildren = await waitFor(
+      () => pageFor('scheduled', scheduled.taskId),
+      (page) => page.items.length === 1,
+    )
+    const middleTaskId = scheduledChildren.items[0]!.id
+    const terminalTaskStatuses = new Set(['done', 'failed', 'canceled', 'interrupted'])
+    const scheduledGrandchildState = await waitFor(
+      async () => {
+        const [page, parent] = await Promise.all([
+          pageFor('scheduled', middleTaskId),
+          requestJson<TaskWire>(daemon, `/api/tasks/${middleTaskId}`),
+        ])
+        return { page, parent }
+      },
+      ({ page, parent }) =>
+        page.items.length === 1 || terminalTaskStatuses.has(parent.status ?? ''),
+      60_000,
+    )
+    expect(
+      scheduledGrandchildState.page.items,
+      `scheduled middle task settled before launching its child: ${JSON.stringify({
+        status: scheduledGrandchildState.parent.status,
+        errorSummary: scheduledGrandchildState.parent.errorSummary,
+        errorMessage: scheduledGrandchildState.parent.errorMessage,
+      })}`,
+    ).toHaveLength(1)
+    const scheduledGrandchildren = scheduledGrandchildState.page
+    expect(scheduledGrandchildren.items).toHaveLength(1)
+
+    for (const page of [manualPage, apiPage, eventPage, scheduledRootPage, scheduledChildren]) {
+      for (const item of page.items) expect(Object.hasOwn(item, 'launchOrigin')).toBe(false)
+    }
+  } finally {
+    if (triggerId !== undefined) {
+      await fetch(`${daemon.baseUrl}/api/webhook-triggers/${triggerId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${daemon.token}` },
+      }).catch(() => {})
+    }
+    if (endpointId !== undefined) {
+      await fetch(`${daemon.baseUrl}/api/webhook-endpoints/${endpointId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${daemon.token}` },
+      }).catch(() => {})
+    }
+    if (scheduleId !== undefined) {
+      await fetch(`${daemon.baseUrl}/api/scheduled-tasks/${scheduleId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${daemon.token}` },
+      }).catch(() => {})
+    }
   }
 })

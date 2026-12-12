@@ -5,26 +5,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { SkillVersion } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn(),
-      post: vi.fn(),
-    },
-  }
-})
-
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest'
 import { api } from '../src/api/client'
 import { SkillVersionHistory } from '../src/components/skill/SkillVersionHistory'
 import '../src/i18n'
 
-const mockedGet = vi.mocked(api.get)
+let mockedGet: MockInstance<typeof api.get>
 
 const VERSION: SkillVersion = {
   id: 'version-1',
@@ -55,12 +41,13 @@ function renderHistory(client = createClient()) {
 }
 
 beforeEach(() => {
-  mockedGet.mockReset()
+  mockedGet = vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
 })
 
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  vi.restoreAllMocks()
 })
 
 describe('<SkillVersionHistory /> RFC-198 UX contract', () => {

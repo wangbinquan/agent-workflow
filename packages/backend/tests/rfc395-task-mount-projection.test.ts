@@ -1,7 +1,8 @@
 import type { TaskCreationInput } from '@/modules/task-execution/application/ports/taskCreation'
 import { createTaskCreationParticipantInTx } from '@/modules/task-execution/infrastructure/taskCreationParticipant'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { eq } from 'drizzle-orm'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -316,7 +317,7 @@ import { createTaskDetailQueries } from '@/modules/task-execution/infrastructure
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
 // Slowest case took 3.23 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 describeEachProvider(
   'RFC-395 W1 borrowed workspace and stored directory regressions',

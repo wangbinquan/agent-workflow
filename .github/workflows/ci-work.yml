@@ -431,6 +431,61 @@ jobs:
         shell: bash
         run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
 
+      - name: Cache release-upgrade SQLite templates
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-release-sqlite-templates
+          key: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-pggate-${{ hashFiles('packages/backend/tests/helpers/releaseUpgrade/build.ts', 'packages/backend/tests/helpers/releaseUpgrade/cases.ts', 'packages/backend/tests/helpers/releaseUpgrade/data.ts', 'packages/backend/tests/helpers/releaseUpgrade/effects.ts', 'packages/backend/tests/fixtures/shipped-migrations/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/db/migrations/**') }}
+          restore-keys: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-pggate-
+
+      - name: Prepare release-upgrade SQLite template cache dir
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/aw-release-sqlite-templates"
+          echo "AW_RELEASE_SQLITE_TEMPLATE_CACHE_DIR=$RUNNER_TEMP/aw-release-sqlite-templates" >> "$GITHUB_ENV"
+
+      - name: Cache compiled release mock opencode binary
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-release-mock-opencode
+          key: release-mock-opencode-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/tests/fixtures/mock-opencode.ts', 'packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts', 'packages/backend/tests/helpers/releaseUpgrade/daemon.ts', 'bun.lock') }}
+
+      - name: Build or activate compiled release mock opencode binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          mock_dir="$RUNNER_TEMP/aw-release-mock-opencode"
+          mkdir -p "$mock_dir"
+          mock_bin="$mock_dir/matrix-opencode"
+          if [ ! -x "$mock_bin" ]; then
+            bun build packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts --compile --target bun --outfile "$mock_bin"
+          fi
+          chmod +x "$mock_bin"
+          echo "AW_RELEASE_MOCK_OPENCODE_BINARY=$mock_bin" >> "$GITHUB_ENV"
+
+      - name: Cache compiled backend CLI binary
+        uses: actions/cache@v6
+        with:
+          path: dist/agent-workflow-cli-*
+          key: backend-cli-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Build or activate compiled backend CLI binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64|amd64) cli_arch="x86_64" ;;
+            aarch64|arm64) cli_arch="arm64" ;;
+            *) cli_arch="$arch" ;;
+          esac
+          cli_bin="$(pwd)/dist/agent-workflow-cli-linux-${cli_arch}"
+          if [ ! -f "$cli_bin" ]; then
+            bun run build:binary:cli
+          fi
+          chmod +x "$cli_bin"
+          echo "AW_BACKEND_CLI_BINARY=$cli_bin" >> "$GITHUB_ENV"
+
       - name: Assert the server is reachable
         shell: bash
         run: |
@@ -920,7 +975,18 @@ jobs:
       - name: Test (frontend, vitest shard)
         if: ${{ inputs.frontend_test_mode == 'full' }}
         shell: bash
+        env:
+          AW_FRONTEND_TIMINGS_OUT: ${{ runner.temp }}/frontend-test-timings.json
         run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2
+
+      - name: Upload measured frontend test timings (ubuntu shards)
+        if: ${{ success() && inputs.frontend_test_mode == 'full' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-test-timings-${{ matrix.shard }}
+          path: ${{ runner.temp }}/frontend-test-timings.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Test (frontend, cross-package contract tests)
         if: ${{ inputs.frontend_test_mode == 'contract' }}

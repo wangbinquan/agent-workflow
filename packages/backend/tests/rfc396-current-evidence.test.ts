@@ -1,10 +1,13 @@
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { canonicalJson, type GraphEvidenceBinding } from '@agent-workflow/shared'
 import { composeGraphDevelopment } from '@/modules/development-automation/composition/graphDevelopment'
 import { bookingDesign, graphFixture } from './helpers/graphDesign'
 import { describeEachProvider } from './helpers/eachProvider'
 import { projectGraphEvidence } from '@/modules/development-automation/domain/graph-development/evidence'
+
+const scopedSpies = useScopedSpy()
 
 test('evidence uses the approved exact profile revision instead of silently switching to the newest release', () => {
   const oldDigest = 'a'.repeat(64)
@@ -136,9 +139,9 @@ describeEachProvider('RFC-396 current workspace evidence projection', (harness) 
       },
     })
     const spies = [
-      spyOn(graph.commands, 'document').mockImplementation(f.commands.document),
-      spyOn(graph.commands, 'basis').mockImplementation(f.commands.basis),
-      spyOn(graph.workspace, 'state').mockResolvedValue({
+      scopedSpies.spy(graph.commands, 'document').mockImplementation(f.commands.document),
+      scopedSpies.spy(graph.commands, 'basis').mockImplementation(f.commands.basis),
+      scopedSpies.spy(graph.workspace, 'state').mockResolvedValue({
         workspacePath: '/tmp/rfc396-current-evidence/workspace',
         baselineRepoPath: '/tmp/rfc396-current-evidence/repository',
         baseline: basis.document.repositoryBaseline!,

@@ -6,7 +6,8 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { buildFrozenEpoch1LogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
@@ -35,7 +36,7 @@ import { OBSERVATION_SOURCE_REVISION } from '@/platform/persistence/observationS
 import { loadPostgresqlMigrationHistory } from '@/platform/persistence/migration/legacy/postgresqlMigrationHistory'
 
 // Native target installation and logical-copy finalization take about 5 s per CI-scaled case; allow 20 s.
-setDefaultTimeout(20000)
+ensureMinDefaultTimeout(20000)
 
 /**
  * RFC-371 v2 retired every native observation statement from the current plan. The

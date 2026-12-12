@@ -4,6 +4,9 @@
 
 import { readTaskFixtures, workflowFixture } from './helpers/model'
 import { afterEach, beforeEach, describe, expect, test, beforeAll } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+
+const scopedEnv = useScopedEnv()
 import type { Hono } from 'hono'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,14 +45,11 @@ describeEachProvider('RFC-359 W51 task name database', (databaseHarness) => {
   async function buildHarness(): Promise<Harness> {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-task-name-'))
     const repoPath = mkdtempSync(join(tmpdir(), 'aw-task-name-repo-'))
-    const prevHome = process.env.AGENT_WORKFLOW_HOME
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
     let application: ProviderHttpApplication | undefined
     const cleanup = () => {
       rmSync(appHome, { recursive: true, force: true })
       rmSync(repoPath, { recursive: true, force: true })
-      if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = prevHome
     }
     try {
       await runGit(repoPath, ['init', '-q', '-b', 'main'])

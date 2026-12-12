@@ -27,8 +27,10 @@ import {
 } from './backend-shards'
 import {
   isKnownPureSqliteBackendTest,
+  isMigrationPgV2V3BatchFile,
   isPureSqliteUnitBatchFile,
   isSqliteAppCorpusClusterFile,
+  isSqliteGitHttpBatchFile,
   partitionBackendCoreChannels,
 } from './backend-shared-pool'
 import { rewritePostgresqlDatabaseUrl } from './run-postgresql-gate'
@@ -494,6 +496,10 @@ export interface ShardExecutionUnit {
   readonly pgSharedBatch?: boolean
   /** Runs before the worker pool starts, with nothing else running. See `splitMemoryHeavyUnits`. */
   readonly exclusive?: boolean
+  /** RFC-696 B5: Optional per-unit Bun `--timeout` floor (ms) for dedicated migration/git-http batches. */
+  readonly timeoutMs?: number
+  /** RFC-696 T2c: Injects `AW_TEST_SHARED_GIT_HTTP_BATCH=1` so `gitHttpRemote.ts` keeps its local server resident & unref'd. */
+  readonly sharedGitHttpBatch?: boolean
 }
 
 /**
@@ -545,7 +551,9 @@ export function splitMemoryHeavyUnits(
   units: readonly ShardExecutionUnit[],
   weights: Readonly<Record<string, number>>,
   tier: BackendTestTier,
+  options?: { readonly exclusive?: boolean },
 ): ShardExecutionUnit[] {
+  const exclusiveMode = options?.exclusive ?? true
   const heavy = new Set<string>(MEMORY_HEAVY_BACKEND_TEST_FILES)
   const defaultWeightMs = tier === 'core' ? 1_000 : 10_000
   const weightOf = (file: string): number => {
@@ -554,7 +562,7 @@ export function splitMemoryHeavyUnits(
       ? known
       : defaultWeightMs
   }
-  const exclusive: ShardExecutionUnit[] = []
+  const splitHeavy: ShardExecutionUnit[] = []
   const rest: ShardExecutionUnit[] = []
   for (const unit of units) {
     const taken = unit.files.filter((file) => heavy.has(file))
@@ -563,12 +571,12 @@ export function splitMemoryHeavyUnits(
       continue
     }
     for (const file of taken) {
-      exclusive.push({
+      splitHeavy.push({
         ...unit,
-        label: `memory-heavy-${exclusive.length + 1}`,
+        label: `memory-heavy-${splitHeavy.length + 1}`,
         files: [file],
         weightMs: weightOf(file),
-        exclusive: true,
+        ...(exclusiveMode ? { exclusive: true } : {}),
       })
     }
     const kept = unit.files.filter((file) => !heavy.has(file))
@@ -577,13 +585,20 @@ export function splitMemoryHeavyUnits(
       rest.push({ ...unit, files: kept, weightMs: Math.max(0, unit.weightMs - takenMs) })
     }
   }
-  return [...exclusive, ...rest]
+  if (exclusiveMode) return [...splitHeavy, ...rest]
+  return [...splitHeavy, ...rest].sort(
+    (a, b) => b.weightMs - a.weightMs || a.label.localeCompare(b.label),
+  )
 }
 
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
 const SQLITE_APP_CHUNK_TARGET_FILES = 35
 const SHARED_PG_BATCH_TARGET_FILES = 14
 export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 3
+export const SHARED_SQLITE_GIT_HTTP_BATCH_TARGET_FILES = 8
+export const SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES = 5
+const SHARED_SQLITE_GIT_HTTP_TIMEOUT_MS = 30_000
+const SHARED_PG_MIGRATION_V2_V3_TIMEOUT_MS = 120_000
 
 export function isPureSqliteReleaseMatrixFile(file: string): boolean {
   return isKnownPureSqliteBackendTest(file) && PURE_SQLITE_RELEASE_MATRIX_RE.test(file)
@@ -692,6 +707,11 @@ export function buildShardExecutionUnits(options: {
   const allowSharedPgDualEngineBatches =
     tier === 'all' && hasPostgresqlUrl && env.AW_TEST_PROVIDERS?.trim() !== 'sqlite'
   const allowSharedSqliteReleaseMatrix = tier === 'migration' || tier === 'all'
+  const allowSharedSqliteGitHttp = allowFullSqliteCoreBatches
+  const allowSharedPgMigrationV2V3 =
+    (tier === 'migration' || tier === 'all') &&
+    hasPostgresqlUrl &&
+    env.AW_TEST_PROVIDERS?.trim() !== 'sqlite'
 
   const activeSharedReadOnly = allowPureSharedBatches ? sharedReadOnly : []
   const activeSharedSqliteMigration = allowPureSharedBatches ? sharedSqliteMigration : []
@@ -733,10 +753,22 @@ export function buildShardExecutionUnits(options: {
   const activeSharedSqliteReleaseMatrix = allowSharedSqliteReleaseMatrix
     ? rawIsolatedFiles.filter(isPureSqliteReleaseMatrixFile).sort((a, b) => a.localeCompare(b))
     : []
+  const afterReleaseMatrix = allowSharedSqliteReleaseMatrix
+    ? rawIsolatedFiles.filter((file) => !isPureSqliteReleaseMatrixFile(file))
+    : rawIsolatedFiles
+  const activeSharedSqliteGitHttp = allowSharedSqliteGitHttp
+    ? afterReleaseMatrix.filter(isSqliteGitHttpBatchFile).sort((a, b) => a.localeCompare(b))
+    : []
+  const afterGitHttp = allowSharedSqliteGitHttp
+    ? afterReleaseMatrix.filter((file) => !isSqliteGitHttpBatchFile(file))
+    : afterReleaseMatrix
+  const activeSharedPgMigrationV2V3 = allowSharedPgMigrationV2V3
+    ? afterGitHttp.filter(isMigrationPgV2V3BatchFile).sort((a, b) => a.localeCompare(b))
+    : []
   const isolatedFiles = (
-    allowSharedSqliteReleaseMatrix
-      ? rawIsolatedFiles.filter((file) => !isPureSqliteReleaseMatrixFile(file))
-      : rawIsolatedFiles
+    allowSharedPgMigrationV2V3
+      ? afterGitHttp.filter((file) => !isMigrationPgV2V3BatchFile(file))
+      : afterGitHttp
   ).sort((a, b) => a.localeCompare(b))
 
   const sharedUnits: ShardExecutionUnit[] = []
@@ -881,6 +913,46 @@ export function buildShardExecutionUnits(options: {
       })
     }
   }
+  if (activeSharedSqliteGitHttp.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(activeSharedSqliteGitHttp.length / SHARED_SQLITE_GIT_HTTP_BATCH_TARGET_FILES),
+    )
+    const chunks = splitFilesLpt(activeSharedSqliteGitHttp, weights, chunkCount, defaultWeightMs)
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label: chunks.length === 1 ? 'shared-sqlite-git-http' : `shared-sqlite-git-http-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: false,
+        sharedAppPool: true,
+        sharedGitHttpBatch: true,
+        timeoutMs: SHARED_SQLITE_GIT_HTTP_TIMEOUT_MS,
+      })
+    }
+  }
+  if (activeSharedPgMigrationV2V3.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(activeSharedPgMigrationV2V3.length / SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES),
+    )
+    const chunks = splitFilesLpt(activeSharedPgMigrationV2V3, weights, chunkCount, defaultWeightMs)
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label:
+          chunks.length === 1 ? 'shared-pg-migration-v2v3' : `shared-pg-migration-v2v3-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: true,
+        pgSharedBatch: true,
+        timeoutMs: SHARED_PG_MIGRATION_V2_V3_TIMEOUT_MS,
+      })
+    }
+  }
 
   // Preserve strict deterministic sequential order for `workers === 1`:
   // all shared non-isolated units first, followed by a single isolated unit.
@@ -908,7 +980,11 @@ export function buildShardExecutionUnits(options: {
     const nonPgIsolated = isolatedFiles.filter((file) => isKnownPureSqliteBackendTest(file))
     const units: ShardExecutionUnit[] = [...sharedUnits]
     if (pgIsolated.length > 0) {
-      const pgBuckets = splitFilesLpt(pgIsolated, weights, pgWorkers, defaultWeightMs)
+      // RFC-696 T1b: split pgIsolated into fine-grained work-stealing buckets (up to
+      // max(2*pgWorkers, pgWorkers+3)) instead of only `pgWorkers` giant sequential buckets.
+      // Runtime PG concurrency remains strictly capped at `pgWorkers` via the PG slot semaphore.
+      const pgBucketCount = Math.min(pgIsolated.length, Math.max(pgWorkers * 2, pgWorkers + 3))
+      const pgBuckets = splitFilesLpt(pgIsolated, weights, pgBucketCount, defaultWeightMs)
       for (let idx = 0; idx < pgBuckets.length; idx++) {
         const bucket = pgBuckets[idx]!
         units.push({
@@ -1014,11 +1090,22 @@ function buildSingleWorkerUnitEnv(
 ): Record<string, string | undefined> | undefined {
   const needsSharedAppPool = unit.sharedAppPool === true
   const needsPgSharedBatch = unit.pgSharedBatch === true
+  const needsSharedGitHttpBatch = unit.sharedGitHttpBatch === true
+  const needsBatchMinTimeout = unit.timeoutMs !== undefined && unit.timeoutMs > 0
   const needsImmutableRoot = baseEnv.CI === 'true'
-  if (!needsSharedAppPool && !needsPgSharedBatch && !needsImmutableRoot) return undefined
+  if (
+    !needsSharedAppPool &&
+    !needsPgSharedBatch &&
+    !needsSharedGitHttpBatch &&
+    !needsBatchMinTimeout &&
+    !needsImmutableRoot
+  )
+    return undefined
   return {
     ...baseEnv,
     ...(needsSharedAppPool ? { AW_TEST_SHARED_APP_POOL: '1' } : {}),
+    ...(needsSharedGitHttpBatch ? { AW_TEST_SHARED_GIT_HTTP_BATCH: '1' } : {}),
+    ...(needsBatchMinTimeout ? { AW_TEST_BATCH_MIN_TIMEOUT_MS: String(unit.timeoutMs) } : {}),
     ...(needsPgSharedBatch
       ? {
           AW_TEST_PG_SHARED_BATCH: '1',
@@ -1073,10 +1160,15 @@ export async function runBackendShard(
     baseEnv,
   })
   // With one worker nothing runs next to anything, so there is nothing to set apart.
+  // RFC-696 T1c: on >= 12 GiB runners, still split memory-heavy files out of the 167-file
+  // `shared-readonly` process (with `exclusive: false`) so their 5.5 GB RSS is freed immediately
+  // instead of starving sibling workers, while keeping `< 12 GiB` strictly exclusive.
   const totalMemoryBytes = hooks.totalMemoryBytes ?? totalmem()
   const units =
-    workers > 1 && totalMemoryBytes < LOW_MEMORY_RUNNER_BYTES
-      ? splitMemoryHeavyUnits(plannedUnits, weights, options.tier)
+    workers > 1
+      ? splitMemoryHeavyUnits(plannedUnits, weights, options.tier, {
+          exclusive: totalMemoryBytes < LOW_MEMORY_RUNNER_BYTES,
+        })
       : plannedUnits
   const exclusiveUnitCount = units.filter((unit) => unit.exclusive === true).length
   if (exclusiveUnitCount > 0) {
@@ -1103,6 +1195,7 @@ export async function runBackendShard(
         timingsOut: timingsPath,
         coverage: options.coverage,
         isolate: onlyUnit.isolate,
+        ...(onlyUnit.timeoutMs !== undefined ? { timeoutMs: onlyUnit.timeoutMs } : {}),
       },
       onlyUnit.files,
     )
@@ -1180,6 +1273,7 @@ export async function runBackendShard(
             coverage: options.coverage,
             isolate: unit.isolate,
             coverageDir: meta.coverageDir,
+            ...(unit.timeoutMs !== undefined ? { timeoutMs: unit.timeoutMs } : {}),
           },
           unit.files,
         )
@@ -1251,6 +1345,10 @@ export async function runBackendShard(
           const unit = units[idx]!
           const meta = unitTimings[idx]!
           if (meta.coverageDir) mkdirSync(meta.coverageDir, { recursive: true })
+          const effectiveTimeoutMs =
+            unit.timeoutMs !== undefined
+              ? Math.max(MULTI_WORKER_TEST_TIMEOUT_MS, unit.timeoutMs)
+              : MULTI_WORKER_TEST_TIMEOUT_MS
           const command = buildBunTestCommand(
             {
               seed: options.seed,
@@ -1259,12 +1357,16 @@ export async function runBackendShard(
               isolate: unit.isolate,
               coverageDir: meta.coverageDir,
               // Scale Bun's default 5s per-test/hook timeout when multiple workers share runner CPU + PG.
-              timeoutMs: MULTI_WORKER_TEST_TIMEOUT_MS,
+              timeoutMs: effectiveTimeoutMs,
             },
             unit.files,
           )
           const extraEnv: Record<string, string | undefined> = {}
           if (unit.sharedAppPool) extraEnv.AW_TEST_SHARED_APP_POOL = '1'
+          if (unit.sharedGitHttpBatch) extraEnv.AW_TEST_SHARED_GIT_HTTP_BATCH = '1'
+          if (unit.timeoutMs !== undefined) {
+            extraEnv.AW_TEST_BATCH_MIN_TIMEOUT_MS = String(effectiveTimeoutMs)
+          }
           let pgBatchPrefix: string | undefined
           if (unit.pgSharedBatch === true && pgBaseUrl !== undefined) {
             pgBatchPrefix = makePgSharedBatchPrefix(idx)

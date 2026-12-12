@@ -1,5 +1,6 @@
 // RFC-395 P: every readable source journal becomes a target envelope; source bytes stay archived.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { convertFixtures, readFixtureRows } from './helpers/rfc395V2/collabFixtures'
 import { decodeStagedValue } from '@/platform/persistence/migration/conversion/staging'
@@ -20,7 +21,7 @@ import { readOnlyProbes as resourceProbes } from '@/modules/resource-catalog/inf
 import { collectReadOnlyProbes } from '@/platform/persistence/migration/run/probes'
 
 // Slowest case took 3.37 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 const plugin = {
   kind: 'plugin-install',

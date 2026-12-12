@@ -8,7 +8,8 @@
 // few or too many fails the check and names the table. The same section makes validation use
 // the finalize report its caller already has instead of finalizing — and scanning every
 // foreign key — a second time.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import { emptyV2Content } from './helpers/rfc395V2Harness'
 import {
@@ -49,7 +50,7 @@ import {
 
 // Installing the fixture schema, converting into it, finalizing and validating takes a few
 // seconds per case on a CI-scaled PostgreSQL; 60 s leaves the margin the other target tests use.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const dangling = { policies: keepPolicies }
 /** No content in these runs: nothing can have drifted. */

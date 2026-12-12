@@ -12,7 +12,8 @@
 // The target is the small synthetic schema of rfc626-engine-fixtures, installed by the real
 // installer; rows get into it through the real engine and the real sink
 // (rfc626-target-fixtures), so the run and its records are the ones a conversion leaves behind.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 import type { HistoryConnection } from '@/platform/persistence/schema/history/connection'
 import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
@@ -54,7 +55,7 @@ import {
 
 // Installing the fixture schema, converting into it and finalizing takes a few seconds per case
 // on a CI-scaled PostgreSQL; 60 s leaves the margin the other target tests use.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const dangling = { policies: keepPolicies }
 

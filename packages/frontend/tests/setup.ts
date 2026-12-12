@@ -261,12 +261,18 @@ function getOrCaptureWorkerBaseline(): WorkerBaseline {
   return captured
 }
 
+const isFreshWorker =
+  (globalThis as Record<PropertyKey, unknown>)[WORKER_BASELINE_KEY] === undefined
 const workerBaseline = getOrCaptureWorkerBaseline()
 
-async function restoreWorkerBaseline(): Promise<void> {
+async function restoreWorkerBaseline(options?: {
+  readonly skipPointerRelease?: boolean
+}): Promise<void> {
   if (vi.isFakeTimers()) vi.useRealTimers()
   cleanup()
-  releaseReactPointerState()
+  if (!options?.skipPointerRelease) {
+    releaseReactPointerState()
+  }
   localStorage.clear()
   sessionStorage.clear()
   if (
@@ -287,14 +293,17 @@ async function restoreWorkerBaseline(): Promise<void> {
   installUnexpectedNetworkGuard()
 }
 
-// RFC-634: under `dom-shared` (`isolate: false`), files share module singletons (such as `i18n`
-// and stores). Restore the worker's clean initial baseline before importing each test file and in
-// `afterAll` so top-level or `beforeAll` locale/storage/DOM mutations work within their own file
-// without ever leaking into a shuffled neighbor file.
-await restoreWorkerBaseline()
+// RFC-634 / RFC-696 T4b: under `dom-shared` (`isolate: false`), files share module singletons
+// (such as `i18n` and stores). Skip the top-level restore ONLY on a brand-new worker (`isFreshWorker`
+// — covering every `dom-isolated` VM and the first file of each `dom-shared` worker); restore
+// unconditionally before every subsequent file in a reused `dom-shared` worker and in `afterAll`
+// (skipping redundant pointer release in `afterAll` since `afterEach` already released it).
+if (!isFreshWorker) {
+  await restoreWorkerBaseline()
+}
 
 afterAll(async () => {
-  await restoreWorkerBaseline()
+  await restoreWorkerBaseline({ skipPointerRelease: true })
 })
 
 export {}

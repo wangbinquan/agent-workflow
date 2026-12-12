@@ -12,7 +12,8 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { TERMINAL_TASK_STATUSES } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 import { PgSelectBase } from 'drizzle-orm/pg-core'
@@ -42,6 +43,8 @@ import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { testTaskExecutionModule as taskExecutionModule } from './helpers/taskExecutionModule'
 import { prunePolicyOf } from './helpers/terminalWorkspacePrune'
+
+const scopedSpies = useScopedSpy()
 
 // RFC-537: a test's pump rides on the database it publishes on; every attached pump is released after the test.
 const pumpReleases: Array<() => void> = []
@@ -381,7 +384,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
 
   test('terminal CAS carries node changes, source identity, running time and exact owner release together', async () => {
     const seeded = await seed(harness.db)
-    const clock = spyOn(Date, 'now').mockReturnValue(Date.now())
+    const clock = scopedSpies.spy(Date, 'now').mockReturnValue(Date.now())
     restores.push(() => clock.mockRestore())
     const receipts = await apply(harness)
     const actual = await rows(harness.db, seeded.taskId)
@@ -610,21 +613,22 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
         }
       }
       const sqliteExecute = SQLiteSelectBase.prototype.execute
-      const sqliteSnapshot = spyOn(SQLiteSelectBase.prototype, 'execute').mockImplementation(
-        async function (this: typeof SQLiteSelectBase.prototype) {
+      const sqliteSnapshot = scopedSpies
+        .spy(SQLiteSelectBase.prototype, 'execute')
+        .mockImplementation(async function (this: typeof SQLiteSelectBase.prototype) {
           const query = this.toSQL()
           const result = await sqliteExecute.call(this)
           await afterSnapshot(query)
           return result
-        },
-      )
+        })
       // pg-core declares `execute` as an instance field, so the hook sits on the prototype's
       // internal `_prepare` (stripped from drizzle's typings) and wraps the prepared query that
       // `execute` runs.
       const postgresqlPrototype = PgSelectBase.prototype as unknown as PgSelectPrototype
       const postgresqlPrepare = postgresqlPrototype._prepare
-      const postgresqlSnapshot = spyOn(postgresqlPrototype, '_prepare').mockImplementation(
-        function (this: PgSelectQuery, name?: string) {
+      const postgresqlSnapshot = scopedSpies
+        .spy(postgresqlPrototype, '_prepare')
+        .mockImplementation(function (this: PgSelectQuery, name?: string) {
           const query = this.toSQL()
           const prepared = postgresqlPrepare.call(this, name)
           const execute = prepared.execute.bind(prepared)
@@ -634,8 +638,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
             return result
           }
           return prepared
-        },
-      )
+        })
       try {
         return await applySourceTerminationTarget(
           harness.db,
@@ -737,11 +740,11 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
       const failure = conflict
         ? new ConflictError('atom-test-conflict', 'owner lookup failed')
         : new Error('owner lookup failed')
-      const lookup = spyOn(taskExecutionModule.runtimeRegistry, 'tokenForOwner').mockImplementation(
-        () => {
+      const lookup = scopedSpies
+        .spy(taskExecutionModule.runtimeRegistry, 'tokenForOwner')
+        .mockImplementation(() => {
           throw failure
-        },
-      )
+        })
       restores.push(() => lookup.mockRestore())
       const published: string[] = []
       attachTestPump(harness.db, {
@@ -793,12 +796,14 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
       waiting = resolve
     })
     const originalAwait = registry.awaitStopped.bind(registry)
-    const stopWait = spyOn(registry, 'awaitStopped').mockImplementation(async (ticket) => {
-      order.push('wait')
-      heldAt.push(__hasTaskReviewMutationQueueForTesting(seeded.taskId))
-      waiting()
-      return await originalAwait(ticket)
-    })
+    const stopWait = scopedSpies
+      .spy(registry, 'awaitStopped')
+      .mockImplementation(async (ticket) => {
+        order.push('wait')
+        heldAt.push(__hasTaskReviewMutationQueueForTesting(seeded.taskId))
+        waiting()
+        return await originalAwait(ticket)
+      })
     restores.push(() => stopWait.mockRestore())
     let returned = false
     const pending = apply(harness).then((receipts) => {
@@ -827,9 +832,9 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
   test('post-commit stop rejection propagates while durable cancellation remains committed', async () => {
     const seeded = await seed(harness.db)
     const registry = taskExecutionModule.runtimeRegistry
-    const lookup = spyOn(registry, 'tokenForOwner').mockReturnValue(seeded.token)
+    const lookup = scopedSpies.spy(registry, 'tokenForOwner').mockReturnValue(seeded.token)
     const failure = new Error('driver stop failed')
-    const stopping = spyOn(registry, 'requestStop').mockImplementation(() => {
+    const stopping = scopedSpies.spy(registry, 'requestStop').mockImplementation(() => {
       throw failure
     })
     restores.push(

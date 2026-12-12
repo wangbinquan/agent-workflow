@@ -49,7 +49,7 @@ export const RATES = {
  */
 export const HINTED_TASKS = 5
 /** Shortest hold per hinted task; see `seedHintedWorkflow`. */
-const HOLD_MS = 4_000
+const HOLD_MS = 2_000
 
 export interface WorkflowFixture {
   readonly id: string
@@ -401,12 +401,13 @@ export async function startRfc630ObservabilityHarness(options: {
         const { nodeRunId, reviewIteration } = await openReview(task.id)
         const reviewOpenedAt = Date.now()
         // Measure each task's actual pre-review elapsed time from task launch/start rather than
-        // multiplying queue contention by 3x; 2x + HOLD_MS guarantees wait share >= ~65% > 50%.
+        // multiplying queue contention by 3x; 1.6x + 600ms (min HOLD_MS) leaves safe margin above
+        // post-review execution so wait share stays clearly > 50%.
         const preReviewMs = Math.max(
           0,
           reviewOpenedAt - (task.startedAt ?? task.createdAt ?? launchedAt),
         )
-        await pause(Math.max(HOLD_MS, Math.ceil(preReviewMs * 2)))
+        await pause(Math.max(HOLD_MS, Math.ceil(preReviewMs * 1.6) + 600))
         const decided = await request(`/api/reviews/${nodeRunId}/decision`, daemon.token, {
           decision: 'approved',
           reviewIteration,
@@ -512,7 +513,7 @@ export async function startRfc630ObservabilityHarness(options: {
         if (summary.coverage.lagMs === null && summary.totals.units >= units) return
       }
       if (Date.now() > deadline) throw new Error(`statistics did not take in ${units} units`)
-      await pause(500)
+      await pause(100)
     }
   }
 

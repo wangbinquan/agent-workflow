@@ -14,15 +14,7 @@ import {
   readWorkflowFixtures,
   readNodeRunFixtures,
 } from './helpers/model'
-import {
-  beforeAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  setDefaultTimeout,
-  test,
-} from 'bun:test'
+import { beforeAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { DEFAULT_PROTOCOL_RETRY_BUDGET, type StartTask } from '@agent-workflow/shared'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,8 +40,6 @@ const ACTIVE_TASK_SETTLE_TIMEOUT_MS = 5_000
 
 let cleanupDirs: string[] = []
 let watchdog: ReturnType<typeof setTimeout> | undefined
-
-setDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
 
 beforeEach(() => {
   cleanupDirs = []
@@ -186,104 +176,31 @@ beforeAll(async () => {
 })
 
 describe('launchTestTask with preCreatedWorktree (RFC-020)', () => {
-  test('honors caller-supplied taskId / worktreePath / branch / baseCommit', async () => {
-    const { appHome, repoPath, db, stubOpencode, wf } = await setup()
-    // Caller pre-creates the worktree (simulating the multipart route).
-    const taskId = ulid()
-    const wt = await materializeWorktree({
-      repoPath,
-      baseBranch: 'main',
-      taskId,
-      appHome,
-    })
-    expect(wt.earlyError).toBeNull()
-    expect(existsSync(wt.worktreePath)).toBe(true)
-    // Write a marker into the worktree to simulate an uploaded file landing
-    // there before launchTestTask runs.
-    writeFileSync(join(wt.worktreePath, 'uploaded.txt'), 'hi')
-
-    // RFC-165: preCreatedWorktree's surviving consumer (fusion) pairs it with
-    // the internal launch face — the local repo rides deps.internalSource,
-    // never the retired repoPath wire field.
-    const task = await launchTestTask(
-      {
-        workflowId: wf.id,
-        name: 'fixture-task',
-        inputs: { topic: 'orders' },
-      } as unknown as StartTask,
-      {
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        db,
-        schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
+  test(
+    'honors caller-supplied taskId / worktreePath / branch / baseCommit',
+    async () => {
+      const { appHome, repoPath, db, stubOpencode, wf } = await setup()
+      // Caller pre-creates the worktree (simulating the multipart route).
+      const taskId = ulid()
+      const wt = await materializeWorktree({
+        repoPath,
+        baseBranch: 'main',
+        taskId,
         appHome,
-        binaryOverride: [stubOpencode],
-        awaitScheduler: true,
-        internalSource: { kind: 'local-path', repoPath, baseBranch: 'main' },
-        preCreatedWorktree: {
-          taskId,
-          worktreePath: wt.worktreePath,
-          branch: wt.branch,
-          baseCommit: wt.baseCommit,
-          cleanup: { kind: 'linked-worktree', provenance: wt.cleanup! },
-        },
-      },
-    )
+      })
+      expect(wt.earlyError).toBeNull()
+      expect(existsSync(wt.worktreePath)).toBe(true)
+      // Write a marker into the worktree to simulate an uploaded file landing
+      // there before launchTestTask runs.
+      writeFileSync(join(wt.worktreePath, 'uploaded.txt'), 'hi')
 
-    expect(task.id).toBe(taskId)
-    expect(task.worktreePath).toBe(wt.worktreePath)
-    expect(task.branch).toBe(wt.branch)
-    // Marker file is still where the caller put it.
-    expect(readFileSync(join(wt.worktreePath, 'uploaded.txt'), 'utf8')).toBe('hi')
-  })
-
-  test('without preCreatedWorktree, falls back to the original git path', async () => {
-    // RFC-248 修正：这条自 RFC-165 退役 `repoPath` 起就在**空转**——顶层
-    // `repoPath` 不再被 `normalizeStartTaskRepos` 识别，repoSpecs 为空、落进
-    // 多仓分支只建了个空容器目录，而断言只查「目录存在」，于是一直绿着却什么
-    // 都没测。RFC-248 给空来源加了显式 422 后它才露出来。
-    // 改用幸存的单仓 wire 形态（`file://` URL），让它真的走一遍单仓 git 路径。
-    const { appHome, repoPath, db, stubOpencode, wf } = await setup()
-    const task = await launchTestTask(
-      {
-        workflowId: wf.id,
-        name: 'fixture-task',
-        repoUrl: remoteUrlFor(repoPath),
-        inputs: { topic: 'orders' },
-      } as unknown as StartTask,
-      {
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        db,
-        schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
-        appHome,
-        binaryOverride: [stubOpencode],
-        awaitScheduler: true,
-      },
-    )
-    expect(task.worktreePath).not.toBe('')
-    expect(existsSync(task.worktreePath)).toBe(true)
-    // 真的物化出了单仓工作树：仓内文件在，且不是空的多仓容器。
-    expect(task.repoCount).toBe(1)
-    expect(existsSync(join(task.worktreePath, '.git'))).toBe(true)
-  })
-
-  test('RFC-292: manual launch rejects trigger-dependent workflow before repo materialization and task INSERT', async () => {
-    const { appHome, db, stubOpencode, wf } = await setup()
-    const row = (await readWorkflowFixtures(db, { id: wf.id }))[0]!
-    const definition = JSON.parse(row.definition) as {
-      $schema_version: number
-      nodes: Array<{ kind: string; promptTemplate?: string }>
-    }
-    definition.$schema_version = 5
-    const agent = definition.nodes.find((node) => node.kind === 'agent-single')!
-    agent.promptTemplate = 'Handle {{trigger.webhook.comment_text}}'
-    await patchWorkflowFixture(db, { id: wf.id }, { definition: JSON.stringify(definition) })
-
-    await expect(
-      launchTestTask(
+      // RFC-165: preCreatedWorktree's surviving consumer (fusion) pairs it with
+      // the internal launch face — the local repo rides deps.internalSource,
+      // never the retired repoPath wire field.
+      const task = await launchTestTask(
         {
           workflowId: wf.id,
-          name: 'manual-trigger-mismatch',
-          repoUrl: 'http://127.0.0.1:1/definitely-not-materialized.git',
+          name: 'fixture-task',
           inputs: { topic: 'orders' },
         } as unknown as StartTask,
         {
@@ -292,76 +209,170 @@ describe('launchTestTask with preCreatedWorktree (RFC-020)', () => {
           schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
           appHome,
           binaryOverride: [stubOpencode],
+          awaitScheduler: true,
+          internalSource: { kind: 'local-path', repoPath, baseBranch: 'main' },
+          preCreatedWorktree: {
+            taskId,
+            worktreePath: wt.worktreePath,
+            branch: wt.branch,
+            baseCommit: wt.baseCommit,
+            cleanup: { kind: 'linked-worktree', provenance: wt.cleanup! },
+          },
         },
-      ),
-    ).rejects.toMatchObject({ code: 'trigger-context-missing' })
+      )
 
-    expect(await readTaskFixtures(db)).toHaveLength(0)
-  })
+      expect(task.id).toBe(taskId)
+      expect(task.worktreePath).toBe(wt.worktreePath)
+      expect(task.branch).toBe(wt.branch)
+      // Marker file is still where the caller put it.
+      expect(readFileSync(join(wt.worktreePath, 'uploaded.txt'), 'utf8')).toBe('hi')
+    },
+    FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+  )
 
-  test('RFC-292: nested trigger context reaches the first agent prompt without root-input flattening', async () => {
-    const { appHome, repoPath, db, stubOpencode, wf } = await setup()
-    const row = (await readWorkflowFixtures(db, { id: wf.id }))[0]!
-    const definition = JSON.parse(row.definition) as {
-      $schema_version: number
-      nodes: Array<{ kind: string; promptTemplate?: string }>
-    }
-    definition.$schema_version = 5
-    const agent = definition.nodes.find((node) => node.kind === 'agent-single')!
-    agent.promptTemplate = 'Topic={{topic}} Event={{trigger.webhook.comment_text}}'
-    await patchWorkflowFixture(db, { id: wf.id }, { definition: JSON.stringify(definition) })
+  test(
+    'without preCreatedWorktree, falls back to the original git path',
+    async () => {
+      // RFC-248 修正：这条自 RFC-165 退役 `repoPath` 起就在**空转**——顶层
+      // `repoPath` 不再被 `normalizeStartTaskRepos` 识别，repoSpecs 为空、落进
+      // 多仓分支只建了个空容器目录，而断言只查「目录存在」，于是一直绿着却什么
+      // 都没测。RFC-248 给空来源加了显式 422 后它才露出来。
+      // 改用幸存的单仓 wire 形态（`file://` URL），让它真的走一遍单仓 git 路径。
+      const { appHome, repoPath, db, stubOpencode, wf } = await setup()
+      const task = await launchTestTask(
+        {
+          workflowId: wf.id,
+          name: 'fixture-task',
+          repoUrl: remoteUrlFor(repoPath),
+          inputs: { topic: 'orders' },
+        } as unknown as StartTask,
+        {
+          humanGateOpen: composeHumanGateOpenParticipantFactory(),
+          db,
+          schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
+          appHome,
+          binaryOverride: [stubOpencode],
+          awaitScheduler: true,
+        },
+      )
+      expect(task.worktreePath).not.toBe('')
+      expect(existsSync(task.worktreePath)).toBe(true)
+      // 真的物化出了单仓工作树：仓内文件在，且不是空的多仓容器。
+      expect(task.repoCount).toBe(1)
+      expect(existsSync(join(task.worktreePath, '.git'))).toBe(true)
+    },
+    FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+  )
 
-    const task = await launchTestTask(
-      {
-        workflowId: wf.id,
-        name: 'webhook-agent-context',
-        repoUrl: remoteUrlFor(repoPath),
-        inputs: { topic: 'orders' },
-      } as unknown as StartTask,
-      {
-        humanGateOpen: composeHumanGateOpenParticipantFactory(),
-        db,
-        schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
-        appHome,
-        binaryOverride: [stubOpencode],
-        awaitScheduler: true,
-        invoker: {
-          type: 'webhook',
-          webhookTriggerId: 'trigger-rfc292',
-          webhookFireId: 'fire-rfc292',
-          triggerContext: {
-            trigger: {
-              webhook: {
-                event_type: 'note',
-                comment_text: 'please-fix-from-webhook',
+  test(
+    'RFC-292: manual launch rejects trigger-dependent workflow before repo materialization and task INSERT',
+    async () => {
+      const { appHome, db, stubOpencode, wf } = await setup()
+      const row = (await readWorkflowFixtures(db, { id: wf.id }))[0]!
+      const definition = JSON.parse(row.definition) as {
+        $schema_version: number
+        nodes: Array<{ kind: string; promptTemplate?: string }>
+      }
+      definition.$schema_version = 5
+      const agent = definition.nodes.find((node) => node.kind === 'agent-single')!
+      agent.promptTemplate = 'Handle {{trigger.webhook.comment_text}}'
+      await patchWorkflowFixture(db, { id: wf.id }, { definition: JSON.stringify(definition) })
+
+      await expect(
+        launchTestTask(
+          {
+            workflowId: wf.id,
+            name: 'manual-trigger-mismatch',
+            repoUrl: 'http://127.0.0.1:1/definitely-not-materialized.git',
+            inputs: { topic: 'orders' },
+          } as unknown as StartTask,
+          {
+            humanGateOpen: composeHumanGateOpenParticipantFactory(),
+            db,
+            schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' })
+              .schedulerDriver,
+            appHome,
+            binaryOverride: [stubOpencode],
+          },
+        ),
+      ).rejects.toMatchObject({ code: 'trigger-context-missing' })
+
+      expect(await readTaskFixtures(db)).toHaveLength(0)
+    },
+    FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+  )
+
+  test(
+    'RFC-292: nested trigger context reaches the first agent prompt without root-input flattening',
+    async () => {
+      const { appHome, repoPath, db, stubOpencode, wf } = await setup()
+      const row = (await readWorkflowFixtures(db, { id: wf.id }))[0]!
+      const definition = JSON.parse(row.definition) as {
+        $schema_version: number
+        nodes: Array<{ kind: string; promptTemplate?: string }>
+      }
+      definition.$schema_version = 5
+      const agent = definition.nodes.find((node) => node.kind === 'agent-single')!
+      agent.promptTemplate = 'Topic={{topic}} Event={{trigger.webhook.comment_text}}'
+      await patchWorkflowFixture(db, { id: wf.id }, { definition: JSON.stringify(definition) })
+
+      const task = await launchTestTask(
+        {
+          workflowId: wf.id,
+          name: 'webhook-agent-context',
+          repoUrl: remoteUrlFor(repoPath),
+          inputs: { topic: 'orders' },
+        } as unknown as StartTask,
+        {
+          humanGateOpen: composeHumanGateOpenParticipantFactory(),
+          db,
+          schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
+          appHome,
+          binaryOverride: [stubOpencode],
+          awaitScheduler: true,
+          invoker: {
+            type: 'webhook',
+            webhookTriggerId: 'trigger-rfc292',
+            webhookFireId: 'fire-rfc292',
+            triggerContext: {
+              trigger: {
+                webhook: {
+                  event_type: 'note',
+                  comment_text: 'please-fix-from-webhook',
+                },
               },
             },
           },
         },
-      },
-    )
+      )
 
-    expect(task.status).toBe('done')
-    expect(task.inputs).toEqual({ topic: 'orders' })
-    expect(task).not.toHaveProperty('triggerContextJson')
-    const run = (await readNodeRunFixtures(db, { taskId: task.id })).find(
-      (candidate) => candidate.nodeId === 'echoer',
-    )!
-    expect(readNodeRunPrompt(run, join(appHome, 'runs'))).toContain('please-fix-from-webhook')
-    expect(readNodeRunPrompt(run, join(appHome, 'runs'))).not.toContain(
-      '{{trigger.webhook.comment_text}}',
-    )
-  })
+      expect(task.status).toBe('done')
+      expect(task.inputs).toEqual({ topic: 'orders' })
+      expect(task).not.toHaveProperty('triggerContextJson')
+      const run = (await readNodeRunFixtures(db, { taskId: task.id })).find(
+        (candidate) => candidate.nodeId === 'echoer',
+      )!
+      expect(readNodeRunPrompt(run, join(appHome, 'runs'))).toContain('please-fix-from-webhook')
+      expect(readNodeRunPrompt(run, join(appHome, 'runs'))).not.toContain(
+        '{{trigger.webhook.comment_text}}',
+      )
+    },
+    FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+  )
 
-  test('materializeWorktree returns earlyError on bad repo', async () => {
-    const tmp = makeTempDir('aw-materialize-')
-    const wt = await materializeWorktree({
-      repoPath: join(tmp, 'no-such-repo'),
-      baseBranch: 'main',
-      taskId: ulid(),
-      appHome: join(tmp, 'home'),
-    })
-    expect(wt.earlyError).not.toBeNull()
-    expect(wt.worktreePath).toBe('')
-  })
+  test(
+    'materializeWorktree returns earlyError on bad repo',
+    async () => {
+      const tmp = makeTempDir('aw-materialize-')
+      const wt = await materializeWorktree({
+        repoPath: join(tmp, 'no-such-repo'),
+        baseBranch: 'main',
+        taskId: ulid(),
+        appHome: join(tmp, 'home'),
+      })
+      expect(wt.earlyError).not.toBeNull()
+      expect(wt.worktreePath).toBe('')
+    },
+    FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+  )
 })

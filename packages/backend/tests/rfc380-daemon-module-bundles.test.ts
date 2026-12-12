@@ -5,7 +5,8 @@ import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,6 +33,8 @@ import { createLocalPluginInstaller } from '@/modules/resource-catalog/compositi
 import { createMcpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
 import { defaultDistillPolicy } from './helpers/memoryDistill'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+
+const scopedSpies = useScopedSpy()
 
 function graph(
   binding: ProviderApplicationBinding,
@@ -171,10 +174,10 @@ describeEachProvider('RFC-380 passive module bundles', (harness) => {
   test('all five bundles are frozen, complete, passive and unique per replacement session', async () => {
     const home = mkdtempSync(join(tmpdir(), 'rfc380-bundles-'))
     const recording = harness.recordStatements()
-    const timeout = spyOn(globalThis, 'setTimeout').mockImplementation((() => {
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout').mockImplementation((() => {
       throw new Error('composition-started-timeout')
     }) as unknown as typeof setTimeout)
-    const interval = spyOn(globalThis, 'setInterval').mockImplementation(() => {
+    const interval = scopedSpies.spy(globalThis, 'setInterval').mockImplementation(() => {
       throw new Error('composition-started-interval')
     })
     let diagnostics = 0

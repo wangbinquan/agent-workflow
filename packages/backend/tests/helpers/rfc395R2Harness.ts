@@ -118,6 +118,10 @@ export function withR2TargetHarness(
     body(createR2TargetHarness(() => harness.capabilities.provider)))
 }
 
+// RFC-696 T2a: Process-local immutable PG history catalog artifacts keyed by `(planDigest, pgMajor)`
+// so multiple files inside `shared-pg-migration-v2v3-*` reuse already-verified catalog artifacts in RAM.
+const moduleLevelR2CatalogArtifacts = new Map<string, PostgresqlCatalogArtifact>()
+
 const postgresqlServerMajorCache = new Map<string, Promise<number>>()
 
 function readPostgresqlServerMajor(url: string): Promise<number> {
@@ -308,6 +312,12 @@ function createR2TargetHarness(
         }
       }
       const postgresqlMajor = sourceUrl ? await readPostgresqlServerMajor(sourceUrl) : 0
+      const moduleKey = `${key}\0${postgresqlMajor}`
+      const moduleHit = moduleLevelR2CatalogArtifacts.get(moduleKey)
+      if (moduleHit) {
+        artifacts.push(moduleHit)
+        return moduleHit
+      }
       const cacheFile =
         postgresqlMajor > 0 ? resolveJobLocalR2CatalogCacheFile(key, postgresqlMajor) : null
       let artifact: PostgresqlCatalogArtifact
@@ -350,6 +360,7 @@ function createR2TargetHarness(
           return compiled
         })
       }
+      moduleLevelR2CatalogArtifacts.set(moduleKey, artifact)
       artifacts.push(artifact)
       return artifact
     })().finally(() => pendingCatalogs.delete(key))

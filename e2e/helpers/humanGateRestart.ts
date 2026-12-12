@@ -66,7 +66,7 @@ export async function waitForTaskStatus(
   while (Date.now() < deadline) {
     last = await taskStatus(daemon, taskId)
     if (last === expected) return
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250))
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100))
   }
   throw new Error(`task ${taskId} never reached ${expected}; last=${last}`)
 }
@@ -88,7 +88,7 @@ export async function pendingClarify(
       last = rows.find((row) => row.taskId === taskId)
       if (last !== undefined) return last
     }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250))
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100))
   }
   throw new Error(`clarify gate did not reappear for ${taskId}; last=${JSON.stringify(last)}`)
 }
@@ -115,7 +115,7 @@ export async function pendingReview(
     } catch (error) {
       lastReadError = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
     }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250))
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100))
   }
   const task = await fetch(`${daemon.baseUrl}/api/tasks/${taskId}`, {
     headers: { Authorization: `Bearer ${daemon.token}` },

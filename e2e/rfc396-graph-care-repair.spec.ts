@@ -229,10 +229,10 @@ test.beforeAll(async () => {
     extraEnv: {
       AW_PIPELINE_MOCK_URL: pipelineMockUrl,
       // RFC-635 A3: avoid spawning the 71 MB system-mock-tool.exe every 500ms on Windows Defender.
-      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'win32' ? '2000' : '800',
-      AW_E2E_OS_CADENCE_MS: '200',
-      AW_E2E_LEASE_MS: '2000',
-      AW_E2E_RETRY_BACKOFF_CAP_MS: '1500',
+      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'win32' ? '500' : '250',
+      AW_E2E_OS_CADENCE_MS: '100',
+      AW_E2E_LEASE_MS: '1000',
+      AW_E2E_RETRY_BACKOFF_CAP_MS: '300',
     },
   })
   mocks = new SystemMockClient(

@@ -5,7 +5,7 @@ import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastr
 // without the route selecting or reopening SQLite.
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -21,7 +21,7 @@ import type {
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
@@ -232,11 +232,7 @@ function appWithHistory(history: ReturnType<typeof composeCodeHistoryQueries>): 
 }
 
 beforeEach(() => {
-  resetRouteMetaRegistry()
-})
-
-afterEach(() => {
-  resetRouteMetaRegistry()
+  useScopedRouteRegistry({ reset: true })
 })
 
 describe('RFC-349 code-history composition', () => {

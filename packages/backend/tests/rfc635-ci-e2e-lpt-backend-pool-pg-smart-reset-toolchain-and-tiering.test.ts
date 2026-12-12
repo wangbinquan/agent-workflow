@@ -529,7 +529,9 @@ describe('RFC-635 Track B — 4-pool isolation, openDb baseline reuse, slot-awar
       },
       baseEnv: { AW_TEST_POSTGRESQL_URL: 'postgresql://postgres:postgres@127.0.0.1:5432/awtest' },
     })
-    expect(units.filter((u) => u.usesPg)).toHaveLength(3)
+    // RFC-696 T1b: pgIsolated splits into fine-grained work-stealing buckets (up to max(2*pgWorkers, pgWorkers+3))
+    // while runtime PG concurrency remains strictly capped at pgWorkers (verified below).
+    expect(units.filter((u) => u.usesPg)).toHaveLength(4)
     expect(units.filter((u) => !u.usesPg).length).toBeGreaterThanOrEqual(2)
 
     // 2. Live multi-worker dispatch: 4 workers + 3 PG slots -> max concurrent PG <= 3,

@@ -5,7 +5,8 @@ import { o2Ports } from './helpers/o2Closure'
 // tick live, and include pending startup reads/recovery in pause/stop drains.
 // The real provider persistence and TaskExecutionModule are used; timers are
 // manually fired from a passthrough spy, without waiting five minutes.
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,6 +32,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+
+const scopedSpies = useScopedSpy()
 const directories: string[] = []
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -101,7 +104,7 @@ function fixture(
 
 describeEachProvider('RFC-370 Task background selected settings', (harness) => {
   test('hosted recovery shares provider pause, drain, resume and final stop', async () => {
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     const entered = barrier(),
       release = barrier()
     let ticks = 0
@@ -216,9 +219,9 @@ describeEachProvider('RFC-370 Task background selected settings', (harness) => {
 
   test('each tick waits and sees current settings; selected schedule ignores the legacy reader', async () => {
     const { control, calls, recovery, scheduled, scheduleDependencies } = fixture(harness.db)
-    const timeout = spyOn(globalThis, 'setTimeout')
-    const stalled = spyOn(recovery, 'listStalledRunningChildren')
-    const poll = spyOn(scheduled.operations.persistence, 'pollAndClaim')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
+    const stalled = scopedSpies.spy(recovery, 'listStalledRunningChildren')
+    const poll = scopedSpies.spy(scheduled.operations.persistence, 'pollAndClaim')
     let current = {
       ...DEFAULT_CONFIG,
       autoRepair: { selected: true },

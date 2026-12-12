@@ -1,11 +1,14 @@
 // RFC-370: the real repository refresh loop waits for its selected live query.
 // Initial reads, tick reads and hot reconfiguration share the stop/drain boundary.
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import type { Config } from '@agent-workflow/shared'
 import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
 import { startConfiguredSubmoduleRefreshLoop } from '@/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh'
 import { describeEachProvider } from './helpers/eachProvider'
+
+const scopedSpies = useScopedSpy()
 
 type RefreshConfig = Pick<Config, 'submoduleAutoRefresh'>
 
@@ -25,8 +28,8 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
     )
-    const select = spyOn(store, 'listDueCachedRepos')
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const select = scopedSpies.spy(store, 'listDueCachedRepos')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     const tickEntered = deferred<void>()
     const tickRelease = deferred<RefreshConfig>()
     const hotRelease = deferred<RefreshConfig>()
@@ -88,8 +91,8 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
     )
-    const select = spyOn(store, 'listDueCachedRepos')
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const select = scopedSpies.spy(store, 'listDueCachedRepos')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     let entered = deferred<void>()
     let released = deferred<RefreshConfig>()
     const configuration = {
@@ -152,7 +155,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
     )
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     let selected: RefreshConfig | Promise<RefreshConfig> = {
       submoduleAutoRefresh: { enabled: false },
     }
@@ -200,7 +203,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),
     )
-    const timeout = spyOn(globalThis, 'setTimeout')
+    const timeout = scopedSpies.spy(globalThis, 'setTimeout')
     const failure = new Error('selected refresh configuration unavailable')
     let reject = true
     const configuration = {

@@ -1,4 +1,5 @@
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
@@ -25,7 +26,7 @@ import type { SourceRow } from '@/platform/persistence/migration/conversion/type
 import type { ConversionContribution } from '@/platform/persistence/migration/conversion/rule'
 
 // Slowest case took 4.25 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 // RFC-626 §3.3: the archive contribution's cutover rule checks the target's seed rows through
 // the generic seed-presence lookup, which production registers with the generic contribution.

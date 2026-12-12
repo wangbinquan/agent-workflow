@@ -1,5 +1,6 @@
 // RFC-395 C-1: enumerate actual launch selectors; history text never keeps a placeholder alive.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { convertFixtures, readFixtureRows, seedCollabTask } from './helpers/rfc395V2/collabFixtures'
@@ -16,7 +17,7 @@ import type { TaskFacts } from '@/platform/persistence/migration/conversion/look
 // (RFC-632) the PostgreSQL case "all history task subjects…" takes 11.6, 17.8 and 20.9 s on hosted
 // Ubuntu (CI 47019763462, 47003816072, 47034279049; 7.2 s on SQLite), and the third run timed out
 // with nothing wrong in what the test checks. The limit bounds a hang, not a duration.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const conversion = {
   rules: [workflowsRule, resourceGrantsRule],

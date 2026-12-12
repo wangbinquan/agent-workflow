@@ -1,9 +1,16 @@
 import { act, renderHook } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { api } from '../src/api/client'
 import { useClarifyFollowup } from '../src/lib/clarify/useClarifyFollowup'
 
-vi.mock('../src/api/client', () => ({ api: { post: vi.fn(), delete: vi.fn() } }))
+beforeEach(() => {
+  vi.spyOn(api, 'post').mockImplementation((() => undefined) as never)
+  vi.spyOn(api, 'delete').mockImplementation((() => undefined) as never)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 function deferred() {
   let resolve!: () => void
   const promise = new Promise<void>((done) => {

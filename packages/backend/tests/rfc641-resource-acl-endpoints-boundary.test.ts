@@ -21,7 +21,7 @@ import ts from 'typescript'
 import type { Actor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { REQUEST_PRINCIPAL_KEY } from '@/platform/http/requestPrincipal'
-import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { mountCapabilityTemplateRoutes } from '@/modules/code-capability/composition/routes'
 import type { CapabilityTemplateAclMount } from '@/modules/code-capability/inbound/http/capabilityTemplateRoutes'
@@ -160,7 +160,7 @@ describe('RFC-641 ③ —— 装配', () => {
 
 describe('RFC-641 ④ —— 经能力模版路由的注入函数挂出的端点（不需要数据库）', () => {
   beforeEach(() => {
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
   })
 
   interface Row {
@@ -291,13 +291,13 @@ describe('RFC-641 ④ —— 经能力模版路由的注入函数挂出的端点
       403,
       'token-forbidden-route',
     ])
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     expect(
       await outcome(
         await put(actor('session', READ_WRITE), 't1', JSON.stringify({ visibility: 'nobody' })),
       ),
     ).toEqual([422, 'acl-invalid'])
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     const updates: unknown[] = []
     expect(
       await outcome(
@@ -305,7 +305,7 @@ describe('RFC-641 ④ —— 经能力模版路由的注入函数挂出的端点
       ),
     ).toEqual([403, 'builtin-readonly'])
     expect(updates).toEqual([])
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     expect(
       await outcome(await put(actor('session', READ_WRITE), 't1', bodyFor('t1'), updates)),
     ).toEqual([200, null])

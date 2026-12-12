@@ -14,7 +14,7 @@ import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts
 import { readTaskFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { StartTask, WorkflowDefinition } from '@agent-workflow/shared'
-import { beforeAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -158,7 +158,6 @@ async function expectWorktreeFullyRemoved(space: MaterializedSpace, db: DbClient
 
 // RFC-254: multi-repo materialize does file:// clones (slow on Windows); default 5s
 // timeout kills the in-flight clone. 60s headroom.
-setDefaultTimeout(60_000)
 
 beforeAll(async () => {
   await startGitHttpRemote()
@@ -208,7 +207,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(await harness.db.select().from(cachedRepos)).toHaveLength(1)
     expect(existsSync(harness.sourcePaths[0]!)).toBe(true)
     await expectWorktreeFullyRemoved(space, harness.db)
-  })
+  }, 60_000)
 
   test('delete-first after scratch materialization rejects the missing workflow and removes scratch repo + lease', async () => {
     harness = await buildHarness(0)
@@ -241,7 +240,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(materializingSpaces.has(space.taskId)).toBe(false)
     expect(await getWorkflow(harness.db, workflow.id)).toBeNull()
     expect(await readTaskFixtures(harness.db)).toHaveLength(0)
-  })
+  }, 60_000)
 
   test('delete-first after multi-repo materialization unregisters every worktree and removes container', async () => {
     harness = await buildHarness(2)
@@ -297,7 +296,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(await harness.db.select().from(cachedRepos)).toHaveLength(2)
     for (const source of harness.sourcePaths) expect(existsSync(source)).toBe(true)
     await expectWorktreeFullyRemoved(space, harness.db)
-  })
+  }, 60_000)
 
   test('new user working branch is deleted only when its ref still equals the materialized SHA', async () => {
     harness = await buildHarness(1)
@@ -319,7 +318,7 @@ describe('RFC-199 production materialization cleanup', () => {
         ])
       ).exitCode,
     ).not.toBe(0)
-  })
+  }, 60_000)
 
   test('existing user working branch advanced by base merge is CAS-restored to its original ref', async () => {
     harness = await buildHarness(1)
@@ -343,7 +342,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect((await runGit(source, ['rev-parse', `refs/heads/${workingBranch}`])).stdout.trim()).toBe(
       before,
     )
-  })
+  }, 60_000)
 
   test('fusion-style owned root is removed when production workflow lookup fails', async () => {
     harness = await buildHarness(0)
@@ -396,7 +395,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(prepared).toBe(true)
     expect(existsSync(ownedRoot)).toBe(false)
     expect(await readTaskFixtures(harness.db)).toHaveLength(0)
-  })
+  }, 60_000)
 
   test('owned-root cleanup failure is structured and never reported as zero residue', async () => {
     harness = await buildHarness(0)
@@ -411,7 +410,7 @@ describe('RFC-199 production materialization cleanup', () => {
       failures: [{ stage: 'owned-root-remove', message: 'injected rm failure', path: ownedRoot }],
     })
     expect(existsSync(ownedRoot)).toBe(true)
-  })
+  }, 60_000)
 
   test('worktree-remove cleanup failure is structured and retains registration for recovery', async () => {
     harness = await buildHarness(1)
@@ -432,7 +431,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect((await runGit(repo.repoPath, ['branch', '--list', repo.branch])).stdout.trim()).not.toBe(
       '',
     )
-  })
+  }, 60_000)
 
   test('branch-restore cleanup hook failure is structured after worktree unregister', async () => {
     harness = await buildHarness(1)
@@ -454,7 +453,7 @@ describe('RFC-199 production materialization cleanup', () => {
       (await runGit(repo.repoPath, ['rev-parse', '--verify', `refs/heads/${repo.branch}`]))
         .exitCode,
     ).toBe(0)
-  })
+  }, 60_000)
 
   test('concurrent branch CAS advance is retained and never force-reset', async () => {
     harness = await buildHarness(1)
@@ -492,7 +491,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(
       (await runGit(repo.repoPath, ['rev-parse', `refs/heads/${repo.branch}`])).stdout.trim(),
     ).toBe(concurrentCommit)
-  })
+  }, 60_000)
 
   test('task insert first makes concurrent fenced delete report workflow-in-use', async () => {
     harness = await buildHarness(0)
@@ -545,7 +544,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(await getWorkflow(harness.db, workflow.id)).not.toBeNull()
     expect(await readTaskFixtures(harness.db)).toHaveLength(1)
     expect(existsSync(task.worktreePath)).toBe(true)
-  })
+  }, 60_000)
 
   test('multi-repo hard failure on a later repo cleans prior worktree, branch, and owned container', async () => {
     harness = await buildHarness(2)
@@ -627,7 +626,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(
       (await runGit(harness.sourcePaths[1]!, ['branch', '--show-current'])).stdout.trim(),
     ).toBe(blockedBranch)
-  })
+  }, 60_000)
 
   test('post-add cleanup-incomplete remains a structured hard error, never earlyError', async () => {
     harness = await buildHarness(1)
@@ -673,5 +672,5 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(registered.stdout).toContain(residuePath.replace(/\\/g, '/'))
     expect((await runGit(source, ['branch', '--list', residueBranch])).stdout.trim()).not.toBe('')
     expect(await readTaskFixtures(harness.db)).toHaveLength(0)
-  })
+  }, 60_000)
 })

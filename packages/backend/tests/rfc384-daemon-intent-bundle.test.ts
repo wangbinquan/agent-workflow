@@ -6,7 +6,8 @@ import { composeLocalIntentResourceArtifacts } from '@/modules/resource-catalog/
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,6 +53,8 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import { eventually } from './helpers/eventually'
 import { createAgent } from './helpers/model/resourceWrites'
 import { createConfigAppliedListeners } from '@/platform/configuration/configAppliedListeners'
+
+const scopedSpies = useScopedSpy()
 
 const homes: string[] = []
 function home() {
@@ -233,12 +236,12 @@ describeEachProvider('RFC-384 intent bundle', (harness) => {
   test('passive construction builds each shared member once, freezes the output and reads no configuration', () => {
     const f = fixture(harness)
     const recording = harness.recordStatements()
-    const timer = spyOn(globalThis, 'setTimeout'),
-      interval = spyOn(globalThis, 'setInterval')
-    const apply = spyOn(applyComposition, 'composeIntentApplyOperations')
-    const artifacts = spyOn(applyComposition, 'composeIntentApplyArtifactLifecycle')
-    const persistence = spyOn(persistenceComposition, 'composeIntentPersistence')
-    const catalog = spyOn(resourceComposition, 'composeIntentResourceCatalogBinding')
+    const timer = scopedSpies.spy(globalThis, 'setTimeout'),
+      interval = scopedSpies.spy(globalThis, 'setInterval')
+    const apply = scopedSpies.spy(applyComposition, 'composeIntentApplyOperations')
+    const artifacts = scopedSpies.spy(applyComposition, 'composeIntentApplyArtifactLifecycle')
+    const persistence = scopedSpies.spy(persistenceComposition, 'composeIntentPersistence')
+    const catalog = scopedSpies.spy(resourceComposition, 'composeIntentResourceCatalogBinding')
     try {
       const bundle = composeDaemonIntentModules(f.input)
       expect(recording.statements).toEqual([])
@@ -305,20 +308,19 @@ describeEachProvider('RFC-384 intent bundle', (harness) => {
     const entered = deferred(),
       release = deferred()
     const original = applyComposition.composeIntentApplyArtifactLifecycle
-    const lifecycle = spyOn(
-      applyComposition,
-      'composeIntentApplyArtifactLifecycle',
-    ).mockImplementation((input) => {
-      const selected = original(input)
-      return {
-        ...selected,
-        async rollForward(...args) {
-          entered.resolve()
-          await release.promise
-          return selected.rollForward(...args)
-        },
-      }
-    })
+    const lifecycle = scopedSpies
+      .spy(applyComposition, 'composeIntentApplyArtifactLifecycle')
+      .mockImplementation((input) => {
+        const selected = original(input)
+        return {
+          ...selected,
+          async rollForward(...args) {
+            entered.resolve()
+            await release.promise
+            return selected.rollForward(...args)
+          },
+        }
+      })
     const bundle = composeDaemonIntentModules(f.input)
     lifecycle.mockRestore()
     const other = composeDaemonIntentModules(f.input)
@@ -407,15 +409,14 @@ describeEachProvider('RFC-384 intent bundle', (harness) => {
     })
     await f.employee.platformTools.load()
     await f.employee.module.maintenance.ready()
-    const workerBind = spyOn(f.input.observation.intentSystemAgentBinding, 'bindRuntime')
+    const workerBind = scopedSpies.spy(f.input.observation.intentSystemAgentBinding, 'bindRuntime')
     const selectedHttp = f.input.observation.intentHttpSystemAgentBinding.withFixture(
       f.input.adapters!.httpTurnFixture!,
     )
-    const httpBind = spyOn(selectedHttp, 'bindRuntime')
-    const httpFixture = spyOn(
-      f.input.observation.intentHttpSystemAgentBinding,
-      'withFixture',
-    ).mockReturnValue(selectedHttp)
+    const httpBind = scopedSpies.spy(selectedHttp, 'bindRuntime')
+    const httpFixture = scopedSpies
+      .spy(f.input.observation.intentHttpSystemAgentBinding, 'withFixture')
+      .mockReturnValue(selectedHttp)
     const bundle = composeDaemonIntentModules(f.input)
     const first = await seedQueued(f, bundle, actor),
       second = await seedQueued(f, bundle, actor)
@@ -568,9 +569,9 @@ describeEachProvider('RFC-384 HTTP injection boundary', (harness) => {
       appHome: f.input.appHome,
       secretBox: createSecretBoxFromKey(Buffer.alloc(32, 8)),
     })
-    const apply = spyOn(applyComposition, 'composeIntentApplyOperations'),
-      catalog = spyOn(resourceComposition, 'composeIntentResourceCatalogBinding'),
-      persistence = spyOn(persistenceComposition, 'composeIntentPersistence')
+    const apply = scopedSpies.spy(applyComposition, 'composeIntentApplyOperations'),
+      catalog = scopedSpies.spy(resourceComposition, 'composeIntentResourceCatalogBinding'),
+      persistence = scopedSpies.spy(persistenceComposition, 'composeIntentPersistence')
     const http = opened.compose({
       core: f.core,
       resourceCatalog: f.tasks.resourceCatalog,

@@ -3,7 +3,7 @@ import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastr
 // application code remains the only owner of readiness and repair derivation.
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 
 import { buildActor } from './helpers/auth/actor'
@@ -19,7 +19,7 @@ import type {
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
@@ -95,11 +95,7 @@ function appWithHistory(history: ReturnType<typeof composeCodeHistoryQueries>): 
 }
 
 beforeEach(() => {
-  resetRouteMetaRegistry()
-})
-
-afterEach(() => {
-  resetRouteMetaRegistry()
+  useScopedRouteRegistry({ reset: true })
 })
 
 describe('RFC-349 PostgreSQL code capability matrix adapter', () => {

@@ -6,15 +6,7 @@
 // Regression (2026-07-30): workflow input keys are Unicode strings; the
 // multipart field parser must not reintroduce an ASCII-only key restriction.
 
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  setDefaultTimeout,
-  test,
-  beforeAll,
-} from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test, beforeAll } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import type { Hono } from 'hono'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -34,6 +26,9 @@ import {
   type ProviderHttpApplication,
 } from './helpers/providerHttpApplication'
 import { createAgent, createWorkflow } from './helpers/model/resourceWrites'
+import { useScopedEnv } from './helpers/scopedEnv'
+
+const scopedEnv = useScopedEnv()
 
 describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
   describe('multipart application lifetime', () => {
@@ -46,15 +41,11 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
 
     let cleanupDirs: string[] = []
     let applications: ProviderHttpApplication[] = []
-    let previousAppHome: string | undefined
     let watchdog: ReturnType<typeof setTimeout> | undefined
-
-    setDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
 
     beforeEach(() => {
       cleanupDirs = []
       applications = []
-      previousAppHome = process.env.AGENT_WORKFLOW_HOME
       watchdog = setTimeout(() => abortAllActiveTasks('test-timeout'), FLOW_TIMEOUT_MS)
     })
 
@@ -67,8 +58,6 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
           await disposeProviderApplications()
         } finally {
           for (const dir of cleanupDirs.reverse()) rmSync(dir, { recursive: true, force: true })
-          if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-          else process.env.AGENT_WORKFLOW_HOME = previousAppHome
         }
       }
     })
@@ -124,7 +113,7 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
     async function buildHarness(uploadKey = 'refs'): Promise<Harness> {
       const tmp = makeTempDir('aw-multipart-')
       // Pin app home so worktrees / config land under tmp, not the real user dir.
-      process.env.AGENT_WORKFLOW_HOME = join(tmp, 'home')
+      scopedEnv.set('AGENT_WORKFLOW_HOME', join(tmp, 'home'))
       const repoPath = join(tmp, 'repo')
       git('init', '-b', 'main', repoPath)
       git('-C', repoPath, 'config', 'user.email', 't@t.test')
@@ -240,59 +229,69 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
     })
 
     describe('POST /api/tasks multipart (RFC-020)', () => {
-      test('happy path: upload 2 files → task created, files in worktree, paths packed', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'orders', refs: '' },
-          },
-          [
-            ['refs', 'a.txt', 'alpha'],
-            ['refs', 'b.txt', 'beta'],
-          ],
-        )
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(201)
-        const body = (await res.json()) as {
-          id: string
-          worktreePath: string
-          inputs: Record<string, string>
-        }
-        expect(body.worktreePath).not.toBe('')
-        expect(existsSync(join(body.worktreePath, 'inputs/refs/a.txt'))).toBe(true)
-        expect(existsSync(join(body.worktreePath, 'inputs/refs/b.txt'))).toBe(true)
-        expect(readFileSync(join(body.worktreePath, 'inputs/refs/a.txt'), 'utf8')).toBe('alpha')
-        expect(body.inputs.refs).toBe('inputs/refs/a.txt\ninputs/refs/b.txt')
-        expect(body.inputs.topic).toBe('orders')
-      })
+      test(
+        'happy path: upload 2 files → task created, files in worktree, paths packed',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'orders', refs: '' },
+            },
+            [
+              ['refs', 'a.txt', 'alpha'],
+              ['refs', 'b.txt', 'beta'],
+            ],
+          )
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(201)
+          const body = (await res.json()) as {
+            id: string
+            worktreePath: string
+            inputs: Record<string, string>
+          }
+          expect(body.worktreePath).not.toBe('')
+          expect(existsSync(join(body.worktreePath, 'inputs/refs/a.txt'))).toBe(true)
+          expect(existsSync(join(body.worktreePath, 'inputs/refs/b.txt'))).toBe(true)
+          expect(readFileSync(join(body.worktreePath, 'inputs/refs/a.txt'), 'utf8')).toBe('alpha')
+          expect(body.inputs.refs).toBe('inputs/refs/a.txt\ninputs/refs/b.txt')
+          expect(body.inputs.topic).toBe('orders')
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
 
-      test('Unicode input key survives multipart launch and upload materialization', async () => {
-        const inputKey = 'function设计文档'
-        const h = await buildHarness(inputKey)
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'unicode-input-key',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'orders', [inputKey]: '' },
-          },
-          [[inputKey, '设计.md', '# 设计']],
-        )
+      test(
+        'Unicode input key survives multipart launch and upload materialization',
+        async () => {
+          const inputKey = 'function设计文档'
+          const h = await buildHarness(inputKey)
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'unicode-input-key',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'orders', [inputKey]: '' },
+            },
+            [[inputKey, '设计.md', '# 设计']],
+          )
 
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(201)
-        const body = (await res.json()) as {
-          worktreePath: string
-          inputs: Record<string, string>
-        }
-        expect(body.inputs[inputKey]).toBe('inputs/refs/设计.md')
-        expect(readFileSync(join(body.worktreePath, 'inputs/refs/设计.md'), 'utf8')).toBe('# 设计')
-      })
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(201)
+          const body = (await res.json()) as {
+            worktreePath: string
+            inputs: Record<string, string>
+          }
+          expect(body.inputs[inputKey]).toBe('inputs/refs/设计.md')
+          expect(readFileSync(join(body.worktreePath, 'inputs/refs/设计.md'), 'utf8')).toBe(
+            '# 设计',
+          )
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
 
       // Regression: a file part with an empty filename ("filename=\"\"" in the
       // multipart Content-Disposition — e.g. a drag-dropped Blob the browser never
@@ -301,158 +300,193 @@ describeEachProvider('RFC-359 W51 multipart database', (databaseHarness) => {
       // `undefined` and `sanitizeUploadFilename` crashed with "undefined is not an object
       // (evaluating 'e.replace')", surfacing to the user as task-upload-failed:
       // "failed to land uploads into worktree". Must succeed under a fallback name.
-      test('upload with empty filename → 201, file lands under fallback name', async () => {
-        const h = await buildHarness()
-        const fd = new FormData()
-        fd.set(
-          'payload',
-          new Blob(
+      test(
+        'upload with empty filename → 201, file lands under fallback name',
+        async () => {
+          const h = await buildHarness()
+          const fd = new FormData()
+          fd.set(
+            'payload',
+            new Blob(
+              [
+                JSON.stringify({
+                  workflowId: h.workflowId,
+                  name: 'fixture-task',
+                  repoUrl: remoteUrlFor(h.repoPath),
+                  ref: 'main',
+                  inputs: { topic: 'orders', refs: '' },
+                }),
+              ],
+              { type: 'application/json' },
+            ),
+          )
+          // Empty filename — third arg is '' so the serialized part is filename="".
+          fd.append('files[refs][]', new Blob(['alpha']), '')
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(201)
+          const body = (await res.json()) as {
+            worktreePath: string
+            inputs: Record<string, string>
+          }
+          expect(body.inputs.refs).toBe('inputs/refs/upload.bin')
+          expect(existsSync(join(body.worktreePath, 'inputs/refs/upload.bin'))).toBe(true)
+          expect(readFileSync(join(body.worktreePath, 'inputs/refs/upload.bin'), 'utf8')).toBe(
+            'alpha',
+          )
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
+
+      test(
+        'missing payload field → 422 and no task row',
+        async () => {
+          const h = await buildHarness()
+          const fd = new FormData()
+          fd.append('files[refs][]', new Blob(['x']), 'x.txt')
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(422)
+          const body = (await res.json()) as { code: string }
+          expect(body.code).toBe('task-multipart-payload-missing')
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
+
+      test(
+        'unknown multipart field → 422',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'x', refs: '' },
+            },
+            [],
+          )
+          fd.append('strayField', 'oops')
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(422)
+          const body = (await res.json()) as { code: string }
+          expect(body.code).toBe('task-multipart-unknown-field')
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
+
+      test(
+        'empty multipart input key remains invalid → 422',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'x', refs: '' },
+            },
+            [],
+          )
+          fd.append('files[][]', new Blob(['x']), 'x.txt')
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(422)
+          const body = (await res.json()) as { code: string }
+          expect(body.code).toBe('task-multipart-unknown-field')
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
+
+      test(
+        'file targets an undeclared input key → 422',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'x', refs: '' },
+            },
+            [['nosuch', 'x.txt', 'x']],
+          )
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(422)
+          const body = (await res.json()) as { code: string }
+          expect(body.code).toBe('task-multipart-unknown-input')
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
+
+      test(
+        'workflow not found → 404 before uploads are touched',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: 'no-such-id',
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'x', refs: '' },
+            },
+            [['refs', 'a.txt', 'x']],
+          )
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(404)
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
+
+      test(
+        'maxCount exceeded → 422 and no files on disk',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'x', refs: '' },
+            },
             [
-              JSON.stringify({
-                workflowId: h.workflowId,
-                name: 'fixture-task',
-                repoUrl: remoteUrlFor(h.repoPath),
-                ref: 'main',
-                inputs: { topic: 'orders', refs: '' },
-              }),
+              ['refs', '1.txt', 'a'],
+              ['refs', '2.txt', 'a'],
+              ['refs', '3.txt', 'a'],
+              ['refs', '4.txt', 'a'],
+              ['refs', '5.txt', 'a'],
+              ['refs', '6.txt', 'a'],
             ],
-            { type: 'application/json' },
-          ),
-        )
-        // Empty filename — third arg is '' so the serialized part is filename="".
-        fd.append('files[refs][]', new Blob(['alpha']), '')
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(201)
-        const body = (await res.json()) as { worktreePath: string; inputs: Record<string, string> }
-        expect(body.inputs.refs).toBe('inputs/refs/upload.bin')
-        expect(existsSync(join(body.worktreePath, 'inputs/refs/upload.bin'))).toBe(true)
-        expect(readFileSync(join(body.worktreePath, 'inputs/refs/upload.bin'), 'utf8')).toBe(
-          'alpha',
-        )
-      })
+          )
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(422)
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
 
-      test('missing payload field → 422 and no task row', async () => {
-        const h = await buildHarness()
-        const fd = new FormData()
-        fd.append('files[refs][]', new Blob(['x']), 'x.txt')
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(422)
-        const body = (await res.json()) as { code: string }
-        expect(body.code).toBe('task-multipart-payload-missing')
-      })
-
-      test('unknown multipart field → 422', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'x', refs: '' },
-          },
-          [],
-        )
-        fd.append('strayField', 'oops')
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(422)
-        const body = (await res.json()) as { code: string }
-        expect(body.code).toBe('task-multipart-unknown-field')
-      })
-
-      test('empty multipart input key remains invalid → 422', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'x', refs: '' },
-          },
-          [],
-        )
-        fd.append('files[][]', new Blob(['x']), 'x.txt')
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(422)
-        const body = (await res.json()) as { code: string }
-        expect(body.code).toBe('task-multipart-unknown-field')
-      })
-
-      test('file targets an undeclared input key → 422', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'x', refs: '' },
-          },
-          [['nosuch', 'x.txt', 'x']],
-        )
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(422)
-        const body = (await res.json()) as { code: string }
-        expect(body.code).toBe('task-multipart-unknown-input')
-      })
-
-      test('workflow not found → 404 before uploads are touched', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: 'no-such-id',
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'x', refs: '' },
-          },
-          [['refs', 'a.txt', 'x']],
-        )
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(404)
-      })
-
-      test('maxCount exceeded → 422 and no files on disk', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'x', refs: '' },
-          },
-          [
-            ['refs', '1.txt', 'a'],
-            ['refs', '2.txt', 'a'],
-            ['refs', '3.txt', 'a'],
-            ['refs', '4.txt', 'a'],
-            ['refs', '5.txt', 'a'],
-            ['refs', '6.txt', 'a'],
-          ],
-        )
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(422)
-      })
-
-      test('empty uploads with minCount=0 still creates the task', async () => {
-        const h = await buildHarness()
-        const fd = buildFormData(
-          {
-            workflowId: h.workflowId,
-            name: 'fixture-task',
-            repoUrl: remoteUrlFor(h.repoPath),
-            ref: 'main',
-            inputs: { topic: 'x', refs: '' },
-          },
-          [],
-        )
-        const res = await postMultipart(h.app, '/api/tasks', fd)
-        expect(res.status).toBe(201)
-        const body = (await res.json()) as { inputs: Record<string, string> }
-        expect(body.inputs.refs).toBe('')
-      })
+      test(
+        'empty uploads with minCount=0 still creates the task',
+        async () => {
+          const h = await buildHarness()
+          const fd = buildFormData(
+            {
+              workflowId: h.workflowId,
+              name: 'fixture-task',
+              repoUrl: remoteUrlFor(h.repoPath),
+              ref: 'main',
+              inputs: { topic: 'x', refs: '' },
+            },
+            [],
+          )
+          const res = await postMultipart(h.app, '/api/tasks', fd)
+          expect(res.status).toBe(201)
+          const body = (await res.json()) as { inputs: Record<string, string> }
+          expect(body.inputs.refs).toBe('')
+        },
+        FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000,
+      )
     })
   })
 })

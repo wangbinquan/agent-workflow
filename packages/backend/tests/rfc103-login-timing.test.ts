@@ -7,7 +7,8 @@
 // 三条早退分支也跑一次 dummy argon2 verify。本测试用「该分支也调用了 argon2
 // verify」作为稳定的计时代理（不做脆弱的真实 timing 断言）。
 
-import { describe, expect, test, beforeEach, afterEach, spyOn } from 'bun:test'
+import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
+import { useScopedSpy, type ScopedSpyHandle } from './helpers/scopedSpy'
 import type { Hono } from 'hono'
 
 import {
@@ -21,6 +22,8 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
+
+const scopedSpies = useScopedSpy()
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -53,7 +56,7 @@ describe('RFC-103 T9 verifyPasswordDummy', () => {
   })
 
   test('总是返回 false 且实际跑了一次 argon2 verify', async () => {
-    const spy = spyOn(Bun.password, 'verify')
+    const spy = scopedSpies.spy(Bun.password, 'verify')
     const result = await verifyPasswordDummy('whatever')
     expect(result).toBe(false)
     expect(spy.mock.calls.length).toBeGreaterThanOrEqual(1)
@@ -74,7 +77,7 @@ describeEachProviderHttpApplication(
   (scope) => {
     let app: Hono
     let db: PersistenceDb
-    let spy: ReturnType<typeof spyOn>
+    let spy: ReturnType<ScopedSpyHandle['spy']>
 
     beforeEach(async () => {
       ;({ db, app } = await buildApp(scope))
@@ -94,7 +97,7 @@ describeEachProviderHttpApplication(
       })
       // 无 passwordHash：不传 password → status=invited、passwordHash=null。
       await createUser(db, { username: 'carol-invited', displayName: 'Carol', role: 'user' })
-      spy = spyOn(Bun.password, 'verify')
+      spy = scopedSpies.spy(Bun.password, 'verify')
     })
     afterEach(() => {
       spy.mockRestore()

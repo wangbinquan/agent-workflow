@@ -1,7 +1,7 @@
 // Per-test native generations, with immutable per-suite installation templates.
 import { SQL } from 'bun'
 import { Database } from 'bun:sqlite'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
@@ -17,8 +17,10 @@ import {
   type HistoryConnection,
 } from '@/platform/persistence/schema/history/connection'
 import {
+  buildRfc395FixtureDatabaseName,
   createRfc395FixtureDatabase,
   createRfc395FixtureRuntime,
+  postgresqlFixtureClusterCacheKey,
   type FixtureDatabase,
 } from './rfc395FixturePostgresql'
 import {
@@ -44,8 +46,7 @@ interface PgTruncateBaseline {
 const pgTruncateBaselineCache = new Map<string, PgTruncateBaseline | null>()
 
 function pgTruncateBaselineCacheKey(sourceUrl: string, key: string): string {
-  const parsed = new URL(sourceUrl)
-  return `${parsed.host}\0${key}`
+  return `${postgresqlFixtureClusterCacheKey(sourceUrl)}\0${key}`
 }
 
 async function inspectPgSessionCleanliness(pool: {
@@ -397,11 +398,7 @@ async function cloneDatabaseFromClusterTemplate(
   templateName: string,
 ): Promise<FixtureDatabase | null> {
   const url = new URL(sourceUrl)
-  const prefix = url.pathname
-    .slice(1)
-    .replace(/[^a-zA-Z0-9_]/g, '_')
-    .slice(0, 16)
-  const name = `${prefix}_r395_${randomUUID().replaceAll('-', '')}`
+  const name = buildRfc395FixtureDatabaseName(sourceUrl, 'r395')
   const adminUrl = new URL(sourceUrl)
   adminUrl.searchParams.set(
     'options',

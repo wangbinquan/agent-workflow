@@ -24,17 +24,13 @@
 // resource-catalog 引用文件里 30 个描述符引用（MCP 资源 kind 用）不挂路由、用 0 次；③⑤ 的“绑定表”换成汇总后的 MCP 面
 // （冻结的 75 行由路由声明；工具与 kind 的兼容引用 = 冻结的 75 行，其余是 30 个描述符 id）。
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { Hono } from 'hono'
 import ts from 'typescript'
-import {
-  registerRoute,
-  resetRouteMetaRegistry,
-  RouteMetaError,
-  type RouteMeta,
-} from '@/platform/http/routeRegistry'
+import { RouteMetaError, type RouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   captureOperationCatalogForTests,
   declareHttpOperation,
@@ -631,15 +627,9 @@ function catalogFacts(): string {
   })
 }
 
-let saved: OperationCatalogTestCheckpoint | undefined
 beforeEach(() => {
-  saved = captureOperationCatalogForTests()
-  resetRouteMetaRegistry()
+  useScopedRouteRegistry({ reset: true })
   restoreOperationCatalogForTests(EMPTY_CATALOG)
-})
-afterEach(() => {
-  resetRouteMetaRegistry()
-  if (saved !== undefined) restoreOperationCatalogForTests(saved)
 })
 
 describe('RFC-670 ③ —— 路由自己声明 75 个兼容 id（RFC-672 起不再有绑定表）', () => {
@@ -714,23 +704,24 @@ function meta(overrides: Partial<RouteMeta>): RouteMeta {
 
 describe('RFC-670 ④ —— 负对照', () => {
   test('引用与元数据的方法 / 路径不符即抛 RouteMetaError，目录不写', () => {
+    const routes = useScopedRouteRegistry()
     const ref = httpOperationRef({
       id: 'rfc670-probe.read-probe.v1',
       method: 'GET',
       path: '/api/rfc670-probe/:id',
     })
     expect(() =>
-      registerRoute(new Hono(), meta({ method: 'POST', operation: ref }), handler),
+      routes.registerRoute(new Hono(), meta({ method: 'POST', operation: ref }), handler),
     ).toThrow(RouteMetaError)
     expect(() =>
-      registerRoute(
+      routes.registerRoute(
         new Hono(),
         meta({ path: '/api/rfc670-probe/:other', operation: ref as never }),
         handler,
       ),
     ).toThrow(RouteMetaError)
     expect(lookupDeclaredHttpOperationById(ref.id)).toBeUndefined()
-    registerRoute(new Hono(), meta({ operation: ref }), handler)
+    routes.registerRoute(new Hono(), meta({ operation: ref }), handler)
     expect(lookupDeclaredHttpOperationById(ref.id)).toEqual({
       id: ref.id,
       kind: 'query',
@@ -741,6 +732,7 @@ describe('RFC-670 ④ —— 负对照', () => {
   })
 
   test('路由已绑别的 id、id 已绑别的路由，都抛 OperationCatalogError', () => {
+    const routes = useScopedRouteRegistry()
     declareHttpOperation({
       id: 'rfc670-probe.read-other.v1',
       method: 'GET',
@@ -751,7 +743,7 @@ describe('RFC-670 ④ —— 负对照', () => {
       method: 'GET',
       path: '/api/rfc670-probe/:id',
     })
-    expect(() => registerRoute(new Hono(), meta({ operation: ref }), handler)).toThrow(
+    expect(() => routes.registerRoute(new Hono(), meta({ operation: ref }), handler)).toThrow(
       OperationCatalogError,
     )
     declareHttpOperation({
@@ -765,24 +757,29 @@ describe('RFC-670 ④ —— 负对照', () => {
       path: '/api/rfc670-probe/:x',
     })
     expect(() =>
-      registerRoute(new Hono(), meta({ path: '/api/rfc670-probe/:x', operation: moved }), handler),
+      routes.registerRoute(
+        new Hono(),
+        meta({ path: '/api/rfc670-probe/:x', operation: moved }),
+        handler,
+      ),
     ).toThrow(OperationCatalogError)
   })
 
   test('同一路由带 / 不带引用的两份声明不是同一合同', () => {
+    const routes = useScopedRouteRegistry()
     const ref = httpOperationRef({
       id: 'rfc670-probe.read-probe.v1',
       method: 'GET',
       path: '/api/rfc670-probe/:id',
     })
-    registerRoute(new Hono(), meta({ operation: ref }), handler)
-    registerRoute(new Hono(), meta({ operation: { ...ref } }), handler)
-    expect(() => registerRoute(new Hono(), meta({}), handler)).toThrow(RouteMetaError)
+    routes.registerRoute(new Hono(), meta({ operation: ref }), handler)
+    routes.registerRoute(new Hono(), meta({ operation: { ...ref } }), handler)
+    expect(() => routes.registerRoute(new Hono(), meta({}), handler)).toThrow(RouteMetaError)
   })
 
   test('路由缺引用时先挂路由，随后按冻结行声明即抛（RFC-670 之前的顺序依赖，本守卫认得出它回来）', () => {
     // A compatibility route registered without its ref, as before RFC-670: the route synthesizes legacy-http.*.
-    registerRoute(
+    useScopedRouteRegistry().registerRoute(
       new Hono(),
       meta({ method: 'GET', path: '/api/tasks/:id', summary: 'RFC-670 probe without ref' }),
       handler,

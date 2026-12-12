@@ -5,7 +5,7 @@
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, mkdtempSync } from 'node:fs'
 import { relative, resolve, join } from 'node:path'
 import { PERMISSIONS, SYSTEM_DOMAIN_POINTS } from '@agent-workflow/shared'
@@ -17,7 +17,8 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS } from './helpers/mcpToolSurface'
-import { allRouteMeta, resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
+import { allRouteMeta } from '../src/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   composeDatabaseMigrationModule,
   createFileDatabaseConfiguration,
@@ -584,8 +585,9 @@ describe('RFC-305 identity-access architecture', () => {
 })
 
 describe('RFC-305 permission catalog architecture', () => {
-  beforeEach(() => resetRouteMetaRegistry())
-  afterEach(() => resetRouteMetaRegistry())
+  beforeEach(() => {
+    useScopedRouteRegistry({ reset: true })
+  })
 
   test('route and MCP authorization expose a single permission axis', async () => {
     // `databaseMigration` 不是可选装饰：不给它，`mountApiRoutes` 里

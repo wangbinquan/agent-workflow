@@ -74,6 +74,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
   'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
   'packages/backend/tests/rfc691-ci-deep-consolidation.test.ts',
+  'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -182,6 +183,7 @@ export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
   'packages/backend/tests/rfc691-ci-deep-consolidation.test.ts',
+  'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -212,6 +214,7 @@ export const BACKEND_TIMINGS_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts',
   'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
   'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
+  'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
 ] as const)
 

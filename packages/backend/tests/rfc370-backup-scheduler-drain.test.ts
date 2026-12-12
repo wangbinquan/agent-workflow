@@ -1,7 +1,10 @@
 // RFC-370: provider close awaits the scheduled backup acknowledgement and the
 // existing post-backup retention wake. Timer stop alone cannot close its DB.
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
+
+const scopedSpies = useScopedSpy()
 
 function deferred() {
   let resolve!: () => void
@@ -15,7 +18,7 @@ describe('RFC-370 scheduled backup stop and drain', () => {
   test('a provider callback can synchronously stop and drain its own admitted request', async () => {
     const entered = deferred()
     const released = deferred()
-    const interval = spyOn(globalThis, 'setInterval')
+    const interval = scopedSpies.spy(globalThis, 'setInterval')
     let closing: Promise<void> | undefined
     let idle = false
     let wakes = 0
@@ -68,7 +71,7 @@ describe('RFC-370 scheduled backup stop and drain', () => {
     test(`drain waits for the ${fail ? 'failed' : 'successful'} admitted provider request and settlement`, async () => {
       const entered = deferred()
       const released = deferred()
-      const interval = spyOn(globalThis, 'setInterval')
+      const interval = scopedSpies.spy(globalThis, 'setInterval')
       let calls = 0
       let wakes = 0
       const scheduler = startBackupScheduler({

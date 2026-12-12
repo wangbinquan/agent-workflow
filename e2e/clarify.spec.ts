@@ -31,6 +31,8 @@ import { join } from 'node:path'
 import { startDaemon, type DaemonHandle } from './harness'
 import { initGitRepo, repoRemoteUrl } from './command'
 
+test.describe.configure({ mode: 'parallel' })
+
 interface ClarifySessionRow {
   // RFC-058 T14/T16: REST returns ClarifyRoundSummary; field paths renamed:
   //   sourceAgentNodeId  → askingNodeId

@@ -1189,5 +1189,38 @@ exit 1
       const res = runInspectScript({ jobs })
       expect(res.status, `${label}: expected non-zero exit`).not.toBe(0)
     }
+
+    // 4. RFC-696 T1e: frontend-only full Vitest run (2/2 frontend-test-timings-*) classifies as
+    //    `frontend-only-ci` + `has_frontend_timings=true`, while partial frontend artifacts fail closed.
+    const frontendFullJobs = [
+      ...frontendTestOnlyJobs,
+      { name: 'Full CI / Frontend tests (ubuntu-latest shard 1/2)', conclusion: 'success' },
+      { name: 'Full CI / Frontend tests (ubuntu-latest shard 2/2)', conclusion: 'success' },
+    ]
+    const frontendOnly = runInspectScript({
+      artifacts: ['frontend-test-timings-1', 'frontend-test-timings-2'],
+      jobs: frontendFullJobs,
+    })
+    expect(frontendOnly.status, frontendOnly.stdout + frontendOnly.stderr).toBe(0)
+    expect(frontendOnly.mode).toBe('frontend-only-ci')
+
+    const partialFrontendOnly = runInspectScript({
+      artifacts: ['frontend-test-timings-1'],
+      jobs: frontendFullJobs,
+    })
+    expect(partialFrontendOnly.status).not.toBe(0)
+
+    const partialFrontendMixed = runInspectScript({
+      artifacts: [...hostedLinuxArtifacts, 'frontend-test-timings-1'],
+      jobs: hostedLinuxOnlyJobs,
+    })
+    expect(partialFrontendMixed.status).not.toBe(0)
+
+    const fullFrontendMixed = runInspectScript({
+      artifacts: [...hostedLinuxArtifacts, 'frontend-test-timings-1', 'frontend-test-timings-2'],
+      jobs: hostedLinuxOnlyJobs,
+    })
+    expect(fullFrontendMixed.status, fullFrontendMixed.stdout + fullFrontendMixed.stderr).toBe(0)
+    expect(fullFrontendMixed.mode).toBe('e2e-linux-only-ci')
   }, 15_000)
 })

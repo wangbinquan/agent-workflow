@@ -292,16 +292,19 @@ describe('RFC-635 memory-heavy files on a small runner — the runner', () => {
     expect(mergedFiles).toEqual(expected)
   })
 
-  test('16 GB: the heavy file stays in its shared unit and nothing runs ahead of the pool', async () => {
+  test('16 GB: the heavy file is split into its own non-exclusive unit so it runs concurrently and frees RAM immediately', async () => {
     const { result, observed, mergedFiles } = await observe({
       workers: 2,
       totalMemoryBytes: 16 * GIB,
     })
     expect(result.exitCode).toBe(0)
     const heavyRun = observed.find((entry) => entry.files.includes(HEAVY))!
-    expect([...heavyRun.files].sort()).toEqual([HEAVY, SHARED_A, SHARED_B].sort())
+    expect(heavyRun.files).toEqual([HEAVY])
     expect(heavyRun.command).not.toContain('--isolate')
-    // Two units are under way before any has ended.
+    const sharedRest = observed.find((entry) => entry.files.includes(SHARED_A))!
+    expect([...sharedRest.files].sort()).toEqual([SHARED_A, SHARED_B].sort())
+    expect(sharedRest.command).not.toContain('--isolate')
+    // Non-exclusive: two units are under way concurrently before any has ended.
     expect(observed.filter((entry) => entry.startedAfter === 0).length).toBeGreaterThanOrEqual(2)
     expect(mergedFiles).toEqual([HEAVY, SHARED_A, SHARED_B, ...ISOLATED].sort())
   })

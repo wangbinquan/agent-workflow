@@ -11,7 +11,8 @@ import { createDatabaseMigrationApplication } from '@/modules/system-operations/
 import type { DatabaseMigrationCoordinatorPort } from '@/modules/system-operations/application/ports/databaseMigrationCoordinator'
 import type { DatabaseMigrationStatusView } from '@/modules/system-operations/public/types'
 import { mountDatabaseMigrationRoutes } from '@/modules/system-operations/inbound/http/databaseMigrationRoutes'
-import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { createDatabaseMigrationOperationDescriptors } from '@/modules/system-operations/application/operationDescriptors'
 
 const target = {
@@ -239,7 +240,7 @@ describe('RFC-349 database migration public operations', () => {
   })
 
   test('mounts artifact and bounded legacy reads as descriptor-backed HTTP routes', () => {
-    resetRouteMetaRegistry()
+    const routesScope = useScopedRouteRegistry({ reset: true })
     try {
       const { descriptors } = fixture()
       mountDatabaseMigrationRoutes(new Hono(), descriptors, {} as never)
@@ -248,7 +249,7 @@ describe('RFC-349 database migration public operations', () => {
       expect(routes).toContain('GET /api/database/migrations/:id/legacy/:table')
       expect(routes).toContain('GET /api/database/migrations/:id/legacy/:table/chunks/:chunk')
     } finally {
-      resetRouteMetaRegistry()
+      routesScope.restore()
     }
   })
 })

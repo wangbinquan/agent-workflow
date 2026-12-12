@@ -8,25 +8,15 @@
 import type { CaseMembers, UserPublic } from '@agent-workflow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: { ...actual.api, get: vi.fn(), put: vi.fn() },
-  }
-})
-
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest'
 import { api } from '../src/api/client'
 import { caseMembersAdapter } from '../src/components/digital-employees/CaseMembersDialogButton'
 import { MembersPanel } from '../src/components/tasks/TaskMembersPanel'
 import i18n from '../src/i18n'
 import { setToken } from '../src/stores/auth'
 
-const mockedGet = vi.mocked(api.get)
-const mockedPut = vi.mocked(api.put)
+let mockedGet: MockInstance<typeof api.get>
+let mockedPut: MockInstance<typeof api.put>
 
 function user(id: string, username: string): UserPublic {
   return { id, username, displayName: `DN ${username}`, role: 'user', status: 'active' }
@@ -82,8 +72,8 @@ function renderPanel(caseId = 'case-a') {
 
 beforeEach(async () => {
   setToken('tok-case-members')
-  mockedGet.mockReset()
-  mockedPut.mockReset()
+  mockedGet = vi.spyOn(api, 'get').mockImplementation((() => undefined) as never)
+  mockedPut = vi.spyOn(api, 'put').mockImplementation((() => undefined) as never)
   await i18n.changeLanguage('en-US')
 })
 

@@ -31,11 +31,11 @@ test.beforeAll(async () => {
   test.setTimeout(300_000)
   await suite.setup()
   await Promise.all([
+    settle('timeout', () => suite.runTimeout()),
     settle('crash', () => suite.runCrashDedupAndRetry()),
     settle('empty', () => suite.runEmptyOutput()),
     settle('wrongNonce', () => suite.runWrongNonce()),
   ])
-  await settle('timeout', () => suite.runTimeout())
 })
 test.afterAll(() => suite.teardown())
 

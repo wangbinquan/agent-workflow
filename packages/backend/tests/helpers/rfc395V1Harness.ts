@@ -3,7 +3,7 @@ import { beforeAll, beforeEach } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { describeR2Providers, type R2Harness, type SourceFixtureMode } from './rfc395R2Harness'
 import type { FixtureResetStrategy } from './rfc395FixtureGeneration'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
@@ -218,27 +218,38 @@ export function describeV1Providers(
         if (errors.length) throw new AggregateError(errors, 'V1 source reader cleanup')
       })
       let manifest: Promise<SupportedSourceManifest> | undefined
-      const getManifest = () =>
-        (manifest ??= prepareRfc395SourceManifest({
+      const getManifest = () => {
+        if (manifest !== undefined) return manifest
+        // RFC-696 T1d: when an ambient absolute AW_TEST_FIXTURE_CACHE_DIR is configured, let
+        // prepareRfc395SourceManifest own both disk materialization and its in-process deeply-frozen
+        // cache (avoiding redundant 7.5–20.4 MB deserialization on every suite). Keep the custom
+        // `build` wrapper only when fixture caching is disabled.
+        const envCacheDir = process.env.AW_TEST_FIXTURE_CACHE_DIR?.trim()
+        const useAmbientFixtureCache = Boolean(envCacheDir && isAbsolute(envCacheDir))
+        manifest = prepareRfc395SourceManifest({
           provider,
           ensureReferencePool:
             provider === 'postgresql' ? () => h.ensureReferencePool() : undefined,
           identityUrl: provider === 'postgresql' ? h.referenceIdentityUrl : undefined,
-          build(original, { history, postgresqlMajor, cacheKey }) {
-            // Preserve existing in-isolate preparation reuse, including cache-disabled runs.
-            // Enabled materializations deserialize separate graphs rather than exposing this value.
-            const key = cacheKey ?? `${provider}:${history.chainDigest}:${postgresqlMajor}`
-            let pending = sourceManifests.get(key)
-            if (!pending) {
-              pending = original().catch((error: unknown) => {
-                sourceManifests.delete(key)
-                throw error
-              })
-              sourceManifests.set(key, pending)
-            }
-            return pending
-          },
-        }))
+          ...(useAmbientFixtureCache
+            ? {}
+            : {
+                build(original, { history, postgresqlMajor, cacheKey }) {
+                  const key = cacheKey ?? `${provider}:${history.chainDigest}:${postgresqlMajor}`
+                  let pending = sourceManifests.get(key)
+                  if (!pending) {
+                    pending = original().catch((error: unknown) => {
+                      sourceManifests.delete(key)
+                      throw error
+                    })
+                    sourceManifests.set(key, pending)
+                  }
+                  return pending
+                },
+              }),
+        })
+        return manifest
+      }
       // Compile every supported source once, outside Bun's default 5s test budget.
       beforeAll(async () => {
         await getManifest()

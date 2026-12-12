@@ -1,5 +1,6 @@
 // RFC-395 U-4: epoch-1 identity/backfill proofs run at B's frozen converter boundary.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   mkdirSync,
   mkdtempSync,
@@ -31,7 +32,7 @@ import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/f
 import { digestSortedTree } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
 
 // Slowest case took 3.52 s on CI run 40433510287 including hooks (0.42 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 const modes: readonly string[] = [
   'database-initial',

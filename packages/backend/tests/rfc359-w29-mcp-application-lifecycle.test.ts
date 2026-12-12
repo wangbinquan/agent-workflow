@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import type { McpRuntimeTestPersistence } from '@/modules/resource-catalog/application/mcps/runtimeTestPersistence'
 import {
@@ -7,6 +8,8 @@ import {
 } from '@/modules/resource-catalog/composition/localMcpDiagnostics'
 import type { McpDiagnosticsApplication } from '@/modules/resource-catalog/application/mcps/runtimeDiagnostics'
 import { composeLocalMcpDiagnosticRunnerSelection } from '@/bootstrap/runFamilyProviders'
+
+const scopedSpies = useScopedSpy()
 
 // Real service lifecycle with controlled persistence protocol replies. No database,
 // runtime driver, MCP process, network, configuration file or lease is opened.
@@ -143,8 +146,8 @@ const START = [
 const DRAIN = ['shutdown:100:600100', 'listEndingWithoutInFlight']
 
 function timers() {
-  const interval = spyOn(globalThis, 'setInterval')
-  const timeout = spyOn(globalThis, 'setTimeout')
+  const interval = scopedSpies.spy(globalThis, 'setInterval')
+  const timeout = scopedSpies.spy(globalThis, 'setTimeout')
   timerSpies.push(interval, timeout)
   return { interval, timeout }
 }

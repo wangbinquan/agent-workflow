@@ -8,6 +8,26 @@
 import { afterAll, afterEach, beforeEach } from 'bun:test'
 import { readdirSync } from 'node:fs'
 import { getActiveWithScopedEnvDepth, restoreAllUseScopedEnv } from './helpers/scopedEnv'
+import { getActiveWithScopedSpyDepth, restoreAllUseScopedSpies } from './helpers/scopedSpy'
+
+// RFC-696 T2c: Zero-cold-start hook registry so helpers that import heavy modules
+// (`scopedRouteRegistry.ts`, `gitHttpRemote.ts`) register their fail-closed `afterEach`
+// cleanups only when imported by a test, adding 0ms preload overhead to pure read-only suites.
+export interface SetupAfterEachCleanupHook {
+  readonly name: string
+  checkDanglingDepth?(): number
+  cleanup(): void
+}
+const SETUP_AFTER_EACH_HOOKS_KEY = Symbol.for('agent-workflow.backendTestSetup.afterEachHooks')
+function getSetupAfterEachHooks(): SetupAfterEachCleanupHook[] {
+  const holder = globalThis as Record<PropertyKey, unknown>
+  let hooks = holder[SETUP_AFTER_EACH_HOOKS_KEY] as SetupAfterEachCleanupHook[] | undefined
+  if (hooks === undefined) {
+    hooks = []
+    holder[SETUP_AFTER_EACH_HOOKS_KEY] = hooks
+  }
+  return hooks
+}
 
 // The optimized local gate runs several complete Bun shards in parallel. Keep
 // a hidden per-process baseline so a test file that deliberately deletes
@@ -91,13 +111,36 @@ afterEach(() => {
   cwdAtTestStart = undefined
   cwdEntriesAtTestStart = undefined
   const danglingScopedEnvDepth = getActiveWithScopedEnvDepth()
+  const danglingScopedSpyDepth = getActiveWithScopedSpyDepth()
+  const registeredHooks = getSetupAfterEachHooks()
+  const danglingHookErrors: string[] = []
+  for (const hook of registeredHooks) {
+    const depth = hook.checkDanglingDepth?.() ?? 0
+    if (depth > 0) {
+      danglingHookErrors.push(`${hook.name} (${depth} active scope(s))`)
+    }
+  }
   restoreAllUseScopedEnv()
+  restoreAllUseScopedSpies()
+  for (const hook of registeredHooks) {
+    hook.cleanup()
+  }
   if (env !== undefined) restoreEnv(env)
   if (cwd !== undefined && process.cwd() !== cwd) process.chdir(cwd)
   getSharedPoolResetFn()?.()
   if (danglingScopedEnvDepth > 0) {
     throw new Error(
       `Test exited with ${danglingScopedEnvDepth} active withScopedEnv(...) scope(s) still open; await every async withScopedEnv call.`,
+    )
+  }
+  if (danglingScopedSpyDepth > 0) {
+    throw new Error(
+      `Test exited with ${danglingScopedSpyDepth} active withScopedSpy(...) scope(s) still open; await every async withScopedSpy call.`,
+    )
+  }
+  if (danglingHookErrors.length > 0) {
+    throw new Error(
+      `Test exited with active scoped cleanup hook(s) still open: ${danglingHookErrors.join(', ')}.`,
     )
   }
 

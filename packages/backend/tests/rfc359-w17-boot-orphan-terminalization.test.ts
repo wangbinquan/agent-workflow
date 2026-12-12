@@ -17,7 +17,8 @@ import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first, rawRows } from '@/platform/persistence/queryHelpers'
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { canonicalJson } from '@agent-workflow/shared'
 import { eq, sql } from 'drizzle-orm'
 
@@ -31,6 +32,8 @@ import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+
+const scopedSpies = useScopedSpy()
 
 // RFC-537: a test's pump rides on the database it publishes on; every attached pump is released after the test.
 const pumpReleases: Array<() => void> = []
@@ -242,7 +245,7 @@ describeEachProvider(
         nudge() {},
       })
       await withWriteTrigger(harness, 'observe-order', async () => {
-        const clock = spyOn(Date, 'now').mockReturnValue(WALL_NOW)
+        const clock = scopedSpies.spy(Date, 'now').mockReturnValue(WALL_NOW)
         try {
           const won = await createTaskExecutionPersistence(harness.db, {
             workspacePresence: createFileWorkspacePresenceQueries(),

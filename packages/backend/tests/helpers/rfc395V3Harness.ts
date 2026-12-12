@@ -64,8 +64,10 @@ import {
   closePostgresqlFixtureDatabases,
 } from './eachProvider'
 import {
+  buildRfc395FixtureDatabaseName,
   createRfc395FixtureDatabase,
   createRfc395FixtureRuntime,
+  postgresqlFixtureClusterCacheKey,
   type FixtureDatabase,
 } from './rfc395FixturePostgresql'
 import { computePgDdlFingerprint } from './rfc395FixtureGeneration'
@@ -290,16 +292,28 @@ async function ensureV3ConversionTargetClusterTemplate(
   return templateName
 }
 
+interface V3ConvBaseline {
+  readonly ddlFingerprint: string
+  readonly businessTables: readonly string[]
+  readonly metaTables: readonly string[]
+  readonly schemaHistoryHash: string
+  readonly baselineFkConstraints: ReadonlySet<string>
+}
+
+// RFC-696 T2a (B4): Module-level V3 conversion baseline & idle target DB pool keyed by
+// `${postgresqlFixtureClusterCacheKey(sourceUrl)}\0${headDigest}\0${metaDigest}` (never `url.origin`).
+const v3ConvBaselineCache = new Map<string, V3ConvBaseline>()
+const v3IdleTargetPool = new Map<
+  string,
+  Array<{ db: FixtureDatabase; state: 'conv-template' | 'head-template' }>
+>()
+
 async function cloneV3HeadFromClusterTemplate(
   sourceUrl: string,
   templateName: string,
 ): Promise<FixtureDatabase | null> {
   const url = new URL(sourceUrl)
-  const prefix = url.pathname
-    .slice(1)
-    .replace(/[^a-zA-Z0-9_]/g, '_')
-    .slice(0, 16)
-  const name = `${prefix}_v3h_${randomUUID().replaceAll('-', '')}`
+  const name = buildRfc395FixtureDatabaseName(sourceUrl, 'v3h')
   const adminUrl = new URL(sourceUrl)
   adminUrl.searchParams.set(
     'options',
@@ -735,15 +749,12 @@ function withV3Target(
   let targetDbState: 'empty' | 'conv-template' | 'head-template' | 'dirty' = 'empty'
   let needsEmptyBeforeRawUse = false
   let emptyPromise: Promise<void> | undefined
-  let convBaseline:
-    | {
-        readonly ddlFingerprint: string
-        readonly businessTables: readonly string[]
-        readonly metaTables: readonly string[]
-        readonly schemaHistoryHash: string
-        readonly baselineFkConstraints: ReadonlySet<string>
-      }
-    | undefined
+  const v3ModulePoolKey = sourceUrl
+    ? `${postgresqlFixtureClusterCacheKey(sourceUrl)}\0${head.postgresql.digest}\0${EPOCH2_META_DIGEST}`
+    : undefined
+  let convBaseline: V3ConvBaseline | undefined = v3ModulePoolKey
+    ? v3ConvBaselineCache.get(v3ModulePoolKey)
+    : undefined
 
   const quotePgIdent = (identifier: string): string => `"${identifier.replaceAll('"', '""')}"`
 
@@ -994,9 +1005,22 @@ function withV3Target(
           throw new Error(
             'V3 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL',
           )
-        databases[0] = await createRfc395FixtureDatabase(sourceUrl)
-        targetDbState = 'empty'
-        needsEmptyBeforeRawUse = false
+        const pooledEntry =
+          process.env.AW_TEST_PG_SHARED_BATCH === '1' && v3ModulePoolKey
+            ? v3IdleTargetPool.get(v3ModulePoolKey)?.pop()
+            : undefined
+        if (pooledEntry) {
+          databases[0] = pooledEntry.db
+          targetDbState = pooledEntry.state
+          needsEmptyBeforeRawUse = true
+          if (!convBaseline && v3ModulePoolKey) {
+            convBaseline = v3ConvBaselineCache.get(v3ModulePoolKey)
+          }
+        } else {
+          databases[0] = await createRfc395FixtureDatabase(sourceUrl)
+          targetDbState = 'empty'
+          needsEmptyBeforeRawUse = false
+        }
       } else if (targetDbState === 'conv-template' || targetDbState === 'head-template') {
         // RFC-635 B3: Do not wastefully DROP SCHEMA CASCADE on a template-populated DB that is
         // about to be TRUNCATE-reused by canonical installTargetFromTemplate() or dropped by
@@ -1064,9 +1088,22 @@ function withV3Target(
     if (errors.length) throw new AggregateError(errors, 'V3 fixture cleanup')
   }, 60000)
   afterAll(async () => {
+    const reusableState =
+      targetDbState === 'conv-template' || targetDbState === 'head-template' ? targetDbState : null
+    const canReturnTarget =
+      process.env.AW_TEST_PG_SHARED_BATCH === '1' &&
+      v3ModulePoolKey !== undefined &&
+      databases[0] !== undefined &&
+      reusableState !== null
+    const toDrop = canReturnTarget ? databases.slice(1) : databases
+    if (canReturnTarget && reusableState !== null) {
+      const bucket = v3IdleTargetPool.get(v3ModulePoolKey) ?? []
+      bucket.push({ db: databases[0]!, state: reusableState })
+      v3IdleTargetPool.set(v3ModulePoolKey, bucket)
+    }
     await closePostgresqlFixtureDatabases(
       [rawRuntime, reference].filter((pool) => pool !== undefined),
-      databases,
+      toDrop,
     )
   }, 90000)
   body({
@@ -1402,6 +1439,7 @@ function withV3Target(
             schemaHistoryHash,
             baselineFkConstraints: new Set(baselineFks.map((fk) => fk.key)),
           }
+          if (v3ModulePoolKey) v3ConvBaselineCache.set(v3ModulePoolKey, convBaseline)
         } catch {
           convBaseline = undefined
         }

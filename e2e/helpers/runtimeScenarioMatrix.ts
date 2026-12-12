@@ -85,7 +85,7 @@ const SCENARIO_AGENTS = {
 export type ScenarioKey = keyof typeof SCENARIO_AGENTS
 
 const RUNTIME_SCENARIO_TIMEOUT_MS =
-  process.platform === 'linux' ? 3_500 : process.platform === 'darwin' ? 5_000 : 8_000
+  process.platform === 'linux' ? 3_000 : process.platform === 'darwin' ? 4_000 : 6_500
 const RUNTIME_TIMEOUT_DELAY_MS = RUNTIME_SCENARIO_TIMEOUT_MS + 3_000
 
 export function scenarioAgent(protocol: Protocol, scenario: ScenarioKey): string {

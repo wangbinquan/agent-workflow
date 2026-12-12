@@ -15,11 +15,8 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import { errorHandler } from '@/platform/http/errorResponse'
-import {
-  registerRoute,
-  resetRouteMetaRegistry,
-  type RouteMeta,
-} from '@/platform/http/routeRegistry'
+import type { RouteMeta } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { assertMatrixGrantable, PatMatrixError } from './helpers/auth/patStore'
 
 describe('RFC-247 AC-7 — an over-reaching matrix is refused, not narrowed', () => {
@@ -76,7 +73,7 @@ describe('RFC-247 AC-7 — an over-reaching matrix is refused, not narrowed', ()
 const OK = () => new Response('ok')
 
 function appWithActor(actor: Actor, meta: RouteMeta, handler = OK): Hono {
-  resetRouteMetaRegistry()
+  const routes = useScopedRouteRegistry({ reset: true })
   const app = new Hono()
   const inject: MiddlewareHandler = async (c, next) => {
     c.set('actor', actor)
@@ -84,7 +81,7 @@ function appWithActor(actor: Actor, meta: RouteMeta, handler = OK): Hono {
   }
   app.use('*', inject)
   app.onError(errorHandler)
-  registerRoute(app, meta, handler)
+  routes.registerRoute(app, meta, handler)
   return app
 }
 
