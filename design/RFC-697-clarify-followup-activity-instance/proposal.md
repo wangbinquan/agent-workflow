@@ -1,6 +1,7 @@
 # RFC-697 澄清追问在途表归应用实例（RFC-294 S20 第一族：collaboration）
 
-- **状态**：Draft（2026-12-11：调研完成〔只读 subagent，HEAD `950a11bcc`〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为
+- **状态**：In Progress（2026-12-11：设计门通过〔在 origin/main `143232a68` 的代码上按整批模拟；一个应用内两个引擎 0 差异、两个应用之间 6 处预期的差异；5 条应改与 9 条细项已并入，design §5〕；
+  待叠到 RFC-694 之上做集中验证与实现门）。Draft 时的记载：2026-12-11：调研完成〔只读 subagent，HEAD `950a11bcc`〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为
   已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S20（模块级服务状态归实例，2026-12-09 由 RFC-673 新立）。S20 按族逐个 RFC；本 RFC 是第一族
   （collaboration）。编号说明：调研时另一会话已以 RFC-696 立了 CI 的 RFC（未提交），本 RFC 取 697。
@@ -41,6 +42,6 @@
 
 - **AC-1 无模块状态**：`clarifyFollowupActivity.ts` 不再有模块级状态与 `clarifyFollowupActivity` 导出；生产里工厂只造一次；同一个实例到达路由操作（连同追问操作与封存）、快捷决定命令与续跑支持。
 - **AC-2 两个应用不串**（两个引擎）：两套组合各用自己的实例、同一个库——A 里挂着的生成让 A 的封存与 A 的快捷决定都 409 `clarify-followup-busy`，B 对同一轮次的封存不受挡；反过来亦然。
-- **AC-3 行为**：既有澄清与追问套件、RFC-683 与 RFC-693 的黄金（夹具逐字不变）两个引擎全过。
+- **AC-3 行为**：既有澄清与追问套件、RFC-683 / 686 / 688 / 689 / 693 的黄金（夹具逐字不变）两个引擎全过；一个应用内对 HEAD 0 差异。
 - **AC-4 账本与门**：`pending` 32 → 30、族与上限收紧；单例普查、RFC-662 预言（`clarify-followup-busy` 3 个点）、`architecture:report --gates` 通过；新守卫登记 guard-manifest。
 - **AC-5**：推送后 exact SHA 的 GitHub Actions 全绿。
