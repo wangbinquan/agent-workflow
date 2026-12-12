@@ -148,3 +148,16 @@ awaitTaskSettled, id?, now? })`；历史检查 `application/taskHistoryExecutabl
   夜间 PostgreSQL 黄金抓；0 个只在夜间；未抓 1 个——M35（S2，加第六个成员与守卫锚点后可抓）。
 - **模拟相对设计的偏离**（已并入上文）：片段第六个成员（S2）；重试存储收历史提供方（S3）；H3 成员名 `taskRunHistory`；守卫只扫 `src`；黄金 G01 从运行历史取依赖、原生 SQL 搭建；RFC-681 助手从读对象
   推导 `root`；黄金只覆盖坏载荷拒绝的外形一半。
+
+## 6. 集中验证（2026-12-11；提交后的副本：叠在已发布的 RFC-695〔`337264d1`〕之上，RFC-694 一个提交，53 个路径）
+
+- **候选**：设计门补丁（基于 RFC-692 的候选 `c5d064a`）3-way 合到 RFC-695 的终版上，11 个文件冲突，都在共享的清单与计数：rfc386 的 `CONSUMERS`（RFC-695 的 `childTaskLaunch.ts` 与本批的
+  `taskResume.ts`，参与者那一项随本批去掉）、实时捕获清单（同理）、s14（RFC-692 订正后的会话成员名 `cancelStatus`、参与者那一项随本批去掉）、`windows-platform.yml` 两处（两批各四个新文件、删掉两个旧路径）、
+  rfc386 协调器工厂测试与 rfc387 的 import（RFC-695 改指 HEAD 签名的助手、本批加续跑与重试的 import）、RFC-624 规则列表与 `toBe`——3-way 合并把两边相同的“52 → 53”吞成一处，手工改为 54、
+  RFC-653 下限按两批相加（621 / 228 / 89）、guard-manifest（加本批一行、同步改过的守卫行数，490 行）、池文件重生成（只读池 819）。tsgo 无问题。
+- **RFC-653 全仓实测**：作用域 / 入口声明 / 转交 / 未解析 621 / 228 / 89 / 25、0 条发现、0 处外层累加——下限贴住。
+- **静态**：tsgo、eslint `--max-warnings 0`（45 个后端 TS 文件）、prettier、`lint:promises` 无问题；depcheck 5,043 个模块 0 违例；`architecture:report --gates` 退出 0（模块分层、`backend-value-scc`、
+  application 直接副作用、`unconsumed-public-symbols-task-execution` 0；task-execution 组合的控制流 9；不可达 4）。
+- **后端全量**（SQLite、`--isolate --randomize`、三路并行）：3,336 个文件、28,899 个用例，28,760 过 / 138 跳 / 1 败——`rfc321`（副本没有 git 历史）；真实 home 下无遗留。
+- **PostgreSQL**（`r681-pg`，17.12，两个引擎）：设计门的续跑 / 重试行为选集加 RFC-681、692、695 的黄金与新守卫、新黄金，111 个文件 1,912 个用例全过（1,438 秒）。
+- **黄金重复**：SQLite 20 / 20（每次 19 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 37 个用例）。
