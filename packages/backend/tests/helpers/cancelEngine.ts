@@ -13,19 +13,19 @@ import { o2Ports } from './o2Closure'
 //   · **CAS 注入点**（`beforeStatusCas`）——生产从不传；只有锁「CAS 被别的生命周期写者持续
 //     挤掉时必须报 starved、而不是把失败当成功」的那条回归判据传；
 // RFC-388: live controllers use the execution module registry and its normal stop tickets.
+// RFC-692: the cancel is task-execution's application use case over the production dependency factory
+// (`createTaskCancelDependencies`); this helper keeps its HEAD signature.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { cancelTaskProjection } from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
+import { cancelTaskProjection } from '@/modules/task-execution/application/taskCancel'
+import { createTaskCancelDependencies } from '@/modules/task-execution/infrastructure/taskCancelStore'
 import { getTask } from './taskDetailRead'
 import { NotFoundError } from '@/platform/errors/domainErrors'
-import { createLogger } from '@/platform/logging/logger'
 import type { Task } from '@agent-workflow/shared'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { testTaskExecutionModule as taskExecutionModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
-
-const log = createLogger('task')
 
 export interface CancelEngineOptions {
   /** RFC-243 §4.3——父级联取消。落 `canceled-by-parent-cascade` 标记。 */
@@ -45,7 +45,7 @@ export async function cancelViaEngine(
   opts: CancelEngineOptions = {},
 ): Promise<Task> {
   await cancelTaskProjection(
-    {
+    createTaskCancelDependencies({
       db,
       persistence: createTaskExecutionPersistence(db, {
         workspacePresence: createFileWorkspacePresenceQueries(),
@@ -58,8 +58,7 @@ export async function cancelViaEngine(
       }),
       // ⚠️ 交的是**任务驱动**注册表（停机票据），不是 `platform/runtime-registry` 的运行时档案表。
       stop: taskExecutionModule.runtimeRegistry,
-      log,
-    },
+    }),
     taskId,
     opts.cascadeFromParent === true
       ? { kind: 'parent-cascade', parentTaskId: opts.cascadeParentTaskId ?? taskId }

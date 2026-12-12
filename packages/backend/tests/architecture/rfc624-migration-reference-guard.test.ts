@@ -173,9 +173,10 @@ describe('RFC-624 scanner obligations', () => {
       'RFC-687',
       'RFC-688',
       'RFC-689',
+      'RFC-692',
       'RFC-693',
     ])
-    expect(new Set(MIGRATION_REFERENCE_RULES.map((rule) => rule.sourceFile)).size).toBe(51)
+    expect(new Set(MIGRATION_REFERENCE_RULES.map((rule) => rule.sourceFile)).size).toBe(52)
   })
 
   test('an empty or missing working-tree corpus fails before zero-reference assertions', () => {

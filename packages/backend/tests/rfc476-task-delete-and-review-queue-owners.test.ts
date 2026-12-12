@@ -39,7 +39,9 @@ const CO = 'modules/collaboration/'
 const QUEUE = TE + 'infrastructure/reviewMutationQueue.ts'
 /** collaboration's entry into the queue (review-scope resolution and its not-found error stay here). */
 const LOCK = CO + 'infrastructure/reviewMutationLock.ts'
-const DELETE = TE + 'infrastructure/taskDelete.ts'
+// RFC-692: the deletion is the application's use case over its store (`infrastructure/taskDelete.ts` is deleted).
+const DELETE = TE + 'infrastructure/taskDeletionStore.ts'
+const DELETE_USE_CASE = TE + 'application/taskDeletion.ts'
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
@@ -366,17 +368,19 @@ describe('RFC-476 —— R1 销账与方向', () => {
         'collaboration',
       ),
     ).toEqual(['@/modules/task-execution/infrastructure/reviewMutationQueue'])
-    expect(
-      specifiersIn(read(DELETE)).filter((specifier) =>
-        /^(?:@\/modules\/task-execution\/public\/|(?:\.\.\/)+public\/)/.test(specifier),
-      ),
-    ).toEqual([])
+    for (const path of [DELETE, DELETE_USE_CASE])
+      expect(
+        specifiersIn(read(path)).filter((specifier) =>
+          /^(?:@\/modules\/task-execution\/public\/|(?:\.\.\/)+public\/)/.test(specifier),
+        ),
+      ).toEqual([])
   })
 
   test('删除实现不取 collaboration：协作一半是 task-execution 自有的端口，由组合根注入 collaboration 的实现', () => {
-    expect(
-      specifiersIn(read(DELETE)).filter((s) => s.startsWith('@/modules/collaboration/')),
-    ).toEqual([])
+    for (const path of [DELETE, DELETE_USE_CASE])
+      expect(
+        specifiersIn(read(path)).filter((s) => s.startsWith('@/modules/collaboration/')),
+      ).toEqual([])
     // Positive control: the port the delete takes is task-execution's own.
     expect(sourceOfName(DELETE, read(DELETE), 'TaskDeletionCollaborationInTx')).toBe(
       '../application/ports/taskDeletionCollaboration',

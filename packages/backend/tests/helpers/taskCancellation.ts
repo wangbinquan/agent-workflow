@@ -6,8 +6,9 @@ import { o2Ports } from './o2Closure'
 import type { HumanGateOpenParticipantFactory } from '@/modules/task-execution/application/ports/humanGateOpenFactory'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createLogger } from '@/platform/logging/logger'
-import { cancelTaskProjection } from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
+// RFC-692: the cancel is task-execution's application use case over the production dependency factory.
+import { cancelTaskProjection } from '@/modules/task-execution/application/taskCancel'
+import { createTaskCancelDependencies } from '@/modules/task-execution/infrastructure/taskCancelStore'
 import { getTask } from './taskDetailRead'
 import { cancelAndReadTask } from '@/modules/task-execution/application/digitalEmployeeExecution'
 import {
@@ -17,8 +18,6 @@ import {
 import type { InMemoryTaskRuntimeRegistry } from '@/modules/task-execution/infrastructure/inMemoryTaskRuntimeRegistry'
 import { testTaskExecutionModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
-
-const log = createLogger('task')
 
 /** 取消的来源。与共用实现的 `cause` 同一套词汇。 */
 export type TaskCancelCause = Parameters<typeof cancelTaskProjection>[2]
@@ -37,7 +36,7 @@ export function composeTaskCancellation(
   /** The driver registry to stop on — a composed session's own, or (default) the tests' shared module's. */
   stop: InMemoryTaskRuntimeRegistry = testTaskExecutionModule.runtimeRegistry,
 ): TaskCancellation {
-  const dependencies = {
+  const dependencies = createTaskCancelDependencies({
     db,
     persistence: createTaskExecutionPersistence(db, {
       historyRestrictions,
@@ -49,8 +48,7 @@ export function composeTaskCancellation(
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     }),
     stop,
-    log,
-  }
+  })
   return Object.freeze({
     async cancel(taskId: string, cause: TaskCancelCause = { kind: 'user' }): Promise<void> {
       await cancelTaskProjection(dependencies, taskId, cause)

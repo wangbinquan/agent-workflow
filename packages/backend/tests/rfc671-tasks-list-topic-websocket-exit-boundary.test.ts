@@ -397,15 +397,17 @@ export const ANCHORS: readonly Anchor[] = [
   {
     id: 'route operations → deletion',
     // RFC-682: the composition binds the deletion it hands the application's factory as a port.
+    // RFC-692: through the deletion's dependency factory (the use case is task-execution's application).
     file: `${TE}composition/taskRouteOperations.ts`,
     count: 1,
-    match: prop('tasksList', 'dependencies.tasksList', 'deleteTask'),
+    match: prop('tasksList', 'dependencies.tasksList', 'createTaskDeletionDependencies'),
   },
   {
     id: 'deletion publishes on its input',
-    file: `${TE}infrastructure/taskDelete.ts`,
+    // RFC-692: the deletion's store announces each deleted task (`infrastructure/taskDelete.ts` is deleted).
+    file: `${TE}infrastructure/taskDeletionStore.ts`,
     count: 1,
-    match: callOn('options.tasksList.publish', [TASK_DELETED, TASK_DELETED_AUDIENCE]),
+    match: callOn('tasksList.publish', [TASK_DELETED, TASK_DELETED_AUDIENCE]),
   },
   {
     id: 'delete recovery publishes on its parameter',

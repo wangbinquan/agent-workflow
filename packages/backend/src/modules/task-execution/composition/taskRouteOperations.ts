@@ -1,9 +1,9 @@
 // RFC-682 (RFC-294 S15 batch 4b) — the `/api/tasks` route operations' assembly. It takes the dependencies the
 // infrastructure factory took before (`TaskRouteOperationsDependencies`, unchanged), builds the ports on the root handle
 // — the read adapter (`infrastructure/taskRouteReads.ts`), the commands' store (RFC-681, with the task detail and the
-// workflow identity of the read adapter), the repair store (RFC-675), the deletion and the multipart parser — and hands
-// them to the application's factory (`application/taskRoutes/taskRouteOperations.ts`). Assembly only: no statement, no
-// branch, no check.
+// workflow identity of the read adapter), the repair store (RFC-675), the deletion (RFC-692: the application's use case
+// over its store, `infrastructure/taskDeletionStore.ts`) and the multipart parser — and hands them to the application's
+// factory (`application/taskRoutes/taskRouteOperations.ts`). Assembly only: no statement, no branch, no check.
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
@@ -42,6 +42,7 @@ import type {
 } from '../application/ports/taskRouteCommands'
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import type { TaskRepairOperations } from '../application/taskRepair'
+import { deleteTask } from '../application/taskDeletion'
 import { createTaskRouteOperations } from '../application/taskRoutes/taskRouteOperations'
 import { builtinCandidateWorkflow } from '../application/taskRoutes/taskRouteQueries'
 import type { TaskRouteOperations } from '../public/commands'
@@ -52,7 +53,7 @@ import type {
 } from '../infrastructure/executionResourceReads'
 import type { TasksListRealtimeTopic } from '../infrastructure/realtimeTopics'
 import type { TaskMembershipSubquery } from '../infrastructure/taskAuthorization'
-import { deleteTask } from '../infrastructure/taskDelete'
+import { createTaskDeletionDependencies } from '../infrastructure/taskDeletionStore'
 import { createTaskRepairStore } from '../infrastructure/taskRepairStore'
 import type { WorkflowNameExpression } from '../infrastructure/taskRepositorySql'
 import {
@@ -189,17 +190,23 @@ export function composeTaskRouteOperations(
     }),
     commands: composeTaskRouteCommandStore(dependencies),
     repairStore: createTaskRepairStore(dependencies.db),
+    // RFC-692: the deletion's use case over its store and dependencies, built per call on the root handle (as HEAD
+    // passed them per call).
     deleteTask: (taskId) =>
-      deleteTask(dependencies.db, taskId, {
-        executionPermits: dependencies.executionPermits,
-        activity: dependencies.activity,
-        effects: dependencies.effects,
-        collaboration: dependencies.taskDeletionCollaboration,
-        tasksList: dependencies.tasksList,
-        ...(dependencies.taskDeletionObservation === undefined
-          ? {}
-          : { observation: dependencies.taskDeletionObservation }),
-      }),
+      deleteTask(
+        createTaskDeletionDependencies({
+          db: dependencies.db,
+          executionPermits: dependencies.executionPermits,
+          activity: dependencies.activity,
+          effects: dependencies.effects,
+          collaboration: dependencies.taskDeletionCollaboration,
+          tasksList: dependencies.tasksList,
+          ...(dependencies.taskDeletionObservation === undefined
+            ? {}
+            : { observation: dependencies.taskDeletionObservation }),
+        }),
+        taskId,
+      ),
     parseMultipart: parseMultipartLaunch,
     appHome: dependencies.appHome ?? Paths.root,
   })

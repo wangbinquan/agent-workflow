@@ -204,8 +204,9 @@ const CALLS: Readonly<Record<string, readonly [readonly string[], readonly strin
     [`${DELETION} x1`, `${TE}/infrastructure/taskDeleteRecovery x1`],
     null,
   ],
+  // RFC-692: the deletion's use case moved to task-execution's application (`infrastructure/taskDelete.ts` is deleted).
   requireTaskDeletionEffects: [
-    [`${TE}/infrastructure/taskDelete x1`, `${TE}/infrastructure/taskDeleteRecovery x2`],
+    [`${TE}/application/taskDeletion x1`, `${TE}/infrastructure/taskDeleteRecovery x2`],
     null,
   ],
   requireNodeRunPromptContentEffects: [[`${root('nodeRunPrompts')} x1`], null],

@@ -1196,6 +1196,24 @@ export const RFC689_RULE: MigrationReferenceRule = {
   oldPaths: ['modules/collaboration/infrastructure/taskQuestionDispatch'],
 }
 
+// RFC-692 (RFC-294 S15 batch 8): the task cancel and the task delete left task-execution's infrastructure — the cancel for
+// application (`application/taskCancel.ts`, over `infrastructure/taskCancelStore.ts`; the participant's `cancel` member
+// calls it), the delete for application (`application/taskDeletion.ts`, over `infrastructure/taskDeletionStore.ts`).
+// `taskDelete.ts` is deleted (no forwarding module); the participant file no longer declares the cancel's names.
+export const RFC692_RULE: MigrationReferenceRule = {
+  id: 'RFC-692',
+  sourceFile: 'packages/backend/tests/rfc692-task-cancel-delete-application-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取 task-execution infrastructure 已删除的 taskDelete.ts，也不再从参与者文件取取消的名字',
+  oldPaths: ['modules/task-execution/infrastructure/taskDelete'],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/task-execution/infrastructure/childTaskLifecycleParticipant',
+      names: ['cancelTaskProjection', 'TaskCancelDependencies', 'TaskCancelOptions'],
+    },
+  ],
+}
+
 // RFC-693 (RFC-294 S15 batch 11): the clarify remainder left collaboration's infrastructure — `clarifyDecision.ts` is
 // deleted (no forwarding module): the quick decision's replay and preparation for application
 // (`application/clarify/clarifyDecision.ts`), its payload for domain, its reads and session for
@@ -1275,6 +1293,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC687_RULE,
   RFC688_RULE,
   RFC689_RULE,
+  RFC692_RULE,
   RFC693_RULE,
 ] as const
 

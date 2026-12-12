@@ -2585,7 +2585,7 @@ describe('RFC-287 五轮门 —— 补齐零测试的两处', () => {
         gitBaselineSyncWindowMs: 0,
       } as never,
     )
-    const { deleteTask } = await import('@/modules/task-execution/infrastructure/taskDelete')
+    const { deleteTask } = await import('./helpers/taskDelete')
     let code = ''
     try {
       await deleteTask(db, task.id, {

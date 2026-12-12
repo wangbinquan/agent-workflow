@@ -31,27 +31,14 @@ import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePers
 import type { TasksListRealtimeTopic } from './realtimeTopics'
 import type { TerminalMaintenanceClaim } from '../domain/ownership'
 import type { MaintenanceMemberSnapshot } from '../domain/terminalMaintenance'
+// RFC-692: the cleanup plan's types are the deletion's domain (`application/taskDeletion.ts` builds the plan).
+import type { DeleteCleanupPlanV2, DeleteWorktreeTarget } from '../domain/taskDeleteCleanupPlan'
 import {
   assertTerminalMaintenanceClaimTx,
   transitionTerminalMaintenanceClaimTx,
 } from './terminalMaintenanceClaim'
 
 const log = createLogger('task-delete')
-
-/** A worktree the deleted task owned — captured BEFORE the row (and its
- *  cascade) vanish, so the post-tx cleanup still knows what to reap. */
-export interface DeleteWorktreeTarget {
-  readonly repoPath: string
-  readonly worktreePath: string
-}
-
-export interface DeleteCleanupPlanV2 {
-  readonly v: 2
-  readonly taskId: string
-  readonly parentTaskId: string | null
-  readonly worktrees: readonly DeleteWorktreeTarget[]
-  readonly directories: readonly string[]
-}
 
 export interface DeleteRecoveryResult {
   readonly completed: readonly string[]

@@ -1,0 +1,3203 @@
+{
+  "postgresql": {
+    "C04 a live driver: owner revoked, stop requested and released": [
+      {
+        "label": "released before the timer",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [7, "clock"],
+          [10, "protocol.nodeRunCas"],
+          [15, "protocol.terminalizeIntents"],
+          [20, "protocol.lifecycleEvent"],
+          [32, "slot.exit"],
+          [32, "publish"],
+          [32, "stop.requestStop"],
+          [32, "stop.awaitStopped"],
+          [32, "timer"],
+          [32, "stop.released"],
+          [32, "timer.clear"]
+        ],
+        "stepDetails": "35b2b1e1348334e2f0561e2f",
+        "statementCount": 32,
+        "statements": "0ec4cc7f153a424cfafe9215",
+        "rows": "e546b14e5158624af8dfda61",
+        "logs": []
+      }
+    ],
+    "C05 the owner token fallback and a stop timeout that marks recovery": [
+      {
+        "label": "tokenForOwner, then the timer fires and recovery is required",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "stop.tokenForOwner"],
+          [5, "clock"],
+          [7, "clock"],
+          [10, "protocol.terminalizeIntents"],
+          [12, "protocol.lifecycleEvent"],
+          [24, "slot.exit"],
+          [24, "publish"],
+          [24, "stop.requestStop"],
+          [24, "stop.awaitStopped"],
+          [24, "timer"],
+          [24, "timer.clear"],
+          [24, "ownership.read"],
+          [25, "ownership.read.result"],
+          [25, "clock"],
+          [25, "ownership.markRecoveryRequired"]
+        ],
+        "stepDetails": "ac80ea178b94500dc37628b9",
+        "statementCount": 29,
+        "statements": "2dd92112825fdd5600acd4ef",
+        "rows": "73439c215db97b4f4e78fde8",
+        "logs": []
+      }
+    ],
+    "C11 the cascade swallows a missing and a terminal child, stamps a canceled one": [
+      {
+        "label": "the driver stops while the children move",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "stop.requestStop"],
+          [22, "stop.awaitStopped"],
+          [22, "timer"],
+          [22, "hook.stop.awaitStopped"],
+          [34, "stop.released"],
+          [34, "timer.clear"],
+          [34, "slot.reserve"],
+          [35, "prune.decide"],
+          [35, "stop.tokenForTask"],
+          [35, "slot.enter"],
+          [41, "slot.exit"],
+          [41, "publish"],
+          [41, "slot.reserve"],
+          [42, "stop.tokenForTask"],
+          [42, "slot.enter"],
+          [46, "slot.exit"],
+          [46, "slot.reserve"],
+          [47, "prune.decide"],
+          [47, "stop.tokenForTask"],
+          [47, "slot.enter"],
+          [51, "slot.exit"],
+          [51, "slot.reserve"],
+          [52, "prune.decide"],
+          [52, "stop.tokenForTask"],
+          [52, "slot.enter"],
+          [56, "clock"],
+          [59, "protocol.nodeRunCas"],
+          [64, "protocol.terminalizeIntents"],
+          [66, "protocol.lifecycleEvent"],
+          [78, "slot.exit"],
+          [78, "publish"]
+        ],
+        "stepDetails": "251b44261ab38936bd8fcc5b",
+        "statementCount": 78,
+        "statements": "0e3c09e51eee4ebc3264518a",
+        "rows": "c29fac67b070e75e0474e66b",
+        "logs": []
+      }
+    ],
+    "C02 refusals and the cascade stamp": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "6d6be8c436a05f230908f82f",
+        "statementCount": 5,
+        "statements": "8924a2bde46e748984db275f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'done' is already terminal (done); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "0483ecfdb2032c6b394e5128",
+        "statementCount": 5,
+        "statements": "5d0d5476622f20beabb64cd6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "parent cascade on a canceled child stamps its origin",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [7, "slot.exit"],
+          [7, "publish"]
+        ],
+        "stepDetails": "b4d37ae0767563622edf15c1",
+        "statementCount": 7,
+        "statements": "bf6c1f41c6966f267bbb4add",
+        "rows": "8be34b9a7b05ee4161a33ec7",
+        "logs": []
+      },
+      {
+        "label": "parent cascade on a failed child",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'kid-failed' is already terminal (failed); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "87378c133c90a9de951f34e4",
+        "statementCount": 5,
+        "statements": "e9b4a949c020ebf6124ccdca",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "user cancel of a canceled task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'kid-canceled' is already terminal (canceled); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "f1d65ffc3a84c84126cb2408",
+        "statementCount": 5,
+        "statements": "b33815746ed9071a57ad045a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C06 a stop timeout without a revoked owner, and with a moved epoch": [
+      {
+        "label": "no owner row: the timer fires, nothing to mark",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "stop.requestStop"],
+          [22, "stop.awaitStopped"],
+          [22, "timer"],
+          [22, "timer.clear"]
+        ],
+        "stepDetails": "dfba509075d2fe7f9d24fa1a",
+        "statementCount": 22,
+        "statements": "deb6084c5aa1654aa308175b",
+        "rows": "2e88b6eb88d69ebf134f8d49",
+        "logs": []
+      },
+      {
+        "label": "a released owner: not revoked, nothing to mark",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "stop.requestStop"],
+          [22, "stop.awaitStopped"],
+          [22, "timer"],
+          [22, "timer.clear"]
+        ],
+        "stepDetails": "08e6f00f01968a853cc7048f",
+        "statementCount": 22,
+        "statements": "c8cfdb8c63e7e72c64a74a4f",
+        "rows": "6377187f88f0d58657787d34",
+        "logs": []
+      },
+      {
+        "label": "revoked, but the epoch moved while waiting",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [7, "clock"],
+          [10, "protocol.terminalizeIntents"],
+          [12, "protocol.lifecycleEvent"],
+          [24, "slot.exit"],
+          [24, "publish"],
+          [24, "stop.requestStop"],
+          [24, "stop.awaitStopped"],
+          [24, "timer"],
+          [24, "timer.clear"],
+          [24, "ownership.read"],
+          [24, "hook.ownership.beforeRead"],
+          [29, "ownership.read.result"]
+        ],
+        "stepDetails": "e11fec9876080ea690a2d455",
+        "statementCount": 29,
+        "statements": "c9f3196e3e335a394810ddd5",
+        "rows": "9ff2fa59b6d2bfadf28629be",
+        "logs": []
+      }
+    ],
+    "C13 writer contention and serialization failure replay the transaction": [
+      {
+        "label": "one replay",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "stop.tokenForOwner"],
+          [5, "clock"],
+          [7, "clock"],
+          [10, "protocol.nodeRunCas"],
+          [15, "protocol.terminalizeIntents"],
+          [15, "contention.terminalizeIntents"],
+          [20, "clock"],
+          [22, "clock"],
+          [25, "protocol.nodeRunCas"],
+          [30, "protocol.terminalizeIntents"],
+          [35, "protocol.lifecycleEvent"],
+          [47, "slot.exit"],
+          [47, "publish"],
+          [47, "stop.requestStop"],
+          [47, "stop.awaitStopped"],
+          [47, "timer"],
+          [47, "stop.released"],
+          [47, "timer.clear"]
+        ],
+        "stepDetails": "84c2c5d6c4534c835a2e07c7",
+        "statementCount": 47,
+        "statements": "d8ef42557b08122bfe4ab82e",
+        "rows": "5d41e85e201d8427103976fb",
+        "logs": []
+      }
+    ],
+    "C03 prune claim, a failing policy and a claim already stamped (starved)": [
+      {
+        "label": "the policy prunes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.nodeRunCas"],
+          [13, "protocol.terminalizeIntents"],
+          [15, "protocol.lifecycleEvent"],
+          [27, "slot.exit"],
+          [27, "publish"]
+        ],
+        "stepDetails": "63c136240df6eb78de22b438",
+        "statementCount": 27,
+        "statements": "698c9941b1907176c1571618",
+        "rows": "8a4e4fc49cff8caea8010702",
+        "logs": []
+      },
+      {
+        "label": "the policy throws (fail-open)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"]
+        ],
+        "stepDetails": "c072e2a80c8cc904da40617e",
+        "statementCount": 22,
+        "statements": "31cbf8cce3af75b70c09a40f",
+        "rows": "8dfb981d128ba4f604600bc9",
+        "logs": [
+          "1 WARN  [lifecycle] terminal workspace prune policy failed for fails → canceled: injected prune policy failure"
+        ]
+      },
+      {
+        "label": "the claim is already stamped: every CAS misses",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "cancel-transition-starved",
+            "category": "conflict",
+            "message": "task 'stamped' kept changing between cancelable states while canceling; retry",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [12, "clock"],
+          [19, "clock"],
+          [26, "clock"],
+          [33, "clock"],
+          [40, "clock"],
+          [47, "clock"],
+          [54, "clock"],
+          [57, "slot.exit"]
+        ],
+        "stepDetails": "1637705a0f52b3ff924f7483",
+        "statementCount": 57,
+        "statements": "635d6d853683e174694a2910",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D06 delete without the statistics projection: a leaf under a live tree": [
+      {
+        "label": "leaf deleted, ancestors recomputed, no projection",
+        "outcome": {
+          "ok": "4a139f95b5a51070011314b0"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [3, "factory.maintenance"],
+          [3, "maintenance.snapshotTree"],
+          [12, "activity.isActive"],
+          [14, "effects.directories"],
+          [14, "maintenance.claim"],
+          [14, "clock"],
+          [14, "id"],
+          [29, "maintenance.transition"],
+          [29, "clock"],
+          [31, "claim.transitionTx"],
+          [32, "claim.assert"],
+          [36, "permit.acquire"],
+          [37, "claim.assert"],
+          [38, "factory.deletionParticipant"],
+          [38, "factory.collaboration"],
+          [38, "deletion.cascade"],
+          [43, "deletion.status"],
+          [44, "collaboration.members"],
+          [45, "collaboration.deleteFeedback"],
+          [47, "deletion.deleteRoot"],
+          [49, "clock"],
+          [51, "clock"],
+          [55, "deletion.recomputeAncestors"],
+          [65, "clock"],
+          [65, "claim.transitionTx"],
+          [66, "claim.assert"],
+          [70, "permit.release"],
+          [70, "effects.removeWorktree"],
+          [70, "effects.deleteSnapshotRefs"],
+          [70, "effects.removeIfPresent"],
+          [70, "effects.removeIfPresent"],
+          [70, "tasksList.publish"],
+          [70, "maintenance.transition"],
+          [70, "clock"],
+          [72, "claim.transitionTx"],
+          [73, "claim.assert"]
+        ],
+        "stepDetails": "8df59639d606fb8841059330",
+        "statementCount": 79,
+        "statements": "1e62764f7c017f98f30c9451",
+        "rows": "da8020f3140a51959b783415",
+        "logs": []
+      }
+    ],
+    "C09 the status CAS races (beforeStatusCas) and starves": [
+      {
+        "label": "one race, then canceled",
+        "outcome": {
+          "ok": "5423c00b7d770701b0a517d7"
+        },
+        "steps": [
+          [0, "factory.maintenance"],
+          [0, "slot.reserve"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [16, "clock"],
+          [19, "protocol.terminalizeIntents"],
+          [21, "protocol.lifecycleEvent"],
+          [33, "slot.exit"],
+          [33, "publish"]
+        ],
+        "stepDetails": "07213ec1067ca70fd9902871",
+        "statementCount": 38,
+        "statements": "ba92be9528bd47ca66b5613b",
+        "rows": "876b686516d4a6d5eb59fa9d",
+        "logs": []
+      },
+      {
+        "label": "churned every time: starved",
+        "outcome": {
+          "error": {
+            "class": "DrizzleQueryError",
+            "code": null,
+            "category": null,
+            "message": "Failed query: update \"agent_workflow\".\"tasks\" set \"status\" = $1, \"finished_at\" = $2, \"error_summary\" = $3, \"error_message\" = $4, \"lifecycle_event_revision\" = $5 where (\"agent_workflow\".\"tasks\".\"id\" = $6 and \"agent_workflow\".\"tasks\".\"status\" = $7) returning \"id\"\nparams: canceled,0,canceled by user,canceled-by-user,2,churn,awaiting_human",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.maintenance"],
+          [0, "slot.reserve"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [16, "clock"],
+          [27, "clock"],
+          [38, "clock"],
+          [49, "clock"],
+          [60, "clock"],
+          [71, "clock"],
+          [82, "clock"],
+          [93, "clock"],
+          [104, "clock"],
+          [111, "slot.exit"]
+        ],
+        "stepDetails": "d09eea20ad680cd1a2a959d0",
+        "statementCount": 111,
+        "statements": "74acbf22ff45a687bea807e7",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the HEAD-signature helper with a cascade cause and a prune policy",
+        "outcome": {
+          "ok": "50588c989a3e8a4b8b04f5d2"
+        },
+        "steps": [
+          [0, "factory.maintenance"],
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"]
+        ],
+        "stepDetails": "47e688be3fff86113e6ea08e",
+        "statementCount": 27,
+        "statements": "080fcf0a990d9054e123a92a",
+        "rows": "43ac8c5dba49b827a4f00428",
+        "logs": []
+      }
+    ],
+    "D05 writer contention in the delete transaction": [
+      {
+        "label": "SQLite replays, PostgreSQL does not",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": "40001",
+            "category": null,
+            "message": "injected serialization failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [4, "factory.maintenance"],
+          [4, "maintenance.snapshotTree"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "maintenance.claim"],
+          [37, "clock"],
+          [37, "id"],
+          [92, "maintenance.transition"],
+          [92, "clock"],
+          [94, "claim.transitionTx"],
+          [95, "claim.assert"],
+          [99, "permit.acquire"],
+          [100, "claim.assert"],
+          [101, "factory.deletionParticipant"],
+          [101, "factory.collaboration"],
+          [101, "deletion.cascade"],
+          [109, "deletion.status"],
+          [110, "collaboration.members"],
+          [110, "contention.collaboration.members"],
+          [111, "permit.release"]
+        ],
+        "stepDetails": "cabc2c77f9e3405f5cf02b01",
+        "statementCount": 111,
+        "statements": "cf2df94b14185739a18505c7",
+        "rows": "6fb9cbfac46cf6a57bcff73b",
+        "logs": []
+      }
+    ],
+    "D03 the cleanup fails: the claim stays pending": [
+      {
+        "label": "cleanup pending",
+        "outcome": {
+          "ok": "9e3db4fe0ba1ceb69cfdc946"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [4, "factory.maintenance"],
+          [4, "maintenance.snapshotTree"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "maintenance.claim"],
+          [37, "clock"],
+          [37, "id"],
+          [92, "maintenance.transition"],
+          [92, "clock"],
+          [94, "claim.transitionTx"],
+          [95, "claim.assert"],
+          [99, "permit.acquire"],
+          [100, "claim.assert"],
+          [101, "factory.deletionParticipant"],
+          [101, "factory.collaboration"],
+          [101, "deletion.cascade"],
+          [109, "deletion.status"],
+          [110, "collaboration.members"],
+          [111, "collaboration.deleteFeedback"],
+          [113, "deletion.ancestors"],
+          [113, "observation.deletedInTx"],
+          [113, "deletion.deleteRoot"],
+          [115, "clock"],
+          [117, "clock"],
+          [119, "clock"],
+          [121, "clock"],
+          [123, "clock"],
+          [125, "clock"],
+          [127, "clock"],
+          [129, "clock"],
+          [131, "clock"],
+          [133, "clock"],
+          [135, "clock"],
+          [137, "clock"],
+          [141, "deletion.recomputeAncestors"],
+          [141, "clock"],
+          [141, "claim.transitionTx"],
+          [142, "claim.assert"],
+          [146, "permit.release"],
+          [146, "observation.afterDeletedCommit"],
+          [146, "effects.removeWorktree"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.deleteSnapshotRefs"],
+          [146, "effects.removeWorktree"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.deleteSnapshotRefs"],
+          [146, "effects.removeWorktree"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.deleteSnapshotRefs"],
+          [146, "effects.removeWorktree"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.deleteSnapshotRefs"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "effects.removeIfPresent"],
+          [146, "tasksList.publish"],
+          [146, "tasksList.publish"],
+          [146, "tasksList.publish"],
+          [146, "tasksList.publish"],
+          [146, "tasksList.publish"],
+          [146, "tasksList.publish"],
+          [146, "maintenance.transition"],
+          [146, "clock"],
+          [148, "claim.transitionTx"],
+          [149, "claim.assert"]
+        ],
+        "stepDetails": "49bb14353a466e44f21981f0",
+        "statementCount": 153,
+        "statements": "a635df95b10b8c4cae6825c3",
+        "rows": "edd785fb40311cc6f8a2a18f",
+        "logs": [
+          "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "146 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\""
+        ]
+      }
+    ],
+    "C07 the recovery mark is fenced (stale) after the commit": [
+      {
+        "label": "the mark throws after the cancel committed",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-execution-stale-owner",
+            "category": "conflict",
+            "message": "task 'stale' recovery transition was fenced",
+            "details": {}
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [7, "clock"],
+          [10, "protocol.terminalizeIntents"],
+          [12, "protocol.lifecycleEvent"],
+          [24, "slot.exit"],
+          [24, "publish"],
+          [24, "stop.requestStop"],
+          [24, "stop.awaitStopped"],
+          [24, "timer"],
+          [24, "timer.clear"],
+          [24, "ownership.read"],
+          [25, "ownership.read.result"],
+          [25, "hook.ownership.read"],
+          [29, "clock"],
+          [29, "ownership.markRecoveryRequired"]
+        ],
+        "stepDetails": "2e297d83cfa85a0af707122d",
+        "statementCount": 33,
+        "statements": "e03e092b136a32a2dacf3d6c",
+        "rows": "bee4e5e58d2ab5c4753e051c",
+        "logs": []
+      }
+    ],
+    "C14 route operations cancel, the engine cancelChild and the provider command": [
+      {
+        "label": "route cancel with a context",
+        "outcome": {
+          "ok": "9a330259137eab2aceb71711"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "slot.reserve"],
+          [23, "prune.decide"],
+          [23, "stop.tokenForTask"],
+          [23, "slot.enter"],
+          [27, "clock"],
+          [30, "protocol.terminalizeIntents"],
+          [32, "protocol.lifecycleEvent"],
+          [44, "slot.exit"],
+          [44, "publish"]
+        ],
+        "stepDetails": "ae55aaded61fa2385561b19d",
+        "statementCount": 48,
+        "statements": "1425e5dd3b6679d879db7441",
+        "rows": "ccbd19771b9c6d0200af485d",
+        "logs": [
+          "48 INFO  [task-command] task command command=task.cancel outcome=ok taskId=route operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "route cancel of a missing task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "75421662e9ba96e65242584d",
+        "statementCount": 5,
+        "statements": "8924a2bde46e748984db275f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "route cancel of a terminal task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'route' is already terminal (canceled); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "bbb0d92a3dfb2c414959798b",
+        "statementCount": 5,
+        "statements": "91874c14f38f6e0b2c4c8764",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "engine cancelChild (parent cascade)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"]
+        ],
+        "stepDetails": "ad960c32df487fc769991cdd",
+        "statementCount": 22,
+        "statements": "c9e546373fef38adece543c9",
+        "rows": "a7158cccd02002227b89cb17",
+        "logs": []
+      },
+      {
+        "label": "provider cancellation command",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"]
+        ],
+        "stepDetails": "496af136f9d01176a0a9949e",
+        "statementCount": 22,
+        "statements": "8a0e1b09e5f490c34720d28c",
+        "rows": "066654952883383dc444e39b",
+        "logs": []
+      }
+    ],
+    "D04 the transaction refuses: 404, 409, a changed tree, a moved claim": [
+      {
+        "label": "the root vanished under the permit",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [11, "activity.isActive"],
+          [13, "effects.directories"],
+          [13, "maintenance.claim"],
+          [13, "clock"],
+          [13, "id"],
+          [28, "maintenance.transition"],
+          [28, "clock"],
+          [30, "claim.transitionTx"],
+          [31, "claim.assert"],
+          [35, "permit.acquire"],
+          [35, "hook.permit.acquire"],
+          [40, "claim.assert"],
+          [41, "factory.deletionParticipant"],
+          [41, "factory.collaboration"],
+          [41, "deletion.cascade"],
+          [43, "deletion.status"],
+          [45, "permit.release"]
+        ],
+        "stepDetails": "6a18b87449cf060db5dcb941",
+        "statementCount": 45,
+        "statements": "767c7fd026dc6295123cf72d",
+        "rows": "928a3dccd887343f90cbcb48",
+        "logs": []
+      },
+      {
+        "label": "the root came back to life under the permit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-terminal",
+            "category": "conflict",
+            "message": "task 'flip' is running; cancel it first",
+            "details": {
+              "status": "running"
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [11, "activity.isActive"],
+          [13, "effects.directories"],
+          [13, "maintenance.claim"],
+          [13, "clock"],
+          [13, "id"],
+          [28, "maintenance.transition"],
+          [28, "clock"],
+          [30, "claim.transitionTx"],
+          [31, "claim.assert"],
+          [35, "permit.acquire"],
+          [35, "hook.permit.acquire"],
+          [40, "claim.assert"],
+          [41, "factory.deletionParticipant"],
+          [41, "factory.collaboration"],
+          [41, "deletion.cascade"],
+          [44, "deletion.status"],
+          [46, "permit.release"]
+        ],
+        "stepDetails": "e1badd38dcbc8fd6a014fb9a",
+        "statementCount": 46,
+        "statements": "dcaeda108f2b729452b9ce61",
+        "rows": "54af461bcae8538a6c018f69",
+        "logs": []
+      },
+      {
+        "label": "the tree grew under the permit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal-maintenance-conflict",
+            "category": "conflict",
+            "message": "task tree 'grow' changed after terminal maintenance claim",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [11, "activity.isActive"],
+          [13, "effects.directories"],
+          [13, "maintenance.claim"],
+          [13, "clock"],
+          [13, "id"],
+          [28, "maintenance.transition"],
+          [28, "clock"],
+          [30, "claim.transitionTx"],
+          [31, "claim.assert"],
+          [35, "permit.acquire"],
+          [35, "hook.permit.acquire"],
+          [62, "claim.assert"],
+          [63, "factory.deletionParticipant"],
+          [63, "factory.collaboration"],
+          [63, "deletion.cascade"],
+          [67, "deletion.status"],
+          [69, "permit.release"]
+        ],
+        "stepDetails": "376904c9575901b6cf992111",
+        "statementCount": 69,
+        "statements": "fb34daf19d35f508ac17c680",
+        "rows": "2d6abbfee6cfe03b36582565",
+        "logs": []
+      },
+      {
+        "label": "the claim moved under the permit",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-terminal-maintenance-conflict",
+            "category": "conflict",
+            "message": "terminal maintenance claim '<ulid0>' changed",
+            "details": {}
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [11, "activity.isActive"],
+          [13, "effects.directories"],
+          [13, "maintenance.claim"],
+          [13, "clock"],
+          [13, "id"],
+          [28, "maintenance.transition"],
+          [28, "clock"],
+          [30, "claim.transitionTx"],
+          [31, "claim.assert"],
+          [35, "permit.acquire"],
+          [35, "hook.permit.acquire"],
+          [40, "claim.assert"],
+          [42, "permit.release"]
+        ],
+        "stepDetails": "c7b90ce35dfeab56af33494f",
+        "statementCount": 42,
+        "statements": "fa3943f8233017118c589c51",
+        "rows": "6c71a9e4b4f4598d5284bb38",
+        "logs": []
+      },
+      {
+        "label": "a second delete of a claimed tree",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-terminal-maintenance-conflict",
+            "category": "conflict",
+            "message": "one or more tasks are already claimed by terminal maintenance",
+            "details": {}
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [11, "activity.isActive"],
+          [13, "effects.directories"],
+          [13, "maintenance.claim"],
+          [13, "clock"],
+          [13, "id"]
+        ],
+        "stepDetails": "381ec3b689a4d9dabaaa254d",
+        "statementCount": 28,
+        "statements": "c40747adc9918141793b291d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C10 a node-run CAS misses inside the transaction": [
+      {
+        "label": "concurrent node-run transition rolls the cancel back",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "concurrent-node-run-transition",
+            "category": "conflict",
+            "message": "node_run cas-a changed concurrently",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.nodeRunCas"],
+          [8, "hook.nodeRunCas"],
+          [16, "slot.exit"]
+        ],
+        "stepDetails": "40c1e66c60fbfb57f9634162",
+        "statementCount": 16,
+        "statements": "b8c2359a76247055f3856160",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D02 the front gates": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "0a7c0928941e00e3f1c47d2d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "not terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-terminal",
+            "category": "conflict",
+            "message": "task 'running' is running; cancel it first",
+            "details": {
+              "status": "running"
+            }
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "5b8c15628af776e5fe1334ec",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "internal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-internal",
+            "category": "conflict",
+            "message": "task 'internal' is a framework-internal (fusion) task and cannot be deleted directly",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "7d40b045026f8c2b20e0ac67",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-active",
+            "category": "conflict",
+            "message": "task 'busy' still has an active process; cancel it first",
+            "details": null
+          }
+        },
+        "steps": [[1, "activity.isActive"]],
+        "stepDetails": "b3b1ba8638dcf3c4f3e875bd",
+        "statementCount": 1,
+        "statements": "d91d412bf91f11c9cfc40e81",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-terminal descendant",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-has-active-children",
+            "category": "conflict",
+            "message": "task 'has-live' has a non-terminal child execution ('live-a' is running); cancel the tree first",
+            "details": null
+          }
+        },
+        "steps": [[1, "activity.isActive"]],
+        "stepDetails": "79072fa95038f506099ae2f2",
+        "statementCount": 2,
+        "statements": "0534cb1546591c376ae7ef5f",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-terminal parent",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-parent-active",
+            "category": "conflict",
+            "message": "task 'kid' is a child execution of non-terminal task 'parent-live'; the parent must settle first",
+            "details": null
+          }
+        },
+        "steps": [[1, "activity.isActive"]],
+        "stepDetails": "94a9960a91531496bcea6925",
+        "statementCount": 3,
+        "statements": "a50d1605f7ad9aae4811adc6",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an active member",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-active",
+            "category": "conflict",
+            "message": "task 'tree-kid' still has an active process; cancel it first",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [3, "factory.maintenance"],
+          [3, "maintenance.snapshotTree"],
+          [17, "activity.isActive"],
+          [17, "activity.isActive"]
+        ],
+        "stepDetails": "8ca05520d7070df57c27d708",
+        "statementCount": 17,
+        "statements": "9925fd031dba19a407a6812c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C08 the owner revoke misses once (same connection) and the retry revokes": [
+      {
+        "label": "raced owner, then revoked",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "stop.tokenForOwner"],
+          [5, "hook.stop.tokenForOwner"],
+          [5, "clock"],
+          [7, "clock"],
+          [10, "protocol.terminalizeIntents"],
+          [12, "protocol.lifecycleEvent"],
+          [24, "slot.exit"],
+          [24, "publish"],
+          [24, "stop.requestStop"],
+          [24, "stop.awaitStopped"],
+          [24, "timer"],
+          [24, "stop.released"],
+          [24, "timer.clear"]
+        ],
+        "stepDetails": "d671efbbdfa1efb74ef5ed80",
+        "statementCount": 24,
+        "statements": "667eb85ba3979b887cae35e0",
+        "rows": "099e16d380bd3f3427bcabd8",
+        "logs": []
+      }
+    ],
+    "D01 delete a terminal tree: claim, transaction, cleanup, frames": [
+      {
+        "label": "delete with the statistics projection",
+        "outcome": {
+          "ok": "c0265c624d5b9fa7e4ed9265"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [5, "factory.maintenance"],
+          [5, "maintenance.snapshotTree"],
+          [36, "activity.isActive"],
+          [36, "activity.isActive"],
+          [36, "activity.isActive"],
+          [36, "activity.isActive"],
+          [36, "activity.isActive"],
+          [36, "activity.isActive"],
+          [38, "effects.directories"],
+          [38, "effects.directories"],
+          [38, "effects.directories"],
+          [38, "effects.directories"],
+          [38, "effects.directories"],
+          [38, "effects.directories"],
+          [38, "maintenance.claim"],
+          [38, "clock"],
+          [38, "id"],
+          [93, "maintenance.transition"],
+          [93, "clock"],
+          [95, "claim.transitionTx"],
+          [96, "claim.assert"],
+          [100, "permit.acquire"],
+          [101, "claim.assert"],
+          [102, "factory.deletionParticipant"],
+          [102, "factory.collaboration"],
+          [102, "deletion.cascade"],
+          [111, "deletion.status"],
+          [112, "collaboration.members"],
+          [113, "collaboration.deleteFeedback"],
+          [115, "deletion.ancestors"],
+          [116, "observation.deletedInTx"],
+          [116, "deletion.deleteRoot"],
+          [118, "clock"],
+          [120, "clock"],
+          [122, "clock"],
+          [124, "clock"],
+          [126, "clock"],
+          [128, "clock"],
+          [130, "clock"],
+          [132, "clock"],
+          [134, "clock"],
+          [136, "clock"],
+          [138, "clock"],
+          [140, "clock"],
+          [144, "deletion.recomputeAncestors"],
+          [149, "clock"],
+          [149, "claim.transitionTx"],
+          [150, "claim.assert"],
+          [154, "permit.release"],
+          [154, "observation.afterDeletedCommit"],
+          [154, "effects.removeWorktree"],
+          [154, "effects.deleteSnapshotRefs"],
+          [154, "effects.removeWorktree"],
+          [154, "effects.deleteSnapshotRefs"],
+          [154, "effects.removeWorktree"],
+          [154, "effects.deleteSnapshotRefs"],
+          [154, "effects.removeWorktree"],
+          [154, "effects.deleteSnapshotRefs"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "effects.removeIfPresent"],
+          [154, "tasksList.publish"],
+          [154, "tasksList.publish"],
+          [154, "tasksList.publish"],
+          [154, "tasksList.publish"],
+          [154, "tasksList.publish"],
+          [154, "tasksList.publish"],
+          [154, "maintenance.transition"],
+          [154, "clock"],
+          [156, "claim.transitionTx"],
+          [157, "claim.assert"]
+        ],
+        "stepDetails": "8fcc1b1cabb216dc3546c5f9",
+        "statementCount": 163,
+        "statements": "2ece3b43a2d6030fb6108ccb",
+        "rows": "6f20a9b7de648067d07a16eb",
+        "logs": []
+      }
+    ],
+    "C01 user cancel: runs, intents and a cascade into cancelable children": [
+      {
+        "label": "participant cancel with a context",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.nodeRunCas"],
+          [13, "protocol.nodeRunCas"],
+          [18, "protocol.nodeRunCas"],
+          [23, "protocol.terminalizeIntents"],
+          [28, "protocol.lifecycleEvent"],
+          [40, "slot.exit"],
+          [40, "publish"],
+          [40, "slot.reserve"],
+          [41, "prune.decide"],
+          [41, "stop.tokenForTask"],
+          [41, "slot.enter"],
+          [45, "clock"],
+          [48, "protocol.terminalizeIntents"],
+          [50, "protocol.lifecycleEvent"],
+          [62, "slot.exit"],
+          [62, "publish"],
+          [62, "slot.reserve"],
+          [63, "prune.decide"],
+          [63, "stop.tokenForTask"],
+          [63, "slot.enter"],
+          [67, "clock"],
+          [70, "protocol.nodeRunCas"],
+          [75, "protocol.terminalizeIntents"],
+          [77, "protocol.lifecycleEvent"],
+          [89, "slot.exit"],
+          [89, "publish"],
+          [89, "slot.reserve"],
+          [90, "prune.decide"],
+          [90, "stop.tokenForTask"],
+          [90, "slot.enter"],
+          [94, "clock"],
+          [97, "protocol.terminalizeIntents"],
+          [99, "protocol.lifecycleEvent"],
+          [111, "slot.exit"],
+          [111, "publish"],
+          [111, "slot.reserve"],
+          [112, "prune.decide"],
+          [112, "stop.tokenForTask"],
+          [112, "slot.enter"],
+          [116, "clock"],
+          [119, "protocol.terminalizeIntents"],
+          [121, "protocol.lifecycleEvent"],
+          [133, "slot.exit"],
+          [133, "publish"]
+        ],
+        "stepDetails": "bc9277c64aea2db2b95c8e2b",
+        "statementCount": 133,
+        "statements": "a1cd405276b991319fa3ab19",
+        "rows": "2fc1e6636e8f9f3d2f70aa26",
+        "logs": []
+      },
+      {
+        "label": "cancel again: already terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'p' is already terminal (canceled); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"]
+        ],
+        "stepDetails": "146ecfcde5a3afe289e36d9a",
+        "statementCount": 5,
+        "statements": "034d2b3c6b2a0c58dca3ef75",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C12 the cascade does not swallow another error": [
+      {
+        "label": "a child fails with a node-run conflict",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "concurrent-node-run-transition",
+            "category": "conflict",
+            "message": "node_run k1-a changed concurrently",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "clock"],
+          [8, "protocol.terminalizeIntents"],
+          [10, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "slot.reserve"],
+          [23, "prune.decide"],
+          [23, "stop.tokenForTask"],
+          [23, "slot.enter"],
+          [27, "clock"],
+          [30, "protocol.nodeRunCas"],
+          [30, "hook.nodeRunCas"],
+          [38, "slot.exit"]
+        ],
+        "stepDetails": "05187268867f5806b1d3b014",
+        "statementCount": 38,
+        "statements": "b4b6afce66bcde7508ccecdd",
+        "rows": "6b3fdf447879b9a91dcd9dc7",
+        "logs": []
+      }
+    ],
+    "D07 writer contention after the audience is built": [
+      {
+        "label": "SQLite replays after the audience; each audience framed once",
+        "outcome": {
+          "error": {
+            "class": "Error",
+            "code": "40001",
+            "category": null,
+            "message": "injected serialization failure",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [4, "factory.maintenance"],
+          [4, "maintenance.snapshotTree"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "maintenance.claim"],
+          [37, "clock"],
+          [37, "id"],
+          [92, "maintenance.transition"],
+          [92, "clock"],
+          [94, "claim.transitionTx"],
+          [95, "claim.assert"],
+          [99, "permit.acquire"],
+          [100, "claim.assert"],
+          [101, "factory.deletionParticipant"],
+          [101, "factory.collaboration"],
+          [101, "deletion.cascade"],
+          [109, "deletion.status"],
+          [110, "collaboration.members"],
+          [111, "collaboration.deleteFeedback"],
+          [111, "contention.collaboration.deleteFeedback"],
+          [112, "permit.release"]
+        ],
+        "stepDetails": "71d1a76f831983d780a70667",
+        "statementCount": 112,
+        "statements": "36f303a5e0056890a676f366",
+        "rows": "6fb9cbfac46cf6a57bcff73b",
+        "logs": []
+      }
+    ]
+  },
+  "sqlite": {
+    "D06 delete without the statistics projection: a leaf under a live tree": [
+      {
+        "label": "leaf deleted, ancestors recomputed, no projection",
+        "outcome": {
+          "ok": "4a139f95b5a51070011314b0"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [3, "factory.maintenance"],
+          [3, "maintenance.snapshotTree"],
+          [11, "activity.isActive"],
+          [13, "effects.directories"],
+          [13, "maintenance.claim"],
+          [13, "clock"],
+          [13, "id"],
+          [25, "maintenance.transition"],
+          [25, "clock"],
+          [26, "claim.transitionTx"],
+          [27, "claim.assert"],
+          [30, "permit.acquire"],
+          [31, "claim.assert"],
+          [32, "factory.deletionParticipant"],
+          [32, "factory.collaboration"],
+          [32, "deletion.cascade"],
+          [34, "deletion.status"],
+          [35, "collaboration.members"],
+          [36, "collaboration.deleteFeedback"],
+          [37, "deletion.deleteRoot"],
+          [38, "clock"],
+          [39, "clock"],
+          [41, "deletion.recomputeAncestors"],
+          [47, "clock"],
+          [47, "claim.transitionTx"],
+          [48, "claim.assert"],
+          [51, "permit.release"],
+          [51, "effects.removeWorktree"],
+          [51, "effects.deleteSnapshotRefs"],
+          [51, "effects.removeIfPresent"],
+          [51, "effects.removeIfPresent"],
+          [51, "tasksList.publish"],
+          [51, "maintenance.transition"],
+          [51, "clock"],
+          [52, "claim.transitionTx"],
+          [53, "claim.assert"]
+        ],
+        "stepDetails": "7cf04979dde2ca0e52fc58d9",
+        "statementCount": 57,
+        "statements": "0f42a934ea864a9ad6219e4a",
+        "rows": "9f0aab9bdc2c043baec5787e",
+        "logs": []
+      }
+    ],
+    "D02 the front gates": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "677dadf47821669592feafb0",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "not terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-terminal",
+            "category": "conflict",
+            "message": "task 'running' is running; cancel it first",
+            "details": {
+              "status": "running"
+            }
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "5adcadf2bbda89e4b2a550ee",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "internal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-internal",
+            "category": "conflict",
+            "message": "task 'internal' is a framework-internal (fusion) task and cannot be deleted directly",
+            "details": null
+          }
+        },
+        "steps": [],
+        "stepDetails": "4f53cda18c2baa0c0354bb5f",
+        "statementCount": 1,
+        "statements": "c9a245c816da5841756c617b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "active",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-active",
+            "category": "conflict",
+            "message": "task 'busy' still has an active process; cancel it first",
+            "details": null
+          }
+        },
+        "steps": [[1, "activity.isActive"]],
+        "stepDetails": "b3b1ba8638dcf3c4f3e875bd",
+        "statementCount": 1,
+        "statements": "21083525fc8a96f2ff3a90cf",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-terminal descendant",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-has-active-children",
+            "category": "conflict",
+            "message": "task 'has-live' has a non-terminal child execution ('live-a' is running); cancel the tree first",
+            "details": null
+          }
+        },
+        "steps": [[1, "activity.isActive"]],
+        "stepDetails": "79072fa95038f506099ae2f2",
+        "statementCount": 2,
+        "statements": "8ae4601e245714cd1929e47d",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "a non-terminal parent",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-parent-active",
+            "category": "conflict",
+            "message": "task 'kid' is a child execution of non-terminal task 'parent-live'; the parent must settle first",
+            "details": null
+          }
+        },
+        "steps": [[1, "activity.isActive"]],
+        "stepDetails": "94a9960a91531496bcea6925",
+        "statementCount": 3,
+        "statements": "1d44aa03c638d5d0cb63fc60",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "an active member",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-active",
+            "category": "conflict",
+            "message": "task 'tree-kid' still has an active process; cancel it first",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [3, "factory.maintenance"],
+          [3, "maintenance.snapshotTree"],
+          [16, "activity.isActive"],
+          [16, "activity.isActive"]
+        ],
+        "stepDetails": "8ca05520d7070df57c27d708",
+        "statementCount": 16,
+        "statements": "ee5dc6206bd8b41103cb24bc",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "D05 writer contention in the delete transaction": [
+      {
+        "label": "SQLite replays, PostgreSQL does not",
+        "outcome": {
+          "ok": "c0265c624d5b9fa7e4ed9265"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [4, "factory.maintenance"],
+          [4, "maintenance.snapshotTree"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "maintenance.claim"],
+          [36, "clock"],
+          [36, "id"],
+          [88, "maintenance.transition"],
+          [88, "clock"],
+          [89, "claim.transitionTx"],
+          [90, "claim.assert"],
+          [93, "permit.acquire"],
+          [94, "claim.assert"],
+          [95, "factory.deletionParticipant"],
+          [95, "factory.collaboration"],
+          [95, "deletion.cascade"],
+          [97, "deletion.status"],
+          [98, "collaboration.members"],
+          [98, "contention.collaboration.members"],
+          [100, "claim.assert"],
+          [101, "factory.deletionParticipant"],
+          [101, "factory.collaboration"],
+          [101, "deletion.cascade"],
+          [103, "deletion.status"],
+          [104, "collaboration.members"],
+          [105, "collaboration.deleteFeedback"],
+          [106, "deletion.ancestors"],
+          [106, "observation.deletedInTx"],
+          [106, "deletion.deleteRoot"],
+          [107, "clock"],
+          [108, "clock"],
+          [109, "clock"],
+          [110, "clock"],
+          [111, "clock"],
+          [112, "clock"],
+          [113, "clock"],
+          [114, "clock"],
+          [115, "clock"],
+          [116, "clock"],
+          [117, "clock"],
+          [118, "clock"],
+          [120, "deletion.recomputeAncestors"],
+          [120, "clock"],
+          [120, "claim.transitionTx"],
+          [121, "claim.assert"],
+          [124, "permit.release"],
+          [124, "observation.afterDeletedCommit"],
+          [124, "effects.removeWorktree"],
+          [124, "effects.deleteSnapshotRefs"],
+          [124, "effects.removeWorktree"],
+          [124, "effects.deleteSnapshotRefs"],
+          [124, "effects.removeWorktree"],
+          [124, "effects.deleteSnapshotRefs"],
+          [124, "effects.removeWorktree"],
+          [124, "effects.deleteSnapshotRefs"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "effects.removeIfPresent"],
+          [124, "tasksList.publish"],
+          [124, "tasksList.publish"],
+          [124, "tasksList.publish"],
+          [124, "tasksList.publish"],
+          [124, "tasksList.publish"],
+          [124, "tasksList.publish"],
+          [124, "maintenance.transition"],
+          [124, "clock"],
+          [125, "claim.transitionTx"],
+          [126, "claim.assert"]
+        ],
+        "stepDetails": "6bbcd2b9ccfa4827b9ed46b0",
+        "statementCount": 130,
+        "statements": "fa13c7a4362fb012597e19d3",
+        "rows": "160e7790b4a26be429e50d78",
+        "logs": [
+          "99 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ],
+    "C14 route operations cancel, the engine cancelChild and the provider command": [
+      {
+        "label": "route cancel with a context",
+        "outcome": {
+          "ok": "9a330259137eab2aceb71711"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"],
+          [16, "slot.reserve"],
+          [17, "prune.decide"],
+          [17, "stop.tokenForTask"],
+          [17, "slot.enter"],
+          [20, "clock"],
+          [22, "protocol.terminalizeIntents"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "slot.exit"],
+          [32, "publish"]
+        ],
+        "stepDetails": "91ebdb58c5650a543761df48",
+        "statementCount": 36,
+        "statements": "c699fb346eee56ecae20ba78",
+        "rows": "e2d0559ef92d3d5c6ab295f2",
+        "logs": [
+          "36 INFO  [task-command] task command command=task.cancel outcome=ok taskId=route operationId=<ulid0> correlationId=<ulid0> causationId=null transport=http"
+        ]
+      },
+      {
+        "label": "route cancel of a missing task",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "75421662e9ba96e65242584d",
+        "statementCount": 4,
+        "statements": "c8cb4c1c974d369da758e82a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "route cancel of a terminal task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'route' is already terminal (canceled); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "bbb0d92a3dfb2c414959798b",
+        "statementCount": 4,
+        "statements": "7d3b311af1165ee20559e1e5",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "engine cancelChild (parent cascade)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"]
+        ],
+        "stepDetails": "dc85bcc3173928276f733358",
+        "statementCount": 16,
+        "statements": "fb9d5c8888e217e906ba1d3f",
+        "rows": "178acba060a2dce020a11d91",
+        "logs": []
+      },
+      {
+        "label": "provider cancellation command",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"]
+        ],
+        "stepDetails": "cabdc946f2fe9512e3900264",
+        "statementCount": 16,
+        "statements": "9dd9a59fda39fad9da71376e",
+        "rows": "e4250eccc7003e28af1804d5",
+        "logs": []
+      }
+    ],
+    "C01 user cancel: runs, intents and a cascade into cancelable children": [
+      {
+        "label": "participant cancel with a context",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.nodeRunCas"],
+          [9, "protocol.nodeRunCas"],
+          [12, "protocol.nodeRunCas"],
+          [15, "protocol.terminalizeIntents"],
+          [19, "protocol.lifecycleEvent"],
+          [27, "slot.exit"],
+          [27, "publish"],
+          [27, "slot.reserve"],
+          [28, "prune.decide"],
+          [28, "stop.tokenForTask"],
+          [28, "slot.enter"],
+          [31, "clock"],
+          [33, "protocol.terminalizeIntents"],
+          [35, "protocol.lifecycleEvent"],
+          [43, "slot.exit"],
+          [43, "publish"],
+          [43, "slot.reserve"],
+          [44, "prune.decide"],
+          [44, "stop.tokenForTask"],
+          [44, "slot.enter"],
+          [47, "clock"],
+          [49, "protocol.nodeRunCas"],
+          [52, "protocol.terminalizeIntents"],
+          [54, "protocol.lifecycleEvent"],
+          [62, "slot.exit"],
+          [62, "publish"],
+          [62, "slot.reserve"],
+          [63, "prune.decide"],
+          [63, "stop.tokenForTask"],
+          [63, "slot.enter"],
+          [66, "clock"],
+          [68, "protocol.terminalizeIntents"],
+          [70, "protocol.lifecycleEvent"],
+          [78, "slot.exit"],
+          [78, "publish"],
+          [78, "slot.reserve"],
+          [79, "prune.decide"],
+          [79, "stop.tokenForTask"],
+          [79, "slot.enter"],
+          [82, "clock"],
+          [84, "protocol.terminalizeIntents"],
+          [86, "protocol.lifecycleEvent"],
+          [94, "slot.exit"],
+          [94, "publish"]
+        ],
+        "stepDetails": "3cd946dd1b83d74d0413ecf6",
+        "statementCount": 94,
+        "statements": "7745d90d04e55a085e6d561c",
+        "rows": "f8582b2303c8301786485ccf",
+        "logs": []
+      },
+      {
+        "label": "cancel again: already terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'p' is already terminal (canceled); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "146ecfcde5a3afe289e36d9a",
+        "statementCount": 4,
+        "statements": "e2a8e4f1832525f0c549368b",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C13 writer contention and serialization failure replay the transaction": [
+      {
+        "label": "one replay",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "stop.tokenForOwner"],
+          [4, "clock"],
+          [5, "clock"],
+          [7, "protocol.nodeRunCas"],
+          [10, "protocol.terminalizeIntents"],
+          [10, "contention.terminalizeIntents"],
+          [14, "clock"],
+          [15, "clock"],
+          [17, "protocol.nodeRunCas"],
+          [20, "protocol.terminalizeIntents"],
+          [24, "protocol.lifecycleEvent"],
+          [32, "slot.exit"],
+          [32, "publish"],
+          [32, "stop.requestStop"],
+          [32, "stop.awaitStopped"],
+          [32, "timer"],
+          [32, "stop.released"],
+          [32, "timer.clear"]
+        ],
+        "stepDetails": "55275dd1dc99247560bae926",
+        "statementCount": 32,
+        "statements": "03ae94f39b3f3be326fdb6fa",
+        "rows": "f8b10aaf26d73017fd535296",
+        "logs": [
+          "11 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ],
+    "C11 the cascade swallows a missing and a terminal child, stamps a canceled one": [
+      {
+        "label": "the driver stops while the children move",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"],
+          [16, "stop.requestStop"],
+          [16, "stop.awaitStopped"],
+          [16, "timer"],
+          [16, "hook.stop.awaitStopped"],
+          [19, "stop.released"],
+          [19, "timer.clear"],
+          [19, "slot.reserve"],
+          [20, "prune.decide"],
+          [20, "stop.tokenForTask"],
+          [20, "slot.enter"],
+          [24, "slot.exit"],
+          [24, "publish"],
+          [24, "slot.reserve"],
+          [25, "stop.tokenForTask"],
+          [25, "slot.enter"],
+          [28, "slot.exit"],
+          [28, "slot.reserve"],
+          [29, "prune.decide"],
+          [29, "stop.tokenForTask"],
+          [29, "slot.enter"],
+          [32, "slot.exit"],
+          [32, "slot.reserve"],
+          [33, "prune.decide"],
+          [33, "stop.tokenForTask"],
+          [33, "slot.enter"],
+          [36, "clock"],
+          [38, "protocol.nodeRunCas"],
+          [41, "protocol.terminalizeIntents"],
+          [43, "protocol.lifecycleEvent"],
+          [51, "slot.exit"],
+          [51, "publish"]
+        ],
+        "stepDetails": "1134f4326b8c3236d8145910",
+        "statementCount": 51,
+        "statements": "321daad9517ca5a4515740e3",
+        "rows": "6795d86982da3ce254db7395",
+        "logs": []
+      }
+    ],
+    "C02 refusals and the cascade stamp": [
+      {
+        "label": "missing",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'missing' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "6d6be8c436a05f230908f82f",
+        "statementCount": 4,
+        "statements": "c8cb4c1c974d369da758e82a",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "terminal",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'done' is already terminal (done); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "0483ecfdb2032c6b394e5128",
+        "statementCount": 4,
+        "statements": "00b59db59650da499feaa0bd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "parent cascade on a canceled child stamps its origin",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [5, "slot.exit"],
+          [5, "publish"]
+        ],
+        "stepDetails": "b4d37ae0767563622edf15c1",
+        "statementCount": 5,
+        "statements": "c86eab240f37933b552a92e5",
+        "rows": "8a1eda19baf1bdf47a096eab",
+        "logs": []
+      },
+      {
+        "label": "parent cascade on a failed child",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'kid-failed' is already terminal (failed); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "87378c133c90a9de951f34e4",
+        "statementCount": 4,
+        "statements": "76516a5ee8b0cf101cc0ecce",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "user cancel of a canceled task",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-cancelable",
+            "category": "conflict",
+            "message": "task 'kid-canceled' is already terminal (canceled); nothing to cancel",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "slot.exit"]
+        ],
+        "stepDetails": "f1d65ffc3a84c84126cb2408",
+        "statementCount": 4,
+        "statements": "9db4408bb1d8d6bf0c4506dd",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C05 the owner token fallback and a stop timeout that marks recovery": [
+      {
+        "label": "tokenForOwner, then the timer fires and recovery is required",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "stop.tokenForOwner"],
+          [4, "clock"],
+          [5, "clock"],
+          [7, "protocol.terminalizeIntents"],
+          [9, "protocol.lifecycleEvent"],
+          [17, "slot.exit"],
+          [17, "publish"],
+          [17, "stop.requestStop"],
+          [17, "stop.awaitStopped"],
+          [17, "timer"],
+          [17, "timer.clear"],
+          [17, "ownership.read"],
+          [18, "ownership.read.result"],
+          [18, "clock"],
+          [18, "ownership.markRecoveryRequired"]
+        ],
+        "stepDetails": "68a124185d1cad70d267a89f",
+        "statementCount": 19,
+        "statements": "4036a56797f09584339bed21",
+        "rows": "a5f8946dbacb11c34b393fcd",
+        "logs": []
+      }
+    ],
+    "C12 the cascade does not swallow another error": [
+      {
+        "label": "a child fails with a node-run conflict",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "concurrent-node-run-transition",
+            "category": "conflict",
+            "message": "node_run k1-a changed concurrently",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"],
+          [16, "slot.reserve"],
+          [17, "prune.decide"],
+          [17, "stop.tokenForTask"],
+          [17, "slot.enter"],
+          [20, "clock"],
+          [22, "protocol.nodeRunCas"],
+          [22, "hook.nodeRunCas"],
+          [27, "slot.exit"]
+        ],
+        "stepDetails": "9f8a49d7421b789f2bfd91c2",
+        "statementCount": 27,
+        "statements": "0ae987320886c9288166b14e",
+        "rows": "28c2acd6867c25b7f7d2cb9c",
+        "logs": []
+      }
+    ],
+    "C07 the recovery mark is fenced (stale) after the commit": [
+      {
+        "label": "the mark throws after the cancel committed",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-execution-stale-owner",
+            "category": "conflict",
+            "message": "task 'stale' recovery transition was fenced",
+            "details": {}
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [5, "clock"],
+          [7, "protocol.terminalizeIntents"],
+          [9, "protocol.lifecycleEvent"],
+          [17, "slot.exit"],
+          [17, "publish"],
+          [17, "stop.requestStop"],
+          [17, "stop.awaitStopped"],
+          [17, "timer"],
+          [17, "timer.clear"],
+          [17, "ownership.read"],
+          [18, "ownership.read.result"],
+          [18, "hook.ownership.read"],
+          [19, "clock"],
+          [19, "ownership.markRecoveryRequired"]
+        ],
+        "stepDetails": "6a8e8d81452c59546751465f",
+        "statementCount": 20,
+        "statements": "9ee92ab5cfe34110c262fefd",
+        "rows": "245241b3acd7a0eeb7031a7d",
+        "logs": []
+      }
+    ],
+    "D03 the cleanup fails: the claim stays pending": [
+      {
+        "label": "cleanup pending",
+        "outcome": {
+          "ok": "9e3db4fe0ba1ceb69cfdc946"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [4, "factory.maintenance"],
+          [4, "maintenance.snapshotTree"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "maintenance.claim"],
+          [36, "clock"],
+          [36, "id"],
+          [88, "maintenance.transition"],
+          [88, "clock"],
+          [89, "claim.transitionTx"],
+          [90, "claim.assert"],
+          [93, "permit.acquire"],
+          [94, "claim.assert"],
+          [95, "factory.deletionParticipant"],
+          [95, "factory.collaboration"],
+          [95, "deletion.cascade"],
+          [97, "deletion.status"],
+          [98, "collaboration.members"],
+          [99, "collaboration.deleteFeedback"],
+          [100, "deletion.ancestors"],
+          [100, "observation.deletedInTx"],
+          [100, "deletion.deleteRoot"],
+          [101, "clock"],
+          [102, "clock"],
+          [103, "clock"],
+          [104, "clock"],
+          [105, "clock"],
+          [106, "clock"],
+          [107, "clock"],
+          [108, "clock"],
+          [109, "clock"],
+          [110, "clock"],
+          [111, "clock"],
+          [112, "clock"],
+          [114, "deletion.recomputeAncestors"],
+          [114, "clock"],
+          [114, "claim.transitionTx"],
+          [115, "claim.assert"],
+          [118, "permit.release"],
+          [118, "observation.afterDeletedCommit"],
+          [118, "effects.removeWorktree"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.deleteSnapshotRefs"],
+          [118, "effects.removeWorktree"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.deleteSnapshotRefs"],
+          [118, "effects.removeWorktree"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.deleteSnapshotRefs"],
+          [118, "effects.removeWorktree"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.deleteSnapshotRefs"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "effects.removeIfPresent"],
+          [118, "tasksList.publish"],
+          [118, "tasksList.publish"],
+          [118, "tasksList.publish"],
+          [118, "tasksList.publish"],
+          [118, "tasksList.publish"],
+          [118, "tasksList.publish"],
+          [118, "maintenance.transition"],
+          [118, "clock"],
+          [119, "claim.transitionTx"],
+          [120, "claim.assert"]
+        ],
+        "stepDetails": "085a631963b54c257297859e",
+        "statementCount": 123,
+        "statements": "1956f7c9df4f042b869ba028",
+        "rows": "734be9c29261833f19940e17",
+        "logs": [
+          "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\"",
+          "118 WARN  [task-delete] task delete cleanup step failed taskId=d what=removeWorktree error=\"injected worktree removal failure\""
+        ]
+      }
+    ],
+    "C09 the status CAS races (beforeStatusCas) and starves": [
+      {
+        "label": "one race, then canceled",
+        "outcome": {
+          "ok": "5423c00b7d770701b0a517d7"
+        },
+        "steps": [
+          [0, "factory.maintenance"],
+          [0, "slot.reserve"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [10, "clock"],
+          [12, "protocol.terminalizeIntents"],
+          [14, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"]
+        ],
+        "stepDetails": "bca52011e99a7b93846ab5a9",
+        "statementCount": 27,
+        "statements": "44a6594dfd16662c90185a91",
+        "rows": "c33ce524ef8a6e0aaa460967",
+        "logs": []
+      },
+      {
+        "label": "churned every time: starved",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "cancel-transition-starved",
+            "category": "conflict",
+            "message": "task 'churn' kept changing between cancelable states while canceling; retry",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "factory.maintenance"],
+          [0, "slot.reserve"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [10, "clock"],
+          [16, "clock"],
+          [22, "clock"],
+          [28, "clock"],
+          [34, "clock"],
+          [40, "clock"],
+          [46, "clock"],
+          [49, "slot.exit"]
+        ],
+        "stepDetails": "bd0fec1c4c102928c8164059",
+        "statementCount": 49,
+        "statements": "6b6b8b18590abae9fd05eea9",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      },
+      {
+        "label": "the HEAD-signature helper with a cascade cause and a prune policy",
+        "outcome": {
+          "ok": "50588c989a3e8a4b8b04f5d2"
+        },
+        "steps": [
+          [0, "factory.maintenance"],
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"]
+        ],
+        "stepDetails": "4ce89e43299483a118b720e3",
+        "statementCount": 21,
+        "statements": "cb35622eadea59480e8be228",
+        "rows": "6fcb4d48ed6f3dfef62400bd",
+        "logs": []
+      }
+    ],
+    "D01 delete a terminal tree: claim, transaction, cleanup, frames": [
+      {
+        "label": "delete with the statistics projection",
+        "outcome": {
+          "ok": "c0265c624d5b9fa7e4ed9265"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [5, "factory.maintenance"],
+          [5, "maintenance.snapshotTree"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [35, "activity.isActive"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "effects.directories"],
+          [37, "maintenance.claim"],
+          [37, "clock"],
+          [37, "id"],
+          [89, "maintenance.transition"],
+          [89, "clock"],
+          [90, "claim.transitionTx"],
+          [91, "claim.assert"],
+          [94, "permit.acquire"],
+          [95, "claim.assert"],
+          [96, "factory.deletionParticipant"],
+          [96, "factory.collaboration"],
+          [96, "deletion.cascade"],
+          [98, "deletion.status"],
+          [99, "collaboration.members"],
+          [100, "collaboration.deleteFeedback"],
+          [101, "deletion.ancestors"],
+          [102, "observation.deletedInTx"],
+          [102, "deletion.deleteRoot"],
+          [103, "clock"],
+          [104, "clock"],
+          [105, "clock"],
+          [106, "clock"],
+          [107, "clock"],
+          [108, "clock"],
+          [109, "clock"],
+          [110, "clock"],
+          [111, "clock"],
+          [112, "clock"],
+          [113, "clock"],
+          [114, "clock"],
+          [116, "deletion.recomputeAncestors"],
+          [119, "clock"],
+          [119, "claim.transitionTx"],
+          [120, "claim.assert"],
+          [123, "permit.release"],
+          [123, "observation.afterDeletedCommit"],
+          [123, "effects.removeWorktree"],
+          [123, "effects.deleteSnapshotRefs"],
+          [123, "effects.removeWorktree"],
+          [123, "effects.deleteSnapshotRefs"],
+          [123, "effects.removeWorktree"],
+          [123, "effects.deleteSnapshotRefs"],
+          [123, "effects.removeWorktree"],
+          [123, "effects.deleteSnapshotRefs"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "effects.removeIfPresent"],
+          [123, "tasksList.publish"],
+          [123, "tasksList.publish"],
+          [123, "tasksList.publish"],
+          [123, "tasksList.publish"],
+          [123, "tasksList.publish"],
+          [123, "tasksList.publish"],
+          [123, "maintenance.transition"],
+          [123, "clock"],
+          [124, "claim.transitionTx"],
+          [125, "claim.assert"]
+        ],
+        "stepDetails": "ce72db20e2e8cacf9a4251eb",
+        "statementCount": 129,
+        "statements": "de41d2967b3180ded9a1a378",
+        "rows": "ed60f1f7cb7dde62eb4a34a6",
+        "logs": []
+      }
+    ],
+    "C10 a node-run CAS misses inside the transaction": [
+      {
+        "label": "concurrent node-run transition rolls the cancel back",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "concurrent-node-run-transition",
+            "category": "conflict",
+            "message": "node_run cas-a changed concurrently",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.nodeRunCas"],
+          [6, "hook.nodeRunCas"],
+          [11, "slot.exit"]
+        ],
+        "stepDetails": "db190ac812d47b0a1edd71f9",
+        "statementCount": 11,
+        "statements": "5e45d28712a3818944441e0c",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C08 the owner revoke misses once (same connection) and the retry revokes": [
+      {
+        "label": "raced owner, then revoked",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "stop.tokenForOwner"],
+          [4, "hook.stop.tokenForOwner"],
+          [4, "clock"],
+          [9, "clock"],
+          [10, "clock"],
+          [12, "protocol.terminalizeIntents"],
+          [14, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "stop.requestStop"],
+          [22, "stop.awaitStopped"],
+          [22, "timer"],
+          [22, "stop.released"],
+          [22, "timer.clear"]
+        ],
+        "stepDetails": "8e4742c5c4ce7492d53f1209",
+        "statementCount": 22,
+        "statements": "5dc2e579137b193e87100276",
+        "rows": "e37365c470e37edfb03cbb4d",
+        "logs": []
+      }
+    ],
+    "D04 the transaction refuses: 404, 409, a changed tree, a moved claim": [
+      {
+        "label": "the root vanished under the permit",
+        "outcome": {
+          "error": {
+            "class": "NotFoundError",
+            "code": "task-not-found",
+            "category": "not-found",
+            "message": "task 'gone' not found",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [10, "activity.isActive"],
+          [12, "effects.directories"],
+          [12, "maintenance.claim"],
+          [12, "clock"],
+          [12, "id"],
+          [24, "maintenance.transition"],
+          [24, "clock"],
+          [25, "claim.transitionTx"],
+          [26, "claim.assert"],
+          [29, "permit.acquire"],
+          [29, "hook.permit.acquire"],
+          [31, "claim.assert"],
+          [32, "factory.deletionParticipant"],
+          [32, "factory.collaboration"],
+          [32, "deletion.cascade"],
+          [34, "deletion.status"],
+          [36, "permit.release"]
+        ],
+        "stepDetails": "9901b51b634641a58c9dbd74",
+        "statementCount": 36,
+        "statements": "53f6bda9fc7cf2ce332c1cef",
+        "rows": "3ebc1eef2364b0dd4132a372",
+        "logs": []
+      },
+      {
+        "label": "the root came back to life under the permit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-not-terminal",
+            "category": "conflict",
+            "message": "task 'flip' is running; cancel it first",
+            "details": {
+              "status": "running"
+            }
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [10, "activity.isActive"],
+          [12, "effects.directories"],
+          [12, "maintenance.claim"],
+          [12, "clock"],
+          [12, "id"],
+          [24, "maintenance.transition"],
+          [24, "clock"],
+          [25, "claim.transitionTx"],
+          [26, "claim.assert"],
+          [29, "permit.acquire"],
+          [29, "hook.permit.acquire"],
+          [31, "claim.assert"],
+          [32, "factory.deletionParticipant"],
+          [32, "factory.collaboration"],
+          [32, "deletion.cascade"],
+          [34, "deletion.status"],
+          [36, "permit.release"]
+        ],
+        "stepDetails": "8e7837e8b5ba78202e518ecf",
+        "statementCount": 36,
+        "statements": "0194cf1b82af9ef71a812d63",
+        "rows": "eb84ab6743efb117d2404f4c",
+        "logs": []
+      },
+      {
+        "label": "the tree grew under the permit",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "task-terminal-maintenance-conflict",
+            "category": "conflict",
+            "message": "task tree 'grow' changed after terminal maintenance claim",
+            "details": null
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [10, "activity.isActive"],
+          [12, "effects.directories"],
+          [12, "maintenance.claim"],
+          [12, "clock"],
+          [12, "id"],
+          [24, "maintenance.transition"],
+          [24, "clock"],
+          [25, "claim.transitionTx"],
+          [26, "claim.assert"],
+          [29, "permit.acquire"],
+          [29, "hook.permit.acquire"],
+          [48, "claim.assert"],
+          [49, "factory.deletionParticipant"],
+          [49, "factory.collaboration"],
+          [49, "deletion.cascade"],
+          [51, "deletion.status"],
+          [53, "permit.release"]
+        ],
+        "stepDetails": "f1450af567ec2c784bf2210e",
+        "statementCount": 53,
+        "statements": "d9f2745e3b681e4e08f2a894",
+        "rows": "3ef9242894549d9337b17390",
+        "logs": []
+      },
+      {
+        "label": "the claim moved under the permit",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-terminal-maintenance-conflict",
+            "category": "conflict",
+            "message": "terminal maintenance claim '<ulid0>' changed",
+            "details": {}
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [10, "activity.isActive"],
+          [12, "effects.directories"],
+          [12, "maintenance.claim"],
+          [12, "clock"],
+          [12, "id"],
+          [24, "maintenance.transition"],
+          [24, "clock"],
+          [25, "claim.transitionTx"],
+          [26, "claim.assert"],
+          [29, "permit.acquire"],
+          [29, "hook.permit.acquire"],
+          [31, "claim.assert"],
+          [33, "permit.release"]
+        ],
+        "stepDetails": "26b307719ac43fab05dad37f",
+        "statementCount": 33,
+        "statements": "dee086458328d90516127358",
+        "rows": "07d3a76842549f7bdfcbdff9",
+        "logs": []
+      },
+      {
+        "label": "a second delete of a claimed tree",
+        "outcome": {
+          "error": {
+            "class": "TaskExecutionError",
+            "code": "task-terminal-maintenance-conflict",
+            "category": "conflict",
+            "message": "one or more tasks are already claimed by terminal maintenance",
+            "details": {}
+          }
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [2, "factory.maintenance"],
+          [2, "maintenance.snapshotTree"],
+          [10, "activity.isActive"],
+          [12, "effects.directories"],
+          [12, "maintenance.claim"],
+          [12, "clock"],
+          [12, "id"]
+        ],
+        "stepDetails": "381ec3b689a4d9dabaaa254d",
+        "statementCount": 24,
+        "statements": "6383ff3c9eb02c1c7955a9dc",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C03 prune claim, a failing policy and a claim already stamped (starved)": [
+      {
+        "label": "the policy prunes",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.nodeRunCas"],
+          [9, "protocol.terminalizeIntents"],
+          [11, "protocol.lifecycleEvent"],
+          [19, "slot.exit"],
+          [19, "publish"]
+        ],
+        "stepDetails": "b9de46e17b0896c8b3dc4ace",
+        "statementCount": 19,
+        "statements": "176b2925745207bc643f3e23",
+        "rows": "223b33914b993636d948b415",
+        "logs": []
+      },
+      {
+        "label": "the policy throws (fail-open)",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"]
+        ],
+        "stepDetails": "76c37c5afaf80d0af5e3c2dc",
+        "statementCount": 16,
+        "statements": "c4d70ae87605309057e38007",
+        "rows": "4792b46f30ba33c91fd8ea6d",
+        "logs": [
+          "1 WARN  [lifecycle] terminal workspace prune policy failed for fails → canceled: injected prune policy failure"
+        ]
+      },
+      {
+        "label": "the claim is already stamped: every CAS misses",
+        "outcome": {
+          "error": {
+            "class": "ConflictError",
+            "code": "cancel-transition-starved",
+            "category": "conflict",
+            "message": "task 'stamped' kept changing between cancelable states while canceling; retry",
+            "details": null
+          }
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [9, "clock"],
+          [14, "clock"],
+          [19, "clock"],
+          [24, "clock"],
+          [29, "clock"],
+          [34, "clock"],
+          [39, "clock"],
+          [41, "slot.exit"]
+        ],
+        "stepDetails": "1637705a0f52b3ff924f7483",
+        "statementCount": 41,
+        "statements": "ac2ab91b5c6ac6c48fb31da8",
+        "rows": "44136fa355b3678a1146ad16",
+        "logs": []
+      }
+    ],
+    "C06 a stop timeout without a revoked owner, and with a moved epoch": [
+      {
+        "label": "no owner row: the timer fires, nothing to mark",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"],
+          [16, "stop.requestStop"],
+          [16, "stop.awaitStopped"],
+          [16, "timer"],
+          [16, "timer.clear"]
+        ],
+        "stepDetails": "a0bacdb0d2dfa0bd03458703",
+        "statementCount": 16,
+        "statements": "b825eca0608730b59deb8fde",
+        "rows": "aae8f3f677025a978d509910",
+        "logs": []
+      },
+      {
+        "label": "a released owner: not revoked, nothing to mark",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [6, "protocol.terminalizeIntents"],
+          [8, "protocol.lifecycleEvent"],
+          [16, "slot.exit"],
+          [16, "publish"],
+          [16, "stop.requestStop"],
+          [16, "stop.awaitStopped"],
+          [16, "timer"],
+          [16, "timer.clear"]
+        ],
+        "stepDetails": "ddd21e62ff2572e5e6ef8edf",
+        "statementCount": 16,
+        "statements": "9960252e48b6a4894fa653d7",
+        "rows": "11af7803690b6a672e579083",
+        "logs": []
+      },
+      {
+        "label": "revoked, but the epoch moved while waiting",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [5, "clock"],
+          [7, "protocol.terminalizeIntents"],
+          [9, "protocol.lifecycleEvent"],
+          [17, "slot.exit"],
+          [17, "publish"],
+          [17, "stop.requestStop"],
+          [17, "stop.awaitStopped"],
+          [17, "timer"],
+          [17, "timer.clear"],
+          [17, "ownership.read"],
+          [17, "hook.ownership.beforeRead"],
+          [19, "ownership.read.result"]
+        ],
+        "stepDetails": "842fc6c5fdf59767150db53b",
+        "statementCount": 19,
+        "statements": "699a61c2c23c98576aa0b013",
+        "rows": "f63adda403b12cb9490fab12",
+        "logs": []
+      }
+    ],
+    "C04 a live driver: owner revoked, stop requested and released": [
+      {
+        "label": "released before the timer",
+        "outcome": {
+          "ok": "cf939b398b75f0a65d78fbc0"
+        },
+        "steps": [
+          [0, "slot.reserve"],
+          [1, "prune.decide"],
+          [1, "stop.tokenForTask"],
+          [1, "slot.enter"],
+          [4, "clock"],
+          [5, "clock"],
+          [7, "protocol.nodeRunCas"],
+          [10, "protocol.terminalizeIntents"],
+          [14, "protocol.lifecycleEvent"],
+          [22, "slot.exit"],
+          [22, "publish"],
+          [22, "stop.requestStop"],
+          [22, "stop.awaitStopped"],
+          [22, "timer"],
+          [22, "stop.released"],
+          [22, "timer.clear"]
+        ],
+        "stepDetails": "9863a90ee65399cbc84f885e",
+        "statementCount": 22,
+        "statements": "674ca5b4443379d9e0b6a135",
+        "rows": "13920e92bd59a0e3821b5921",
+        "logs": []
+      }
+    ],
+    "D07 writer contention after the audience is built": [
+      {
+        "label": "SQLite replays after the audience; each audience framed once",
+        "outcome": {
+          "ok": "c0265c624d5b9fa7e4ed9265"
+        },
+        "steps": [
+          [1, "activity.isActive"],
+          [4, "factory.maintenance"],
+          [4, "maintenance.snapshotTree"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [34, "activity.isActive"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "effects.directories"],
+          [36, "maintenance.claim"],
+          [36, "clock"],
+          [36, "id"],
+          [88, "maintenance.transition"],
+          [88, "clock"],
+          [89, "claim.transitionTx"],
+          [90, "claim.assert"],
+          [93, "permit.acquire"],
+          [94, "claim.assert"],
+          [95, "factory.deletionParticipant"],
+          [95, "factory.collaboration"],
+          [95, "deletion.cascade"],
+          [97, "deletion.status"],
+          [98, "collaboration.members"],
+          [99, "collaboration.deleteFeedback"],
+          [99, "contention.collaboration.deleteFeedback"],
+          [101, "claim.assert"],
+          [102, "factory.deletionParticipant"],
+          [102, "factory.collaboration"],
+          [102, "deletion.cascade"],
+          [104, "deletion.status"],
+          [105, "collaboration.members"],
+          [106, "collaboration.deleteFeedback"],
+          [107, "deletion.ancestors"],
+          [107, "observation.deletedInTx"],
+          [107, "deletion.deleteRoot"],
+          [108, "clock"],
+          [109, "clock"],
+          [110, "clock"],
+          [111, "clock"],
+          [112, "clock"],
+          [113, "clock"],
+          [114, "clock"],
+          [115, "clock"],
+          [116, "clock"],
+          [117, "clock"],
+          [118, "clock"],
+          [119, "clock"],
+          [121, "deletion.recomputeAncestors"],
+          [121, "clock"],
+          [121, "claim.transitionTx"],
+          [122, "claim.assert"],
+          [125, "permit.release"],
+          [125, "observation.afterDeletedCommit"],
+          [125, "effects.removeWorktree"],
+          [125, "effects.deleteSnapshotRefs"],
+          [125, "effects.removeWorktree"],
+          [125, "effects.deleteSnapshotRefs"],
+          [125, "effects.removeWorktree"],
+          [125, "effects.deleteSnapshotRefs"],
+          [125, "effects.removeWorktree"],
+          [125, "effects.deleteSnapshotRefs"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "effects.removeIfPresent"],
+          [125, "tasksList.publish"],
+          [125, "tasksList.publish"],
+          [125, "tasksList.publish"],
+          [125, "tasksList.publish"],
+          [125, "tasksList.publish"],
+          [125, "tasksList.publish"],
+          [125, "maintenance.transition"],
+          [125, "clock"],
+          [126, "claim.transitionTx"],
+          [127, "claim.assert"]
+        ],
+        "stepDetails": "b1ac959f568aee30075b0731",
+        "statementCount": 131,
+        "statements": "00072101d8eada9d75d6b7cf",
+        "rows": "160e7790b4a26be429e50d78",
+        "logs": [
+          "100 WARN  [db-tx] sqlite transaction retried after writer contention sqliteCode=SQLITE_BUSY failedAttempt=1 nextAttempt=2 maxAttempts=3 delayMs=100"
+        ]
+      }
+    ]
+  }
+}

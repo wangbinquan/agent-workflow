@@ -67,7 +67,8 @@ const CANCELLATION = C('taskCancellation.ts')
 // RFC-682: the route operations' dependencies are the composition's; the node-runs projection is the application's.
 const ROUTES = C('taskRouteOperations.ts')
 const ROUTE_QUERIES = TE('application', 'taskRoutes', 'taskRouteQueries.ts')
-const DELETE = TE('infrastructure', 'taskDelete.ts')
+// RFC-692: the deletion's dependency factory (its use case is task-execution's application; `taskDelete.ts` is deleted).
+const DELETE = TE('infrastructure', 'taskDeletionStore.ts')
 const BINDINGS = at(
   'modules',
   'collaboration',

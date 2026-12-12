@@ -26,10 +26,11 @@ import {
   cleanupDeletedTaskResources,
   parseDeleteCleanupPlan,
   recoverInterruptedTaskDeletes,
-  type DeleteCleanupPlanV2,
 } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
+// RFC-692: the cleanup plan's types are the deletion's domain.
+import type { DeleteCleanupPlanV2 } from '@/modules/task-execution/domain/taskDeleteCleanupPlan'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { deleteTask } from '@/modules/task-execution/infrastructure/taskDelete'
+import { deleteTask } from './helpers/taskDelete'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { snapshotRefPrefix } from '@/modules/source-control/infrastructure/local/gitRepository'

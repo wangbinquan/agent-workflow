@@ -53,7 +53,7 @@ import {
 } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { deleteTask } from '@/modules/task-execution/infrastructure/taskDelete'
+import { deleteTask } from './helpers/taskDelete'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'

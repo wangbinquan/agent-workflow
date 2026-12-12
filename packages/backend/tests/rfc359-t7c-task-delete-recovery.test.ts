@@ -312,8 +312,9 @@ test('源码锁：PG daemon 在可用性闸之后、HTTP 之前续做 delete 认
   expect(bootRecovery).toContain(
     "export { recoverInterruptedTaskDeletes } from '../infrastructure/taskDeleteRecovery'",
   )
+  // RFC-692: the deletion's store (its use case is task-execution's application; `taskDelete.ts` is deleted).
   const service = readFileSync(
-    resolve(src, 'modules', 'task-execution', 'infrastructure', 'taskDelete.ts'),
+    resolve(src, 'modules', 'task-execution', 'infrastructure', 'taskDeletionStore.ts'),
     'utf8',
   )
   expect(service).toContain("from './taskDeleteRecovery'")

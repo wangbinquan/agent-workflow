@@ -1,10 +1,12 @@
 // RFC-222/RFC-305 (B 线) — `tasks:delete` hard delete of a terminal task.
-// RFC-476: moved from `services/taskDelete.ts` — the deletion is task-execution's own, so its symbols are
-// imported from their definitions; the crash recovery (`recoverInterruptedTaskDeletes`) stays in
-// `./taskDeleteRecovery` and reaches bootstrap through `composition/bootRecovery.ts`.
+// RFC-476: moved from `services/taskDelete.ts` into task-execution; RFC-692 (RFC-294 S15 batch 8): the use case moved
+// verbatim from `infrastructure/taskDelete.ts` (deleted) into application over its store
+// (`application/ports/taskDeletion.ts`, implemented in `infrastructure/taskDeletionStore.ts`); the crash recovery
+// (`recoverInterruptedTaskDeletes`) stays in `infrastructure/taskDeleteRecovery.ts` and reaches bootstrap through
+// `composition/bootRecovery.ts`.
 //
 // Route gate is the `tasks:delete` point declared on the route.
-// This service owns the rest of the contract:
+// This use case owns the rest of the contract:
 //
 //   Front gates (§6.2) — all 409:
 //     · status ∉ terminal            → task-not-terminal
@@ -17,7 +19,7 @@
 //   concurrent resume either loses the terminal re-read (→ 409) or finds the
 //   row gone (its CAS fails cleanly — deletion is the row's death, not a
 //   transition). RFC-359 W7: that transaction is the provider-neutral
-//   `databaseSessionFor(db).transaction(...)`, not the bun:sqlite-only
+//   `databaseSessionFor(db).transaction(...)` (the store's `transaction`), not the bun:sqlite-only
 //   `dbTxSync`, and the terminal-maintenance claim it fences is the same
 //   neutral store both provider composition roots assemble.
 //
@@ -28,12 +30,6 @@
 //   memory_distill_jobs / recovery_events / lifecycle_repair_audit are RETAINED
 //   (memory / DR / append-only audit — they outlive the task, dangling taskId
 //   is intended).
-//
-//   RFC-359 AC-1（plan §5hn 之后的盘点，第 5 刀的前置）：本文件的库句柄从 bun:sqlite 专有的
-//   `LegacySqliteTaskDatabase` 放宽到中立句柄。原来卡住它的只有五处 `.get()`——那是
-//   bun:sqlite 独有的同步终结符，中立面上没有对应物；改写成 `await … .limit(1)` 再取 `[0]`
-//   之后整份实现就是普通 drizzle 查询 + 中立事务原语了。这是把 `delete` 两个引擎合成一份的
-//   必要前提（PostgreSQL 那侧目前是另一份 184 行的内联实现）。
 //
 //   Disk cleanup is best-effort AFTER the tx: worktree + snapshot refs + scratch.
 //   Anything that fails (or a crash between tx-commit and cleanup) is swept by
@@ -48,34 +44,11 @@
 
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
-import type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
-import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
-import type { TaskExecutionPermits } from '../application/ports/taskExecutionPermits'
-import type { ActiveTaskExecutionParticipant } from '../application/ports/taskExecutionRuntimeParticipants'
-import { requireTaskDeletionEffects } from '../application/taskDeletionEffects'
-import { createTaskDeletionParticipantInTx } from './taskDeletionParticipant'
-import { createTaskDeletionQueries } from './taskDeletionQueries'
-import {
-  cleanupDeletedTaskResources,
-  type DeleteCleanupPlanV2,
-  type DeleteWorktreeTarget as WorktreeTarget,
-} from './taskDeleteRecovery'
-import {
-  assertTerminalMaintenanceClaimTx,
-  transitionTerminalMaintenanceClaimTx,
-} from './terminalMaintenanceClaim'
-import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePersistence'
-import type { TasksListRealtimeTopic } from './realtimeTopics'
-
-export interface DeleteTaskResult {
-  taskId: string
-  cleanup: 'done' | 'pending'
-}
+import type { DeleteCleanupPlanV2, DeleteWorktreeTarget } from '../domain/taskDeleteCleanupPlan'
+import type { TaskDeletionDependencies, TaskDeletionResult } from './ports/taskDeletion'
+import { requireTaskDeletionEffects } from './taskDeletionEffects'
 
 /**
  * Hard-delete a terminal task. Throws NotFoundError (404) if absent, or
@@ -91,23 +64,12 @@ export interface DeleteTaskResult {
  *（`docs/dev-gotchas.md` 有这条），少接一格就等于这道门在那条路上不存在。
  */
 export async function deleteTask(
-  db: PersistenceDb,
+  dependencies: TaskDeletionDependencies,
   taskId: string,
-  options: Readonly<{
-    executionPermits: TaskExecutionPermits
-    activity: ActiveTaskExecutionParticipant
-    /** RFC-526: the deployment's deletion effects (required; the daemon gives its selection's). */
-    effects: TaskDeletionEffects
-    collaboration: TaskDeletionCollaborationInTx
-    /** RFC-671: the application's tasks-list topic; the `task.deleted` frames go there after the cleanup. */
-    tasksList: TasksListRealtimeTopic
-    /** RFC-633 §7.2: the run statistics projection's half of the deletion (absent: none). */
-    observation?: TaskDeletionObservationPort
-  }>,
-): Promise<DeleteTaskResult> {
-  const effects = options.effects
+): Promise<TaskDeletionResult> {
+  const effects = dependencies.effects
   requireTaskDeletionEffects(effects)
-  const queries = createTaskDeletionQueries(db)
+  const queries = dependencies.store.queries()
   const row = await queries.read(taskId)
   if (row === undefined) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
 
@@ -132,7 +94,7 @@ export async function deleteTask(
       `task '${taskId}' is a framework-internal (fusion) task and cannot be deleted directly`,
     )
   }
-  if (options.activity.isActive(taskId)) {
+  if (dependencies.activity.isActive(taskId)) {
     throw new ConflictError(
       'task-active',
       `task '${taskId}' still has an active process; cancel it first`,
@@ -166,10 +128,10 @@ export async function deleteTask(
 
   // Freeze the complete member set before collecting its cleanup resources.
   // The claim revalidates this same snapshot before it becomes authoritative.
-  const terminalMaintenance = new DrizzleTerminalMaintenancePersistence(db)
+  const terminalMaintenance = dependencies.store.maintenance()
   const maintenanceMembers = await terminalMaintenance.snapshotTree(taskId)
   for (const member of maintenanceMembers) {
-    if (options.activity.isActive(member.taskId)) {
+    if (dependencies.activity.isActive(member.taskId)) {
       throw new ConflictError(
         'task-active',
         `task '${member.taskId}' still has an active process; cancel it first`,
@@ -183,7 +145,7 @@ export async function deleteTask(
   // never contribute a cleanup target of their own.
   const { tasks: memberTaskRows, repositories: repoRows } =
     await queries.workspaces(maintenanceTaskIds)
-  const worktrees: WorktreeTarget[] = [
+  const worktrees: DeleteWorktreeTarget[] = [
     ...new Map(
       memberTaskRows
         .filter((taskRow) => taskRow.spaceKind !== 'inherited')
@@ -232,23 +194,19 @@ export async function deleteTask(
 
   // Serialize against in-flight writers, then re-check terminality and delete in
   // one transaction (closes the resume/retry TOCTOU — §6.2).
-  const release = await options.executionPermits.getTaskWriteSem(taskId).acquire()
+  const release = await dependencies.executionPermits.getTaskWriteSem(taskId).acquire()
   let deletedAudiences: Array<{ taskId: string; visibleUserIds: ReadonlySet<string> }> = []
   let deletedTaskIds: readonly string[] = []
   // The claim this transaction fences is read from a `const`, never from the
   // mutable `maintenanceClaim`: the neutral primitive may replay the whole body
-  // (SQLite retries a writer-contention BUSY, PostgreSQL a serialization
-  // failure), and a body that had already advanced the revision would fence
-  // against a claim that no longer exists on the second attempt.
+  // (SQLite retries a writer-contention BUSY; RFC-692 correction: on PostgreSQL this `transaction` does not replay —
+  // only the serializable primitive replays a serialization failure), and a body that had already advanced the
+  // revision would fence against a claim that no longer exists on the second attempt.
   const claimBeforeDelete = maintenanceClaim
   try {
-    maintenanceClaim = await databaseSessionFor(db).transaction(async (tx) => {
-      await assertTerminalMaintenanceClaimTx(tx, {
-        claim: claimBeforeDelete,
-        expectedState: 'io-complete',
-      })
-      const participant = createTaskDeletionParticipantInTx(tx)
-      const collaboration = options.collaboration(tx)
+    maintenanceClaim = await dependencies.store.transaction(async (session) => {
+      await session.assertClaim(claimBeforeDelete)
+      const { deletion: participant, collaboration } = session.participants()
       const cascadeRows = await participant.cascade(taskId)
       const fresh = await participant.status(taskId)
       if (fresh === undefined) {
@@ -289,8 +247,8 @@ export async function deleteTask(
       // RFC-633 §7.2: the statistics of the deleted subtree go in the same transaction — the
       // projection tombstones them before their rows go, so a projection write racing this
       // deletion cannot bring them back — and the tasks above it are marked.
-      if (options.observation !== undefined) {
-        await options.observation.deletedInTx(tx, {
+      if (session.observeDeleted !== undefined) {
+        await session.observeDeleted({
           taskIds: cascadeIds,
           ancestorTaskIds: await participant.ancestors(row.parentTaskId),
         })
@@ -299,30 +257,19 @@ export async function deleteTask(
       await participant.deleteRoot(taskId)
 
       await participant.recomputeAncestors(row.parentTaskId)
-      return await transitionTerminalMaintenanceClaimTx(tx, {
-        claim: claimBeforeDelete,
-        to: 'db-finalized',
-        now: Date.now(),
-      })
+      return await session.finalizeClaim(claimBeforeDelete, Date.now())
     })
   } finally {
     release()
   }
 
   // RFC-633 §7.2: the deletion committed — the statistics pages hear about it.
-  options.observation?.afterDeletedCommit(deletedTaskIds)
+  dependencies.store.afterDeletedCommit(deletedTaskIds)
   // Best-effort disk cleanup (GC orphan-scan is the backstop). The exact plan
   // survives task-row deletion and is reused by boot recovery.
-  const cleanup = await cleanupDeletedTaskResources(cleanupPlan, effects)
+  const cleanup = await dependencies.store.cleanup(cleanupPlan, effects)
   for (const audience of deletedAudiences) {
-    options.tasksList.publish(
-      { type: 'task.deleted', taskId: audience.taskId },
-      {
-        kind: 'task.deleted-audience',
-        taskId: audience.taskId,
-        visibleUserIds: audience.visibleUserIds,
-      },
-    )
+    dependencies.store.announceDeleted(audience)
   }
   maintenanceClaim = await terminalMaintenance.transition({
     claim: maintenanceClaim,

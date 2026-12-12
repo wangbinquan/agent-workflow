@@ -153,14 +153,18 @@ test('frozen start choice reaches initial and replacement sessions, PG session a
 
 test('actual route delete forwards required activity and whole effects to the original shared owner', () => {
   // RFC-682: the composition binds the deletion (the application's factory takes it as a port).
+  // RFC-692: the deletion is the application's use case over the dependencies its store's factory builds.
   const source = load('modules/task-execution/composition/taskRouteOperations.ts'),
     call = oneCall(source, 'deleteTask')
   expect(owner(call).name!.text).toBe('composeTaskRouteOperations')
-  expect(call.arguments.slice(0, 2).map((node) => text(node, source))).toEqual([
-    'dependencies.db',
-    'taskId',
-  ])
-  const options = object(call.arguments[2]!)
+  expect(call.arguments).toHaveLength(2)
+  expect(text(call.arguments[1]!, source)).toBe('taskId')
+  const factory = call.arguments[0]!
+  if (!ts.isCallExpression(factory))
+    throw new Error('the deletion dependencies factory call required')
+  expect(text(factory.expression, source)).toBe('createTaskDeletionDependencies')
+  const options = object(factory.arguments[0]!)
+  expect(text(property(options, source, 'db'), source)).toBe('dependencies.db')
   expect(text(property(options, source, 'activity'), source)).toBe('dependencies.activity')
   expect(text(property(options, source, 'effects'), source)).toBe('dependencies.effects')
 })

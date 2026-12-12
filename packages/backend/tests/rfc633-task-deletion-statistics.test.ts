@@ -12,7 +12,7 @@
 import { expect, test } from 'bun:test'
 import { inArray } from 'drizzle-orm'
 
-import { deleteTask } from '@/modules/task-execution/infrastructure/taskDelete'
+import { deleteTask } from './helpers/taskDelete'
 import type { TaskDeletionObservationPort } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { databaseTransactionIsActive } from '@/platform/persistence/databaseTransaction'

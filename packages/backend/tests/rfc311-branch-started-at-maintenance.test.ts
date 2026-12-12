@@ -33,7 +33,7 @@ import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 
-import { deleteTask } from '../src/modules/task-execution/infrastructure/taskDelete'
+import { deleteTask } from './helpers/taskDelete'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'

@@ -76,7 +76,7 @@ import {
   type TaskRecoveryMutationOperations,
 } from '@/modules/task-execution/infrastructure/taskRecoveryOperations'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { deleteTask } from '@/modules/task-execution/infrastructure/taskDelete'
+import { deleteTask } from './helpers/taskDelete'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import type { Semaphore } from '@/platform/contracts/semaphore'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'

@@ -52,7 +52,9 @@ const STATUS_WRITE_ALLOWLIST: Record<string, number> = {
   // RFC-359 W1-T1：human-gate 任务跃迁的一份中立实现（SQLite/PG 共用），CAS on lifecycleEventRevision。
   'modules/task-execution/infrastructure/humanGateTaskTransition.ts': 1,
   'modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts': 1,
-  'modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts': 2,
+  // RFC-692：取消的状态 CAS 随取消用例的语句迁入取消存储（会话成员 `cancelStatus`）；参与者文件只剩续跑准入那一处。
+  'modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts': 1,
+  'modules/task-execution/infrastructure/taskCancelStore.ts': 1,
 }
 
 /**
@@ -98,7 +100,8 @@ const NON_STATUS_UPDATE_TASKS_SNAPSHOT: Record<string, number> = {
   // 随实现搬到共用那份。RFC-243 §4.3：父任务崩溃后恢复要靠这个标记分清「我自己级联取消的」
   // 与「别人取消了我的子任务」。只写 `error_message`，且写入门是 `status='canceled'`——
   // 不翻状态，抢不到就是空操作，与上面 taskIdleTimeoutPersistence 那条同形。
-  'modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts': 1,
+  // RFC-692：这处写点随取消用例的语句迁入取消存储（会话成员 `stampCascadeOrigin`）。
+  'modules/task-execution/infrastructure/taskCancelStore.ts': 1,
   'modules/task-execution/infrastructure/taskLifecycle.ts': 1,
   'modules/task-execution/infrastructure/taskPreparationParticipant.ts': 1,
   'modules/task-execution/infrastructure/taskDeletionParticipant.ts': 1,

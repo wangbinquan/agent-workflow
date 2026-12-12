@@ -1,5 +1,6 @@
 // RFC-476 — the collaboration half of a terminal task deletion, required by task-execution's delete
-// (`infrastructure/taskDelete.ts`) and implemented by collaboration's in-transaction deletion participant.
+// (RFC-692: `application/taskDeletion.ts` over `infrastructure/taskDeletionStore.ts`) and implemented by collaboration's
+// in-transaction deletion participant.
 // task-execution owns this port (a consumer-owned SPI): it takes no collaboration import, and the
 // composition root binds collaboration's implementation (the target DAG's offered edge is
 // collaboration → task-execution).

@@ -396,6 +396,19 @@ export function classifyTaskExecutionAuthority(input: {
       requiredBrandedProof: 'CanonicalContinuationRequest',
     }
   }
+  // RFC-692: the cancel's statements moved from `childTaskLifecycleParticipant.ts#runCancelTransaction` into the cancel
+  // store's session members. HEAD 1ac7db6 classified those writes (the task CAS, the cascade stamp, the owner revoke and the
+  // node-run protocol call) through the task-execution control regex below as continuation-admission (the callable name
+  // `runCancelTransaction` matched no terminal word); the member names would now hit the callable rules (`revoke`,
+  // `cancel`), so the store keeps HEAD's measured classification explicitly.
+  if (input.file === `${MODULE_PREFIX}task-execution/infrastructure/taskCancelStore.ts`) {
+    return {
+      authorityKind: 'control-revision',
+      controlSubtype: 'continuation-admission',
+      revisionPredicate: 'task-lifecycle-revision-and-provider-transaction-cas',
+      requiredBrandedProof: 'CanonicalControlTransaction',
+    }
+  }
   if (/terminalizeExecutionIntent/.test(value)) {
     return {
       authorityKind: 'control-revision',
@@ -743,8 +756,9 @@ const TASK_EXECUTION_CONTROL_GATEWAY_SPECS: readonly Omit<
   {
     // RFC-359 AC-1（第 11 刀）：取消合一，网关从 legacy 的 `cancelTask` 搬到共用实现。
     // 写面一格没变（同三张表、同三条转移、同一条 revision 判据）——搬的是家，不是判据。
+    // RFC-692：取消的用例进 application（语句在 `infrastructure/taskCancelStore.ts`，分类随文件正则保持）。
     subtype: 'terminal-control',
-    file: 'packages/backend/src/modules/task-execution/infrastructure/childTaskLifecycleParticipant.ts',
+    file: 'packages/backend/src/modules/task-execution/application/taskCancel.ts',
     symbol: 'cancelTaskProjection',
     allowedTables: ['tasks', 'taskExecutionOwners', 'taskExecutionIntents'],
     allowedTransitions: ['task->canceled', 'owner-claimed->revoked', 'intent->canceled'],

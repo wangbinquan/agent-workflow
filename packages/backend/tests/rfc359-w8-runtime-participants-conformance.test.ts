@@ -642,9 +642,23 @@ test('第 12 刀 · 参与者已合一：仓里只剩一份实现，两个组合
   // 共用实现的准入预检是 provider 中立的：进门第一件事是同步取号
   //（`reserveTaskReviewMutationSlot`，排队位置在函数入口就定死），随后那条状态预检是
   // `await`ed 的 select——不再是 bun:sqlite 的同步读。
-  const cancelBody = merged.slice(merged.indexOf('export async function cancelTaskProjection('))
-  expect(cancelBody).toContain('reserveTaskReviewMutationSlot(taskId)')
+  // RFC-692：取消的用例进了 application（`application/taskCancel.ts`），取号是端口调用 `slots.reserve(taskId)`，
+  // 取消存储把这个成员绑到 `reserveTaskReviewMutationSlot`；参与者只把 `cancel` 转给用例。
+  const cancelUseCase = codeOnly(
+    readFileSync(resolve(INFRASTRUCTURE, '..', 'application', 'taskCancel.ts'), 'utf8'),
+  )
+  const cancelBody = cancelUseCase.slice(
+    cancelUseCase.indexOf('export async function cancelTaskProjection('),
+  )
+  expect(cancelBody).toContain('const acquireMutationSlot = dependencies.slots.reserve(taskId)')
+  expect(
+    cancelBody.indexOf('dependencies.slots.reserve(taskId)'),
+    '取号在第一个 await 之前',
+  ).toBeLessThan(cancelBody.indexOf('await '))
   expect(cancelBody, '准入预检不得退回 bun:sqlite 的同步读').not.toContain('.all()[0]')
+  const cancelStore = codeOnly(readFileSync(resolve(INFRASTRUCTURE, 'taskCancelStore.ts'), 'utf8'))
+  expect(cancelStore).toContain('slots: { reserve: reserveTaskReviewMutationSlot }')
+  expect(cancelStore, '准入预检不得退回 bun:sqlite 的同步读').not.toContain('.all()[0]')
 })
 
 // RFC-359 AC-1（第 12 刀）—— 这三格**就是**两个引擎剩下的全部差异，而且它们是端口不是分支。
