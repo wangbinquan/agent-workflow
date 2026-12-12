@@ -3,6 +3,12 @@
 - **本 RFC**：基于 RFC-691 后主 CI（`48905499741`/`48904981814`）与 Nightly（`48836339237`）实测瓶颈推进四线零防护降级深度优化——Track 1：修复 `eachProvider` 共享 PG 批跑 `DatabaseHandleContext` 隔离、细化 Migration `pgIsolated` 工作窃取、16 GiB 拆分内存巨兽并加速 `transactionEffects`/`rfc629`、加 `source-manifest` 进程内冻结缓存与 CLI 并行隐藏、补齐 `.github/frontend-test-timings.json` 自动采集并改造 19 处前端真实防抖；Track 2：落地 Migration V2/V3/626 共享 PG 批跑池、并行 `release-upgrade-matrix` 负控与空 schema 模板复用、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/`shared-sqlite-git-http` 再收回 Core 隔离单测；Track 3：接线 `mrTerminalControlWorker` 与 `digital-employee` E2E 节拍（消除 30s 租约空等）、前置 `OS_CORE` `timeout`/`cancel`、拆分重型 Linux E2E 并扩迁 3 份至 `sharedBasicTest`（保持 `a11y` 空库隔离）；Track 4：启用 PG Gate 共享批跑、优化前端 `setup.ts` 并迁 25 份 `dom-isolated`→`dom-shared`（129→104）、瘦身 `rfc630`/`rfc633` 热点。
 - **当前进度**：已完成设计门 v2 PASS、四线全部 12 项实现、本地集中验证与独立功能实现门 PASS；推送主干等待远端 Full CI 全绿后闭环。
 
+## 2026-12-12 RFC-699 S20 第三族：intent 的轮次状态与应用锁归应用实例（Draft；`design/RFC-699-intent-turn-activity-instance/`）
+
+- **本 RFC**：intent 的轮次并发信号量（名额 2）与中止表改为工厂、每个应用造一次，应用锁挪进引擎；`pending` 少 8 条（叠在 RFC-698 之后 25 → 17）。
+- **裁定**：按应用（同 RFC-697），不按守护进程——没有在途的东西跨应用完成：源上的轮次写源库、候选启动时的 intent 恢复作业把复制过去的在途行结算掉，应用在请求里跑完；宿主级反而让候选的新轮次排在源上注定作废的孤儿轮次后面。能力影响：无（经候选取消不再提前停下源上的孤儿运行，它的产出本就被丢弃；“提供方会话退役时中止在途轮次”记为余项）。
+- **调研**（只读 subagent，HEAD `aca5b5b7d`；关键事实本会话复核过源码）：整批模拟两个引擎 intent 套件 1,151 / 0；与 RFC-698 在账本、`rfc546`、rfc629 四处相邻，后落地的一方重数。
+
 ## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（In Progress；`design/RFC-698-oidc-login-flows-host-instance/`）
 
 - **设计门**（2026-12-12，派生只读 subagent、只审功能）：通过——一个应用内两个引擎对 HEAD 0 差异，分别组合的两个应用不再共用、同一个宿主实例交给两个应用时切换中的登录照旧完成，28 个变异全在推送上被抓；6 条应改都在文档、已并入 design §0～§5（rfc305 登记 daemonStart、绑定名统一为 `oidcLoginFlows`、bootstrap 字段类型从作用域推出、守卫钉住两处路由调用的实参、“随应用启停”记为有意的偏离）。
