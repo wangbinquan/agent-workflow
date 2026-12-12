@@ -5144,7 +5144,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts",
       "id": "rfc694-task-resume-retry-application-boundary",
-      "lines": 1513,
+      "lines": 1603,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

@@ -35,6 +35,12 @@
 //    check 3, trigger preflight 1); the trigger preflight is one definition, apart from the resume's private check.
 // Only production files are read. Every source judgement has a negative control on altered text. Behaviour:
 // `rfc694-task-resume-retry-goldens` replays HEAD's statement streams.
+//
+// The corpus is parsed and printed once for the whole guard (`printed` / `declared`, keyed on the file object: a negative
+// control's altered file is a new object, printed afresh), and every test that reads the whole production corpus carries
+// CORPUS_TIMEOUT. Why: on db1fdafbe's CI (run 48951987412, shard 4/4) the fragment test and the preflight test re-printed
+// the ~3,300 production files four times between them under Bun's 15 s default and timed out at 34.7 s and 15.1 s (10.1 s
+// and 4.7 s on bb0db1689's green run); the last test (it reads this file) locks the timeout on every corpus test.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
@@ -189,6 +195,24 @@ const code = (path: string, text: string) =>
     .replace(/,\.\.\./g, ', ...')
     .trim()
 const count = (body: string, marker: string) => body.split(marker).length - 1
+interface CorpusFile {
+  readonly rel: string
+  readonly text: string
+}
+const PRINTED = new WeakMap<CorpusFile, string>()
+const DECLARED = new WeakMap<CorpusFile, readonly string[]>()
+/** `code()` of a corpus file, once per file object (the corpus tests share it; an altered file is a new object). */
+function printed(file: CorpusFile): string {
+  let out = PRINTED.get(file)
+  if (out === undefined) PRINTED.set(file, (out = code(file.rel, file.text)))
+  return out
+}
+/** `declaredNames()` of a corpus file, once per file object. */
+function declared(file: CorpusFile): readonly string[] {
+  let out = DECLARED.get(file)
+  if (out === undefined) DECLARED.set(file, (out = declaredNames(file.rel, file.text)))
+  return out
+}
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
@@ -962,9 +986,7 @@ function storeFindings(text: string): string[] {
 }
 
 /** The history fragment: implemented once (its statements nowhere else), spread into both sessions. */
-function fragmentFindings(
-  files: readonly { readonly rel: string; readonly text: string }[],
-): string[] {
+function fragmentFindings(files: readonly CorpusFile[]): string[] {
   const findings: string[] = []
   const fragment = files.find((f) => f.rel === FRAGMENT)?.text ?? ''
   const members = factoryMembers(FRAGMENT, fragment, 'createTaskHistoryExecutableSession')
@@ -980,7 +1002,7 @@ function fragmentFindings(
   // The fragment's statements appear in no other production file; the factory is spread once into each session.
   for (const file of files) {
     if (file.rel === FRAGMENT) continue
-    const text = code(file.rel, file.text)
+    const text = printed(file)
     if (
       [
         '.select({ id: nodeRunSelections.selectedRunId })',
@@ -1082,12 +1104,11 @@ describe('RFC-694 ① the placement', () => {
     () => {
       const files = PRODUCTION.filter((f) => f.rel.startsWith(TE))
       expect(files.length).toBeGreaterThanOrEqual(800)
-      const declared: Record<string, string[]> = Object.fromEntries(MOVED_NAMES.map((n) => [n, []]))
+      const found: Record<string, string[]> = Object.fromEntries(MOVED_NAMES.map((n) => [n, []]))
       for (const file of files) {
-        for (const name of declaredNames(file.rel, file.text))
-          if (name in declared) declared[name]!.push(file.rel)
+        for (const name of declared(file)) if (name in found) found[name]!.push(file.rel)
         for (const name of reExports(file.rel, file.text))
-          if (name in declared) declared[name]!.push(`${file.rel} (re-export)`)
+          if (name in found) found[name]!.push(`${file.rel} (re-export)`)
       }
       const expected = Object.fromEntries(
         MOVED_NAMES.map((name) => [
@@ -1100,8 +1121,8 @@ describe('RFC-694 ① the placement', () => {
           ].sort(),
         ]),
       )
-      for (const name of MOVED_NAMES) declared[name]!.sort()
-      expect(declared).toEqual(expected)
+      for (const name of MOVED_NAMES) found[name]!.sort()
+      expect(found).toEqual(expected)
       // Negative control: the participant declaring the resume again is reported.
       const participant = `${read(PARTICIPANT)}\nexport async function resumeTaskProjection() {}\n`
       expect(declaredNames(PARTICIPANT, participant)).toContain('resumeTaskProjection')
@@ -1114,9 +1135,7 @@ describe('RFC-694 ① the placement', () => {
     () => {
       // Production files (tests cannot take the deleted names: tsgo and the RFC-624 rule's named imports stop them).
       const hits = PRODUCTION.flatMap((f) =>
-        DEAD.filter((name) => code(f.rel, f.text).includes(name)).map(
-          (name) => `${f.rel}: ${name}`,
-        ),
+        DEAD.filter((name) => printed(f).includes(name)).map((name) => `${f.rel}: ${name}`),
       )
       expect(hits).toEqual([])
       const resume = code(RESUME, read(RESUME))
@@ -1269,31 +1288,37 @@ describe('RFC-694 ③ the statements live in the store and the fragment', () => 
     ])
   })
 
-  test('the history fragment is implemented once and spread into both sessions', () => {
-    expect(fragmentFindings(PRODUCTION)).toEqual([])
-    // Negative controls: the fragment's batch read duplicated into the store; the command session losing its spread.
-    const duplicated = PRODUCTION.map((f) =>
-      f.rel === STORE
-        ? {
-            rel: f.rel,
-            text: `${f.text}\nconst x = (tx: any) => tx.select({ id: nodeRuns.id, recordMode: nodeRuns.recordMode })`,
-          }
-        : f,
-    )
-    expect(fragmentFindings(duplicated)).toEqual([`${STORE}: holds a history fragment statement`])
-    const unspread = PRODUCTION.map((f) =>
-      f.rel === COMMAND_SESSION
-        ? {
-            rel: f.rel,
-            text: f.text.replace(
-              '...createTaskHistoryExecutableSession(tx, historyRestrictions),',
-              '',
-            ),
-          }
-        : f,
-    )
-    expect(fragmentFindings(unspread)).toEqual([`${COMMAND_SESSION}: spreads the fragment 0 times`])
-  })
+  test(
+    'the history fragment is implemented once and spread into both sessions',
+    () => {
+      expect(fragmentFindings(PRODUCTION)).toEqual([])
+      // Negative controls: the fragment's batch read duplicated into the store; the command session losing its spread.
+      const duplicated = PRODUCTION.map((f) =>
+        f.rel === STORE
+          ? {
+              rel: f.rel,
+              text: `${f.text}\nconst x = (tx: any) => tx.select({ id: nodeRuns.id, recordMode: nodeRuns.recordMode })`,
+            }
+          : f,
+      )
+      expect(fragmentFindings(duplicated)).toEqual([`${STORE}: holds a history fragment statement`])
+      const unspread = PRODUCTION.map((f) =>
+        f.rel === COMMAND_SESSION
+          ? {
+              rel: f.rel,
+              text: f.text.replace(
+                '...createTaskHistoryExecutableSession(tx, historyRestrictions),',
+                '',
+              ),
+            }
+          : f,
+      )
+      expect(fragmentFindings(unspread)).toEqual([
+        `${COMMAND_SESSION}: spreads the fragment 0 times`,
+      ])
+    },
+    CORPUS_TIMEOUT,
+  )
 })
 
 describe('RFC-694 ④ the use cases keep HEAD’s order and transactions', () => {
@@ -1471,43 +1496,108 @@ describe('RFC-694 ⑤ draws, error sites and the single trigger preflight', () =
     ).toBe(3)
   })
 
-  test('the trigger preflight is one definition, apart from the resume’s private check, called by the node retry only', () => {
-    const declarations = PRODUCTION.flatMap((f) =>
-      declaredNames(f.rel, f.text)
-        .filter((n) => n === 'assertFrozenTaskTriggerPreflight')
-        .map(() => f.rel),
-    )
-    expect(declarations).toEqual([GATES])
-    const callers = PRODUCTION.filter(
-      (f) => f.rel !== GATES && code(f.rel, f.text).includes('assertFrozenTaskTriggerPreflight('),
-    ).map((f) => f.rel)
-    expect(callers).toEqual([RETRY_NODE])
-    const resume = code(RESUME, read(RESUME))
-    expect(resume).not.toContain('assertFrozenTaskTriggerPreflight')
-    expect(count(resume, 'function validateFrozenTrigger(task: ResumeTask): void {')).toBe(1)
-    // The preflight reads its row through the commands' read port (one row read), refuses an invalid context first.
-    expect(
-      orderFindings(
-        'preflight',
-        functionBody(GATES, read(GATES), 'assertFrozenTaskTriggerPreflight'),
-        [
-          'const frozen = (await reads.frozenTrigger(taskId))[0]',
-          'if (frozen === undefined) return',
-          "if (source.kind === 'invalid') { throw new ValidationError('trigger-context-invalid'",
-          'const selected = candidate ?? frozen',
-          "if (error instanceof ValidationError && error.code.startsWith('trigger-')) throw error",
-        ],
-      ),
-    ).toEqual([])
-    // Negative control: the resume calling the preflight (a merge of the two checks) is found.
-    expect(
-      code(
-        RESUME,
-        read(RESUME).replace(
-          '  validateFrozenTrigger(task)\n}',
-          '  await assertFrozenTaskTriggerPreflight({} as never, task.id)\n}',
+  test(
+    'the trigger preflight is one definition, apart from the resume’s private check, called by the node retry only',
+    () => {
+      const declarations = PRODUCTION.flatMap((f) =>
+        declared(f)
+          .filter((n) => n === 'assertFrozenTaskTriggerPreflight')
+          .map(() => f.rel),
+      )
+      expect(declarations).toEqual([GATES])
+      const callers = PRODUCTION.filter(
+        (f) => f.rel !== GATES && printed(f).includes('assertFrozenTaskTriggerPreflight('),
+      ).map((f) => f.rel)
+      expect(callers).toEqual([RETRY_NODE])
+      const resume = code(RESUME, read(RESUME))
+      expect(resume).not.toContain('assertFrozenTaskTriggerPreflight')
+      expect(count(resume, 'function validateFrozenTrigger(task: ResumeTask): void {')).toBe(1)
+      // The preflight reads its row through the commands' read port (one row read), refuses an invalid context first.
+      expect(
+        orderFindings(
+          'preflight',
+          functionBody(GATES, read(GATES), 'assertFrozenTaskTriggerPreflight'),
+          [
+            'const frozen = (await reads.frozenTrigger(taskId))[0]',
+            'if (frozen === undefined) return',
+            "if (source.kind === 'invalid') { throw new ValidationError('trigger-context-invalid'",
+            'const selected = candidate ?? frozen',
+            "if (error instanceof ValidationError && error.code.startsWith('trigger-')) throw error",
+          ],
         ),
-      ),
-    ).toContain('assertFrozenTaskTriggerPreflight')
+      ).toEqual([])
+      // Negative control: the resume calling the preflight (a merge of the two checks) is found.
+      expect(
+        code(
+          RESUME,
+          read(RESUME).replace(
+            '  validateFrozenTrigger(task)\n}',
+            '  await assertFrozenTaskTriggerPreflight({} as never, task.id)\n}',
+          ),
+        ),
+      ).toContain('assertFrozenTaskTriggerPreflight')
+    },
+    CORPUS_TIMEOUT,
+  )
+})
+
+/** The tests whose callback reads the whole production corpus (`PRODUCTION`, `walk(…)`), and those of them without CORPUS_TIMEOUT. */
+function corpusBudget(path: string, text: string): { corpus: string[]; missing: string[] } {
+  const corpus: string[] = []
+  const missing: string[] = []
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'test' &&
+      node.arguments[1] !== undefined
+    ) {
+      let reads = false
+      const scan = (inner: ts.Node) => {
+        if (ts.isIdentifier(inner) && inner.text === 'PRODUCTION') reads = true
+        if (
+          ts.isCallExpression(inner) &&
+          ts.isIdentifier(inner.expression) &&
+          inner.expression.text === 'walk'
+        )
+          reads = true
+        if (!reads) ts.forEachChild(inner, scan)
+      }
+      scan(node.arguments[1])
+      const first = node.arguments[0]
+      const name = first !== undefined && ts.isStringLiteralLike(first) ? first.text : '?'
+      if (reads) corpus.push(name)
+      if (reads && node.arguments[2]?.getText() !== 'CORPUS_TIMEOUT') missing.push(name)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(parse(path, text))
+  return { corpus: corpus.sort(), missing: missing.sort() }
+}
+
+describe('RFC-694 the guard’s own corpus budget', () => {
+  test('every test that reads the whole production corpus carries CORPUS_TIMEOUT', () => {
+    // This file is the input (the CI red it locks is in the header): the five corpus tests, each with CORPUS_TIMEOUT.
+    expect(corpusBudget(import.meta.path, readFileSync(import.meta.path, 'utf8'))).toEqual({
+      corpus: [
+        'each moved or new name is declared once in task-execution, in its file; none is forwarded',
+        'the dead durable command and the unreferenced business admission are gone from the tree',
+        'the history fragment is implemented once and spread into both sessions',
+        'the trigger preflight is one definition, apart from the resume’s private check, called by the node retry only',
+        'the two deleted files are gone and no file takes them by any path form',
+      ],
+      missing: [],
+    })
+    // Negative control: a corpus test on the default timeout is reported; one with CORPUS_TIMEOUT and a test that does
+    // not read the corpus are not.
+    const forged = [
+      "test('reads the corpus', () => { expect(PRODUCTION.length).toBe(1) })",
+      "test('walks the tree', () => { expect(walk(SRC)).toEqual([]) }, CORPUS_TIMEOUT)",
+      "test('reads one file', () => { expect(read(RESUME)).toContain('PRODUCTION') })",
+    ].join('\n')
+    expect(corpusBudget('forged.test.ts', forged)).toEqual({
+      corpus: ['reads the corpus', 'walks the tree'],
+      missing: ['reads the corpus'],
+    })
   })
 })
