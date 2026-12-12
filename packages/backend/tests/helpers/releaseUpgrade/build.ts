@@ -959,19 +959,24 @@ async function installNative(built: BuiltRelease): Promise<void> {
       destination: built.sourcePath,
       cacheRoot,
       async build(artifactPath) {
-        const templateDb = openNativeSqlite(artifactPath)
+        const workHome = mkdtempSync(join(tmpdir(), 'aw-rel-e2-sqlite-tpl-'))
+        const templatePath = join(workHome, 'template.sqlite')
         try {
-          await installHistoryHead(sqliteHistorySession(templateDb), {
-            version,
-            generationId,
-            installPath: 'test-baseline',
-            metaTables: EPOCH2_META_TABLES,
-            now: () => NOW,
-          })
-          templateDb.exec('PRAGMA journal_mode=WAL')
-          templateDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+          const templateDb = openNativeSqlite(templatePath)
+          try {
+            await installHistoryHead(sqliteHistorySession(templateDb), {
+              version,
+              generationId,
+              installPath: 'test-baseline',
+              metaTables: EPOCH2_META_TABLES,
+              now: () => NOW,
+            })
+          } finally {
+            templateDb.close()
+          }
+          copyFileSync(templatePath, artifactPath)
         } finally {
-          templateDb.close()
+          rmSync(workHome, { recursive: true, force: true })
         }
       },
     })
@@ -1219,16 +1224,21 @@ export async function buildExpectedCurrent(
         destination: path,
         cacheRoot,
         async build(artifactPath) {
-          const templateDb = openExpectedSqlite(artifactPath)
+          const workHome = mkdtempSync(join(tmpdir(), 'aw-rel-e1-empty-tpl-'))
+          const templatePath = join(workHome, 'template.sqlite')
           try {
-            createJournal(templateDb)
-            for (const receipt of built.release.epoch1!.sqlite) {
-              applySqliteReceipt(templateDb, migrationSql(built.release, receipt), receipt)
+            const templateDb = openExpectedSqlite(templatePath)
+            try {
+              createJournal(templateDb)
+              for (const receipt of built.release.epoch1!.sqlite) {
+                applySqliteReceipt(templateDb, migrationSql(built.release, receipt), receipt)
+              }
+            } finally {
+              templateDb.close()
             }
-            templateDb.exec('PRAGMA journal_mode=WAL')
-            templateDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+            copyFileSync(templatePath, artifactPath)
           } finally {
-            templateDb.close()
+            rmSync(workHome, { recursive: true, force: true })
           }
         },
       })
