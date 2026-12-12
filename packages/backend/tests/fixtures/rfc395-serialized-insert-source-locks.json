@@ -4,7 +4,7 @@
   "entries": [
     {
       "path": "modules/collaboration/infrastructure/clarifyAnswerWrite.ts",
-      "sha256": "aa541257ad43bd92d8494d3c97a220e2240c3bf4e92493fee3c778936b2c7ad8",
+      "sha256": "1147a95d137bb5ab2fe34a611762beb60093c4b8b0d791630288f87f35582470",
       "dependencies": [
         {
           "path": "modules/collaboration/infrastructure/clarify/sealStore.ts",
@@ -13,23 +13,31 @@
         {
           "path": "modules/collaboration/application/clarify/sealRound.ts",
           "sha256": "dc6a5a02817ab5032f2f4f20dcacb1a30080b33c3e96c4e357bf9320237e23fe"
+        },
+        {
+          "path": "modules/collaboration/infrastructure/clarify/draftStore.ts",
+          "sha256": "8448bf8cb59490918dfeff5cc6c23b8897a2cbb0c880a2e8943f455a14c5421d"
+        },
+        {
+          "path": "modules/collaboration/application/clarify/clarifyDraft.ts",
+          "sha256": "155f25a712f3e50dcd90dd350171d094b2bf995fd6fcef3f009806a1fc1623ed"
         }
       ],
       "sites": [
         {
           "table": "clarifyAnswerDrafts",
-          "line": 96
+          "line": 69
         },
         {
           "table": "clarifyAnswerAttributions",
-          "line": 121
+          "line": 94
         },
         {
           "table": "clarifyAnswers",
-          "line": 195
+          "line": 167
         }
       ],
-      "why": "READ COMMITTED saveDraft takes a question-key advisory lock before checking draft/attribution, plus a round ordinal lock before MAX+1. seal takes the exclusive round lock before reading answers; clarify/seal.ts opens the caller transaction. Regressions: rfc395-clarify-target-concurrency.test.ts. RFC-400: reviewed the seal.ts change (the task node-status event is appended through the injected task-execution participant on the same tx); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-442: reviewed the seal.ts change (setNodeClarifyDirectiveTx is imported from the sibling infrastructure module instead of the deleted services/taskClarifyDirective re-export; same function); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-454: reviewed the seal.ts change (sealAnswersServerSide, reconcileRoundEntriesTx and wgClarifyAskerKeyForRound are imported from their collaboration declarations instead of the deleted services/ re-exports; the asker key moved verbatim into collaboration domain); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-482: reviewed the seal.ts change (the human-gate persistence participant and the in-transaction stop-directive write come from the participant bindings — the same task-execution factories, built on the same transaction — instead of task-execution's public entry and the deleted collaboration directive forwarder); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-485: reviewed the seal.ts change (the task-gate read inside the seal transaction comes from the participant bindings — the same task-execution factory, built on the same transaction — instead of task-execution's public entry); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-537: reviewed the seal.ts change (the post-commit publish passes args.db, the database the seal transaction committed on, so the after-commit pump comes from that handle instead of a process-level registration; it still runs after the transaction); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-633: reviewed the clarifyAnswerWrite.ts change (queues an after-commit statistics fact-change hint once the clarify answer commits); advisory locks, round locks and insert order remain unchanged. RFC-683: reviewed the move of seal.ts (the seal's transaction body is application/clarify/sealRound.ts, a callback inlined in the use case; clarify/sealStore.ts opens the caller transaction with databaseSessionFor(db).transaction and its session members lock the task root and then the clarify round, and seal through this file's write port on the same transaction); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-688: reviewed the clarify/sealStore.ts change (reconcileRoundEntriesTx is imported from infrastructure/questions/taskQuestionEntries.ts, the entries' write protocol, instead of the deleted taskQuestions.ts; same function, moved verbatim) and the clarify/sealRound.ts change (one comment names the scheduler's park read instead of the oracle that moved to a test helper; no code changed); the round lock, the caller transaction and the answer insert order remain unchanged."
+      "why": "READ COMMITTED saveDraft takes a question-key advisory lock before checking draft/attribution, plus a round ordinal lock before MAX+1. seal takes the exclusive round lock before reading answers; clarify/seal.ts opens the caller transaction. Regressions: rfc395-clarify-target-concurrency.test.ts. RFC-400: reviewed the seal.ts change (the task node-status event is appended through the injected task-execution participant on the same tx); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-442: reviewed the seal.ts change (setNodeClarifyDirectiveTx is imported from the sibling infrastructure module instead of the deleted services/taskClarifyDirective re-export; same function); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-454: reviewed the seal.ts change (sealAnswersServerSide, reconcileRoundEntriesTx and wgClarifyAskerKeyForRound are imported from their collaboration declarations instead of the deleted services/ re-exports; the asker key moved verbatim into collaboration domain); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-482: reviewed the seal.ts change (the human-gate persistence participant and the in-transaction stop-directive write come from the participant bindings — the same task-execution factories, built on the same transaction — instead of task-execution's public entry and the deleted collaboration directive forwarder); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-485: reviewed the seal.ts change (the task-gate read inside the seal transaction comes from the participant bindings — the same task-execution factory, built on the same transaction — instead of task-execution's public entry); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-537: reviewed the seal.ts change (the post-commit publish passes args.db, the database the seal transaction committed on, so the after-commit pump comes from that handle instead of a process-level registration; it still runs after the transaction); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-633: reviewed the clarifyAnswerWrite.ts change (queues an after-commit statistics fact-change hint once the clarify answer commits); advisory locks, round locks and insert order remain unchanged. RFC-683: reviewed the move of seal.ts (the seal's transaction body is application/clarify/sealRound.ts, a callback inlined in the use case; clarify/sealStore.ts opens the caller transaction with databaseSessionFor(db).transaction and its session members lock the task root and then the clarify round, and seal through this file's write port on the same transaction); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-688: reviewed the clarify/sealStore.ts change (reconcileRoundEntriesTx is imported from infrastructure/questions/taskQuestionEntries.ts, the entries' write protocol, instead of the deleted taskQuestions.ts; same function, moved verbatim) and the clarify/sealRound.ts change (one comment names the scheduler's park read instead of the oracle that moved to a test helper; no code changed); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-693: reviewed the clarifyAnswerWrite.ts change (saveDraft no longer opens its own transaction: the draft use case, application/clarify/clarifyDraft.ts, opens it through clarify/draftStore.ts's runner — databaseSessionFor(db).transaction, inline — holds the round (holdAggregateRoot, FOR KEY SHARE on PostgreSQL), reads it and refuses, then calls this write on the same transaction, which starts at the question-key advisory lock as before); the question-key and row-order advisory locks, the round hold before the draft/attribution reads, the caller transaction and the insert order remain unchanged."
     },
     {
       "path": "modules/task-execution/infrastructure/nodeExecutionPersistence.ts",

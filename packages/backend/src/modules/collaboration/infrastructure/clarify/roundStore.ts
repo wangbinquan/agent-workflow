@@ -215,6 +215,12 @@ export function createClarifyRoundReads(input: Handle): ClarifyRoundReads {
         .from(clarifyRounds)
         .where(and(eq(clarifyRounds.kind, 'self'), eq(clarifyRounds.taskId, taskId)))
     },
+    // RFC-693: the workgroup ask gate's directive read, as HEAD fccd590's `workgroupClarifyAskGate.ts` made it.
+    askGateDirective(taskId, nodeId, askerKey) {
+      return taskExecutionParticipants
+        .createTaskClarifyDirectivePersistence(db)
+        .get(taskId, nodeId, askerKey)
+    },
   })
 }
 

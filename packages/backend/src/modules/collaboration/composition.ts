@@ -32,11 +32,8 @@ export {
   createCollaborationWsProjector,
   createCollaborationCommittedEventProjection,
 } from './infrastructure/collaborationCommittedEventWsProjector'
-export {
-  createHumanGateTerminalSweepCommand,
-  createHumanGateTerminalSweepCommand as createSqliteHumanGateTerminalSweepCommand,
-  createHumanGateTerminalSweepCommand as createPostgresqlHumanGateTerminalSweepCommand,
-} from './infrastructure/humanGateTerminalSweep'
+// RFC-693: the sweep's use case is application's; the binding factory stays (its two provider aliases had no user).
+export { createHumanGateTerminalSweepCommand } from './infrastructure/humanGateTerminalSweep'
 export { createCollaborationClarifyDraftEventPublisher } from './infrastructure/collaborationClarifyDraftEventPublisher'
 // RFC-359 W7：路由持久化面合一后只剩一个工厂（`infrastructure/collaborationRouteOperations.ts`）。
 export {

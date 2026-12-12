@@ -120,6 +120,15 @@ export interface ClarifyRoundReads {
   selfRoundAskers(
     taskId: string,
   ): PromiseLike<readonly Readonly<{ nodeId: string; shardKey: string | null }>[]>
+  /**
+   * RFC-693: one asker's clarify directive as the workgroup ask gate reads it (task-execution's directive persistence
+   * `get`, built on this handle at the read; undefined when there is none).
+   */
+  askGateDirective(
+    taskId: string,
+    nodeId: string,
+    askerKey: string,
+  ): Promise<ClarifyDirective | undefined>
 }
 
 /** The cross-clarify short circuit's statements on its one write transaction: each member is one HEAD call. */
@@ -180,6 +189,20 @@ export type AutonomousDismissalFrame = Extract<
   TaskWsMessage,
   { type: 'node.status' } | { type: 'wg.assignment.updated' }
 >
+
+/** RFC-693: the workgroup turn's ask gate input (the turn snapshot's members and budget, the asker's node and shard). */
+export interface WorkgroupClarifyAskInput {
+  readonly taskId: string
+  readonly nodeId: string
+  readonly shardKey: string | null
+  readonly members: ReadonlyArray<{ readonly memberType: 'agent' | 'human' }>
+  readonly clarifyBudget: number | undefined
+}
+
+/** RFC-693: may this workgroup asker ask a human now (RFC-207 §3.7.2's one decision point; the binding is infrastructure's). */
+export interface WorkgroupClarifyAskGate {
+  allowed(input: WorkgroupClarifyAskInput): Promise<boolean>
+}
 
 /** What the workgroup clarify use cases (the live permit and the autonomous dismissal) take. */
 export interface WorkgroupClarifyDependencies {

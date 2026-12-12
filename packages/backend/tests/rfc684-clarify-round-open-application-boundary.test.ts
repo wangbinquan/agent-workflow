@@ -123,6 +123,8 @@ const READ_MEMBERS = [
   'dispatchContexts',
   'askerDirective',
   'selfRoundAskers',
+  // RFC-693: the workgroup ask gate's directive read (its rule moved to `workgroupClarify.ts`).
+  'askGateDirective',
 ]
 const PROJECTIONS = ['roundById', 'latestCrossRound']
 /** The session members, each one HEAD call on the transaction. */

@@ -49,7 +49,8 @@ const PROVABLY_NULL_FREE: Record<string, Record<string, string>> = {
   'modules/collaboration/infrastructure/humanGateOperationJournal.ts': {
     resultGateRevision: '同一个 WHERE 里有 isNotNull(resultGateRevision)',
   },
-  'modules/collaboration/infrastructure/clarifyDecision.ts': {
+  // RFC-693: the quick decision's read moved verbatim into its read port adapter.
+  'modules/collaboration/infrastructure/clarify/clarifyDecisionStore.ts': {
     resultGateRevision: '同一个 WHERE 里有 isNotNull(resultGateRevision)',
   },
   // RFC-685: the review decision's read moved verbatim into its session adapter.

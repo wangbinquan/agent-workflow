@@ -1,6 +1,10 @@
 import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
 // RFC-359 W4-B3 —— 任务终态时的人工门清扫（澄清轮次封存 / 作废 + 挂起 run 取消 + node-statuses committed event）：
 // 一份实现，两个 provider 共用。SQLite 此前经 dbTxSync + 同步 committed-event 参与者，PG 经 SERIALIZABLE；现在同走统一写事务。
+// RFC-693 (RFC-294 S15 batch 11): the sweep is application's (`application/humanGateTerminalSweep.ts`). This file keeps
+// the transaction runner (forwarding inline to `databaseSessionFor(db).transaction`), the session (each member one call
+// of HEAD fccd590's transaction callback, verbatim) and the command's binding factory, whose signature the daemon, the
+// composition root and the behaviour suites keep. It decides nothing.
 
 import { createClarifyAnswerWritePort } from './clarifyAnswerWrite'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -8,90 +12,72 @@ import { and, eq } from 'drizzle-orm'
 
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
+import { sweepTerminalHumanGates } from '../application/humanGateTerminalSweep'
 import type {
   HumanGateTerminalSweepCommand,
-  HumanGateTerminalSweepResult,
+  HumanGateTerminalSweepDependencies,
+  HumanGateTerminalSweepSession,
 } from '../application/ports/humanGateTerminalSweep'
 
+/** The sweep's statements on its one transaction. The read hands back the pending query itself. */
+export function createHumanGateTerminalSweepSession(
+  db: PersistenceDb,
+  tx: PersistenceTx,
+  taskExecutionParticipants: TaskExecutionParticipantBindings,
+): HumanGateTerminalSweepSession {
+  return Object.freeze<HumanGateTerminalSweepSession>({
+    openRounds(taskId) {
+      const { clarifyRounds } = tablesOf(tx)
+      return tx
+        .select({
+          id: clarifyRounds.id,
+          kind: clarifyRounds.kind,
+          intermediaryNodeId: clarifyRounds.intermediaryNodeId,
+          intermediaryNodeRunId: clarifyRounds.intermediaryNodeRunId,
+        })
+        .from(clarifyRounds)
+        .where(and(eq(clarifyRounds.taskId, taskId), eq(clarifyRounds.status, 'awaiting_human')))
+    },
+    humanGate() {
+      return taskExecutionParticipants.createHumanGatePersistenceParticipantInTx(tx)
+    },
+    transitionRound(input) {
+      return createClarifyAnswerWritePort(db).transition(input, tx)
+    },
+    appendNodeStatusEvent(input) {
+      return taskExecutionParticipants.createTaskNodeStatusEventsParticipantInTx(tx).append(input)
+    },
+  })
+}
+
+/** The sweep's dependencies on the root handle: the runner forwards inline to HEAD's primitive and opens the session. */
+export function createHumanGateTerminalSweepDependencies(
+  db: PersistenceDb,
+  taskExecutionParticipants: TaskExecutionParticipantBindings,
+): HumanGateTerminalSweepDependencies {
+  return Object.freeze<HumanGateTerminalSweepDependencies>({
+    transaction: <T>(body: (session: HumanGateTerminalSweepSession) => Promise<T>): Promise<T> =>
+      databaseSessionFor(db).transaction(async (tx) =>
+        body(createHumanGateTerminalSweepSession(db, tx, taskExecutionParticipants)),
+      ),
+    publishAfterCommit(eventRefs) {
+      return publishCommittedEventsAfterCommit(db, eventRefs)
+    },
+  })
+}
+
+/** The terminal sweep command (the task-lifecycle consumer runs it): the use case on this handle's dependencies. */
 export function createHumanGateTerminalSweepCommand(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
 ): HumanGateTerminalSweepCommand {
   return {
-    async run(input) {
-      const result: {
-        sealedSelfRounds: number
-        abandonedCrossRounds: number
-        canceledRuns: { nodeRunId: string; nodeId: string }[]
-      } = { sealedSelfRounds: 0, abandonedCrossRounds: 0, canceledRuns: [] }
-      const now = input.now ?? Date.now()
-      const eventRef = await databaseSessionFor(db).transaction(async (tx) => {
-        const { clarifyRounds } = tablesOf(tx)
-        const openRounds = await tx
-          .select({
-            id: clarifyRounds.id,
-            kind: clarifyRounds.kind,
-            intermediaryNodeId: clarifyRounds.intermediaryNodeId,
-            intermediaryNodeRunId: clarifyRounds.intermediaryNodeRunId,
-          })
-          .from(clarifyRounds)
-          .where(
-            and(eq(clarifyRounds.taskId, input.taskId), eq(clarifyRounds.status, 'awaiting_human')),
-          )
-        const taskHumanGate =
-          taskExecutionParticipants.createHumanGatePersistenceParticipantInTx(tx)
-        for (const round of openRounds) {
-          await createClarifyAnswerWritePort(db).transition(
-            {
-              roundId: round.id,
-              kind: round.kind === 'cross' ? 'abandon' : 'cancel',
-              expectedStatus: 'awaiting_human',
-              now,
-            },
-            tx,
-          )
-          if (round.kind === 'cross') result.abandonedCrossRounds += 1
-          else result.sealedSelfRounds += 1
-          if (
-            await taskHumanGate.cancelClarifyRun({
-              runId: round.intermediaryNodeRunId,
-              now,
-              cause: input.cause,
-            })
-          ) {
-            result.canceledRuns.push({
-              nodeRunId: round.intermediaryNodeRunId,
-              nodeId: round.intermediaryNodeId,
-            })
-          }
-        }
-        result.canceledRuns.push(
-          ...(await taskHumanGate.cancelTaskGateRuns({
-            taskId: input.taskId,
-            now,
-            cause: input.cause,
-          })),
-        )
-        if (result.canceledRuns.length === 0) return null
-        return await taskExecutionParticipants
-          .createTaskNodeStatusEventsParticipantInTx(tx)
-          .append({
-            taskId: input.taskId,
-            nodeChanges: result.canceledRuns.map((run) => ({
-              nodeRunId: run.nodeRunId,
-              nodeId: run.nodeId,
-              status: 'canceled',
-              cause: input.cause,
-            })),
-            occurredAt: now,
-            identity: {
-              operationRef: `terminal-sweep:${input.taskId}:${input.cause}`,
-            },
-          })
-      })
-      await publishCommittedEventsAfterCommit(db, eventRef === null ? [] : [eventRef])
-      return result satisfies HumanGateTerminalSweepResult
+    run(input) {
+      return sweepTerminalHumanGates(
+        createHumanGateTerminalSweepDependencies(db, taskExecutionParticipants),
+        input,
+      )
     },
   }
 }

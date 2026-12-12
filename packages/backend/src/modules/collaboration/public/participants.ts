@@ -16,6 +16,8 @@ import { createWorkgroupClarifyAskGate as createWorkgroupClarifyAskGateInternal 
 export const createWorkgroupClarifyAskGate = createWorkgroupClarifyAskGateInternal
 // RFC-359 W4-D19c-tail：`countWorkgroupClarifyAsks` 的唯一生产消费者是 legacy 工作组引擎的转发层，
 // 随该岛一并退役；计数本身仍在 gate 内部使用，不再对外开口（删除优于留一个零消费者的公共符号）。
+// RFC-693：gate 的判定迁入 application（`clarify/workgroupClarify.ts` 的 `isWorkgroupClarifyAskAllowed`），
+// 计数经轮次读端口的 `selfRoundAskers`（同一条语句）；这里仍只转出绑定工厂。
 
 // RFC-481: the task-deletion participant factory (it takes a persistence transaction) reaches bootstrap through
 // `composition.ts`; neither it nor its result type is part of the public contract.

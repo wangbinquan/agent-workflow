@@ -141,7 +141,7 @@ S15 第十一批：collaboration 的澄清余部进 application；collaboration 
 - **门的计数（HEAD → 候选）**：RFC-653 615 / 204 / 81 / 25 / 0 → 618 / 213 / 84 / 25 / 0（正好 +3 / +9 / +3，下限随之收紧）；RFC-673 235 不变；RFC-662 2,472 不变（触及文件里的 22 个构造点
   是同一个多重集合）；rfc376 的 `counts.json` 全部相同（后端生产文件 3,699 → 3,707）；`architecture-report --gates` 除 SHA 与时间外一致；模块分层、`backend-value-scc`、application 直接副作用
   0；RFC-624 规则 50 → 51；guard-manifest 486 → 487（7 行的行数随之同步）；池文件只读池 814 → 815；depcheck 5,024 → 5,032 个模块 0 违例；`lint:promises`、tsgo、eslint、prettier 无问题；
-  启动静态闭包严格 2,998 → 3,001、保守 3,016 → 3,019（得决定与追问的用例、扫门的用例与决定存储，失旧文件；草稿的模块延迟载入、不进闭包）。RFC-359 P0 运行器的 SQLite 半边 20 个阶段全过。
+  启动静态闭包 +3（实现门以设计门那份 `closure.ts` 的默认入口〔`daemonStart` + `deployment`〕复测：严格 2,634 → 2,637、保守 2,652 → 2,655；此处原记的 2,998 → 3,001 / 3,016 → 3,019 复现不出，差值与文件清单一致）（得决定与追问的用例、扫门的用例与决定存储，失旧文件；草稿的模块延迟载入、不进闭包）。RFC-359 P0 运行器的 SQLite 半边 20 个阶段全过。
 - **后端全量**（SQLite、`--isolate --randomize`、三路、提交后的副本）：3,329 个文件、28,638 过 / 138 跳 / 1 败——`rfc321`（副本的合成历史里没有账本记的 SHA，HEAD 副本同样失败），不归本批；没有重跑。
 - **变异**（46 个）：0 个只在夜间被抓、0 个漏；只有新黄金抓的 6 个（M14、M23、M24、M25b、M32、M43——今天 128 个澄清行为文件都不抓的分支）；只有守卫抓的：M01、M02、M11、M34、M39
   （句柄类，夜间 PostgreSQL 黄金也抓）、M13（不可观测）、M16（等价）、M20、M21（延迟 import 形状）。
@@ -159,3 +159,39 @@ S15 第十一批：collaboration 的澄清余部进 application；collaboration 
 - **黄金重复**：SQLite 20 / 20（每次 26 个用例）；两个引擎、`autovacuum_naptime=1s` 下 8 / 8（每次 51 个用例）。
 - **RFC-359 P0 变异**（SQLite 半边，在候选的副本上、`env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT`）：16 个阶段（前后两次全绿与 14 个变异）全部有效，`status: passed`、源文件前后哈希一致；
   PostgreSQL 半边以 CI 那一格为准。
+
+## 7. 实现门（2026-12-11；派生只读 subagent，只审功能；候选 `b996f38`，行为的 HEAD 是 `d6ec3bb`〔澄清代码与 `fccd590` 相同〕）
+
+- **结论**：通过；无阻断、无应改，3 条细项，补丁修了其中两条（候选 `7d14615`）：
+  - 细项 1：`application/ports/clarifyRounds.ts` 里 “What the workgroup clarify use cases … take.” 那段注释被新的 `WorkgroupClarifyAskInput` 顶到了它头上，`WorkgroupClarifyDependencies`
+    丢了描述——移回原处；
+  - 细项 2：黄金助手在每次录制开始时探 `clarifyFollowupActivity.current('missing-origin')`，那个键没有任何场景登记过，头注释“每个场景开始时登记表为空”从未被验证——改为 F03（唯一生成的场景）收尾时
+    断言它的运行没有留在登记表里；
+  - 细项 3：§5 的启动静态闭包绝对数复现不出（已订正，差值 +3 与文件清单一致）。
+  - 观察（不是发现）：几处参数对象现在在参与者工厂调用之前求值（HEAD 相反，例如 `acceptGateDecision` 的参数里的 `humanGateNodeProjectionFence(sourceRows)`，还有 `transitionRound`、
+    `appendNodeStatusEvent`、`beginOperation`）；这些参数都是纯的、工厂不发语句，日志按成员调用各造一个（类无状态）——记录上无差异。O1 的翻倍在 HEAD 与候选上完全一致（SQLite 4 / 2 /
+    `[cl, cc, cl, cc, review-gate]`，PostgreSQL 2 / 1 / `[cl, cc, review-gate]`），照设计保留、随后单独修。
+- **对拍**（两个引擎）：黄金在 HEAD（加 HEAD 签名的 `prepareClarifyDecision` 转出）与候选上各 51 / 0；完整记录 25 个场景 × 2 个引擎 × {常态、每个场景前预热澄清历史索引}，HEAD 对候选 100 份 0 差异；
+  每个场景在同一库上不复位各跑两次 42 份 0 差异（8 个固定 id 的场景与自己撞，是探针的假象）。每个引擎 71 次调用：SQLite 1,239 条语句、BEGIN / COMMIT / ROLLBACK 53 / 34 / 19、旁路事件 598；
+  PostgreSQL 1,603 条（根 285、事务 1,283、5 个铸造窗口里 35 条）、45 / 31 / 14、560；已提交身份各 20、发布各 23、RFC-633 提示 / 汇 32 / 25 与 29 / 26、错误结果 22 与 21——与 §5 完全一致。
+  REST 每个引擎 19 次调用（草稿的首存 / 更新 / 另一题 / 跳过旁的答案、未知题、别的源的轮次、未知轮次、歧义 409、坏的题目 JSON 500、非法体 422；追问；详情；带键的答案、带键重放、同键冲突 409、
+  无键重放、另一轮的新决定；决定后存草稿 409；之后的详情）连同归一后的语句清单相同；真实 `/api/mcp` `tools/call` 每个引擎 8 次相同。
+- **门的计数**（提交后的副本）：`architecture:report --gates` 退出 0，59 个计数全同（除 SHA 与时间）；模块分层、`unconsumed-public-symbols-task-execution`、`backend-value-scc`、application 直接副作用 0；
+  不可达 4；后端生产文件 3,699 → 3,707；RFC-653 615 / 204 / 81 / 25 / 0 → 618 / 213 / 84 / 25 / 0（等于下限）；RFC-673 235；RFC-662 2,472（触及文件里的 22 个构造点是同一个多重集合）；RFC-624
+  50 → 51；guard-manifest 486 → 487；池文件同步（只读 / 内存 / 应用 815 / 387 / 1,342）；depcheck 5,024 → 5,032 个模块 0 违例；tsgo、`lint:promises`、eslint（51 个文件）、prettier（55 个文件）
+  无问题。迁走的函数体除会话与端口的替换外逐 token 与 HEAD 相同（草稿从问题锁起的写入 701 个 token 相等）。
+- **草稿的延迟 import**：`collaborationRouteOperations.ts:50` 一处（`:215-218` 用），入口同步，用例的第一个 await 就是运行器——事务在同一轮开始；列表、详情与角标仍取 `import('./clarifyRounds')`。
+  PostgreSQL 上从调用到第一条语句的微任务轮数：草稿 13 / 13、扫门 4 / 4（HEAD / 候选；SQLite 的写原语在后一个宏任务开始，两边一样）。草稿的三个模块与 `clarifyRounds.ts` 两边都不在启动闭包里。
+  RFC-633：没有新的 `collaborationFactsChangedAfterCommit`、没有丢失的提示。
+- **变异**（62 个，在最终候选上）：61 个在推送上被抓；N11（去掉重放的执行者检查）是等价变异——请求哈希已含 `actorUserId`；0 个只在夜间被抓。句柄与锁类的 M01 / M02 / M11 / M34 / M39 与新增的
+  N03（追问锁节点运行而不是轮次）、N17（草稿的持有变成咨询锁）在推送上由守卫（草稿另有 SHA 锁）抓，夜间 PostgreSQL 黄金也抓；M14、M23、M24、M25b、M32、M43、N05（扫门的操作引用）只由黄金抓
+  （去掉 RFC-693 测试的 135 个澄清核心文件在这些变异下 1,914 个用例全过）；M13（不可观测）、M16（等价）、M20 / M21（只有时序）只由守卫抓。
+- **确定性**：PostgreSQL 上 9 个独立进程、不同种子都过；夜间模式在 CI 规划器的 `isolated-pg-1` 单元里排在 686、684、688、681 的黄金之后、同进程同槽位库也过；同一句柄上每个场景录两次、
+  之间恢复快照，50 个全过且两次都等于夹具；每个场景前预热 `initializeClarifyHistory` 无变化（追问投影只读活表）；`LOG_LEVEL=debug` 与 `=error` 各 51 / 0。残余风险（都低）：时钟与 id 的
+  归属看第 4 个栈帧；`Date.now` 与 5 个 `mock.module` 是文件级、不恢复（分析器因 `mock.module` 与 `configureLogger` 把这个文件排除在所有池外）；PostgreSQL 上无序的读靠只插入的世界与关掉的
+  autovacuum。
+- **共享测试设施**：推送（核心层、只 SQLite）守卫在 `shared-readonly`、`rfc633-collaboration-fact-changes` 在 `shared-sqlite-inmemory`、黄金在 `isolated-1`；夜间（全层、PostgreSQL）分别是
+  `shared-readonly`、`shared-pg-inmemory`、`isolated-pg-1`——都是分析器预期的池。
+- **测试运行**：推送模式 137 个文件 1,957 / 0；夜间模式 139 个文件 2,880 / 0（含 RFC-681～689 与 693 的黄金与澄清行为套件，两个引擎）；只读池 815 个文件加 10 个额外导入者 7,581 / 0；RFC-359 P0
+  运行器 SQLite 与 PostgreSQL 32 个阶段全过、源文件不变。
+- **补丁复验**（本会话，`7d14615`）：tsgo、eslint、prettier 无问题；两个引擎上 RFC-693 的黄金与守卫、RFC-684 的守卫 77 / 0。

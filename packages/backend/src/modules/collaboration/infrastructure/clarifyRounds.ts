@@ -15,14 +15,11 @@ import {
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import {
   isMindmapRound,
-  withoutStaleClarifySkip,
   TERMINAL_TASK_STATUSES,
   type ClarifyDirective,
-  type ClarifyDraftValue,
   type ClarifyQuestion,
   type ClarifyRound,
   type ClarifyRoundSummary,
-  type TaskActorRole,
   type WorkflowDefinition,
   terminatedAsForStatus,
   type ClarifyRoundStatus,
@@ -41,8 +38,8 @@ import {
 //   - `listClarifyRounds` / `listClarifyRoundSummaries` / `getClarifyRoundDetail`
 //     —— REST 读路径（kind-discriminated，含 wrapper-loop `loopIter` 过滤，
 //     RFC-056 缺口 2 的结构性修复保留在 WHERE 子句里）。
-//   - `saveClarifyDraft`（RFC-099）—— 服务端逐题协作草稿（last-write-wins +
-//     逐题归属 + 提交冻结）。
+//   - RFC-693：`saveClarifyDraft`（RFC-099，服务端逐题协作草稿）迁入 application 的
+//     `clarify/clarifyDraft.ts`（经 `clarify/clarifyDraftEntry.ts` 载入）。
 
 import { and, count, desc, eq, sql, type SQL } from 'drizzle-orm'
 
@@ -51,7 +48,6 @@ import { chunkedAll } from '@/platform/persistence/sqlChunk'
 
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { readClarifyAnswerProjection } from './clarifyAnswerQueries'
-import { createClarifyAnswerWritePort } from './clarifyAnswerWrite'
 
 // ---------------------------------------------------------------------------
 // listClarifyRoundSummaries — REST read helper.
@@ -481,68 +477,4 @@ async function loadNodeTitlesByTask(
     out.set(t.id, inner)
   }
   return out
-}
-
-// ---------------------------------------------------------------------------
-// RFC-099 (D8/D14) — collaborative answer drafts + attribution freeze.
-// All of this is UI/audit plumbing: none of these columns are read by
-// buildPromptContext / buildClarifyPromptBlock (locked by the rfc099
-// prompt-isolation tests).
-// ---------------------------------------------------------------------------
-
-export interface SaveClarifyDraftArgs {
-  db: PersistenceDb
-  /** The intermediary (clarify / clarify-cross-agent) node_run the client is on. */
-  intermediaryNodeRunId: string
-  roundId: string
-  questionId: string
-  value: ClarifyDraftValue
-  editor: { userId: string; displayName: string; role: TaskActorRole }
-  /**
-   * RFC-359 W7 —— 草稿提交后的实时投影由装配点注入（`CollaborationClarifyDraftEventPublisher`），
-   * 持久化实现不再直接够全局广播器。RFC-669：必填——没有进程级的 task 频道可以退回了。
-   */
-  draftEvents: {
-    publish(input: {
-      readonly taskId: string
-      readonly nodeRunId: string
-      readonly roundId: string
-      readonly questionId: string
-      readonly editor: { userId: string; displayName: string; role: TaskActorRole }
-      readonly occurredAt: number
-    }): Promise<void>
-  }
-}
-
-export interface SaveClarifyDraftResult {
-  roundId: string
-  questionId: string
-  updatedAt: number
-}
-
-/**
- * Per-question last-write-wins draft save. The target adapter updates only that
- * question's draft and attribution, under a shared round hold. Same-question
- * races resolve to the later writer; sealing and follow-ups take the round fence.
- *
- * RFC-490 design §2.2: HTTP and MCP drafts both arrive here. A draft that carries a real
- * answer next to a skip status is stored as that answer, without the status.
- */
-export async function saveClarifyDraft(
-  args: SaveClarifyDraftArgs,
-): Promise<SaveClarifyDraftResult> {
-  const { taskId, updatedAt: now } = await createClarifyAnswerWritePort(args.db).saveDraft({
-    ...args,
-    value: withoutStaleClarifySkip(args.value),
-  })
-  // Live-sync other members' open forms ("X just edited question N").
-  await args.draftEvents.publish({
-    taskId,
-    nodeRunId: args.intermediaryNodeRunId,
-    roundId: args.roundId,
-    questionId: args.questionId,
-    editor: args.editor,
-    occurredAt: now,
-  })
-  return { roundId: args.roundId, questionId: args.questionId, updatedAt: now }
 }

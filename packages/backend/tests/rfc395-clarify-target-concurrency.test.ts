@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { writeClarifyDraft } from './helpers/clarifyUseCases'
 import {
   compareClarifyRoundInboxOrder,
   compareClarifyRoundRecency,
@@ -95,8 +96,10 @@ async function seed(db: PersistenceDb) {
     return (await db.select().from(clarifyRounds).where(eq(clarifyRounds.id, id)))[0]!
   }
   const projection = async () => readClarifyAnswerProjection(db, await round())
+  // RFC-693: the draft's transaction (round hold, read, refusals) is the draft use case's; contenders still enter the
+  // real transaction and the per-question lock of the answer write port's `saveDraft`.
   const save = (questionId: string, customText = questionId) =>
-    writer.saveDraft({
+    writeClarifyDraft(db, {
       roundId: id,
       intermediaryNodeRunId: origin,
       questionId,

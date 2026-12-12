@@ -7,6 +7,11 @@
 // and the workgroup clarify use cases of HEAD 752ef5deb's `clarify/service.ts` / `collaborationWorkgroupClarify.ts`
 // (`createClarifyRoundOpenDependencies`, `createClarifyRoundReads`, `createCrossClarifyShortCircuitDependencies`,
 // `createWorkgroupClarifyDependencies` — the factories the runtime mechanics adapter and the question dispatch use).
+// RFC-693 (RFC-294 S15 batch 11) — the same for the quick decision's preparation of HEAD fccd590's
+// `infrastructure/clarifyDecision.ts` (`createClarifyDecisionDependencies`, the factory the automatic dispatch's
+// dependencies use) and the draft save of `clarifyRounds.ts` (`createClarifyDraftDependencies`, the factory the route
+// adapter's draft entry uses); `writeClarifyDraft` stands for the suites that called the answer write port's old
+// self-contained `saveDraft(input)` (its transaction, round hold, round read and refusals are the use case's now).
 import {
   autoDispatchClarifyRound as autoDispatchClarifyRoundUseCase,
   autoDispatchClarifyRoundWithDecision as autoDispatchClarifyRoundWithDecisionUseCase,
@@ -41,7 +46,18 @@ import {
   dismissOpenClarifyParksForAutonomous as dismissOpenClarifyParksForAutonomousUseCase,
   isTaskClarifySuppressed as isTaskClarifySuppressedUseCase,
 } from '@/modules/collaboration/application/clarify/workgroupClarify'
-import type { ClarifyDecisionArgs } from '@/modules/collaboration/application/ports/clarifyAutoDispatch'
+import { prepareClarifyDecision as prepareClarifyDecisionUseCase } from '@/modules/collaboration/application/clarify/clarifyDecision'
+import { saveClarifyDraft as saveClarifyDraftUseCase } from '@/modules/collaboration/application/clarify/clarifyDraft'
+import type {
+  ClarifyDecisionArgs,
+  ClarifyDecisionRequest,
+  PreparedClarifyDecision,
+} from '@/modules/collaboration/application/ports/clarifyDecision'
+import type {
+  CollaborationClarifyDraftEventPublisher,
+  SaveClarifyDraftInput,
+  SaveClarifyDraftResult,
+} from '@/modules/collaboration/application/ports/collaborationRouteOperations'
 import type { CollaborationTaskRolePolicy } from '@/modules/collaboration/application/ports/collaborationTaskRolePolicy'
 import type { CollaborationMemoryDistillPort } from '@/modules/collaboration/application/ports/taskFeedbackMemoryDistill'
 import type { HumanGateTaskLockPort } from '@/modules/collaboration/composition/required-ports'
@@ -56,6 +72,8 @@ import {
   createWorkgroupClarifyDependencies,
 } from '@/modules/collaboration/infrastructure/clarify/roundStore'
 import { createClarifySealStore } from '@/modules/collaboration/infrastructure/clarify/sealStore'
+import { createClarifyDecisionDependencies } from '@/modules/collaboration/infrastructure/clarify/clarifyDecisionStore'
+import { createClarifyDraftDependencies } from '@/modules/collaboration/infrastructure/clarify/draftStore'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
 import type {
   CollaborationAutonomousDismissalInput,
@@ -276,5 +294,50 @@ export function dismissOpenClarifyParksForAutonomous(
   return dismissOpenClarifyParksForAutonomousUseCase(
     createWorkgroupClarifyDependencies({ db, taskExecutionParticipants, realtime }),
     input,
+  )
+}
+
+/** HEAD fccd590's `prepareClarifyDecision(input)`: the decision's dependencies on `input.db`, the rest as given. */
+export function prepareClarifyDecision(
+  input: Handle &
+    ClarifyDecisionRequest & {
+      readonly taskLock: HumanGateTaskLockPort
+      readonly historyRestrictions: HistoryRestrictionPort
+      readonly taskRevision: number
+    },
+): Promise<PreparedClarifyDecision> {
+  const { taskExecutionParticipants, db, ...rest } = input
+  return prepareClarifyDecisionUseCase(
+    createClarifyDecisionDependencies({ db, taskExecutionParticipants }),
+    rest,
+  )
+}
+
+/** HEAD fccd590's `saveClarifyDraft(args)` (`clarifyRounds.ts`): the draft store on `args.db` with `args.draftEvents`. */
+export function saveClarifyDraft(
+  args: SaveClarifyDraftInput & {
+    readonly db: PersistenceDb
+    readonly draftEvents: CollaborationClarifyDraftEventPublisher
+  },
+): Promise<SaveClarifyDraftResult> {
+  const { db, draftEvents, ...rest } = args
+  return saveClarifyDraftUseCase(createClarifyDraftDependencies({ db, draftEvents }), rest)
+}
+
+/**
+ * For the suites that called HEAD fccd590's `createClarifyAnswerWritePort(db).saveDraft(input)` (one transaction: the
+ * round hold, the round read, the four refusals and the write): the same transaction is the draft use case's now, so
+ * this runs the use case on `db` with a silent frame publisher (the editor's display name is its user id; the values
+ * these suites save carry no stale skip status, so the use case's normalization leaves them as they are).
+ */
+export function writeClarifyDraft(
+  db: PersistenceDb,
+  input: Omit<SaveClarifyDraftInput, 'editor'> & {
+    readonly editor: Readonly<{ userId: string; role: SaveClarifyDraftInput['editor']['role'] }>
+  },
+): Promise<SaveClarifyDraftResult> {
+  return saveClarifyDraftUseCase(
+    createClarifyDraftDependencies({ db, draftEvents: { publish: async () => {} } }),
+    { ...input, editor: { ...input.editor, displayName: input.editor.userId } },
   )
 }

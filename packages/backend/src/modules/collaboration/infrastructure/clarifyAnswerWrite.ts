@@ -23,127 +23,99 @@ function revisionConflict(): never {
 /** A draft holds the round against sealing, then changes only its question's rows.
  * Same-question writers serialize for LWW; unrelated questions share the round hold.
  * New row ordinals use a short allocation lock, preserving historical map order.
+ * RFC-693: the hold, the round read and the four refusals are the draft use case's (`application/clarify/clarifyDraft.ts`,
+ * on its session, `clarify/draftStore.ts`); this write runs on the caller's transaction from the question-key advisory
+ * lock on, verbatim.
  */
 export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWritePort {
   return {
-    async saveDraft(input) {
-      return databaseSessionFor(db).transaction(async (tx) => {
-        const { clarifyRounds, clarifyAnswerDrafts, clarifyAnswerAttributions } = tablesOf(tx)
-        await engineOf(tx).holdAggregateRoot(tx, clarifyRounds, clarifyRounds.id, input.roundId)
-        const [round] = await tx
-          .select()
-          .from(clarifyRounds)
-          .where(eq(clarifyRounds.id, input.roundId))
-        if (!round || round.intermediaryNodeRunId !== input.intermediaryNodeRunId)
-          throw new NotFoundError(
-            'clarify-round-not-found',
-            `clarify round '${input.roundId}' not found`,
-          )
-        if (round.status !== 'awaiting_human')
-          throw new ConflictError(
-            'clarify-round-not-awaiting',
-            `clarify round '${input.roundId}' is no longer awaiting_human`,
-          )
-        const questions = JSON.parse(round.questionsJson) as ClarifyQuestion[]
-        if (!questions.some((q) => q.id === input.questionId))
-          throw new NotFoundError(
-            'clarify-question-not-found',
-            `question '${input.questionId}' not in round '${input.roundId}'`,
-          )
-        if (questions.filter((q) => q.id === input.questionId).length !== 1)
-          throw new ConflictError(
-            'clarify-question-ambiguous',
-            'Historical duplicate question cannot be edited.',
-          )
-        await engineOf(tx).advisoryLock(tx, `clarify-question:${input.roundId}:${input.questionId}`)
-        const now = Date.now()
-        const key = and(
-          eq(clarifyAnswerDrafts.roundId, input.roundId),
-          eq(clarifyAnswerDrafts.questionId, input.questionId),
-          eq(clarifyAnswerDrafts.occurrence, 0),
-        )
-        const [draft] = await tx.select().from(clarifyAnswerDrafts).where(key)
-        const attributionKey = and(
-          eq(clarifyAnswerAttributions.roundId, input.roundId),
-          eq(clarifyAnswerAttributions.questionId, input.questionId),
-          eq(clarifyAnswerAttributions.occurrence, 0),
-        )
-        const [attribution] = await tx
-          .select()
-          .from(clarifyAnswerAttributions)
-          .where(attributionKey)
-        if (!draft || !attribution)
-          await engineOf(tx).advisoryLock(tx, `clarify-row-order:${input.roundId}`)
-        if (draft) {
-          const changed = await tx
-            .update(clarifyAnswerDrafts)
-            .set({
-              valueJson: JSON.stringify(input.value),
-              revision: draft.revision + 1,
-              questionsRevision: round.questionsRevision,
-              updatedAt: now,
-            })
-            .where(and(key, eq(clarifyAnswerDrafts.revision, draft.revision)))
-            .returning({ revision: clarifyAnswerDrafts.revision })
-          if (changed.length !== 1) revisionConflict()
-        } else {
-          const [last] = await tx
-            .select({ ordinal: clarifyAnswerDrafts.ordinal })
-            .from(clarifyAnswerDrafts)
-            .where(eq(clarifyAnswerDrafts.roundId, input.roundId))
-            .orderBy(desc(clarifyAnswerDrafts.ordinal))
-            .limit(1)
-          await tx.insert(clarifyAnswerDrafts).values({
-            roundId: input.roundId,
-            questionId: input.questionId,
-            occurrence: 0,
-            ordinal: (last?.ordinal ?? -1) + 1,
+    async saveDraft(tx, round, input) {
+      const { clarifyRounds, clarifyAnswerDrafts, clarifyAnswerAttributions } = tablesOf(tx)
+      await engineOf(tx).advisoryLock(tx, `clarify-question:${input.roundId}:${input.questionId}`)
+      const now = Date.now()
+      const key = and(
+        eq(clarifyAnswerDrafts.roundId, input.roundId),
+        eq(clarifyAnswerDrafts.questionId, input.questionId),
+        eq(clarifyAnswerDrafts.occurrence, 0),
+      )
+      const [draft] = await tx.select().from(clarifyAnswerDrafts).where(key)
+      const attributionKey = and(
+        eq(clarifyAnswerAttributions.roundId, input.roundId),
+        eq(clarifyAnswerAttributions.questionId, input.questionId),
+        eq(clarifyAnswerAttributions.occurrence, 0),
+      )
+      const [attribution] = await tx.select().from(clarifyAnswerAttributions).where(attributionKey)
+      if (!draft || !attribution)
+        await engineOf(tx).advisoryLock(tx, `clarify-row-order:${input.roundId}`)
+      if (draft) {
+        const changed = await tx
+          .update(clarifyAnswerDrafts)
+          .set({
             valueJson: JSON.stringify(input.value),
-            revision: 1,
+            revision: draft.revision + 1,
             questionsRevision: round.questionsRevision,
             updatedAt: now,
           })
-        }
-        const valueJson = JSON.stringify({
-          userId: input.editor.userId,
-          role: input.editor.role,
+          .where(and(key, eq(clarifyAnswerDrafts.revision, draft.revision)))
+          .returning({ revision: clarifyAnswerDrafts.revision })
+        if (changed.length !== 1) revisionConflict()
+      } else {
+        const [last] = await tx
+          .select({ ordinal: clarifyAnswerDrafts.ordinal })
+          .from(clarifyAnswerDrafts)
+          .where(eq(clarifyAnswerDrafts.roundId, input.roundId))
+          .orderBy(desc(clarifyAnswerDrafts.ordinal))
+          .limit(1)
+        await tx.insert(clarifyAnswerDrafts).values({
+          roundId: input.roundId,
+          questionId: input.questionId,
+          occurrence: 0,
+          ordinal: (last?.ordinal ?? -1) + 1,
+          valueJson: JSON.stringify(input.value),
+          revision: 1,
+          questionsRevision: round.questionsRevision,
           updatedAt: now,
         })
-        if (attribution) {
-          await tx.update(clarifyAnswerAttributions).set({ valueJson }).where(attributionKey)
-        } else {
-          const [last] = await tx
-            .select({ ordinal: clarifyAnswerAttributions.ordinal })
-            .from(clarifyAnswerAttributions)
-            .where(eq(clarifyAnswerAttributions.roundId, input.roundId))
-            .orderBy(desc(clarifyAnswerAttributions.ordinal))
-            .limit(1)
-          await tx.insert(clarifyAnswerAttributions).values({
-            roundId: input.roundId,
-            questionId: input.questionId,
-            occurrence: 0,
-            ordinal: (last?.ordinal ?? -1) + 1,
-            valueJson,
-          })
-        }
-        if (!round.draftsRecorded || !round.attributionsRecorded) {
-          const changed = await tx
-            .update(clarifyRounds)
-            .set({ draftsRecorded: true, attributionsRecorded: true })
-            .where(
-              and(
-                eq(clarifyRounds.id, input.roundId),
-                eq(clarifyRounds.status, 'awaiting_human'),
-                eq(clarifyRounds.questionsRevision, round.questionsRevision),
-              ),
-            )
-            .returning({ id: clarifyRounds.id })
-          if (changed.length !== 1) revisionConflict()
-        }
-        // RFC-633 §2.3: a draft changes who took part in the round; no committed event carries it.
-        collaborationFactsChangedAfterCommit(tx, [round.taskId])
-        return { taskId: round.taskId, updatedAt: now }
+      }
+      const valueJson = JSON.stringify({
+        userId: input.editor.userId,
+        role: input.editor.role,
+        updatedAt: now,
       })
+      if (attribution) {
+        await tx.update(clarifyAnswerAttributions).set({ valueJson }).where(attributionKey)
+      } else {
+        const [last] = await tx
+          .select({ ordinal: clarifyAnswerAttributions.ordinal })
+          .from(clarifyAnswerAttributions)
+          .where(eq(clarifyAnswerAttributions.roundId, input.roundId))
+          .orderBy(desc(clarifyAnswerAttributions.ordinal))
+          .limit(1)
+        await tx.insert(clarifyAnswerAttributions).values({
+          roundId: input.roundId,
+          questionId: input.questionId,
+          occurrence: 0,
+          ordinal: (last?.ordinal ?? -1) + 1,
+          valueJson,
+        })
+      }
+      if (!round.draftsRecorded || !round.attributionsRecorded) {
+        const changed = await tx
+          .update(clarifyRounds)
+          .set({ draftsRecorded: true, attributionsRecorded: true })
+          .where(
+            and(
+              eq(clarifyRounds.id, input.roundId),
+              eq(clarifyRounds.status, 'awaiting_human'),
+              eq(clarifyRounds.questionsRevision, round.questionsRevision),
+            ),
+          )
+          .returning({ id: clarifyRounds.id })
+        if (changed.length !== 1) revisionConflict()
+      }
+      // RFC-633 §2.3: a draft changes who took part in the round; no committed event carries it.
+      collaborationFactsChangedAfterCommit(tx, [round.taskId])
+      return { taskId: round.taskId, updatedAt: now }
     },
     async seal(tx, roundId, transition) {
       await lockClarifyRound(tx, roundId)

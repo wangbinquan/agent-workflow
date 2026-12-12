@@ -44,6 +44,10 @@ const loadPendingReviewCount = () => import('./review/pendingReviewCount')
 // factory statically (one deferred import, as HEAD's `import('./taskQuestions')`; RFC-685 implementation gate N1).
 const loadQuestionOperations = () => import('./questions/taskQuestionBoardEntry')
 const loadClarifyOperations = () => import('./clarifyRounds')
+// RFC-693: the draft save is application's; the one entry this adapter loads for it binds the use case to the draft
+// store's dependency factory statically (one deferred import, as HEAD's `import('./clarifyRounds')`; RFC-685
+// implementation gate N1). The list, the detail and the badge still load `clarifyRounds.ts`.
+const loadClarifyDraft = () => import('./clarify/clarifyDraftEntry')
 // RFC-683: the seal use case is application's; its store (the transaction runner and session) is built on this handle.
 // RFC-689: the one entry this adapter loads for it binds the use case to the store factory statically (one deferred
 // import, as before RFC-683's two; RFC-685 implementation gate N1).
@@ -210,8 +214,8 @@ export function createCollaborationRouteOperations(
       ),
     saveDraft: async (request) =>
       await (
-        await loadClarifyOperations()
-      ).saveClarifyDraft({ db, draftEvents: input.clarifyDraftEvents, ...request }),
+        await loadClarifyDraft()
+      ).saveClarifyDraftCommand({ db, draftEvents: input.clarifyDraftEvents }, request),
   })
   return Object.freeze({ reviews, questions, clarify })
 }

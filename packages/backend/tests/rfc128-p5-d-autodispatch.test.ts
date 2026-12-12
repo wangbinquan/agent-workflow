@@ -57,9 +57,9 @@ import {
   autoDispatchClarifyRoundWithDecision,
   createClarifyRound,
   finishCommittedClarifyAutoDispatch,
+  prepareClarifyDecision,
   sealRoundQuestions,
 } from './helpers/clarifyUseCases'
-import { prepareClarifyDecision } from '../src/modules/collaboration/infrastructure/clarifyDecision'
 import { composeGateContinuationPreDrive as createGateContinuationPreDriveStep } from '../src/modules/task-execution/composition/gateContinuationPreDrive'
 import { createTaskExecutionContext } from '../src/modules/task-execution/composition/sqliteTaskExecutionContext'
 import { resolveTaskDriveConfig } from '../src/modules/task-execution/application/drive/taskDriveTypes'

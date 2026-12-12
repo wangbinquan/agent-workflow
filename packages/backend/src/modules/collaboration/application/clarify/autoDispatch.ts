@@ -76,12 +76,13 @@ import { gateDecisionReceipt, type GateDecisionReceipt } from '../../domain/gate
 import { TASK_QUESTION_CONFLICT } from '../../domain/taskQuestionConflicts'
 import type {
   ClarifyAutoDispatchDependencies,
-  ClarifyDecisionArgs,
   ClarifyDeferredDispatchDependencies,
   ClarifyDispatchEventIdentity,
   ClarifyLedgerEntryRow,
 } from '../ports/clarifyAutoDispatch'
+import type { ClarifyDecisionArgs } from '../ports/clarifyDecision'
 import type { ClarifySealDecisionParticipantInTx } from '../ports/clarifySealDecisionParticipant'
+import { prepareClarifyDecision, replayCommittedClarifyDecision } from './clarifyDecision'
 import { hasOpenDispatchedEntryOnHome } from './rerunLedger'
 import { sealRoundQuestions } from './sealRound'
 
@@ -610,7 +611,7 @@ export async function autoDispatchClarifyRoundWithDecision(
   }
   const directive = args.directive ?? 'continue'
   const decision = args.decision ?? {}
-  const replay = await dependencies.replayCommittedClarifyDecision({
+  const replay = await replayCommittedClarifyDecision(dependencies.decision, {
     taskId: round.taskId,
     originNodeRunId: args.originNodeRunId,
     roundId: round.id,
@@ -636,7 +637,7 @@ export async function autoDispatchClarifyRoundWithDecision(
     }
   }
 
-  const prepared = await dependencies.prepareClarifyDecision({
+  const prepared = await prepareClarifyDecision(dependencies.decision, {
     taskLock: args.taskLock,
     historyRestrictions: args.historyRestrictions,
     taskId: round.taskId,

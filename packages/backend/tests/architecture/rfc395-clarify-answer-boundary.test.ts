@@ -98,7 +98,10 @@ test('seal participant is typed in ports and domain transition commits inside th
     /const taskHumanGate = taskExecutionParticipants\.createHumanGatePersistenceParticipantInTx\(tx\)/,
   )
   expect(store).toContain('return lockClarifyRound(tx, roundId)')
-  expect(writer).toContain('holdAggregateRoot(tx, clarifyRounds, clarifyRounds.id, input.roundId)')
+  // RFC-693: the draft's round hold is the draft session's member (the draft use case holds before it reads and writes).
+  expect(read(co + 'infrastructure/clarify/draftStore.ts')).toContain(
+    'holdAggregateRoot(tx, clarifyRounds, clarifyRounds.id, roundId)',
+  )
   expect(seal).toContain('if (args.decisionParticipant && roundIdentity)')
   const root = seal.indexOf('await session.lockTask(roundIdentity.taskId)')
   const round = seal.indexOf('await session.lockRound(roundIdentity.id)')

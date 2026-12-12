@@ -622,10 +622,11 @@ const DECISION_ORDER = [
   "'clarify-round-not-found'",
   'await dependencies.reads.taskLifecycleRevisions(round.taskId)',
   "'task-not-found'",
-  'await dependencies.replayCommittedClarifyDecision({',
+  // RFC-693: the replay and the preparation are application's (`./clarifyDecision.ts`), over the `decision` dependencies.
+  'await replayCommittedClarifyDecision(dependencies.decision, {',
   'if (replay !== null) {',
   'await finishCommittedClarifyAutoDispatch(dependencies, {',
-  'await dependencies.prepareClarifyDecision({',
+  'await prepareClarifyDecision(dependencies.decision, {',
   'try {',
   'result = await autoDispatchClarifyRound(dependencies, {',
   'afterSealCommit: async () => {',

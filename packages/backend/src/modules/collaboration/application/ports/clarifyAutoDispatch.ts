@@ -5,11 +5,10 @@
 //   · the reads on the root handle — one member per HEAD da32c89e7 statement (or task-execution participant call, or the
 //     platform's by-operation committed event read), each handing back the pending query or call;
 //   · the execution permits (lock A, the task write lock, around lock B, the question write lock), the node-run
-//     workspace rollback, the question dispatch, the clarify decision log (replay / prepare), memory distillation, the
+//     workspace rollback, the question dispatch, the clarify decision's dependencies (RFC-693: its replay and preparation
+//     are application's, `../clarify/clarifyDecision.ts`, over `./clarifyDecision`), memory distillation, the
 //     compiled-E2E commit barrier and the after-commit publication; the seal store (`./clarifySeal`).
 import type {
-  ClarifyAnswer,
-  ClarifyDirective,
   TaskActorRole,
   TaskQuestionRoleKind,
   TaskQuestionSourceKind,
@@ -19,16 +18,13 @@ import type {
   NodeRunDispatchFacts,
 } from '@/modules/task-execution/public/queries'
 import type { TaskExecutionPermits } from '@/modules/task-execution/public/participants'
-import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { CommittedEventRef } from '@/platform/events/committed/types'
-import type { HumanGateTaskLockPort } from '../../composition/required-ports'
-import type { ClarifyDecisionReceiptEnvelope } from '../../domain/clarifyDecision'
 import type {
   ClarifyDispatchEntryState,
   ClarifyDispatchResult,
 } from '../../domain/clarifyDispatchMerge'
+import type { ClarifyDecisionDependencies } from './clarifyDecision'
 import type { ClarifySealStore } from './clarifySeal'
-import type { ClarifySealDecisionParticipantInTx } from './clarifySealDecisionParticipant'
 import type { NodeRunWorkspaceRollbackScope } from './nodeRunWorkspaceRollback'
 import type { CollaborationMemoryDistillPort } from './taskFeedbackMemoryDistill'
 
@@ -183,35 +179,6 @@ export type ClarifyDispatchEventIdentity = Readonly<{
   eventGroupOrdinal: number
 }>
 
-/** The quick decision's optimistic arguments (expected revisions, idempotency key). */
-export interface ClarifyDecisionArgs {
-  readonly expectedTaskRevision?: number
-  readonly expectedGateRevision?: number
-  readonly idempotencyKey?: string
-}
-
-/** A prepared clarify decision: its operation, the in-transaction participant and what the participant captured. */
-export interface PreparedClarifyDecision {
-  readonly operationId: string
-  readonly participant: ClarifySealDecisionParticipantInTx
-  readonly capture: {
-    envelope?: ClarifyDecisionReceiptEnvelope
-    eventRefs?: readonly CommittedEventRef[]
-  }
-}
-
-/** The decision log's request facts (the replay looks a committed one up; the prepare opens a new one). */
-export type ClarifyDecisionRequest = Readonly<{
-  taskId: string
-  originNodeRunId: string
-  roundId: string
-  actorUserId: string
-  actorRole: TaskActorRole
-  answers: readonly ClarifyAnswer[]
-  directive: ClarifyDirective
-  decision: ClarifyDecisionArgs
-}>
-
 /** Everything the automatic dispatch takes from persistence, task-execution, memory and the event pump. */
 export interface ClarifyAutoDispatchDependencies {
   readonly reads: ClarifyAutoDispatchReads
@@ -234,19 +201,8 @@ export interface ClarifyAutoDispatchDependencies {
     actor: ClarifyDispatchActor,
     opts?: { clearMarkersOn?: (conflictCode: string) => boolean },
   ): Promise<ClarifyDispatchResult>
-  /** The committed decision this request replays (null when there is none). */
-  replayCommittedClarifyDecision(
-    input: ClarifyDecisionRequest,
-  ): Promise<ClarifyDecisionReceiptEnvelope | null>
-  /** Opens the decision operation and its in-transaction participant. */
-  prepareClarifyDecision(
-    input: ClarifyDecisionRequest &
-      Readonly<{
-        taskLock: HumanGateTaskLockPort
-        historyRestrictions: HistoryRestrictionPort
-        taskRevision: number
-      }>,
-  ): Promise<PreparedClarifyDecision>
+  /** RFC-693: the quick decision's reads and session opener (its replay and preparation are application's). */
+  readonly decision: ClarifyDecisionDependencies
   readonly memoryDistillEnqueuer: CollaborationMemoryDistillPort
   /** RFC-333 T11 compiled-E2E barrier (inert in production builds). */
   waitAtHumanGateDecisionCommitBarrier(input: {

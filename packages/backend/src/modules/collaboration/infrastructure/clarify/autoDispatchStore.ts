@@ -5,9 +5,9 @@
 //     dispatch events go through the platform's by-operation read (`listCommittedEventPayloadsByOperation`) with HEAD's
 //     literals (the table-ownership ledger's last entry);
 //   · the execution permits, the node-run workspace rollback, the question dispatch (RFC-689: application's use cases on
-//     the dependencies `../questions/questionDispatchStore.ts` builds on the same handle, per call), the clarify decision
-//     log, memory distillation, the compiled-E2E commit barrier and the after-commit publication, forwarded with the root
-//     handle;
+//     the dependencies `../questions/questionDispatchStore.ts` builds on the same handle, per call), the clarify decision's
+//     dependencies (RFC-693: `./clarifyDecisionStore.ts`, on the same handle), memory distillation, the compiled-E2E commit
+//     barrier and the after-commit publication, forwarded with the root handle;
 //   · the seal store (`./sealStore.ts`) on the same handle.
 // It decides nothing: no business error is built or thrown here.
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
@@ -21,7 +21,6 @@ import type {
   ClarifyDeferredDispatchDependencies,
 } from '../../application/ports/clarifyAutoDispatch'
 import type { CollaborationMemoryDistillPort } from '../../application/ports/taskFeedbackMemoryDistill'
-import { prepareClarifyDecision, replayCommittedClarifyDecision } from '../clarifyDecision'
 import { waitAtHumanGateDecisionCommitBarrier } from '../humanGateDecisionE2eBarrier'
 import type { TaskExecutionParticipantBindings } from '../taskExecutionParticipantBindings'
 import {
@@ -30,6 +29,7 @@ import {
 } from '../../application/questions/questionDispatch'
 import { createQuestionDispatchDependencies } from '../questions/questionDispatchStore'
 import { loadSealedQuestionIds } from '../questions/taskQuestionEntries'
+import { createClarifyDecisionDependencies } from './clarifyDecisionStore'
 import { createClarifySealStore } from './sealStore'
 
 /** The automatic dispatch's reads on the root handle. Statement reads hand back the pending query (it runs when awaited). */
@@ -308,12 +308,7 @@ export function createClarifyAutoDispatchDependencies(
         opts,
       )
     },
-    replayCommittedClarifyDecision(request) {
-      return replayCommittedClarifyDecision({ db, ...request })
-    },
-    prepareClarifyDecision(request) {
-      return prepareClarifyDecision({ taskExecutionParticipants, db, ...request })
-    },
+    decision: createClarifyDecisionDependencies(input),
     memoryDistillEnqueuer: input.memoryDistillEnqueuer,
     waitAtHumanGateDecisionCommitBarrier(barrier) {
       return waitAtHumanGateDecisionCommitBarrier(barrier)

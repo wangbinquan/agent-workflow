@@ -14,9 +14,9 @@ import {
   autoDispatchClarifyRound,
   autoDispatchClarifyRoundWithDecision,
   createClarifyRound,
+  prepareClarifyDecision,
 } from './helpers/clarifyUseCases'
 import { buildClarifyQueueContext } from '@/modules/collaboration/infrastructure/clarify/queue'
-import { prepareClarifyDecision } from '@/modules/collaboration/infrastructure/clarifyDecision'
 import { createWorkgroupClarifyAskGate } from '@/modules/collaboration/public/participants'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { createWorkgroupTurnsOperations } from '@/modules/task-execution/engine/task/workgroup/workgroupTurns'

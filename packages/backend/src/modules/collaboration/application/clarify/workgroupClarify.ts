@@ -13,12 +13,18 @@ import {
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
   type WorkgroupAssignmentStatus,
 } from '@agent-workflow/shared'
+// RFC-693: the ask gate's rule keeps HEAD's leader node id import (task-execution's public commands consume it).
+import { WORKGROUP_TURN_LEADER_NODE_ID } from '@/modules/task-execution/public/commands'
 import type {
   CollaborationAutonomousDismissalInput,
   CollaborationAutonomousDismissalResult,
   CollaborationClarifySuppressionInput,
 } from '@/modules/task-execution/public/types'
-import type { ClarifyRoundReads, WorkgroupClarifyDependencies } from '../ports/clarifyRounds'
+import type {
+  ClarifyRoundReads,
+  WorkgroupClarifyAskInput,
+  WorkgroupClarifyDependencies,
+} from '../ports/clarifyRounds'
 
 function canRequeueAssignment(
   from: WorkgroupAssignmentStatus,
@@ -67,6 +73,29 @@ export async function isTaskClarifySuppressed(
   } catch {
     return false
   }
+}
+
+/**
+ * RFC-359 W1-T7e —— 「这个工作组 asker 此刻能否向人反问」的**一份**判定，两个引擎共用（RFC-207 §1.3 / §3.7.2：唯一的
+ * 判定点——派发侧把它同时喂给协议块与 `clarifyEnabled`）。RFC-693 (RFC-294 S15 batch 11): moved verbatim from HEAD
+ * fccd590's `infrastructure/workgroupClarifyAskGate.ts` (`resolveWorkgroupClarifyAllowed`); the directive read and the
+ * ask count go through the round read port (`askGateDirective`, `selfRoundAskers` — the same statement HEAD's
+ * `countWorkgroupClarifyAsks` issued). Not merged with `isTaskClarifySuppressed`: the inputs and the error handling differ.
+ */
+export async function isWorkgroupClarifyAskAllowed(
+  reads: Pick<ClarifyRoundReads, 'askGateDirective' | 'selfRoundAskers'>,
+  input: WorkgroupClarifyAskInput,
+): Promise<boolean> {
+  if (!workgroupHasHumanMember(input.members)) return false
+  const budget = resolveClarifyBudget({ clarifyBudget: input.clarifyBudget })
+  if (budget <= 0) return false
+  const askerKey = wgClarifyAskerKey(input.nodeId, input.shardKey, WORKGROUP_TURN_LEADER_NODE_ID)
+  // 人类明确让这个 asker 停下——优先于任何剩余预算。
+  const directive = await reads.askGateDirective(input.taskId, input.nodeId, askerKey)
+  if (directive === 'stop') {
+    return false
+  }
+  return (await countClarifyAsks(reads, input.taskId, askerKey)) < budget
 }
 
 /**

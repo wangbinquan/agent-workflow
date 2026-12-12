@@ -449,7 +449,8 @@ const G3_SUCCESSORS = {
 // an added or retired finding changes this list, while the target fixtures
 // above continue to prove real cast/serialization/forge mutations turn red.
 const CAPABILITY_COMPATIBILITY_DEBT: string[] = [
-  'modules/collaboration/infrastructure/clarifyDecision.ts: constructs ClarifySealDecisionParticipantInTx outside owner factory',
+  // RFC-693: the quick decision's participant is built by its use case in application (moved from infrastructure).
+  'modules/collaboration/application/clarify/clarifyDecision.ts: constructs ClarifySealDecisionParticipantInTx outside owner factory',
   'modules/collaboration/infrastructure/workgroupTaskRoomClarifyParticipant.ts#createWorkgroupTaskRoomClarifyParticipantInTx: factory is outside capability owner',
   'modules/collaboration/infrastructure/workgroupTaskRoomClarifyParticipant.ts: casts/rewraps WorkgroupTaskRoomClarifyParticipantInTx outside owner factory',
   // RFC-579: settled — the review / clarify / question-dispatch command contracts that carried ReviewActor through

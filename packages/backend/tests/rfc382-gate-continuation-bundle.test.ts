@@ -26,11 +26,11 @@ import {
   skipRepositoryPreparation,
 } from '@/modules/task-execution/composition/taskDriveLegacy'
 import { createGateContinuationDriver } from '@/modules/task-execution/public/participants'
-import { prepareClarifyDecision } from '@/modules/collaboration/infrastructure/clarifyDecision'
 import {
   autoDispatchClarifyRound,
   createClarifyRound,
   finishCommittedClarifyAutoDispatch,
+  prepareClarifyDecision,
 } from './helpers/clarifyUseCases'
 import { acceptHumanGateDecisionTx } from '@/modules/task-execution/infrastructure/taskDecisionParticipant'
 import { humanGateNodeProjectionFence } from '@/modules/task-execution/domain/humanGateContinuation'

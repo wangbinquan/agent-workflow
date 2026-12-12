@@ -198,7 +198,10 @@ describe('RFC-341 collaboration owner source locks', () => {
       'modules/collaboration/infrastructure/clarify/sealStore.ts',
       'modules/collaboration/application/clarify/autoDispatch.ts',
       'modules/collaboration/infrastructure/clarify/autoDispatchStore.ts',
-      'modules/collaboration/infrastructure/clarifyDecision.ts',
+      // RFC-693: the quick decision's replay and preparation left `clarifyDecision.ts` for application; its reads and
+      // session stay here.
+      'modules/collaboration/application/clarify/clarifyDecision.ts',
+      'modules/collaboration/infrastructure/clarify/clarifyDecisionStore.ts',
       // RFC-689: the question dispatch moved into application; its adapters and entries stay here.
       'modules/collaboration/application/questions/questionDispatch.ts',
       'modules/collaboration/infrastructure/questions/questionDispatchStore.ts',

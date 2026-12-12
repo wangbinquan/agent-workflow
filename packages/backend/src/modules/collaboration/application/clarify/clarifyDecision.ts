@@ -1,92 +1,52 @@
-import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
-import type { HumanGateTaskLockPort } from '../composition/required-ports'
-import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-// RFC-333 / RFC-349 / RFC-359 — collaboration clarify decision transaction participant.
-//
-// RFC-359 W1-T2b：一份实现，两个引擎。此前只有 SQLite 的 dbTxSync 版本（journal 用
-// `SqliteHumanGateOperationStore`、决定接受走 `bindTaskDecisionParticipantInTx`），PostgreSQL
-// 上快速澄清命令根本没有实现。现在 replay / prepare 跑在 `PersistenceDb` 上，
-// 参与者在 seal 的 `PersistenceTx` 里复用已合一的原子：`DatabaseHumanGateOperationJournal`
-// / `acceptHumanGateDecisionTx` / `appendHumanGateDecisionCommittedEvent`。
-// RFC-359 W12：实现与源锁统一改为中立路径，两个引擎继续共用同一事务参与者。
-
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, desc, eq, isNotNull } from 'drizzle-orm'
-import { ulid } from 'ulid'
-
-import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import type { CanonicalHumanGateRequest } from '@/modules/collaboration/domain/canonicalGateRequest'
-import { humanGateNodeProjectionFence } from '@/modules/task-execution/public/participants'
-import type { ClarifySealDecisionParticipantInTx } from '../application/ports/clarifySealDecisionParticipant'
-import { ConflictError } from '@/platform/errors/domainErrors'
-import { sha256Hex } from '@/platform/contracts/hash'
-import type { ClarifyAnswer, ClarifyDirective, TaskActorRole } from '@agent-workflow/shared'
-import type { CommittedEventRef } from '@/platform/events/committed/types'
-import { appendHumanGateDecisionCommittedEvent } from './collaborationCommittedEvents'
+// RFC-333 / RFC-349 / RFC-359 — the quick clarify decision's replay and preparation. RFC-693 (RFC-294 S15 batch 11):
+// moved from HEAD fccd590's `infrastructure/clarifyDecision.ts`. The replay and the gate revision capture read through
+// the root read port; the prepared participant (`ClarifySealDecisionParticipantInTx`) is accepted by the answer seal on
+// its transaction (`application/clarify/sealRound.ts` → the seal session's `acceptDecision`) and opens its session on
+// that transaction through the dependency member `session` — the callback below is HEAD's `acceptTx` body: the staleness
+// check, the legacy seed revision, the decision journal's begin / mark prepared / commit / complete, task-execution's
+// gate decision participant and the committed decision event, every refusal thrown inside it (a throw rolls the seal
+// back). The journal stays in infrastructure, reached through the session's members (RFC-685).
+import type { CanonicalHumanGateRequest } from '../../domain/canonicalGateRequest'
 import {
   canonicalHumanGateRequestHash,
   canonicalHumanGateValueJson,
   deriveHumanGateCompatibilityKey,
-} from '../domain/canonicalGateRequest'
+} from '../../domain/canonicalGateRequest'
 import {
+  clarifyDecisionPayload,
   decodeClarifyDecisionManifest,
   decodeClarifyDecisionReceipt,
   encodeClarifyDecisionManifest,
   encodeClarifyDecisionReceipt,
   type ClarifyDecisionManifest,
   type ClarifyDecisionReceiptEnvelope,
-} from '../domain/clarifyDecision'
-import { gateDecisionReceipt } from '../domain/gateReceipt'
-import {
-  DatabaseHumanGateOperationJournal,
-  type HumanGateOperationJournal,
-} from './humanGateOperationJournal'
+} from '../../domain/clarifyDecision'
+import { gateDecisionReceipt } from '../../domain/gateReceipt'
+import type { HumanGateTaskLockPort } from '../../composition/required-ports'
+import type {
+  ClarifyDecisionDependencies,
+  ClarifyDecisionJournalPorts,
+  ClarifyDecisionRequest,
+  ClarifyDecisionSession,
+  PreparedClarifyDecision,
+} from '../ports/clarifyDecision'
+import type { ClarifySealDecisionParticipantInTx } from '../ports/clarifySealDecisionParticipant'
+import { humanGateNodeProjectionFence } from '@/modules/task-execution/public/participants'
+import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
+import { sha256Hex } from '@/platform/contracts/hash'
+import { ConflictError } from '@/platform/errors/domainErrors'
+import { ulid } from 'ulid'
 
-export interface ClarifyDecisionArgs {
-  readonly expectedTaskRevision?: number
-  readonly expectedGateRevision?: number
-  readonly idempotencyKey?: string
-}
-
-export interface PreparedClarifyDecision {
-  readonly operationId: string
-  readonly participant: ClarifySealDecisionParticipantInTx
-  readonly capture: {
-    envelope?: ClarifyDecisionReceiptEnvelope
-    eventRefs?: readonly CommittedEventRef[]
-  }
-}
-
-function clarifyDecisionPayload(input: {
-  roundId: string
-  answers: readonly ClarifyAnswer[]
-  directive: ClarifyDirective
-  actorRole: TaskActorRole
-}) {
-  return {
-    kind: 'clarify-decision' as const,
-    roundId: input.roundId,
-    directive: input.directive,
-    answersJson: canonicalHumanGateValueJson(input.answers),
-    releaseGate: true,
-    actorRole: input.actorRole,
-  }
-}
-
-async function ensureLegacyClarifyGateRevisionTx(input: {
-  tx: PersistenceTx
-  operations: HumanGateOperationJournal
+async function ensureLegacyClarifyGateRevision(input: {
+  session: ClarifyDecisionSession
+  journal: ClarifyDecisionJournalPorts
   taskId: string
   originNodeRunId: string
   expectedTaskRevision: number
   now: number
 }): Promise<number> {
   const gateRef = `clarify:${input.originNodeRunId}`
-  const current = await input.operations.latestGateRevisionTx({
-    tx: input.tx,
-    gateKind: 'clarify',
-    gateRef,
-  })
+  const current = await input.session.latestGateRevision(input.journal, gateRef)
   if (current !== 0) return current
   const request: CanonicalHumanGateRequest = {
     schemaVersion: 1,
@@ -107,15 +67,13 @@ async function ensureLegacyClarifyGateRevisionTx(input: {
       ),
     },
   }
-  const begun = await input.operations.beginTx({
-    tx: input.tx,
+  const begun = await input.session.beginOperation(input.journal, {
     operationId: ulid(input.now),
     request,
     idempotencyKey: `legacy:clarify:${input.originNodeRunId}:1`,
     now: input.now,
   })
-  await input.operations.commitTx({
-    tx: input.tx,
+  await input.session.commitOperation(input.journal, {
     operationId: begun.operation.id,
     expectedClaimEpoch: begun.operation.claimEpoch,
     receiptJson: canonicalHumanGateValueJson({
@@ -126,8 +84,7 @@ async function ensureLegacyClarifyGateRevisionTx(input: {
     }),
     now: input.now,
   })
-  await input.operations.completeTx({
-    tx: input.tx,
+  await input.session.completeOperation(input.journal, {
     operationId: begun.operation.id,
     expectedClaimEpoch: begun.operation.claimEpoch,
     now: input.now,
@@ -135,32 +92,13 @@ async function ensureLegacyClarifyGateRevisionTx(input: {
   return 1
 }
 
-export async function replayCommittedClarifyDecision(input: {
-  db: PersistenceDb
-  taskId: string
-  originNodeRunId: string
-  roundId: string
-  actorUserId: string
-  actorRole: TaskActorRole
-  answers: readonly ClarifyAnswer[]
-  directive: ClarifyDirective
-  decision: ClarifyDecisionArgs
-}): Promise<ClarifyDecisionReceiptEnvelope | null> {
+export async function replayCommittedClarifyDecision(
+  dependencies: ClarifyDecisionDependencies,
+  input: ClarifyDecisionRequest,
+): Promise<ClarifyDecisionReceiptEnvelope | null> {
   const gateRef = `clarify:${input.originNodeRunId}`
   const payload = clarifyDecisionPayload(input)
-  const { collaborationGateOperations } = tablesOf(input.db)
-  const rows = await input.db
-    .select()
-    .from(collaborationGateOperations)
-    .where(
-      and(
-        eq(collaborationGateOperations.taskId, input.taskId),
-        eq(collaborationGateOperations.gateKind, 'clarify'),
-        eq(collaborationGateOperations.gateRef, gateRef),
-        eq(collaborationGateOperations.operationKind, 'decide'),
-      ),
-    )
-    .orderBy(desc(collaborationGateOperations.createdAt))
+  const rows = await dependencies.reads.decisionOperations(input.taskId, gateRef)
   const explicit = input.decision.idempotencyKey
   const candidate = rows.find((row) => {
     if (explicit !== undefined && row.idempotencyKey !== explicit) return false
@@ -215,38 +153,18 @@ export async function replayCommittedClarifyDecision(input: {
   return decodeClarifyDecisionReceipt(candidate.receiptJson!)
 }
 
-export async function prepareClarifyDecision(input: {
-  readonly taskExecutionParticipants: TaskExecutionParticipantBindings
-  taskLock: HumanGateTaskLockPort
-  historyRestrictions: HistoryRestrictionPort
-  db: PersistenceDb
-  taskId: string
-  originNodeRunId: string
-  roundId: string
-  actorUserId: string
-  actorRole: TaskActorRole
-  answers: readonly ClarifyAnswer[]
-  directive: ClarifyDirective
-  taskRevision: number
-  decision: ClarifyDecisionArgs
-}): Promise<PreparedClarifyDecision> {
+export async function prepareClarifyDecision(
+  dependencies: ClarifyDecisionDependencies,
+  input: ClarifyDecisionRequest &
+    Readonly<{
+      taskLock: HumanGateTaskLockPort
+      historyRestrictions: HistoryRestrictionPort
+      taskRevision: number
+    }>,
+): Promise<PreparedClarifyDecision> {
   const gateRef = `clarify:${input.originNodeRunId}`
-  const { collaborationGateOperations } = tablesOf(input.db)
   const latestGateRevision =
-    (
-      await input.db
-        .select({ revision: collaborationGateOperations.resultGateRevision })
-        .from(collaborationGateOperations)
-        .where(
-          and(
-            eq(collaborationGateOperations.gateKind, 'clarify'),
-            eq(collaborationGateOperations.gateRef, gateRef),
-            isNotNull(collaborationGateOperations.resultGateRevision),
-          ),
-        )
-        .orderBy(desc(collaborationGateOperations.resultGateRevision))
-        .limit(1)
-    )[0]?.revision ?? 0
+    (await dependencies.reads.latestGateRevisions(gateRef))[0]?.revision ?? 0
   const capturedGateRevision =
     input.decision.expectedGateRevision ?? (latestGateRevision === 0 ? 1 : latestGateRevision)
   const request: CanonicalHumanGateRequest = {
@@ -284,13 +202,14 @@ export async function prepareClarifyDecision(input: {
           `clarify round ${input.originNodeRunId} changed before decision commit`,
         )
       }
-      const operations = new DatabaseHumanGateOperationJournal(
-        input.taskLock,
-        input.historyRestrictions,
-      )
-      const currentGateRevision = await ensureLegacyClarifyGateRevisionTx({
-        tx: sealed.tx,
-        operations,
+      const session = dependencies.session(sealed.tx)
+      const journal: ClarifyDecisionJournalPorts = {
+        taskLock: input.taskLock,
+        historyRestrictions: input.historyRestrictions,
+      }
+      const currentGateRevision = await ensureLegacyClarifyGateRevision({
+        session,
+        journal,
         taskId: input.taskId,
         originNodeRunId: input.originNodeRunId,
         expectedTaskRevision: request.expectedTaskRevision,
@@ -302,8 +221,7 @@ export async function prepareClarifyDecision(input: {
           `clarify gate revision changed (expected ${capturedGateRevision}, current ${currentGateRevision})`,
         )
       }
-      const begun = await operations.beginTx({
-        tx: sealed.tx,
+      const begun = await session.beginOperation(journal, {
         operationId,
         request,
         idempotencyKey,
@@ -319,36 +237,31 @@ export async function prepareClarifyDecision(input: {
         capture.envelope = decodeClarifyDecisionReceipt(begun.operation.receiptJson)
         return
       }
-      await operations.markPreparedTx({
-        tx: sealed.tx,
+      await session.markOperationPrepared(journal, {
         operationId: begun.operation.id,
         expectedClaimEpoch: begun.operation.claimEpoch,
         manifestJson,
         now: sealed.now,
       })
-      const sourceRows = await input.taskExecutionParticipants
-        .createNodeRunQueries(sealed.tx)
-        .humanGateProjection([input.originNodeRunId])
-      const accepted = await input.taskExecutionParticipants
-        .createTaskDecisionParticipantInTx(sealed.tx)
-        .acceptGateDecisionTx({
-          taskId: input.taskId,
-          gate: { kind: 'clarify', ref: gateRef },
-          expectedTaskRevision: request.expectedTaskRevision,
-          expectedNodeProjection: humanGateNodeProjectionFence(sourceRows),
-          continuationLineage: {
-            sourceNodeRunIds: [input.originNodeRunId],
-            rerunNodeRunIds: [],
-          },
-          operationId: begun.operation.id,
-          now: sealed.now,
-          nodeChanges: sourceRows.map((row) => ({
-            nodeRunId: row.id,
-            nodeId: row.nodeId,
-            status: 'done' as const,
-            cause: 'clarify-answered',
-          })),
-        })
+      const sourceRows = await session.humanGateProjection([input.originNodeRunId])
+      const accepted = await session.acceptGateDecision({
+        taskId: input.taskId,
+        gate: { kind: 'clarify', ref: gateRef },
+        expectedTaskRevision: request.expectedTaskRevision,
+        expectedNodeProjection: humanGateNodeProjectionFence(sourceRows),
+        continuationLineage: {
+          sourceNodeRunIds: [input.originNodeRunId],
+          rerunNodeRunIds: [],
+        },
+        operationId: begun.operation.id,
+        now: sealed.now,
+        nodeChanges: sourceRows.map((row) => ({
+          nodeRunId: row.id,
+          nodeId: row.nodeId,
+          status: 'done' as const,
+          cause: 'clarify-answered',
+        })),
+      })
       const envelope: ClarifyDecisionReceiptEnvelope = {
         schemaVersion: 1,
         kind: 'clarify-decision',
@@ -368,20 +281,18 @@ export async function prepareClarifyDecision(input: {
           roundFullySealed: sealed.roundFullySealed,
         },
       }
-      await operations.commitTx({
-        tx: sealed.tx,
+      await session.commitOperation(journal, {
         operationId: begun.operation.id,
         expectedClaimEpoch: begun.operation.claimEpoch,
         receiptJson: encodeClarifyDecisionReceipt(envelope),
         now: sealed.now,
       })
-      await operations.completeTx({
-        tx: sealed.tx,
+      await session.completeOperation(journal, {
         operationId: begun.operation.id,
         expectedClaimEpoch: begun.operation.claimEpoch,
         now: sealed.now,
       })
-      const collaborationEventRef = await appendHumanGateDecisionCommittedEvent(sealed.tx, {
+      const collaborationEventRef = await session.appendDecisionEvent({
         family: 'clarify',
         gate: {
           taskId: input.taskId,

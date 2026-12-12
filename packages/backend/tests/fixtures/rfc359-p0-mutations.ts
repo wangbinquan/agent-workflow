@@ -19,10 +19,9 @@ import type * as CollaborationContext from '../../src/modules/collaboration/infr
 import type * as TaskEffectPersistence from '../../src/modules/task-execution/infrastructure/taskExecutionEffectPersistence'
 import type * as ClarifySeal from '../../src/modules/collaboration/infrastructure/clarify/sealStore'
 import type * as TaskDagCollaboration from '../../src/modules/collaboration/infrastructure/taskDagCollaborationOperations'
-import type {
-  createWorkgroupClarifyAskGate as CreateWorkgroupClarifyAskGate,
-  WorkgroupClarifyAskInput,
-} from '../../src/modules/collaboration/infrastructure/workgroupClarifyAskGate'
+import type { createWorkgroupClarifyAskGate as CreateWorkgroupClarifyAskGate } from '../../src/modules/collaboration/infrastructure/workgroupClarifyAskGate'
+// RFC-693: the gate's input type is the round port's (the rule moved to application); the binding factory stays.
+import type { WorkgroupClarifyAskInput } from '../../src/modules/collaboration/application/ports/clarifyRounds'
 import type { renderWgProtocolBlock as RenderWgProtocolBlock } from '../../src/modules/task-execution/domain/workgroup/protocol'
 import type * as WorkflowRepository from '../../src/modules/resource-catalog/infrastructure/workflowRepository'
 import type * as SkillCatalogBoot from '../../src/modules/resource-catalog/composition/skillCatalogBoot'

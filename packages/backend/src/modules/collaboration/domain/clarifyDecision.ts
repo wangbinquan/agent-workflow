@@ -5,7 +5,12 @@ import { canonicalHumanGateValueJson } from './canonicalGateRequest'
 import type { GateDecisionReceipt } from './gateReceipt'
 import { HumanGateOperationError } from './humanGateOperation'
 import type { ValidatedWorkspaceRollbackPlan } from './workspaceRollbackPlan'
-import { TaskActorRoleSchema } from '@agent-workflow/shared'
+import {
+  TaskActorRoleSchema,
+  type ClarifyAnswer,
+  type ClarifyDirective,
+  type TaskActorRole,
+} from '@agent-workflow/shared'
 
 export interface ClarifyDecisionManifest {
   readonly schemaVersion: 1
@@ -100,4 +105,24 @@ export function decodeClarifyDecisionReceipt(raw: string): ClarifyDecisionReceip
     invalid('clarify decision receipt has an invalid shape')
   }
   return value as ClarifyDecisionReceiptEnvelope
+}
+
+/**
+ * RFC-693 (RFC-294 S15 batch 11): the quick decision's request payload, moved verbatim from HEAD fccd590's
+ * `infrastructure/clarifyDecision.ts` (the replay and the preparation build it the same way).
+ */
+export function clarifyDecisionPayload(input: {
+  roundId: string
+  answers: readonly ClarifyAnswer[]
+  directive: ClarifyDirective
+  actorRole: TaskActorRole
+}) {
+  return {
+    kind: 'clarify-decision' as const,
+    roundId: input.roundId,
+    directive: input.directive,
+    answersJson: canonicalHumanGateValueJson(input.answers),
+    releaseGate: true,
+    actorRole: input.actorRole,
+  }
 }

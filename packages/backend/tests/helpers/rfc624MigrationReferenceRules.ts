@@ -1196,6 +1196,34 @@ export const RFC689_RULE: MigrationReferenceRule = {
   oldPaths: ['modules/collaboration/infrastructure/taskQuestionDispatch'],
 }
 
+// RFC-693 (RFC-294 S15 batch 11): the clarify remainder left collaboration's infrastructure — `clarifyDecision.ts` is
+// deleted (no forwarding module): the quick decision's replay and preparation for application
+// (`application/clarify/clarifyDecision.ts`), its payload for domain, its reads and session for
+// `infrastructure/clarify/clarifyDecisionStore.ts`. The draft save left `clarifyRounds.ts` and the ask gate's rule left
+// `workgroupClarifyAskGate.ts` for application: neither offers those names any more.
+export const RFC693_RULE: MigrationReferenceRule = {
+  id: 'RFC-693',
+  sourceFile: 'packages/backend/tests/rfc693-clarify-remainder-application-boundary.test.ts',
+  title:
+    '没有文件再取 collaboration infrastructure 已删除的 clarifyDecision.ts，也不再从 clarifyRounds / workgroupClarifyAskGate 取迁走的名字',
+  oldPaths: ['modules/collaboration/infrastructure/clarifyDecision'],
+  forbiddenNamedImports: [
+    {
+      target: 'modules/collaboration/infrastructure/clarifyRounds',
+      names: ['saveClarifyDraft', 'SaveClarifyDraftArgs', 'SaveClarifyDraftResult'],
+    },
+    {
+      target: 'modules/collaboration/infrastructure/workgroupClarifyAskGate',
+      names: [
+        'resolveWorkgroupClarifyAllowed',
+        'countWorkgroupClarifyAsks',
+        'WorkgroupClarifyAskInput',
+        'WorkgroupClarifyAskGate',
+      ],
+    },
+  ],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -1247,6 +1275,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC687_RULE,
   RFC688_RULE,
   RFC689_RULE,
+  RFC693_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

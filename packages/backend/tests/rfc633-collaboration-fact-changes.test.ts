@@ -18,6 +18,8 @@ import type {
 } from '@/platform/contracts/processFactChanges'
 import { attachCollaborationFactChanges } from '@/modules/collaboration/composition/processFacts'
 import { createClarifyAnswerWritePort } from '@/modules/collaboration/infrastructure/clarifyAnswerWrite'
+import { saveClarifyDraft } from '@/modules/collaboration/application/clarify/clarifyDraft'
+import { createClarifyDraftDependencies } from '@/modules/collaboration/infrastructure/clarify/draftStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { clarifyRoundFixture, nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
@@ -111,13 +113,18 @@ describeEachProvider('RFC-633 clarify answer port fact changes', (harness) => {
   test('a draft is announced live once its own transaction committed', async () => {
     await seedRound(harness.db)
     const sink = attach(harness.db)
-    await createClarifyAnswerWritePort(harness.db).saveDraft({
-      intermediaryNodeRunId: CLARIFY_RUN,
-      roundId: ROUND_ID,
-      questionId: 'q1',
-      value: { selectedOptionIndices: [0], customText: '' },
-      editor: { userId: 'u_rfc633', role: 'owner' },
-    } as Parameters<ReturnType<typeof createClarifyAnswerWritePort>['saveDraft']>[0])
+    // RFC-693: the draft's transaction (hold, read, refusals) is the draft use case's; the write port's `saveDraft`
+    // writes on it from the question-key lock on and still announces the draft.
+    await saveClarifyDraft(
+      createClarifyDraftDependencies({ db: harness.db, draftEvents: { publish: async () => {} } }),
+      {
+        intermediaryNodeRunId: CLARIFY_RUN,
+        roundId: ROUND_ID,
+        questionId: 'q1',
+        value: { selectedOptionIndices: [0], customText: '' },
+        editor: { userId: 'u_rfc633', displayName: 'u_rfc633', role: 'owner' },
+      },
+    )
     expect(sink.changes).toEqual([{ taskIds: [TASK_ID], urgency: 'live' }])
   })
 

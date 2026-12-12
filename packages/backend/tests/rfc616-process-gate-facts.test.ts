@@ -39,8 +39,7 @@ import {
 } from '@agent-workflow/shared'
 import type { ReviewDecisionCommandPort } from '@/modules/collaboration/application/ports/reviewDecisionCommand'
 import { createProcessGateFacts } from '@/modules/collaboration/composition/processFacts'
-import { sealRoundQuestions } from './helpers/clarifyUseCases'
-import { createClarifyAnswerWritePort } from '@/modules/collaboration/infrastructure/clarifyAnswerWrite'
+import { sealRoundQuestions, writeClarifyDraft } from './helpers/clarifyUseCases'
 import { dispatchReviewNode } from './helpers/reviewUseCases'
 import { addReviewComment, setDocumentSelection } from './helpers/reviewUseCases'
 import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
@@ -982,7 +981,7 @@ describeEachProvider('RFC-616 process gate facts — clarify rounds', (harness) 
     )
     const facts = createProcessGateFacts(db, taskExecutionParticipants)
     // A collaborator drafts one answer; the owner then submits the round with it unchanged.
-    await createClarifyAnswerWritePort(db).saveDraft({
+    await writeClarifyDraft(db, {
       roundId: round.roundId,
       intermediaryNodeRunId: round.origin,
       questionId: 'q_other',
