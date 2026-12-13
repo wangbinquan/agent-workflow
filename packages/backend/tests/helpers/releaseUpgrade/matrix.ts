@@ -47,6 +47,7 @@ export function registerMatrixCase(id: (typeof matrixCases)[number]['id']): void
       let daemon: MatrixDaemon | undefined
       try {
         let mock: string | undefined
+        let targetSnapshot: Awaited<ReturnType<typeof built.snapshotTarget>> | undefined
         if (mode === 'start') mock = await installMockRuntime(built, built.before)
         if (release.epoch1) {
           // RFC-696 T2b: negative proofs are read-only against `built.sourcePath` / independent PG DBs
@@ -59,19 +60,21 @@ export function registerMatrixCase(id: (typeof matrixCases)[number]['id']): void
           if (mode === 'start') daemon = await startUpgradeAndCheck(built, expected)
           else {
             const { census } = await automaticUpgrade(built, expected)
-            await checkEpoch1(built, census, await built.snapshotTarget())
+            targetSnapshot = await built.snapshotTarget()
+            await checkEpoch1(built, census, targetSnapshot)
           }
         } else {
           if (mode === 'start') daemon = await startUpgradeAndCheck(built)
           else {
             await prepareNativeHistory(built)
-            checkNativeHistory(built, await built.snapshotTarget())
+            targetSnapshot = await built.snapshotTarget()
+            checkNativeHistory(built, targetSnapshot)
           }
         }
         // Both modes finish strict checks before daemon business writes. Start
         // mode releases its real CLI barrier only after those checks succeed.
         const operations = epochOperations(built.home)
-        mock ??= await installMockRuntime(built)
+        mock ??= await installMockRuntime(built, targetSnapshot)
         daemon ??= await startSourceDaemon(built)
         await checkApiExpectations(built, daemon)
         const taskId = await newTaskToDone(built, daemon, mock)

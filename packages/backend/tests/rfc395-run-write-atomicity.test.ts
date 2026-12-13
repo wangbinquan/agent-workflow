@@ -25,7 +25,7 @@ import {
 } from '@/platform/content/infrastructure/contentStore'
 import { decodePrompt } from '@/platform/content/locations/prompt'
 import { sha256Hex } from '@/platform/contracts/hash'
-import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
+import { withScopedLogger } from './helpers/scopedLogger'
 import {
   readNodeRunPromptContent,
   storeNodeRunPromptContent,
@@ -919,39 +919,45 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
       transports: { 'local-file': createLocalFileContentTransport(join(home, 'content'), runs) },
     })
     const logs: string[] = []
-    resetLoggerForTest()
-    setLoggerStdoutWriterForTest((line) => logs.push(line))
     try {
-      const text = '\uFEFF' + 'prompt'.repeat(1024)
-      const storage = storeNodeRunPromptContent(promptContent, 't', 'r', text)
-      expect(storage.promptText).toBeNull()
-      expect(storage.promptPath).not.toBeNull()
-      await transaction((tx) =>
-        writeNodeRunTablesInTx(tx, 'r', nodeRunTableWrite({}, decodePrompt(storage))),
+      await withScopedLogger(
+        async (scopedLogger) => {
+          scopedLogger.setStdoutWriter((line) => logs.push(line))
+          const text = '\uFEFF' + 'prompt'.repeat(1024)
+          const storage = storeNodeRunPromptContent(promptContent, 't', 'r', text)
+          expect(storage.promptText).toBeNull()
+          expect(storage.promptPath).not.toBeNull()
+          await transaction((tx) =>
+            writeNodeRunTablesInTx(tx, 'r', nodeRunTableWrite({}, decodePrompt(storage))),
+          )
+          const snapshot = await readNodeRunSnapshot(h.db, 'r', contentStore)
+          expect(snapshot).toMatchObject(storage)
+          expect(readNodeRunPromptContent(promptContent, snapshot)).toBe(text)
+
+          promptContent.write(storage.promptPath!, '')
+          expect(
+            readNodeRunPromptContent(
+              promptContent,
+              await readNodeRunSnapshot(h.db, 'r', contentStore),
+            ),
+          ).toBe('')
+          rmSync(join(runs, storage.promptPath!))
+          const missing = await readNodeRunSnapshot(h.db, 'r', contentStore)
+          expect(missing).toMatchObject(storage)
+          expect(readNodeRunPromptContent(promptContent, missing)).toBeNull()
+
+          // A directory at the stored file path deterministically fails the real file read.
+          mkdirSync(join(runs, storage.promptPath!))
+          const unreadable = await readNodeRunSnapshot(h.db, 'r', contentStore)
+          expect(unreadable).toMatchObject(storage)
+          expect(logs).toEqual([])
+          expect(readNodeRunPromptContent(promptContent, unreadable)).toBeNull()
+          expect(logs.join('\n')).toContain('prompt file unreadable')
+          expect(logs.join('\n')).toContain(storage.promptPath!)
+        },
+        { reset: true },
       )
-      const snapshot = await readNodeRunSnapshot(h.db, 'r', contentStore)
-      expect(snapshot).toMatchObject(storage)
-      expect(readNodeRunPromptContent(promptContent, snapshot)).toBe(text)
-
-      promptContent.write(storage.promptPath!, '')
-      expect(
-        readNodeRunPromptContent(promptContent, await readNodeRunSnapshot(h.db, 'r', contentStore)),
-      ).toBe('')
-      rmSync(join(runs, storage.promptPath!))
-      const missing = await readNodeRunSnapshot(h.db, 'r', contentStore)
-      expect(missing).toMatchObject(storage)
-      expect(readNodeRunPromptContent(promptContent, missing)).toBeNull()
-
-      // A directory at the stored file path deterministically fails the real file read.
-      mkdirSync(join(runs, storage.promptPath!))
-      const unreadable = await readNodeRunSnapshot(h.db, 'r', contentStore)
-      expect(unreadable).toMatchObject(storage)
-      expect(logs).toEqual([])
-      expect(readNodeRunPromptContent(promptContent, unreadable)).toBeNull()
-      expect(logs.join('\n')).toContain('prompt file unreadable')
-      expect(logs.join('\n')).toContain(storage.promptPath!)
     } finally {
-      resetLoggerForTest()
       rmSync(home, { recursive: true, force: true })
     }
   })

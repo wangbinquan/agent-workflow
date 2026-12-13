@@ -30,7 +30,7 @@ import { rowBlock } from '@/platform/persistence/migration/conversion/blockCodes
 import type { ConversionRule } from '@/platform/persistence/migration/conversion/rule'
 import type { SourceRow, TargetValue } from '@/platform/persistence/migration/conversion/types'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
-import { emptyV2Content } from './helpers/rfc395V2Harness'
+import { emptyV2Content } from './helpers/rfc395V2PureFixtures'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 
 const roots: string[] = []

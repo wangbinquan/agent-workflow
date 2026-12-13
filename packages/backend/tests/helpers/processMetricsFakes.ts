@@ -194,10 +194,51 @@ function sees(viewer: ProcessViewer, owner: string | null, others: readonly stri
   return viewer.canReadAll || owner === viewer.userId || others.includes(viewer.userId)
 }
 
-export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
+export interface FakeProcessSourcesOptions {
+  /**
+   * RFC-700 T3b: opt-in (default `false`) lazy Map/sorted indexes over `seed` arrays for
+   * read-only oracle worlds (`installOracleWorld(..., { immutable: true })`), turning repeated
+   * per-query $O(N)$ linear array scans into $O(k)$ indexed lookups. Mutable-world tests keep
+   * `immutable: false` so in-place mutations to `data.*` remain immediately visible.
+   */
+  readonly immutable?: boolean
+}
+
+function groupByKey<T, K extends string>(
+  items: readonly T[],
+  keyOf: (item: T) => K | null,
+): Map<K, T[]> {
+  const out = new Map<K, T[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    if (key === null) continue
+    const list = out.get(key)
+    if (list !== undefined) list.push(item)
+    else out.set(key, [item])
+  }
+  return out
+}
+
+function collectFromIndex<T>(
+  index: ReadonlyMap<string, readonly T[]>,
+  ids: ReadonlySet<string>,
+): T[] {
+  const out: T[] = []
+  for (const id of ids) {
+    const list = index.get(id)
+    if (list !== undefined) out.push(...list)
+  }
+  return out
+}
+
+export function fakeProcessSources(
+  seed: Partial<FakeProcessData> = {},
+  options: FakeProcessSourcesOptions = {},
+): {
   readonly sources: ProcessSources
   readonly data: FakeProcessData
 } {
+  const immutable = options.immutable ?? false
   const data: FakeProcessData = {
     tasks: [],
     descendants: [],
@@ -240,6 +281,117 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
     a: { startedAt: number; id: string },
     b: { startedAt: number; id: string },
   ) => b.startedAt - a.startedAt || b.id.localeCompare(a.id)
+
+  // Lazy immutable indexes (built at most once when `immutable: true`).
+  let taskByIdIdx: Map<string, FakeTask> | undefined
+  let nonDeletedTasksSortedIdx: FakeTask[] | undefined
+  let nodeRunsByTaskIdx: Map<string, ProcessNodeRunRow[]> | undefined
+  let nodeRunByIdIdx: Map<string, ProcessNodeRunRow> | undefined
+  let wrappersByTaskIdx: Map<string, ProcessWrapperRow[]> | undefined
+  let descendantsByUnitIdx: Map<string, ProcessDescendantRow[]> | undefined
+  let descendantsByTaskIdx: Map<string, ProcessDescendantRow[]> | undefined
+  let gateRoundsByTaskIdx: Map<string, ProcessTaskGateRoundRow[]> | undefined
+  let gateTextsByTaskIdx: Map<string, ProcessTextItem[]> | undefined
+  let rostersByTaskIdx: Map<string, ProcessWorkgroupRosterRow[]> | undefined
+  let assignmentsByTaskIdx: Map<string, ProcessWorkgroupAssignmentRow[]> | undefined
+  let gateRunsByTaskIdx: Map<string, ProcessWorkgroupGateRunRow[]> | undefined
+  let gateDecisionsByTaskIdx: Map<string, ProcessWorkgroupGateDecisionRow[]> | undefined
+  let workgroupTextsByTaskIdx: Map<string, ProcessTextItem[]> | undefined
+  let alertsByTaskIdx: Map<string, ProcessAlertRow[]> | undefined
+  let openAlertsSortedIdx: ProcessAlertRow[] | undefined
+  let recoveryEventsByTaskIdx: Map<string, ProcessRecoveryEventRow[]> | undefined
+  let operationsByKeyIdx: Map<string, ProcessOperation[]> | undefined
+  let identitiesByIdIdx: Map<string, ProcessIdentity> | undefined
+  let hostByTaskIdIdx: Map<string, FakeHostTask> | undefined
+  let hostsByRoundIdIdx: Map<string, FakeHostTask[]> | undefined
+  let hostsOnlyIdx: FakeHostTask[] | undefined
+  let caseByIdIdx: Map<string, FakeCase> | undefined
+  let roundByIdIdx: Map<string, ProcessEmployeeRoundRow> | undefined
+  let roundsByCaseIdIdx: Map<string, ProcessEmployeeRoundRow[]> | undefined
+  let meteringByCaseIdIdx: Map<string, ProcessEmployeeMeteringRow[]> | undefined
+  let approvalsByCaseIdIdx: Map<string, ProcessEmployeeApprovalRow[]> | undefined
+  let eventsBySubjectIdx: Map<string, ProcessSubjectEventRow[]> | undefined
+  let employeeTextsByCaseIdIdx: Map<string, ProcessTextItem[]> | undefined
+  let followupsByTaskIdx: Map<string, FakeSystemCall[]> | undefined
+  let pendingOutboxSetIdx: Set<string> | undefined
+
+  const getTaskById = () =>
+    (taskByIdIdx ??= new Map(data.tasks.map((task) => [task.row.taskId, task])))
+  const getNonDeletedTasksSorted = () =>
+    (nonDeletedTasksSortedIdx ??= data.tasks
+      .filter((task) => task.deleted !== true)
+      .sort((a, b) =>
+        newestFirst(
+          { startedAt: a.row.startedAt, id: a.row.taskId },
+          { startedAt: b.row.startedAt, id: b.row.taskId },
+        ),
+      ))
+  const getNodeRunsByTask = () =>
+    (nodeRunsByTaskIdx ??= groupByKey(data.nodeRuns, (row) => row.taskId))
+  const getNodeRunById = () =>
+    (nodeRunByIdIdx ??= new Map(data.nodeRuns.map((row) => [row.nodeRunId, row])))
+  const getWrappersByTask = () =>
+    (wrappersByTaskIdx ??= groupByKey(data.wrappers, (row) => row.taskId))
+  const getDescendantsByUnit = () =>
+    (descendantsByUnitIdx ??= groupByKey(data.descendants, (row) => row.unitTaskId))
+  const getDescendantsByTask = () =>
+    (descendantsByTaskIdx ??= groupByKey(data.descendants, (row) => row.taskId))
+  const getGateRoundsByTask = () =>
+    (gateRoundsByTaskIdx ??= groupByKey(data.gateRounds, (row) => row.taskId))
+  const getGateTextsByTask = () =>
+    (gateTextsByTaskIdx ??= groupByKey(data.gateTexts, (item) => item.taskId))
+  const getRostersByTask = () =>
+    (rostersByTaskIdx ??= groupByKey(data.rosters, (row) => row.taskId))
+  const getAssignmentsByTask = () =>
+    (assignmentsByTaskIdx ??= groupByKey(data.assignments, (row) => row.taskId))
+  const getGateRunsByTask = () =>
+    (gateRunsByTaskIdx ??= groupByKey(data.gateRuns, (row) => row.taskId))
+  const getGateDecisionsByTask = () =>
+    (gateDecisionsByTaskIdx ??= groupByKey(data.gateDecisions, (row) => row.taskId))
+  const getWorkgroupTextsByTask = () =>
+    (workgroupTextsByTaskIdx ??= groupByKey(data.workgroupTexts, (item) => item.taskId))
+  const getAlertsByTask = () => (alertsByTaskIdx ??= groupByKey(data.alerts, (row) => row.taskId))
+  const getOpenAlertsSorted = () =>
+    (openAlertsSortedIdx ??= data.alerts
+      .filter((row) => row.resolvedAt === null)
+      .sort((a, b) => b.detectedAt - a.detectedAt || b.id.localeCompare(a.id)))
+  const getRecoveryEventsByTask = () =>
+    (recoveryEventsByTaskIdx ??= groupByKey(data.recoveryEvents, (row) => row.taskId))
+  const getOperationsByKey = () =>
+    (operationsByKeyIdx ??= groupByKey(
+      data.operations,
+      (op) => `${op.subjectKind}\u0000${op.subjectId}`,
+    ))
+  const getIdentitiesById = () =>
+    (identitiesByIdIdx ??= new Map(data.identities.map((id) => [id.id, id])))
+  const getHostByTaskId = () => {
+    if (hostByTaskIdIdx === undefined) {
+      hostByTaskIdIdx = new Map()
+      for (const host of data.hostTasks) {
+        if (!hostByTaskIdIdx.has(host.taskId)) hostByTaskIdIdx.set(host.taskId, host)
+      }
+    }
+    return hostByTaskIdIdx
+  }
+  const getHostsByRoundId = () =>
+    (hostsByRoundIdIdx ??= groupByKey(data.hostTasks, (row) => row.roundId))
+  const getCaseById = () =>
+    (caseByIdIdx ??= new Map(data.cases.map((entry) => [entry.row.caseId, entry])))
+  const getRoundById = () =>
+    (roundByIdIdx ??= new Map(data.rounds.map((row) => [row.roundId, row])))
+  const getRoundsByCaseId = () =>
+    (roundsByCaseIdIdx ??= groupByKey(data.rounds, (row) => row.caseId))
+  const getMeteringByCaseId = () =>
+    (meteringByCaseIdIdx ??= groupByKey(data.metering, (row) => row.caseId))
+  const getApprovalsByCaseId = () =>
+    (approvalsByCaseIdIdx ??= groupByKey(data.approvals, (row) => row.caseId))
+  const getEventsBySubject = () =>
+    (eventsBySubjectIdx ??= groupByKey(data.events, (event) => event.subjectRef))
+  const getEmployeeTextsByCaseId = () =>
+    (employeeTextsByCaseIdIdx ??= groupByKey(data.employeeTexts, (item) => item.caseId))
+  const getFollowupsByTask = () =>
+    (followupsByTaskIdx ??= groupByKey(data.followups, (row) => row.taskId))
+  const getPendingOutboxSet = () => (pendingOutboxSetIdx ??= new Set(data.pendingOutboxCases))
 
   // RFC-630: the engine reads call slices and model slices. A test may still seed the RFC-616
   // `usage` rows: each becomes one call slice (its tokens as input tokens) of a default agent and
@@ -324,11 +476,14 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
     },
     async systemCalls(taskIds: readonly string[], kind: string): Promise<SystemCallSlice[]> {
       const ids = bounded(taskIds)
-      return kind === 'clarify-followup'
-        ? data.followups
-            .filter((row) => ids.has(row.taskId))
-            .map((row, index) => ({ ...row, id: row.id ?? `followup-${row.taskId}-${index}` }))
-        : []
+      if (kind !== 'clarify-followup') return []
+      const matched = immutable
+        ? collectFromIndex(getFollowupsByTask(), ids)
+        : data.followups.filter((row) => ids.has(row.taskId))
+      return matched.map((row, index) => ({
+        ...row,
+        id: row.id ?? `followup-${row.taskId}-${index}`,
+      }))
     },
     async usageSince() {
       return data.usageSince
@@ -414,12 +569,19 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
 
   // RFC-630: the case a round belongs to, and the host tasks that are not seeded as units.
   const caseOfRound = (roundId: string) => {
+    if (immutable) {
+      const round = getRoundById().get(roundId)
+      return round === undefined ? undefined : getCaseById().get(round.caseId)
+    }
     const round = data.rounds.find((item) => item.roundId === roundId)
     return round === undefined
       ? undefined
       : data.cases.find((item) => item.row.caseId === round.caseId)
   }
-  const ownHost = (taskId: string) => data.hostTasks.find((item) => item.taskId === taskId)
+  const ownHost = (taskId: string) =>
+    immutable
+      ? getHostByTaskId().get(taskId)
+      : data.hostTasks.find((item) => item.taskId === taskId)
   const hostCaseOf = (host: FakeHostTask): string | null =>
     host.caseId !== undefined ? host.caseId : (caseOfRound(host.roundId)?.row.caseId ?? null)
   const hostOwner = (host: FakeHostTask): string | null =>
@@ -431,15 +593,30 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
 
   // RFC-633: what the projection's reads see of the seeded tasks. A host task that is also a
   // `FakeTask` is that task; a deleted `FakeTask` is gone, as a soft-deleted row is to the lists.
-  const isUnitTask = (taskId: string) => data.tasks.some((task) => task.row.taskId === taskId)
+  const isUnitTask = (taskId: string) =>
+    immutable ? getTaskById().has(taskId) : data.tasks.some((task) => task.row.taskId === taskId)
   const hostStartedAt = (host: FakeHostTask) =>
     host.startedAt ?? caseOfRound(host.roundId)?.row.createdAt ?? 0
-  const hostsOnly = () =>
-    data.hostTasks.filter(
+  const hostsOnly = () => {
+    if (immutable) {
+      if (hostsOnlyIdx === undefined) {
+        const seen = new Set<string>()
+        const unitTasks = getTaskById()
+        hostsOnlyIdx = []
+        for (const host of data.hostTasks) {
+          if (unitTasks.has(host.taskId) || seen.has(host.taskId)) continue
+          seen.add(host.taskId)
+          hostsOnlyIdx.push(host)
+        }
+      }
+      return hostsOnlyIdx
+    }
+    return data.hostTasks.filter(
       (host, index, all) =>
         !isUnitTask(host.taskId) &&
         all.findIndex((other) => other.taskId === host.taskId) === index,
     )
+  }
   const listedTasks = () => [
     ...data.tasks
       .filter((task) => task.deleted !== true)
@@ -469,7 +646,10 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
   /** The units a seeded descendant row puts above the task. */
   const unitsAbove = (taskId: string) => [
     ...new Set(
-      data.descendants.filter((row) => row.taskId === taskId).map((row) => row.unitTaskId),
+      (immutable
+        ? (getDescendantsByTask().get(taskId) ?? [])
+        : data.descendants.filter((row) => row.taskId === taskId)
+      ).map((row) => row.unitTaskId),
     ),
   ]
   const caseIdsWhere = (
@@ -504,6 +684,22 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
   const sources: ProcessSources = {
     tasks: {
       async units(viewer, query) {
+        if (immutable) {
+          const out: ProcessTaskUnitRow[] = []
+          for (const task of getNonDeletedTasksSorted()) {
+            if (
+              task.row.startedAt >= query.from &&
+              task.row.startedAt < query.to &&
+              query.kinds.includes(task.kind) &&
+              (query.subjectId === undefined || task.row.subjectId === query.subjectId) &&
+              sees(viewer, task.row.ownerUserId, task.collaborators)
+            ) {
+              out.push(rowOf(task))
+              if (out.length >= query.limit) break
+            }
+          }
+          return out
+        }
         return newestRows(
           visibleUnits(viewer, query).filter(
             (task) => task.row.startedAt >= query.from && task.row.startedAt < query.to,
@@ -512,6 +708,25 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
         )
       },
       async activeUnits(viewer, query) {
+        if (immutable) {
+          const out: ProcessTaskUnitRow[] = []
+          for (const task of getNonDeletedTasksSorted()) {
+            const matchPhase =
+              query.phase === 'open'
+                ? OPEN_TASK_STATUSES.includes(task.row.status)
+                : task.row.status === 'interrupted'
+            if (
+              matchPhase &&
+              query.kinds.includes(task.kind) &&
+              (query.subjectId === undefined || task.row.subjectId === query.subjectId) &&
+              sees(viewer, task.row.ownerUserId, task.collaborators)
+            ) {
+              out.push(rowOf(task))
+              if (out.length >= query.limit) break
+            }
+          }
+          return out
+        }
         return newestRows(
           visibleUnits(viewer, query).filter((task) =>
             query.phase === 'open'
@@ -522,7 +737,9 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
         )
       },
       async unit(viewer, taskId) {
-        const task = data.tasks.find((item) => item.row.taskId === taskId)
+        const task = immutable
+          ? getTaskById().get(taskId)
+          : data.tasks.find((item) => item.row.taskId === taskId)
         if (task === undefined) {
           // The internal host of a round (or of an action) is not a unit: it names its case.
           const host = ownHost(taskId)
@@ -538,29 +755,39 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async lineage(viewer, taskIds) {
         const ids = bounded(taskIds)
-        const rows: ProcessTaskLineageRow[] = data.tasks
-          .filter((task) => ids.has(task.row.taskId))
-          .map((task) => {
-            // A workflow a digital employee runs as a tool carries its round.
-            const host = data.hostTasks.find((item) => item.taskId === task.row.taskId)
-            return {
-              taskId: task.row.taskId,
-              name: task.row.name,
-              subjectKind: task.kind,
-              subjectId: task.row.subjectId,
-              subjectName: task.row.subjectName,
-              subjectRevision: task.row.subjectRevision,
-              origin: task.row.origin,
-              ownerUserId: task.row.ownerUserId,
-              startedAt: task.row.startedAt,
-              employeeRoundId: host?.roundId ?? null,
-              employeeCaseId: host === undefined ? null : hostCaseOf(host),
-              visible: sees(viewer, task.row.ownerUserId, task.collaborators),
-              deleted: task.deleted === true,
-            }
-          })
-        for (const host of data.hostTasks) {
-          if (!ids.has(host.taskId) || rows.some((row) => row.taskId === host.taskId)) continue
+        const matchedTasks = immutable
+          ? [...ids]
+              .map((id) => getTaskById().get(id))
+              .filter((task): task is FakeTask => task !== undefined)
+          : data.tasks.filter((task) => ids.has(task.row.taskId))
+        const rows: ProcessTaskLineageRow[] = matchedTasks.map((task) => {
+          // A workflow a digital employee runs as a tool carries its round.
+          const host = ownHost(task.row.taskId)
+          return {
+            taskId: task.row.taskId,
+            name: task.row.name,
+            subjectKind: task.kind,
+            subjectId: task.row.subjectId,
+            subjectName: task.row.subjectName,
+            subjectRevision: task.row.subjectRevision,
+            origin: task.row.origin,
+            ownerUserId: task.row.ownerUserId,
+            startedAt: task.row.startedAt,
+            employeeRoundId: host?.roundId ?? null,
+            employeeCaseId: host === undefined ? null : hostCaseOf(host),
+            visible: sees(viewer, task.row.ownerUserId, task.collaborators),
+            deleted: task.deleted === true,
+          }
+        })
+        const seen = new Set(rows.map((row) => row.taskId))
+        const hostCandidates = immutable
+          ? [...ids]
+              .map((id) => getHostByTaskId().get(id))
+              .filter((host): host is FakeHostTask => host !== undefined)
+          : data.hostTasks
+        for (const host of hostCandidates) {
+          if (!ids.has(host.taskId) || seen.has(host.taskId)) continue
+          seen.add(host.taskId)
           const caseRow = caseOfRound(host.roundId)
           rows.push({
             taskId: host.taskId,
@@ -582,13 +809,15 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async descendants(taskIds) {
         const ids = bounded(taskIds)
+        if (immutable) return collectFromIndex(getDescendantsByUnit(), ids)
         return data.descendants.filter((row) => ids.has(row.unitTaskId))
       },
       async executions(taskIds) {
         const ids = bounded(taskIds)
         const grouped = new Map<string, ProcessExecutionRow>()
-        for (const run of data.nodeRuns) {
-          if (!ids.has(run.taskId)) continue
+        const runs = immutable ? collectFromIndex(getNodeRunsByTask(), ids) : data.nodeRuns
+        for (const run of runs) {
+          if (!immutable && !ids.has(run.taskId)) continue
           const key = [
             run.taskId,
             run.nodeId,
@@ -616,7 +845,9 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async wrappers(taskIds, options) {
         const ids = bounded(taskIds)
-        const rows = data.wrappers.filter((row) => ids.has(row.taskId))
+        const rows = immutable
+          ? collectFromIndex(getWrappersByTask(), ids)
+          : data.wrappers.filter((row) => ids.has(row.taskId))
         // Like the real reader: without counts nothing inside a wrapper is read.
         return options?.counts === false
           ? rows.map((row) => ({ ...row, rounds: 0, shards: 0 }))
@@ -624,19 +855,22 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async nodeRuns(taskIds, filter) {
         const ids = bounded(taskIds)
-        return data.nodeRuns.filter(
-          (run) =>
-            ids.has(run.taskId) &&
-            (filter?.nodeIds === undefined || filter.nodeIds.includes(run.nodeId)),
-        )
+        const base = immutable
+          ? collectFromIndex(getNodeRunsByTask(), ids)
+          : data.nodeRuns.filter((run) => ids.has(run.taskId))
+        return filter?.nodeIds === undefined
+          ? base
+          : base.filter((run) => filter.nodeIds!.includes(run.nodeId))
       },
       async attempts(taskIds) {
         const ids = bounded(taskIds)
         // The fake has no retry index of its own: the n-th run of a node (and shard) of a task,
         // in mint order, is its n-th execution — what the real ledger records for ordinary runs.
         const seen = new Map<string, number>()
-        return [...data.nodeRuns]
-          .filter((run) => ids.has(run.taskId))
+        const matched = immutable
+          ? collectFromIndex(getNodeRunsByTask(), ids)
+          : data.nodeRuns.filter((run) => ids.has(run.taskId))
+        return matched
           .sort((a, b) => (a.taskId === b.taskId ? a.seq - b.seq : a.taskId < b.taskId ? -1 : 1))
           .map((run) => {
             const key = `${run.taskId}\u0000${run.nodeId}\u0000${run.shardKey ?? ''}`
@@ -650,13 +884,14 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async reactionHostTasks(roundIds) {
         const ids = bounded(roundIds)
-        return data.hostTasks
-          .filter((row) => ids.has(row.roundId))
-          .map((row) => ({
-            roundId: row.roundId,
-            taskId: row.taskId,
-            subjectKind: row.subjectKind ?? 'digital-employee',
-          }))
+        const rows = immutable
+          ? collectFromIndex(getHostsByRoundId(), ids)
+          : data.hostTasks.filter((row) => ids.has(row.roundId))
+        return rows.map((row) => ({
+          roundId: row.roundId,
+          taskId: row.taskId,
+          subjectKind: row.subjectKind ?? 'digital-employee',
+        }))
       },
       // RFC-633: the projection's reads. No viewer; a deleted `FakeTask` is absent.
       async projectionLookup(taskIds) {
@@ -749,6 +984,18 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
         return starts.length === 0 ? null : Math.min(...starts)
       },
       async tasksOfNodeRuns(nodeRunIds) {
+        if (immutable) {
+          const idx = getNodeRunById()
+          const seen = new Set<string>()
+          const out: Array<{ nodeRunId: string; taskId: string }> = []
+          for (const id of nodeRunIds) {
+            if (seen.has(id)) continue
+            seen.add(id)
+            const run = idx.get(id)
+            if (run !== undefined) out.push({ nodeRunId: run.nodeRunId, taskId: run.taskId })
+          }
+          return out
+        }
         const ids = new Set(nodeRunIds)
         return data.nodeRuns
           .filter((run) => ids.has(run.nodeRunId))
@@ -783,18 +1030,22 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
     workgroups: {
       async rosters(taskIds) {
         const ids = bounded(taskIds)
+        if (immutable) return collectFromIndex(getRostersByTask(), ids)
         return data.rosters.filter((row) => ids.has(row.taskId))
       },
       async assignments(taskIds) {
         const ids = bounded(taskIds)
+        if (immutable) return collectFromIndex(getAssignmentsByTask(), ids)
         return data.assignments.filter((row) => ids.has(row.taskId))
       },
       async gateRuns(taskIds) {
         const ids = bounded(taskIds)
+        if (immutable) return collectFromIndex(getGateRunsByTask(), ids)
         return data.gateRuns.filter((row) => ids.has(row.taskId))
       },
       async gateDecisions(taskIds) {
         const ids = bounded(taskIds)
+        if (immutable) return collectFromIndex(getGateDecisionsByTask(), ids)
         return data.gateDecisions.filter((row) => ids.has(row.taskId))
       },
       async activity(taskIds) {
@@ -805,22 +1056,25 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async texts(taskIds) {
         const ids = bounded(taskIds)
+        if (immutable) return collectFromIndex(getWorkgroupTextsByTask(), ids)
         return data.workgroupTexts.filter((item) => item.taskId !== null && ids.has(item.taskId))
       },
     },
     gates: {
       async rounds(taskIds, options) {
         const ids = bounded(taskIds)
-        return data.gateRounds
-          .filter((row) => ids.has(row.taskId))
-          .map((row) => (options.measures ? row : { ...row, measures: {}, people: [] }))
+        const base = immutable
+          ? collectFromIndex(getGateRoundsByTask(), ids)
+          : data.gateRounds.filter((row) => ids.has(row.taskId))
+        return options.measures ? base : base.map((row) => ({ ...row, measures: {}, people: [] }))
       },
       async texts(taskIds, wanted) {
         const ids = bounded(taskIds)
         const kinds: readonly ProcessTextSource[] = wanted
-        return data.gateTexts.filter(
-          (item) => item.taskId !== null && ids.has(item.taskId) && kinds.includes(item.source),
-        )
+        const base = immutable
+          ? collectFromIndex(getGateTextsByTask(), ids)
+          : data.gateTexts.filter((item) => item.taskId !== null && ids.has(item.taskId))
+        return base.filter((item) => kinds.includes(item.source))
       },
     },
     employees: {
@@ -860,37 +1114,46 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
           .slice(0, query.limit)
       },
       async case(viewer, caseId) {
-        const item = data.cases.find((entry) => entry.row.caseId === caseId)
+        const item = immutable
+          ? getCaseById().get(caseId)
+          : data.cases.find((entry) => entry.row.caseId === caseId)
         return item && sees(viewer, item.row.ownerUserId, item.members) ? item.row : null
       },
       async casesOfRounds(viewer, roundIds) {
         const ids = bounded(roundIds)
-        return data.rounds
-          .filter((round) => ids.has(round.roundId))
-          .flatMap((round) => {
-            const item = data.cases.find((entry) => entry.row.caseId === round.caseId)
-            return item === undefined
-              ? []
-              : [
-                  {
-                    roundId: round.roundId,
-                    caseId: item.row.caseId,
-                    employeeId: item.row.employeeId,
-                    caseStartedAt: item.row.createdAt,
-                    origin: item.row.origin,
-                    ownerUserId: item.row.ownerUserId,
-                    employeeRevision: item.row.employeeRevision,
-                    visible: sees(viewer, item.row.ownerUserId, item.members),
-                  },
-                ]
-          })
+        const matchedRounds = immutable
+          ? [...ids]
+              .map((id) => getRoundById().get(id))
+              .filter((r): r is ProcessEmployeeRoundRow => r !== undefined)
+          : data.rounds.filter((round) => ids.has(round.roundId))
+        return matchedRounds.flatMap((round) => {
+          const item = immutable
+            ? getCaseById().get(round.caseId)
+            : data.cases.find((entry) => entry.row.caseId === round.caseId)
+          return item === undefined
+            ? []
+            : [
+                {
+                  roundId: round.roundId,
+                  caseId: item.row.caseId,
+                  employeeId: item.row.employeeId,
+                  caseStartedAt: item.row.createdAt,
+                  origin: item.row.origin,
+                  ownerUserId: item.row.ownerUserId,
+                  employeeRevision: item.row.employeeRevision,
+                  visible: sees(viewer, item.row.ownerUserId, item.members),
+                },
+              ]
+        })
       },
       async rounds(caseIds) {
         const ids = bounded(caseIds)
+        if (immutable) return collectFromIndex(getRoundsByCaseId(), ids)
         return data.rounds.filter((row) => ids.has(row.caseId))
       },
       async metering(caseIds) {
         const ids = bounded(caseIds)
+        if (immutable) return collectFromIndex(getMeteringByCaseId(), ids)
         return data.metering.filter((row) => ids.has(row.caseId))
       },
       transitions(events) {
@@ -911,6 +1174,7 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async approvals(caseIds) {
         const ids = bounded(caseIds)
+        if (immutable) return collectFromIndex(getApprovalsByCaseId(), ids)
         return data.approvals.filter((row) => ids.has(row.caseId))
       },
       async humanFeedbackCounts(caseIds) {
@@ -924,6 +1188,7 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async texts(caseIds) {
         const ids = bounded(caseIds)
+        if (immutable) return collectFromIndex(getEmployeeTextsByCaseId(), ids)
         return data.employeeTexts.filter((item) => item.caseId !== null && ids.has(item.caseId))
       },
       // RFC-633: the projection's reads. No viewer.
@@ -1001,41 +1266,51 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       },
       async outboxPending(caseIds) {
         const ids = bounded(caseIds)
+        if (immutable) {
+          const pending = getPendingOutboxSet()
+          const out = new Set<string>()
+          for (const id of ids) if (pending.has(id)) out.add(id)
+          return out
+        }
         return new Set(data.pendingOutboxCases.filter((caseId) => ids.has(caseId)))
       },
     },
     events: {
       async history(subjectType, subjectRefs) {
         const ids = bounded(subjectRefs)
-        return subjectType === 'digital-employee.case'
-          ? data.events.filter((event) => ids.has(event.subjectRef))
-          : []
+        if (subjectType !== 'digital-employee.case') return []
+        if (immutable) return collectFromIndex(getEventsBySubject(), ids)
+        return data.events.filter((event) => ids.has(event.subjectRef))
       },
     },
     // RFC-630: no viewer, like the real facts; oldest first per task, open ones newest first.
     alerts: {
       async alerts(taskIds) {
         const ids = bounded(taskIds)
-        return data.alerts
-          .filter((row) => ids.has(row.taskId))
-          .sort(
-            (a, b) =>
-              a.taskId.localeCompare(b.taskId) ||
-              a.detectedAt - b.detectedAt ||
-              a.id.localeCompare(b.id),
-          )
+        const rows = immutable
+          ? collectFromIndex(getAlertsByTask(), ids)
+          : data.alerts.filter((row) => ids.has(row.taskId))
+        return rows.sort(
+          (a, b) =>
+            a.taskId.localeCompare(b.taskId) ||
+            a.detectedAt - b.detectedAt ||
+            a.id.localeCompare(b.id),
+        )
       },
       async openAlerts(limit) {
-        const open = data.alerts
-          .filter((row) => row.resolvedAt === null)
-          .sort((a, b) => b.detectedAt - a.detectedAt || b.id.localeCompare(a.id))
+        const open = immutable
+          ? getOpenAlertsSorted()
+          : data.alerts
+              .filter((row) => row.resolvedAt === null)
+              .sort((a, b) => b.detectedAt - a.detectedAt || b.id.localeCompare(a.id))
         return { rows: open.slice(0, Math.max(0, Math.floor(limit))), total: open.length }
       },
       async recoveryEvents(taskIds) {
         const ids = bounded(taskIds)
-        return data.recoveryEvents
-          .filter((row) => ids.has(row.taskId))
-          .sort((a, b) => a.taskId.localeCompare(b.taskId) || a.at - b.at)
+        const rows = immutable
+          ? collectFromIndex(getRecoveryEventsByTask(), ids)
+          : data.recoveryEvents.filter((row) => ids.has(row.taskId))
+        return rows.sort((a, b) => a.taskId.localeCompare(b.taskId) || a.at - b.at)
       },
     },
     calls,
@@ -1047,6 +1322,18 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       async touch() {},
       async bySubjects(subjectKind, subjectIds, actions) {
         const ids = bounded(subjectIds)
+        if (immutable) {
+          const idx = getOperationsByKey()
+          const out: ProcessOperation[] = []
+          for (const id of ids) {
+            const list = idx.get(`${subjectKind}\u0000${id}`)
+            if (list === undefined) continue
+            for (const op of list) {
+              if (actions === undefined || actions.includes(op.action)) out.push(op)
+            }
+          }
+          return out
+        }
         return data.operations.filter(
           (operation) =>
             operation.subjectKind === subjectKind &&
@@ -1057,6 +1344,18 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
     },
     identities: {
       async identities(userIds) {
+        if (immutable) {
+          const idx = getIdentitiesById()
+          const seen = new Set<string>()
+          const out: ProcessIdentity[] = []
+          for (const id of userIds) {
+            if (seen.has(id)) continue
+            seen.add(id)
+            const entry = idx.get(id)
+            if (entry !== undefined) out.push(entry)
+          }
+          return out
+        }
         return data.identities.filter((identity) => userIds.includes(identity.id))
       },
     },

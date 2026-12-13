@@ -20,20 +20,18 @@
 //   routes/clarify.ts:271-297   defer ⇒ sealRoundQuestions(autoStage) 且**不** resumeTask
 //   shared/task-questions.ts:48 phase 词汇：pending 待指派 / staged 待下发
 
-import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let nodeRunId: string
 let baseIteration: number
@@ -89,18 +87,11 @@ const ANSWERS = [
   { questionId: 'q-lang', selectedOptionIndices: [0], selectedOptionLabels: [], customText: '' },
 ]
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-ctrlchan-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 control channel fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  // 每次运行独立的 stub 状态目录：clarify stub 的轮次计数是标记**文件**，
-  // 缺省落 `/tmp/aw-e2e-clarify-state` 且比整次运行活得久（见
-  // `e2e/human-gate-optimistic-locks.spec.ts` 里记的那处假 flaky）。
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-ctrlchan-state-'))
-  daemon = await startDaemon({
-    stubMode: 'clarify',
-    extraEnv: { CLARIFY_STUB_STATE: stubState },
-  })
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -195,10 +186,9 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
-  for (const path of [repoDir, stubState]) {
+  if (repoDir !== undefined) {
     try {
-      rmSync(path, { recursive: true, force: true })
+      rmSync(repoDir, { recursive: true, force: true })
     } catch {
       /* best-effort */
     }

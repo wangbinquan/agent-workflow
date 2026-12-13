@@ -27,9 +27,9 @@
 //     但没有验证过**排除**与**字段裁剪**。IAM-41 补的正是这两件。
 //   * `e2e/rfc099-ownership-acl.spec.ts:219-221` 同理：真搜索、真点中，零裁剪断言。
 
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -39,12 +39,8 @@ const PASSWORD = 'Rfc319UsersPass!1'
 let daemon: DaemonHandle
 let sequence = 0
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 // ---------------------------------------------------------------------------

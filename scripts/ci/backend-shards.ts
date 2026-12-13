@@ -2,7 +2,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { SHARED_CORPUS_CLUSTER_FILES } from './backend-shared-pool'
+import { isKnownPureSqliteBackendTest, SHARED_CORPUS_CLUSTER_FILES } from './backend-shared-pool'
 
 export type BackendTestTier = 'core' | 'migration' | 'all'
 
@@ -344,6 +344,11 @@ export function planBackendShards(
   const unknownFiles: string[] = []
   const pinnedSet = new Set<string>()
 
+  const lookupWeight = (file: string): number => {
+    const known = weights[file]
+    return typeof known === 'number' && Number.isFinite(known) && known >= 0 ? known : defaultMs
+  }
+
   const weightOf = (file: string): number => {
     const known = weights[file]
     if (typeof known === 'number' && Number.isFinite(known) && known >= 0) return known
@@ -409,38 +414,121 @@ export function planBackendShards(
   // RFC-632: internal LPT load array incorporates Shard 1's pre-test `opencode` install cost
   // without perturbing the reported file-weight sum in `estimatedShardMs`.
   const lptLoads = [...estimatedShardMs]
-  if ((tier === 'core' || tier === 'all') && total > 1 && assignments[0]!.length > 0) {
-    const setupOffset = options?.shard1SetupOffsetMs ?? SHARD_1_SETUP_OFFSET_MS
-    if (Number.isFinite(setupOffset) && setupOffset > 0) {
-      lptLoads[0]! += setupOffset
-    }
+  const applyShard1Offset =
+    (tier === 'core' || tier === 'all') && total > 1 && assignments[0]!.length > 0
+  const setupOffset = options?.shard1SetupOffsetMs ?? SHARD_1_SETUP_OFFSET_MS
+  if (applyShard1Offset && Number.isFinite(setupOffset) && setupOffset > 0) {
+    lptLoads[0]! += setupOffset
   }
 
   let currentEmptyShards = emptyShardCount
-  for (let idx = 0; idx < remaining.length; idx++) {
-    const { file, ms } = remaining[idx]!
-    const remainingCount = remaining.length - idx
-    const mustFillEmpty = currentEmptyShards > 0 && remainingCount <= currentEmptyShards
-    let best = -1
-    for (let candidate = 0; candidate < total; candidate++) {
-      if (mustFillEmpty && assignments[candidate]!.length > 0) continue
-      if (best === -1) {
-        best = candidate
-        continue
-      }
-      const candMs = lptLoads[candidate]!
-      const bestMs = lptLoads[best]!
-      if (
-        candMs < bestMs ||
-        (candMs === bestMs && assignments[candidate]!.length === 0 && assignments[best]!.length > 0)
-      ) {
-        best = candidate
-      }
+
+  if (tier === 'migration' || tier === 'all') {
+    // RFC-700 T1b: 2-stage PG-first LPT for tiers with a separate `--pg-workers` bottleneck.
+    // Stage 1 balances PG-using files across shards (eliminating ~200-270s PG skew);
+    // Stage 2 fills pure-SQLite files into the least total-loaded shards.
+    const pgLoads = assignments.map((bucket) =>
+      bucket.reduce(
+        (sum, file) => sum + (isKnownPureSqliteBackendTest(file) ? 0 : lookupWeight(file)),
+        0,
+      ),
+    )
+    if (tier === 'all' && applyShard1Offset && Number.isFinite(setupOffset) && setupOffset > 0) {
+      // Scale Shard 1's setup offset proportionally to `pgWorkers / workers` (3/4) so Shard 1's
+      // PG workload also finishes in lockstep with Shards 2..N.
+      pgLoads[0]! += Math.round(setupOffset * 0.75)
     }
-    if (assignments[best]!.length === 0) currentEmptyShards--
-    assignments[best]!.push(file)
-    lptLoads[best]! += ms
-    estimatedShardMs[best]! += ms
+
+    const pgRemaining = remaining.filter((entry) => !isKnownPureSqliteBackendTest(entry.file))
+    const nonPgRemaining = remaining.filter((entry) => isKnownPureSqliteBackendTest(entry.file))
+    let remainingTotal = remaining.length
+
+    for (const { file, ms } of pgRemaining) {
+      const mustFillEmpty = currentEmptyShards > 0 && remainingTotal <= currentEmptyShards
+      let best = -1
+      for (let candidate = 0; candidate < total; candidate++) {
+        if (mustFillEmpty && assignments[candidate]!.length > 0) continue
+        if (best === -1) {
+          best = candidate
+          continue
+        }
+        const candPg = pgLoads[candidate]!
+        const bestPg = pgLoads[best]!
+        const candLpt = lptLoads[candidate]!
+        const bestLpt = lptLoads[best]!
+        if (
+          candPg < bestPg ||
+          (candPg === bestPg && candLpt < bestLpt) ||
+          (candPg === bestPg &&
+            candLpt === bestLpt &&
+            assignments[candidate]!.length === 0 &&
+            assignments[best]!.length > 0)
+        ) {
+          best = candidate
+        }
+      }
+      if (assignments[best]!.length === 0) currentEmptyShards--
+      assignments[best]!.push(file)
+      pgLoads[best]! += ms
+      lptLoads[best]! += ms
+      estimatedShardMs[best]! += ms
+      remainingTotal--
+    }
+
+    for (const { file, ms } of nonPgRemaining) {
+      const mustFillEmpty = currentEmptyShards > 0 && remainingTotal <= currentEmptyShards
+      let best = -1
+      for (let candidate = 0; candidate < total; candidate++) {
+        if (mustFillEmpty && assignments[candidate]!.length > 0) continue
+        if (best === -1) {
+          best = candidate
+          continue
+        }
+        const candMs = lptLoads[candidate]!
+        const bestMs = lptLoads[best]!
+        if (
+          candMs < bestMs ||
+          (candMs === bestMs &&
+            assignments[candidate]!.length === 0 &&
+            assignments[best]!.length > 0)
+        ) {
+          best = candidate
+        }
+      }
+      if (assignments[best]!.length === 0) currentEmptyShards--
+      assignments[best]!.push(file)
+      lptLoads[best]! += ms
+      estimatedShardMs[best]! += ms
+      remainingTotal--
+    }
+  } else {
+    for (let idx = 0; idx < remaining.length; idx++) {
+      const { file, ms } = remaining[idx]!
+      const remainingCount = remaining.length - idx
+      const mustFillEmpty = currentEmptyShards > 0 && remainingCount <= currentEmptyShards
+      let best = -1
+      for (let candidate = 0; candidate < total; candidate++) {
+        if (mustFillEmpty && assignments[candidate]!.length > 0) continue
+        if (best === -1) {
+          best = candidate
+          continue
+        }
+        const candMs = lptLoads[candidate]!
+        const bestMs = lptLoads[best]!
+        if (
+          candMs < bestMs ||
+          (candMs === bestMs &&
+            assignments[candidate]!.length === 0 &&
+            assignments[best]!.length > 0)
+        ) {
+          best = candidate
+        }
+      }
+      if (assignments[best]!.length === 0) currentEmptyShards--
+      assignments[best]!.push(file)
+      lptLoads[best]! += ms
+      estimatedShardMs[best]! += ms
+    }
   }
 
   if (assignments.some((bucket) => bucket.length === 0)) {

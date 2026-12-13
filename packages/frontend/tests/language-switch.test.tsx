@@ -12,22 +12,39 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { DEFAULT_CONFIG } from '@agent-workflow/shared'
+import { DEFAULT_CONFIG, type Permission } from '@agent-workflow/shared'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LanguageSwitch } from '../src/components/LanguageSwitch'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
 import { getConfigQueryKey } from '../src/lib/config-resource'
-import { setBaseUrl, setToken, clearToken } from '../src/stores/auth'
+import { getToken, setBaseUrl, setToken, clearToken } from '../src/stores/auth'
 
-const permissionHarness = vi.hoisted(() => ({
-  permissions: new Set<string>(['settings:read', 'settings:write']),
-}))
+const permissionHarness = {
+  permissions: new Set<Permission>(['settings:read', 'settings:write']),
+}
 
-vi.mock('@/hooks/useActor', () => ({
-  usePermission: (permission: string) => permissionHarness.permissions.has(permission),
-}))
+function seedActor(qc: QueryClient): void {
+  const token = getToken()
+  if (token === null) return
+  const actor: MeResponse = {
+    user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
+    profile: {
+      displayName: 'Me',
+      gitName: 'Me',
+      email: 'me@example.test',
+      gitCommitIdentity: null,
+    },
+    source: 'session',
+    permissions: [...permissionHarness.permissions],
+    linkedIdentities: [],
+    pats: [],
+  }
+  qc.setQueryData(meQueryOptions(token).queryKey, actor)
+}
 
 function wrap(qc: QueryClient) {
+  seedActor(qc)
   return function Wrapped({ children }: { children: React.ReactNode }) {
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   }

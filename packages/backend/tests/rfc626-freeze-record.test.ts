@@ -18,7 +18,8 @@
 //     reported as `source-changed` once it is (the caller says so with `expected`);
 //   * an operator's handles keep nothing and behave as before;
 //   * rows whose foreign key dangles no longer fail an automatic freeze (§3.3).
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import type { Database } from 'bun:sqlite'
 import {
   appendFileSync,
@@ -62,7 +63,7 @@ import { createEpochSourceAdapter } from '@/modules/system-operations/infrastruc
 
 // A freeze of the frozen head takes a few seconds on CI; allow 90 s. Cases that upgrade an old
 // prefix offline set their own, longer limit.
-setDefaultTimeout(90_000)
+ensureMinDefaultTimeout(90_000)
 const OFFLINE_UPGRADE_MS = 300_000
 
 /** RFC-626 §7: every source access below is handed this; it counts whole-database digests. */

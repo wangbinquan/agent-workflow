@@ -18,7 +18,8 @@
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
-import { beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeAll, beforeEach, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -64,7 +65,7 @@ import {
   unusedDevelopmentProviders,
 } from './helpers/developmentAutomation'
 
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 // RFC-359 AC-6（收尾）：本套件迁到双引擎。**每条泳道要有自己的进程侧世界**（一个 appHome、
 // 一套真 git 仓 + bare remote），否则两条泳道会在同一块盘上互相推分支；库侧相反——

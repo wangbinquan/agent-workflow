@@ -15,8 +15,24 @@ import type {
 import { epoch2HistoryNames, installEpoch2Fixture } from './seed-epoch2'
 
 export const SEEDS = join(FIXTURES, 'seeds')
+const CANONICAL_FIXTURES_ROOT = resolve(FIXTURES)
+const CANONICAL_SEEDS_ROOT = resolve(SEEDS)
+
+function deepFreezeValue<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreezeValue(child)
+  }
+  return value
+}
+
+let cachedApprovedExemptions: readonly CoverageExemption[] | undefined
+const cachedCanonicalSeeds = new Map<string, SeedFile>()
+
 /** The generated coverage report and the historical draft are never approval authorities. */
 export function readApprovedExemptions(fixtures = FIXTURES): CoverageExemption[] {
+  const isCanonical = resolve(fixtures) === CANONICAL_FIXTURES_ROOT
+  if (isCanonical && cachedApprovedExemptions) return [...cachedApprovedExemptions]
   const file = JSON.parse(readFileSync(join(fixtures, 'exemptions.json'), 'utf8')) as {
     formatVersion: number
     entries: CoverageExemption[]
@@ -39,6 +55,10 @@ export function readApprovedExemptions(fixtures = FIXTURES): CoverageExemption[]
     )
       throw new Error(`Invalid approved exemption: ${key}`)
     seen.add(key)
+  }
+  if (isCanonical) {
+    cachedApprovedExemptions = deepFreezeValue(file.entries)
+    return [...cachedApprovedExemptions]
   }
   return file.entries
 }
@@ -142,6 +162,13 @@ export function sqliteValue(value: Json, home: string): SQLQueryBindings {
 }
 
 export function readSeed(path: string, epoch: 1 | 2, after: string): SeedFile {
+  const resolved = resolve(path)
+  const isCanonical = resolved.startsWith(`${CANONICAL_SEEDS_ROOT}${sep}`)
+  const cacheKey = `${resolved}\0${epoch}\0${after}`
+  if (isCanonical) {
+    const hit = cachedCanonicalSeeds.get(cacheKey)
+    if (hit) return hit
+  }
   const seed = JSON.parse(readFileSync(path, 'utf8')) as SeedFile
   if (seed.formatVersion !== 1 || seed.epoch !== epoch || seed.after !== after)
     throw new Error(`Wrong seed identity: ${path}`)
@@ -149,6 +176,11 @@ export function readSeed(path: string, epoch: 1 | 2, after: string): SeedFile {
     throw new Error(`Missing seed rows or provenance: ${path}`)
   if (seed.provenance.kind === 'derived-draft')
     throw new Error(`Review and curate derived draft before use: ${path}`)
+  if (isCanonical) {
+    const frozen = deepFreezeValue(seed)
+    cachedCanonicalSeeds.set(cacheKey, frozen)
+    return frozen
+  }
   return seed
 }
 

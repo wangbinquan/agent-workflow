@@ -72,7 +72,7 @@ import type {
   TaskSettlement,
   UnitOutput,
 } from '@/platform/persistence/migration/conversion/types'
-import { emptyV2Content } from './helpers/rfc395V2Harness'
+import { emptyV2Content } from './helpers/rfc395V2PureFixtures'
 import { r2Owner, r2Registry } from './helpers/rfc395R2Schema'
 
 // ---- synthetic target ---------------------------------------------------------------------

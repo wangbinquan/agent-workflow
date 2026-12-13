@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url'
 import {
   e2ePlatform,
   filterE2EDiscoveryByTier,
+  parseConfiguredE2EWorkers,
   parseE2EDiscovery,
+  parseE2EProject,
   parseE2ETier,
   parseE2ETimings,
   partitionShardFilesIntoDurationTiers,
@@ -28,12 +30,14 @@ for (let index = 0; index < args.length; index++) {
       '--timings',
       '--tier',
       '--tiers-out',
+      '--project',
+      '--workers',
     ].includes(key) ||
     !value ||
     options.has(key)
   )
     throw new Error(
-      'Usage: plan-e2e-shards.ts --report FILE --platform Linux|macOS|Windows --shard N/M --output FILE [--timings FILE] [--tier pr-full|os-core] [--tiers-out FILE]',
+      'Usage: plan-e2e-shards.ts --report FILE --platform Linux|macOS|Windows --shard N/M --output FILE [--timings FILE] [--tier pr-full|os-core|nightly-full] [--project chromium|webkit] [--workers 1..8] [--tiers-out FILE]',
     )
   options.set(key, value)
 }
@@ -45,9 +49,13 @@ const required = (name: string) => {
 const shard = /^(\d+)\/(\d+)$/.exec(required('--shard'))
 if (!shard) throw new Error('Shard must be N/M')
 const tier = parseE2ETier(options.get('--tier') ?? 'pr-full')
+const rawProject = options.get('--project')
+const project = rawProject !== undefined ? parseE2EProject(rawProject) : undefined
+const expectedWorkers = parseConfiguredE2EWorkers(options.get('--workers'))
 const discovered = parseE2EDiscovery(
   JSON.parse(readFileSync(required('--report'), 'utf8')),
   repoRoot,
+  project ?? 'chromium',
 )
 const tests = filterE2EDiscoveryByTier(discovered, tier)
 const timings = parseE2ETimings(
@@ -66,6 +74,12 @@ const plan = planE2EShards(
   Number(shard[2]),
   process.env.GITHUB_SHA ?? null,
   tier,
+  project !== undefined || expectedWorkers !== undefined
+    ? {
+        ...(project !== undefined ? { project } : {}),
+        ...(expectedWorkers !== undefined ? { expectedWorkers } : {}),
+      }
+    : undefined,
 )
 writeFileSync(required('--output'), `${JSON.stringify(plan, null, 2)}\n`)
 const tiersOut = options.get('--tiers-out')
@@ -74,9 +88,10 @@ if (tiersOut) {
     plan.assignments[plan.shard.current - 1]!,
     timings,
     plan.platform,
+    plan.project ?? 'chromium',
   )
   writeFileSync(tiersOut, `${JSON.stringify(tiers, null, 2)}\n`)
 }
 console.log(
-  `E2E ${plan.platform} [${plan.tier}] ${plan.shard.current}/${plan.shard.total}: ${plan.assignments[plan.shard.current - 1]!.length}/${new Set(tests.map((test) => test.file)).size} files; discovery ${plan.discoveryDigest}; ${plan.unknownFiles.length} unmeasured files use ${timings.defaultMs}ms`,
+  `E2E ${plan.platform} [${plan.tier}${plan.project ? `:${plan.project}` : ''}] ${plan.shard.current}/${plan.shard.total}: ${plan.assignments[plan.shard.current - 1]!.length}/${new Set(tests.map((test) => test.file)).size} files; discovery ${plan.discoveryDigest}; ${plan.unknownFiles.length} unmeasured files use ${timings.defaultMs}ms`,
 )

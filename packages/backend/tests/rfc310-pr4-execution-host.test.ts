@@ -18,7 +18,9 @@ import { o2Ports } from './helpers/o2Closure'
 
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
 import { patchTaskFixture, readTaskFixtures } from './helpers/model'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -58,7 +60,7 @@ import {
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 
@@ -183,21 +185,6 @@ async function buildHarness(): Promise<Harness> {
   }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 function runner(
   h: Harness,
   extra: { awaitScheduler?: boolean; onTerminal?: (ref: string) => void } = {},
@@ -264,7 +251,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
     const envLog = join(h.tmp, 'env.log')
     const frame = '{"protocolVersion":1,"nonce":"n0"}'
     const r = runner(h)
-    const launched = await withEnv(
+    const launched = await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ [DIGITAL_EMPLOYEE_RESULT_PORT]: frame }),
         MOCK_OPENCODE_CAPTURE_ENV_TO: envLog,
@@ -331,7 +318,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
 
   test('envelope 缺失 → 任务 failed、resultText null（protocol 判定归 DA parser）', async () => {
     const r = runner(h)
-    const launched = await withEnv({ MOCK_OPENCODE_SKIP_ENVELOPE: '1' }, () =>
+    const launched = await withScopedEnv({ MOCK_OPENCODE_SKIP_ENVELOPE: '1' }, () =>
       r.launch(launchInput(h, 'ar-noenv-1')),
     )
     expect(launched.ok).toBe(true)
@@ -346,7 +333,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
 
   test('Agent 子进程 commit 被 exact-window no-Git audit 拒绝且不 merge-back', async () => {
     const r = runner(h)
-    const launched = await withEnv(
+    const launched = await withScopedEnv(
       {
         MOCK_OPENCODE_GIT_COMMIT: '1',
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({
@@ -412,7 +399,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
 
   test('cancel：运行中 TERM→取消；重复 cancel = already-terminal；未知 ref = not-found', async () => {
     const r = runner(h, { awaitScheduler: false })
-    const launched = await withEnv({ MOCK_OPENCODE_DELAY_MS: '30000' }, () =>
+    const launched = await withScopedEnv({ MOCK_OPENCODE_DELAY_MS: '30000' }, () =>
       r.launch(launchInput(h, 'ar-cancel-1')),
     )
     expect(launched.ok).toBe(true)
@@ -447,7 +434,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
 
   test('daemon 重启收敛面：interrupted 行经 fetchOutcome 如实映射（executionRef durable）', async () => {
     const r = runner(h)
-    const launched = await withEnv(
+    const launched = await withScopedEnv(
       { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ [DIGITAL_EMPLOYEE_RESULT_PORT]: 'x' }) },
       () => r.launch(launchInput(h, 'ar-int-1')),
     )
@@ -470,7 +457,7 @@ describe('rfc310 pr4 — digital-employee host execution (real subprocess)', () 
   test('onTerminal 回调在 attempt 终态触发（DA wake-hint 注入缝）', async () => {
     const fired: string[] = []
     const r = runner(h, { awaitScheduler: true, onTerminal: (ref) => fired.push(ref) })
-    const launched = await withEnv(
+    const launched = await withScopedEnv(
       { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ [DIGITAL_EMPLOYEE_RESULT_PORT]: 'y' }) },
       () => r.launch(launchInput(h, 'ar-wake-1')),
     )

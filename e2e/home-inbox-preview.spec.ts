@@ -17,20 +17,19 @@
 //   components/home/InboxPreviewList.tsx:170-190  行是按钮，点击按 kind 落到各自详情页
 //   components/home/InboxPreviewList.tsx:110-165  partial（还有数据）出可重试的 warning 条；全挂才是 ErrorBanner
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let clarifyRoundId: string
 let clarifyNodeRunId: string
 let reviewNodeRunId: string
@@ -83,15 +82,11 @@ async function createAgent(name: string): Promise<string> {
   return a.id
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-b64-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 b64 fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-b64-state-'))
-  daemon = await startDaemon({
-    stubMode: 'clarify',
-    extraEnv: { CLARIFY_STUB_STATE: stubState },
-  })
 
   // ── 待办一：一个停在「等人回答」的澄清轮 ────────────────────────────────
   const askerId = await createAgent('rfc319-b64-asker')
@@ -256,9 +251,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('首页「等你处理」要把两类待办都摆出来，而不是只显示其中一类 @nightly', async ({ page }) => {

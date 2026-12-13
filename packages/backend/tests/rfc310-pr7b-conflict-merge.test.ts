@@ -8,7 +8,8 @@
 // conflict shortcut（-X ours/theirs、--strategy=、rebase）——冲突必须逐个人工
 // 语义解决（T79 负锁；force push 面由 rfc310-pr7-no-merge-capability-scan 锁）。
 
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -22,7 +23,7 @@ const { finish: finishConflictMerge, prepare: prepareConflictMerge } = bindConfl
   { effects: createFileConflictMergeWorkspaceEffects() },
 )
 
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 function git(cwd: string, ...args: string[]): string {
   const proc = Bun.spawnSync({

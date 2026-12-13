@@ -1,18 +1,21 @@
 // RFC-372 production UI, original HTTP routes and real TaskEngine with native mock runtime.
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import {
+  expect,
+  sharedClarifyMindmapTest as test,
+  type DaemonHandle,
+} from './shared-rfc372-mindmap-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let nodeRunId: string
 let roundIteration: number
@@ -85,15 +88,11 @@ function seedAuth(page: Page): Promise<void> {
   )
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyMindmapContext }) => {
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc372-mindmap-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 b62 fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc372-mindmap-state-'))
-  daemon = await startDaemon({
-    stubMode: 'clarify',
-    extraEnv: { CLARIFY_STUB_STATE: stubState, CLARIFY_STUB_MINDMAP: '1' },
-  })
+  daemon = clarifyMindmapContext.daemon
 
   const agentName = 'rfc372-mindmap-designer'
   const agent = await api<{ id: string }>('/api/agents', {
@@ -184,9 +183,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('one workspace: classify, follow up, refresh, confirm and submit through the original route', async ({

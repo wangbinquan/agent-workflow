@@ -642,7 +642,7 @@ describe('RFC-696 Track 4 — PG gate batching, frontend setup/dom-shared & Core
     expect(ghostRun.combinedOutput).toContain('cross-file failure')
   })
 
-  test('T4b: frontend setup.ts skips baseline restore only on fresh workers and vitest.config.ts migrated exact 25 files (104 remaining)', () => {
+  test('T4b: frontend setup.ts skips baseline restore only on fresh workers and vitest.config.ts keeps migrated RFC-696 files out of domIsolatedFiles', () => {
     const setupSrc = readFileSync(resolve(REPO_ROOT, 'packages/frontend/tests/setup.ts'), 'utf8')
     const freshIdx = setupSrc.indexOf('const isFreshWorker')
     const captureIdx = setupSrc.indexOf('const workerBaseline = getOrCaptureWorkerBaseline()')
@@ -654,7 +654,7 @@ describe('RFC-696 Track 4 — PG gate batching, frontend setup/dom-shared & Core
 
     const vitestPath = resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts')
     const domIsolated = extractStringArrayConst(vitestPath, 'domIsolatedFiles')
-    expect(domIsolated.length).toBeGreaterThanOrEqual(100)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(70)
     expect(domIsolated.length).toBeLessThanOrEqual(104)
     const domIsolatedSet = new Set(domIsolated)
     for (const migrated of MIGRATED_RFC696_FRONTEND_DOM_SHARED_FILES) {

@@ -101,6 +101,12 @@ export interface SourceManifestFixtureOptions {
   /** RFC-635: Read-only PG server URL for lightweight identity queries without allocating a scratch DB. */
   identityUrl?: string
   cacheRoot?: string | null
+  /**
+   * RFC-700 T2a: Opt-in flag allowing a test with an explicit private `cacheRoot` (testing
+   * cross-process manifest materialization/hit) to reuse the ambient `AW_OP_SOURCE_CATALOG_CACHE_DIR`
+   * for read-only PG catalog compilation while still writing & verifying the private `cacheRoot` artifact.
+   */
+  allowSharedOpCatalog?: boolean
   signal?: AbortSignal
   /** Includes admission and key hashing, not just materialization. Never exceeds beforeAll. */
   timeoutMs?: number
@@ -444,9 +450,10 @@ export function resolveRfc395SharedCatalogFile(
   cacheRoot: string | null | undefined,
   opChainDigest: string,
   postgresqlMajor: number,
+  allowSharedOpCatalog = false,
 ): string | null {
   if (cacheRoot === null) return null
-  if (cacheRoot === undefined) {
+  if (cacheRoot === undefined || allowSharedOpCatalog) {
     return resolveOpSourceCatalogCacheFile(opChainDigest, postgresqlMajor)
   }
   const trimmed = cacheRoot.trim()
@@ -555,6 +562,7 @@ export async function prepareRfc395SourceManifest(
         options.cacheRoot,
         opChainDigest,
         major,
+        options.allowSharedOpCatalog === true,
       )
 
       let verifiedCatalogs: ReferenceCatalogs | null = null

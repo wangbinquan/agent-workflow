@@ -73,10 +73,10 @@ import { liveSqlitePath } from './storage'
 //     **整族 page.route 假造**之上。本文件 EVENT-47 用真 daemon + 真损坏数据复核
 //     同一条结论，并额外要求详情页说出**具体的解析原因**。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { querySqlite, runSqlite } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 // 浏览器时区固定在一个**非 UTC、非本机默认**的时区上。EVENT-39 的核心断言之一是
 // 「spec 里记下来的时区就是创建者的时区」——如果这里跟着 runner 走，UTC runner 上
@@ -88,15 +88,14 @@ test.setTimeout(120_000)
 
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test.afterAll(async () => {
   if (daemon !== undefined) {
     // 兜底：任何一条用例中途失败都不许把总开关 / 阈值留在被改过的状态上。
     await putConfig({ scheduledTasksEnabled: true, scheduledTasksMaxFailures: 10 }).catch(() => {})
-    await daemon.stop()
   }
 })
 

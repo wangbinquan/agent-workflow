@@ -22,7 +22,7 @@ import {
   queueAfterCommit,
 } from '@/platform/persistence/databaseTransaction'
 import { acquireWriterLease, WriterLeaseTimeoutError } from '@/platform/persistence/writerLease'
-import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
+import { withScopedLogger } from './helpers/scopedLogger'
 
 function scratchDb(): DbClient {
   const db = createInMemoryDb()
@@ -292,63 +292,63 @@ describe('RFC-359 W2-T11d —— 旁观者隔离：事务在新的事件循环�
     const db = scratchDb()
     const session = createSqliteDatabaseSession(db)
     const lines: string[] = []
-    resetLoggerForTest()
-    setLoggerStdoutWriterForTest((line) => {
-      lines.push(line)
-    })
-    try {
-      let bystander: unknown = null
-      const outer = session.transaction(async () => {
-        insert(db, 'Y1')
-        // 违反约定：await 一个真正的事件循环 tick。隔离随之失效，旁观者会跑进来。
-        await new Promise((resolve) => setTimeout(resolve, 20))
-        insert(db, 'Y2')
-      })
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      try {
-        // 不是 dbTxSync，是一条裸语句——同样会落进别人开着的事务，同样必须被拦。
-        insert(db, 'bystander')
-      } catch (error) {
-        bystander = error
-      }
-      await outer
-      // drizzle 把语句层的错误包成 DrizzleError，守卫错误在 cause 上。
-      const cause = (bystander as { cause?: unknown }).cause
-      expect(cause).toBeInstanceOf(CrossContextTransactionError)
-      expect((cause as Error).message).toContain('a statement was executed')
-      expect(values(db)).toEqual(['Y1', 'Y2'])
-      expect(
-        lines.some((line) =>
-          line.includes('explicit SQLite transaction yielded to the event loop'),
-        ),
-        '跨宏任务的事务体必须留下一条带调用栈的 error 日志，否则违规不可归因',
-      ).toBe(true)
-    } finally {
-      resetLoggerForTest()
-    }
+    await withScopedLogger(
+      async (scopedLogger) => {
+        scopedLogger.setStdoutWriter((line) => {
+          lines.push(line)
+        })
+        let bystander: unknown = null
+        const outer = session.transaction(async () => {
+          insert(db, 'Y1')
+          // 违反约定：await 一个真正的事件循环 tick。隔离随之失效，旁观者会跑进来。
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          insert(db, 'Y2')
+        })
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        try {
+          // 不是 dbTxSync，是一条裸语句——同样会落进别人开着的事务，同样必须被拦。
+          insert(db, 'bystander')
+        } catch (error) {
+          bystander = error
+        }
+        await outer
+        // drizzle 把语句层的错误包成 DrizzleError，守卫错误在 cause 上。
+        const cause = (bystander as { cause?: unknown }).cause
+        expect(cause).toBeInstanceOf(CrossContextTransactionError)
+        expect((cause as Error).message).toContain('a statement was executed')
+        expect(values(db)).toEqual(['Y1', 'Y2'])
+        expect(
+          lines.some((line) =>
+            line.includes('explicit SQLite transaction yielded to the event loop'),
+          ),
+          '跨宏任务的事务体必须留下一条带调用栈的 error 日志，否则违规不可归因',
+        ).toBe(true)
+      },
+      { reset: true },
+    )
   })
 
   test('只 await 数据库操作的事务体不记 yield 日志', async () => {
     const db = scratchDb()
     const session = createSqliteDatabaseSession(db)
     const lines: string[] = []
-    resetLoggerForTest()
-    setLoggerStdoutWriterForTest((line) => {
-      lines.push(line)
-    })
-    try {
-      await session.transaction(async (tx) => {
-        insert(db, 'Q1')
-        await tx.select({ n: sql<number>`count(*)` }).from(sql.raw('rfc359_scratch'))
-        insert(db, 'Q2')
-      })
-      // 检出用的 immediate 在下一轮事件循环才跑；等它过去再断言。
-      await new Promise((resolve) => setImmediate(resolve))
-      expect(lines.filter((line) => line.includes('yielded to the event loop'))).toEqual([])
-      expect(values(db)).toEqual(['Q1', 'Q2'])
-    } finally {
-      resetLoggerForTest()
-    }
+    await withScopedLogger(
+      async (scopedLogger) => {
+        scopedLogger.setStdoutWriter((line) => {
+          lines.push(line)
+        })
+        await session.transaction(async (tx) => {
+          insert(db, 'Q1')
+          await tx.select({ n: sql<number>`count(*)` }).from(sql.raw('rfc359_scratch'))
+          insert(db, 'Q2')
+        })
+        // 检出用的 immediate 在下一轮事件循环才跑；等它过去再断言。
+        await new Promise((resolve) => setImmediate(resolve))
+        expect(lines.filter((line) => line.includes('yielded to the event loop'))).toEqual([])
+        expect(values(db)).toEqual(['Q1', 'Q2'])
+      },
+      { reset: true },
+    )
   })
 })
 

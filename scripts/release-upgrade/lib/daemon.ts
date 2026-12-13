@@ -82,9 +82,10 @@ export async function daemonEnvironment(options: DaemonOptions): Promise<NodeJS.
   mkdirSync(home, { recursive: true })
   // Per-home shim copy + settings file + stub state. Sandboxed releases (v0.16.x seatbelt)
   // scrub the runtime environment and deny the whole app home except the task worktree, run dir
-  // and repo mirrors, so all of it lives in the cache, keyed by the home path.
+  // and repo mirrors, so all of it lives under DEFAULT_CACHE (`tmpdir()`), keyed by the home path
+  // and deliberately kept out of `AW_RELEASE_UPGRADE_CACHE_DIR` so CI caches never store run state.
   const shimDirectory = join(
-    options.cacheDir ?? DEFAULT_CACHE,
+    DEFAULT_CACHE,
     'runtime-homes',
     createHash('sha256').update(home).digest('hex').slice(0, 32),
   )

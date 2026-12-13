@@ -578,8 +578,8 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
       sharedAppPool: true,
       pgSharedBatch: true,
     })
-    expect(matrixUnits).toHaveLength(3) // 8 files / batchSize 3 => 3 chunks (RFC-691 T1a)
-    expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 3)).toBe(true)
+    expect(matrixUnits).toHaveLength(2) // 8 files / batchSize 4 => 2 chunks (RFC-700 T2b)
+    expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 4)).toBe(true)
 
     // Verify deterministic prefix cleanup runs on BOTH workers=1 and workers=3 even on failure.
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc690-shard-cleanup-'))

@@ -148,7 +148,11 @@ describe('RFC-319 —— nightly 腿必须真的驱动棘轮', () => {
       NIGHTLY_CODE,
       'nightly 腿加了 grep 过滤就不再是全量，而 R1/R2 的对账只在全量上成立',
     ).not.toContain('--grep-invert')
-    expect(NIGHTLY_CODE).toContain('bun run e2e -- --shard=')
+    expect(NIGHTLY_CODE).toContain('--list --reporter=json --project=chromium')
+    expect(NIGHTLY_CODE).toContain('scripts/ci/plan-e2e-shards.ts')
+    expect(NIGHTLY_CODE).toContain('--tier nightly-full')
+    expect(NIGHTLY_CODE).toContain('bun run e2e -- --config=playwright.ci.config.ts')
+    expect(NIGHTLY_CODE).not.toContain('bun run e2e -- --shard=')
   })
 
   test('**设了 AW_E2E_ROUTE_JOURNAL**（漏了 ⇒ 采集是空操作，棘轮永远绿）', () => {

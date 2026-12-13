@@ -20,20 +20,18 @@
 //   schemas/clarify.ts:459-460       「live during drafting, frozen at submit」
 //   routes/clarify.detail.tsx:338-345 服务端草稿是协作事实源，载入时压过本地 IDB 副本
 
-import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let nodeRunId: string
 let roundId: string
@@ -76,12 +74,11 @@ const saveDraft = (questionId: string, customText: string, indices: number[] = [
     }),
   })
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-collabdraft-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 collab draft fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-collabdraft-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -175,9 +172,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('草稿是**逐题**的：写第二题不该把第一题冲掉 @nightly', async () => {

@@ -30,39 +30,36 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { setBaseUrl, setToken } from '../src/stores/auth'
+import { getToken, setBaseUrl, setToken } from '../src/stores/auth'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import { taskWizardDraftKey, taskWizardNewDraftSourceId } from '../src/lib/task-wizard-draft'
 import '../src/i18n'
-import type { ExecutionStatus } from '@agent-workflow/shared'
+import type { ExecutionStatus, Permission } from '@agent-workflow/shared'
 import { ExecutionStatusContext } from '../src/hooks/useExecutionAvailability'
 
-const permissionHarness = vi.hoisted(() => ({
-  permissions: new Set<string>(),
+const permissionHarness = {
+  permissions: new Set<Permission>(),
   gitCommitIdentity: { name: 'Me', email: 'me@example.test' } as {
     name: string
     email: string
   } | null,
-}))
+}
 
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({
-    data: {
-      user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
-      profile: {
-        displayName: 'Me',
-        email: 'me@example.test',
-        gitCommitIdentity: permissionHarness.gitCommitIdentity,
-      },
-      source: 'session',
-      permissions: [...permissionHarness.permissions],
-      linkedIdentities: [],
-      pats: [],
+function buildActor(): MeResponse {
+  return {
+    user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
+    profile: {
+      displayName: 'Me',
+      gitName: 'Me',
+      email: 'me@example.test',
+      gitCommitIdentity: permissionHarness.gitCommitIdentity,
     },
-    status: 'success',
-    fetchStatus: 'idle',
-  }),
-  usePermission: (permission: string) => permissionHarness.permissions.has(permission),
-}))
+    source: 'session',
+    permissions: [...permissionHarness.permissions],
+    linkedIdentities: [],
+    pats: [],
+  }
+}
 
 interface FetchCall {
   url: string
@@ -470,6 +467,7 @@ async function renderWizard(
     history: createMemoryHistory({ initialEntries: [initialUrl] }),
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc.setQueryData(meQueryOptions(getToken()).queryKey, buildActor())
   options.seedQueries?.(qc)
   render(
     <QueryClientProvider client={qc}>

@@ -15,6 +15,7 @@ import { initializeTaskWorkspace } from './helpers/taskWorkspaceFixture'
 import { agentFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -101,21 +102,6 @@ async function seedTask(
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 type RuntimeHarness = ReturnType<typeof makeHarness> & {
   readonly runTask: ProviderTaskExecutionTestTopology['runTask']
   readonly postgresql: boolean
@@ -138,7 +124,7 @@ async function runScenario(retries: number | undefined, h: RuntimeHarness): Prom
     edges: [],
   }
   const taskId = await seedTask(h, def, h.postgresql)
-  await withEnv(
+  await withScopedEnv(
     {
       MOCK_OPENCODE_EXPECT_FOLLOWUP_ARGV: h.argvLog,
       MOCK_OPENCODE_EXIT_CODE: '9',

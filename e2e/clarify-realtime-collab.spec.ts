@@ -22,20 +22,19 @@
 //   routes/clarify.detail.tsx:922-925    「X 刚编辑了第 N 题」提示条
 //   routes/clarify.detail.tsx:660        status !== 'awaiting_human' ⇒ readonly
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 
 interface Fixture {
   taskId: string
@@ -246,12 +245,11 @@ const plantSentinel = (page: Page) =>
 const sentinelAlive = (page: Page) =>
   page.evaluate(() => (window as unknown as { __rfc319B54?: number }).__rfc319B54 ?? null)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-rtcollab-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 realtime collab fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-rtcollab-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
   live = await makeFixture('live')
   sealed = await makeFixture('sealed')
 
@@ -268,9 +266,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('同事改了某题：这一屏不刷新就要看见提示，并把那题的值接过来 @nightly', async ({ page }) => {

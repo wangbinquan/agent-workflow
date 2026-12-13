@@ -13,13 +13,12 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../src/lib/clipboard', () => ({ copyText: vi.fn().mockResolvedValue(true) }))
-
 import { WebhookEndpointCard } from '../src/components/WebhookEndpointCard'
 import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
-import { copyText } from '../src/lib/clipboard'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+
+const copyText = vi.fn(async (_text: string) => {})
 
 const LISTED = {
   id: 'ep1',
@@ -115,7 +114,13 @@ beforeEach(async () => {
   createCalls = 0
   meRefreshGate = null
   rotateGate = null
-  vi.mocked(copyText).mockClear()
+  copyText.mockClear()
+  vi.stubGlobal(
+    'navigator',
+    Object.create(navigator, {
+      clipboard: { value: { writeText: copyText }, configurable: true },
+    }),
+  )
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = typeof input === 'string' ? input : (input as URL | Request).toString()
     const method = init?.method ?? 'GET'
@@ -157,6 +162,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

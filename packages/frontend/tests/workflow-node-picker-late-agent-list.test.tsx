@@ -10,24 +10,34 @@
 // CI run 41009133333 (WF-24 retry, Windows) showed it: the cleared search
 // brought the "Recommended" group back and the agent's row matched twice.
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Agent } from '@agent-workflow/shared'
+import type { Agent, UserPublic } from '@agent-workflow/shared'
 import { WorkflowNodePicker } from '../src/components/workflow-editor/WorkflowNodePicker'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
+import { clearToken, setToken } from '../src/stores/auth'
 
-// The real lookup needs the query client and the signed-in actor; the remount
-// depends on neither, so the lookup answers from a fixed table.
-vi.mock('../src/hooks/useUserLookup', () => ({
-  useUserLookup: () => ({
-    get: (id: string | null | undefined) =>
-      id === 'user-ada' ? { id, displayName: 'Ada' } : undefined,
-    isLoading: false,
-    isSuccess: true,
-    isError: false,
-  }),
-}))
+const ACTOR: MeResponse = {
+  user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
+  profile: { displayName: 'Me', gitName: 'Me', email: 'me@example.test', gitCommitIdentity: null },
+  source: 'session',
+  permissions: ['users:search'],
+  linkedIdentities: [],
+  pats: [],
+}
+
+const ADA_USER: UserPublic = {
+  id: 'user-ada',
+  username: 'ada',
+  displayName: 'Ada',
+  role: 'user',
+  status: 'active',
+}
+
+let queryClient: QueryClient
 
 const ownedAgents = [
   {
@@ -48,20 +58,31 @@ const ownedAgents = [
 
 const ownerlessAgents = ownedAgents.map((agent) => ({ ...agent, ownerUserId: null })) as Agent[]
 
-beforeEach(() => localStorage.clear())
-afterEach(() => cleanup())
+beforeEach(() => {
+  localStorage.clear()
+  setToken('tok')
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(meQueryOptions('tok').queryKey, ACTOR)
+  queryClient.setQueryData(['users', 'lookup', ['user-ada']], [ADA_USER])
+})
+afterEach(() => {
+  cleanup()
+  clearToken()
+})
 
 function picker(agents: Agent[]) {
   return (
-    <I18nextProvider i18n={i18n}>
-      <WorkflowNodePicker
-        open
-        agents={agents}
-        intent={{ kind: 'free', viewportPoint: { x: 0, y: 0 }, scope: { kind: 'top-level' } }}
-        onPick={vi.fn()}
-        onClose={vi.fn()}
-      />
-    </I18nextProvider>
+    <QueryClientProvider client={queryClient}>
+      <I18nextProvider i18n={i18n}>
+        <WorkflowNodePicker
+          open
+          agents={agents}
+          intent={{ kind: 'free', viewportPoint: { x: 0, y: 0 }, scope: { kind: 'top-level' } }}
+          onPick={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nextProvider>
+    </QueryClientProvider>
   )
 }
 

@@ -1,5 +1,6 @@
 // RFC-395 V3-F: unpack retains portable assets and detects the actual epoch-1 envelope.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
 import { describeV1Providers } from './helpers/rfc395V1Harness'
@@ -15,7 +16,7 @@ import type { EpochSwitchArtifactPort } from '@/platform/persistence/migration/r
 import { openFrozenSource } from '@/platform/persistence/migration/freeze/sourceAccess'
 
 // Unpacking and verifying a real frozen backup take about 7 s per CI-scaled case; allow 25 s.
-setDefaultTimeout(25000)
+ensureMinDefaultTimeout(25000)
 
 describeV1Providers(
   'RFC-395 V3 old epoch unpack',

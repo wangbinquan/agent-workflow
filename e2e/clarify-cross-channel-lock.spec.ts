@@ -23,20 +23,19 @@
 // ——要打中它得在同一个任务里造出两轮共存的澄清，clarify stub 现有的轮次标记机制做不到。
 // 这条留给后续批次（与 HUMAN-25 集中回答面板同批更顺手）。
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let nodeRunId: string
 let iteration: number
@@ -79,12 +78,11 @@ async function openClarify(page: Page): Promise<void> {
 const wrapperOf = (page: Page, questionId: string) =>
   page.locator(`[data-question-wrapper-id="${questionId}"]`)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-xchannel-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 cross-channel fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-xchannel-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -176,9 +174,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('正向对照：没被别处动过时，两题都可答 @nightly', async ({ page }) => {

@@ -1,5 +1,6 @@
 // RFC-395 II-b V1: all four reader kinds use frozen codecs, deterministic chunks and change watermarks.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { appendFileSync, readFileSync, unlinkSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { exportEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceExport'
@@ -22,7 +23,7 @@ import {
 } from '@/platform/persistence/migration/legacy/logicalDatabaseArtifact'
 
 // Frozen readers export and verify all backup bytes take about 12 s per CI-scaled case; allow 40 s.
-setDefaultTimeout(40000)
+ensureMinDefaultTimeout(40000)
 
 describeV1Providers('RFC-395 V1 source readers', (h) => {
   test('original logical-copy artifact is readable without a later backup envelope', async () => {

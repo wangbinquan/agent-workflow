@@ -27,16 +27,14 @@ import type { ProviderHttpApplication } from './helpers/providerHttpApplication'
 import { seedBuiltinRuntimes, updateRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { JS_TIMER_MAX_MS } from '@agent-workflow/shared'
-import {
-  createLogger,
-  resetLoggerForTest,
-  setLoggerStdoutWriterForTest,
-} from '@/platform/logging/logger'
+import { createLogger } from '@/platform/logging/logger'
+import { useScopedLogger } from './helpers/scopedLogger'
 
 const TOKEN = 'd'.repeat(64)
+const scopedLogger = useScopedLogger()
 
 afterEach(() => {
-  resetLoggerForTest()
+  scopedLogger.restore()
 })
 
 interface Harness {
@@ -216,7 +214,7 @@ describeEachProviderHttpApplication(
       const agent = h.executionPermits.getNodePoolSemaphore(h.poolScope, 'agent', 4)
       const script = h.executionPermits.getNodePoolSemaphore(h.poolScope, 'script', 4)
       const lines: string[] = []
-      setLoggerStdoutWriterForTest((line) => lines.push(line))
+      scopedLogger.setStdoutWriter((line) => lines.push(line))
       expect((await h.put({ logLevel: 'debug' })).status).toBe(200)
       // 未变的键由 mergeDefaults 保持既有值 → resize 到同一容量，实例不换。
       expect(agent.capacity).toBe(4)

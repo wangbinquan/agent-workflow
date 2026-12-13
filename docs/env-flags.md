@@ -158,6 +158,7 @@ define 固定为 `false`，所以同名进程变量不会暂停正式服务。
 - `AW_TEST_BATCH_MIN_TIMEOUT_MS`：RFC-696 仅由 `scripts/ci/run-backend-shard.ts` 写入、`packages/backend/tests/helpers/minDefaultTimeout.ts` 读取的共享批跑最小默认超时（毫秒），使 `ensureMinDefaultTimeout()` 单调抬升而非压低批次 `--timeout` 上限。生产代码不读取。
 - `AW_TEST_SHARED_GIT_HTTP_BATCH`：RFC-696 仅由 `scripts/ci/run-backend-shard.ts` 写入、`packages/backend/tests/helpers/gitHttpRemote.ts` 读取的常驻共享本地 Git HTTP 远端开关（`=1` 时仅在 `shared-sqlite-git-http-*` 批跑池内复用已 `unref()` 的监听句柄，每用例后经 `setup.ts` 清空认证规则）。生产代码不读取。
 - `AW_FRONTEND_TIMINGS_OUT`：RFC-696 仅由 `packages/frontend/vitest.config.ts` 与 `packages/frontend/tests/timingReporter.ts` 读取的前端 Vitest 单文件耗时 JSON 输出路径，供 `ci-work.yml:test-frontend` 采集并在 `ci-timings.yml` 自动刷新 `.github/frontend-test-timings.json`。生产代码不读取。
+- `AW_RELEASE_UPGRADE_CACHE_DIR`：RFC-700 仅由 `scripts/release-upgrade/lib/binaries.ts` 读取的跨 run 历史发行版二进制/checksum 只读缓存目录（`runtime-homes/` 运行态目录显式保持在 `tmpdir()` 下不进缓存），供 `release-upgrade-nightly.yml` 挂载 `actions/cache@v6` 复用。生产代码不读取。
 
 ## 同形非 env（TS 符号 / 构建期注入 / 模板哨兵——**不是**环境变量）
 

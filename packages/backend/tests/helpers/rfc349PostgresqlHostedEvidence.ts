@@ -486,8 +486,8 @@ export const RFC349_T10_REGRESSION_COVERAGE_OWNERS = Object.freeze([
     lane: 'e2e',
     evidenceRole: 'ui-transport-full-regression',
     ownerWorkflow: 'e2e-full-nightly.yml',
-    command: 'bun run e2e -- --shard=${{ matrix.shard }}/4 --workers=1',
-    // 同为全量档：不加任何 `--grep-invert`，`@nightly` 照跑。
+    command: 'bun run e2e -- --config=playwright.ci.config.ts',
+    // 同为全量档：不加任何 `--grep-invert`，`@nightly` 照跑（RFC-700 T1c 切加权分片）。
     strongerBecause: 'shard: [1, 2, 3, 4]',
   },
 ] as const)

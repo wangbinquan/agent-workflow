@@ -28,12 +28,14 @@
 //   AC13  a sealed round's footer leads to the decision summary and to the task result.
 //   AC15  the journey itself: skips, an empty category filled, answering in the panel.
 // It also passes through AC04 (a generated question says where it came from).
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import type { Locator, Page } from '@playwright/test'
+import {
+  expect,
+  sharedClarifyMindmapTest as test,
+  type DaemonHandle,
+} from './shared-rfc372-mindmap-fixture'
+import { readFileSync } from 'node:fs'
 import { WORKFLOW_SCHEMA_VERSION } from '../packages/shared/src/schemas/workflow'
-import { startDaemon, type DaemonHandle } from './harness'
 
 test.setTimeout(300_000)
 
@@ -56,7 +58,6 @@ const READABLE_SCALE = 0.85
 const CARD_WIDTH = 236
 
 let daemon: DaemonHandle
-let state: string
 let promptOut: string
 
 interface Question {
@@ -157,26 +158,9 @@ function clarifyAnswersIn(prompt: string): { title: string; answer: string }[] {
   }))
 }
 
-test.beforeAll(async () => {
-  state = mkdtempSync(join(tmpdir(), 'aw-rfc490-journey-'))
-  // The stand-in writes every prompt it is given to this file, so after the task is done
-  // it holds the prompt of the final run.
-  promptOut = join(state, 'last-prompt.txt')
-  daemon = await startDaemon({
-    stubMode: 'clarify',
-    extraEnv: {
-      CLARIFY_STUB_STATE: join(state, 'rounds'),
-      CLARIFY_STUB_MINDMAP: '1',
-      AW_STUB_PROMPT_OUT: promptOut,
-    },
-  })
-  // The background memory distiller drives the same stand-in; it must not overwrite the
-  // prompt this journey reads back.
-  await api('/api/config', { memoryDistillerEnabled: false }, 'PUT')
-})
-test.afterAll(async () => {
-  await daemon?.stop()
-  if (state) rmSync(state, { recursive: true, force: true })
+test.beforeAll(async ({ clarifyMindmapContext }) => {
+  daemon = clarifyMindmapContext.daemon
+  promptOut = clarifyMindmapContext.promptOut
 })
 
 test('first-round mindmap: reasons in the side panel, two skips, an empty category filled, review and the final prompt', async ({

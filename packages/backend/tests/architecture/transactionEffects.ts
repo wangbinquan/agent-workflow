@@ -618,11 +618,25 @@ export function scanTransactionEffects(
 ): TransactionEffectScan {
   const root = slash(options.sourceRoot).replace(/\/+$/, '') + '/'
   const repoRoot = root.replace(/packages\/backend\/src\/$/, '')
+  const locatedFileCache = new Map<string, Located>()
   const locateFile = (fileName: string): Located => {
+    const cached = locatedFileCache.get(fileName)
+    if (cached !== undefined) return cached
     const file = slash(fileName)
-    return { file, source: file.startsWith(root) ? file.slice(root.length) : null }
+    const entry: Located = { file, source: file.startsWith(root) ? file.slice(root.length) : null }
+    locatedFileCache.set(fileName, entry)
+    return entry
   }
-  const locate = (node: ts.Node): Located => locateFile(node.getSourceFile().fileName)
+  const locatedSourceFileCache = new Map<ts.SourceFile, Located>()
+  const locate = (node: ts.Node): Located => {
+    const sf = node.getSourceFile()
+    let cached = locatedSourceFileCache.get(sf)
+    if (cached === undefined) {
+      cached = locateFile(sf.fileName)
+      locatedSourceFileCache.set(sf, cached)
+    }
+    return cached
+  }
   const sourceFiles = program
     .getSourceFiles()
     .filter((file) => locateFile(file.fileName).source !== null)
@@ -647,9 +661,10 @@ export function scanTransactionEffects(
     )
 
   // ---------- callee resolution ----------
-  const symbolDeclarations = (
+  const symbolDeclCache = new Map<ts.Symbol, ts.Node[]>()
+  const symbolDeclarationsInner = (
     symbol: ts.Symbol | undefined,
-    seen: Set<ts.Symbol> = new Set(),
+    seen: Set<ts.Symbol>,
   ): ts.Node[] => {
     if (symbol === undefined || seen.has(symbol)) return []
     seen.add(symbol)
@@ -660,7 +675,7 @@ export function scanTransactionEffects(
       } catch {
         aliased = undefined
       }
-      return symbolDeclarations(aliased, seen)
+      return symbolDeclarationsInner(aliased, seen)
     }
     const out: ts.Node[] = []
     for (const declaration of symbol.declarations ?? []) {
@@ -674,7 +689,7 @@ export function scanTransactionEffects(
             ? initializer.name
             : undefined
         if (name !== undefined)
-          out.push(...symbolDeclarations(checker.getSymbolAtLocation(name), seen))
+          out.push(...symbolDeclarationsInner(checker.getSymbolAtLocation(name), seen))
       }
       // `const { broadcast } = dependencies` → the member of the destructured value's type. The
       // pattern carries that type; its variable declaration does not (it types as `any`).
@@ -682,7 +697,7 @@ export function scanTransactionEffects(
         const key = declaration.propertyName ?? declaration.name
         if (ts.isIdentifier(key))
           out.push(
-            ...symbolDeclarations(
+            ...symbolDeclarationsInner(
               checker.getTypeAtLocation(declaration.parent).getProperty(key.text),
               seen,
             ),
@@ -690,6 +705,14 @@ export function scanTransactionEffects(
       }
     }
     return out
+  }
+  const symbolDeclarations = (symbol: ts.Symbol | undefined): ts.Node[] => {
+    if (symbol === undefined) return []
+    const cached = symbolDeclCache.get(symbol)
+    if (cached !== undefined) return cached
+    const result = symbolDeclarationsInner(symbol, new Set())
+    symbolDeclCache.set(symbol, result)
+    return result
   }
   const calleeName = (expression: ts.Expression): ts.Node | undefined => {
     const callee = skipOuter(expression)
@@ -713,7 +736,23 @@ export function scanTransactionEffects(
       declarations.every((item) => ts.isParameter(item) || ts.isPropertySignature(item))
     ) {
       try {
-        const declaration = checker.getResolvedSignature(call)?.declaration
+        // RFC-700 T3b: For non-`new` calls with a single unambiguous call signature whose
+        // declaration is present, read that declaration directly from the callee's non-nullable
+        // type without invoking `checker.getResolvedSignature(call)` (avoids generic overload
+        // resolution & argument inference heap churn). Fall back to `getResolvedSignature` for
+        // `new`, 0 signatures, overloaded (>1) signatures, or synthetic/missing declarations.
+        let declaration: ts.Node | undefined
+        if (!ts.isNewExpression(call)) {
+          const calleeType = checker.getNonNullableType(checker.getTypeAtLocation(calleeOf(call)))
+          const sigs = calleeType.getCallSignatures()
+          if (sigs.length === 1 && sigs[0]!.declaration !== undefined) {
+            declaration = sigs[0]!.declaration
+          } else {
+            declaration = checker.getResolvedSignature(call)?.declaration
+          }
+        } else {
+          declaration = checker.getResolvedSignature(call)?.declaration
+        }
         if (declaration !== undefined && !declarations.includes(declaration))
           declarations = [...declarations, declaration]
       } catch {
@@ -728,13 +767,8 @@ export function scanTransactionEffects(
 
   // ---------- function values and the declarations they are bound to ----------
   const functions: FnLike[] = []
-  for (const file of sourceFiles) {
-    const visit = (node: ts.Node): void => {
-      if (isFnLike(node)) functions.push(node)
-      ts.forEachChild(node, visit)
-    }
-    visit(file)
-  }
+  const allCallsWithArgs: ts.CallExpression[] = []
+  const allCallLikes: CallLike[] = []
   const membersOf = (literal: ts.ObjectLiteralExpression, name: string): ts.Node[] => {
     try {
       const contextual = checker.getContextualType(literal)
@@ -830,10 +864,16 @@ export function scanTransactionEffects(
     return (symbol?.declarations ?? []).filter(isFunctionValue)
   }
   // `{ notify: notifyChanged }` and `{ notifyChanged }` bind a function by reference: its
-  // declarations implement the contextual member.
+  // declarations implement the contextual member. Collected in one unified AST pass alongside
+  // `functions`, `allCallsWithArgs`, and `allCallLikes`.
   const referenceBindings = new Map<ts.Node, ts.Node[]>()
   for (const file of sourceFiles) {
     const visit = (node: ts.Node): void => {
+      if (isFnLike(node)) functions.push(node)
+      if (isCallLike(node)) {
+        allCallLikes.push(node)
+        if (ts.isCallExpression(node) && node.arguments.length > 0) allCallsWithArgs.push(node)
+      }
       if (
         (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
         ts.isObjectLiteralExpression(node.parent)
@@ -1107,58 +1147,52 @@ export function scanTransactionEffects(
     }
     return undefined
   }
-  for (const file of sourceFiles) {
-    const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && node.arguments.length > 0) {
-        const entry = runnerOf(node)
-        for (const position of [...(entry?.runner.indexes ?? [])].sort((a, b) => a - b)) {
-          const argument = node.arguments[position]
-          if (argument === undefined) continue
-          const value = skipOuter(argument)
-          let scopeRoot: FnLike | undefined
-          let callback: 'inline' | 'named' = 'inline'
-          if (isFunctionLiteral(value)) scopeRoot = value
-          else {
-            callback = 'named'
-            const name = ts.isIdentifier(value)
-              ? value
-              : ts.isPropertyAccessExpression(value)
-                ? value.name
-                : undefined
-            const declarations =
-              name === undefined ? [] : symbolDeclarations(checker.getSymbolAtLocation(name))
-            scopeRoot = declarations.map(functionValue).find((item) => item !== undefined)
-            const parameter = declarations.some(
-              (item) =>
-                ts.isParameter(item) ||
-                (ts.isBindingElement(item) && ts.isParameter(item.parent.parent)),
-            )
-            // A callback parameter is analysed at its forwarder's call sites.
-            if (scopeRoot === undefined && !parameter)
-              unresolvedCallbacks.push(
-                `${locate(node).source}:${lineOf(node)} ${value.getText().replace(/\s+/g, ' ').slice(0, 60)}`,
-              )
-          }
-          if (
-            scopeRoot !== undefined &&
-            locate(scopeRoot).source !== null &&
-            !scopeRoots.has(scopeRoot)
-          ) {
-            scopeRoots.add(scopeRoot)
-            scopes.push({
-              root: scopeRoot,
-              scope: {
-                site: `${locate(node).source}:${lineOf(node)}`,
-                entry: label(entry!.declaration),
-                callback,
-              },
-            })
-          }
-        }
+  for (const node of allCallsWithArgs) {
+    const entry = runnerOf(node)
+    for (const position of [...(entry?.runner.indexes ?? [])].sort((a, b) => a - b)) {
+      const argument = node.arguments[position]
+      if (argument === undefined) continue
+      const value = skipOuter(argument)
+      let scopeRoot: FnLike | undefined
+      let callback: 'inline' | 'named' = 'inline'
+      if (isFunctionLiteral(value)) scopeRoot = value
+      else {
+        callback = 'named'
+        const name = ts.isIdentifier(value)
+          ? value
+          : ts.isPropertyAccessExpression(value)
+            ? value.name
+            : undefined
+        const declarations =
+          name === undefined ? [] : symbolDeclarations(checker.getSymbolAtLocation(name))
+        scopeRoot = declarations.map(functionValue).find((item) => item !== undefined)
+        const parameter = declarations.some(
+          (item) =>
+            ts.isParameter(item) ||
+            (ts.isBindingElement(item) && ts.isParameter(item.parent.parent)),
+        )
+        // A callback parameter is analysed at its forwarder's call sites.
+        if (scopeRoot === undefined && !parameter)
+          unresolvedCallbacks.push(
+            `${locate(node).source}:${lineOf(node)} ${value.getText().replace(/\s+/g, ' ').slice(0, 60)}`,
+          )
       }
-      ts.forEachChild(node, visit)
+      if (
+        scopeRoot !== undefined &&
+        locate(scopeRoot).source !== null &&
+        !scopeRoots.has(scopeRoot)
+      ) {
+        scopeRoots.add(scopeRoot)
+        scopes.push({
+          root: scopeRoot,
+          scope: {
+            site: `${locate(node).source}:${lineOf(node)}`,
+            entry: label(entry!.declaration),
+            callback,
+          },
+        })
+      }
     }
-    visit(file)
   }
 
   // ---------- 3. effect tags: concrete functions transitively, one port at most ----------
@@ -1177,6 +1211,17 @@ export function scanTransactionEffects(
     }
     return target
   }
+  const directRowByDeclConstruct = new Map<ts.Node, EffectTargetRow | null>()
+  const directRowByDeclCall = new Map<ts.Node, EffectTargetRow | null>()
+  const matchEffectRow = (declaration: ts.Node, construct: boolean): EffectTargetRow | null => {
+    const cache = construct ? directRowByDeclConstruct : directRowByDeclCall
+    const cached = cache.get(declaration)
+    if (cached !== undefined) return cached
+    const target: TargetDeclaration = { ...describe(declaration), construct }
+    const row = EFFECT_TARGET_ROWS.find((item) => item.matches(target)) ?? null
+    cache.set(declaration, row)
+    return row
+  }
   const directTargetCache = new Map<
     CallLike,
     { readonly row: EffectTargetRow; readonly declaration: ts.Node } | null
@@ -1188,9 +1233,8 @@ export function scanTransactionEffects(
     if (cached !== undefined) return cached
     const construct = ts.isNewExpression(call)
     for (const declaration of targetsOf(call)) {
-      const target: TargetDeclaration = { ...describe(declaration), construct }
-      const row = EFFECT_TARGET_ROWS.find((item) => item.matches(target))
-      if (row !== undefined) {
+      const row = matchEffectRow(declaration, construct)
+      if (row !== null) {
         const hit = { row, declaration }
         directTargetCache.set(call, hit)
         return hit
@@ -1502,19 +1546,13 @@ export function scanTransactionEffects(
   })
 
   // ---------- corpus: every live row still resolves somewhere ----------
+  // Preserves exact corpus-wide coverage over ALL CallLike nodes in ALL sourceFiles.
   const resolvedTargets: Record<string, number> = Object.fromEntries(
     EFFECT_TARGET_ROWS.map((row) => [row.id, 0]),
   )
-  for (const file of sourceFiles) {
-    const visit = (node: ts.Node): void => {
-      if (isCallLike(node)) {
-        const direct = directTarget(node)
-        if (direct !== null)
-          resolvedTargets[direct.row.id] = (resolvedTargets[direct.row.id] ?? 0) + 1
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(file)
+  for (const node of allCallLikes) {
+    const direct = directTarget(node)
+    if (direct !== null) resolvedTargets[direct.row.id] = (resolvedTargets[direct.row.id] ?? 0) + 1
   }
 
   return {

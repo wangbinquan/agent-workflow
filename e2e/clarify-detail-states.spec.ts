@@ -32,20 +32,19 @@
 //   routes/clarify.detail.tsx:749-756  主查询与同伴查询各自一条可重试的错误条
 //   routes/clarify.detail.tsx:1053-1060 clarify-submitter：谁提交 + 角色
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let nodeRunId: string
 let roundIteration: number
@@ -94,15 +93,11 @@ function seedAuth(page: Page): Promise<void> {
   )
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-b62-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 b62 fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-b62-state-'))
-  daemon = await startDaemon({
-    stubMode: 'clarify',
-    extraEnv: { CLARIFY_STUB_STATE: stubState },
-  })
 
   const agentName = 'rfc319-b62-designer'
   const agent = await api<{ id: string }>('/api/agents', {
@@ -191,9 +186,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 // ---------------------------------------------------------------------------

@@ -22,20 +22,19 @@
 //   shared/prompt.ts:981-984                追问协议块里的 `<workflow-clarify nonce=...>` 格式示例
 //   routes/clarify.detail.tsx:1085-1120     停止澄清的二次确认弹窗与两个按钮
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 
 interface Fixture {
   taskId: string
@@ -226,20 +225,17 @@ async function openClarify(page: Page, nodeRunId: string): Promise<void> {
   await expect(page.getByTestId('clarify-question-q-db')).toBeVisible()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-stopctl-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 stop controls fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-stopctl-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
   toggle = await makeFixture('toggle')
   modal = await makeFixture('modal')
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('画布开关只认「提问 agent 节点」：挂到 clarify / io 节点上必须被拒，且不留下任何记录 @nightly', async () => {

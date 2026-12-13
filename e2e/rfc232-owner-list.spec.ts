@@ -1,12 +1,12 @@
 // RFC-232 — real-browser owner columns for task and scheduled-task lists.
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 const LONG_DISPLAY_NAME = `Owner Visual Validation ${'X'.repeat(104)}`
-const PEER_USERNAME = 'owner_peer'
+const PEER_USERNAME = 'owner_peer_rfc232'
 const PEER_PASSWORD = 'OwnerPeerPassword123!'
 
 interface OwnerFixtures {
@@ -22,14 +22,24 @@ interface OwnerFixtures {
 
 let daemon: DaemonHandle
 let fixtures: OwnerFixtures
+let initialAdminDisplayName = 'Administrator'
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
+  const me = await requestJson<{ user?: { displayName?: string }; displayName?: string }>(
+    '/api/auth/me',
+  )
+  initialAdminDisplayName = me.user?.displayName ?? me.displayName ?? 'Administrator'
   fixtures = await seedOwnerFixtures()
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+  if (daemon !== undefined) {
+    await requestJson('/api/auth/me/profile', {
+      method: 'PATCH',
+      body: { displayName: initialAdminDisplayName },
+    }).catch(() => {})
+  }
 })
 
 async function requestJson<T>(

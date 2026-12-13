@@ -53,6 +53,7 @@ import {
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -152,21 +153,6 @@ async function seedWorkflowAndTask(
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 function registerProviderCases1(provider: ProviderHarness) {
   let h: Harness
   let fixture: Harness | undefined
@@ -260,7 +246,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md\nb.md\nc.md' })
     const counterFile = join(h.appHome, 'fail-counter.txt')
 
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'shard-ok' }),
         MOCK_OPENCODE_FAIL_COUNTER: counterFile,
@@ -377,7 +363,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md' })
     const counterFile = join(h.appHome, 'retry-counter.txt')
 
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'recovered' }),
         MOCK_OPENCODE_FAIL_COUNTER: counterFile,
@@ -464,7 +450,7 @@ function registerProviderCases1(provider: ProviderHarness) {
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md' })
     const captureFile = join(h.appHome, 'aggregator-retry.jsonl')
 
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'ok' }),
         MOCK_OPENCODE_CRASH_FOR_agg: '1',
@@ -547,11 +533,6 @@ function registerProviderCases1(provider: ProviderHarness) {
 
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md\nb.md\nc.md' })
     const counterFile = join(h.appHome, 'fail-counter.txt')
-    const env = {
-      MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'shard-ok' }),
-      MOCK_OPENCODE_FAIL_COUNTER: counterFile,
-      MOCK_OPENCODE_FAIL_UNTIL: '1', // 仅全局第 1 次 spawn 失败（run1 的第 1 个 shard）
-    }
     const runOpts = {
       taskId,
       db: h.db,
@@ -563,7 +544,14 @@ function registerProviderCases1(provider: ProviderHarness) {
     }
 
     // ---- run 1：1/3 shard 失败 → wrapper + task failed，2 个 shard done。----
-    await withEnv(env, () => runTask(runOpts))
+    await withScopedEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'shard-ok' }),
+        MOCK_OPENCODE_FAIL_COUNTER: counterFile,
+        MOCK_OPENCODE_FAIL_UNTIL: '1', // 仅全局第 1 次 spawn 失败（run1 的第 1 个 shard）
+      },
+      () => runTask(runOpts),
+    )
 
     const { nodeRuns } = tablesOf(h.db)
     const t1 = (await readTaskFixtures(h.db, { id: taskId }))[0]
@@ -599,7 +587,14 @@ function registerProviderCases1(provider: ProviderHarness) {
     )
 
     // ---- run 2：RFC-098 B3 修复后 = 只重跑失败的 1 个 shard。----
-    await withEnv(env, () => runTask(runOpts))
+    await withScopedEnv(
+      {
+        MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'shard-ok' }),
+        MOCK_OPENCODE_FAIL_COUNTER: counterFile,
+        MOCK_OPENCODE_FAIL_UNTIL: '1',
+      },
+      () => runTask(runOpts),
+    )
 
     const t2 = (await readTaskFixtures(h.db, { id: taskId }))[0]
     expect(t2?.status).toBe('done')

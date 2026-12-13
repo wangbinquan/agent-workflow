@@ -11,34 +11,54 @@
 // 断言方式刻意是「敏感文本一个字都搜不到」而不是「占位存在」：占位存在只证明多
 // 渲染了一个块，搜不到才证明少渲染了那一堆输入框。
 
+import type { ReactElement } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import type { Permission, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import { api } from '../src/api/client'
+import { ScriptEdit } from '../src/components/canvas/inspector/ScriptEdit'
+import { CodeHostCallEdit } from '../src/components/canvas/inspector/CodeHostCallEdit'
+import { NodeInspector } from '../src/components/canvas/NodeInspector'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
+import { clearToken, setToken } from '../src/stores/auth'
 
-const permissions = vi.hoisted(() => ({ current: [] as string[] }))
+let currentPermissions: Permission[] = []
 
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({
-    data: {
-      user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
-      source: 'session',
-      permissions: permissions.current,
-      linkedIdentities: [],
-      pats: [],
+function renderWithActor(ui: ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const actor: MeResponse = {
+    user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
+    profile: {
+      displayName: 'Me',
+      gitName: 'Me',
+      email: 'me@example.test',
+      gitCommitIdentity: null,
     },
-  }),
-  usePermission: (perm: string) => permissions.current.includes(perm),
-}))
+    source: 'session',
+    permissions: [...currentPermissions],
+    linkedIdentities: [],
+    pats: [],
+  }
+  qc.setQueryData(meQueryOptions('tok').queryKey, actor)
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
+}
 
-const { ScriptEdit } = await import('../src/components/canvas/inspector/ScriptEdit')
-const { CodeHostCallEdit } = await import('../src/components/canvas/inspector/CodeHostCallEdit')
-const { NodeInspector } = await import('../src/components/canvas/NodeInspector')
+beforeEach(() => {
+  setToken('tok')
+  currentPermissions = []
+  vi.spyOn(api, 'get').mockImplementation(async (url: string) =>
+    url.includes('/api/event-center/catalog') ? ({ items: [] } as never) : ([] as never),
+  )
+})
 
 afterEach(() => {
   cleanup()
-  permissions.current = []
+  clearToken()
+  vi.restoreAllMocks()
+  currentPermissions = []
 })
 
 const SCRIPT_BODY = 'print("audit secret")'
@@ -84,7 +104,7 @@ const editProps = {
 
 describe('RFC-270 AC-11 · ScriptEdit 无 scripts:author', () => {
   test('渲染占位，且脚本正文 / 依赖 / env 一个字都搜不到', () => {
-    render(<ScriptEdit node={scriptNode} {...editProps} />)
+    renderWithActor(<ScriptEdit node={scriptNode} {...editProps} />)
     expect(screen.getByTestId('script-inspector-no-view-permission')).toBeTruthy()
     expect(document.body.textContent).not.toContain(SCRIPT_BODY)
     expect(document.body.textContent).not.toContain(SCRIPT_DEP)
@@ -95,8 +115,8 @@ describe('RFC-270 AC-11 · ScriptEdit 无 scripts:author', () => {
   })
 
   test('有 scripts:author 时表单照常渲染出正文', () => {
-    permissions.current = ['scripts:author']
-    render(<ScriptEdit node={scriptNode} {...editProps} />)
+    currentPermissions = ['scripts:author']
+    renderWithActor(<ScriptEdit node={scriptNode} {...editProps} />)
     expect(screen.queryByTestId('script-inspector-no-view-permission')).toBeNull()
     expect(screen.getByTestId('script-env-table')).toBeTruthy()
   })
@@ -104,7 +124,7 @@ describe('RFC-270 AC-11 · ScriptEdit 无 scripts:author', () => {
 
 describe('RFC-270 AC-11 / AC-12 · CodeHostCallEdit', () => {
   test('无 code-host-calls:author：占位 + path / params 搜不到 + 没有配置入口', () => {
-    render(<CodeHostCallEdit node={callNode} {...editProps} />)
+    renderWithActor(<CodeHostCallEdit node={callNode} {...editProps} />)
     expect(screen.getByTestId('code-host-inspector-no-view-permission')).toBeTruthy()
     expect(document.body.textContent).not.toContain(CALL_PATH)
     expect(document.body.textContent).not.toContain('grp/app')
@@ -113,15 +133,15 @@ describe('RFC-270 AC-11 / AC-12 · CodeHostCallEdit', () => {
 
   test('AC-12 有 author 但无 settings:read：面板在，但配置入口不渲染', () => {
     // 只看具体权限组合，不根据账户角色推断配置页能力。
-    permissions.current = ['code-host-calls:author']
-    render(<CodeHostCallEdit node={callNode} {...editProps} />)
+    currentPermissions = ['code-host-calls:author']
+    renderWithActor(<CodeHostCallEdit node={callNode} {...editProps} />)
     expect(screen.queryByTestId('code-host-inspector-no-view-permission')).toBeNull()
     expect(screen.queryByTestId('code-host-manage-connections')).toBeNull()
   })
 
   test('AC-12 两个权限都有：配置入口渲染', () => {
-    permissions.current = ['code-host-calls:author', 'settings:read']
-    render(<CodeHostCallEdit node={callNode} {...editProps} />)
+    currentPermissions = ['code-host-calls:author', 'settings:read']
+    renderWithActor(<CodeHostCallEdit node={callNode} {...editProps} />)
     const link = screen.getByTestId('code-host-manage-connections')
     expect(link.getAttribute('href')).toBe('/settings?tab=codeHosts')
   })
@@ -146,7 +166,7 @@ describe('RFC-270 · Preview 页签对两类特权节点根本不存在', () => 
   })
 
   test('选中脚本节点时 Inspector 不出现 Preview 页签', () => {
-    render(
+    renderWithActor(
       <NodeInspector
         definition={DEFINITION}
         selectedNodeId="s1"

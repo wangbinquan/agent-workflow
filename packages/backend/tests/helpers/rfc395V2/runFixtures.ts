@@ -3,7 +3,7 @@ import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/work
 import { buildDynamicWorkflowGenerateSnapshot } from '@/modules/task-execution/domain/dynamicWorkflowOrchestrator'
 import { workgroupConfig } from './taskFixtures'
 import type { V2Harness } from '../rfc395V2Harness'
-import { fixtureLookup } from '../rfc395V2Harness'
+import { fixtureLookup } from '../rfc395V2PureFixtures'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
 import {
   canonicalValue,

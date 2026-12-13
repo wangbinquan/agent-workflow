@@ -24,6 +24,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { RETRY_ATTEMPT_CAP_CEILING } from '../src/platform/contracts/retryAttemptCap'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -122,21 +123,6 @@ function singleAgentDef(agentId: string): WorkflowDefinition {
   }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 /** 每次 spawn 是否带了 `--session`（true = 续跑同一个会话）。 */
 function resumeFlags(argvLogPath: string): boolean[] {
   return readFileSync(argvLogPath, 'utf8')
@@ -167,7 +153,7 @@ describe('RFC-313 会话升级', () => {
   test('纯信封失败：接续 → 触顶升级（换会话）→ 再接续，共 (1+F)×(1+R) 次 attempt', async () => {
     const agentId = await seedAgent(h.db, 'a1')
     const taskId = await seedTask(h, singleAgentDef(agentId))
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_EXPECT_FOLLOWUP_ARGV: h.argvLog,
         MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_rfc313',
@@ -241,7 +227,7 @@ describe('RFC-313 会话升级', () => {
   test('关闭开关：sessionRestartBudget=0 时序列与 RFC-313 落地前逐格一致', async () => {
     const agentId = await seedAgent(h.db, 'a1')
     const taskId = await seedTask(h, singleAgentDef(agentId))
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_EXPECT_FOLLOWUP_ARGV: h.argvLog,
         MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_rfc313_off',
@@ -276,7 +262,7 @@ describe('RFC-313 会话升级', () => {
     // 升级预算，第三次就会变成又一次接续（--session），这条断言会立刻转红。
     const agentId = await seedAgent(h.db, 'a1')
     const taskId = await seedTask(h, singleAgentDef(agentId))
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_EXPECT_FOLLOWUP_ARGV: h.argvLog,
         MOCK_OPENCODE_EMIT_SESSION_ID: 'opc_rfc313_crash',
@@ -310,7 +296,7 @@ describe('RFC-313 会话升级', () => {
     // 「最坏 attempt 4→8」的完整含义——用户逐项确认过的正是这个上限。
     const agentId = await seedAgent(h.db, 'a1')
     const taskId = await seedTask(h, singleAgentDef(agentId))
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_EXPECT_FOLLOWUP_ARGV: h.argvLog,
         MOCK_OPENCODE_EXIT_CODE: '9', // 每次都崩溃 ⇒ RFC-042 判据恒落空 ⇒ 恒 fresh

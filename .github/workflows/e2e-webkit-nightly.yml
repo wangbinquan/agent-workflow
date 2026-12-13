@@ -202,16 +202,40 @@ jobs:
         shell: bash
         run: bunx playwright install-deps webkit
 
+      - name: Plan e2e shard (webkit, shard ${{ matrix.shard }}/4)
+        env:
+          PLAYWRIGHT_WEBKIT: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun run e2e -- --list --reporter=json --project=webkit > "$RUNNER_TEMP/e2e-discovery.json"
+          bun scripts/ci/plan-e2e-shards.ts \
+            --report "$RUNNER_TEMP/e2e-discovery.json" \
+            --platform "${{ runner.os }}" \
+            --tier nightly-full \
+            --project webkit \
+            --shard "${{ matrix.shard }}/4" \
+            --workers 2 \
+            --output "$RUNNER_TEMP/e2e-shard-plan.json" \
+            --tiers-out "$RUNNER_TEMP/e2e-shard-tiers.json"
+
       - name: Run e2e (webkit, shard ${{ matrix.shard }}/4)
         env:
           CI: 'true'
           PLAYWRIGHT_WEBKIT: '1'
-          E2E_WORKERS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '2' }}
+          AW_E2E_SHARD_PLAN: ${{ runner.temp }}/e2e-shard-plan.json
+          AW_E2E_SHARD_TIERS_JSON: ${{ runner.temp }}/e2e-shard-tiers.json
+          AW_E2E_TIMINGS_OUTPUT: ${{ runner.temp }}/e2e-timings.json
         shell: bash
-        # Hosted Ubuntu lost independent compiled daemons at two workers in multiple
-        # shards; run that runner serially while keeping macOS at two. Coverage,
-        # platform matrix, shard topology, retries and traces stay identical.
-        run: bun run e2e -- --project=webkit --shard=${{ matrix.shard }}/4 --workers="$E2E_WORKERS"
+        run: bun run e2e -- --config=playwright.ci.config.ts
+
+      - name: Upload webkit E2E shard timings
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-webkit-timings-${{ runner.os }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-timings.json
+          if-no-files-found: ignore
 
       - name: Upload Playwright trace on failure
         if: failure()

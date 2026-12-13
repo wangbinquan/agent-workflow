@@ -19,7 +19,7 @@ import {
 } from '../src/platform/background/daemonCadence'
 import { MAINTENANCE_JOB_CATALOG } from '../src/platform/background/maintenanceCatalog'
 import { startMaintenanceTicker, type TimerApi } from '../src/platform/background/maintenanceTicker'
-import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '../src/platform/logging/logger'
+import { withScopedLogger } from './helpers/scopedLogger'
 
 // ---------------------------------------------------------------------------
 // 虚拟时钟：错峰的判据必须能实证，不能靠等一小时。
@@ -254,12 +254,10 @@ describe('RFC-322 startMaintenanceTicker 语义', () => {
 describe('RFC-322 slow-tick 告警', () => {
   const withCapturedLog = async (fn: () => Promise<void>): Promise<string[]> => {
     const lines: string[] = []
-    setLoggerStdoutWriterForTest((line: string) => lines.push(line))
-    try {
+    await withScopedLogger(async (scopedLogger) => {
+      scopedLogger.setStdoutWriter((line: string) => lines.push(line))
       await fn()
-    } finally {
-      resetLoggerForTest()
-    }
+    })
     return lines
   }
 

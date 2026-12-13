@@ -28,7 +28,8 @@
 //     new store (a new process), and copies where it can neither link nor clone;
 //   * re-materialising a directory leaves the time of a registered file alone;
 //   * a logical PostgreSQL backup records the transport value rule in its manifest, and only then.
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import {
   constants,
   copyFileSync,
@@ -75,7 +76,7 @@ import { createEpochBackupAdapter } from '@/modules/system-operations/infrastruc
 import { createLocalEpochArtifacts } from '@/modules/system-operations/infrastructure/epochSwitch/fileJournal'
 
 // Freezing the frozen head and writing its backup takes a few seconds on CI; allow 60 s.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 /** RFC-626 §7: every source access and backup below is handed this; it counts whole-database digests. */
 const digests = { count: 0 }

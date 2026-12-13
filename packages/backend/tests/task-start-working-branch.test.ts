@@ -12,7 +12,8 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 
 import { readTaskFixtures, readTaskRepoFixtures } from './helpers/model'
 import { launchTestTaskWithLocalRepo as launchTestTaskWithLocalRepoBase } from './helpers/productionTaskLaunch'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,7 +36,7 @@ const ACTIVE_TASK_SETTLE_TIMEOUT_MS = 5_000
 let cleanupDir: string | undefined
 let watchdog: ReturnType<typeof setTimeout> | undefined
 
-setDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
 
 beforeEach(() => {
   cleanupDir = undefined

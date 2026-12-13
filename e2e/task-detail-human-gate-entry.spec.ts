@@ -17,20 +17,19 @@
 // fixture 用一条同时挂了澄清通道与评审节点的工作流，一个任务连着走完两道门：
 // 先停在等人回答，答完之后重跑出稿、再停在等人评审。两道门因此在同一页上先后出现。
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let clarifyNodeRunId: string
 let clarifyIteration: number
@@ -68,12 +67,11 @@ async function openTask(page: Page): Promise<void> {
   await expect(page.locator('[data-task-detail-section="node-runs"]')).toBeVisible()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-gateentry-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 gate entry fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-gateentry-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -174,9 +172,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('任务卡在等人回答时：节点表里那一行有「Answer」，别的行没有，点下去落在那一轮 @nightly', async ({

@@ -172,6 +172,11 @@ export function resolveOpSourceCatalogCacheFile(
   return join(fallbackRoot, 'op-source-catalogs', fileName)
 }
 
+const fixtureCacheReferenceCatalogMemory = new Map<
+  string,
+  { readonly bytes: Buffer; readonly catalogs: ReferenceCatalogs }
+>()
+
 export function readFixtureCacheReferenceCatalogs(
   cacheFile: string,
   chainDigest: string,
@@ -180,7 +185,16 @@ export function readFixtureCacheReferenceCatalogs(
 ): ReferenceCatalogs | null {
   try {
     const bytes = readFileSync(cacheFile)
-    return parseAndVerifyReferenceCatalogs(bytes, chainDigest, major, versions)
+    const key = `${chainDigest}|${major}|${versions.map((v) => v.plan.digest).join(',')}`
+    const cached = fixtureCacheReferenceCatalogMemory.get(key)
+    if (cached && cached.bytes.equals(bytes)) {
+      return cached.catalogs
+    }
+    const parsed = parseAndVerifyReferenceCatalogs(bytes, chainDigest, major, versions)
+    if (parsed) {
+      fixtureCacheReferenceCatalogMemory.set(key, { bytes, catalogs: parsed })
+    }
+    return parsed
   } catch {
     return null
   }

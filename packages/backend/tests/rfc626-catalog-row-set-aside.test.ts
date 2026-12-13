@@ -15,7 +15,7 @@ import {
 import { TASK_FACTS } from '@/platform/persistence/migration/conversion/lookups/keys'
 import type { ConversionRule } from '@/platform/persistence/migration/conversion/rule'
 import { RESOLUTION_CODES, type SourceRow } from '@/platform/persistence/migration/conversion/types'
-import { fixtureLookup } from './helpers/rfc395V2Harness'
+import { fixtureLookup } from './helpers/rfc395V2PureFixtures'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
 import { runRuleUnit, sourceRow } from './helpers/rfc626CatalogRuleUnit'
 

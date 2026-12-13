@@ -8,9 +8,11 @@
 // （GitHub 的 workflow 文件名）要跟着出现/消失 —— 那正是「表单知识只有一份」
 // 的可观察证据。
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
+  PERMISSIONS,
   WORKFLOW_SCHEMA_VERSION,
   WEBHOOK_TEMPLATE_VARS,
   type WorkflowDefinition,
@@ -19,22 +21,25 @@ import {
 import { CodeHostCallEdit } from '../src/components/canvas/inspector/CodeHostCallEdit'
 import type { InspectorChangeMeta } from '../src/components/canvas/inspector/historyMeta'
 import type { RuntimeTriggerParameterContract } from '../src/components/runtime-parameters/catalog'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
+import { clearToken, setToken } from '../src/stores/auth'
 
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({
-    data: {
-      user: { id: 'me', username: 'me', displayName: 'Me', role: 'admin', status: 'active' },
-      source: 'session',
-      permissions: ['code-host-calls:author'],
-      linkedIdentities: [],
-      pats: [],
-    },
-  }),
-  usePermission: () => true,
-}))
+const ACTOR: MeResponse = {
+  user: { id: 'me', username: 'me', displayName: 'Me', role: 'admin', status: 'active' },
+  profile: { displayName: 'Me', gitName: 'Me', email: 'me@example.test', gitCommitIdentity: null },
+  source: 'session',
+  permissions: [...PERMISSIONS],
+  linkedIdentities: [],
+  pats: [],
+}
+
+beforeEach(() => {
+  setToken('tok')
+})
 
 afterEach(() => {
   cleanup()
+  clearToken()
 })
 
 function node(extra: Record<string, unknown> = {}): WorkflowNode {
@@ -80,22 +85,26 @@ function renderEdit(
   n: WorkflowNode = node(),
   definition: WorkflowDefinition = { ...DEFINITION, nodes: [n] },
 ) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc.setQueryData(meQueryOptions('tok').queryKey, ACTOR)
   const patched: WorkflowNode[] = []
   const metas: InspectorChangeMeta[] = []
   const view = render(
-    <CodeHostCallEdit
-      node={n}
-      agents={[]}
-      definition={definition}
-      triggerContracts={TRIGGER_CONTRACTS}
-      onPatch={(next, meta) => {
-        patched.push(next)
-        metas.push(meta)
-      }}
-      onHistoryBoundary={() => {}}
-      onCommitDef={() => {}}
-      onTransition={() => {}}
-    />,
+    <QueryClientProvider client={qc}>
+      <CodeHostCallEdit
+        node={n}
+        agents={[]}
+        definition={definition}
+        triggerContracts={TRIGGER_CONTRACTS}
+        onPatch={(next, meta) => {
+          patched.push(next)
+          metas.push(meta)
+        }}
+        onHistoryBoundary={() => {}}
+        onCommitDef={() => {}}
+        onTransition={() => {}}
+      />
+    </QueryClientProvider>,
   )
   return { ...view, patched, metas }
 }

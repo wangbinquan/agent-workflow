@@ -33,20 +33,19 @@
 //   routes/clarify.detail.tsx:660-666  readonly ⇒ draftStatus='sealed'，footer 改口
 //   routes/clarify.detail.tsx:883-897  terminatedAs 非空 ⇒ 按 sealedCause 选文案
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let nodeRunId: string
 let roundIteration: number
@@ -88,14 +87,11 @@ async function openClarifyPage(page: Page): Promise<void> {
   await expect(page.getByTestId('clarify-question-q-db')).toBeVisible()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-sealed-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 sealed-round fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  // 每次运行独立的 stub 状态目录：clarify stub 的轮次计数是标记**文件**，缺省落
-  // `/tmp/aw-e2e-clarify-state` 且比整次运行活得久。
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-sealed-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -187,9 +183,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('任务走到终态时，开着的那一轮反问必须被封存并说明原因，而不是继续挂着等人 @nightly', async ({

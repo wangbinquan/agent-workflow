@@ -98,6 +98,7 @@ export function requireSeedCoverage(
 }
 
 export function nightlyMatrix(registry: ReleaseRegistry, negativeControl: boolean) {
+  const byTag = new Map(registry.releases.map((release) => [release.tag, release]))
   const desktop = ['macos-latest', 'windows-latest'].map((os) => ({
     os,
     id: os,
@@ -105,6 +106,7 @@ export function nightlyMatrix(registry: ReleaseRegistry, negativeControl: boolea
     shard: '',
     tags: negativeControl ? 'v0.19.2' : '',
     variants: 'sqlite,sqlite-no-sidecar',
+    needsPg: false,
   }))
   const linux = negativeControl
     ? [
@@ -115,16 +117,26 @@ export function nightlyMatrix(registry: ReleaseRegistry, negativeControl: boolea
           shard: '',
           tags: 'v0.19.2',
           variants: 'sqlite,sqlite-no-sidecar,postgresql',
+          needsPg: true,
         },
       ]
-    : registry.nightlyShards.map((shard) => ({
-        os: 'ubuntu-latest',
-        id: shard.id,
-        selection: 'nightly',
-        shard: shard.id,
-        tags: '',
-        variants: 'sqlite,sqlite-no-sidecar,postgresql,postgresql-restricted-role,chain',
-      }))
+    : registry.nightlyShards.map((shard) => {
+        const needsPg = shard.tags.some((tag) => {
+          const release = byTag.get(tag)
+          return Boolean(
+            release && !release.l2.unsupported && (release.epoch1?.postgresql || release.epoch2),
+          )
+        })
+        return {
+          os: 'ubuntu-latest',
+          id: shard.id,
+          selection: 'nightly',
+          shard: shard.id,
+          tags: '',
+          variants: 'sqlite,sqlite-no-sidecar,postgresql,postgresql-restricted-role,chain',
+          needsPg,
+        }
+      })
   const assigned = registry.nightlyShards.flatMap((s) => s.tags)
   const required = registry.releases.filter((r) => r.binaries['linux-x86_64']).map((r) => r.tag)
   if (
@@ -176,40 +188,83 @@ export function l1StartChildEnv(
   return child
 }
 
+/**
+ * RFC-700 T1d: Prioritize PG-backed L1 matrix files first (descending build index = heaviest
+ * first), followed by SQLite files (descending build index) so long PG builds never land on a
+ * solo tail at the end of `runL1Start`.
+ */
+export function orderL1StartFiles(files: readonly string[]): string[] {
+  const isPg = (file: string) => file.endsWith('-postgresql.test.ts')
+  return [...files].sort((a, b) => {
+    const pgDiff = Number(isPg(b)) - Number(isPg(a))
+    if (pgDiff !== 0) return pgDiff
+    return b.localeCompare(a)
+  })
+}
+
 async function runL1Start(registry: ReleaseRegistry): Promise<void> {
   if (!process.env.AW_TEST_POSTGRESQL_URL)
     throw new Error('L1 nightly requires the PostgreSQL service; no provider skips')
-  const files = l1StartFiles(registry)
+  const files = orderL1StartFiles(l1StartFiles(registry))
   const logs = join(REPO_ROOT, 'release-upgrade-l1-logs')
   mkdirSync(logs, { recursive: true })
   const results: { file: string; code: number; seconds: number }[] = []
-  let next = 0
+  const pending = [...files]
+  let freePgSlots = 3
+  const pgWaiters: Array<() => void> = []
+  const wakePgWaiters = () => {
+    while (pgWaiters.length > 0) pgWaiters.shift()!()
+  }
+  const isPgFile = (file: string) => file.endsWith('-postgresql.test.ts')
   await Promise.all(
-    Array.from({ length: 3 }, async () => {
+    Array.from({ length: 4 }, async () => {
       for (;;) {
-        const file = files[next++]
-        if (!file) return
+        if (pending.length === 0) return
+        let pickIdx = -1
+        let acquiredPg = false
+        if (freePgSlots > 0) {
+          pickIdx = 0
+          if (isPgFile(pending[0]!)) {
+            freePgSlots--
+            acquiredPg = true
+          }
+        } else {
+          pickIdx = pending.findIndex((file) => !isPgFile(file))
+          if (pickIdx === -1) {
+            await new Promise<void>((resolveWait) => pgWaiters.push(resolveWait))
+            continue
+          }
+        }
+        const file = pending.splice(pickIdx, 1)[0]!
+        if (pending.length === 0) wakePgWaiters()
         const started = performance.now()
-        const env = l1StartChildEnv(process.env)
-        const child = Bun.spawn(
-          [process.execPath, 'test', '--isolate', '--timeout', '600000', file],
-          {
-            cwd: REPO_ROOT,
-            env,
-            stdout: 'pipe',
-            stderr: 'pipe',
-          },
-        )
-        const deadline = setTimeout(() => child.kill('SIGKILL'), 1_500_000)
-        const [code, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ]).finally(() => clearTimeout(deadline))
-        writeFileSync(join(logs, file.split('/').at(-1)! + '.log'), stdout + stderr)
-        const result = { file, code, seconds: (performance.now() - started) / 1000 }
-        results.push(result)
-        console.log(JSON.stringify(result))
+        try {
+          const env = l1StartChildEnv(process.env)
+          const child = Bun.spawn(
+            [process.execPath, 'test', '--isolate', '--timeout', '600000', file],
+            {
+              cwd: REPO_ROOT,
+              env,
+              stdout: 'pipe',
+              stderr: 'pipe',
+            },
+          )
+          const deadline = setTimeout(() => child.kill('SIGKILL'), 1_500_000)
+          const [code, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]).finally(() => clearTimeout(deadline))
+          writeFileSync(join(logs, file.split('/').at(-1)! + '.log'), stdout + stderr)
+          const result = { file, code, seconds: (performance.now() - started) / 1000 }
+          results.push(result)
+          console.log(JSON.stringify(result))
+        } finally {
+          if (acquiredPg) {
+            freePgSlots++
+            wakePgWaiters()
+          }
+        }
       }
     }),
   )

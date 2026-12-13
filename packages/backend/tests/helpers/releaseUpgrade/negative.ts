@@ -27,7 +27,9 @@ export async function missingAliasProof(built: BuiltRelease): Promise<void> {
   )
     return
   const manifest = await prepareRfc395SourceManifest({ provider: 'sqlite' }),
-    copy = structuredClone(manifest)
+    // RFC-700 T2b: nested shallow copy avoids ~7.5 MB structuredClone while leaving
+    // the deep-frozen cached manifest untouched.
+    copy = { ...manifest, sqliteJournalAliases: { ...manifest.sqliteJournalAliases } }
   const receipt = built.release.epoch1!.sqlite.find(
     (entry) => entry.tag === '0111_rfc223_agent_refs_to_id',
   )!

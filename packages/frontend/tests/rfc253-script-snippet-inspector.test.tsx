@@ -16,32 +16,47 @@
 // The generator itself is proven runnable in
 // `packages/backend/tests/rfc253-script-snippets.test.ts`.
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import type { Agent, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  PERMISSIONS,
+  type Agent,
+  type WorkflowDefinition,
+  type WorkflowNode,
+} from '@agent-workflow/shared'
 import { ScriptEdit } from '../src/components/canvas/inspector/ScriptEdit'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
+import { clearToken, setToken } from '../src/stores/auth'
 
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({
-    data: {
-      user: { id: 'me', username: 'me', displayName: 'Me', role: 'admin', status: 'active' },
-      source: 'session',
-      permissions: ['scripts:author'],
-      linkedIdentities: [],
-      pats: [],
-    },
-  }),
-  usePermission: () => true,
-}))
+const ACTOR: MeResponse = {
+  user: { id: 'me', username: 'me', displayName: 'Me', role: 'admin', status: 'active' },
+  profile: { displayName: 'Me', gitName: 'Me', email: 'me@example.test', gitCommitIdentity: null },
+  source: 'session',
+  permissions: [...PERMISSIONS],
+  linkedIdentities: [],
+  pats: [],
+}
 
-// The parameter type must be declared: `vi.fn(async () => true)` infers a
-// zero-arg mock, so both the call below and every `mock.calls[0][0]` read fail
-// to typecheck.
-const copyText = vi.fn(async (_text: string) => true)
-vi.mock('../src/lib/clipboard', () => ({ copyText: (text: string) => copyText(text) }))
+// The parameter type must be declared: `vi.fn(async () => {})` infers a
+// zero-arg mock, so every `mock.calls[0][0]` read would fail to typecheck.
+const copyText = vi.fn(async (_text: string) => {})
+
+beforeEach(() => {
+  setToken('tok')
+  copyText.mockClear()
+  vi.stubGlobal(
+    'navigator',
+    Object.create(navigator, {
+      clipboard: { value: { writeText: copyText }, configurable: true },
+    }),
+  )
+})
 
 afterEach(() => {
   cleanup()
+  clearToken()
+  vi.unstubAllGlobals()
   copyText.mockClear()
 })
 
@@ -63,17 +78,21 @@ function renderEdit(node: WorkflowNode, edges: WorkflowDefinition['edges'] = [])
     nodes: [node],
     edges,
   } as WorkflowDefinition
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc.setQueryData(meQueryOptions('tok').queryKey, ACTOR)
   const onPatch = vi.fn()
   render(
-    <ScriptEdit
-      node={node}
-      agents={[] as Agent[]}
-      definition={definition}
-      onPatch={onPatch}
-      onCommitDef={vi.fn()}
-      onTransition={vi.fn()}
-      onHistoryBoundary={vi.fn()}
-    />,
+    <QueryClientProvider client={qc}>
+      <ScriptEdit
+        node={node}
+        agents={[] as Agent[]}
+        definition={definition}
+        onPatch={onPatch}
+        onCommitDef={vi.fn()}
+        onTransition={vi.fn()}
+        onHistoryBoundary={vi.fn()}
+      />
+    </QueryClientProvider>,
   )
   return { onPatch }
 }

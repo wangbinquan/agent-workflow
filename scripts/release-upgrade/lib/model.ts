@@ -189,6 +189,96 @@ export function l1Builds(releases: readonly ReleaseEntry[]): BuildMapping[] {
   return [...builds.values()]
 }
 
+export const DEFAULT_NIGHTLY_SHARD_COUNT = 16
+
+function nightlyReleaseWeight(release: ReleaseEntry): number {
+  if (release.l2.unsupported) return 1
+  if (release.epoch1?.postgresql) return 35
+  if (release.epoch2) return 25
+  return 10
+}
+
+function releaseNeedsPostgresql(release: ReleaseEntry): boolean {
+  return !release.l2.unsupported && Boolean(release.epoch1?.postgresql || release.epoch2)
+}
+
+/**
+ * RFC-700 T1d: Deterministically pack Linux-binary releases into `targetShards` balanced
+ * multi-tag nightly shards using 2-stage PG-first LPT over `0..targetShards-1`.
+ * Stage 1 distributes PG-capable supported releases evenly across shards (at most ceil(pg/target)
+ * per shard); Stage 2 fills SQLite-only and unsupported releases into the least loaded shards.
+ */
+export function assignNightlyShards(
+  releases: readonly ReleaseEntry[],
+  targetShards = DEFAULT_NIGHTLY_SHARD_COUNT,
+): {
+  shardByTag: Map<string, string>
+  nightlyShards: { id: string; tags: string[] }[]
+} {
+  if (!Number.isInteger(targetShards) || targetShards < 1) {
+    throw new Error(`Invalid targetShards: ${String(targetShards)}`)
+  }
+  const linuxReleases = releases.filter((release) => release.binaries['linux-x86_64'] !== undefined)
+  const shardByTag = new Map<string, string>()
+  if (linuxReleases.length === 0) return { shardByTag, nightlyShards: [] }
+
+  const shardCount = Math.min(targetShards, linuxReleases.length)
+  const width = Math.max(2, String(shardCount).length)
+  const shards = Array.from({ length: shardCount }, (_, idx) => ({
+    id: `linux-${String(idx + 1).padStart(width, '0')}`,
+    tags: [] as string[],
+    pgLoad: 0,
+    totalLoad: 0,
+  }))
+
+  const byWeightDesc = (a: ReleaseEntry, b: ReleaseEntry) =>
+    nightlyReleaseWeight(b) - nightlyReleaseWeight(a) || compareTags(b.tag, a.tag)
+  const pgReleases = linuxReleases.filter(releaseNeedsPostgresql).sort(byWeightDesc)
+  const nonPgReleases = linuxReleases
+    .filter((release) => !releaseNeedsPostgresql(release))
+    .sort(byWeightDesc)
+
+  for (const release of pgReleases) {
+    let best = 0
+    for (let idx = 1; idx < shards.length; idx++) {
+      const cand = shards[idx]!
+      const cur = shards[best]!
+      if (
+        cand.pgLoad < cur.pgLoad ||
+        (cand.pgLoad === cur.pgLoad && cand.totalLoad < cur.totalLoad)
+      ) {
+        best = idx
+      }
+    }
+    const weight = nightlyReleaseWeight(release)
+    shards[best]!.tags.push(release.tag)
+    shards[best]!.pgLoad += weight
+    shards[best]!.totalLoad += weight
+    shardByTag.set(release.tag, shards[best]!.id)
+  }
+
+  for (const release of nonPgReleases) {
+    let best = 0
+    for (let idx = 1; idx < shards.length; idx++) {
+      const cand = shards[idx]!
+      const cur = shards[best]!
+      if (cand.totalLoad < cur.totalLoad) best = idx
+    }
+    const weight = nightlyReleaseWeight(release)
+    shards[best]!.tags.push(release.tag)
+    shards[best]!.totalLoad += weight
+    shardByTag.set(release.tag, shards[best]!.id)
+  }
+
+  const nightlyShards = shards
+    .filter((shard) => shard.tags.length > 0)
+    .map((shard) => ({
+      id: shard.id,
+      tags: [...shard.tags].sort(compareTags),
+    }))
+  return { shardByTag, nightlyShards }
+}
+
 export function nativePlatform(): Platform {
   const os =
     process.platform === 'darwin'

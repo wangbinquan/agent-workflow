@@ -5,7 +5,8 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
 import { createEmployeeReactionRoundQueries } from '@/modules/digital-employee/composition'
-import { afterAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,7 +49,7 @@ import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/developme
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 const root = mkdtempSync(join(tmpdir(), 'rfc310-os-delivery-'))
 

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { LEGACY_MIGRATION_HASHES } from '../../packages/backend/src/platform/persistence/migration/epoch1/journalAliases'
 import {
+  assignNightlyShards,
   buildIdentity,
   executableName,
   httpSurfaceRegisters,
@@ -384,15 +385,15 @@ export async function generateRegistry(options: { readonly candidate?: string } 
     releases.at(-1)!.tag,
   ])
   for (const release of releases) release.l2.gate = gate.has(release.tag)
+  const { shardByTag, nightlyShards } = assignNightlyShards(releases)
+  for (const release of releases) release.l2.shard = shardByTag.get(release.tag) ?? null
   return {
     registry: {
       formatVersion: 1,
       repository: REPOSITORY,
       releases,
       l1Builds: l1Builds(releases),
-      nightlyShards: releases
-        .filter((release) => release.l2.nightly)
-        .map((release) => ({ id: release.l2.shard!, tags: [release.tag] })),
+      nightlyShards,
     },
     files,
   }

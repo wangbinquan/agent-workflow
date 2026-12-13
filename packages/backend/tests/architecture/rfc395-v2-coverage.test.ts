@@ -26,7 +26,7 @@ import { resolveContributions } from '@/platform/persistence/migration/conversio
 import { createUnitCollector } from '@/platform/persistence/migration/conversion/receipts'
 import { targetRegistryView } from '@/platform/persistence/migration/conversion/targetRows'
 import { deterministicChildId } from '@/platform/persistence/migration/conversion/ids'
-import { emptyV2Content } from '../helpers/rfc395V2Harness'
+import { emptyV2Content } from '../helpers/rfc395V2PureFixtures'
 import type { UnitOutput } from '@/platform/persistence/migration/conversion/types'
 
 function coverageViolations(

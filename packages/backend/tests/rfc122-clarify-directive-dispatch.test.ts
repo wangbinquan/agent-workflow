@@ -26,7 +26,9 @@ import {
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { launchTestTaskWithLocalRepo as launchTestTaskWithLocalRepoBase } from './helpers/productionTaskLaunch'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -66,7 +68,8 @@ const ACTIVE_TASK_SETTLE_TIMEOUT_MS = 5_000
 let cleanupCtx: (() => void) | undefined
 let watchdog: ReturnType<typeof setTimeout> | undefined
 
-setDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
+const scopedEnv = useScopedEnv()
 
 beforeEach(() => {
   cleanupCtx = undefined
@@ -150,20 +153,11 @@ let idx = 0
 async function freshCtx(): Promise<Ctx> {
   idx++
   const tmp = mkdtempSync(join(tmpdir(), `aw-rfc122-${idx}-`))
-  const previousPlanFile = process.env.SCENARIO_PLAN_FILE
-  const previousStateDir = process.env.SCENARIO_STATE_DIR
-  const previousAppHome = process.env.AGENT_WORKFLOW_HOME
   let cleaned = false
   cleanupCtx = () => {
     if (cleaned) return
     cleaned = true
     rmSync(tmp, { recursive: true, force: true })
-    if (previousPlanFile === undefined) delete process.env.SCENARIO_PLAN_FILE
-    else process.env.SCENARIO_PLAN_FILE = previousPlanFile
-    if (previousStateDir === undefined) delete process.env.SCENARIO_STATE_DIR
-    else process.env.SCENARIO_STATE_DIR = previousStateDir
-    if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousAppHome
   }
   const appHome = join(tmp, 'home')
   const repoPath = join(tmp, 'repo')
@@ -176,8 +170,8 @@ async function freshCtx(): Promise<Ctx> {
   writeFileSync(join(repoPath, 'README.md'), '# r\n')
   git('-C', repoPath, 'add', '.')
   git('-C', repoPath, '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'init')
-  process.env.SCENARIO_STATE_DIR = stateDir
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('SCENARIO_STATE_DIR', stateDir)
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
   const db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
   return {
@@ -216,7 +210,7 @@ function readTrace(stateDir: string, agent: string): TraceEntry[] {
 function writePlan(tmpHome: string, plan: Record<string, unknown[]>): void {
   const f = join(tmpHome, 'plan.json')
   writeFileSync(f, JSON.stringify(plan))
-  process.env.SCENARIO_PLAN_FILE = f
+  scopedEnv.set('SCENARIO_PLAN_FILE', f)
 }
 function opencodeCmd(): string[] {
   return ['bun', 'run', SCENARIO_STUB]

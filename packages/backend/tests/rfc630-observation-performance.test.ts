@@ -70,7 +70,7 @@ const TEST_BUDGET_MS = 300_000
 const SUMMARY_BUDGET_MS = 2_000
 const LIVE_BUDGET_MS = 1_000
 const STRICT = process.env.AW_PERF_STRICT === '1'
-const MEASURED_RUNS = 3
+const MEASURED_RUNS = STRICT ? 3 : 1
 /**
  * The scaling guard: the summary of the whole window (2,000 units) against the summary of its
  * last quarter (about 500 units of the same mix). A read model that is linear in the units

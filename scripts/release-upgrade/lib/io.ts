@@ -25,9 +25,25 @@ export function writeJson(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`)
 }
+function deepFreezeRegistry<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreezeRegistry(child)
+  }
+  return value
+}
+let cachedCanonicalRegistry: ReleaseRegistry | undefined
+const CANONICAL_REGISTRY_PATH = resolve(REGISTRY_PATH)
+
 export function readRegistry(path = REGISTRY_PATH): ReleaseRegistry {
+  const isCanonical = resolve(path) === CANONICAL_REGISTRY_PATH
+  if (isCanonical && cachedCanonicalRegistry) return cachedCanonicalRegistry
   const registry = JSON.parse(readFileSync(path, 'utf8')) as ReleaseRegistry
   if (registry.formatVersion !== 1) throw new Error('Unsupported release registry format')
+  if (isCanonical) {
+    cachedCanonicalRegistry = deepFreezeRegistry(registry)
+    return cachedCanonicalRegistry
+  }
   return registry
 }
 export function readL2Approvals(fixtures = FIXTURES): L2Approval[] {

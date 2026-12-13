@@ -3,7 +3,8 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { initializeClarifyHistory } from '@/modules/collaboration/composition/clarifyHistory'
 import { readClarifyHistory } from '@/modules/collaboration/infrastructure/clarifyHistoryProjection'
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { eq, sql } from 'drizzle-orm'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -40,7 +41,7 @@ import { buildActor } from './helpers/auth/actor'
 import { ClarifyRoundSchema } from '@agent-workflow/shared'
 
 // Slowest case took 3.38 s on CI run 40433510287 including hooks; allow 20 s.
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
 
 const definition = '{"$schema_version":6,"inputs":[],"nodes":[],"edges":[]}'
 const answers =

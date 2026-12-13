@@ -12,7 +12,8 @@
 // A refusal has to be something a person can act on: the sentence names every object that is
 // unexpected, missing or changed, and the cause of an unreadable source is text, never
 // "[object Object]".
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { Database } from 'bun:sqlite'
 import {
   existsSync,
@@ -45,7 +46,7 @@ import { createEpochSourceAdapter } from '@/modules/system-operations/infrastruc
 import { EpochSwitchError } from '@/modules/system-operations/domain/epochSwitch/model'
 
 // Installing the frozen head takes a few seconds on CI; the check itself is immediate.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const COUNTS = /count\s*\(/i
 const pragma = (database: Database, name: string) =>

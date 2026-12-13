@@ -5,11 +5,16 @@
 // the shared primitive contract below.  The AST walk resolves imports, so prose
 // and unrelated local components named "Dialog" cannot satisfy the manifest.
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { resolve, relative } from 'node:path'
-import { toPortableRelativePath } from './portable-path'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, test } from 'vitest'
+import {
+  frontendTsxFiles,
+  readFrontendParsedSrcFile,
+  readFrontendSrcFile,
+  readFrontendStylesCss,
+} from './helpers/frontendSourceCorpus'
 
 type OverlayFamily =
   | 'primitive-and-guard'
@@ -334,15 +339,6 @@ const OVERLAY_CALLSITES = {
   'components/shell/MobileNavDialog.tsx': { family: 'shell-navigation', count: 1 },
 } as const satisfies Record<string, OverlayCallsite>
 
-const SRC_ROOT = resolve(import.meta.dirname, '../src')
-
-function tsxFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = resolve(dir, entry.name)
-    return entry.isDirectory() ? tsxFiles(path) : entry.name.endsWith('.tsx') ? [path] : []
-  })
-}
-
 function isSharedOverlayImport(moduleName: string, importedName: string): boolean {
   if (importedName === 'Dialog') {
     return moduleName === '@/components/Dialog' || /(^|\/)Dialog$/.test(moduleName)
@@ -357,14 +353,11 @@ function isSharedOverlayImport(moduleName: string, importedName: string): boolea
 function findOverlayCallsites(): Map<string, number> {
   const result = new Map<string, number>()
 
-  for (const file of tsxFiles(SRC_ROOT)) {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TSX,
-    )
+  for (const rel of frontendTsxFiles()) {
+    const text = readFrontendSrcFile(rel)
+    if (!text.includes('Dialog') && !text.includes('\\u') && !text.includes('\\x')) continue
+
+    const source = readFrontendParsedSrcFile(rel).ast
     const overlayLocals = new Set<string>()
 
     for (const statement of source.statements) {
@@ -381,6 +374,8 @@ function findOverlayCallsites(): Map<string, number> {
       }
     }
 
+    if (overlayLocals.size === 0) continue
+
     let count = 0
     const visit = (node: ts.Node): void => {
       if (
@@ -393,7 +388,7 @@ function findOverlayCallsites(): Map<string, number> {
       ts.forEachChild(node, visit)
     }
     visit(source)
-    if (count > 0) result.set(toPortableRelativePath(relative(SRC_ROOT, file)), count)
+    if (count > 0) result.set(rel, count)
   }
 
   return result
@@ -429,7 +424,7 @@ describe('RFC-198 all-interface overlay UX inventory', () => {
   })
 
   test('mobile owner keeps every shared overlay viewport-bounded with reachable actions', () => {
-    const css = readFileSync(resolve(SRC_ROOT, 'styles.css'), 'utf8')
+    const css = readFrontendStylesCss()
     const start = css.indexOf('@media (max-width: 720px) {', css.indexOf('RFC-198'))
     const end = css.indexOf('/* ---- RFC-198 responsive application shell ---- */', start)
     const mobile = css.slice(start, end)

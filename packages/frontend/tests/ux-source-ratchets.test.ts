@@ -2,48 +2,20 @@
 // to regress outside an individual route test. Findings include path:line so a
 // newly added surface cannot hide behind a broad directory exception.
 
-import { readFileSync, readdirSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, test } from 'vitest'
+import {
+  frontendParsedTsFiles,
+  readFrontendStylesCss,
+  type FrontendParsedSource,
+} from './helpers/frontendSourceCorpus'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const SRC = path.resolve(here, '../src')
+const SOURCES: readonly FrontendParsedSource[] = frontendParsedTsFiles()
+const SOURCE_BY_FILE = new Map<string, FrontendParsedSource>(
+  SOURCES.map((source) => [source.file, source]),
+)
 
-interface ParsedSource {
-  file: string
-  body: string
-  ast: ts.SourceFile
-}
-
-function sourceFiles(directory = SRC): string[] {
-  return readdirSync(directory, { withFileTypes: true })
-    .flatMap((entry) => {
-      const absolute = path.join(directory, entry.name)
-      if (entry.isDirectory()) return sourceFiles(absolute)
-      return /\.(?:ts|tsx)$/.test(entry.name) ? [absolute] : []
-    })
-    .sort((a, b) => a.localeCompare(b))
-}
-
-const SOURCES: ParsedSource[] = sourceFiles().map((absolute) => {
-  const file = path.relative(SRC, absolute).split(path.sep).join('/')
-  const body = readFileSync(absolute, 'utf8')
-  return {
-    file,
-    body,
-    ast: ts.createSourceFile(
-      file,
-      body,
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-    ),
-  }
-})
-
-function lineOf(source: ParsedSource, node: ts.Node): number {
+function lineOf(source: FrontendParsedSource, node: ts.Node): number {
   return source.ast.getLineAndCharacterOfPosition(node.getStart(source.ast)).line + 1
 }
 
@@ -52,10 +24,17 @@ function walk(node: ts.Node, visitor: (node: ts.Node) => void): void {
   ts.forEachChild(node, (child) => walk(child, visitor))
 }
 
-function jsxAttribute(attributes: ts.JsxAttributes, name: string): ts.JsxAttribute | undefined {
+function jsxAttribute(
+  attributes: ts.JsxAttributes,
+  name: string,
+  sourceFile?: ts.SourceFile,
+): ts.JsxAttribute | undefined {
   return attributes.properties.find(
     (property): property is ts.JsxAttribute =>
-      ts.isJsxAttribute(property) && property.name.getText() === name,
+      ts.isJsxAttribute(property) &&
+      (ts.isIdentifier(property.name)
+        ? property.name.text === name
+        : property.name.getText(sourceFile) === name),
   )
 }
 
@@ -165,10 +144,24 @@ const SEGMENTED_ALLOWLIST = new Map([['components/Segmented.tsx', 'shared segmen
 // `workflow-node-picker__panel`）——`panel` 在本仓是个通用词，把它算成 modal 会让
 // 这条规则一上来就需要六条豁免，那就等于没规则。
 const MODAL_CHROME_RE = /(?:^|[\s-])[\w-]*__(?:overlay|backdrop|modal)(?![\w-])/
+const SEGMENTED_CLASS_RE = /(?:^|\s)segmented(?:__[\w-]+)?(?:--[\w-]+)?(?:\s|$)/
+
+/** 调用点手写阈值的形态：`searchable={<任意>.length <比较> <数字>}`。 */
+const HAND_ROLLED_THRESHOLD_RE = /\.length\s*(?:>=|<=|>|<)\s*\d+/
+
+function isHandRolledSearchThreshold(
+  attribute: ts.JsxAttribute | undefined,
+  sourceFile?: ts.SourceFile,
+): boolean {
+  const initializer = attribute?.initializer
+  if (initializer === undefined) return false
+  if (!ts.isJsxExpression(initializer) || initializer.expression === undefined) return false
+  return HAND_ROLLED_THRESHOLD_RE.test(initializer.expression.getText(sourceFile))
+}
 
 /** 一个 JSX 元素的 className 静态字符串（含无插值模板 / 单引号）。 */
-function classNameLiterals(node: ts.JsxOpeningLikeElement): string[] {
-  const attr = jsxAttribute(node.attributes, 'className')
+function classNameLiterals(node: ts.JsxOpeningLikeElement, sourceFile?: ts.SourceFile): string[] {
+  const attr = jsxAttribute(node.attributes, 'className', sourceFile)
   const initializer = attr?.initializer
   if (initializer === undefined) return []
   if (ts.isStringLiteral(initializer)) return [initializer.text]
@@ -180,102 +173,59 @@ function classNameLiterals(node: ts.JsxOpeningLikeElement): string[] {
   return out
 }
 
-describe('RFC-317 T60 —— 全前端设计系统规则（不是逐文件白名单）', () => {
-  test('原生 <select> 只能出现在两个公共下拉原语里', () => {
-    // CLAUDE.md §Frontend UI consistency：「禁止在弹窗内直接落原生 `<select>`，
-    // 原生弹层无法和周围 UI 风格对齐」。此前**没有任何守卫**执行这条——
-    // 全仓零命中不是因为大家守规矩，是因为没人拦，下一个人随手写一个就进来了。
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      if (NATIVE_SELECT_ALLOWLIST.has(source.file)) continue
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        if (!isIntrinsic(node, 'select')) return
-        violations.push(`${source.file}:${lineOf(source, node)} 原生 <select>`)
-      })
-    }
-    expect(violations, '用 components/Select.tsx 或 MultiSelect.tsx').toEqual([])
-  })
+interface SourceRatchetIndex {
+  readonly nativeSelectFiles: ReadonlySet<string>
+  readonly nativeSelectViolations: readonly string[]
+  readonly modalChromeFiles: ReadonlySet<string>
+  readonly modalChromeViolations: readonly string[]
+  readonly segmentedViolations: readonly string[]
+  readonly nativeDialogCallViolations: readonly string[]
+  readonly roleDialogViolations: readonly string[]
+  readonly bareTextInputViolations: readonly string[]
+  readonly bareTextareaViolations: readonly string[]
+  readonly standaloneTableViolations: readonly string[]
+  readonly handRolledSearchViolations: readonly string[]
+}
 
-  test('modal chrome 的 class（__overlay / __panel / __backdrop / __modal）只归 Dialog', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      if (MODAL_CHROME_ALLOWLIST.has(source.file)) continue
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        for (const literal of classNameLiterals(node)) {
-          if (!MODAL_CHROME_RE.test(literal)) continue
-          violations.push(`${source.file}:${lineOf(source, node)} 自造 modal chrome: ${literal}`)
-        }
-      })
-    }
-    expect(violations, '所有 modal / overlay 走 components/Dialog.tsx').toEqual([])
-  })
+function mayContainNativeDialogCall(text: string): boolean {
+  return (
+    text.includes('alert') ||
+    text.includes('prompt') ||
+    text.includes('confirm') ||
+    text.includes('\\u')
+  )
+}
 
-  test('`.segmented` 家族只能由公共 <Segmented> 渲染', () => {
-    // 实测反例（RFC-317 T63 同批修）：`JoinModeField` 手搓 `<div className="segmented">`
-    // 加两个 `className={... ? 'is-active' : ''}` 的按钮——而 `.segmented .is-active`
-    // 在 styles.css 里根本不存在，两个按钮在有样式的胶囊容器里完全没样式，
-    // 还丢了 radio 语义与方向键导航。
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      if (SEGMENTED_ALLOWLIST.has(source.file)) continue
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        const tag = node.tagName.getText(source.ast)
-        if (tag === 'Segmented') return
-        for (const literal of classNameLiterals(node)) {
-          if (!/(?:^|\s)segmented(?:__[\w-]+)?(?:--[\w-]+)?(?:\s|$)/.test(literal)) continue
-          violations.push(`${source.file}:${lineOf(source, node)} 手搓 segmented: ${literal}`)
-        }
-      })
-    }
-    expect(violations, '用 components/Segmented.tsx').toEqual([])
-  })
+function buildSourceRatchetIndex(sources: readonly FrontendParsedSource[]): SourceRatchetIndex {
+  const nativeSelectFiles = new Set<string>()
+  const nativeSelectViolations: string[] = []
+  const modalChromeFiles = new Set<string>()
+  const modalChromeViolations: string[] = []
+  const segmentedViolations: string[] = []
+  const nativeDialogCallViolations: string[] = []
+  const roleDialogViolations: string[] = []
+  const bareTextInputViolations: string[] = []
+  const bareTextareaViolations: string[] = []
+  const standaloneTableViolations: string[] = []
+  const handRolledSearchViolations: string[] = []
 
-  test('每条白名单都**承重**：撤掉它，那个文件立刻被报出来（否则该删）', () => {
-    // 白名单条目一旦名不副实（文件改过了、模式已经没了），它就只剩「让人以为
-    // 这里有特例」的作用。三个 allowlist 一起自证。
-    const stale: string[] = []
-    const check = (allowlist: Map<string, string>, probe: (source: ParsedSource) => boolean) => {
-      for (const file of allowlist.keys()) {
-        const source = SOURCES.find((candidate) => candidate.file === file)
-        if (source === undefined) {
-          stale.push(`${file}: 白名单指向了不存在的文件`)
-          continue
-        }
-        if (!probe(source)) stale.push(`${file}: 已经不含该模式了，这条白名单该删`)
-      }
-    }
-    check(NATIVE_SELECT_ALLOWLIST, (source) => {
-      let found = false
-      walk(source.ast, (node) => {
-        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-          if (isIntrinsic(node, 'select')) found = true
-        }
-      })
-      return found
-    })
-    check(MODAL_CHROME_ALLOWLIST, (source) => {
-      let found = false
-      walk(source.ast, (node) => {
-        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-          if (classNameLiterals(node).some((literal) => MODAL_CHROME_RE.test(literal))) found = true
-        }
-      })
-      return found
-    })
-    check(SEGMENTED_ALLOWLIST, (source) => source.body.includes('segmented__option'))
-    expect(stale).toEqual([])
-  })
-})
+  for (const source of sources) {
+    const isTsx = source.file.endsWith('.tsx')
+    const checkDialogCalls = mayContainNativeDialogCall(source.text)
+    // Pure `.ts` files parsed with `ScriptKind.TS` cannot contain JSX nodes; only the
+    // non-JSX `alert`/`prompt`/`confirm` call rule applies to them.
+    if (!isTsx && !checkDialogCalls) continue
 
-describe('RFC-198 global UX source ratchets', () => {
-  test('production has no native alert/prompt/confirm call', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      walk(source.ast, (node) => {
-        if (!ts.isCallExpression(node)) return
+    const selectAllowed = NATIVE_SELECT_ALLOWLIST.has(source.file)
+    const modalChromeAllowed = MODAL_CHROME_ALLOWLIST.has(source.file)
+    const segmentedAllowed = SEGMENTED_ALLOWLIST.has(source.file)
+    const roleDialogAllowed = ROLE_DIALOG_ALLOWLIST.has(source.file)
+    const inputAllowed = INPUT_IMPLEMENTATION_ALLOWLIST.has(source.file)
+    const textareaAllowed = source.file === 'components/Form.tsx'
+    const tableAllowed = EMBEDDED_TABLE_ALLOWLIST.has(source.file)
+
+    walk(source.ast, (node) => {
+      if (checkDialogCalls && ts.isCallExpression(node)) {
         const expression = node.expression
         const isBare = ts.isIdentifier(expression) && NATIVE_DIALOG_CALLS.has(expression.text)
         const isGlobalProperty =
@@ -284,74 +234,175 @@ describe('RFC-198 global UX source ratchets', () => {
           NATIVE_GLOBALS.has(expression.expression.text) &&
           NATIVE_DIALOG_CALLS.has(expression.name.text)
         if (isBare || isGlobalProperty) {
-          violations.push(
+          nativeDialogCallViolations.push(
             `${source.file}:${lineOf(source, node)} ${expression.getText(source.ast)}`,
           )
         }
-      })
+        return
+      }
+
+      if (!isTsx) return
+      if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
+
+      if (isIntrinsic(node, 'select')) {
+        nativeSelectFiles.add(source.file)
+        if (!selectAllowed) {
+          nativeSelectViolations.push(`${source.file}:${lineOf(source, node)} 原生 <select>`)
+        }
+      }
+
+      const literals = classNameLiterals(node, source.ast)
+      if (literals.length > 0) {
+        const tag = ts.isIdentifier(node.tagName)
+          ? node.tagName.text
+          : node.tagName.getText(source.ast)
+        for (const literal of literals) {
+          if (MODAL_CHROME_RE.test(literal)) {
+            modalChromeFiles.add(source.file)
+            if (!modalChromeAllowed) {
+              modalChromeViolations.push(
+                `${source.file}:${lineOf(source, node)} 自造 modal chrome: ${literal}`,
+              )
+            }
+          }
+          if (!segmentedAllowed && tag !== 'Segmented' && SEGMENTED_CLASS_RE.test(literal)) {
+            segmentedViolations.push(
+              `${source.file}:${lineOf(source, node)} 手搓 segmented: ${literal}`,
+            )
+          }
+        }
+      }
+
+      if (!roleDialogAllowed) {
+        const role = jsxAttribute(node.attributes, 'role', source.ast)?.initializer
+        if (role !== undefined && ts.isStringLiteral(role) && role.text === 'dialog') {
+          roleDialogViolations.push(`${source.file}:${lineOf(source, node)} role="dialog"`)
+        }
+      }
+
+      if (
+        !inputAllowed &&
+        isIntrinsic(node, 'input') &&
+        !isNonTextInput(jsxAttribute(node.attributes, 'type', source.ast))
+      ) {
+        bareTextInputViolations.push(
+          `${source.file}:${lineOf(source, node)} bare text-like <input>`,
+        )
+      }
+
+      if (!textareaAllowed && isIntrinsic(node, 'textarea')) {
+        bareTextareaViolations.push(`${source.file}:${lineOf(source, node)} bare <textarea>`)
+      }
+
+      if (
+        !tableAllowed &&
+        isIntrinsic(node, 'table') &&
+        !hasJsxElementAncestor(node, 'TableViewport')
+      ) {
+        standaloneTableViolations.push(
+          `${source.file}:${lineOf(source, node)} native table has no TableViewport owner`,
+        )
+      }
+
+      const searchableAttr = jsxAttribute(node.attributes, 'searchable', source.ast)
+      if (isHandRolledSearchThreshold(searchableAttr, source.ast)) {
+        handRolledSearchViolations.push(
+          `${source.file}:${lineOf(source, node)} 手写阈值: ${searchableAttr?.getText(source.ast) ?? ''}`,
+        )
+      }
+    })
+  }
+
+  return {
+    nativeSelectFiles,
+    nativeSelectViolations,
+    modalChromeFiles,
+    modalChromeViolations,
+    segmentedViolations,
+    nativeDialogCallViolations,
+    roleDialogViolations,
+    bareTextInputViolations,
+    bareTextareaViolations,
+    standaloneTableViolations,
+    handRolledSearchViolations,
+  }
+}
+
+const SOURCE_INDEX = buildSourceRatchetIndex(SOURCES)
+
+describe('RFC-317 T60 —— 全前端设计系统规则（不是逐文件白名单）', () => {
+  test('原生 <select> 只能出现在两个公共下拉原语里', () => {
+    // CLAUDE.md §Frontend UI consistency：「禁止在弹窗内直接落原生 `<select>`，
+    // 原生弹层无法和周围 UI 风格对齐」。此前**没有任何守卫**执行这条——
+    // 全仓零命中不是因为大家守规矩，是因为没人拦，下一个人随手写一个就进来了。
+    expect(
+      SOURCE_INDEX.nativeSelectViolations,
+      '用 components/Select.tsx 或 MultiSelect.tsx',
+    ).toEqual([])
+  })
+
+  test('modal chrome 的 class（__overlay / __panel / __backdrop / __modal）只归 Dialog', () => {
+    expect(
+      SOURCE_INDEX.modalChromeViolations,
+      '所有 modal / overlay 走 components/Dialog.tsx',
+    ).toEqual([])
+  })
+
+  test('`.segmented` 家族只能由公共 <Segmented> 渲染', () => {
+    // 实测反例（RFC-317 T63 同批修）：`JoinModeField` 手搓 `<div className="segmented">`
+    // 加两个 `className={... ? 'is-active' : ''}` 的按钮——而 `.segmented .is-active`
+    // 在 styles.css 里根本不存在，两个按钮在有样式的胶囊容器里完全没样式，
+    // 还丢了 radio 语义与方向键导航。
+    expect(SOURCE_INDEX.segmentedViolations, '用 components/Segmented.tsx').toEqual([])
+  })
+
+  test('每条白名单都**承重**：撤掉它，那个文件立刻被报出来（否则该删）', () => {
+    // 白名单条目一旦名不副实（文件改过了、模式已经没了），它就只剩「让人以为
+    // 这里有特例」的作用。三个 allowlist 一起自证。
+    const stale: string[] = []
+    const check = (
+      allowlist: Map<string, string>,
+      probe: (source: FrontendParsedSource) => boolean,
+    ) => {
+      for (const file of allowlist.keys()) {
+        const source = SOURCE_BY_FILE.get(file)
+        if (source === undefined) {
+          stale.push(`${file}: 白名单指向了不存在的文件`)
+          continue
+        }
+        if (!probe(source)) stale.push(`${file}: 已经不含该模式了，这条白名单该删`)
+      }
     }
-    expect(violations).toEqual([])
+    check(NATIVE_SELECT_ALLOWLIST, (source) => SOURCE_INDEX.nativeSelectFiles.has(source.file))
+    check(MODAL_CHROME_ALLOWLIST, (source) => SOURCE_INDEX.modalChromeFiles.has(source.file))
+    check(SEGMENTED_ALLOWLIST, (source) => source.text.includes('segmented__option'))
+    expect(stale).toEqual([])
+  })
+})
+
+describe('RFC-198 global UX source ratchets', () => {
+  test('production has no native alert/prompt/confirm call', () => {
+    expect(SOURCE_INDEX.nativeDialogCallViolations).toEqual([])
   })
 
   test('modal dialog semantics are owned by Dialog, with documented non-modal exceptions', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        const role = jsxAttribute(node.attributes, 'role')?.initializer
-        if (role === undefined || !ts.isStringLiteral(role) || role.text !== 'dialog') return
-        if (!ROLE_DIALOG_ALLOWLIST.has(source.file)) {
-          violations.push(`${source.file}:${lineOf(source, node)} role="dialog"`)
-        }
-      })
-    }
-    expect(violations).toEqual([])
+    expect(SOURCE_INDEX.roleDialogViolations).toEqual([])
   })
 
   test('ordinary text inputs use shared form controls outside explicit editor implementations', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        if (!isIntrinsic(node, 'input')) return
-        if (isNonTextInput(jsxAttribute(node.attributes, 'type'))) return
-        if (INPUT_IMPLEMENTATION_ALLOWLIST.has(source.file)) return
-        violations.push(`${source.file}:${lineOf(source, node)} bare text-like <input>`)
-      })
-    }
-    expect(violations).toEqual([])
+    expect(SOURCE_INDEX.bareTextInputViolations).toEqual([])
   })
 
   test('all textareas are rendered by the shared TextArea primitive', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        if (!isIntrinsic(node, 'textarea') || source.file === 'components/Form.tsx') return
-        violations.push(`${source.file}:${lineOf(source, node)} bare <textarea>`)
-      })
-    }
-    expect(violations).toEqual([])
+    expect(SOURCE_INDEX.bareTextareaViolations).toEqual([])
   })
 
   test('standalone native tables opt into TableViewport', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        if (!isIntrinsic(node, 'table') || EMBEDDED_TABLE_ALLOWLIST.has(source.file)) return
-        if (!hasJsxElementAncestor(node, 'TableViewport')) {
-          violations.push(
-            `${source.file}:${lineOf(source, node)} native table has no TableViewport owner`,
-          )
-        }
-      })
-    }
-    expect(violations).toEqual([])
+    expect(SOURCE_INDEX.standaloneTableViolations).toEqual([])
   })
 
   test('retired local chrome and theme patches do not return', () => {
-    const css = readFileSync(path.resolve(SRC, 'styles.css'), 'utf8')
+    const css = readFrontendStylesCss()
     expect(css.match(/\.form-field__label\s*\{/g)).toHaveLength(1)
     expect(css).not.toMatch(/\.skill-import\s+\.btn--primary/)
     expect(css).not.toMatch(/\.users-create-form\s+(?:input|select)/)
@@ -401,7 +452,7 @@ const PUBLIC_SELECTOR_FEATURE_DEBT: readonly string[] = [
 ]
 
 describe('RFC-317 T62（R9.4）—— 公共 class 不得被特性名限定', () => {
-  const css = readFileSync(path.resolve(SRC, 'styles.css'), 'utf8')
+  const css = readFrontendStylesCss()
 
   test('语料非空：读到的确实是那份 styles.css（读空即假绿）', () => {
     expect(css.length).toBeGreaterThan(100_000)
@@ -529,31 +580,10 @@ describe('RFC-317 T14 —— matcher 自证：JSX 判据的边界', () => {
 //      搜到半角"又变成两个答案（改动前是四个）。
 // 单测覆盖不到这两件事——它们的症状是"多了一处实现"，不是"某个行为错了"。
 
-/** 调用点手写阈值的形态：`searchable={<任意>.length <比较> <数字>}`。 */
-const HAND_ROLLED_THRESHOLD_RE = /\.length\s*(?:>=|<=|>|<)\s*\d+/
-
-function isHandRolledSearchThreshold(attribute: ts.JsxAttribute | undefined): boolean {
-  const initializer = attribute?.initializer
-  if (initializer === undefined) return false
-  if (!ts.isJsxExpression(initializer) || initializer.expression === undefined) return false
-  return HAND_ROLLED_THRESHOLD_RE.test(initializer.expression.getText())
-}
-
 describe('RFC-325 —— 下拉框搜索的单一判断与单一实现', () => {
   test('没有任何调用点手写 searchable 阈值（阈值归 SELECT_SEARCH_THRESHOLD）', () => {
-    const violations: string[] = []
-    for (const source of SOURCES) {
-      walk(source.ast, (node) => {
-        if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return
-        const attribute = jsxAttribute(node.attributes, 'searchable')
-        if (!isHandRolledSearchThreshold(attribute)) return
-        violations.push(
-          `${source.file}:${lineOf(source, node)} 手写阈值: ${attribute?.getText() ?? ''}`,
-        )
-      })
-    }
     expect(
-      violations,
+      SOURCE_INDEX.handRolledSearchViolations,
       '删掉它——Select 已按 options.length >= SELECT_SEARCH_THRESHOLD 自动开启搜索',
     ).toEqual([])
   })
@@ -562,7 +592,7 @@ describe('RFC-325 —— 下拉框搜索的单一判断与单一实现', () => {
     const owners = ['components/Select.tsx', 'components/MultiSelect.tsx']
     const missing: string[] = []
     for (const file of owners) {
-      const source = SOURCES.find((candidate) => candidate.file === file)
+      const source = SOURCE_BY_FILE.get(file)
       if (source === undefined) {
         missing.push(`${file} 不在扫描语料里（文件被移动/改名？）`)
         continue

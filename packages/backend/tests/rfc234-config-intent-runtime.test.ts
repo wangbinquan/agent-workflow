@@ -16,6 +16,7 @@ import { resolveIntentTurnConfig } from '@/modules/intent/application/turnEngine
 import { intentTurnRuntimeResolverForTest } from './helpers/intentResourceCatalogBinding'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { useScopedEnv } from './helpers/scopedEnv'
 import {
   createProviderHttpApplication,
   type ProviderHttpApplication,
@@ -23,6 +24,7 @@ import {
 
 const TOKEN = 'c'.repeat(64)
 const roots: string[] = []
+const scopedEnv = useScopedEnv()
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -55,51 +57,79 @@ async function putConfig(app: Hono, body: Record<string, unknown>): Promise<Resp
 }
 
 describe('RFC-276 natural intentBuilderRuntime admission', () => {
-  registerProviderApplication((makeApp) => {
-    test('claude-code is accepted and persisted', async () => {
-      const { app, configPath } = await makeApp()
-      const res = await putConfig(app, { intentBuilderRuntime: 'claude-code' })
-      expect(res.status).toBe(200)
-      expect(loadConfig(configPath).intentBuilderRuntime).toBe('claude-code')
-    })
-
-    test('an opencode runtime is accepted and persisted', async () => {
-      const { app, configPath } = await makeApp()
-      const res = await putConfig(app, { intentBuilderRuntime: 'opencode' })
-      expect(res.status).toBe(200)
-      expect(loadConfig(configPath).intentBuilderRuntime).toBe('opencode')
-      // Clearing back to inherit works via the null-in-patch contract.
-      const cleared = await putConfig(app, { intentBuilderRuntime: null })
-      expect(cleared.status).toBe(200)
-      expect(loadConfig(configPath).intentBuilderRuntime).toBeUndefined()
-    })
-
-    test('switching defaultRuntime with intent unset preserves natural inheritance', async () => {
-      const { app, configPath } = await makeApp()
-      const res = await putConfig(app, { defaultRuntime: 'claude-code' })
-      expect(res.status).toBe(200)
-      expect(loadConfig(configPath).defaultRuntime).toBe('claude-code')
-      expect(loadConfig(configPath).intentBuilderRuntime).toBeUndefined()
-    })
-
-    test('clearing the override returns to the inherited runtime', async () => {
-      const { app, configPath } = await makeApp()
-      expect((await putConfig(app, { intentBuilderRuntime: 'claude-code' })).status).toBe(200)
-      const cleared = await putConfig(app, { intentBuilderRuntime: null })
-      expect(cleared.status).toBe(200)
-      expect(loadConfig(configPath).intentBuilderRuntime).toBeUndefined()
-    })
-
-    // RFC-359 AC-6：这一条原来挂在模块级那个**只跑 SQLite** 的 `makeApp` 上，
-    // 而它旁边这一组早已双引擎。它只要一个库（解析器是从库里读运行时注册表的），
-    // 并进来即可两个引擎各跑一遍；那个只服务它一条的模块级构造器随之删掉。
-    test('resolveIntentTurnConfig admits a claude-code selection naturally', async () => {
-      const { db } = await makeApp()
-      const cfg = await resolveIntentTurnConfig(intentTurnRuntimeResolverForTest(db), {
-        intentBuilderRuntime: 'claude-code',
+  describeEachProvider('provider', (harness) => {
+    describe('application lifetime', () => {
+      let application: ProviderHttpApplication | undefined
+      async function makeApp() {
+        return buildApplication(
+          () => harness.db,
+          async (_db, root, configPath) => {
+            scopedEnv.set('AGENT_WORKFLOW_HOME', root)
+            application = await createProviderHttpApplication(harness, {
+              token: TOKEN,
+              configPath,
+              opencodeVersion: null,
+              dbVersion: 1,
+              appHome: root,
+            })
+            return application.app
+          },
+        )
+      }
+      afterEach(async () => {
+        try {
+          await application?.dispose()
+        } finally {
+          application = undefined
+          scopedEnv.restore()
+        }
       })
-      expect(cfg.runtime.protocol).toBe('claude-code')
-      expect(cfg.runtime.configDir.env).toBe('CLAUDE_CONFIG_DIR')
+
+      test('claude-code is accepted and persisted', async () => {
+        const { app, configPath } = await makeApp()
+        const res = await putConfig(app, { intentBuilderRuntime: 'claude-code' })
+        expect(res.status).toBe(200)
+        expect(loadConfig(configPath).intentBuilderRuntime).toBe('claude-code')
+      })
+
+      test('an opencode runtime is accepted and persisted', async () => {
+        const { app, configPath } = await makeApp()
+        const res = await putConfig(app, { intentBuilderRuntime: 'opencode' })
+        expect(res.status).toBe(200)
+        expect(loadConfig(configPath).intentBuilderRuntime).toBe('opencode')
+        // Clearing back to inherit works via the null-in-patch contract.
+        const cleared = await putConfig(app, { intentBuilderRuntime: null })
+        expect(cleared.status).toBe(200)
+        expect(loadConfig(configPath).intentBuilderRuntime).toBeUndefined()
+      })
+
+      test('switching defaultRuntime with intent unset preserves natural inheritance', async () => {
+        const { app, configPath } = await makeApp()
+        const res = await putConfig(app, { defaultRuntime: 'claude-code' })
+        expect(res.status).toBe(200)
+        expect(loadConfig(configPath).defaultRuntime).toBe('claude-code')
+        expect(loadConfig(configPath).intentBuilderRuntime).toBeUndefined()
+      })
+
+      test('clearing the override returns to the inherited runtime', async () => {
+        const { app, configPath } = await makeApp()
+        expect((await putConfig(app, { intentBuilderRuntime: 'claude-code' })).status).toBe(200)
+        const cleared = await putConfig(app, { intentBuilderRuntime: null })
+        expect(cleared.status).toBe(200)
+        expect(loadConfig(configPath).intentBuilderRuntime).toBeUndefined()
+      })
+
+      // RFC-359 AC-6：这一条原来挂在模块级那个**只跑 SQLite** 的 `makeApp` 上，
+      // 而它旁边这一组早已双引擎。它只要一个库（解析器是从库里读运行时注册表的），
+      // 并进来即可两个引擎各跑一遍；那个只服务它一条的模块级构造器随之删掉。
+      test('resolveIntentTurnConfig admits a claude-code selection naturally', async () => {
+        const { db } = await makeApp()
+        const cfg = await resolveIntentTurnConfig(intentTurnRuntimeResolverForTest(db), {
+          intentBuilderRuntime: 'claude-code',
+        })
+        expect(cfg.runtime.protocol).toBe('claude-code')
+        expect(cfg.runtime.configDir.env).toBe('CLAUDE_CONFIG_DIR')
+      })
     })
   })
 
@@ -120,52 +150,3 @@ describe('RFC-276 natural intentBuilderRuntime admission', () => {
     }
   })
 })
-
-function registerProviderApplication(
-  register: (
-    makeApp: () => Promise<{
-      app: Hono
-      configPath: string
-      db: PersistenceDb
-    }>,
-  ) => void,
-): void {
-  describeEachProvider('provider', (harness) => {
-    describe('application lifetime', () => {
-      let application: ProviderHttpApplication | undefined
-      let previousHome: string | undefined
-      let homeAssigned = false
-      async function makeProviderApp() {
-        return buildApplication(
-          () => harness.db,
-          async (_db, root, configPath) => {
-            previousHome = process.env.AGENT_WORKFLOW_HOME
-            process.env.AGENT_WORKFLOW_HOME = root
-            homeAssigned = true
-            application = await createProviderHttpApplication(harness, {
-              token: TOKEN,
-              configPath,
-              opencodeVersion: null,
-              dbVersion: 1,
-              appHome: root,
-            })
-            return application.app
-          },
-        )
-      }
-      afterEach(async () => {
-        try {
-          await application?.dispose()
-        } finally {
-          application = undefined
-          if (homeAssigned) {
-            if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-            else process.env.AGENT_WORKFLOW_HOME = previousHome
-          }
-          homeAssigned = false
-        }
-      })
-      register(makeProviderApp)
-    })
-  })
-}

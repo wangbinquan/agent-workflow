@@ -45,6 +45,7 @@ import {
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import type { Hono } from 'hono'
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { canonicalBinaryPath } from './fixtures/platformPaths'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -691,7 +692,6 @@ describe('RFC-167 — dynamic launch + runTask dispatch', () => {
 
   test('dynamic launch synthesizes the generation snapshot + dw slot and enters the GENERATE engine', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc167-launch-'))
-    const previousOutputs = process.env.MOCK_OPENCODE_OUTPUTS
     try {
       const launchAgent = await createAgent(db, {
         name: 'launch-agent',
@@ -727,62 +727,69 @@ describe('RFC-167 — dynamic launch + runTask dispatch', () => {
         user: { id: 'u-own', username: 'own', displayName: 'own', role: 'admin', status: 'active' },
         source: 'daemon',
       })
-      process.env.MOCK_OPENCODE_OUTPUTS = JSON.stringify({
-        workflow: JSON.stringify({
-          nodes: [
-            {
-              id: 'generated-step',
-              // RFC-223 PR-3b: the sole pool member is member#1 (launch-agent)
-              agentToken: 'member#1',
-              promptTemplate: 'execute',
-              inputs: [],
-            },
-          ],
-          edges: [],
-        }),
-      })
-      const { users } = tablesOf(db)
-      // RFC-359 AC-1（plan §5hn 批次二 ⑧）：改走**生产那条路**——启动参与者的工作组臂 → 根内核。
-      // 内核要为非系统 actor 解析 Git 提交身份，所以这一行用户是完整的（email + gitName）。
-      await db
-        .insert(users)
-        .values({
-          id: 'u-own',
-          username: 'own',
-          displayName: 'own',
-          email: 'own@example.test',
-          gitName: 'own',
-          role: 'admin',
-          status: 'active',
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        })
-        .onConflictDoNothing()
-      const task = await launchWorkgroupTaskViaParticipant(
-        createTestTaskExecutionLaunchParticipant({
-          db,
-          appHome,
-          schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver,
-          runConfig: { binaryOverride: OPENCODE_CMD },
-        }),
-        db,
-        actor,
-        workgroup.id,
-        { name: 't', goal: '目标', scratch: true },
-      )
+      await withScopedEnv(
+        {
+          MOCK_OPENCODE_OUTPUTS: JSON.stringify({
+            workflow: JSON.stringify({
+              nodes: [
+                {
+                  id: 'generated-step',
+                  // RFC-223 PR-3b: the sole pool member is member#1 (launch-agent)
+                  agentToken: 'member#1',
+                  promptTemplate: 'execute',
+                  inputs: [],
+                },
+              ],
+              edges: [],
+            }),
+          }),
+        },
+        async () => {
+          const { users } = tablesOf(db)
+          // RFC-359 AC-1（plan §5hn 批次二 ⑧）：改走**生产那条路**——启动参与者的工作组臂 → 根内核。
+          // 内核要为非系统 actor 解析 Git 提交身份，所以这一行用户是完整的（email + gitName）。
+          await db
+            .insert(users)
+            .values({
+              id: 'u-own',
+              username: 'own',
+              displayName: 'own',
+              email: 'own@example.test',
+              gitName: 'own',
+              role: 'admin',
+              status: 'active',
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            })
+            .onConflictDoNothing()
+          const task = await launchWorkgroupTaskViaParticipant(
+            createTestTaskExecutionLaunchParticipant({
+              db,
+              appHome,
+              schedulerDriver: createTaskExecutionTestTopology({ db, driver: 'real' })
+                .schedulerDriver,
+              runConfig: { binaryOverride: OPENCODE_CMD },
+            }),
+            db,
+            actor,
+            workgroup.id,
+            { name: 't', goal: '目标', scratch: true },
+          )
 
-      const row = (await readTaskFixtures(db, { id: task.id }))[0]
-      expect(row?.workgroupId).not.toBeNull()
-      const snapshot = WorkflowDefinitionSchema.parse(JSON.parse(row?.workflowSnapshot ?? '{}'))
-      expect(snapshot.nodes).toHaveLength(1)
-      expect(snapshot.nodes[0]?.id).toBe(DW_ORCHESTRATOR_NODE_ID)
-      // The mock orchestrator's proposal proves runTask dispatched to the
-      // GENERATE engine (not the turn engine or runScope).
-      expect((await loadWorkgroupTaskState(db, task.id)).dwState?.phase).toBe('awaiting_confirm')
-      expect(row?.status).toBe('awaiting_review')
+          const row = (await readTaskFixtures(db, { id: task.id }))[0]
+          expect(row?.workgroupId).not.toBeNull()
+          const snapshot = WorkflowDefinitionSchema.parse(JSON.parse(row?.workflowSnapshot ?? '{}'))
+          expect(snapshot.nodes).toHaveLength(1)
+          expect(snapshot.nodes[0]?.id).toBe(DW_ORCHESTRATOR_NODE_ID)
+          // The mock orchestrator's proposal proves runTask dispatched to the
+          // GENERATE engine (not the turn engine or runScope).
+          expect((await loadWorkgroupTaskState(db, task.id)).dwState?.phase).toBe(
+            'awaiting_confirm',
+          )
+          expect(row?.status).toBe('awaiting_review')
+        },
+      )
     } finally {
-      if (previousOutputs === undefined) delete process.env.MOCK_OPENCODE_OUTPUTS
-      else process.env.MOCK_OPENCODE_OUTPUTS = previousOutputs
       rmSync(appHome, { recursive: true, force: true })
     }
   })

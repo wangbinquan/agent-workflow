@@ -21,20 +21,19 @@
 //   components/clarify/CentralizedAnswerDialog.tsx:538-551 只有填了才可提交，按钮带计数
 //   routes/clarify.ts:250-267                             这两个字段只在控制通道上合法（B36 已锁）
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let roundA: { nodeRunId: string }
 let roundB: { nodeRunId: string }
@@ -113,12 +112,11 @@ async function openPane(page: Page): Promise<void> {
   await expect(page.getByTestId('centralized-answer-dialog')).toBeVisible()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-pane-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 answer pane fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-pane-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   const mk = async (slug: string) =>
     (
@@ -238,9 +236,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('只提交我真填了的那一题：没填的不许被当成「已答成空」封掉 @nightly', async ({ page }) => {

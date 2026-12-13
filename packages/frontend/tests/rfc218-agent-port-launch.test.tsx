@@ -26,29 +26,26 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { setBaseUrl, setToken } from '../src/stores/auth'
+import { getToken, setBaseUrl, setToken } from '../src/stores/auth'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import '../src/i18n'
 
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({
-    data: {
-      user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
-      profile: {
-        displayName: 'Me',
-        email: 'me@example.test',
-        gitCommitIdentity: { name: 'Me', email: 'me@example.test' },
-      },
-      source: 'session',
-      permissions: ['tasks:read'],
-      linkedIdentities: [],
-      pats: [],
-    },
-  }),
-  // Relaunch reads the source task and members before it can seed the form.
-  // Keep this harness on the exact capability it exercises; unrelated
-  // catalogs remain denied.
-  usePermission: (permission: string) => permission === 'tasks:read',
-}))
+// Relaunch reads the source task and members before it can seed the form.
+// Keep this harness on the exact capability it exercises; unrelated
+// catalogs remain denied.
+const ACTOR: MeResponse = {
+  user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
+  profile: {
+    displayName: 'Me',
+    gitName: 'Me',
+    email: 'me@example.test',
+    gitCommitIdentity: { name: 'Me', email: 'me@example.test' },
+  },
+  source: 'session',
+  permissions: ['tasks:read'],
+  linkedIdentities: [],
+  pats: [],
+}
 
 const AGENTS = [
   { id: 'agent-auditor', name: 'auditor' },
@@ -175,6 +172,7 @@ async function renderWizard(initialUrl: string) {
     history: createMemoryHistory({ initialEntries: [initialUrl] }),
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  qc.setQueryData(meQueryOptions(getToken()).queryKey, ACTOR)
   render(
     <QueryClientProvider client={qc}>
       <RouterProvider router={router} />

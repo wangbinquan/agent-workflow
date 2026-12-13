@@ -1,13 +1,14 @@
 // RFC-629 / RFC-631: AST-backed invariants locking the frontend cross-package contract test list,
 // E2E isolation from backend `*.test.ts`/`*.spec.ts` files, OS-core E2E spec integrity,
 // backend read-only shared batch pool purity, and backend frontend+doc contract completeness.
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { parse as parseYaml } from 'yaml'
 import { filterBackendTestsByTier } from '../../../../scripts/ci/backend-shards'
 import {
+  MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES,
   MIGRATION_PG_V2_V3_BATCH_POOL_FILES,
   PURE_SQLITE_MIGRATION_TEST_FILES,
   PURE_SQLITE_UNIT_BATCH_FILES,
@@ -16,6 +17,7 @@ import {
   SQLITE_APP_BATCH_POOL_FILES,
   SQLITE_APP_CORPUS_CLUSTER_FILES,
   SQLITE_GIT_HTTP_BATCH_POOL_FILES,
+  SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES,
   SQLITE_INMEMORY_BATCH_POOL_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
@@ -27,6 +29,7 @@ import {
   analyzeSqliteInMemoryBatchPurity,
   analyzeSqliteMigrationBatchPurity,
   ASSIGNMENT_OPS,
+  clearNonBackendSourceCache,
   collectTransitiveSharedBatchPurity,
   collectTransitiveSqliteInMemoryBatchPurity,
   collectTransitiveSqliteMigrationBatchPurity,
@@ -53,6 +56,7 @@ export {
   analyzeSqliteAppBatchPurity,
   analyzeSqliteInMemoryBatchPurity,
   analyzeSqliteMigrationBatchPurity,
+  clearNonBackendSourceCache,
   collectTransitiveSharedBatchPurity,
   collectTransitiveSqliteInMemoryBatchPurity,
   collectTransitiveSqliteMigrationBatchPurity,
@@ -78,6 +82,29 @@ import {
 import { FRONTEND_CROSS_PACKAGE_TESTS } from '../../../../scripts/ci/run-frontend-contract-tests'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../..')
+
+// RFC-700 T3b: Share AST purity caches across the 6 pool verification tests and
+// `computeBackendSharedPools(...)` so each file is parsed and analyzed once per run
+// regardless of `--randomize` test order, while releasing non-backend ASTs in `afterAll`.
+const SHARED_POOL_CACHES = {
+  sharedCache: new Map<string, SharedBatchFileAnalysis>(),
+  migrationCache: new Map<string, { violations: string[]; valueImports: string[] }>(),
+  inMemoryCache: new Map<string, { violations: string[]; valueImports: string[] }>(),
+  appCache: new Map<string, { violations: string[]; valueImports: string[] }>(),
+  pgMemo: new Map<string, boolean>(),
+}
+const WALK_TS_CACHE = new Map<string, readonly string[]>()
+function walkTsFiles(relDir: string): readonly string[] {
+  let cached = WALK_TS_CACHE.get(relDir)
+  if (cached === undefined) {
+    cached = walkFiles(resolve(REPO_ROOT, relDir), (name) => /\.[cm]?tsx?$/.test(name))
+    WALK_TS_CACHE.set(relDir, cached)
+  }
+  return cached
+}
+afterAll(() => {
+  clearNonBackendSourceCache()
+})
 
 function walkFiles(
   dir: string,
@@ -1192,11 +1219,6 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
     const nonCore: string[] = []
     const violations: string[] = []
     const resolveImport = makeBackendImportResolver(REPO_ROOT)
-    const analysisCache = new Map<string, SharedBatchFileAnalysis>()
-    const readRepoFile = (relPath: string): string | null => {
-      const abs = resolve(REPO_ROOT, relPath)
-      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
-    }
 
     for (const file of SHARED_BATCH_POOL_FILES) {
       if (!existsSync(resolve(REPO_ROOT, file))) {
@@ -1206,9 +1228,9 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
       if (!coreSet.has(file)) nonCore.push(file)
       const result = collectTransitiveSharedBatchPurity(
         file,
-        readRepoFile,
+        readCachedRepoFile,
         resolveImport,
-        analysisCache,
+        SHARED_POOL_CACHES.sharedCache,
       )
       if (result.violations.length > 0) {
         violations.push(`${file}: ${result.violations.slice(0, 3).join('; ')}`)
@@ -1231,16 +1253,12 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
     const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
     const resolveLocalHelper = makeBackendHelperResolver(REPO_ROOT)
     const analysisCache = new Map<string, { hits: string[]; helpers: string[] }>()
-    const readRepoFile = (relPath: string): string | null => {
-      const abs = resolve(REPO_ROOT, relPath)
-      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
-    }
 
     const detected: string[] = []
     for (const file of BACKEND_TEST_FILES) {
       const hits = collectTransitiveBackendFrontendRefs(
         file,
-        readRepoFile,
+        readCachedRepoFile,
         resolveLocalHelper,
         analysisCache,
       )
@@ -1546,6 +1564,14 @@ function matchesFrontendTestOnlyCandidate(candidate: string): boolean {
  * on pure frontend unit-test diffs airtight.
  */
 export function findFrontendTestOnlyReferences(relPath: string, sourceText: string): string[] {
+  if (
+    !sourceText.includes('test') &&
+    !sourceText.includes('spec') &&
+    !sourceText.includes('\\u') &&
+    !sourceText.includes('\\x')
+  ) {
+    return []
+  }
   const source = parseCachedSourceFile(relPath, sourceText)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
@@ -1664,11 +1690,6 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
     const sharedPoolSet = new Set<string>(SHARED_BATCH_POOL_FILES)
     const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
     const resolveImport = makeBackendImportResolver(REPO_ROOT)
-    const analysisCache = new Map<string, { violations: string[]; valueImports: string[] }>()
-    const readRepoFile = (relPath: string): string | null => {
-      const abs = resolve(REPO_ROOT, relPath)
-      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
-    }
 
     const badNames: string[] = []
     const overlaps: string[] = []
@@ -1686,9 +1707,9 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
       if (!coreSet.has(file)) nonCore.push(file)
       const fileViolations = collectTransitiveSqliteMigrationBatchPurity(
         file,
-        readRepoFile,
+        readCachedRepoFile,
         resolveImport,
-        analysisCache,
+        SHARED_POOL_CACHES.migrationCache,
       )
       if (fileViolations.length > 0) {
         violations.push(`${file}: ${fileViolations.slice(0, 3).join('; ')}`)
@@ -1708,12 +1729,10 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
   }, 60_000)
 
   test('zero non-test frontend src files, e2e/ files, or scripts/ reference any isFrontendTestOnlyPath() file', () => {
-    const frontendSrcFiles = walkFiles(resolve(REPO_ROOT, 'packages/frontend/src'), (name) =>
-      /\.[cm]?tsx?$/.test(name),
-    ).filter((rel) => !isFrontendTestOnlyPath(rel))
-    const scriptFiles = walkFiles(resolve(REPO_ROOT, 'scripts'), (name) =>
-      /\.[cm]?tsx?$/.test(name),
+    const frontendSrcFiles = walkTsFiles('packages/frontend/src').filter(
+      (rel) => !isFrontendTestOnlyPath(rel),
     )
+    const scriptFiles = walkTsFiles('scripts')
     expect(frontendSrcFiles.length).toBeGreaterThanOrEqual(100)
     expect(E2E_SOURCE_FILES.length).toBeGreaterThanOrEqual(100)
     expect(scriptFiles.length).toBeGreaterThanOrEqual(20)
@@ -2433,11 +2452,6 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     const migrationSet = new Set<string>(SQLITE_MIGRATION_BATCH_POOL_FILES)
     const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
     const resolveImport = makeBackendImportResolver(REPO_ROOT)
-    const analysisCache = new Map<string, { violations: string[]; valueImports: string[] }>()
-    const readRepoFile = (relPath: string): string | null => {
-      const abs = resolve(REPO_ROOT, relPath)
-      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
-    }
 
     const overlaps: string[] = []
     const nonExistent: string[] = []
@@ -2453,9 +2467,9 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       if (!coreSet.has(file)) nonCore.push(file)
       const hits = collectTransitiveSqliteInMemoryBatchPurity(
         file,
-        readRepoFile,
+        readCachedRepoFile,
         resolveImport,
-        analysisCache,
+        SHARED_POOL_CACHES.inMemoryCache,
       )
       if (hits.length > 0) violations.push(`${file}: ${hits.slice(0, 3).join('; ')}`)
     }
@@ -2485,7 +2499,7 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 
     expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
     expect(nodeIsolated).toEqual(['tests/e2e-harness.test.ts'])
-    expect(domIsolated.length).toBeGreaterThanOrEqual(100)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(70)
 
     // RFC-635 Track E3: dom-shared relies on setup.ts unstubbing globals & envs after every test.
     const frontendSetup = readFileSync(
@@ -2526,20 +2540,16 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 
     const sgViolations: string[] = []
     for (const file of sourceGuards) {
-      const hits = analyzeFrontendSourceGuardPurity(
-        `packages/frontend/${file}`,
-        readFileSync(resolve(REPO_ROOT, 'packages/frontend', file), 'utf8'),
-      )
+      const rel = `packages/frontend/${file}`
+      const hits = analyzeFrontendSourceGuardPurity(rel, readCachedRepoFile(rel) ?? '')
       if (hits.length > 0) sgViolations.push(`${file}: ${hits.join(', ')}`)
     }
     expect(sgViolations).toEqual([])
 
     const dsViolations: string[] = []
     for (const file of domShared) {
-      const hits = analyzeFrontendDomSharedPurity(
-        `packages/frontend/${file}`,
-        readFileSync(resolve(REPO_ROOT, 'packages/frontend', file), 'utf8'),
-      )
+      const rel = `packages/frontend/${file}`
+      const hits = analyzeFrontendDomSharedPurity(rel, readCachedRepoFile(rel) ?? '')
       if (hits.length > 0) dsViolations.push(`${file}: ${hits.join(', ')}`)
     }
     expect(dsViolations).toEqual([])
@@ -2547,18 +2557,16 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 
   test('zero production source files reference *-snapshots/ or e2e/ and every non-visual test referencing *-snapshots/ is covered by fast-path contract suites', () => {
     const prodSources = [
-      ...walkFiles(resolve(REPO_ROOT, 'packages/backend/src'), (name) => /\.[cm]?tsx?$/.test(name)),
-      ...walkFiles(resolve(REPO_ROOT, 'packages/frontend/src'), (name) =>
-        /\.[cm]?tsx?$/.test(name),
-      ),
-      ...walkFiles(resolve(REPO_ROOT, 'packages/shared/src'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkTsFiles('packages/backend/src'),
+      ...walkTsFiles('packages/frontend/src'),
+      ...walkTsFiles('packages/shared/src'),
     ].filter((rel) => !/\.(?:test|spec)\.[cm]?tsx?$/.test(rel))
     expect(prodSources.length).toBeGreaterThanOrEqual(500)
 
     const prodSnapshotHits: string[] = []
     const prodE2eHits: string[] = []
     for (const rel of prodSources) {
-      const text = readFileSync(resolve(REPO_ROOT, rel), 'utf8')
+      const text = readCachedRepoFile(rel) ?? ''
       prodSnapshotHits.push(...findSnapshotDirReferences(rel, text))
       const e2eRes = analyzeBackendE2eContractSource(rel, text, () => null)
       for (const hit of e2eRes.hits) prodE2eHits.push(`${rel} -> ${hit}`)
@@ -2572,8 +2580,8 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     const backendFastPathSet = new Set(BACKEND_FRONTEND_FAST_PATH_TESTS)
     const uncoveredBackendTests = BACKEND_TEST_FILES.filter(
       (file) =>
-        findSnapshotDirReferences(file, readFileSync(resolve(REPO_ROOT, file), 'utf8')).length >
-          0 && !backendFastPathSet.has(file),
+        findSnapshotDirReferences(file, readCachedRepoFile(file) ?? '').length > 0 &&
+        !backendFastPathSet.has(file),
     )
     expect(uncoveredBackendTests).toEqual([])
 
@@ -2582,8 +2590,8 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     )
     const uncoveredFrontendTests = FRONTEND_TEST_FILES.filter(
       (file) =>
-        findSnapshotDirReferences(file, readFileSync(resolve(REPO_ROOT, file), 'utf8')).length >
-          0 && !frontendFastPathSet.has(file),
+        findSnapshotDirReferences(file, readCachedRepoFile(file) ?? '').length > 0 &&
+        !frontendFastPathSet.has(file),
     )
     expect(uncoveredFrontendTests).toEqual([])
   }, 30_000)
@@ -2591,16 +2599,12 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
   test('BACKEND_E2E_CONTRACT_TESTS matches exact transitive AST detection and BACKEND_FRONTEND_FAST_PATH_TESTS equals the deduplicated sorted union', () => {
     const resolveLocalHelper = makeBackendHelperResolver(REPO_ROOT)
     const analysisCache = new Map<string, { hits: string[]; helpers: string[] }>()
-    const readRepoFile = (relPath: string): string | null => {
-      const abs = resolve(REPO_ROOT, relPath)
-      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
-    }
 
     const detected: string[] = []
     for (const file of BACKEND_TEST_FILES) {
       const hits = collectTransitiveBackendE2eRefs(
         file,
-        readRepoFile,
+        readCachedRepoFile,
         resolveLocalHelper,
         analysisCache,
       )
@@ -3127,7 +3131,14 @@ function isDesignPrototypeOrMetricsPath(raw: string): boolean {
 }
 
 function findDesignPrototypeOrMetricsReads(relPath: string, text: string): string[] {
-  if (!text.includes('prototype') && !text.includes('metrics.json')) return []
+  if (
+    !text.includes('prototype') &&
+    !text.includes('metrics.json') &&
+    !text.includes('\\u') &&
+    !text.includes('\\x')
+  ) {
+    return []
+  }
   const source = parseCachedSourceFile(relPath, text)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
@@ -3175,7 +3186,7 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     const inMemSet = new Set<string>(SQLITE_INMEMORY_BATCH_POOL_FILES)
     const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
     const resolveImport = makeBackendImportResolver(REPO_ROOT)
-    const analysisCache = new Map<string, { violations: string[]; valueImports: string[] }>()
+    const analysisCache = SHARED_POOL_CACHES.appCache
 
     const overlaps: string[] = []
     const nonExistent: string[] = []
@@ -3237,7 +3248,7 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     ])
     const migSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'migration'))
     const resolveImport = makeBackendImportResolver(REPO_ROOT)
-    const pgMemo = new Map<string, boolean>()
+    const pgMemo = SHARED_POOL_CACHES.pgMemo
 
     const invalidUnit: string[] = []
     for (const file of PURE_SQLITE_UNIT_BATCH_FILES) {
@@ -3257,8 +3268,8 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(invalidMig).toEqual([])
   }, 60_000)
 
-  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 10 pools', () => {
-    const computed = computeBackendSharedPools(REPO_ROOT)
+  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696 / RFC-700: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 12 pools', () => {
+    const computed = computeBackendSharedPools(REPO_ROOT, SHARED_POOL_CACHES)
     expect(computed.sharedBatchPoolFiles).toEqual([...SHARED_BATCH_POOL_FILES])
     expect(computed.sharedCorpusClusterFiles).toEqual([...SHARED_CORPUS_CLUSTER_FILES])
     expect(computed.sqliteMigrationBatchPoolFiles).toEqual([...SQLITE_MIGRATION_BATCH_POOL_FILES])
@@ -3268,15 +3279,21 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(computed.pureSqliteUnitBatchFiles).toEqual([...PURE_SQLITE_UNIT_BATCH_FILES])
     expect(computed.pureSqliteMigrationTestFiles).toEqual([...PURE_SQLITE_MIGRATION_TEST_FILES])
     expect(computed.sqliteGitHttpBatchPoolFiles).toEqual([...SQLITE_GIT_HTTP_BATCH_POOL_FILES])
+    expect(computed.sqliteGitSubprocessBatchPoolFiles).toEqual([
+      ...SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES,
+    ])
     expect(computed.migrationPgV2V3BatchPoolFiles).toEqual([...MIGRATION_PG_V2_V3_BATCH_POOL_FILES])
+    expect(computed.migrationPgEachProviderBatchPoolFiles).toEqual([
+      ...MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES,
+    ])
   }, 60_000)
 
   test('IMPORTED_BACKEND_TEST_FILES and IMPORTED_FRONTEND_TEST_FILES match exact AST import graphs', () => {
     const resolveBackend = makeBackendImportResolver(REPO_ROOT)
     const allScanFiles = [
-      ...walkFiles(resolve(REPO_ROOT, 'packages/backend'), (name) => /\.[cm]?tsx?$/.test(name)),
-      ...walkFiles(resolve(REPO_ROOT, 'packages/frontend'), (name) => /\.[cm]?tsx?$/.test(name)),
-      ...walkFiles(resolve(REPO_ROOT, 'scripts'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkTsFiles('packages/backend'),
+      ...walkTsFiles('packages/frontend'),
+      ...walkTsFiles('scripts'),
       ...E2E_SOURCE_FILES,
     ]
     const importedBackend = new Set<string>()
@@ -3382,9 +3399,9 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
 
     // Zero production or test files read design/*/prototype/** or design/*/metrics.json.
     const repoCodeFiles = [
-      ...walkFiles(resolve(REPO_ROOT, 'packages/backend'), (name) => /\.[cm]?tsx?$/.test(name)),
-      ...walkFiles(resolve(REPO_ROOT, 'packages/frontend'), (name) => /\.[cm]?tsx?$/.test(name)),
-      ...walkFiles(resolve(REPO_ROOT, 'packages/shared'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkTsFiles('packages/backend'),
+      ...walkTsFiles('packages/frontend'),
+      ...walkTsFiles('packages/shared'),
       ...E2E_SOURCE_FILES,
     ]
     const designReadHits: string[] = []

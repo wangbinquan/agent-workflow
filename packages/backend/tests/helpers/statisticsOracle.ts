@@ -2013,9 +2013,10 @@ export async function writeCalls(db: PersistenceDb, calls: readonly WorldCall[])
 export async function installOracleWorld(
   db: PersistenceDb,
   world: OracleWorld,
+  options?: { readonly immutable?: boolean },
 ): Promise<{ readonly sources: ProcessSources; readonly data: FakeProcessData }> {
   await writeCalls(db, world.calls)
-  const fake = fakeProcessSources(world.facts)
+  const fake = fakeProcessSources(world.facts, { immutable: options?.immutable ?? false })
   return { sources: { ...fake.sources, calls: createCallPersistence(db) }, data: fake.data }
 }
 
@@ -2153,13 +2154,23 @@ export function oracleEngines(input: {
 }): OracleEngines {
   const { db, sources, store, clock, immutableWorld = false } = input
   let cachedVersionsPromise: Promise<ReadonlyMap<string, number>> | undefined
+  const cachedCoverageByNow = new Map<number, ReturnType<typeof coverageOf>>()
   const readVersions = (): Promise<ReadonlyMap<string, number>> => {
     if (!immutableWorld) return store.versions()
     cachedVersionsPromise ??= store.versions()
     return cachedVersionsPromise
   }
+  const readCoverageState = (now: number): ReturnType<typeof coverageOf> => {
+    if (!immutableWorld) return coverageOf(store, now)
+    let pending = cachedCoverageByNow.get(now)
+    if (pending === undefined) {
+      pending = coverageOf(store, now)
+      cachedCoverageByNow.set(now, pending)
+    }
+    return pending
+  }
   const coverage = async (now: number, scopeKey: string): Promise<ObservationCoverage> => {
-    const [state, versions] = await Promise.all([coverageOf(store, now), readVersions()])
+    const [state, versions] = await Promise.all([readCoverageState(now), readVersions()])
     return {
       coveredFrom: state.coveredFrom,
       complete: state.complete,
@@ -2238,8 +2249,9 @@ export async function oracleOf(
     readonly sources: ProcessSources
   }
 > {
+  const immutableWorld = options?.immutableWorld ?? false
   const clock = () => world.now
-  const { sources, data } = await installOracleWorld(db, world)
+  const { sources, data } = await installOracleWorld(db, world, { immutable: immutableWorld })
   const store = await projectAll({ db, sources, clock, taskIds: world.projectTaskIds })
   return {
     ...oracleEngines({
@@ -2247,7 +2259,7 @@ export async function oracleOf(
       sources,
       store,
       clock,
-      immutableWorld: options?.immutableWorld ?? false,
+      immutableWorld,
     }),
     data,
     world,

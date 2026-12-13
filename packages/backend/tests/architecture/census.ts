@@ -718,6 +718,11 @@ export const CORPUS_ENUMERATION_CALLEES: ReadonlySet<string> = new Set([
   'buildCanonicalArtifacts',
   'packageSrcUnits',
   'moduleShapes',
+  // RFC-700 T3c: frontend shared source corpus helpers (`packages/frontend/tests/helpers/frontendSourceCorpus.ts`).
+  'frontendSrcFiles',
+  'frontendTsxFiles',
+  'frontendParsedTsFiles',
+  'frontendParsedTsxFiles',
 ])
 
 function calleeName(node: ts.CallExpression): string | null {
@@ -1050,6 +1055,14 @@ const CORPUS_PRODUCING_CALLEES = new Set([
   'readFile',
   'existsSync',
   'statSync',
+  // RFC-700 T3c: frontend shared source corpus helpers.
+  'frontendSrcFiles',
+  'frontendTsxFiles',
+  'frontendParsedTsFiles',
+  'frontendParsedTsxFiles',
+  'readFrontendSrcFile',
+  'readFrontendParsedSrcFile',
+  'readFrontendStylesCss',
 ])
 
 /** 「像一段源码」而不是「像一条路径」。 */

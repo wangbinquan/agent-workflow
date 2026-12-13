@@ -9,30 +9,51 @@
 // MUTATION CHECK (manually verified): drop the apiPostMultipart('/api/restore')
 // call in BackupCard → the staged message never appears → this reds.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
-
-const { apiPostMultipart, apiGet, apiDelete } = vi.hoisted(() => ({
-  apiPostMultipart: vi.fn(),
-  apiGet: vi.fn(),
-  apiDelete: vi.fn(),
-}))
-vi.mock('@/api/client', () => ({
-  api: { post: vi.fn(), get: apiGet, delete: apiDelete },
-  apiPostMultipart,
-  ApiError: class ApiError extends Error {},
-}))
-
 import { BackupCard } from '../src/routes/settings'
 import i18n from '../src/i18n'
+import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
 
-afterEach(() => {
-  cleanup()
+const apiPostMultipart = vi.fn<(path: string, form: FormData) => Promise<unknown>>()
+const apiGet = vi.fn<(path: string) => Promise<unknown>>()
+const apiDelete = vi.fn<(path: string) => Promise<unknown>>()
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+beforeEach(() => {
+  setBaseUrl('http://daemon.test')
+  setToken('tok')
   apiPostMultipart.mockReset()
   apiGet.mockReset()
   apiDelete.mockReset()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input.toString())
+    const method = (init?.method ?? 'GET').toUpperCase()
+    if (method === 'GET') {
+      return jsonResponse(await apiGet(url.pathname))
+    }
+    if (method === 'DELETE') {
+      return jsonResponse(await apiDelete(url.pathname))
+    }
+    if (method === 'POST' && init?.body instanceof FormData) {
+      return jsonResponse(await apiPostMultipart(url.pathname, init.body))
+    }
+    return jsonResponse({})
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  clearToken()
+  vi.restoreAllMocks()
 })
 
 function wrap(children: ReactNode): ReactNode {

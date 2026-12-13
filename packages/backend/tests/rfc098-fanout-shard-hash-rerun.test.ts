@@ -29,6 +29,7 @@ import {
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -115,21 +116,6 @@ async function seedWorkflowAndTask(
     startedAt: Date.now(),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 // input docs (list<string> → index shardKeys '0'/'1') → fan{inner}. No
@@ -223,7 +209,7 @@ describe('RFC-098 B3 — restart + changed upstream content re-runs ONLY the aff
     }
 
     const argvCapture = join(h.appHome, 'argv-capture.jsonl')
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'FRESH' }),
         MOCK_OPENCODE_CAPTURE_ARGV_TO: argvCapture,

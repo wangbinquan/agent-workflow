@@ -16,6 +16,7 @@ export const SCOPED_ENV_HELPER_FILE = 'packages/backend/tests/helpers/scopedEnv.
 export const SCOPED_SPY_HELPER_FILE = 'packages/backend/tests/helpers/scopedSpy.ts'
 export const SCOPED_ROUTE_REGISTRY_HELPER_FILE =
   'packages/backend/tests/helpers/scopedRouteRegistry.ts'
+export const SCOPED_LOGGER_HELPER_FILE = 'packages/backend/tests/helpers/scopedLogger.ts'
 export const MIN_DEFAULT_TIMEOUT_HELPER_FILE = 'packages/backend/tests/helpers/minDefaultTimeout.ts'
 export const GIT_HTTP_REMOTE_HELPER_FILE = 'packages/backend/tests/helpers/gitHttpRemote.ts'
 
@@ -36,6 +37,12 @@ export function parseCachedSourceFile(relPath: string, sourceText: string): ts.S
   )
   SOURCE_FILE_CACHE.set(relPath, { text: sourceText, source })
   return source
+}
+
+export function clearNonBackendSourceCache(): void {
+  for (const key of SOURCE_FILE_CACHE.keys()) {
+    if (!key.startsWith('packages/backend/')) SOURCE_FILE_CACHE.delete(key)
+  }
 }
 
 export function readCachedRepoFile(relPath: string, repoRoot = REPO_ROOT): string | null {
@@ -481,6 +488,16 @@ function isScopedRouteRegistrySpecifier(
   const resolved = resolveImport(relPath, spec)
   if (resolved === SCOPED_ROUTE_REGISTRY_HELPER_FILE) return true
   return /(?:^|\/)scopedRouteRegistry(?:\.ts)?$/.test(spec)
+}
+
+function isScopedLoggerSpecifier(
+  relPath: string,
+  spec: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): boolean {
+  const resolved = resolveImport(relPath, spec)
+  if (resolved === SCOPED_LOGGER_HELPER_FILE) return true
+  return /(?:^|\/)scopedLogger(?:\.ts)?$/.test(spec)
 }
 
 function isMinDefaultTimeoutSpecifier(
@@ -1627,6 +1644,361 @@ function validateScopedRouteRegistryUsage(
   }
 }
 
+function validateScopedLoggerUsage(
+  relPath: string,
+  source: ts.SourceFile,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  violations: Set<string>,
+): void {
+  const useNames = new Set<string>()
+  const withNames = new Set<string>()
+  let importsHelper = false
+  let hasConcurrent = false
+
+  const scan = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (
+        !isTypeOnly &&
+        isScopedLoggerSpecifier(relPath, node.moduleSpecifier.text, resolveImport)
+      ) {
+        importsHelper = true
+        if (clause?.name) violations.add('scoped-logger:default-import-disallowed')
+        if (clause?.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            violations.add('scoped-logger:namespace-import-disallowed')
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              const local = el.name.text
+              if (orig === 'useScopedLogger') useNames.add(local)
+              else if (orig === 'withScopedLogger') withNames.add(local)
+              else violations.add(`scoped-logger:banned-import-symbol:${orig}`)
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      isScopedLoggerSpecifier(relPath, node.moduleSpecifier.text, resolveImport)
+    ) {
+      violations.add('scoped-logger:reexport-disallowed')
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require')) &&
+      node.arguments.length >= 1
+    ) {
+      const arg = unwrapExpr(node.arguments[0]!)
+      if (
+        (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+        isScopedLoggerSpecifier(relPath, arg.text, resolveImport)
+      ) {
+        violations.add('scoped-logger:dynamic-import-disallowed')
+      }
+    } else if (ts.isPropertyAccessExpression(node) && node.name.text === 'concurrent') {
+      const base = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(base) &&
+        (base.text === 'test' || base.text === 'it' || base.text === 'describe')
+      ) {
+        hasConcurrent = true
+      }
+    }
+    ts.forEachChild(node, scan)
+  }
+  scan(source)
+
+  if (!importsHelper) return
+  if (hasConcurrent) violations.add('scoped-logger:concurrent-disallowed')
+
+  const topHandleNames = new Set<string>()
+  const localHandleNames = new Set<string>()
+  const handleDeclIdNodes = new Set<ts.Identifier>()
+  const localHelpers = new Map<
+    string,
+    { node: ts.FunctionLikeDeclaration; exported: boolean; mutatesLogger: boolean }
+  >()
+  const helperDeclIdNodes = new Set<ts.Identifier>()
+
+  const registerLocalHelper = (
+    name: ts.Identifier,
+    fn: ts.FunctionLikeDeclaration,
+    exported: boolean,
+  ) => {
+    if (!localHelpers.has(name.text)) {
+      localHelpers.set(name.text, { node: fn, exported, mutatesLogger: false })
+      helperDeclIdNodes.add(name)
+    }
+  }
+
+  const collectBindings = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name && isModuleOrDescribeBody(node)) {
+      const exported = Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+      registerLocalHelper(node.name, node, exported)
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapExpr(node.initializer)
+      const inModuleOrDescribe = isModuleOrDescribeBody(node.parent.parent)
+      if (
+        ts.isCallExpression(init) &&
+        ts.isIdentifier(unwrapExpr(init.expression)) &&
+        useNames.has((unwrapExpr(init.expression) as ts.Identifier).text)
+      ) {
+        const declList = node.parent
+        const isConst =
+          ts.isVariableDeclarationList(declList) &&
+          (declList.flags & ts.NodeFlags.Const) === ts.NodeFlags.Const
+        if (!isConst || init.arguments.length > 1) {
+          violations.add('scoped-logger:invalid-useScopedLogger-declaration')
+        } else if (inModuleOrDescribe) {
+          if (init.arguments.length > 0) {
+            // Top-level/describe-level `useScopedLogger({ reset: true })` would mutate at import time.
+            violations.add('scoped-logger:disallowed-scope')
+          }
+          topHandleNames.add(node.name.text)
+          handleDeclIdNodes.add(node.name)
+        } else {
+          localHandleNames.add(node.name.text)
+          handleDeclIdNodes.add(node.name)
+        }
+      } else if (
+        inModuleOrDescribe &&
+        (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+      ) {
+        const stmt = node.parent.parent
+        const exported = Boolean(
+          ts.isVariableStatement(stmt) &&
+          stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+        )
+        registerLocalHelper(node.name, init, exported)
+      }
+    }
+    ts.forEachChild(node, collectBindings)
+  }
+  collectBindings(source)
+
+  type ExecScope =
+    | { kind: 'allowed-hook-or-test' }
+    | { kind: 'disallowed' }
+    | { kind: 'local-helper'; helperName: string }
+
+  const helperNodeToName = new Map<ts.FunctionLikeDeclaration, string>()
+  for (const [name, info] of localHelpers) helperNodeToName.set(info.node, name)
+
+  const classifyExecScope = (node: ts.Node): ExecScope => {
+    let curr: ts.Node | undefined = node.parent
+    while (curr) {
+      if (
+        ts.isArrowFunction(curr) ||
+        ts.isFunctionExpression(curr) ||
+        ts.isFunctionDeclaration(curr) ||
+        ts.isMethodDeclaration(curr)
+      ) {
+        const helperName = helperNodeToName.get(curr)
+        if (helperName !== undefined) return { kind: 'local-helper', helperName }
+        if (
+          (ts.isArrowFunction(curr) || ts.isFunctionExpression(curr)) &&
+          curr.parent &&
+          ts.isCallExpression(curr.parent)
+        ) {
+          const calleeKind = getCalleeKind(curr.parent)
+          if (calleeKind === 'test' || calleeKind === 'beforeEach' || calleeKind === 'afterEach') {
+            return { kind: 'allowed-hook-or-test' }
+          }
+          if (
+            calleeKind === 'beforeAll' ||
+            calleeKind === 'afterAll' ||
+            calleeKind === 'describe'
+          ) {
+            return { kind: 'disallowed' }
+          }
+        }
+      }
+      if (ts.isSourceFile(curr)) return { kind: 'disallowed' }
+      curr = curr.parent
+    }
+    return { kind: 'disallowed' }
+  }
+
+  const isImportOrTypeIdentifier = (id: ts.Identifier): boolean => {
+    const p = id.parent
+    if (!p) return false
+    if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true
+    if (ts.isPropertyAccessExpression(p) && p.name === id) return true
+    if (ts.isPropertyAssignment(p) && p.name === id) return true
+    if (ts.isTypeReferenceNode(p) || ts.isTypeQueryNode(p) || ts.isQualifiedName(p)) return true
+    return false
+  }
+
+  const allowedMethods = new Set(['configure', 'setStdoutWriter', 'reset', 'restore'])
+  const helperCallers = new Map<string, Set<ExecScope>>()
+  const escapedHelpers = new Set<string>()
+
+  const checkUsage = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && !isImportOrTypeIdentifier(node)) {
+      if (useNames.has(node.text)) {
+        const parent = node.parent
+        const grand = parent?.parent
+        const isCall =
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.expression === node &&
+          parent.arguments.length <= 1
+        const isTopDecl =
+          isCall &&
+          grand &&
+          ts.isVariableDeclaration(grand) &&
+          grand.initializer === parent &&
+          ts.isIdentifier(grand.name) &&
+          handleDeclIdNodes.has(grand.name) &&
+          topHandleNames.has(grand.name.text)
+        const isLocalUse =
+          isCall &&
+          grand &&
+          (ts.isExpressionStatement(grand) ||
+            (ts.isVariableDeclaration(grand) &&
+              grand.initializer === parent &&
+              ts.isIdentifier(grand.name) &&
+              handleDeclIdNodes.has(grand.name) &&
+              localHandleNames.has(grand.name.text)) ||
+            (ts.isPropertyAccessExpression(grand) &&
+              grand.expression === parent &&
+              allowedMethods.has(grand.name.text) &&
+              grand.parent &&
+              ts.isCallExpression(grand.parent) &&
+              grand.parent.expression === grand))
+        if (isTopDecl) {
+          // Top-level/describe-level handle declaration validated in collectBindings; calls validated below.
+        } else if (isLocalUse) {
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') violations.add('scoped-logger:disallowed-scope')
+          else if (scope.kind === 'local-helper') {
+            localHelpers.get(scope.helperName)!.mutatesLogger = true
+          }
+        } else {
+          violations.add('scoped-logger:useScopedLogger-invalid-call')
+        }
+      } else if (withNames.has(node.text)) {
+        const parent = node.parent
+        if (!parent || !ts.isCallExpression(parent) || parent.expression !== node) {
+          violations.add('scoped-logger:withScopedLogger-escape')
+        } else {
+          if (parent.arguments.length < 1 || parent.arguments.length > 2) {
+            violations.add('scoped-logger:withScopedLogger-arity')
+          }
+          const scope = classifyExecScope(parent)
+          if (scope.kind === 'disallowed') violations.add('scoped-logger:disallowed-scope')
+          else if (scope.kind === 'local-helper') {
+            localHelpers.get(scope.helperName)!.mutatesLogger = true
+          }
+        }
+      } else if (
+        (topHandleNames.has(node.text) || localHandleNames.has(node.text)) &&
+        !handleDeclIdNodes.has(node)
+      ) {
+        const parent = node.parent
+        const grand = parent?.parent
+        if (
+          !parent ||
+          !ts.isPropertyAccessExpression(parent) ||
+          parent.expression !== node ||
+          !grand ||
+          !ts.isCallExpression(grand) ||
+          grand.expression !== parent
+        ) {
+          violations.add('scoped-logger:handle-escape')
+        } else {
+          const method = parent.name.text
+          if (!allowedMethods.has(method)) {
+            violations.add(`scoped-logger:unknown-method:${method}`)
+          }
+          const scope = classifyExecScope(grand)
+          if (scope.kind === 'disallowed') violations.add('scoped-logger:disallowed-scope')
+          else if (scope.kind === 'local-helper') {
+            localHelpers.get(scope.helperName)!.mutatesLogger = true
+          }
+        }
+      } else if (localHelpers.has(node.text) && !helperDeclIdNodes.has(node)) {
+        const parent = node.parent
+        if (parent && ts.isCallExpression(parent) && parent.expression === node) {
+          const scope = classifyExecScope(parent)
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add(scope)
+        } else if (
+          parent &&
+          ts.isCallExpression(parent) &&
+          parent.arguments[0] === node &&
+          (getCalleeKind(parent) === 'beforeEach' || getCalleeKind(parent) === 'afterEach')
+        ) {
+          let set = helperCallers.get(node.text)
+          if (!set) {
+            set = new Set()
+            helperCallers.set(node.text, set)
+          }
+          set.add({ kind: 'allowed-hook-or-test' })
+        } else {
+          escapedHelpers.add(node.text)
+        }
+      }
+    }
+    ts.forEachChild(node, checkUsage)
+  }
+  checkUsage(source)
+
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [calleeName, info] of localHelpers) {
+      if (!info.mutatesLogger) continue
+      const callers = helperCallers.get(calleeName)
+      if (!callers) continue
+      for (const caller of callers) {
+        if (caller.kind === 'local-helper') {
+          const callerInfo = localHelpers.get(caller.helperName)
+          if (callerInfo && !callerInfo.mutatesLogger) {
+            callerInfo.mutatesLogger = true
+            changed = true
+          }
+        }
+      }
+    }
+  }
+
+  for (const [name, info] of localHelpers) {
+    if (!info.mutatesLogger) continue
+    if (info.exported || escapedHelpers.has(name)) {
+      violations.add('scoped-logger:helper-escape')
+      continue
+    }
+    const callers = helperCallers.get(name)
+    if (!callers || callers.size === 0) {
+      violations.add('scoped-logger:uncalled-mutating-helper')
+      continue
+    }
+    for (const caller of callers) {
+      if (caller.kind === 'disallowed') violations.add('scoped-logger:disallowed-scope')
+    }
+  }
+}
+
 export function analyzeSharedBatchPurity(
   relPath: string,
   text: string,
@@ -1635,7 +2007,8 @@ export function analyzeSharedBatchPurity(
   if (
     relPath === SCOPED_ENV_HELPER_FILE ||
     relPath === SCOPED_SPY_HELPER_FILE ||
-    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE
   ) {
     return { violations: [], valueImports: [], usesCorpus: false }
   }
@@ -1921,6 +2294,7 @@ export function analyzeSharedBatchPurity(
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
     validateScopedSpyUsage(relPath, source, resolveImport, violations)
     validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
   }
 
   return {
@@ -2313,7 +2687,8 @@ export function analyzeSqliteInMemoryBatchPurity(
   if (
     relPath === SCOPED_ENV_HELPER_FILE ||
     relPath === SCOPED_SPY_HELPER_FILE ||
-    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE
   ) {
     return { violations: [], valueImports: [] }
   }
@@ -2588,6 +2963,7 @@ export function analyzeSqliteInMemoryBatchPurity(
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
     validateScopedSpyUsage(relPath, source, resolveImport, violations)
     validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
   }
 
   return {
@@ -2679,7 +3055,8 @@ export function analyzeSqliteAppBatchPurity(
   if (
     relPath === SCOPED_ENV_HELPER_FILE ||
     relPath === SCOPED_SPY_HELPER_FILE ||
-    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE
   ) {
     return { violations: [], valueImports: [] }
   }
@@ -2845,6 +3222,7 @@ export function analyzeSqliteAppBatchPurity(
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
     validateScopedSpyUsage(relPath, source, resolveImport, violations)
     validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
   }
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -3038,7 +3416,8 @@ export function analyzeSqliteGitHttpBatchPurity(
   if (
     relPath === SCOPED_ENV_HELPER_FILE ||
     relPath === SCOPED_SPY_HELPER_FILE ||
-    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE
   ) {
     return { violations: [], valueImports: [], usesGitHttpRemote: false }
   }
@@ -3263,6 +3642,7 @@ export function analyzeSqliteGitHttpBatchPurity(
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
     validateScopedSpyUsage(relPath, source, resolveImport, violations)
     validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
   }
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -3306,7 +3686,15 @@ export function collectTransitiveSqliteGitHttpBatchPurity(
 
 export const MIGRATION_PG_V2_V3_EXCLUDED_FILENAME_RE = /(?:^|[-/])switch(?:[-.]|$)|pre-seq/
 
+export const MIGRATION_PG_V2_V3_EXCLUDED_FILES = new Set([
+  'packages/backend/tests/rfc625-source-manifest-native.test.ts',
+  'packages/backend/tests/rfc395-ci-fixture-lifecycle.test.ts',
+  'packages/backend/tests/rfc395-v3-switch-backup.test.ts',
+])
+
 export const MIGRATION_PG_V2_V3_HARNESS_CALLEES = new Set([
+  'describeV1Providers',
+  'describeR2Providers',
   'describeV2Providers',
   'describeV3Providers',
   'describeV3CrossProvider',
@@ -3314,7 +3702,6 @@ export const MIGRATION_PG_V2_V3_HARNESS_CALLEES = new Set([
 
 export const MIGRATION_PG_V2_V3_BANNED_TEST_SYMBOLS = new Set([
   ...SQLITE_APP_BANNED_TEST_SYMBOLS,
-  'describeV1Providers',
   'describeQ3PhaseBoundary',
   'describeQ3PhaseBoundaries',
   'describeRfc398Postgresql',
@@ -3366,6 +3753,7 @@ export function analyzeMigrationPgV2V3BatchPurity(
     relPath === SCOPED_ENV_HELPER_FILE ||
     relPath === SCOPED_SPY_HELPER_FILE ||
     relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE ||
     relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
   ) {
     return { violations: [], valueImports: [], usesV2V3Harness: false }
@@ -3377,7 +3765,12 @@ export function analyzeMigrationPgV2V3BatchPurity(
   const valueImports = new Set<string>()
   let usesV2V3Harness = false
 
-  if (isTestSide && !isAudited && MIGRATION_PG_V2_V3_EXCLUDED_FILENAME_RE.test(relPath)) {
+  if (
+    isTestSide &&
+    !isAudited &&
+    (MIGRATION_PG_V2_V3_EXCLUDED_FILENAME_RE.test(relPath) ||
+      MIGRATION_PG_V2_V3_EXCLUDED_FILES.has(relPath))
+  ) {
     violations.add('migration-v2v3:excluded-filename')
   }
   if (isTestSide && !isAudited && relPath.includes('system-mock')) {
@@ -3541,6 +3934,7 @@ export function analyzeMigrationPgV2V3BatchPurity(
     validateScopedEnvUsage(relPath, source, resolveImport, violations)
     validateScopedSpyUsage(relPath, source, resolveImport, violations)
     validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
   }
   return {
     violations: [...violations].sort((a, b) => a.localeCompare(b)),
@@ -3582,6 +3976,722 @@ export function collectTransitiveMigrationPgV2V3BatchPurity(
   return { violations: violations.sort((a, b) => a.localeCompare(b)), usesV2V3Harness }
 }
 
+export const SQLITE_GIT_SUBPROCESS_EXCLUDED_FILES = new Set([
+  'packages/backend/tests/architecture/rfc376-report.test.ts',
+])
+
+export const SQLITE_GIT_SUBPROCESS_AUDITED_SUPPORT_FILES = new Set([
+  ...SQLITE_APP_AUDITED_SUPPORT_FILES,
+  MIN_DEFAULT_TIMEOUT_HELPER_FILE,
+])
+
+function isBannedGitConfigFlagLiteral(text: string): boolean {
+  return (
+    text === '--global' ||
+    text === '--system' ||
+    text.startsWith('--global=') ||
+    text.startsWith('--system=')
+  )
+}
+
+function checkGitArgsArrayForBannedFlags(
+  expr: ts.Expression | undefined,
+  violations: Set<string>,
+): void {
+  if (!expr) return
+  const unwrapped = unwrapExpr(expr)
+  if (!ts.isArrayLiteralExpression(unwrapped)) return
+  for (const elem of unwrapped.elements) {
+    if (ts.isSpreadElement(elem)) continue
+    const item = unwrapExpr(elem)
+    if (
+      (ts.isStringLiteral(item) || ts.isNoSubstitutionTemplateLiteral(item)) &&
+      isBannedGitConfigFlagLiteral(item.text)
+    ) {
+      violations.add(`banned-git-flag:${item.text}`)
+    }
+  }
+}
+
+function extractBunSpawnSyncGitCmdArray(node: ts.CallExpression): ts.ArrayLiteralExpression | null {
+  if (node.arguments.length < 1) return null
+  const first = unwrapExpr(node.arguments[0]!)
+  let cmdExpr: ts.Expression | undefined
+  if (ts.isArrayLiteralExpression(first)) {
+    cmdExpr = first
+  } else if (ts.isObjectLiteralExpression(first)) {
+    for (const prop of first.properties) {
+      if (ts.isSpreadAssignment(prop)) return null
+      if (ts.isPropertyAssignment(prop)) {
+        const key =
+          ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null
+        if (key === 'cmd') {
+          cmdExpr = unwrapExpr(prop.initializer)
+          break
+        }
+      }
+    }
+  }
+  if (!cmdExpr || !ts.isArrayLiteralExpression(cmdExpr) || cmdExpr.elements.length === 0) {
+    return null
+  }
+  const head = cmdExpr.elements[0]!
+  if (ts.isSpreadElement(head)) return null
+  const headExpr = unwrapExpr(head)
+  if (
+    (ts.isStringLiteral(headExpr) || ts.isNoSubstitutionTemplateLiteral(headExpr)) &&
+    headExpr.text === 'git'
+  ) {
+    return cmdExpr
+  }
+  return null
+}
+
+/**
+ * RFC-700 T3a: Fail-closed AST purity analyzer for `SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES`.
+ * Same base invariants as `SQLITE_APP` (`SQLITE_APP_UNRESETTABLE_SINGLETONS`, `scopedEnv`/
+ * `scopedSpy`/`scopedRouteRegistry`/`scopedLogger`, no network/servers/system-mocks/mock.module),
+ * plus narrowly allows synchronous literal `'git'` subprocesses via `execFileSync('git', ...)`,
+ * `spawnSync('git', ...)`, or `Bun.spawnSync(['git', ...] | { cmd: ['git', ...] })` while banning
+ * non-git binaries, `--global`/`--system` flags, helper escapes, and `Bun.spawn`/`Bun.serve`.
+ */
+export function analyzeSqliteGitSubprocessBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean } {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE ||
+    relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
+  ) {
+    return { violations: [], valueImports: [], usesGitSubprocess: false }
+  }
+  const isAudited = SQLITE_GIT_SUBPROCESS_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const source = parseCachedSourceFile(relPath, text)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  const gitChildProcNames = new Set<string>()
+  const gitChildProcImportIds = new Set<ts.Identifier>()
+  let usesGitSubprocess = false
+
+  if (SQLITE_APP_UNRESETTABLE_SINGLETONS.has(relPath) && !isAudited) {
+    violations.add(`unresettable-singleton:${relPath}`)
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+  if (isTestSide && !isAudited && SQLITE_GIT_SUBPROCESS_EXCLUDED_FILES.has(relPath)) {
+    violations.add('git-subprocess:excluded-file')
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && !isAudited) {
+        const spec = node.moduleSpecifier.text
+        if (isTestSide && BANNED_SQLITE_GIT_HTTP_IMPORTS.has(spec)) {
+          violations.add(`banned-import:${spec}`)
+        }
+        if (isTestSide && (spec === 'node:child_process' || spec === 'child_process')) {
+          if (clause?.name) violations.add('banned-child-process-import:default')
+          if (!clause?.namedBindings || !ts.isNamedImports(clause.namedBindings)) {
+            violations.add('banned-child-process-import:namespace')
+          } else {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              if (orig === 'execFileSync' || orig === 'spawnSync') {
+                gitChildProcNames.add(el.name.text)
+                gitChildProcImportIds.add(el.name)
+              } else {
+                violations.add(`banned-child-process-import:${orig}`)
+              }
+            }
+          }
+        }
+        if (
+          spec === '@agent-workflow/system-mocks' ||
+          spec.startsWith('@agent-workflow/system-mocks/')
+        ) {
+          violations.add('banned-import:system-mocks')
+        }
+        if (isTestSide && isMinDefaultTimeoutSpecifier(relPath, spec, resolveImport)) {
+          if (clause?.name) violations.add('min-default-timeout:default-import-disallowed')
+          if (!clause?.namedBindings || !ts.isNamedImports(clause.namedBindings)) {
+            violations.add('min-default-timeout:namespace-import-disallowed')
+          } else {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              if (orig !== 'ensureMinDefaultTimeout') {
+                violations.add(`min-default-timeout:banned-import-symbol:${orig}`)
+              }
+            }
+          }
+        }
+        if (isTestSide && clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue
+            const orig = (el.propertyName ?? el.name).text
+            if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) {
+              violations.add(`banned-sym:${orig}`)
+            }
+          }
+        }
+        const resolved = resolveImport(relPath, spec)
+        if (resolved) valueImports.add(resolved)
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      !isAudited
+    ) {
+      const spec = node.moduleSpecifier.text
+      if (isTestSide && isMinDefaultTimeoutSpecifier(relPath, spec, resolveImport)) {
+        violations.add('min-default-timeout:reexport-disallowed')
+      }
+      const resolved = resolveImport(relPath, spec)
+      if (resolved) valueImports.add(resolved)
+    } else if (!isAudited && isTestSide && ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (
+          (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+          isMinDefaultTimeoutSpecifier(relPath, arg.text, resolveImport)
+        ) {
+          violations.add('min-default-timeout:dynamic-import-disallowed')
+        }
+      }
+      if (ts.isIdentifier(expr)) {
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+          violations.add(`test-global:${expr.text}`)
+        }
+        if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(expr.text)) {
+          violations.add(`banned-call:${expr.text}`)
+        }
+        if (gitChildProcNames.has(expr.text)) {
+          const firstArg = node.arguments[0] ? unwrapExpr(node.arguments[0]) : undefined
+          const isGitCmd =
+            firstArg !== undefined &&
+            (ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg)) &&
+            firstArg.text === 'git'
+          if (!isGitCmd) {
+            violations.add(`banned-child-process-cmd:${expr.text}`)
+          } else {
+            usesGitSubprocess = true
+            checkGitArgsArrayForBannedFlags(node.arguments[1], violations)
+          }
+        }
+        if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
+          const third = unwrapExpr(node.arguments[2]!)
+          if (isExactSqliteOnlyProviderOption(third)) {
+            // Exact single-key literal `{ providers: ['sqlite'] }` is SQLite-only safe.
+          } else if (ts.isObjectLiteralExpression(third)) {
+            for (const p of third.properties) {
+              if (ts.isSpreadAssignment(p)) violations.add('provider-override:spread')
+              else if (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) {
+                if (ts.isComputedPropertyName(p.name)) violations.add('provider-override:computed')
+                else {
+                  const key =
+                    ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : null
+                  if (key === 'providers') violations.add('provider-override')
+                }
+              }
+            }
+          } else {
+            violations.add('provider-override:dynamic')
+          }
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (recv.text === 'Bun') {
+            if (prop === 'spawn' || prop === 'serve') {
+              violations.add(`bun-io:Bun.${prop}`)
+            } else if (prop === 'spawnSync') {
+              const gitCmdArr = extractBunSpawnSyncGitCmdArray(node)
+              if (!gitCmdArr) {
+                violations.add('bun-io:Bun.spawnSync')
+              } else {
+                usesGitSubprocess = true
+                checkGitArgsArrayForBannedFlags(gitCmdArr, violations)
+              }
+            }
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg)) violations.add('process-env-write')
+              else if (isMutableGlobalObjectExpr(firstArg)) {
+                violations.add(`global-write:${recv.text}.${prop}`)
+              }
+            }
+          }
+        }
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      isBannedGitConfigFlagLiteral(node.text)
+    ) {
+      violations.add(`banned-git-flag:${node.text}`)
+    } else if (!isAudited && isTestSide && ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr) && (expr.text === 'WebSocket' || expr.text === 'Worker')) {
+        violations.add(`new:${expr.text}`)
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      ts.isBinaryExpression(node) &&
+      ASSIGNMENT_OPS.has(node.operatorToken.kind)
+    ) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (!isAudited && isTestSide && ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+
+  if (isTestSide && !isAudited && gitChildProcNames.size > 0) {
+    const checkChildProcEscapes = (node: ts.Node) => {
+      if (
+        ts.isIdentifier(node) &&
+        gitChildProcNames.has(node.text) &&
+        !gitChildProcImportIds.has(node)
+      ) {
+        const p = node.parent
+        const isDirectCall = Boolean(p && ts.isCallExpression(p) && p.expression === node)
+        const isImportOrProp = Boolean(
+          p &&
+          (ts.isImportSpecifier(p) ||
+            (ts.isPropertyAccessExpression(p) && p.name === node) ||
+            (ts.isPropertyAssignment(p) && p.name === node) ||
+            ts.isTypeReferenceNode(p) ||
+            ts.isTypeQueryNode(p)),
+        )
+        if (!isDirectCall && !isImportOrProp) {
+          violations.add(`banned-child-process-escape:${node.text}`)
+        }
+      }
+      ts.forEachChild(node, checkChildProcEscapes)
+    }
+    checkChildProcEscapes(source)
+  }
+
+  if (isTestSide && !isAudited) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
+  }
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+    usesGitSubprocess,
+  }
+}
+
+export function collectTransitiveSqliteGitSubprocessBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean }
+  >,
+): { violations: string[]; usesGitSubprocess: boolean } {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  let usesGitSubprocess = false
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeSqliteGitSubprocessBatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    if (result.usesGitSubprocess) usesGitSubprocess = true
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return { violations: violations.sort((a, b) => a.localeCompare(b)), usesGitSubprocess }
+}
+
+export const MIGRATION_PG_EACH_PROVIDER_HARNESS_CALLEES = new Set([
+  'describeEachProvider',
+  'describeEachProviderHttpApplication',
+])
+
+export const MIGRATION_PG_EACH_PROVIDER_BANNED_TEST_SYMBOLS = new Set([
+  ...SQLITE_APP_BANNED_TEST_SYMBOLS,
+  'createTestDb',
+  'createPostgresqlDatabaseRuntime',
+  'openPostgresqlDatabaseRuntime',
+  'describeQ3PhaseBoundary',
+  'describeQ3PhaseBoundaries',
+  'describeRfc398Postgresql',
+  'registerMatrixCase',
+  'registerCompositeResolutionCase',
+])
+
+export const MIGRATION_PG_EACH_PROVIDER_BANNED_ENV_NAMES = new Set([
+  'AW_TEST_POSTGRESQL_URL',
+  'RFC357_DATABASE_URL',
+  'RFC359_DATABASE_URL',
+])
+
+const DROP_SCHEMA_RE = /\bDROP\s+SCHEMA\b/i
+
+export const MIGRATION_PG_EACH_PROVIDER_AUDITED_SUPPORT_FILES = new Set([
+  ...MIGRATION_PG_V2_V3_AUDITED_SUPPORT_FILES,
+  'packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts',
+  'packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts',
+  'packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts',
+])
+
+/**
+ * RFC-700 T2a: Fail-closed AST purity analyzer for `MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES`.
+ * Admits migration-tier tests using `describeEachProvider` / `describeEachProviderHttpApplication`
+ * with full `SQLITE_APP` + unresettable-singleton checks (allowing only audited read-only
+ * migration caches) and explicit fail-closed bans on bare PG connections (`new SQL`,
+ * `createTestDb`, `createPostgresqlDatabaseRuntime`, `openPostgresqlDatabaseRuntime`,
+ * `createPostgresqlTestDb`), PG URL env probes (`AW_TEST_POSTGRESQL_URL`, `RFC357_DATABASE_URL`,
+ * `RFC359_DATABASE_URL`), and `DROP SCHEMA` across the test file and its test-helper closure.
+ */
+export function analyzeMigrationPgEachProviderBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[]; usesEachProviderHarness: boolean } {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE ||
+    relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
+  ) {
+    return { violations: [], valueImports: [], usesEachProviderHarness: false }
+  }
+  const isAudited = MIGRATION_PG_EACH_PROVIDER_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const source = parseCachedSourceFile(relPath, text)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  let usesEachProviderHarness = false
+
+  if (SQLITE_APP_UNRESETTABLE_SINGLETONS.has(relPath) && !isAudited) {
+    violations.add(`unresettable-singleton:${relPath}`)
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+  if (isTestSide && !isAudited && MIGRATION_PG_V2_V3_EXCLUDED_FILENAME_RE.test(relPath)) {
+    violations.add('migration-each-provider:excluded-filename')
+  }
+
+  const checkRawTextFragment = (raw: string) => {
+    if (DROP_SCHEMA_RE.test(raw)) {
+      violations.add('migration-each-provider:drop-schema')
+    }
+    for (const envName of MIGRATION_PG_EACH_PROVIDER_BANNED_ENV_NAMES) {
+      if (raw.includes(envName)) {
+        violations.add(`migration-each-provider:banned-pg-env:${envName}`)
+      }
+    }
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && !isAudited) {
+        const spec = node.moduleSpecifier.text
+        if (isTestSide && BANNED_SQLITE_INMEMORY_IMPORTS.has(spec)) {
+          violations.add(`banned-import:${spec}`)
+        }
+        if (
+          spec === '@agent-workflow/system-mocks' ||
+          spec.startsWith('@agent-workflow/system-mocks/')
+        ) {
+          violations.add('banned-import:system-mocks')
+        }
+        if (isTestSide && isMinDefaultTimeoutSpecifier(relPath, spec, resolveImport)) {
+          if (clause?.name) violations.add('min-default-timeout:default-import-disallowed')
+          if (!clause?.namedBindings || !ts.isNamedImports(clause.namedBindings)) {
+            violations.add('min-default-timeout:namespace-import-disallowed')
+          } else {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              if (orig !== 'ensureMinDefaultTimeout') {
+                violations.add(`min-default-timeout:banned-import-symbol:${orig}`)
+              }
+            }
+          }
+        }
+        if (isTestSide && clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue
+            const orig = (el.propertyName ?? el.name).text
+            if (MIGRATION_PG_EACH_PROVIDER_BANNED_TEST_SYMBOLS.has(orig)) {
+              violations.add(`banned-sym:${orig}`)
+            }
+          }
+        }
+        const resolved = resolveImport(relPath, spec)
+        if (resolved) valueImports.add(resolved)
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      !isAudited
+    ) {
+      const spec = node.moduleSpecifier.text
+      if (isTestSide && isMinDefaultTimeoutSpecifier(relPath, spec, resolveImport)) {
+        violations.add('min-default-timeout:reexport-disallowed')
+      }
+      const resolved = resolveImport(relPath, spec)
+      if (resolved) valueImports.add(resolved)
+    } else if (!isAudited && isTestSide && ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (
+          (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+          isMinDefaultTimeoutSpecifier(relPath, arg.text, resolveImport)
+        ) {
+          violations.add('min-default-timeout:dynamic-import-disallowed')
+        }
+      }
+      if (ts.isIdentifier(expr)) {
+        if (MIGRATION_PG_EACH_PROVIDER_HARNESS_CALLEES.has(expr.text)) {
+          usesEachProviderHarness = true
+        }
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+          violations.add(`test-global:${expr.text}`)
+        }
+        if (MIGRATION_PG_EACH_PROVIDER_BANNED_TEST_SYMBOLS.has(expr.text)) {
+          violations.add(`banned-call:${expr.text}`)
+        }
+        if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
+          const third = unwrapExpr(node.arguments[2]!)
+          if (isExactSqliteOnlyProviderOption(third)) {
+            // Exact single-key literal `{ providers: ['sqlite'] }` is safe.
+          } else if (ts.isObjectLiteralExpression(third)) {
+            for (const p of third.properties) {
+              if (ts.isSpreadAssignment(p)) violations.add('provider-override:spread')
+              else if (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) {
+                if (ts.isComputedPropertyName(p.name)) violations.add('provider-override:computed')
+                else {
+                  const key =
+                    ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : null
+                  if (key === 'providers') violations.add('provider-override')
+                }
+              }
+            }
+          } else {
+            violations.add('provider-override:dynamic')
+          }
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (
+            recv.text === 'Bun' &&
+            (prop === 'spawn' || prop === 'spawnSync' || prop === 'serve')
+          ) {
+            violations.add(`bun-io:Bun.${prop}`)
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg)) violations.add('process-env-write')
+              else if (isMutableGlobalObjectExpr(firstArg)) {
+                violations.add(`global-write:${recv.text}.${prop}`)
+              }
+            }
+          }
+        }
+      }
+    } else if (!isAudited && isTestSide && ts.isPropertyAccessExpression(node)) {
+      if (
+        isProcessEnvExpr(node.expression) &&
+        MIGRATION_PG_EACH_PROVIDER_BANNED_ENV_NAMES.has(node.name.text)
+      ) {
+        violations.add(`migration-each-provider:banned-pg-env:${node.name.text}`)
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      (ts.isStringLiteral(node) ||
+        ts.isNoSubstitutionTemplateLiteral(node) ||
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddle(node) ||
+        ts.isTemplateTail(node))
+    ) {
+      checkRawTextFragment(node.text)
+    } else if (!isAudited && isTestSide && ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        ts.isIdentifier(expr) &&
+        (expr.text === 'SQL' || expr.text === 'WebSocket' || expr.text === 'Worker')
+      ) {
+        violations.add(`new:${expr.text}`)
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      ts.isBinaryExpression(node) &&
+      ASSIGNMENT_OPS.has(node.operatorToken.kind)
+    ) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (!isAudited && isTestSide && ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  if (isTestSide && !isAudited) {
+    validateScopedEnvUsage(relPath, source, resolveImport, violations)
+    validateScopedSpyUsage(relPath, source, resolveImport, violations)
+    validateScopedRouteRegistryUsage(relPath, source, resolveImport, violations)
+    validateScopedLoggerUsage(relPath, source, resolveImport, violations)
+  }
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+    usesEachProviderHarness,
+  }
+}
+
+export function collectTransitiveMigrationPgEachProviderBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesEachProviderHarness: boolean }
+  >,
+): { violations: string[]; usesEachProviderHarness: boolean } {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  let usesEachProviderHarness = false
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeMigrationPgEachProviderBatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    if (result.usesEachProviderHarness) usesEachProviderHarness = true
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return {
+    violations: violations.sort((a, b) => a.localeCompare(b)),
+    usesEachProviderHarness,
+  }
+}
+
 export interface ComputedBackendSharedPools {
   readonly sharedBatchPoolFiles: string[]
   readonly sharedCorpusClusterFiles: string[]
@@ -3592,29 +4702,68 @@ export interface ComputedBackendSharedPools {
   readonly pureSqliteUnitBatchFiles: string[]
   readonly pureSqliteMigrationTestFiles: string[]
   readonly sqliteGitHttpBatchPoolFiles: string[]
+  readonly sqliteGitSubprocessBatchPoolFiles: string[]
   readonly migrationPgV2V3BatchPoolFiles: string[]
+  readonly migrationPgEachProviderBatchPoolFiles: string[]
 }
 
-export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackendSharedPools {
+export interface ComputeBackendSharedPoolsCaches {
+  readonly sharedCache?: Map<string, SharedBatchFileAnalysis>
+  readonly migrationCache?: Map<string, { violations: string[]; valueImports: string[] }>
+  readonly inMemoryCache?: Map<string, { violations: string[]; valueImports: string[] }>
+  readonly appCache?: Map<string, { violations: string[]; valueImports: string[] }>
+  readonly gitHttpCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }
+  >
+  readonly gitSubprocessCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean }
+  >
+  readonly migV2V3Cache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }
+  >
+  readonly migEachProviderCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesEachProviderHarness: boolean }
+  >
+  readonly pgMemo?: Map<string, boolean>
+}
+
+export function computeBackendSharedPools(
+  repoRoot = REPO_ROOT,
+  caches?: ComputeBackendSharedPoolsCaches,
+): ComputedBackendSharedPools {
   const allTests = discoverBackendTests(repoRoot)
   const coreTests = filterBackendTestsByTier(allTests, 'core')
   const migrationTests = filterBackendTestsByTier(allTests, 'migration')
   const readSource = (relPath: string) => readCachedRepoFile(relPath, repoRoot)
   const resolveImport = makeBackendImportResolver(repoRoot)
 
-  const sharedCache = new Map<string, SharedBatchFileAnalysis>()
-  const migrationCache = new Map<string, { violations: string[]; valueImports: string[] }>()
-  const inMemoryCache = new Map<string, { violations: string[]; valueImports: string[] }>()
-  const appCache = new Map<string, { violations: string[]; valueImports: string[] }>()
-  const gitHttpCache = new Map<
-    string,
-    { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }
-  >()
-  const migV2V3Cache = new Map<
-    string,
-    { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }
-  >()
-  const pgMemo = new Map<string, boolean>()
+  const sharedCache = caches?.sharedCache ?? new Map<string, SharedBatchFileAnalysis>()
+  const migrationCache =
+    caches?.migrationCache ?? new Map<string, { violations: string[]; valueImports: string[] }>()
+  const inMemoryCache =
+    caches?.inMemoryCache ?? new Map<string, { violations: string[]; valueImports: string[] }>()
+  const appCache =
+    caches?.appCache ?? new Map<string, { violations: string[]; valueImports: string[] }>()
+  const gitHttpCache =
+    caches?.gitHttpCache ??
+    new Map<string, { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }>()
+  const gitSubprocessCache =
+    caches?.gitSubprocessCache ??
+    new Map<string, { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean }>()
+  const migV2V3Cache =
+    caches?.migV2V3Cache ??
+    new Map<string, { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }>()
+  const migEachProviderCache =
+    caches?.migEachProviderCache ??
+    new Map<
+      string,
+      { violations: string[]; valueImports: string[]; usesEachProviderHarness: boolean }
+    >()
+  const pgMemo = caches?.pgMemo ?? new Map<string, boolean>()
 
   const sharedBatchPoolFiles: string[] = []
   const sharedCorpusClusterFiles: string[] = []
@@ -3625,7 +4774,9 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
   const pureSqliteUnitBatchFiles: string[] = []
   const pureSqliteMigrationTestFiles: string[] = []
   const sqliteGitHttpBatchPoolFiles: string[] = []
+  const sqliteGitSubprocessBatchPoolFiles: string[] = []
   const migrationPgV2V3BatchPoolFiles: string[] = []
+  const migrationPgEachProviderBatchPoolFiles: string[] = []
 
   for (const file of coreTests) {
     const ro = collectTransitiveSharedBatchPurity(file, readSource, resolveImport, sharedCache)
@@ -3685,6 +4836,17 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
     )
     if (gitHttp.usesGitHttpRemote && gitHttp.violations.length === 0) {
       sqliteGitHttpBatchPoolFiles.push(file)
+      continue
+    }
+
+    const gitSubprocess = collectTransitiveSqliteGitSubprocessBatchPurity(
+      file,
+      readSource,
+      resolveImport,
+      gitSubprocessCache,
+    )
+    if (gitSubprocess.usesGitSubprocess && gitSubprocess.violations.length === 0) {
+      sqliteGitSubprocessBatchPoolFiles.push(file)
     }
   }
 
@@ -3701,6 +4863,16 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
     )
     if (v2v3.usesV2V3Harness && v2v3.violations.length === 0) {
       migrationPgV2V3BatchPoolFiles.push(file)
+      continue
+    }
+    const eachProvider = collectTransitiveMigrationPgEachProviderBatchPurity(
+      file,
+      readSource,
+      resolveImport,
+      migEachProviderCache,
+    )
+    if (eachProvider.usesEachProviderHarness && eachProvider.violations.length === 0) {
+      migrationPgEachProviderBatchPoolFiles.push(file)
     }
   }
 
@@ -3715,6 +4887,8 @@ export function computeBackendSharedPools(repoRoot = REPO_ROOT): ComputedBackend
     pureSqliteUnitBatchFiles: sort(pureSqliteUnitBatchFiles),
     pureSqliteMigrationTestFiles: sort(pureSqliteMigrationTestFiles),
     sqliteGitHttpBatchPoolFiles: sort(sqliteGitHttpBatchPoolFiles),
+    sqliteGitSubprocessBatchPoolFiles: sort(sqliteGitSubprocessBatchPoolFiles),
     migrationPgV2V3BatchPoolFiles: sort(migrationPgV2V3BatchPoolFiles),
+    migrationPgEachProviderBatchPoolFiles: sort(migrationPgEachProviderBatchPoolFiles),
   }
 }

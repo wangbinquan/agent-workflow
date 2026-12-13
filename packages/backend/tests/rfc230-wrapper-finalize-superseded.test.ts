@@ -25,6 +25,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -143,21 +144,6 @@ async function seedTask(h: Harness, definition: WorkflowDefinition): Promise<str
   return taskId
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 /**
  * 等 wrapper 行进入 running，然后像孤儿回收器 / 诊断修复那样把它翻成终态 ——
  * 走真实的 lifecycle 转移，不是直写。
@@ -195,7 +181,7 @@ describe('RFC-230 — wrapper finalize 撞上外部终态', () => {
     const taskId = await seedTask(h, fanoutDef())
     const superseder = supersedeWrapperWhenRunning(h.db, taskId, { kind: 'mark-interrupted' })
 
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_DELAY_MS: '400',
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'ok' }),
@@ -237,7 +223,7 @@ describe('RFC-230 — wrapper finalize 撞上外部终态', () => {
       reason: 'user cancel',
     })
 
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_DELAY_MS: '400',
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'ok' }),

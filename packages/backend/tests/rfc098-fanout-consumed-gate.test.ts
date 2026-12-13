@@ -39,6 +39,7 @@ import {
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -125,21 +126,6 @@ async function seedWorkflowAndTask(
     startedAt: Date.now(),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 // input docs (list<path<md>> → PATH-FAMILY shardKeys = the path strings; the
@@ -267,7 +253,7 @@ function readInvocations(argvCapture: string): Array<{ agent: string; argv: stri
 }
 
 async function runWithMock(h: Harness, taskId: string, argvCapture: string): Promise<void> {
-  await withEnv(
+  await withScopedEnv(
     {
       MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'FRESH' }),
       MOCK_OPENCODE_CAPTURE_ARGV_TO: argvCapture,

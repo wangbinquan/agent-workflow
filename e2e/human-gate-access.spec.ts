@@ -21,10 +21,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from '@playwright/test'
-
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -35,7 +33,6 @@ const NEVER_EXISTED = '01JZZZZZZZZZZZZZZZZZZZZZZZ'
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 let clarifyNodeRunId: string
 
@@ -95,9 +92,8 @@ async function stranger(): Promise<string> {
   return sessionToken
 }
 
-test.beforeAll(async () => {
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-gate-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
 
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-gate-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 human gate fixture\n', 'utf-8')
@@ -229,10 +225,9 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
-  for (const dir of [repoDir, stubState]) {
+  if (repoDir !== undefined) {
     try {
-      rmSync(dir, { recursive: true, force: true })
+      rmSync(repoDir, { recursive: true, force: true })
     } catch {
       /* best-effort */
     }

@@ -14,7 +14,8 @@
 // still copies skills and the configuration only and still refuses a copied file the listing
 // does not name or a listed one that is gone; the inventory adapter hands its last listing over
 // exactly once, for the file it wrote, and only when its assembly asked for that.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describeV1Providers } from './helpers/rfc395V1Harness'
@@ -28,7 +29,7 @@ import { captureContentManifest } from '@/platform/content/inventory/manifest'
 import { createContentInventoryAdapter } from '@/modules/system-operations/infrastructure/epochSwitch/contentInventoryAdapter'
 
 // Freezing the frozen head and writing a backup takes a few seconds on CI; allow 60 s.
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 describeV1Providers(
   'RFC-626 content listing, written and read once',

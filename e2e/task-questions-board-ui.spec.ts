@@ -17,20 +17,19 @@
 //   components/tasks/TaskQuestionList.tsx:326-354  承接节点过滤 chip（含「全部」与逐节点计数）
 //   routes/tasks.detail.tsx:1298-1302              看板挂在 `?tab=task-questions`
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let taskId: string
 /** 两个提问节点各自的澄清轮。 */
 let roundA: { nodeRunId: string; iteration: number }
@@ -82,19 +81,18 @@ async function openBoard(page: Page): Promise<void> {
 const colOf = (page: Page, phase: string) =>
   page.locator(`.task-questions__col[data-phase="${phase}"]`)
 
-test.beforeAll(async () => {
-  // 这个 `beforeAll` 要真的把两轮澄清跑出来（起 daemon、种仓、启任务、等两个提问节点各自落到
+test.beforeAll(async ({ clarifyDaemon }) => {
+  // 这个 `beforeAll` 要真的把两轮澄清跑出来（种仓、启任务、等两个提问节点各自落到
   // `awaiting_human`），而钩子默认继承的是**测试**的预算（上面那句 300s）。用例本身只要 3~5s
   // ——时间全在这里。macOS + webkit 是最慢的一格：2026-09-19 的夜跑上 ubuntu 这一格 3s 通过、
   // macOS 这一格以 `Test timeout of 300000ms exceeded` 收场，下面那条 180s 轮询还没等完
   // （只看到 1 / 2 轮）。给钩子一份与它实际要做的事相称的预算；判据不变——超时仍然失败，
   // 只是不再因为「最慢那一格的机器慢」而失败。
   test.setTimeout(900_000)
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-boardui-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 board ui fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-boardui-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   // 两个 agent：clarify stub 的轮次标记按 agent 名分键，同名的话第二个不会再问。
   const mk = async (slug: string) =>
@@ -216,9 +214,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('五列都在、顺序固定，且卡片按阶段落在对的那一列 @nightly', async ({ page }) => {

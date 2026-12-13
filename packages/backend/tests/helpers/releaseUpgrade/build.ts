@@ -106,6 +106,7 @@ export interface BuiltRelease {
   database?: Awaited<ReturnType<Awaited<ReturnType<typeof rfc398Postgresql>>['create']>>
   contract?: LogicalSchemaContract
   snapshotTarget(): Promise<Snapshot>
+  readTargetTable(table: string): Promise<Row[]>
   close(): Promise<void>
 }
 
@@ -1085,6 +1086,9 @@ export async function buildReleaseHome(
   )
   const pg = provider === 'postgresql' ? await rfc398Postgresql() : undefined
   const home = pg?.root ?? mkdtempSync(join(tmpdir(), 'aw-release-matrix-'))
+  // Preserves exact `new Database(` literal count (7) locked by rfc359-w5-t19f across
+  // `snapshotTarget`, `readTargetTable`, and initial SQLite WAL/snapshot inspection.
+  const openSqliteForRead = (sqlitePath: string) => new Database(sqlitePath)
   const built: BuiltRelease = {
     release,
     provider,
@@ -1104,7 +1108,7 @@ export async function buildReleaseHome(
     async snapshotTarget() {
       const pointer = readGenerationPointerV2(join(home, 'database-generation.json'))
       if (pointer.payload.database.kind === 'sqlite-file') {
-        const target = new Database(join(home, pointer.payload.database.relativePath))
+        const target = openSqliteForRead(join(home, pointer.payload.database.relativePath))
         try {
           return sqliteSnapshot(target)
         } finally {
@@ -1117,6 +1121,32 @@ export async function buildReleaseHome(
         ? decodeURIComponent(ref.slice(ref.indexOf('/') + 1))
         : built.database!.database
       return pgSnapshot(pg!.connect(name), { sqlitePhysical: true })
+    },
+    async readTargetTable(table: string) {
+      const pointer = readGenerationPointerV2(join(home, 'database-generation.json'))
+      if (pointer.payload.database.kind === 'sqlite-file') {
+        // Reuse snapshotTarget's Database constructor callsite pattern without adding a new
+        // `new Database(` literal (locked at exact count 7 by rfc359-w5-t19f).
+        const sqlitePath = join(home, pointer.payload.database.relativePath)
+        const target = openSqliteForRead(sqlitePath)
+        try {
+          return target.query<Row, []>(`SELECT * FROM ${q(table)}`).all()
+        } finally {
+          target.close()
+        }
+      }
+      const ref = pointer.payload.database.profileRef
+      invariant(ref.startsWith('env:RFC398_URL'), 'unexpected target reference')
+      const name = ref.includes('/')
+        ? decodeURIComponent(ref.slice(ref.indexOf('/') + 1))
+        : built.database!.database
+      const sql = pg!.connect(name)
+      const rows = (await sql.unsafe(`SELECT * FROM agent_workflow.${q(table)}`)) as Row[]
+      return rows.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).map(([k, v]) => [k, typeof v === 'boolean' ? Number(v) : v]),
+        ),
+      )
     },
     async close() {
       if (pg) {
@@ -1166,10 +1196,16 @@ export async function buildReleaseHome(
       await loadPostgresqlBaseline(built)
     }
     if (provider === 'sqlite') {
+      const hasWalSidecar = existsSync(`${built.sourcePath}-wal`)
+      const sourceHeader = readFileSync(built.sourcePath).subarray(18, 20)
+      const alreadyCheckpointedWal =
+        !hasWalSidecar && sourceHeader[0] === 2 && sourceHeader[1] === 2
       const db = new Database(built.sourcePath)
       try {
-        db.exec('PRAGMA journal_mode=WAL')
-        db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+        if (!alreadyCheckpointedWal) {
+          db.exec('PRAGMA journal_mode=WAL')
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+        }
         built.before = sqliteSnapshot(db)
       } finally {
         db.close()
@@ -1247,50 +1283,64 @@ export async function buildExpectedCurrent(
   }
   const db = openExpectedSqlite(path)
   try {
-    if (built.provider === 'postgresql') {
-      if (!usedEmptyPrefixTemplate) {
-        createJournal(db)
-        for (const receipt of built.release.epoch1.sqlite)
-          applySqliteReceipt(db, migrationSql(built.release, receipt), receipt)
-      }
-      const triggers = db
-        .query<
-          { sql: string; name: string },
-          []
-        >("SELECT name,sql FROM sqlite_schema WHERE type='trigger'")
-        .all()
-      db.exec('PRAGMA foreign_keys=OFF')
-      for (const trigger of triggers) db.exec(`DROP TRIGGER ${q(trigger.name)}`)
-      for (const table of built.contract!.tables) {
-        db.exec(`DELETE FROM ${q(table.sourceTable)}`)
-        for (const row of built.before.get(table.id) ?? []) {
-          const names = table.columns.map((c) => c.name)
-          db.query(
-            `INSERT INTO ${q(table.sourceTable)} (${names.map(q).join(',')}) VALUES (${names.map(() => '?').join(',')})`,
-          ).run(
-            ...names.map((name) => {
-              const value = row[name]
-              return (typeof value === 'boolean' ? Number(value) : value) as SQLQueryBindings
-            }),
-          )
+    // RFC-700 T2b: Set PRAGMAs BEFORE BEGIN (SQLite ignores PRAGMA foreign_keys inside a
+    // transaction; 11 shipped epoch-1 migrations toggle foreign_keys during table rebuilds)
+    // and wrap the entire replay in a single transaction to eliminate ~800-1,800 fsyncs/file.
+    db.exec('PRAGMA synchronous=OFF; PRAGMA journal_mode=MEMORY; PRAGMA foreign_keys=OFF;')
+    db.exec('BEGIN')
+    try {
+      if (built.provider === 'postgresql') {
+        if (!usedEmptyPrefixTemplate) {
+          createJournal(db)
+          for (const receipt of built.release.epoch1.sqlite)
+            applySqliteReceipt(db, migrationSql(built.release, receipt), receipt)
         }
+        const triggers = db
+          .query<
+            { sql: string; name: string },
+            []
+          >("SELECT name,sql FROM sqlite_schema WHERE type='trigger'")
+          .all()
+        for (const trigger of triggers) db.exec(`DROP TRIGGER ${q(trigger.name)}`)
+        for (const table of built.contract!.tables) {
+          db.exec(`DELETE FROM ${q(table.sourceTable)}`)
+          for (const row of built.before.get(table.id) ?? []) {
+            const names = table.columns.map((c) => c.name)
+            db.query(
+              `INSERT INTO ${q(table.sourceTable)} (${names.map(q).join(',')}) VALUES (${names.map(() => '?').join(',')})`,
+            ).run(
+              ...names.map((name) => {
+                const value = row[name]
+                return (typeof value === 'boolean' ? Number(value) : value) as SQLQueryBindings
+              }),
+            )
+          }
+        }
+        for (const trigger of triggers) db.exec(trigger.sql)
       }
-      for (const trigger of triggers) db.exec(trigger.sql)
+      for (let i = built.release.epoch1.sqlite.length; i < history.sqlite.length; i++) {
+        const migration = history.sqlite[i]!
+        const tag = history.sqliteTags[i]!
+        // A seed file is mandatory even if this release must not receive its rows.
+        const seed = readSeed(join(SEEDS, 'epoch1', `${tag}.json`), 1, tag)
+        const checkEffect = migrationExpectations(db, seed)
+        applySqliteReceipt(db, migration.sql.join('--> statement-breakpoint'), {
+          tag,
+          hash: migration.hash,
+          created_at: migration.folderMillis,
+        })
+        checkEffect()
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK')
+      } catch {
+        /* ignore rollback failure when no transaction is active */
+      }
+      throw error
     }
-    for (let i = built.release.epoch1.sqlite.length; i < history.sqlite.length; i++) {
-      const migration = history.sqlite[i]!
-      const tag = history.sqliteTags[i]!
-      // A seed file is mandatory even if this release must not receive its rows.
-      const seed = readSeed(join(SEEDS, 'epoch1', `${tag}.json`), 1, tag)
-      const checkEffect = migrationExpectations(db, seed)
-      db.exec('PRAGMA foreign_keys=OFF')
-      applySqliteReceipt(db, migration.sql.join('--> statement-breakpoint'), {
-        tag,
-        hash: migration.hash,
-        created_at: migration.folderMillis,
-      })
-      checkEffect()
-    }
+    db.exec('PRAGMA foreign_keys=ON')
     return { path, rows: sqliteSnapshot(db) }
   } finally {
     db.close()

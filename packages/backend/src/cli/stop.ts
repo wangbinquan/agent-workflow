@@ -105,7 +105,7 @@ export async function stopCommand(opts: StopOptions = {}): Promise<StopResult> {
         message: `daemon (PID ${pid}) stopped`,
       }
     }
-    await Bun.sleep(100)
+    await Bun.sleep(25)
   }
 
   // The drain did not finish in time. On Windows there is one more thing to

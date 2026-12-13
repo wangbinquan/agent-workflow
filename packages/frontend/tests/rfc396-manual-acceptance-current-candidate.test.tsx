@@ -1,16 +1,21 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import i18next from 'i18next'
+import { I18nextProvider } from 'react-i18next'
 import type { GraphDesignDocument } from '@agent-workflow/shared'
 import { GraphDesignEvidence } from '@/features/development-automation/graph-development/GraphDesignEvidence'
 import type { GraphEvidenceData } from '@/features/development-automation/graph-development/graphDesignModel'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'zh-CN', resolvedLanguage: 'zh-CN' },
-  }),
-}))
+// Do NOT call `.use(initReactI18next)` here: `initReactI18next.init(instance)` overwrites
+// react-i18next's process-global default i18n singleton, which would leak across `dom-shared` files.
+const keyEchoI18n = i18next.createInstance()
+void keyEchoI18n.init({
+  lng: 'zh-CN',
+  fallbackLng: false,
+  resources: {},
+  interpolation: { escapeValue: false },
+})
 
 const clients: QueryClient[] = []
 afterEach(() => {
@@ -113,18 +118,20 @@ function mount() {
   clients.push(client)
   const onAccept = vi.fn(async () => true)
   const content = (data: GraphEvidenceData, currentDocument = document) => (
-    <QueryClientProvider client={client}>
-      <GraphDesignEvidence
-        data={data}
-        document={currentDocument}
-        canEdit
-        busy={false}
-        zh
-        onVerify={() => {}}
-        onAccept={onAccept}
-        onLocate={() => {}}
-      />
-    </QueryClientProvider>
+    <I18nextProvider i18n={keyEchoI18n}>
+      <QueryClientProvider client={client}>
+        <GraphDesignEvidence
+          data={data}
+          document={currentDocument}
+          canEdit
+          busy={false}
+          zh
+          onVerify={() => {}}
+          onAccept={onAccept}
+          onLocate={() => {}}
+        />
+      </QueryClientProvider>
+    </I18nextProvider>
   )
   const view = render(content(evidence()))
   return {

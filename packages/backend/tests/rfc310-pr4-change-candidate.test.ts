@@ -7,7 +7,8 @@
 // byte-identical（treeOid/candidateRef determinism——fresh 重建合同的 candidate
 // 侧）。
 
-import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +32,7 @@ const { stage: stageCandidateTree } = bindCandidateDeliveryParticipant({
   candidateEffects: createLocalRepositoryCandidateEffects(),
 })
 
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 let baselineRepo = ''
 

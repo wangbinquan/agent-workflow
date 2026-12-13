@@ -77,13 +77,13 @@
 //   * `e2e/rfc319-agent-authoring.spec.ts` 的 AGENT-21 把**目录**当夹具用（挑一条
 //     合同去选），从不读精确指南端点，也从不断言目录本身的自洽性与拒绝分支。
 
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { clickCanvasControl } from './canvas-controls'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 test.setTimeout(180_000)
 
@@ -329,13 +329,21 @@ async function openEditor(page: Page, workflowId: string, workflowName: string):
   await expect(page.getByTestId('workflow-draft-phase')).toHaveText('Saved', { timeout: 30_000 })
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   workDir = mkdtempSync(join(tmpdir(), 'rfc319-wfux-'))
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+  // RFC-700 T2c: restore daemon language back to en-US so sibling specs sharing the
+  // worker-scoped basic daemon never inherit zh-CN if the language-switch test fails mid-run.
+  if (daemon !== undefined) {
+    await fetch(`${daemon.baseUrl}/api/config`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${daemon.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language: 'en-US' }),
+    }).catch(() => {})
+  }
 })
 
 test.afterEach(async ({ page }) => {

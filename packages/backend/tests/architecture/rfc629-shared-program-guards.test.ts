@@ -15,7 +15,7 @@
 //
 // Each original guard file retains its isolated negative fixtures, unit tests and behavior proofs.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { sourceUnit } from './census'
@@ -303,51 +303,79 @@ describe('RFC-629 shared TypeScript program guards', () => {
   test('RFC-374: NodeRun mint order R1-R4 across backend, shared and frontend matches exact exception ledger', () => {
     const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const { frontendProgram, frontendChecker } = requireFrontendLoaded()
-    const hits = [
-      ...[...BACKEND_FILES, ...SHARED_FILES].flatMap((file) => {
-        const source = backendSharedProgram.getSourceFile(file)
-        if (source === undefined) throw new Error(`RFC-374 backend/shared corpus missing ${file}`)
-        const rel = slash(relative(REPO_ROOT, file))
-        return detectNodeRunIdOrder(source, backendChecker).map((hit) => ({ ...hit, file: rel }))
-      }),
-      ...FRONTEND_FILES.flatMap((file) => {
-        const source = frontendProgram.getSourceFile(file)
-        if (source === undefined) throw new Error(`RFC-374 frontend corpus missing ${file}`)
-        const rel = slash(relative(REPO_ROOT, file))
-        return detectNodeRunIdOrder(source, frontendChecker).map((hit) => ({ ...hit, file: rel }))
-      }),
-    ]
-    expect(checkNodeRunOrderExceptions(hits, NODE_RUN_ORDER_EXCEPTIONS)).toEqual([])
-    const [firstExceptionFile] = Object.keys(NODE_RUN_ORDER_EXCEPTIONS)
-    const removed = { ...NODE_RUN_ORDER_EXCEPTIONS }
-    delete removed[firstExceptionFile!]
-    expect(
-      checkNodeRunOrderExceptions(hits, removed).some((error) => error.startsWith('unregistered:')),
-    ).toBe(true)
-    expect(
-      checkNodeRunOrderExceptions(hits, {
-        ...NODE_RUN_ORDER_EXCEPTIONS,
-        'never.ts': { count: 1, reason: 'stale negative fixture' },
-      }).some((error) => error.startsWith('stale:')),
-    ).toBe(true)
+    try {
+      const hits = [
+        ...[...BACKEND_FILES, ...SHARED_FILES].flatMap((file) => {
+          const source = backendSharedProgram.getSourceFile(file)
+          if (source === undefined) throw new Error(`RFC-374 backend/shared corpus missing ${file}`)
+          const rel = slash(relative(REPO_ROOT, file))
+          return detectNodeRunIdOrder(source, backendChecker).map((hit) => ({ ...hit, file: rel }))
+        }),
+        ...FRONTEND_FILES.flatMap((file) => {
+          const source = frontendProgram.getSourceFile(file)
+          if (source === undefined) throw new Error(`RFC-374 frontend corpus missing ${file}`)
+          const rel = slash(relative(REPO_ROOT, file))
+          return detectNodeRunIdOrder(source, frontendChecker).map((hit) => ({ ...hit, file: rel }))
+        }),
+      ]
+      expect(checkNodeRunOrderExceptions(hits, NODE_RUN_ORDER_EXCEPTIONS)).toEqual([])
+      const [firstExceptionFile] = Object.keys(NODE_RUN_ORDER_EXCEPTIONS)
+      const removed = { ...NODE_RUN_ORDER_EXCEPTIONS }
+      delete removed[firstExceptionFile!]
+      expect(
+        checkNodeRunOrderExceptions(hits, removed).some((error) =>
+          error.startsWith('unregistered:'),
+        ),
+      ).toBe(true)
+      expect(
+        checkNodeRunOrderExceptions(hits, {
+          ...NODE_RUN_ORDER_EXCEPTIONS,
+          'never.ts': { count: 1, reason: 'stale negative fixture' },
+        }).some((error) => error.startsWith('stale:')),
+      ).toBe(true)
+    } finally {
+      // RFC-700 T3b: release the frontend ts.Program immediately after RFC-374 so RFC-653 does
+      // not share the worker heap with it (RFC-395 D4 uses lightweight syntax-only parsing below).
+      loadedFrontend = undefined
+    }
   }, 60_000)
 
   test('RFC-395 D4: backend, shared and frontend sources keep no epoch-1 mint order outside the oracle', () => {
     const { backendSharedProgram } = requireBackendLoaded()
-    const { frontendProgram } = requireFrontendLoaded()
-    const units = [
-      ...[...BACKEND_FILES, ...SHARED_FILES]
-        .map((file) => ({
-          path: slash(relative(REPO_ROOT, file)),
-          source: backendSharedProgram.getSourceFile(file)!,
-        }))
-        .filter((unit) => !unit.path.startsWith(MINT_ORDER_MIGRATION_PREFIX)),
-      ...FRONTEND_FILES.map((file) => ({
+    // RFC-700 T3b: `mintOrderHits` is pure syntax (zero TypeChecker queries). Reuse the already
+    // loaded backend+shared ASTs, and parse frontend files with lightweight syntax-only
+    // `ts.createSourceFile` (avoiding re-loading the full frontend `ts.Program`).
+    const frontendHits = FRONTEND_FILES.flatMap((file) => {
+      let text = SHARED_TEXT_CACHE.get(file)
+      if (text === undefined) {
+        text = readFileSync(file, 'utf8')
+        SHARED_TEXT_CACHE.set(file, text)
+      }
+      if (
+        !text.includes('seq') &&
+        !text.includes('NodeRun') &&
+        !text.includes('nodeRun') &&
+        !text.includes('\\u') &&
+        !text.includes('\\x')
+      ) {
+        return []
+      }
+      const source = ts.createSourceFile(
+        file,
+        text,
+        ts.ScriptTarget.Latest,
+        false,
+        file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      )
+      return mintOrderHits({ path: slash(relative(REPO_ROOT, file)), source })
+    })
+    const backendUnits = [...BACKEND_FILES, ...SHARED_FILES]
+      .map((file) => ({
         path: slash(relative(REPO_ROOT, file)),
-        source: frontendProgram.getSourceFile(file)!,
-      })),
-    ]
-    const hits = units.flatMap(mintOrderHits)
+        source: backendSharedProgram.getSourceFile(file)!,
+      }))
+      .filter((unit) => !unit.path.startsWith(MINT_ORDER_MIGRATION_PREFIX))
+    const hits = [...backendUnits.flatMap(mintOrderHits), ...frontendHits]
     const unexplained = hits.filter(
       (hit) => !MINT_ORDER_EXCEPTIONS.has(hit.slice(hit.indexOf(':') + 1)),
     )

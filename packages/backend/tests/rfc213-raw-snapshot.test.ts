@@ -30,7 +30,9 @@ import {
 import { rawCopyDb } from '../src/platform/persistence/sqlite/rawDbSnapshot'
 import { quickCheckDbFile } from '../src/db/integrity'
 import { sqliteRawDbSnapshotMechanisms } from '../src/platform/persistence/sqlite/rawDbSnapshotMechanisms'
-import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '../src/platform/logging/logger'
+import { useScopedLogger } from './helpers/scopedLogger'
+
+const scopedLogger = useScopedLogger()
 
 const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
 
@@ -41,7 +43,7 @@ function tmp(prefix: string): string {
   return d
 }
 afterEach(() => {
-  resetLoggerForTest()
+  scopedLogger.restore()
   for (const d of tmps.splice(0)) removeTempDirSync(d)
 })
 
@@ -66,7 +68,7 @@ describe('RFC-213 rawCopyDb — healthy DB', () => {
     const bytes = readFileSync(dbPath)
     expect(bytes[18]).toBe(2)
     const logs: string[] = []
-    setLoggerStdoutWriterForTest((line) => logs.push(line))
+    scopedLogger.setStdoutWriter((line) => logs.push(line))
     const result = await rawCopyDb({ kind: 'pre-migration', appHome, dbPath })
     const out = tmp('rfc213-bare-wal-out-')
     await extractTarGz(result.path, out)
@@ -87,7 +89,7 @@ describe('RFC-213 rawCopyDb — healthy DB', () => {
       sqlite.exec('PRAGMA wal_checkpoint(TRUNCATE);')
       const bytes = readFileSync(dbPath)
       const logs: string[] = []
-      setLoggerStdoutWriterForTest((line) => logs.push(line))
+      scopedLogger.setStdoutWriter((line) => logs.push(line))
       const result = await rawCopyDb({ kind: 'pre-migration', appHome, dbPath })
       expect(result.copied.wal).toBe(true)
       expect(result.copied.shm).toBe(true)
@@ -152,7 +154,7 @@ describe('RFC-213 rawCopyDb — healthy DB', () => {
       const walBytes = readFileSync(dbPath + '-wal')
       expect(walBytes.length).toBeGreaterThan(32)
       const logs: string[] = []
-      setLoggerStdoutWriterForTest((line) => logs.push(line))
+      scopedLogger.setStdoutWriter((line) => logs.push(line))
       const result = await rawCopyDb({ kind: 'pre-migration', appHome: home, dbPath })
       expect(result.copied.wal).toBe(true)
       const out = tmp('rfc213-busy-copy-out-')
@@ -259,7 +261,7 @@ describe('RFC-213 rawCopyDb — corrupt DB (the whole point)', () => {
     expect(quickCheckDbFile(dbPath, { allowWalSidecarCreation: true }).ok).toBe(false)
     expect(readFileSync(dbPath)).toEqual(bytes)
     const logs: string[] = []
-    setLoggerStdoutWriterForTest((line) => logs.push(line))
+    scopedLogger.setStdoutWriter((line) => logs.push(line))
     const result = await rawCopyDb({ kind: 'pre-restore', appHome, dbPath })
     expect(logs.some((line) => line.includes('fails quick_check'))).toBe(true)
     const out = tmp('rfc213-corrupt-copy-out-')

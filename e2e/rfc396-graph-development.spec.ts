@@ -8,7 +8,7 @@
 // `e2e/rfc396-graph-development-notification.spec.ts`, and
 // `e2e/rfc396-graph-development-diagrams.spec.ts` so parallel Playwright workers execute the
 // long RFC-396 journeys concurrently without lowering coverage.
-import { test } from '@playwright/test'
+import { sharedGraphDevelopmentTest as test } from './shared-graph-development-fixture'
 import { createGraphDevelopmentSuite } from './helpers/rfc396GraphDevelopment'
 
 // Windows CI runs these journeys several times slower than macOS: on candidate 8481557c9 the
@@ -18,8 +18,8 @@ test.setTimeout(600_000)
 
 const suite = createGraphDevelopmentSuite('primary')
 
-test.beforeAll(async () => {
-  await suite.setup()
+test.beforeAll(async ({ graphDevelopmentDaemon }) => {
+  await suite.setup(process.env.RFC396_E2E_HOME ? undefined : graphDevelopmentDaemon)
 })
 
 test.afterAll(async () => {

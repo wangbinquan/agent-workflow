@@ -54,7 +54,7 @@ import {
 } from '@/platform/persistence/migration/conversion/types'
 import type { ContentStat } from '@/platform/persistence/migration/conversion/content'
 import type { SourcePreflight } from '@/platform/persistence/migration/sourceTypes'
-import { emptyV2Content } from './helpers/rfc395V2Harness'
+import { emptyV2Content } from './helpers/rfc395V2PureFixtures'
 import { runSource, sourceRow, taskFacts } from './helpers/rfc395V2/runFixtures'
 import { UNPROVABLE_RUN_CODES } from './helpers/rfc626RunConversion'
 

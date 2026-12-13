@@ -100,22 +100,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { cloneBareGitRepo, initGitRepo, repoRemoteUrl, runGit, runSqlite } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 test.setTimeout(240_000)
 
 let daemon: DaemonHandle
 const scratchDirs: string[] = []
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
   for (const dir of scratchDirs) {
     try {
       rmSync(dir, { recursive: true, force: true })

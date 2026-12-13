@@ -17,6 +17,7 @@ import { agentFixture, readTaskFixtures, taskFixture, workflowFixture } from './
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -112,21 +113,6 @@ function agentOnlyDef(): WorkflowDefinition {
   }
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
-
 const statusOf = async (h: Harness, taskId: string): Promise<string | undefined> => {
   return (await readTaskFixtures(h.db, { id: taskId }))[0]?.status
 }
@@ -166,7 +152,7 @@ describe('RFC-266 script nodes run in their own daemon pool', () => {
     try {
       await seedAgent(h.db, 'worker')
       const taskId = await seedWorkflowAndTask(h, agentOnlyDef())
-      await withEnv(
+      await withScopedEnv(
         { MOCK_OPENCODE_DELAY_MS: '10', MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'ok' }) },
         () =>
           runTask({

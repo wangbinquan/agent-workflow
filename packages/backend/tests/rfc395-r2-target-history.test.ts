@@ -1,6 +1,7 @@
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
 // RFC-395 II-b R2: real R1 registry edges, direct head installs and generated PostgreSQL artifacts close review gaps.
-import { setDefaultTimeout, expect, test, afterEach } from 'bun:test'
+import { expect, test, afterEach } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -42,7 +43,7 @@ import { rebindSqliteTableReferences } from '@/platform/persistence/schema/sqlit
 import { r2Registry, itemTable, parentTable } from './helpers/rfc395R2Schema'
 
 // Real target history replay and catalog compilation take about 12 s per CI-scaled case; allow 40 s.
-setDefaultTimeout(40_000)
+ensureMinDefaultTimeout(40_000)
 
 const roots: string[] = []
 afterEach(() => {

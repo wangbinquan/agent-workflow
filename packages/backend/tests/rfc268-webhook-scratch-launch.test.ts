@@ -9,6 +9,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { execFileSync } from 'node:child_process'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -59,230 +60,232 @@ const AGENT_FIELDS = {
 
 test('RFC-268 · workflow / agent / workgroup webhook fires create real empty scratch repos', async () => {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc268-webhook-'))
-  const previousHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = appHome
   try {
-    const configPath = join(appHome, 'config.json')
-    writeFileSync(configPath, JSON.stringify({ $schema_version: 1 }))
-    const db = createInMemoryDb()
-    await composeRuntimeRegistryOperations(db).createRuntime({
-      name: RUNTIME,
-      protocol: 'opencode',
-      model: 'openai/gpt-5.6',
-    })
-    const owner = await createUser(db, {
-      username: 'rfc268-owner',
-      displayName: 'RFC 268 Owner',
-      email: 'owner.before@example.test',
-      role: 'admin',
-      password: 'longEnoughPassword',
-    })
-    const actor = buildActor({
-      user: {
-        id: owner.id,
-        username: owner.username,
-        displayName: owner.displayName,
-        role: owner.role,
-        status: owner.status,
-      },
-      source: 'session',
-    })
-    const workflow = await createWorkflow(
-      db,
-      {
-        name: 'rfc268-workflow',
-        description: '',
-        definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] } as never,
-      },
-      { ownerUserId: owner.id, actor },
-    )
-    const agent = await createAgent(
-      db,
-      { ...AGENT_FIELDS, name: 'rfc268-agent' },
-      {
-        ownerUserId: owner.id,
-        actor,
-      },
-    )
-    const workgroup = await createWorkgroup(
-      db,
-      {
-        name: 'rfc268-workgroup',
-        description: '',
-        instructions: '',
-        mode: 'leader_worker',
-        leaderDisplayName: 'lead',
-        switches: { shareOutputs: true, directMessages: false, blackboard: false },
-        maxRounds: 3,
-        completionGate: false,
-        members: [{ memberType: 'agent', agentId: agent.id, displayName: 'lead', roleDesc: '' }],
-      },
-      { ownerUserId: owner.id, actor },
-    )
-
-    const box = createSecretBoxFromKey(Buffer.alloc(32, 8))
-    const { webhookEndpoints, webhookTriggers, users, webhookDeliveries } = tablesOf(db)
-    const { tasks } = tablesOf(db)
-    await insertOne(db, webhookEndpoints, {
-      id: 'ep-rfc268',
-      name: 'RFC 268 endpoint',
-      provider: 'gitlab',
-      urlToken: 'aw_whk_rfc268',
-      secretEnc: box.seal('secret'),
-      enabled: true,
-    })
-    const endpoint = (
-      await db.select().from(webhookEndpoints).where(eq(webhookEndpoints.id, 'ep-rfc268')).limit(1)
-    )[0]!
-    const triggerRows = [
-      {
-        id: 'tr-rfc268-workflow',
-        name: 'workflow scratch',
-        launchKind: 'workflow' as const,
-        launchRefId: workflow.id,
-        launchPayload: { inputs: {}, scratch: true },
-      },
-      {
-        id: 'tr-rfc268-agent',
-        name: 'agent scratch',
-        launchKind: 'agent' as const,
-        launchRefId: agent.id,
-        launchPayload: { description: 'handle {{repo_path}}', scratch: true },
-      },
-      {
-        id: 'tr-rfc268-workgroup',
-        name: 'workgroup scratch',
-        launchKind: 'workgroup' as const,
-        launchRefId: workgroup.id,
-        launchPayload: { goal: 'handle {{repo_path}}', scratch: true },
-      },
-    ]
-    for (const row of triggerRows) {
-      await insertOne(db, webhookTriggers, {
-        id: row.id,
-        name: row.name,
-        endpointId: endpoint.id,
-        ownerUserId: owner.id,
-        repoScope: JSON.stringify({ kind: 'all' }),
-        eventTypes: JSON.stringify(['pipeline_failed']),
-        ignoreUsernames: JSON.stringify([]),
-        launchKind: row.launchKind,
-        launchRefId: row.launchRefId,
-        launchPayload: JSON.stringify(row.launchPayload),
-        autoRegisterRepos: false,
+    await withScopedEnv({ AGENT_WORKFLOW_HOME: appHome }, async () => {
+      const configPath = join(appHome, 'config.json')
+      writeFileSync(configPath, JSON.stringify({ $schema_version: 1 }))
+      const db = createInMemoryDb()
+      await composeRuntimeRegistryOperations(db).createRuntime({
+        name: RUNTIME,
+        protocol: 'opencode',
+        model: 'openai/gpt-5.6',
       })
-    }
-
-    // RFC-335: triggers retain owner identity, not a copied author pair. A
-    // profile change after trigger save must snapshot the independent Git name
-    // (not the visible display name) at fire.
-    await db
-      .update(users)
-      .set({
-        displayName: 'RFC 268 Visible Owner',
-        gitName: 'RFC 268 Git Owner At Fire',
-        email: 'owner.fire@example.test',
+      const owner = await createUser(db, {
+        username: 'rfc268-owner',
+        displayName: 'RFC 268 Owner',
+        email: 'owner.before@example.test',
+        role: 'admin',
+        password: 'longEnoughPassword',
       })
-      .where(eq(users.id, owner.id))
-
-    const event: CodeHostEvent = {
-      provider: 'gitlab',
-      eventUuid: ulid(),
-      eventType: 'pipeline_failed',
-      repoPath: 'platform/api',
-      repoHttpUrl: 'https://gitlab.invalid/platform/api.git',
-      repoSshUrl: 'git@gitlab.invalid:platform/api.git',
-      branch: 'feature/rfc268',
-      pipelineStatus: 'failed',
-      author: { username: 'developer' },
-      raw: {},
-    }
-    const deliveryId = ulid()
-    await insertOne(db, webhookDeliveries, {
-      id: deliveryId,
-      endpointId: endpoint.id,
-      eventUuid: event.eventUuid,
-      status: 'received',
-      eventType: event.eventType,
-      repoPath: event.repoPath,
-    })
-    const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
-      db,
-      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-    )
-    const taskExecutionRuntime = composeTaskExecutionTestRuntime(db)
-    const dispatcher = createWebhookDispatcher({
-      ...composeWebhookDispatchCore(
+      const actor = buildActor({
+        user: {
+          id: owner.id,
+          username: owner.username,
+          displayName: owner.displayName,
+          role: owner.role,
+          status: owner.status,
+        },
+        source: 'session',
+      })
+      const workflow = await createWorkflow(
         db,
-        createWebhookCachedRepositoryLookup({ db, secretBox: box }),
-        scheduledTaskRuntime(db).operations,
-        createTaskTriggerQueries(db),
-      ),
-      ...createWebhookDispatchOrchestrationRuntime({
-        taskExecutions: createSqliteWebhookTaskExecutionParticipant({
-          db,
-          configPath,
-          secretBox: box,
-          schedulerDriver: taskExecutionRuntime.schedulerDriver,
-          identityAccess: identityDependencies.identityAccess,
-        }),
-      }),
-      ...identityDependencies,
-      getDefaultRuntime: async () => RUNTIME,
-    })
-    await dispatcher.dispatch({ deliveryId, endpoint, event })
+        {
+          name: 'rfc268-workflow',
+          description: '',
+          definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] } as never,
+        },
+        { ownerUserId: owner.id, actor },
+      )
+      const agent = await createAgent(
+        db,
+        { ...AGENT_FIELDS, name: 'rfc268-agent' },
+        {
+          ownerUserId: owner.id,
+          actor,
+        },
+      )
+      const workgroup = await createWorkgroup(
+        db,
+        {
+          name: 'rfc268-workgroup',
+          description: '',
+          instructions: '',
+          mode: 'leader_worker',
+          leaderDisplayName: 'lead',
+          switches: { shareOutputs: true, directMessages: false, blackboard: false },
+          maxRounds: 3,
+          completionGate: false,
+          members: [{ memberType: 'agent', agentId: agent.id, displayName: 'lead', roleDesc: '' }],
+        },
+        { ownerUserId: owner.id, actor },
+      )
 
-    const launched = await readTaskFixtures(db)
-    expect(launched).toHaveLength(3)
-    expect(new Set(launched.map((task) => task.webhookTriggerId))).toEqual(
-      new Set(triggerRows.map((row) => row.id)),
-    )
-    const expectedTriggerContext = webhookTriggerContextOf(event)
-    for (const task of launched) {
-      // All three execution kinds receive the same complete nested context,
-      // including the bounded event_json field.
-      expect(JSON.parse(task.triggerContextJson!)).toEqual(expectedTriggerContext)
-      expect(JSON.parse(task.triggerContextJson!)).toHaveProperty('trigger.webhook.event_json')
-      expect(task.spaceKind).toBe('scratch')
-      expect(task.gitUserName).toBe('RFC 268 Git Owner At Fire')
-      expect(task.gitUserEmail).toBe('owner.fire@example.test')
-      expect(task.repoPath).toBe(task.worktreePath)
-      expect(
-        execFileSync('git', ['-C', task.worktreePath, 'branch', '--show-current'], {
-          encoding: 'utf8',
-        }).trim(),
-      ).toBe('main')
-      expect(
-        execFileSync('git', ['-C', task.worktreePath, 'rev-list', '--count', 'HEAD'], {
-          encoding: 'utf8',
-        }).trim(),
-      ).toBe('1')
-      expect(
-        execFileSync('git', ['-C', task.worktreePath, 'ls-tree', '--name-only', 'HEAD'], {
-          encoding: 'utf8',
-        }).trim(),
-      ).toBe('')
-      expect(
-        execFileSync('git', ['-C', task.worktreePath, 'remote'], { encoding: 'utf8' }).trim(),
-      ).toBe('')
-    }
-    // workgroup 会异步进入首轮；测试收尾前显式取消，避免 finally 删除目录时让
-    // 后台 runner 把清理竞态误报成 workspace-missing。
-    for (const task of await readTaskFixtures(db)) {
-      if (isTerminalTaskStatus(task.status)) continue
-      try {
-        await cancelViaEngine(db, task.id)
-      } catch (error) {
-        // runner 可在 select 与 cancel 之间自行失败；只吞已经确认的终态竞态。
-        const current = (
-          await db.select(taskReadColumns(db)).from(tasks).where(eq(tasks.id, task.id)).limit(1)
-        )[0]
-        if (current === undefined || !isTerminalTaskStatus(current.status)) throw error
+      const box = createSecretBoxFromKey(Buffer.alloc(32, 8))
+      const { webhookEndpoints, webhookTriggers, users, webhookDeliveries } = tablesOf(db)
+      const { tasks } = tablesOf(db)
+      await insertOne(db, webhookEndpoints, {
+        id: 'ep-rfc268',
+        name: 'RFC 268 endpoint',
+        provider: 'gitlab',
+        urlToken: 'aw_whk_rfc268',
+        secretEnc: box.seal('secret'),
+        enabled: true,
+      })
+      const endpoint = (
+        await db
+          .select()
+          .from(webhookEndpoints)
+          .where(eq(webhookEndpoints.id, 'ep-rfc268'))
+          .limit(1)
+      )[0]!
+      const triggerRows = [
+        {
+          id: 'tr-rfc268-workflow',
+          name: 'workflow scratch',
+          launchKind: 'workflow' as const,
+          launchRefId: workflow.id,
+          launchPayload: { inputs: {}, scratch: true },
+        },
+        {
+          id: 'tr-rfc268-agent',
+          name: 'agent scratch',
+          launchKind: 'agent' as const,
+          launchRefId: agent.id,
+          launchPayload: { description: 'handle {{repo_path}}', scratch: true },
+        },
+        {
+          id: 'tr-rfc268-workgroup',
+          name: 'workgroup scratch',
+          launchKind: 'workgroup' as const,
+          launchRefId: workgroup.id,
+          launchPayload: { goal: 'handle {{repo_path}}', scratch: true },
+        },
+      ]
+      for (const row of triggerRows) {
+        await insertOne(db, webhookTriggers, {
+          id: row.id,
+          name: row.name,
+          endpointId: endpoint.id,
+          ownerUserId: owner.id,
+          repoScope: JSON.stringify({ kind: 'all' }),
+          eventTypes: JSON.stringify(['pipeline_failed']),
+          ignoreUsernames: JSON.stringify([]),
+          launchKind: row.launchKind,
+          launchRefId: row.launchRefId,
+          launchPayload: JSON.stringify(row.launchPayload),
+          autoRegisterRepos: false,
+        })
       }
-    }
+
+      // RFC-335: triggers retain owner identity, not a copied author pair. A
+      // profile change after trigger save must snapshot the independent Git name
+      // (not the visible display name) at fire.
+      await db
+        .update(users)
+        .set({
+          displayName: 'RFC 268 Visible Owner',
+          gitName: 'RFC 268 Git Owner At Fire',
+          email: 'owner.fire@example.test',
+        })
+        .where(eq(users.id, owner.id))
+
+      const event: CodeHostEvent = {
+        provider: 'gitlab',
+        eventUuid: ulid(),
+        eventType: 'pipeline_failed',
+        repoPath: 'platform/api',
+        repoHttpUrl: 'https://gitlab.invalid/platform/api.git',
+        repoSshUrl: 'git@gitlab.invalid:platform/api.git',
+        branch: 'feature/rfc268',
+        pipelineStatus: 'failed',
+        author: { username: 'developer' },
+        raw: {},
+      }
+      const deliveryId = ulid()
+      await insertOne(db, webhookDeliveries, {
+        id: deliveryId,
+        endpointId: endpoint.id,
+        eventUuid: event.eventUuid,
+        status: 'received',
+        eventType: event.eventType,
+        repoPath: event.repoPath,
+      })
+      const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
+        db,
+        createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      )
+      const taskExecutionRuntime = composeTaskExecutionTestRuntime(db)
+      const dispatcher = createWebhookDispatcher({
+        ...composeWebhookDispatchCore(
+          db,
+          createWebhookCachedRepositoryLookup({ db, secretBox: box }),
+          scheduledTaskRuntime(db).operations,
+          createTaskTriggerQueries(db),
+        ),
+        ...createWebhookDispatchOrchestrationRuntime({
+          taskExecutions: createSqliteWebhookTaskExecutionParticipant({
+            db,
+            configPath,
+            secretBox: box,
+            schedulerDriver: taskExecutionRuntime.schedulerDriver,
+            identityAccess: identityDependencies.identityAccess,
+          }),
+        }),
+        ...identityDependencies,
+        getDefaultRuntime: async () => RUNTIME,
+      })
+      await dispatcher.dispatch({ deliveryId, endpoint, event })
+
+      const launched = await readTaskFixtures(db)
+      expect(launched).toHaveLength(3)
+      expect(new Set(launched.map((task) => task.webhookTriggerId))).toEqual(
+        new Set(triggerRows.map((row) => row.id)),
+      )
+      const expectedTriggerContext = webhookTriggerContextOf(event)
+      for (const task of launched) {
+        // All three execution kinds receive the same complete nested context,
+        // including the bounded event_json field.
+        expect(JSON.parse(task.triggerContextJson!)).toEqual(expectedTriggerContext)
+        expect(JSON.parse(task.triggerContextJson!)).toHaveProperty('trigger.webhook.event_json')
+        expect(task.spaceKind).toBe('scratch')
+        expect(task.gitUserName).toBe('RFC 268 Git Owner At Fire')
+        expect(task.gitUserEmail).toBe('owner.fire@example.test')
+        expect(task.repoPath).toBe(task.worktreePath)
+        expect(
+          execFileSync('git', ['-C', task.worktreePath, 'branch', '--show-current'], {
+            encoding: 'utf8',
+          }).trim(),
+        ).toBe('main')
+        expect(
+          execFileSync('git', ['-C', task.worktreePath, 'rev-list', '--count', 'HEAD'], {
+            encoding: 'utf8',
+          }).trim(),
+        ).toBe('1')
+        expect(
+          execFileSync('git', ['-C', task.worktreePath, 'ls-tree', '--name-only', 'HEAD'], {
+            encoding: 'utf8',
+          }).trim(),
+        ).toBe('')
+        expect(
+          execFileSync('git', ['-C', task.worktreePath, 'remote'], { encoding: 'utf8' }).trim(),
+        ).toBe('')
+      }
+      // workgroup 会异步进入首轮；测试收尾前显式取消，避免 finally 删除目录时让
+      // 后台 runner 把清理竞态误报成 workspace-missing。
+      for (const task of await readTaskFixtures(db)) {
+        if (isTerminalTaskStatus(task.status)) continue
+        try {
+          await cancelViaEngine(db, task.id)
+        } catch (error) {
+          // runner 可在 select 与 cancel 之间自行失败；只吞已经确认的终态竞态。
+          const current = (
+            await db.select(taskReadColumns(db)).from(tasks).where(eq(tasks.id, task.id)).limit(1)
+          )[0]
+          if (current === undefined || !isTerminalTaskStatus(current.status)) throw error
+        }
+      }
+    })
   } finally {
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
     rmSync(appHome, { recursive: true, force: true })
   }
 })

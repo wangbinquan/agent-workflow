@@ -10,7 +10,7 @@
 //   the sequence the claim saw, so a change made while the unit was projected is never lost.
 
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
-import { insertInBatches } from '@/platform/persistence/batchInsert'
+import { insertInBatches, lastPerKey } from '@/platform/persistence/batchInsert'
 import {
   databaseSessionFor,
   engineOf,
@@ -254,6 +254,19 @@ export function createProjectionStore(
   ): Promise<boolean> {
     const t = tablesOf(tx)
     const f = t.observationUnitFacts
+    if (existing.length === 0) {
+      const seen = new Set<string>()
+      for (const row of next) {
+        const identity = factIdentity(row)
+        if (seen.has(identity))
+          throw new Error(`duplicate projection row ${row.kind}/${row.rowKey}`)
+        seen.add(identity)
+      }
+      const inserts = next.map(storedFact)
+      if (batchInserts !== undefined) batchInserts.push(...inserts)
+      else await insertInBatches(tx, f, inserts, (batch) => tx.insert(f).values(batch as never))
+      return inserts.length > 0
+    }
     // Rows of a case's archived host tasks stay as they are: nothing can rebuild them (§7.3).
     const kept = existing.filter(
       (row) =>
@@ -317,6 +330,11 @@ export function createProjectionStore(
   ): Promise<boolean> {
     const t = tablesOf(tx)
     const v = t.observationUnitViewers
+    if (existing.length === 0) {
+      if (batchInserts !== undefined) batchInserts.push(...next)
+      else await insertInBatches(tx, v, next, (batch) => tx.insert(v).values([...batch]))
+      return next.length > 0
+    }
     const diff = diffViewers(existing, next)
     for (const row of diff.remove) {
       await tx
@@ -334,20 +352,21 @@ export function createProjectionStore(
     now: number,
   ): Promise<void> {
     if (rows.length === 0) return
-    // Deduplicate and sort canonically by primary key so concurrent PostgreSQL drain workers
-    // acquire index/row locks in identical order (preventing AB/BA 40P01 deadlocks) and skip
-    // unchanged definitions instead of rewriting them on every unit in a batch.
-    const unique = new Map<string, { row: ProjectedDefinitionRow; json: string }>()
+    // Deduplicate by primary key BEFORE calling `stableJson` so large batches sharing a small
+    // set of workflow/employee definitions serialize each catalog once, then sort canonically
+    // so concurrent PostgreSQL drain workers acquire row locks in identical order.
+    const uniqueRows = new Map<string, ProjectedDefinitionRow>()
     for (const row of rows) {
       const key = `${row.subjectKind}\u0000${row.subjectId}\u0000${row.revision}`
-      unique.set(key, { row, json: stableJson(row.catalog) })
+      uniqueRows.set(key, row)
     }
-    const sorted = [...unique.values()].sort((a, b) => {
-      if (a.row.subjectKind !== b.row.subjectKind)
-        return a.row.subjectKind < b.row.subjectKind ? -1 : 1
-      if (a.row.subjectId !== b.row.subjectId) return a.row.subjectId < b.row.subjectId ? -1 : 1
-      return a.row.revision - b.row.revision
-    })
+    const sorted = [...uniqueRows.values()]
+      .sort((a, b) => {
+        if (a.subjectKind !== b.subjectKind) return a.subjectKind < b.subjectKind ? -1 : 1
+        if (a.subjectId !== b.subjectId) return a.subjectId < b.subjectId ? -1 : 1
+        return a.revision - b.revision
+      })
+      .map((row) => ({ row, json: stableJson(row.catalog) }))
     const t = tablesOf(tx)
     const d = t.observationDefinitions
     const existingJson = new Map<string, string>()
@@ -672,10 +691,12 @@ export function createProjectionStore(
         const live = new Set<string>()
         const archivedHostUnits = new Set<string>()
         const projectedAtOf = new Map<string, number | null>()
+        const rowStateOf = new Map<string, ProjectionRowState>()
         for (const ids of chunk(allLockIds)) {
           const rows = await tx
             .select({
               unitId: u.unitId,
+              rowState: u.rowState,
               deletedAt: u.deletedAt,
               archivedAt: u.archivedAt,
               hasArchivedHosts: u.hasArchivedHosts,
@@ -685,6 +706,7 @@ export function createProjectionStore(
             .where(inArray(u.unitId, ids))
           for (const row of rows) {
             projectedAtOf.set(row.unitId, numOrNull(row.lastProjectedAt))
+            rowStateOf.set(row.unitId, String(row.rowState) as ProjectionRowState)
             if (!writable.has(row.unitId)) continue
             if (row.deletedAt === null && row.archivedAt === null) live.add(row.unitId)
             if (row.hasArchivedHosts) archivedHostUnits.add(row.unitId)
@@ -701,10 +723,26 @@ export function createProjectionStore(
           const projectedAt = projectedAtOf.get(claimed.unitId) ?? null
           return projectedAt !== null && projectedAt > claimed.claimedAt
         }
-        const existing = await readExisting(tx, [...live])
+        // RFC-700 T3b: Initial-projection `placeholder` rows with `outcome.kind === 'projected'`
+        // have no prior unit/fact/viewer/host rows (placeholders are created only by `markWith`
+        // or `tombstoneInTx` pre-insert), so skip `readExisting` for them. Always read existing
+        // rows for non-placeholder units AND for `tombstone`/`non-unit` outcomes (preserving
+        // prior-scope `'all'` invalidation on tombstone/non-unit transitions).
+        const needsExistingIds = new Set<string>()
+        for (const outcome of outcomes) {
+          const id = outcome.claimed.unitId
+          if (!live.has(id) || superseded(outcome.claimed)) continue
+          if (outcome.kind === 'projected' && rowStateOf.get(id) === 'placeholder') continue
+          needsExistingIds.add(id)
+        }
+        const existing =
+          needsExistingIds.size === 0
+            ? new Map<string, ExistingProjection>()
+            : await readExisting(tx, [...needsExistingIds])
         const batchFactInserts: Record<string, unknown>[] = []
         const batchViewerInserts: ProjectedViewerRow[] = []
         const batchDefinitions: ProjectedDefinitionRow[] = []
+        const batchUnitUpserts: Record<string, unknown>[] = []
 
         for (const outcome of outcomes) {
           const id = outcome.claimed.unitId
@@ -808,24 +846,105 @@ export function createProjectionStore(
           await writeViewers(tx, id, projected.viewers, before?.viewers ?? [], batchViewerInserts)
           batchDefinitions.push(...projected.definitions)
           const seq = outcome.claimed.claimedSeq
-          await tx
-            .update(u)
-            .set({
-              ...unitColumns(projected.unit),
-              lastProjectedAt: outcome.snapshotAt,
-              fingerprint: outcome.fingerprint,
-              finalAt: outcome.final
-                ? sql`CASE WHEN ${u.dirtySeq} = ${seq} THEN COALESCE(${u.finalAt}, ${now}) ELSE NULL END`
-                : null,
-              hasArchivedHosts,
-              failures: 0,
-              failureState: null,
-              failedAt: null,
-              ...clearMark(outcome.claimed, now),
-            })
-            .where(eq(u.unitId, id))
+          const carryAt = outcome.claimed.claimedAt ?? now
+          batchUnitUpserts.push({
+            ...unitColumns(projected.unit),
+            dirtySeq: 0,
+            projectedSeq: seq,
+            dirtyFirstAt: carryAt,
+            dirtyReason: null,
+            claimedBy: null,
+            claimedUntil: null,
+            lastProjectedAt: outcome.snapshotAt,
+            fingerprint: outcome.fingerprint,
+            finalAt: outcome.final ? now : null,
+            hasArchivedHosts,
+            failures: 0,
+            failureState: null,
+            failedAt: null,
+            updatedAt: now,
+          })
           for (const scope of scopesOfUnit(projected.unit)) changedScopes.add(scope)
           written++
+        }
+        if (batchUnitUpserts.length > 0) {
+          const excluded = (name: string) => sql`excluded.${sql.identifier(name)}`
+          const dedupedUnitUpserts = lastPerKey(batchUnitUpserts, (row) => String(row.unitId))
+          await insertInBatches(tx, u, dedupedUnitUpserts, (batch) =>
+            tx
+              .insert(u)
+              .values([...batch] as never)
+              .onConflictDoUpdate({
+                target: u.unitId,
+                set: {
+                  rowState: excluded('row_state'),
+                  unitKind: excluded('unit_kind'),
+                  type: excluded('type'),
+                  subjectId: excluded('subject_id'),
+                  subjectRevision: excluded('subject_revision'),
+                  subjectNameFrozen: excluded('subject_name_frozen'),
+                  capability: excluded('capability'),
+                  name: excluded('name'),
+                  nameFolded: excluded('name_folded'),
+                  origin: excluded('origin'),
+                  ownerUserId: excluded('owner_user_id'),
+                  status: excluded('status'),
+                  outcome: excluded('outcome'),
+                  terminalAt: excluded('terminal_at'),
+                  startedAt: excluded('started_at'),
+                  endedAt: excluded('ended_at'),
+                  limitCanceled: excluded('limit_canceled'),
+                  waiting: excluded('waiting'),
+                  leadMs: excluded('lead_ms'),
+                  autoMs: excluded('auto_ms'),
+                  waitMs: excluded('wait_ms'),
+                  otherMs: excluded('other_ms'),
+                  autoRecordMs: excluded('auto_record_ms'),
+                  hasUsageRecord: excluded('has_usage_record'),
+                  tokenSample: excluded('token_sample'),
+                  calls: excluded('calls'),
+                  callsEnded: excluded('calls_ended'),
+                  callsFailed: excluded('calls_failed'),
+                  callsIncomplete: excluded('calls_incomplete'),
+                  callsUnpriced: excluded('calls_unpriced'),
+                  tokInput: excluded('tok_input'),
+                  tokCacheRead: excluded('tok_cache_read'),
+                  tokCacheWrite: excluded('tok_cache_write'),
+                  tokOutput: excluded('tok_output'),
+                  costNano: excluded('cost_nano'),
+                  runs: excluded('runs'),
+                  endedRuns: excluded('ended_runs'),
+                  failedRuns: excluded('failed_runs'),
+                  interruptedRuns: excluded('interrupted_runs'),
+                  retryRuns: excluded('retry_runs'),
+                  activeMs: excluded('active_ms'),
+                  manualRetries: excluded('manual_retries'),
+                  failedWrappers: excluded('failed_wrappers'),
+                  runsWithoutCause: excluded('runs_without_cause'),
+                  recoveries: excluded('recoveries'),
+                  interventionOps: excluded('intervention_ops'),
+                  repairOps: excluded('repair_ops'),
+                  ownGateRounds: excluded('own_gate_rounds'),
+                  interventions: excluded('interventions'),
+                  firstPass: excluded('first_pass'),
+                  workgroupMode: excluded('workgroup_mode'),
+                  typeJson: excluded('type_json'),
+                  lastProjectedAt: excluded('last_projected_at'),
+                  fingerprint: excluded('fingerprint'),
+                  finalAt: sql`CASE WHEN ${excluded('final_at')} IS NULL THEN NULL WHEN ${u.dirtySeq} = ${excluded('projected_seq')} THEN COALESCE(${u.finalAt}, ${excluded('final_at')}) ELSE NULL END`,
+                  hasArchivedHosts: excluded('has_archived_hosts'),
+                  failures: 0,
+                  failureState: null,
+                  failedAt: null,
+                  projectedSeq: excluded('projected_seq'),
+                  dirtyFirstAt: sql`CASE WHEN ${u.dirtySeq} = ${excluded('projected_seq')} THEN NULL ELSE ${excluded('dirty_first_at')} END`,
+                  dirtyReason: sql`CASE WHEN ${u.dirtySeq} = ${excluded('projected_seq')} THEN NULL ELSE ${u.dirtyReason} END`,
+                  claimedBy: null,
+                  claimedUntil: null,
+                  updatedAt: now,
+                },
+              }),
+          )
         }
         await insertInBatches(tx, t.observationUnitFacts, batchFactInserts, (batch) =>
           tx.insert(t.observationUnitFacts).values(batch as never),

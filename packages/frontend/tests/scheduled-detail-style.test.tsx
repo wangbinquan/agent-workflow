@@ -11,7 +11,7 @@
 // key / roles) so they don't race i18n language detection.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -20,17 +20,33 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { setBaseUrl, setToken } from '../src/stores/auth'
+import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
 import '../src/i18n'
 
-vi.mock('../src/hooks/useScheduledTaskWs', () => ({ useScheduledTaskWs: () => undefined }))
+class SilentWebSocket {
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
+  readyState = SilentWebSocket.OPEN
+  constructor(_url: string) {}
+  addEventListener() {}
+  removeEventListener() {}
+  close() {
+    this.readyState = SilentWebSocket.CLOSED
+  }
+}
 
 beforeEach(() => {
+  vi.stubGlobal('WebSocket', SilentWebSocket)
   setBaseUrl('http://daemon.test')
   setToken('tok')
 })
 afterEach(() => {
+  cleanup()
+  clearToken()
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

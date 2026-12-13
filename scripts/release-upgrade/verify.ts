@@ -3,7 +3,11 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { candidateBinary, resolveBinary } from './lib/binaries'
+import {
+  candidateBinary,
+  resolveBinary,
+  resolveDefaultReleaseUpgradeCacheDir,
+} from './lib/binaries'
 import type { BinaryEvidence, ResolveBinaryOptions } from './lib/binaries'
 import { captureProjections, continueMigratedTasks, ReleaseClient, runNewTask } from './lib/client'
 import { DaemonStartError, oldCli, startOldDaemon } from './lib/daemon'
@@ -484,6 +488,7 @@ if (import.meta.main) {
       'chain-tag': { type: 'string' },
       'postgresql-admin-url-env': { type: 'string' },
       stub: { type: 'string' },
+      'cache-dir': { type: 'string' },
       'no-tag-build': { type: 'boolean', default: false },
       'expect-failure': { type: 'boolean', default: false },
       'failure-signature': { type: 'string' },
@@ -510,6 +515,9 @@ if (import.meta.main) {
     const binaryOptions = {
       allowTagBuild: !values['no-tag-build'],
       repository: registry.repository,
+      cacheDir: values['cache-dir']
+        ? resolve(values['cache-dir'])
+        : resolveDefaultReleaseUpgradeCacheDir(),
     }
     let protocol: ReleaseEntry
     if (values['candidate-release']) {

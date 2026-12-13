@@ -9,7 +9,8 @@
 //   4. 幂等重放：远端已是同身份 candidate ⇒ reused receipt，不重复 push；
 //   5. 文本锁：deliverCandidate.ts 源码里没有任何 force 形态。
 
-import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -29,7 +30,7 @@ const { commit: commitCandidate, push: pushCandidate } = bindCandidateDeliveryPa
   candidateEffects: createLocalRepositoryCandidateEffects(),
 })
 
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 const MISSION = '01M09PUBLISHULID0000000000'
 

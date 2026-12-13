@@ -71,10 +71,10 @@ import { liveSqlitePath } from './storage'
 //   * packages/frontend/tests/webhook-draft-history.test.ts —— 撤销/重做**类本身**的单测。
 //     本文件的 EVENT-X7 验的是它和向导控件的**接线**（按钮禁用态、打字合并、重做分支截断）。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { querySqlite, runSqlite } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 test.setTimeout(240_000)
 
@@ -498,8 +498,8 @@ async function rowTestids(rows: Locator): Promise<string[]> {
 // 语料
 // ---------------------------------------------------------------------------
 
-test.beforeAll(async () => {
-  daemon = await startDaemon()
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   // --- 只读观测账号（EVENT-26 的「不可见任务计数」要一个看不见别人任务的人）------
   await api('/api/users', {
@@ -698,9 +698,7 @@ test.beforeAll(async () => {
   expect(seededAlpha.total, 'alpha/audit 的投递条数与用例常量不一致').toBe(ALPHA_AUDIT_DELIVERIES)
 })
 
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
-})
+// Shared worker-scoped daemon is stopped by sharedBasicTest.
 
 // `page.route` 的 handler 必须在 page 还活着的时候等干净（docs/dev-gotchas.md）。
 test.afterEach(async ({ page }) => {

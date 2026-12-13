@@ -2,35 +2,32 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  configureLogger,
-  createLogger,
-  resetLoggerForTest,
-  setLoggerStdoutWriterForTest,
-} from '../src/platform/logging/logger'
+import { createLogger } from '../src/platform/logging/logger'
+import { useScopedLogger } from './helpers/scopedLogger'
 
 describe('logger', () => {
+  const scopedLogger = useScopedLogger()
   let tmp: string
   let logFile: string
   let captured: string
 
   beforeEach(() => {
-    resetLoggerForTest()
+    scopedLogger.reset()
     tmp = mkdtempSync(join(tmpdir(), 'aw-log-'))
     logFile = join(tmp, 'daemon.log')
     captured = ''
-    setLoggerStdoutWriterForTest((line) => {
+    scopedLogger.setStdoutWriter((line) => {
       captured += line
     })
   })
 
   afterEach(() => {
     rmSync(tmp, { recursive: true, force: true })
-    resetLoggerForTest()
+    scopedLogger.restore()
   })
 
   test('emits human-readable line by default', () => {
-    configureLogger({ level: 'info', logFile })
+    scopedLogger.configure({ level: 'info', logFile })
     const log = createLogger('demo')
     log.info('hello world', { taskId: 'T1', n: 3 })
     expect(captured).toContain('[demo] hello world')
@@ -40,7 +37,7 @@ describe('logger', () => {
   })
 
   test('level filter suppresses debug below info', () => {
-    configureLogger({ level: 'info', logFile })
+    scopedLogger.configure({ level: 'info', logFile })
     const log = createLogger('demo')
     log.debug('hidden')
     log.info('shown')
@@ -49,14 +46,14 @@ describe('logger', () => {
   })
 
   test('debug level reveals debug lines', () => {
-    configureLogger({ level: 'debug', logFile })
+    scopedLogger.configure({ level: 'debug', logFile })
     const log = createLogger('demo')
     log.debug('visible')
     expect(captured).toContain('visible')
   })
 
   test('JSON mode emits parseable JSON lines', () => {
-    configureLogger({ level: 'info', logFile, jsonMode: true })
+    scopedLogger.configure({ level: 'info', logFile, jsonMode: true })
     const log = createLogger('demo')
     log.warn('something', { foo: 'bar' })
     const lines = captured.trim().split('\n')
@@ -70,14 +67,14 @@ describe('logger', () => {
   })
 
   test('child logger appends service segment', () => {
-    configureLogger({ level: 'info', logFile })
+    scopedLogger.configure({ level: 'info', logFile })
     const log = createLogger('root').child('sub')
     log.info('hello')
     expect(captured).toContain('[root.sub]')
   })
 
   test('writes to log file in addition to stdout', () => {
-    configureLogger({ level: 'info', logFile })
+    scopedLogger.configure({ level: 'info', logFile })
     const log = createLogger('demo')
     log.info('to disk')
     expect(existsSync(logFile)).toBe(true)
@@ -86,8 +83,8 @@ describe('logger', () => {
   })
 
   test('stdout failure is best-effort and does not suppress file logging', () => {
-    configureLogger({ level: 'info', logFile })
-    setLoggerStdoutWriterForTest(() => {
+    scopedLogger.configure({ level: 'info', logFile })
+    scopedLogger.setStdoutWriter(() => {
       throw new Error('stdout unavailable')
     })
     const log = createLogger('demo')
@@ -103,7 +100,7 @@ describe('logger', () => {
   })
 
   test('field formatting: quotes values containing spaces or quotes', () => {
-    configureLogger({ level: 'info', logFile })
+    scopedLogger.configure({ level: 'info', logFile })
     const log = createLogger('demo')
     log.info('msg', { plain: 'hello', spaced: 'two words', quoted: 'has "quote"' })
     expect(captured).toContain('plain=hello')

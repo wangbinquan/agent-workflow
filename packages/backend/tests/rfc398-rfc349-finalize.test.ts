@@ -26,6 +26,7 @@ import {
   plainDumpChunks,
   rfc398Postgresql,
 } from './helpers/rfc398Postgresql'
+import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 
 const fixtures = join(import.meta.dirname, 'fixtures/release-upgrade/rfc349-finalize')
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
@@ -185,24 +186,45 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
     }
   }, 60_000)
 
+  const MAX_CONCURRENT_FINALIZE_TESTS = 3
+  let activeFinalizeTests = 0
+  const finalizeWaiters: Array<() => void> = []
+  async function withFinalizeSlot<T>(work: () => Promise<T>): Promise<T> {
+    while (activeFinalizeTests >= MAX_CONCURRENT_FINALIZE_TESTS) {
+      await new Promise<void>((resolveWait) => finalizeWaiters.push(resolveWait))
+    }
+    activeFinalizeTests++
+    try {
+      return await work()
+    } finally {
+      activeFinalizeTests--
+      finalizeWaiters.shift()?.()
+    }
+  }
+
   for (const tag of CAPTURES) {
-    test(`${tag}: refresh first-write, finalize, replay preserve every captured field and v1 pointer`, async () => {
-      const f = await fixture(tag, beforeTemplates.get(tag))
-      try {
-        const adapter = createLegacyMigrationFinalize(f.options)
-        const status = await adapter.status(f.operationId)
-        expect(status.phase).toBe('accepting-writes')
-        expect(status.firstLiveWriteAt).toBe(f.rawAfter.payload.firstLiveWriteAt)
-        expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
-        await adapter.finalize(f.operationId)
-        const bytes = readFileSync(f.manifestPath)
-        await adapter.finalize(f.operationId)
-        expect(readFileSync(f.manifestPath)).toEqual(bytes)
-        await assertEquivalent(f, afterOracles.get(tag))
-      } finally {
-        await f.close()
-      }
-    }, 180_000)
+    test.concurrent(
+      `${tag}: refresh first-write, finalize, replay preserve every captured field and v1 pointer`,
+      () =>
+        withFinalizeSlot(async () => {
+          const f = await fixture(tag, beforeTemplates.get(tag))
+          try {
+            const adapter = createLegacyMigrationFinalize(f.options)
+            const status = await adapter.status(f.operationId)
+            expect(status.phase).toBe('accepting-writes')
+            expect(status.firstLiveWriteAt).toBe(f.rawAfter.payload.firstLiveWriteAt)
+            expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
+            await adapter.finalize(f.operationId)
+            const bytes = readFileSync(f.manifestPath)
+            await adapter.finalize(f.operationId)
+            expect(readFileSync(f.manifestPath)).toEqual(bytes)
+            await assertEquivalent(f, afterOracles.get(tag))
+          } finally {
+            await f.close()
+          }
+        }),
+      180_000,
+    )
 
     for (const step of [
       // Without a first write there is no refresh, so these two points are never reached.
@@ -212,92 +234,105 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
       'finalized-manifest',
       'finalized-pointer',
     ] as const satisfies readonly LegacyFinalizeStep[]) {
-      test(`${tag}: interrupted after ${step} replays to identical captured finalize output`, async () => {
-        const f = await fixture(tag, beforeTemplates.get(tag))
-        try {
-          const adapter = createLegacyMigrationFinalize({
-            ...f.options,
-            afterPersist(point) {
-              if (point === step) throw new Error(`interrupted:${step}`)
-            },
-          })
-          await expect(adapter.finalize(f.operationId)).rejects.toThrow(`interrupted:${step}`)
-          await createLegacyMigrationFinalize(f.options).finalize(f.operationId)
-          await assertEquivalent(f, afterOracles.get(tag))
-        } finally {
-          await f.close()
-        }
-      }, 180_000)
+      test.concurrent(
+        `${tag}: interrupted after ${step} replays to identical captured finalize output`,
+        () =>
+          withFinalizeSlot(async () => {
+            const f = await fixture(tag, beforeTemplates.get(tag))
+            try {
+              const adapter = createLegacyMigrationFinalize({
+                ...f.options,
+                afterPersist(point) {
+                  if (point === step) throw new Error(`interrupted:${step}`)
+                },
+              })
+              await expect(adapter.finalize(f.operationId)).rejects.toThrow(`interrupted:${step}`)
+              await createLegacyMigrationFinalize(f.options).finalize(f.operationId)
+              await assertEquivalent(f, afterOracles.get(tag))
+            } finally {
+              await f.close()
+            }
+          }),
+        180_000,
+      )
     }
-    test(`${tag}: all non-accepting phases and rolled-back operations refuse finalize`, async () => {
-      const f = await fixture(tag, beforeTemplates.get(tag))
-      try {
-        for (const phase of DATABASE_MIGRATION_PHASES.filter(
-          (phase) => !['accepting-writes', 'finalized'].includes(phase),
-        )) {
-          persistManifest(f.manifestPath, { ...f.before, payload: { ...f.before.payload, phase } })
-          await expect(
-            createLegacyMigrationFinalize(f.options).finalize(f.operationId),
-          ).rejects.toMatchObject({ code: 'rfc349-operation-unfinished' })
-        }
-        persistManifest(f.manifestPath, {
-          ...f.before,
-          payload: {
-            ...f.before.payload,
-            rolledBackAt: 123,
-            rollbackReceiptDigest: digestSchemaContract('rollback'),
-          },
-        })
-        await expect(
-          createLegacyMigrationFinalize(f.options).finalize(f.operationId),
-        ).rejects.toMatchObject({ code: 'rfc349-operation-unfinished' })
-      } finally {
-        await f.close()
-      }
-    }, 120_000)
-    test(`${tag}: CLI status/finalize route to epoch-1 adapter and never emit v2`, async () => {
-      const f = await fixture(tag, beforeTemplates.get(tag))
-      try {
-        for (const verb of ['status', 'finalize']) {
-          const child = Bun.spawn(
-            [
-              process.execPath,
-              resolve(import.meta.dirname, '../src/main.ts'),
-              'db',
-              'migration',
-              verb,
-              f.operationId,
-              '--json',
-            ],
-            {
-              cwd: resolve(import.meta.dirname, '..'),
-              env: f.options.env,
-              stdout: 'pipe',
-              stderr: 'pipe',
-            },
-          )
-          const [exit, out, err] = await Promise.all([
-            child.exited,
-            new Response(child.stdout).text(),
-            new Response(child.stderr).text(),
-          ])
-          expect({ exit, err }).toEqual({ exit: 0, err: '' })
-          expect(JSON.parse(out).phase).toBe(verb === 'status' ? 'accepting-writes' : 'finalized')
-          expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
-        }
-        expect(
-          (
-            await legacyEpochMigrationCommand({
-              ...f.options,
-              createApplication: () => createLegacyMigrationFinalize(f.options),
-              argv: ['finalize', f.operationId, '--json'],
+    test.concurrent(
+      `${tag}: all non-accepting phases and rolled-back operations refuse finalize`,
+      () =>
+        withFinalizeSlot(async () => {
+          const f = await fixture(tag, beforeTemplates.get(tag))
+          try {
+            for (const phase of DATABASE_MIGRATION_PHASES.filter(
+              (phase) => !['accepting-writes', 'finalized'].includes(phase),
+            )) {
+              persistManifest(f.manifestPath, {
+                ...f.before,
+                payload: { ...f.before.payload, phase },
+              })
+              await expect(
+                createLegacyMigrationFinalize(f.options).finalize(f.operationId),
+              ).rejects.toMatchObject({ code: 'rfc349-operation-unfinished' })
+            }
+            persistManifest(f.manifestPath, {
+              ...f.before,
+              payload: {
+                ...f.before.payload,
+                rolledBackAt: 123,
+                rollbackReceiptDigest: digestSchemaContract('rollback'),
+              },
             })
-          )?.status,
-        ).toBe('ok')
-      } finally {
-        await f.close()
-      }
-    }, 180_000)
+            await expect(
+              createLegacyMigrationFinalize(f.options).finalize(f.operationId),
+            ).rejects.toMatchObject({ code: 'rfc349-operation-unfinished' })
+          } finally {
+            await f.close()
+          }
+        }),
+      120_000,
+    )
+    test.concurrent(
+      `${tag}: CLI status/finalize route to epoch-1 adapter and never emit v2`,
+      () =>
+        withFinalizeSlot(async () => {
+          const f = await fixture(tag, beforeTemplates.get(tag))
+          try {
+            const cliCmd = resolveBackendCliCommand({ env: f.options.env })
+            for (const verb of ['status', 'finalize']) {
+              const child = Bun.spawn(
+                [...cliCmd, 'db', 'migration', verb, f.operationId, '--json'],
+                {
+                  cwd: resolve(import.meta.dirname, '..'),
+                  env: f.options.env,
+                  stdout: 'pipe',
+                  stderr: 'pipe',
+                },
+              )
+              const [exit, out, err] = await Promise.all([
+                child.exited,
+                new Response(child.stdout).text(),
+                new Response(child.stderr).text(),
+              ])
+              expect({ exit, err }).toEqual({ exit: 0, err: '' })
+              expect(JSON.parse(out).phase).toBe(
+                verb === 'status' ? 'accepting-writes' : 'finalized',
+              )
+              expect(read(join(f.appHome, 'database-generation.json')).payload.version).toBe(1)
+            }
+            expect(
+              (
+                await legacyEpochMigrationCommand({
+                  ...f.options,
+                  createApplication: () => createLegacyMigrationFinalize(f.options),
+                  argv: ['finalize', f.operationId, '--json'],
+                })
+              )?.status,
+            ).toBe('ok')
+          } finally {
+            await f.close()
+          }
+        }),
+      180_000,
+    )
   }
 })
 

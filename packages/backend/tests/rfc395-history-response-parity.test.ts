@@ -1,12 +1,13 @@
 // RFC-395 U-5: frozen /code response examples, not archive record-order expectations.
 // The archive reader repairs the old timestamp-only continuation omission; all
 // other response fields retain parity with the independent frozen epoch-1 query.
-import { setDefaultTimeout, afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { Hono, type Context } from 'hono'
 import { buildActor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import {
   composeCodeHistoryQueries,
   type CodeHistoryQueries,
@@ -53,7 +54,7 @@ import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 
 // Conversion through the sink and all four HTTP endpoints took 31.5 s on CI run 40433510287; a single
 // heavy case has spiked 2.7x on a CI runner (rfc359-w19, run 40449909314); allow 120 s.
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 const NOW = 1_700_000_000_000
 const item = (id: string, createdAt = NOW) => ({
@@ -104,10 +105,9 @@ describeEachProvider('RFC-395 history response parity', (h) => {
       composeCodeCapabilityCodeHostPorts(h.db),
     )
   beforeEach(async () => {
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     await seedEmptyCodeHistory(h.db)
   }, 5_000)
-  afterEach(() => resetRouteMetaRegistry(), 5_000)
   const app = async () => historyApp(await queries())
   test('work-item DTO preserves every field, null and stage/round order, including hidden rounds', async () => {
     await seedCodeHistoryRows(h.db, 'code_work_items', item('item'))
@@ -630,9 +630,8 @@ describeEachProvider('RFC-395 history response parity', (h) => {
 // The target receives sink rows verbatim: this must detect producer key/boolean/byte drift.
 describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
   withR2TargetHarness(target, (source) => {
-    afterEach(() => resetRouteMetaRegistry(), 5_000)
     test('historyRule → runConversion → all four endpoints retain parity except the repaired timestamp continuation', async () => {
-      resetRouteMetaRegistry()
+      const scopedRoutes = useScopedRouteRegistry({ reset: true })
       const root = mkdtempSync(join(tmpdir(), 'aw-h-history-roundtrip-'))
       try {
         const history = await loadFrozenEpoch1History()
@@ -873,7 +872,7 @@ describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
           for (const table of Object.keys(fixtures) as CodeHistoryQueryTable[])
             for (const row of fixtures[table])
               expect((await packages.find(table, String(row.id)))?.row.id).toBe(row.id)
-          resetRouteMetaRegistry()
+          scopedRoutes.reset()
           // This converter fixture intentionally exercises six mapped tables. The
           // installation barrier also requires the seven explicit empty archives.
           const convertedSource = {

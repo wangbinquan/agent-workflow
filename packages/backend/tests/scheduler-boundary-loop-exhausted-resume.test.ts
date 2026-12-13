@@ -24,6 +24,7 @@ import { agentFixture, readTaskFixtures, taskFixture, workflowFixture } from './
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -117,20 +118,6 @@ async function seedWorkflowAndTask(
   })
   return taskId
 }
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
 
 function registerCases(provider: ProviderHarness) {
   let h: Harness
@@ -176,11 +163,13 @@ function registerCases(provider: ProviderHarness) {
     const taskId = await seedWorkflowAndTask(h, definition)
 
     const binaryOverride = ['bun', 'run', MOCK_OPENCODE]
-    const env = { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ findings: 'still failing' }) }
 
     // Run #1 — the loop never satisfies port-empty (findings always non-empty),
     // so it exhausts maxIterations. This documents the correct starting state.
-    await withEnv(env, () => runTask({ taskId, db: h.db, appHome: h.appHome, binaryOverride }))
+    await withScopedEnv(
+      { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ findings: 'still failing' }) },
+      () => runTask({ taskId, db: h.db, appHome: h.appHome, binaryOverride }),
+    )
 
     const { nodeRuns } = tablesOf(h.db)
     const afterRun1 = (await readTaskFixtures(h.db, { id: taskId }))[0]!
@@ -197,7 +186,10 @@ function registerCases(provider: ProviderHarness) {
     // no-ops and the headline assertion below would be hollow-green. The run
     // must NOT end in 'done'.
     await reenterScheduler(h.db, taskId)
-    await withEnv(env, () => runTask({ taskId, db: h.db, appHome: h.appHome, binaryOverride }))
+    await withScopedEnv(
+      { MOCK_OPENCODE_OUTPUTS: JSON.stringify({ findings: 'still failing' }) },
+      () => runTask({ taskId, db: h.db, appHome: h.appHome, binaryOverride }),
+    )
 
     const afterRun2 = (await readTaskFixtures(h.db, { id: taskId }))[0]!
 

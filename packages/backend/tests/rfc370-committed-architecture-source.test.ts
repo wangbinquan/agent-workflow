@@ -1,13 +1,14 @@
 // RFC-370 A-T7 / RFC-376: reports must read the committed source,
 // independent of uncommitted edits. Reads Git objects; never creates a checkout.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { readCommittedArchitectureSource } from '../../../scripts/lib/committed-architecture-source'
 
 // Keep the original 150 s budget for committed-source loading. The independent
 // report builds and their population assertions now live in RFC-376.
-setDefaultTimeout(150_000)
+ensureMinDefaultTimeout(150_000)
 test('the explicit committed corpus and extra inputs come from the exact Git revision', () => {
   const root = resolve(import.meta.dir, '../../..')
   const selected = readCommittedArchitectureSource(root, 'HEAD')

@@ -27,11 +27,14 @@ import {
 } from './backend-shards'
 import {
   isKnownPureSqliteBackendTest,
+  isMigrationPgEachProviderBatchFile,
   isMigrationPgV2V3BatchFile,
   isPureSqliteUnitBatchFile,
   isSqliteAppCorpusClusterFile,
   isSqliteGitHttpBatchFile,
+  isSqliteGitSubprocessBatchFile,
   partitionBackendCoreChannels,
+  SHARED_CORPUS_CLUSTER_FILES,
 } from './backend-shared-pool'
 import { rewritePostgresqlDatabaseUrl } from './run-postgresql-gate'
 
@@ -591,17 +594,98 @@ export function splitMemoryHeavyUnits(
   )
 }
 
+const MEMORY_HEAVY_BACKEND_TEST_SET: ReadonlySet<string> = new Set(MEMORY_HEAVY_BACKEND_TEST_FILES)
+const SHARED_CORPUS_CLUSTER_SET: ReadonlySet<string> = new Set(SHARED_CORPUS_CLUSTER_FILES)
+
+export const SHARED_READONLY_REGULAR_TARGET_FILES = 60
+export const SHARED_READONLY_CORPUS_TARGET_FILES = 85
+export const SHARED_READONLY_CORPUS_MAX_CHUNKS = 2
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
 const SQLITE_APP_CHUNK_TARGET_FILES = 35
 const SHARED_PG_BATCH_TARGET_FILES = 14
-export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 3
+export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 4
 export const SHARED_SQLITE_GIT_HTTP_BATCH_TARGET_FILES = 8
-export const SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES = 5
+export const SHARED_SQLITE_GIT_SUBPROCESS_BATCH_TARGET_FILES = 12
+export const SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES = 4
+export const SHARED_PG_MIGRATION_EACH_PROVIDER_BATCH_TARGET_FILES = 6
 const SHARED_SQLITE_GIT_HTTP_TIMEOUT_MS = 30_000
+const SHARED_SQLITE_GIT_SUBPROCESS_TIMEOUT_MS = 30_000
 const SHARED_PG_MIGRATION_V2_V3_TIMEOUT_MS = 120_000
+const SHARED_PG_MIGRATION_EACH_PROVIDER_TIMEOUT_MS = 120_000
 
 export function isPureSqliteReleaseMatrixFile(file: string): boolean {
   return isKnownPureSqliteBackendTest(file) && PURE_SQLITE_RELEASE_MATRIX_RE.test(file)
+}
+
+/**
+ * RFC-700 T1a: Heavy-aware clustered chunking for `shared-readonly` when `workers > 1` and
+ * `files.length > SHARED_READONLY_REGULAR_TARGET_FILES`. Keeps `SHARED_CORPUS_CLUSTER_FILES`
+ * concentrated in at most `SHARED_READONLY_CORPUS_MAX_CHUNKS` balanced chunks (only +1 ~2s
+ * `census.ts` cold parse on Core/macOS Shard 2 while eliminating the 328-file 9.4 GB monolith)
+ * and partitions `MEMORY_HEAVY_BACKEND_TEST_FILES` out before LPT balancing so subsequent
+ * `splitMemoryHeavyUnits` extraction never leaves an 83s inter-chunk skew.
+ */
+export function splitReadOnlyClusteredChunks(
+  files: readonly string[],
+  weights: Readonly<Record<string, number>>,
+  defaultWeightMs: number,
+): Array<{ files: string[]; weightMs: number }> {
+  const weightOf = (file: string): number => {
+    const known = weights[file]
+    return typeof known === 'number' && Number.isFinite(known) && known >= 0
+      ? known
+      : defaultWeightMs
+  }
+  const heavyFiles = files.filter((file) => MEMORY_HEAVY_BACKEND_TEST_SET.has(file))
+  const nonHeavyCorpus = files.filter(
+    (file) => !MEMORY_HEAVY_BACKEND_TEST_SET.has(file) && SHARED_CORPUS_CLUSTER_SET.has(file),
+  )
+  const nonHeavyRegular = files.filter(
+    (file) => !MEMORY_HEAVY_BACKEND_TEST_SET.has(file) && !SHARED_CORPUS_CLUSTER_SET.has(file),
+  )
+
+  if (nonHeavyCorpus.length === 0 && nonHeavyRegular.length === 0) {
+    const sortedHeavy = [...heavyFiles].sort((a, b) => a.localeCompare(b))
+    return sortedHeavy.length > 0
+      ? [
+          {
+            files: sortedHeavy,
+            weightMs: sortedHeavy.reduce((sum, file) => sum + weightOf(file), 0),
+          },
+        ]
+      : []
+  }
+
+  const chunks: Array<{ files: string[]; weightMs: number }> = []
+  if (nonHeavyCorpus.length > 0) {
+    const corpusChunkCount = Math.min(
+      SHARED_READONLY_CORPUS_MAX_CHUNKS,
+      Math.max(1, Math.ceil(nonHeavyCorpus.length / SHARED_READONLY_CORPUS_TARGET_FILES)),
+    )
+    chunks.push(...splitFilesLpt(nonHeavyCorpus, weights, corpusChunkCount, defaultWeightMs))
+  }
+  if (nonHeavyRegular.length > 0) {
+    const regularChunkCount = Math.max(
+      1,
+      Math.ceil(nonHeavyRegular.length / SHARED_READONLY_REGULAR_TARGET_FILES),
+    )
+    chunks.push(...splitFilesLpt(nonHeavyRegular, weights, regularChunkCount, defaultWeightMs))
+  }
+
+  const sortedHeavy = [...heavyFiles].sort(
+    (a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b),
+  )
+  for (const heavy of sortedHeavy) {
+    let best = 0
+    for (let idx = 1; idx < chunks.length; idx++) {
+      if (chunks[idx]!.weightMs < chunks[best]!.weightMs) best = idx
+    }
+    chunks[best]!.files.push(heavy)
+    chunks[best]!.files.sort((a, b) => a.localeCompare(b))
+    chunks[best]!.weightMs += weightOf(heavy)
+  }
+
+  return chunks
 }
 
 function splitAppClusteredChunks(
@@ -708,10 +792,12 @@ export function buildShardExecutionUnits(options: {
     tier === 'all' && hasPostgresqlUrl && env.AW_TEST_PROVIDERS?.trim() !== 'sqlite'
   const allowSharedSqliteReleaseMatrix = tier === 'migration' || tier === 'all'
   const allowSharedSqliteGitHttp = allowFullSqliteCoreBatches
+  const allowSharedSqliteGitSubprocess = allowFullSqliteCoreBatches
   const allowSharedPgMigrationV2V3 =
     (tier === 'migration' || tier === 'all') &&
     hasPostgresqlUrl &&
     env.AW_TEST_PROVIDERS?.trim() !== 'sqlite'
+  const allowSharedPgMigrationEachProvider = allowSharedPgMigrationV2V3
 
   const activeSharedReadOnly = allowPureSharedBatches ? sharedReadOnly : []
   const activeSharedSqliteMigration = allowPureSharedBatches ? sharedSqliteMigration : []
@@ -762,24 +848,50 @@ export function buildShardExecutionUnits(options: {
   const afterGitHttp = allowSharedSqliteGitHttp
     ? afterReleaseMatrix.filter((file) => !isSqliteGitHttpBatchFile(file))
     : afterReleaseMatrix
+  const activeSharedSqliteGitSubprocess = allowSharedSqliteGitSubprocess
+    ? afterGitHttp.filter(isSqliteGitSubprocessBatchFile).sort((a, b) => a.localeCompare(b))
+    : []
+  const afterGitSubprocess = allowSharedSqliteGitSubprocess
+    ? afterGitHttp.filter((file) => !isSqliteGitSubprocessBatchFile(file))
+    : afterGitHttp
   const activeSharedPgMigrationV2V3 = allowSharedPgMigrationV2V3
-    ? afterGitHttp.filter(isMigrationPgV2V3BatchFile).sort((a, b) => a.localeCompare(b))
+    ? afterGitSubprocess.filter(isMigrationPgV2V3BatchFile).sort((a, b) => a.localeCompare(b))
+    : []
+  const afterMigV2V3 = allowSharedPgMigrationV2V3
+    ? afterGitSubprocess.filter((file) => !isMigrationPgV2V3BatchFile(file))
+    : afterGitSubprocess
+  const activeSharedPgMigrationEachProvider = allowSharedPgMigrationEachProvider
+    ? afterMigV2V3.filter(isMigrationPgEachProviderBatchFile).sort((a, b) => a.localeCompare(b))
     : []
   const isolatedFiles = (
-    allowSharedPgMigrationV2V3
-      ? afterGitHttp.filter((file) => !isMigrationPgV2V3BatchFile(file))
-      : afterGitHttp
+    allowSharedPgMigrationEachProvider
+      ? afterMigV2V3.filter((file) => !isMigrationPgEachProviderBatchFile(file))
+      : afterMigV2V3
   ).sort((a, b) => a.localeCompare(b))
 
   const sharedUnits: ShardExecutionUnit[] = []
   if (activeSharedReadOnly.length > 0) {
-    sharedUnits.push({
-      label: 'shared-readonly',
-      isolate: false,
-      files: activeSharedReadOnly,
-      weightMs: sumWeight(activeSharedReadOnly),
-      usesPg: false,
-    })
+    if (workers <= 1 || activeSharedReadOnly.length <= SHARED_READONLY_REGULAR_TARGET_FILES) {
+      sharedUnits.push({
+        label: 'shared-readonly',
+        isolate: false,
+        files: activeSharedReadOnly,
+        weightMs: sumWeight(activeSharedReadOnly),
+        usesPg: false,
+      })
+    } else {
+      const chunks = splitReadOnlyClusteredChunks(activeSharedReadOnly, weights, defaultWeightMs)
+      for (let idx = 0; idx < chunks.length; idx++) {
+        const chunk = chunks[idx]!
+        sharedUnits.push({
+          label: chunks.length === 1 ? 'shared-readonly' : `shared-readonly-${idx + 1}`,
+          isolate: false,
+          files: chunk.files,
+          weightMs: chunk.weightMs,
+          usesPg: false,
+        })
+      }
+    }
   }
   if (activeSharedSqliteMigration.length > 0) {
     sharedUnits.push({
@@ -933,6 +1045,35 @@ export function buildShardExecutionUnits(options: {
       })
     }
   }
+  if (activeSharedSqliteGitSubprocess.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(
+        activeSharedSqliteGitSubprocess.length / SHARED_SQLITE_GIT_SUBPROCESS_BATCH_TARGET_FILES,
+      ),
+    )
+    const chunks = splitFilesLpt(
+      activeSharedSqliteGitSubprocess,
+      weights,
+      chunkCount,
+      defaultWeightMs,
+    )
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label:
+          chunks.length === 1
+            ? 'shared-sqlite-git-subprocess'
+            : `shared-sqlite-git-subprocess-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: false,
+        sharedAppPool: true,
+        timeoutMs: SHARED_SQLITE_GIT_SUBPROCESS_TIMEOUT_MS,
+      })
+    }
+  }
   if (activeSharedPgMigrationV2V3.length > 0) {
     const chunkCount = Math.max(
       1,
@@ -950,6 +1091,37 @@ export function buildShardExecutionUnits(options: {
         usesPg: true,
         pgSharedBatch: true,
         timeoutMs: SHARED_PG_MIGRATION_V2_V3_TIMEOUT_MS,
+      })
+    }
+  }
+  if (activeSharedPgMigrationEachProvider.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(
+        activeSharedPgMigrationEachProvider.length /
+          SHARED_PG_MIGRATION_EACH_PROVIDER_BATCH_TARGET_FILES,
+      ),
+    )
+    const chunks = splitFilesLpt(
+      activeSharedPgMigrationEachProvider,
+      weights,
+      chunkCount,
+      defaultWeightMs,
+    )
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label:
+          chunks.length === 1
+            ? 'shared-pg-migration-each-provider'
+            : `shared-pg-migration-each-provider-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: true,
+        sharedAppPool: true,
+        pgSharedBatch: true,
+        timeoutMs: SHARED_PG_MIGRATION_EACH_PROVIDER_TIMEOUT_MS,
       })
     }
   }
@@ -1029,25 +1201,46 @@ export function buildShardExecutionUnits(options: {
     }))
   }
 
-  // RFC-634: lane-preseeded LPT for `workers > 1`. Seed virtual worker lane loads with
-  // shared units first so isolated files fill the remaining slack rather than splitting
-  // equally across K lanes and stranding a heavy shared unit on a solo tail.
+  // RFC-634 / RFC-700 T1a: lane-preseeded LPT for `workers > 1`. Seed virtual worker lane loads
+  // with shared units first so isolated files fill the remaining slack rather than splitting
+  // equally across K lanes and stranding a heavy shared unit on a solo tail. Deduct embedded
+  // `MEMORY_HEAVY_BACKEND_TEST_FILES` weights from their host unit and seed them as independent
+  // virtual loads so `splitMemoryHeavyUnits` extraction never double-counts or skews lanes.
   const sortedSharedUnits = [...sharedUnits].sort(
     (a, b) => b.weightMs - a.weightMs || a.label.localeCompare(b.label),
   )
-  const laneCount = Math.min(workers, Math.max(1, sortedSharedUnits.length + isolatedFiles.length))
+  const virtualSharedLoads: number[] = []
+  for (const unit of sortedSharedUnits) {
+    const embeddedHeavy = unit.files.filter((file) => MEMORY_HEAVY_BACKEND_TEST_SET.has(file))
+    if (embeddedHeavy.length === 0) {
+      virtualSharedLoads.push(unit.weightMs)
+    } else {
+      let heavySum = 0
+      for (const file of embeddedHeavy) {
+        const w = weightOf(file)
+        heavySum += w
+        virtualSharedLoads.push(w)
+      }
+      const remainder = Math.max(0, unit.weightMs - heavySum)
+      if (unit.files.length > embeddedHeavy.length) {
+        virtualSharedLoads.push(remainder)
+      }
+    }
+  }
+  virtualSharedLoads.sort((a, b) => b - a)
+  const laneCount = Math.min(workers, Math.max(1, virtualSharedLoads.length + isolatedFiles.length))
   const laneLoads = Array.from({ length: laneCount }, () => 0)
   const isolatedBuckets = Array.from({ length: laneCount }, () => ({
     files: [] as string[],
     weightMs: 0,
   }))
 
-  for (const unit of sortedSharedUnits) {
+  for (const load of virtualSharedLoads) {
     let best = 0
     for (let lane = 1; lane < laneCount; lane++) {
       if (laneLoads[lane]! < laneLoads[best]!) best = lane
     }
-    laneLoads[best]! += unit.weightMs
+    laneLoads[best]! += load
   }
 
   const sortedIsolated = isolatedFiles

@@ -25,13 +25,12 @@
 //   modules/memory/domain/distillAdmission.ts             判据与 reason 顺序
 //   shared/schemas/config.ts                              memoryDistillLaunchOrigins 省略 ≡ ['manual']
 
-import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedBasicTest as test, type DaemonHandle } from './shared-basic-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
@@ -86,11 +85,15 @@ async function runTask(name: string): Promise<string> {
   return task.id
 }
 
-test.beforeAll(async () => {
+let initialDistillLaunchOrigins: string[] | undefined
+
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc366-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc366 fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  daemon = await startDaemon({ stubMode: 'basic' })
+  daemon = sharedDaemon
+  const cfg = await api<{ memoryDistillLaunchOrigins?: string[] }>('/api/config')
+  initialDistillLaunchOrigins = cfg.memoryDistillLaunchOrigins
 
   const agent = await api<{ id: string }>('/api/agents', {
     method: 'POST',
@@ -147,7 +150,12 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
+  if (daemon !== undefined) {
+    await api('/api/config', {
+      method: 'PUT',
+      body: JSON.stringify({ memoryDistillLaunchOrigins: initialDistillLaunchOrigins ?? null }),
+    }).catch(() => {})
+  }
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
 })
 

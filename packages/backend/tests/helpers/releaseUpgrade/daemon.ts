@@ -252,7 +252,7 @@ export async function startSourceDaemon(
       displayName: 'Upgrade Administrator',
       password: 'rfc398-local-fixture-only',
     }
-    const policies = (await built.snapshotTarget()).get('auth_login_policy') ?? []
+    const policies = await built.readTargetTable('auth_login_policy')
     equal(policies.length, 1, 'A1 exactly one login policy')
     // RFC-221 retires daemon-token access when bootstrap completes. Existing
     // administrators log in directly; only a pre-user home needs this endpoint.
@@ -315,17 +315,30 @@ export async function checkApiExpectations(
   built: BuiltRelease,
   daemon: MatrixDaemon,
 ): Promise<void> {
-  const cache = new Map<string, unknown>()
   const expectations = built.seeds.flatMap((seed) =>
     seed.rows.flatMap((row) => row.expect?.api ?? []),
   )
   invariant(expectations.length > 0, `${built.release.tag} has no A1 expectations`)
+  const expanded = expectations.map(
+    (expectation) => expand(expectation, built.home) as ApiExpectation,
+  )
+  const uniquePaths = [...new Set(expanded.map((spec) => spec.path))]
+  const settled = await Promise.allSettled(
+    uniquePaths.map(async (path) => [path, await daemon.request(path)] as const),
+  )
+  const cache = new Map<string, { ok: true; value: unknown } | { ok: false; error: unknown }>()
+  for (let idx = 0; idx < uniquePaths.length; idx++) {
+    const path = uniquePaths[idx]!
+    const outcome = settled[idx]!
+    if (outcome.status === 'fulfilled') cache.set(path, { ok: true, value: outcome.value[1] })
+    else cache.set(path, { ok: false, error: outcome.reason })
+  }
   const failures: unknown[] = []
-  for (const expectation of expectations) {
+  for (const spec of expanded) {
     try {
-      const spec = expand(expectation, built.home) as ApiExpectation
-      if (!cache.has(spec.path)) cache.set(spec.path, await daemon.request(spec.path))
-      let value = pointer(cache.get(spec.path), spec.at)
+      const cached = cache.get(spec.path)!
+      if (!cached.ok) throw cached.error
+      let value = pointer(cached.value, spec.at)
       if (spec.match) {
         invariant(Array.isArray(value), `A1 expected collection ${spec.path}${spec.at}`)
         const matches = value.filter((row) =>

@@ -14,6 +14,7 @@ import { acquireLock, readPidFromLock, type Lock } from '@/platform/execution/lo
 import { Paths } from '@/platform/configuration/installationPaths'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
+import { withScopedEnv } from './helpers/scopedEnv'
 import {
   historyFixtureSource,
   historyFixtureContent,
@@ -23,13 +24,9 @@ import {
 
 async function withHome(body: (root: string) => Promise<void>) {
   const root = mkdtempSync(join(tmpdir(), 'rfc602-history-cli-'))
-  const previous = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = root
   try {
-    await body(root)
+    await withScopedEnv({ AGENT_WORKFLOW_HOME: root }, () => body(root))
   } finally {
-    if (previous === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previous
     rmSync(root, { recursive: true, force: true })
   }
 }

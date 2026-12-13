@@ -8,7 +8,9 @@ import { launchTestTask, launchTestTaskWithLocalRepo } from './helpers/productio
 // RFC-320 — account profile is the only user-task Git identity source. The
 // task row freezes it once and every runtime spawn consumes that snapshot.
 
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { DEFAULT_PROTOCOL_RETRY_BUDGET } from '@agent-workflow/shared'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,7 +32,7 @@ const NODE_TIMEOUT_MS = 10_000
 const FLOW_TIMEOUT_MS = 60_000
 const ACTIVE_TASK_SETTLE_TIMEOUT_MS = 5_000
 
-setDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS + ACTIVE_TASK_SETTLE_TIMEOUT_MS + 5_000)
 
 interface Harness {
   readonly db: DbClient
@@ -175,22 +177,8 @@ async function seedUser(
   })
 }
 
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prior = new Map<string, string | undefined>()
-  for (const [key, value] of Object.entries(env)) {
-    prior.set(key, process.env[key])
-    process.env[key] = value
-  }
-  return body().finally(() => {
-    for (const [key, value] of prior) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  })
-}
-
 async function launch(h: Harness, name: string, actorUserId?: string) {
-  return await withEnv(
+  return await withScopedEnv(
     {
       MOCK_OPENCODE_OUTPUTS: JSON.stringify({ out: 'ok' }),
       MOCK_OPENCODE_CAPTURE_ENV_TO: h.envLog,
@@ -303,7 +291,7 @@ describe('RFC-320 task Git identity snapshot', () => {
   test('task snapshot overrides daemon Git environment without mutating process.env', async () => {
     const h = await setup()
     await seedUser(h.db, 'alice', 'Task Owner', 'owner@example.test')
-    await withEnv(
+    await withScopedEnv(
       {
         GIT_AUTHOR_NAME: 'daemon',
         GIT_AUTHOR_EMAIL: 'daemon@example.test',
@@ -324,7 +312,7 @@ describe('RFC-320 task Git identity snapshot', () => {
     const h = await setup()
     await seedUser(h.db, 'alice', 'Alice', 'alice@example.test')
     await seedUser(h.db, 'bob', 'Bob', 'bob@example.test')
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ out: 'ok' }),
         MOCK_OPENCODE_CAPTURE_ENV_TO: h.envLog,

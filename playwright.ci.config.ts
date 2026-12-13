@@ -27,11 +27,37 @@ export function buildCiPlaywrightConfig(options: {
   const existingReporters = baseConfig.reporter
   if (!Array.isArray(existingReporters))
     throw new Error('Expected the base Playwright reporter list')
+  if (
+    workersOverride !== undefined &&
+    plan.expectedWorkers !== undefined &&
+    workersOverride !== plan.expectedWorkers
+  ) {
+    throw new Error(
+      `AW_E2E_WORKERS (${workersOverride}) conflicts with plan.expectedWorkers (${plan.expectedWorkers})`,
+    )
+  }
+  const effectiveWorkers = workersOverride ?? plan.expectedWorkers
+  const targetProject = plan.project ?? 'chromium'
   const shardFiles = plan.assignments[plan.shard.current - 1]!
   const reporter: NonNullable<PlaywrightTestConfig['reporter']> = [
     ...existingReporters,
     ['./scripts/ci/e2e-timings-reporter.ts', { planPath, repoRoot }],
   ]
+
+  // Strip `projects` and top-level `testMatch` from base BEFORE calling defineConfig:
+  // Playwright's defineConfig(base, override) appends unmatched projects instead of replacing.
+  const {
+    projects: baseProjects,
+    testMatch: _ignoredTestMatch,
+    ...baseWithoutProjects
+  } = baseConfig
+  const matchedProject = baseProjects?.find((project) => project.name === targetProject)
+  if (baseProjects && baseProjects.length > 0 && !matchedProject) {
+    throw new Error(
+      `Playwright base config does not define requested project '${targetProject}' (available: ${baseProjects.map((p) => p.name ?? '(unnamed)').join(', ')})`,
+    )
+  }
+  const canonicalUse = matchedProject?.use ?? {}
 
   if (tiers && tiers.length > 0) {
     const tierFiles = tiers.flatMap((tier) => tier.files).sort((a, b) => a.localeCompare(b))
@@ -41,16 +67,8 @@ export function buildCiPlaywrightConfig(options: {
         'AW_E2E_SHARD_TIERS_JSON files do not match the planned shard assignment exactly',
       )
     }
-    // Strip `projects` and top-level `testMatch` from base BEFORE calling defineConfig:
-    // Playwright's defineConfig(base, override) appends unmatched projects instead of replacing.
-    const {
-      projects: baseProjects,
-      testMatch: _ignoredTestMatch,
-      ...baseWithoutProjects
-    } = baseConfig
-    const canonicalUse = baseProjects?.[0]?.use ?? {}
     return defineConfig(baseWithoutProjects, {
-      ...(workersOverride !== undefined ? { workers: workersOverride } : {}),
+      ...(effectiveWorkers !== undefined ? { workers: effectiveWorkers } : {}),
       projects: tiers.map((tier) => ({
         name: tier.project,
         use: { ...canonicalUse },
@@ -60,9 +78,18 @@ export function buildCiPlaywrightConfig(options: {
     })
   }
 
+  const testMatch = shardFiles.map((file) => exactE2EMatch(resolve(repoRoot, file)))
+  if (matchedProject) {
+    return defineConfig(baseWithoutProjects, {
+      ...(effectiveWorkers !== undefined ? { workers: effectiveWorkers } : {}),
+      projects: [{ ...matchedProject, testMatch }],
+      reporter,
+    })
+  }
+
   return defineConfig(baseConfig, {
-    ...(workersOverride !== undefined ? { workers: workersOverride } : {}),
-    testMatch: shardFiles.map((file) => exactE2EMatch(resolve(repoRoot, file))),
+    ...(effectiveWorkers !== undefined ? { workers: effectiveWorkers } : {}),
+    testMatch,
     reporter,
   })
 }
@@ -78,7 +105,7 @@ if (plan.sourceSha && process.env.GITHUB_SHA && plan.sourceSha !== process.env.G
 const workersOverride = parseConfiguredE2EWorkers(process.env.AW_E2E_WORKERS)
 const tiersPath = process.env.AW_E2E_SHARD_TIERS_JSON
 const tiers = tiersPath
-  ? parseE2EDurationTiers(JSON.parse(readFileSync(tiersPath, 'utf8')))
+  ? parseE2EDurationTiers(JSON.parse(readFileSync(tiersPath, 'utf8')), plan.project ?? 'chromium')
   : undefined
 
 export default buildCiPlaywrightConfig({

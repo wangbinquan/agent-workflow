@@ -2,7 +2,7 @@
 // `e2e/rfc372-recorded-hierarchy.spec.ts`.
 
 import { expect, type Page, type TestInfo } from '@playwright/test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type directionsRecording from '../../packages/system-mocks/src/runtime/fixtures/rfc372-real-directions.json'
@@ -57,6 +57,10 @@ export async function runRfc372RecordedScenario(
   const hierarchy = 'initialQuestionCount' in recording
   const initialCount = hierarchy ? recording.initialQuestionCount : 2
   const logName = hierarchy ? 'recorded-hierarchy.ndjson' : 'recorded-directions.ndjson'
+  const logPath = join(state, logName)
+  const initialLogLines = existsSync(logPath)
+    ? readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean).length
+    : 0
   const expectedRows = hierarchy ? 16 : 9
   async function api<T>(path: string, body?: unknown, method?: string): Promise<T> {
     const response = await fetch(`${daemon.baseUrl}${path}`, {
@@ -322,9 +326,11 @@ export async function runRfc372RecordedScenario(
       .value.trim(),
   ).toBe(recording.finalDocument.trim())
   expect(
-    readFileSync(join(state, logName), 'utf8')
+    readFileSync(logPath, 'utf8')
       .trim()
       .split('\n')
+      .filter(Boolean)
+      .slice(initialLogLines)
       .map((line) => JSON.parse(line).kind),
   ).toEqual(['initial', 'category', 'deep', 'root', 'final'])
   await testInfo.attach('real-source', {

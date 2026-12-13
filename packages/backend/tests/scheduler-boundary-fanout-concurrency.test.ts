@@ -30,6 +30,7 @@ import { agentFixture, readTaskFixtures, taskFixture, workflowFixture } from './
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -122,20 +123,6 @@ async function seedWorkflowAndTask(
   })
   return taskId
 }
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
-}
 
 // wrapper-fanout WITHOUT an aggregator: 3 shards from inputs {docs:'a.md\nb.md\nc.md'}.
 function fanoutDef(): WorkflowDefinition {
@@ -199,7 +186,7 @@ function registerCases(provider: ProviderHarness) {
     const def = fanoutDef()
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md\nb.md\nc.md' })
     const t0 = Date.now()
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_DELAY_MS: '400',
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'ok' }),
@@ -241,7 +228,7 @@ function registerCases(provider: ProviderHarness) {
     await seedAgent(h.db, 'worker', ['result']) // writer
     const def = fanoutDef()
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md\nb.md\nc.md' })
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_DELAY_MS: '200',
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'ok' }),

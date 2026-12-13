@@ -21,7 +21,7 @@
 //     进程，也让 `gitRecurseSubmodules='never'` 无法做到"零 submodule argv"。
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { spawn } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -35,19 +35,23 @@ import {
   type SubSnapshot,
 } from '@/modules/source-control/infrastructure/local/gitRepository'
 
+let gitConfigPath = ''
+
 function git(cwd: string, args: string[]): Promise<{ code: number; out: string }> {
-  return new Promise((resolve) => {
-    const p = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
-    let out = ''
-    p.stdout.on('data', (d: Buffer) => (out += d.toString()))
-    p.stderr.on('data', (d: Buffer) => (out += d.toString()))
-    p.on('close', (code) => resolve({ code: code ?? 1, out: out.trim() }))
-    p.on('error', () => resolve({ code: 1, out: 'spawn failed' }))
+  const res = spawnSync('git', args, {
+    cwd,
+    env: gitConfigPath !== '' ? { ...process.env, GIT_CONFIG_GLOBAL: gitConfigPath } : process.env,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  if (res.error) return Promise.resolve({ code: 1, out: 'spawn failed' })
+  return Promise.resolve({
+    code: res.status ?? 1,
+    out: `${res.stdout ?? ''}${res.stderr ?? ''}`.trim(),
   })
 }
 
 let root = ''
-let prevGlobal: string | undefined
 
 async function initRepo(dir: string, file: string, content: string): Promise<void> {
   mkdirSync(dir, { recursive: true })
@@ -61,13 +65,11 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'aw-rfc210-snap-'))
   const cfg = join(root, 'gitconfig')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@t\n')
-  prevGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+  gitConfigPath = cfg
 })
 
 afterAll(() => {
-  if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGlobal
+  gitConfigPath = ''
   if (root !== '') rmSync(root, { recursive: true, force: true })
 })
 

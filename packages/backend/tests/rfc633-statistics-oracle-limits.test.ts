@@ -55,7 +55,7 @@ describeEachProvider(
     let sharedEnv: Awaited<ReturnType<typeof oracleOf>> | undefined
 
     beforeAll(async () => {
-      sharedEnv = await oracleOf(harness.db, WORLD)
+      sharedEnv = await oracleOf(harness.db, WORLD, { immutableWorld: true })
     }, BUDGET_MS)
 
     afterAll(() => {

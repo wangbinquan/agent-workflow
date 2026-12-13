@@ -31,6 +31,7 @@ import {
 
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -137,21 +138,6 @@ async function seedWorkflowAndTask(
       : {}),
   })
   return taskId
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 function registerProviderCases1(provider: ProviderHarness) {
@@ -336,7 +322,7 @@ function registerProviderCases1(provider: ProviderHarness) {
       ],
     }
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md\nb.md' })
-    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'processed' }) }, () =>
+    await withScopedEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'processed' }) }, () =>
       runTask({
         taskId,
         db: h.db,
@@ -427,7 +413,7 @@ function registerProviderCases1(provider: ProviderHarness) {
       ],
     }
     const taskId = await seedWorkflowAndTask(h, def, { docs: 'a.md\nb.md' })
-    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'final-result' }) }, () =>
+    await withScopedEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'final-result' }) }, () =>
       runTask({
         taskId,
         db: h.db,
@@ -516,7 +502,7 @@ function registerProviderCases1(provider: ProviderHarness) {
       docs: 'a.md\nb.md',
       context: 'shared-policy',
     })
-    await withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'processed' }) }, () =>
+    await withScopedEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ result: 'processed' }) }, () =>
       runTask({
         taskId,
         db: h.db,

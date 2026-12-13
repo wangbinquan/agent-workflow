@@ -33,20 +33,19 @@
 //   components/clarify/QuestionForm.tsx:164-178  多选并入并按 index 排序
 //   components/clarify/QuestionForm.tsx:155-163  单选「其他」行清空选中项
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 let workflowIdFilled: string
 let workflowIdRaw: string
 
@@ -230,23 +229,17 @@ async function openClarifyPage(page: Page, nodeRunId: string): Promise<void> {
   await expect(page.getByTestId('clarify-question-q-lang')).toBeVisible()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-answermatrix-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 answer matrix fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  // 每次运行独立的 stub 状态目录：clarify stub 的轮次计数是标记**文件**，缺省落
-  // `/tmp/aw-e2e-clarify-state` 且比整次运行活得久（见 human-gate-optimistic-locks
-  // 里记的那处假 flaky——第一遍绿、第二遍超时）。
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-answermatrix-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
   workflowIdFilled = await createWorkflow('rfc319-answermatrix-filled')
   workflowIdRaw = await createWorkflow('rfc319-answermatrix-raw')
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('多选并入与单选「其他」文本，都要原样穿到下一轮提示词里 @nightly', async ({ page }) => {

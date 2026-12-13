@@ -1,7 +1,7 @@
 // RFC-634: companion spec split from `e2e/rfc396-graph-development.spec.ts` so
 // connected-diagram mouse/keyboard selection runs in parallel with the booking
 // journey without extending macOS/Windows single-spec wall time.
-import { expect, test } from '@playwright/test'
+import { expect, sharedGraphDevelopmentTest as test } from './shared-graph-development-fixture'
 import type { GraphDesignDocument } from '../packages/shared/src/schemas/graphDesign'
 import {
   createGraphDevelopmentSuite,
@@ -12,8 +12,8 @@ test.setTimeout(600_000)
 
 const suite = createGraphDevelopmentSuite('diagrams')
 
-test.beforeAll(async () => {
-  await suite.setup()
+test.beforeAll(async ({ graphDevelopmentDaemon }) => {
+  await suite.setup(process.env.RFC396_E2E_HOME ? undefined : graphDevelopmentDaemon)
 })
 
 test.afterAll(async () => {

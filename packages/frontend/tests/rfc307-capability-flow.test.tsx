@@ -6,13 +6,26 @@
 // meant to take from this picture is that thirteen steps contain only two model
 // calls. If every card renders the same, the picture is decorative.
 
+import type { ReactElement } from 'react'
 import { render, screen } from '@testing-library/react'
-import { describe, expect, test, vi } from 'vitest'
+import i18next from 'i18next'
+import { I18nextProvider } from 'react-i18next'
+import { describe, expect, test } from 'vitest'
 import { CapabilityFlow, type CapabilityGraphNode } from '../src/components/code/CapabilityFlow'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}))
+// Do NOT call `.use(initReactI18next)` here: `initReactI18next.init(instance)` overwrites
+// react-i18next's process-global default i18n singleton, which would leak across `dom-shared` files.
+const keyEchoI18n = i18next.createInstance()
+void keyEchoI18n.init({
+  lng: 'en',
+  fallbackLng: false,
+  resources: {},
+  interpolation: { escapeValue: false },
+})
+
+function renderWithKeyEcho(ui: ReactElement) {
+  return render(<I18nextProvider i18n={keyEchoI18n}>{ui}</I18nextProvider>)
+}
 
 const node = (
   name: string,
@@ -55,14 +68,14 @@ const EDGES = [
 
 describe('CapabilityFlow', () => {
   test('renders one card per stage', () => {
-    render(<CapabilityFlow nodes={NODES} edges={EDGES} />)
+    renderWithKeyEcho(<CapabilityFlow nodes={NODES} edges={EDGES} />)
     for (const stage of NODES) {
       expect(screen.getByTestId(`stage-node-${stage.name}`)).toBeTruthy()
     }
   })
 
   test('the four stage kinds are visually distinct, not one grey box each', () => {
-    render(<CapabilityFlow nodes={NODES} edges={EDGES} />)
+    renderWithKeyEcho(<CapabilityFlow nodes={NODES} edges={EDGES} />)
     // `data-stage-kind` is what the CSS accents key off. Asserting the
     // attribute rather than a colour keeps the test about the contract between
     // component and stylesheet.
@@ -75,9 +88,9 @@ describe('CapabilityFlow', () => {
   test('the cards reuse the canvas card classes, so status colours come for free', () => {
     // The reason this component does not reimplement node chrome: the existing
     // `.canvas-node[data-status=…]` rules already paint running/done/failed.
-    const card = render(<CapabilityFlow nodes={NODES} edges={EDGES} />).container.querySelector(
-      '[data-testid="stage-node-collect"]',
-    )
+    const card = renderWithKeyEcho(
+      <CapabilityFlow nodes={NODES} edges={EDGES} />,
+    ).container.querySelector('[data-testid="stage-node-collect"]')
     expect(card?.classList.contains('canvas-node')).toBe(true)
     expect(card?.classList.contains('canvas-node--card')).toBe(true)
   })
@@ -86,7 +99,7 @@ describe('CapabilityFlow', () => {
     // The picture is the whole sequence at every moment. Drawing only the
     // stages that have rows would make a round in flight look like a two-step
     // capability.
-    render(
+    renderWithKeyEcho(
       <CapabilityFlow nodes={NODES} edges={EDGES} statuses={{ collect: { status: 'done' } }} />,
     )
     expect(screen.getByTestId('stage-node-collect').getAttribute('data-status')).toBe('done')
@@ -95,12 +108,12 @@ describe('CapabilityFlow', () => {
   })
 
   test('with no statuses at all the cards carry NO status — the structural view', () => {
-    render(<CapabilityFlow nodes={NODES} edges={EDGES} />)
+    renderWithKeyEcho(<CapabilityFlow nodes={NODES} edges={EDGES} />)
     expect(screen.getByTestId('stage-node-collect').getAttribute('data-status')).toBeNull()
   })
 
   test('a failed stage shows its reason on the card, not just a colour', () => {
-    render(
+    renderWithKeyEcho(
       <CapabilityFlow
         nodes={NODES}
         edges={EDGES}
@@ -113,7 +126,7 @@ describe('CapabilityFlow', () => {
   })
 
   test('stages sharing the selected slot are marked as siblings', () => {
-    render(<CapabilityFlow nodes={NODES} edges={EDGES} siblings={['gate']} />)
+    renderWithKeyEcho(<CapabilityFlow nodes={NODES} edges={EDGES} siblings={['gate']} />)
     expect(screen.getByTestId('stage-node-gate').classList.contains('stage-node--sibling')).toBe(
       true,
     )
@@ -128,7 +141,7 @@ describe('CapabilityFlow', () => {
     // Measured on a running daemon: 26 stage cards for a 13-stage capability,
     // two of every anchor. `getByTestId` then matches several elements and
     // fails, and a reader inspecting the DOM cannot tell the flows apart.
-    const { container } = render(
+    const { container } = renderWithKeyEcho(
       <>
         <CapabilityFlow nodes={NODES} edges={EDGES} />
         <CapabilityFlow nodes={NODES} edges={EDGES} testidPrefix="round-stage-r1" />
@@ -143,7 +156,7 @@ describe('CapabilityFlow', () => {
   })
 
   test('slot and parallel facts reach the card', () => {
-    render(<CapabilityFlow nodes={NODES} edges={EDGES} />)
+    renderWithKeyEcho(<CapabilityFlow nodes={NODES} edges={EDGES} />)
     const ai = screen.getByTestId('stage-node-review-shard')
     // The slot line is what tells a reader which configuration key this step
     // reads — the exact link that was missing before this RFC.

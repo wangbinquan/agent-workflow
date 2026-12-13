@@ -1,15 +1,15 @@
 // RFC-629: companion spec split from `e2e/rfc396-graph-development.spec.ts` so the
 // existing-module and abrupt-restart notification recovery journeys run in their own
 // Playwright worker and daemon lifecycle without reducing coverage.
-import { test } from '@playwright/test'
+import { sharedGraphDevelopmentTest as test } from './shared-graph-development-fixture'
 import { createGraphDevelopmentSuite } from './helpers/rfc396GraphDevelopment'
 
 test.setTimeout(600_000)
 
 const suite = createGraphDevelopmentSuite('recovery')
 
-test.beforeAll(async () => {
-  await suite.setup()
+test.beforeAll(async ({ graphDevelopmentDaemon }) => {
+  await suite.setup(process.env.RFC396_E2E_HOME ? undefined : graphDevelopmentDaemon)
 })
 
 test.afterAll(async () => {

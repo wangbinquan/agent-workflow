@@ -29,6 +29,7 @@ import {
 } from './helpers/model'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -105,21 +106,6 @@ async function seedWorkflowAndTask(
     startedAt: Date.now(),
   })
   return { taskId }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 function readTrace(h: Harness): Array<{ agent: string; callIndex: number }> {
@@ -215,7 +201,7 @@ describe('RFC-354 — closure / local edges across nested loop frames', () => {
       }),
     )
 
-    await withEnv(
+    await withScopedEnv(
       {
         SCENARIO_PLAN_FILE: h.planFile,
         SCENARIO_STATE_DIR: h.stateDir,

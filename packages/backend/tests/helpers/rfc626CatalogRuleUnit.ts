@@ -31,7 +31,7 @@ import type {
   SourcePreflight,
 } from '@/platform/persistence/migration/sourceTypes'
 import type { ReadOnlyProbeConnection } from '@/platform/persistence/migration/run/types'
-import { emptyV2Content } from './rfc395V2Harness'
+import { emptyV2Content } from './rfc395V2PureFixtures'
 
 /** A decoded source row as staging holds it; `keyColumns` name the migration key. */
 export function sourceRow(

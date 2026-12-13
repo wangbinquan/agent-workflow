@@ -166,6 +166,30 @@ const BUILTIN_NON_DB_GLOBALS = new Set([
   'Headers',
 ])
 
+const SQLITE_QUERY_TYPE_CACHE = new WeakMap<
+  ts.TypeChecker,
+  WeakMap<ts.Type, { readonly isRawDb: boolean; readonly isQuery: boolean }>
+>()
+
+function classifySqliteQueryReceiver(
+  checker: ts.TypeChecker,
+  receiver: ts.Type,
+): { readonly isRawDb: boolean; readonly isQuery: boolean } {
+  let byType = SQLITE_QUERY_TYPE_CACHE.get(checker)
+  if (byType === undefined) {
+    byType = new WeakMap()
+    SQLITE_QUERY_TYPE_CACHE.set(checker, byType)
+  }
+  const cached = byType.get(receiver)
+  if (cached !== undefined) return cached
+  const has = (name: string) => checker.getPropertyOfType(receiver, name) !== undefined
+  const isRawDb = has('select') && has('insert')
+  const isQuery = !isRawDb && has('then') && has('getSQL')
+  const result = { isRawDb, isQuery }
+  byType.set(receiver, result)
+  return result
+}
+
 export function sqliteQueryFindings(source: ts.SourceFile, checker: ts.TypeChecker): string[] {
   const text = source.text
   if (
@@ -190,10 +214,9 @@ export function sqliteQueryFindings(source: ts.SourceFile, checker: ts.TypeCheck
         const targetExpr = node.expression.expression
         if (!(ts.isIdentifier(targetExpr) && BUILTIN_NON_DB_GLOBALS.has(targetExpr.text))) {
           const receiver = checker.getTypeAtLocation(targetExpr)
-          const has = (name: string) => checker.getPropertyOfType(receiver, name) !== undefined
-          if (has('select') && has('insert')) findings.push(`raw database .${method}`)
-          else if (method !== 'values' && has('then') && has('getSQL'))
-            findings.push(`SQLite query .${method}`)
+          const { isRawDb, isQuery } = classifySqliteQueryReceiver(checker, receiver)
+          if (isRawDb) findings.push(`raw database .${method}`)
+          else if (method !== 'values' && isQuery) findings.push(`SQLite query .${method}`)
         }
       }
     }
@@ -576,6 +599,16 @@ export function mintOrderHits(unit: {
   readonly path: string
   readonly source: ts.SourceFile
 }): string[] {
+  const text = unit.source.text
+  if (
+    !text.includes('seq') &&
+    !text.includes('NodeRun') &&
+    !text.includes('nodeRun') &&
+    !text.includes('\\u') &&
+    !text.includes('\\x')
+  ) {
+    return []
+  }
   const hits: string[] = []
   const add = (rule: MintOrderRule, node: ts.Node) =>
     hits.push(`${rule}:${unit.path}|${node.getText(unit.source).replace(/\s+/g, ' ')}`)

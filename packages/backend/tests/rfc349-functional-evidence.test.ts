@@ -104,7 +104,9 @@ describe('RFC-349 T10-A functional evidence contract', () => {
     expect(ROOT_PACKAGE).toContain('"e2e": "playwright test"')
     expect(CI_WORKFLOW).toContain("AW_E2E_TIER_EXCLUDE: '@nightly'")
     expect(CI_WORKFLOW).toContain('--grep-invert "$AW_E2E_TIER_EXCLUDE"')
-    expect(fullStep).toContain('run: bun run e2e -- --shard=${{ matrix.shard }}/4 --workers=1')
+    expect(fullStep).toContain('run: bun run e2e -- --config=playwright.ci.config.ts')
+    expect(FULL_E2E_WORKFLOW).toContain('--tier nightly-full')
+    expect(FULL_E2E_WORKFLOW).toContain('--shard "${{ matrix.shard }}/4"')
     expect(fullStep).not.toContain('--grep-invert')
 
     expect(RFC349_T10_FUNCTIONAL_E2E_TEST_FILES.length).toBeGreaterThan(0)

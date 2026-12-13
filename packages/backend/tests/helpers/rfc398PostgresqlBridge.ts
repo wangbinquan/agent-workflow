@@ -2,9 +2,9 @@
 // Each released PostgreSQL source registers from its own test file
 // (rfc398-postgresql-bridge-<tag>.test.ts): both releases together ran about 4.6 CI minutes, most
 // of a 15-minute backend shard. rfc398-split-test-coverage.test.ts requires one file per release.
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   releasedPostgresqlSources,
@@ -57,16 +57,33 @@ import { ordinaryDefinition, runValues } from './rfc395V2/runFixtures'
 import { makeSwitchFixture } from './rfc395V3SwitchFixture'
 import { describeRfc398Postgresql, rfc398Postgresql, pgQuote } from './rfc398Postgresql'
 
-async function fixture(release: ReleasedPostgresqlSource, invalid = false) {
+interface BridgeSuiteTemplate {
+  readonly suitePg: Awaited<ReturnType<typeof rfc398Postgresql>>
+  readonly baseTemplate: string
+  readonly manifest: Awaited<ReturnType<typeof prepareRfc395SourceManifest>>
+  readonly archive: ReturnType<typeof openVerifiedLogicalDatabaseArtifactSource>
+  readonly archiveDigest: string
+  readonly artifactRoot: string
+}
+
+async function buildBridgeSuiteTemplate(
+  release: ReleasedPostgresqlSource,
+): Promise<BridgeSuiteTemplate> {
   const f = await rfc398Postgresql()
   try {
     const source = await f.create()
     const reference = await f.create()
-    const runtime = f.runtime(source.database)
-    const manifest = await prepareRfc395SourceManifest({
-      provider: 'postgresql',
-      referencePool: f.runtime(reference.database).providerPool(),
-    })
+    const refRuntime = f.runtime(reference.database)
+    let manifest: Awaited<ReturnType<typeof prepareRfc395SourceManifest>>
+    try {
+      manifest = await prepareRfc395SourceManifest({
+        provider: 'postgresql',
+        referencePool: refRuntime.providerPool(),
+      })
+    } finally {
+      await refRuntime.close()
+      await reference.sql.close()
+    }
     const sqliteManifest = {
       ...manifest,
       sources: manifest.sources.map((entry) =>
@@ -152,6 +169,7 @@ async function fixture(release: ReleasedPostgresqlSource, invalid = false) {
       sourceGenerationId: 'dbg_original_sqlite',
     })
     const artifactRoot = join(f.root, 'retained')
+    let runtime: ReturnType<typeof f.runtime> | undefined
     try {
       const preflight = await sqliteReader.preflight()
       const exported = await exportLogicalDatabaseArtifact({
@@ -180,6 +198,7 @@ async function fixture(release: ReleasedPostgresqlSource, invalid = false) {
         expectedManifestDigest: exported.manifest.digest,
         expectedLegacyArchiveFileDigest: exported.legacyArchiveFileDigest,
       })
+      runtime = f.runtime(source.database)
       const connection = await runtime.providerPool().reserve()
       try {
         await executePostgresqlReferenceStatements(
@@ -189,6 +208,8 @@ async function fixture(release: ReleasedPostgresqlSource, invalid = false) {
       } finally {
         connection.release()
       }
+      await runtime.close()
+      runtime = undefined
       await source.sql.unsafe(
         'INSERT INTO agent_workflow_meta.schema_migrations (baseline_id,contract_digest,plan_digest,applied_at) VALUES ($1,$2,$3,$4)',
         [release.plan.baselineId, release.contract.digest, release.plan.digest, 123],
@@ -226,52 +247,101 @@ async function fixture(release: ReleasedPostgresqlSource, invalid = false) {
           worktree_path: '',
         }),
       )
-      await insert(
-        'node_runs',
-        runValues('after-switch-run', {
-          task_id: 'after-switch',
-          lineage_slot_path_json: null,
-          continuation_slot_key: null,
-          ...(invalid ? { container_run_id: 'missing-parent' } : {}),
-        }),
-      )
-      if (invalid)
-        await insert(
-          'node_runs',
-          runValues('second-bad-run', {
-            task_id: 'after-switch',
-            container_run_id: 'another-missing-parent',
-            lineage_slot_path_json: null,
-          }),
-        )
-      const open = (operationRoot: string) =>
-        openFrozenSource({
-          location: { kind: 'postgresql-database', profileRef: 'env:SOURCE' },
-          manifest,
-          operationRoot,
-          emptyTables: [],
-          postgresql: () => runtime,
-          postgresqlArchive: async () => ({
-            kind: 'retained-epoch1-archive',
-            path: artifactRoot,
-            digest: exported.legacyArchiveFileDigest,
-          }),
-        })
+      // Close all backends connected to `source.database` so `CREATE DATABASE ... TEMPLATE`
+      // succeeds immediately without waiting on active connections.
+      await source.sql.close()
       return {
-        ...f,
-        source,
-        sourceRuntime: runtime,
+        suitePg: f,
+        baseTemplate: source.database,
         manifest,
         archive,
         archiveDigest: exported.legacyArchiveFileDigest,
         artifactRoot,
-        open,
       }
     } finally {
+      await runtime?.close()
       await sqliteReader.close()
     }
   } catch (error) {
     await f.close()
+    throw error
+  }
+}
+
+async function fixtureFromTemplate(
+  template: BridgeSuiteTemplate,
+  release: ReleasedPostgresqlSource,
+  invalid = false,
+) {
+  const { suitePg, baseTemplate, manifest, archive, archiveDigest, artifactRoot } = template
+  const root = mkdtempSync(join(suitePg.root, 'case-'))
+  const source = await suitePg.createFromTemplate(baseTemplate)
+  if (!source) {
+    rmSync(root, { recursive: true, force: true })
+    throw new Error(`Failed to clone RFC-398 bridge template ${baseTemplate}`)
+  }
+  const runtime = suitePg.runtime(source.database)
+  const insert = async (table: string, values: Record<string, unknown>) => {
+    const contract = release.contract.tables.find((entry) => entry.id === table)!
+    const columns = contract.columns.filter((column) => Object.hasOwn(values, column.name))
+    await source.sql.unsafe(
+      `INSERT INTO agent_workflow.${pgQuote(contract.providerTables.postgresql!)} (${columns.map((column) => pgQuote(column.name)).join(',')}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(',')})`,
+      columns.map((column) => values[column.name]),
+    )
+  }
+  try {
+    await insert(
+      'node_runs',
+      runValues('after-switch-run', {
+        task_id: 'after-switch',
+        lineage_slot_path_json: null,
+        continuation_slot_key: null,
+        ...(invalid ? { container_run_id: 'missing-parent' } : {}),
+      }),
+    )
+    if (invalid) {
+      await insert(
+        'node_runs',
+        runValues('second-bad-run', {
+          task_id: 'after-switch',
+          container_run_id: 'another-missing-parent',
+          lineage_slot_path_json: null,
+        }),
+      )
+    }
+    const open = (operationRoot: string) =>
+      openFrozenSource({
+        location: { kind: 'postgresql-database', profileRef: 'env:SOURCE' },
+        manifest,
+        operationRoot,
+        emptyTables: [],
+        postgresql: () => runtime,
+        postgresqlArchive: async () => ({
+          kind: 'retained-epoch1-archive',
+          path: artifactRoot,
+          digest: archiveDigest,
+        }),
+      })
+    return {
+      ...suitePg,
+      root,
+      source,
+      sourceRuntime: runtime,
+      manifest,
+      archive,
+      archiveDigest,
+      artifactRoot,
+      open,
+      async close() {
+        await runtime.close()
+        await source.sql.close()
+        rmSync(root, { recursive: true, force: true })
+      },
+    }
+  } catch (error) {
+    await runtime.close()
+    await source.sql.close()
+    rmSync(root, { recursive: true, force: true })
     throw error
   }
 }
@@ -321,8 +391,18 @@ export function registerBridgeRelease(tag: string): void {
   const release = releasedPostgresqlSources.find((r) => r.tag === tag)
   if (!release) throw new Error(`unknown released PostgreSQL source ${tag}`)
   describeRfc398Postgresql('RFC-398 original PostgreSQL logical bridge', () => {
+    let suiteTemplate: BridgeSuiteTemplate | undefined
+    beforeAll(async () => {
+      suiteTemplate = await buildBridgeSuiteTemplate(release)
+    }, 240_000)
+    afterAll(async () => {
+      const tpl = suiteTemplate
+      suiteTemplate = undefined
+      if (tpl) await tpl.suitePg.close()
+    }, 60_000)
+
     test(`${release.tag}: exact catalog/receipts, retained archive, NULL lineage, conversion and trace --replay`, async () => {
-      const f = await fixture(release)
+      const f = await fixtureFromTemplate(suiteTemplate!, release)
       let frozen: FrozenSourceHandle | undefined
       const reader = openEpoch1PostgresqlSource({
         runtime: f.sourceRuntime,
@@ -538,7 +618,7 @@ export function registerBridgeRelease(tag: string): void {
     }, 300_000)
 
     test(`${release.tag}: removing the independent registration fails exact source identification`, async () => {
-      const f = await fixture(release)
+      const f = await fixtureFromTemplate(suiteTemplate!, release)
       const reader = openEpoch1PostgresqlSource({
         runtime: f.sourceRuntime,
         manifest: {
@@ -558,7 +638,7 @@ export function registerBridgeRelease(tag: string): void {
     }, 180_000)
 
     test(`${release.tag}: SQLite-only foreign-key violations report every offending PostgreSQL row`, async () => {
-      const f = await fixture(release, true)
+      const f = await fixtureFromTemplate(suiteTemplate!, release, true)
       try {
         let error: unknown
         try {

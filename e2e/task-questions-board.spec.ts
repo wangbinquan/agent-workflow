@@ -24,20 +24,18 @@
 //   routes/taskQuestions.ts:50-68         gateMemberEntry：条目不属于该任务 ⇒ 404
 //   routes/clarify.ts:271-297             defer=true 只封存不下发（B36 已锁），本条从它接力
 
-import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
 
 let daemon: DaemonHandle
 let repoDir: string
-let stubState: string
 
 interface Fixture {
   taskId: string
@@ -197,21 +195,18 @@ async function createWorkflow(slug: string): Promise<string> {
   return wf.id
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ clarifyDaemon }) => {
+  daemon = clarifyDaemon
   repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-board-repo-'))
   writeFileSync(join(repoDir, 'README.md'), '# rfc319 question board fixture\n', 'utf-8')
   initGitRepo(repoDir)
-  stubState = mkdtempSync(join(tmpdir(), 'aw-rfc319-board-state-'))
-  daemon = await startDaemon({ stubMode: 'clarify', extraEnv: { CLARIFY_STUB_STATE: stubState } })
 
   main = await makeFixture('main')
   other = await makeFixture('other')
 })
 
 test.afterAll(async () => {
-  await daemon?.stop()
   if (repoDir !== undefined) rmSync(repoDir, { recursive: true, force: true })
-  if (stubState !== undefined) rmSync(stubState, { recursive: true, force: true })
 })
 
 test('人工提问进得了看板：带来源标记、建出来就待下发，并且把任务扣住 @nightly', async () => {

@@ -10,41 +10,52 @@ import { useState } from 'react'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import type { Agent, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import type { Agent, Permission, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
+import { api } from '../src/api/client'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import i18n from '../src/i18n'
 import { ScriptEdit } from '../src/components/canvas/inspector/ScriptEdit'
 import { NodeInspector, type InspectorChangeMeta } from '../src/components/canvas/NodeInspector'
 import { clearToken, setToken } from '../src/stores/auth'
 
-const permissionState = vi.hoisted(() => ({ canAuthor: true, isError: false }))
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({
-    isError: permissionState.isError,
-    data: {
-      user: { id: 'me', username: 'me', displayName: 'Me', role: 'admin', status: 'active' },
-      source: 'session',
-      permissions: permissionState.canAuthor ? ['scripts:author'] : [],
-      linkedIdentities: [],
-      pats: [],
+const TEST_TOKEN = 'script-fullscreen-test-token'
+
+function buildActor(permissions: Permission[]): MeResponse {
+  return {
+    user: { id: 'me', username: 'me', displayName: 'Me', role: 'admin', status: 'active' },
+    profile: {
+      displayName: 'Me',
+      gitName: 'Me',
+      email: 'me@example.test',
+      gitCommitIdentity: null,
     },
-  }),
-  usePermission: () => !permissionState.isError && permissionState.canAuthor,
-  meQueryOptions: (token: string | null) => ({
-    queryKey: ['auth', 'me', token ?? 'no-token'] as const,
-  }),
-}))
+    source: 'session',
+    permissions,
+    linkedIdentities: [],
+    pats: [],
+  }
+}
+
+function createActorQueryClient(permissions: Permission[] = ['scripts:author']): QueryClient {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  })
+  queryClient.setQueryData(meQueryOptions(TEST_TOKEN).queryKey, buildActor(permissions))
+  return queryClient
+}
 
 const onPatch = vi.fn<(node: WorkflowNode, meta: InspectorChangeMeta) => void>()
 
 beforeEach(async () => {
-  setToken('script-fullscreen-test-token')
-  permissionState.canAuthor = true
-  permissionState.isError = false
+  setToken(TEST_TOKEN)
   onPatch.mockClear()
   await i18n.changeLanguage('zh-CN')
 })
 
-afterEach(() => clearToken())
+afterEach(() => {
+  clearToken()
+  vi.restoreAllMocks()
+})
 
 function scriptNode(extra: Record<string, unknown> = {}): WorkflowNode {
   return {
@@ -91,7 +102,12 @@ function viewOf(testId: string): EditorView {
 
 describe('RFC-267 script full-screen editor', () => {
   test('opens the shared full Dialog with the current language, body and fill layout', () => {
-    render(<Harness initialNode={scriptNode({ language: 'node', script: 'const answer = 42' })} />)
+    const queryClient = createActorQueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Harness initialNode={scriptNode({ language: 'node', script: 'const answer = 42' })} />
+      </QueryClientProvider>,
+    )
 
     expect(screen.queryByTestId('script-body-fullscreen-dialog')).toBeNull()
     expect(screen.getAllByTestId('script-body-fullscreen-trigger')).toHaveLength(1)
@@ -111,7 +127,12 @@ describe('RFC-267 script full-screen editor', () => {
   })
 
   test('one full-screen edit updates the inline buffer exactly once and keeps continuous history', async () => {
-    render(<Harness initialNode={scriptNode()} />)
+    const queryClient = createActorQueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Harness initialNode={scriptNode()} />
+      </QueryClientProvider>,
+    )
     const trigger = screen.getByTestId('script-body-fullscreen-trigger')
     trigger.focus()
     fireEvent.click(trigger)
@@ -143,6 +164,9 @@ describe('RFC-267 script full-screen editor', () => {
   })
 
   test('changing to another script node closes the old full-screen editing session', () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url: string) =>
+      url.includes('/api/event-center/catalog') ? ({ items: [] } as never) : ([] as never),
+    )
     const first = scriptNode({ id: 's1', script: 'print("first")' })
     const second = scriptNode({ id: 's2', script: 'print("second")' })
     const definition = {
@@ -157,12 +181,21 @@ describe('RFC-267 script full-screen editor', () => {
       onChange: vi.fn(),
       onClose: vi.fn(),
     }
-    const { rerender } = render(<NodeInspector {...props} selectedNodeId="s1" />)
+    const queryClient = createActorQueryClient()
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <NodeInspector {...props} selectedNodeId="s1" />
+      </QueryClientProvider>,
+    )
 
     fireEvent.click(screen.getByTestId('script-body-fullscreen-trigger'))
     expect(viewOf('script-body-editor-fullscreen').state.doc.toString()).toBe('print("first")')
 
-    rerender(<NodeInspector {...props} selectedNodeId="s2" />)
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <NodeInspector {...props} selectedNodeId="s2" />
+      </QueryClientProvider>,
+    )
     expect(screen.queryByTestId('script-body-fullscreen-dialog')).toBeNull()
     expect(viewOf('script-body-editor').state.doc.toString()).toBe('print("second")')
     expect(props.onChange).not.toHaveBeenCalled()
@@ -171,37 +204,59 @@ describe('RFC-267 script full-screen editor', () => {
   test.each([
     {
       reason: 'scripts:author downgrade',
-      lose: () => {
-        permissionState.canAuthor = false
+      lose: async (queryClient: QueryClient) => {
+        act(() => {
+          queryClient.setQueryData(meQueryOptions(TEST_TOKEN).queryKey, buildActor([]))
+        })
       },
-      recover: () => {
-        permissionState.canAuthor = true
+      recover: async (queryClient: QueryClient) => {
+        act(() => {
+          queryClient.setQueryData(
+            meQueryOptions(TEST_TOKEN).queryKey,
+            buildActor(['scripts:author']),
+          )
+        })
       },
     },
     {
       reason: '/me error',
-      lose: () => {
-        permissionState.isError = true
+      lose: async (queryClient: QueryClient) => {
+        vi.spyOn(api, 'get').mockRejectedValueOnce(new Error('/me failed'))
+        await act(async () => {
+          await queryClient.refetchQueries({ queryKey: meQueryOptions(TEST_TOKEN).queryKey })
+        })
       },
-      recover: () => {
-        permissionState.isError = false
+      recover: async (queryClient: QueryClient) => {
+        act(() => {
+          queryClient.setQueryData(
+            meQueryOptions(TEST_TOKEN).queryKey,
+            buildActor(['scripts:author']),
+          )
+        })
       },
     },
   ])('$reason ends fullscreen and old callbacks cannot write after recovery', async (scenario) => {
     const initialNode = scriptNode()
-    const view = render(<Harness initialNode={initialNode} />)
+    const queryClient = createActorQueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Harness initialNode={initialNode} />
+      </QueryClientProvider>,
+    )
     fireEvent.click(screen.getByTestId('script-body-fullscreen-trigger'))
     const staleView = viewOf('script-body-editor-fullscreen')
 
-    scenario.lose()
-    view.rerender(<Harness initialNode={initialNode} />)
-    expect(screen.getByTestId('script-inspector-no-view-permission')).toBeTruthy()
+    await scenario.lose(queryClient)
+    await waitFor(() => {
+      expect(screen.getByTestId('script-inspector-no-view-permission')).toBeTruthy()
+    })
     expect(screen.queryByTestId('script-body-fullscreen-dialog')).toBeNull()
     expect(document.body.style.overflow).toBe('')
 
-    scenario.recover()
-    view.rerender(<Harness initialNode={initialNode} />)
-    expect(screen.queryByTestId('script-inspector-no-view-permission')).toBeNull()
+    await scenario.recover(queryClient)
+    await waitFor(() => {
+      expect(screen.queryByTestId('script-inspector-no-view-permission')).toBeNull()
+    })
     expect(screen.queryByTestId('script-body-fullscreen-dialog')).toBeNull()
 
     // Recovery starts a closed, current generation. Its editor remains fully
@@ -270,8 +325,12 @@ describe('RFC-267 script full-screen editor', () => {
   // 全屏」这个形态整个消失了：面板本身换成无权限占位，自然也没有全屏按钮。
   // 改判而不是删除，是为了让「无权限分支」在本文件里仍然有一条锁。
   test('RFC-270 改判：无 scripts:author 时整个面板换成占位，没有全屏入口', () => {
-    permissionState.canAuthor = false
-    render(<Harness initialNode={scriptNode()} />)
+    const queryClient = createActorQueryClient([])
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Harness initialNode={scriptNode()} />
+      </QueryClientProvider>,
+    )
 
     expect(screen.getByTestId('script-inspector-no-view-permission')).toBeTruthy()
     expect(screen.queryByTestId('script-body-fullscreen-trigger')).toBeNull()

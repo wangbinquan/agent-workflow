@@ -37,6 +37,15 @@ export interface ResolveBinaryOptions {
 }
 export const DEFAULT_CACHE = join(tmpdir(), 'agent-workflow-release-upgrade')
 
+/**
+ * RFC-700 T1d: Content-addressed release-upgrade cache directory (tag-build, bun, binaries,
+ * runtime-shim). Per-run `runtime-homes/` always stay under `DEFAULT_CACHE` in `tmpdir()`.
+ */
+export function resolveDefaultReleaseUpgradeCacheDir(): string {
+  const configured = process.env.AW_RELEASE_UPGRADE_CACHE_DIR?.trim()
+  return configured ? resolve(configured) : DEFAULT_CACHE
+}
+
 /** Candidates are measured independently; never claim they are published release bytes. */
 export function candidateBinary(
   path: string,
@@ -201,7 +210,7 @@ async function buildTag(
   const platform = options.platform ?? nativePlatform()
   if (platform !== nativePlatform())
     throw new Error('tag-build must run on the requested native platform')
-  const cache = options.cacheDir ?? DEFAULT_CACHE
+  const cache = options.cacheDir ?? resolveDefaultReleaseUpgradeCacheDir()
   const buildDir = join(cache, 'tag-build', release.commit, platform, release.bunVersion)
   const path = join(buildDir, executableName(platform))
   const evidenceFile = join(buildDir, 'evidence.json')
@@ -321,7 +330,12 @@ export async function resolveBinary(
     return buildTag(release, options, reason)
   }
   if (!source) return fallback(`${release.tag} has no ${platform} release asset`)
-  const directory = join(options.cacheDir ?? DEFAULT_CACHE, 'binaries', platform, source.sha256)
+  const directory = join(
+    options.cacheDir ?? resolveDefaultReleaseUpgradeCacheDir(),
+    'binaries',
+    platform,
+    source.sha256,
+  )
   const path = join(directory, executableName(platform))
   if (!existsSync(path)) {
     mkdirSync(directory, { recursive: true })
@@ -370,7 +384,9 @@ export async function resolveBinary(
 }
 
 /** The compiled repo stub is the actual runtime. The shim only adapts old transports. */
-export async function resolveRuntimeShim(cacheDir = DEFAULT_CACHE): Promise<string> {
+export async function resolveRuntimeShim(
+  cacheDir = resolveDefaultReleaseUpgradeCacheDir(),
+): Promise<string> {
   const source = join(REPO_ROOT, 'scripts/release-upgrade/lib/runtime-shim.ts')
   const key = sha256(readFileSync(source))
   const path = join(

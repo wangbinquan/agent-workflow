@@ -29,7 +29,10 @@ export function ensureMinDefaultTimeout(
   env: Record<string, string | undefined> = process.env,
 ): number {
   const target = computeMinDefaultTimeoutTarget(requestedMs, env, currentDefaultTimeoutFloorMs)
-  if (target > currentDefaultTimeoutFloorMs) {
+  if (target > 0) {
+    // Always re-apply `setDefaultTimeout(target)` for the active file: Bun resets per-file
+    // default timeout to 5000ms between files inside one batched `bun test` process, so skipping
+    // the call when `target === currentDefaultTimeoutFloorMs` would drop later files back to 5s.
     currentDefaultTimeoutFloorMs = target
     setDefaultTimeout(target)
   }

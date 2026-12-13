@@ -110,7 +110,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.1.0"
+        "shard": "linux-09"
       }
     },
     {
@@ -276,7 +276,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.2.0"
+        "shard": "linux-08"
       }
     },
     {
@@ -457,7 +457,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.5.0"
+        "shard": "linux-07"
       }
     },
     {
@@ -668,7 +668,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.6.0"
+        "shard": "linux-06"
       }
     },
     {
@@ -884,7 +884,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.6.1"
+        "shard": "linux-05"
       }
     },
     {
@@ -1100,7 +1100,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.6.2"
+        "shard": "linux-04"
       }
     },
     {
@@ -1316,7 +1316,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.6.3"
+        "shard": "linux-03"
       }
     },
     {
@@ -1537,7 +1537,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.6.4"
+        "shard": "linux-02"
       }
     },
     {
@@ -1763,7 +1763,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.7.0"
+        "shard": "linux-01"
       }
     },
     {
@@ -2004,7 +2004,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.8.0"
+        "shard": "linux-16"
       }
     },
     {
@@ -2260,7 +2260,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.9.0"
+        "shard": "linux-15"
       }
     },
     {
@@ -2521,7 +2521,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.9.1"
+        "shard": "linux-14"
       }
     },
     {
@@ -2792,7 +2792,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.9.2"
+        "shard": "linux-13"
       }
     },
     {
@@ -3063,7 +3063,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.9.3"
+        "shard": "linux-12"
       }
     },
     {
@@ -3349,7 +3349,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.9.4"
+        "shard": "linux-11"
       }
     },
     {
@@ -3640,7 +3640,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.9.5"
+        "shard": "linux-10"
       }
     },
     {
@@ -3931,7 +3931,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.10.0"
+        "shard": "linux-09"
       }
     },
     {
@@ -4242,7 +4242,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.11.0"
+        "shard": "linux-08"
       }
     },
     {
@@ -4553,7 +4553,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.11.1"
+        "shard": "linux-07"
       }
     },
     {
@@ -4864,7 +4864,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.11.2"
+        "shard": "linux-06"
       }
     },
     {
@@ -5175,7 +5175,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.11.3"
+        "shard": "linux-05"
       }
     },
     {
@@ -5496,7 +5496,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.0"
+        "shard": "linux-04"
       }
     },
     {
@@ -5817,7 +5817,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.1"
+        "shard": "linux-03"
       }
     },
     {
@@ -6138,7 +6138,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.2"
+        "shard": "linux-02"
       }
     },
     {
@@ -6464,7 +6464,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.3"
+        "shard": "linux-01"
       }
     },
     {
@@ -6790,7 +6790,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.4"
+        "shard": "linux-16"
       }
     },
     {
@@ -7116,7 +7116,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.5"
+        "shard": "linux-15"
       }
     },
     {
@@ -7442,7 +7442,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.12.6"
+        "shard": "linux-14"
       }
     },
     {
@@ -7888,7 +7888,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.0"
+        "shard": "linux-13"
       }
     },
     {
@@ -8334,7 +8334,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.1"
+        "shard": "linux-12"
       }
     },
     {
@@ -8780,7 +8780,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.2"
+        "shard": "linux-11"
       }
     },
     {
@@ -9226,7 +9226,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.3"
+        "shard": "linux-10"
       }
     },
     {
@@ -9677,7 +9677,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.4"
+        "shard": "linux-09"
       }
     },
     {
@@ -10138,7 +10138,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.5"
+        "shard": "linux-08"
       }
     },
     {
@@ -10614,7 +10614,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.6"
+        "shard": "linux-07"
       }
     },
     {
@@ -11090,7 +11090,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.13.7"
+        "shard": "linux-06"
       }
     },
     {
@@ -11636,7 +11636,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.14.0"
+        "shard": "linux-16"
       }
     },
     {
@@ -12201,7 +12201,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.14.1"
+        "shard": "linux-15"
       }
     },
     {
@@ -12776,7 +12776,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.15.0"
+        "shard": "linux-14"
       }
     },
     {
@@ -13351,7 +13351,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.15.1"
+        "shard": "linux-13"
       }
     },
     {
@@ -13952,7 +13952,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.16.0"
+        "shard": "linux-12"
       }
     },
     {
@@ -14558,7 +14558,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.16.1"
+        "shard": "linux-11"
       }
     },
     {
@@ -15179,7 +15179,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.16.2"
+        "shard": "linux-10"
       }
     },
     {
@@ -15805,7 +15805,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.16.3"
+        "shard": "linux-09"
       }
     },
     {
@@ -16495,7 +16495,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.0",
+        "shard": "linux-16",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -17200,7 +17200,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.1",
+        "shard": "linux-15",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -17905,7 +17905,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.2",
+        "shard": "linux-14",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -18615,7 +18615,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.3",
+        "shard": "linux-13",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -19330,7 +19330,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.4",
+        "shard": "linux-12",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -20045,7 +20045,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.5",
+        "shard": "linux-11",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -20765,7 +20765,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.6",
+        "shard": "linux-10",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -21535,7 +21535,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.7",
+        "shard": "linux-16",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -22310,7 +22310,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.8",
+        "shard": "linux-15",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -23085,7 +23085,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.9",
+        "shard": "linux-14",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -23860,7 +23860,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.10",
+        "shard": "linux-13",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -24653,7 +24653,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.17.11",
+        "shard": "linux-12",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -25451,7 +25451,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.0",
+        "shard": "linux-11",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -26259,7 +26259,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.1",
+        "shard": "linux-10",
         "unsupported": "Published production driver requires the RFC-224 official OpenCode SHA-256 allowlist and direct-API launcher; the compiled stub cannot pass it. See this tag: packages/backend/src/services/runtime/opencode/{driver,verifiedPlan,officialBuilds}.ts. L2 exclusion requires user approval; L1 remains required.",
         "approval": {
           "approvedBy": "user",
@@ -27087,7 +27087,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.2"
+        "shard": "linux-16"
       }
     },
     {
@@ -27920,7 +27920,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.3"
+        "shard": "linux-15"
       }
     },
     {
@@ -28758,7 +28758,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.4"
+        "shard": "linux-14"
       }
     },
     {
@@ -29616,7 +29616,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.5"
+        "shard": "linux-13"
       }
     },
     {
@@ -30484,7 +30484,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.6"
+        "shard": "linux-12"
       }
     },
     {
@@ -31367,7 +31367,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.7"
+        "shard": "linux-11"
       }
     },
     {
@@ -32250,7 +32250,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.8"
+        "shard": "linux-10"
       }
     },
     {
@@ -33208,7 +33208,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.9"
+        "shard": "linux-09"
       }
     },
     {
@@ -34166,7 +34166,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.18.10"
+        "shard": "linux-16"
       }
     },
     {
@@ -35219,7 +35219,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.11"
+        "shard": "linux-15"
       }
     },
     {
@@ -36347,7 +36347,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.12"
+        "shard": "linux-14"
       }
     },
     {
@@ -37490,7 +37490,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.13"
+        "shard": "linux-13"
       }
     },
     {
@@ -38643,7 +38643,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.14"
+        "shard": "linux-12"
       }
     },
     {
@@ -39806,7 +39806,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.15"
+        "shard": "linux-11"
       }
     },
     {
@@ -40979,7 +40979,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.16"
+        "shard": "linux-10"
       }
     },
     {
@@ -42187,7 +42187,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.18.17"
+        "shard": "linux-09"
       }
     },
     {
@@ -43414,7 +43414,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.18.18"
+        "shard": "linux-05"
       }
     },
     {
@@ -44641,7 +44641,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.18.19"
+        "shard": "linux-04"
       }
     },
     {
@@ -45888,7 +45888,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.19.0"
+        "shard": "linux-03"
       }
     },
     {
@@ -47171,7 +47171,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.19.1"
+        "shard": "linux-02"
       }
     },
     {
@@ -48802,7 +48802,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.19.2"
+        "shard": "linux-01"
       }
     },
     {
@@ -48897,7 +48897,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.19.3"
+        "shard": "linux-08"
       }
     },
     {
@@ -48985,7 +48985,7 @@
       "l2": {
         "gate": false,
         "nightly": true,
-        "shard": "linux-v0.20.0"
+        "shard": "linux-07"
       }
     },
     {
@@ -49073,7 +49073,7 @@
       "l2": {
         "gate": true,
         "nightly": true,
-        "shard": "linux-v0.20.1"
+        "shard": "linux-06"
       }
     }
   ],
@@ -49692,495 +49692,165 @@
   ],
   "nightlyShards": [
     {
-      "id": "linux-v0.1.0",
+      "id": "linux-01",
       "tags": [
-        "v0.1.0"
-      ]
-    },
-    {
-      "id": "linux-v0.2.0",
-      "tags": [
-        "v0.2.0"
-      ]
-    },
-    {
-      "id": "linux-v0.5.0",
-      "tags": [
-        "v0.5.0"
-      ]
-    },
-    {
-      "id": "linux-v0.6.0",
-      "tags": [
-        "v0.6.0"
-      ]
-    },
-    {
-      "id": "linux-v0.6.1",
-      "tags": [
-        "v0.6.1"
-      ]
-    },
-    {
-      "id": "linux-v0.6.2",
-      "tags": [
-        "v0.6.2"
-      ]
-    },
-    {
-      "id": "linux-v0.6.3",
-      "tags": [
-        "v0.6.3"
-      ]
-    },
-    {
-      "id": "linux-v0.6.4",
-      "tags": [
-        "v0.6.4"
-      ]
-    },
-    {
-      "id": "linux-v0.7.0",
-      "tags": [
-        "v0.7.0"
-      ]
-    },
-    {
-      "id": "linux-v0.8.0",
-      "tags": [
-        "v0.8.0"
-      ]
-    },
-    {
-      "id": "linux-v0.9.0",
-      "tags": [
-        "v0.9.0"
-      ]
-    },
-    {
-      "id": "linux-v0.9.1",
-      "tags": [
-        "v0.9.1"
-      ]
-    },
-    {
-      "id": "linux-v0.9.2",
-      "tags": [
-        "v0.9.2"
-      ]
-    },
-    {
-      "id": "linux-v0.9.3",
-      "tags": [
-        "v0.9.3"
-      ]
-    },
-    {
-      "id": "linux-v0.9.4",
-      "tags": [
-        "v0.9.4"
-      ]
-    },
-    {
-      "id": "linux-v0.9.5",
-      "tags": [
-        "v0.9.5"
-      ]
-    },
-    {
-      "id": "linux-v0.10.0",
-      "tags": [
-        "v0.10.0"
-      ]
-    },
-    {
-      "id": "linux-v0.11.0",
-      "tags": [
-        "v0.11.0"
-      ]
-    },
-    {
-      "id": "linux-v0.11.1",
-      "tags": [
-        "v0.11.1"
-      ]
-    },
-    {
-      "id": "linux-v0.11.2",
-      "tags": [
-        "v0.11.2"
-      ]
-    },
-    {
-      "id": "linux-v0.11.3",
-      "tags": [
-        "v0.11.3"
-      ]
-    },
-    {
-      "id": "linux-v0.12.0",
-      "tags": [
-        "v0.12.0"
-      ]
-    },
-    {
-      "id": "linux-v0.12.1",
-      "tags": [
-        "v0.12.1"
-      ]
-    },
-    {
-      "id": "linux-v0.12.2",
-      "tags": [
-        "v0.12.2"
-      ]
-    },
-    {
-      "id": "linux-v0.12.3",
-      "tags": [
-        "v0.12.3"
-      ]
-    },
-    {
-      "id": "linux-v0.12.4",
-      "tags": [
-        "v0.12.4"
-      ]
-    },
-    {
-      "id": "linux-v0.12.5",
-      "tags": [
-        "v0.12.5"
-      ]
-    },
-    {
-      "id": "linux-v0.12.6",
-      "tags": [
-        "v0.12.6"
-      ]
-    },
-    {
-      "id": "linux-v0.13.0",
-      "tags": [
-        "v0.13.0"
-      ]
-    },
-    {
-      "id": "linux-v0.13.1",
-      "tags": [
-        "v0.13.1"
-      ]
-    },
-    {
-      "id": "linux-v0.13.2",
-      "tags": [
-        "v0.13.2"
-      ]
-    },
-    {
-      "id": "linux-v0.13.3",
-      "tags": [
-        "v0.13.3"
-      ]
-    },
-    {
-      "id": "linux-v0.13.4",
-      "tags": [
-        "v0.13.4"
-      ]
-    },
-    {
-      "id": "linux-v0.13.5",
-      "tags": [
-        "v0.13.5"
-      ]
-    },
-    {
-      "id": "linux-v0.13.6",
-      "tags": [
-        "v0.13.6"
-      ]
-    },
-    {
-      "id": "linux-v0.13.7",
-      "tags": [
-        "v0.13.7"
-      ]
-    },
-    {
-      "id": "linux-v0.14.0",
-      "tags": [
-        "v0.14.0"
-      ]
-    },
-    {
-      "id": "linux-v0.14.1",
-      "tags": [
-        "v0.14.1"
-      ]
-    },
-    {
-      "id": "linux-v0.15.0",
-      "tags": [
-        "v0.15.0"
-      ]
-    },
-    {
-      "id": "linux-v0.15.1",
-      "tags": [
-        "v0.15.1"
-      ]
-    },
-    {
-      "id": "linux-v0.16.0",
-      "tags": [
-        "v0.16.0"
-      ]
-    },
-    {
-      "id": "linux-v0.16.1",
-      "tags": [
-        "v0.16.1"
-      ]
-    },
-    {
-      "id": "linux-v0.16.2",
-      "tags": [
-        "v0.16.2"
-      ]
-    },
-    {
-      "id": "linux-v0.16.3",
-      "tags": [
-        "v0.16.3"
-      ]
-    },
-    {
-      "id": "linux-v0.17.0",
-      "tags": [
-        "v0.17.0"
-      ]
-    },
-    {
-      "id": "linux-v0.17.1",
-      "tags": [
-        "v0.17.1"
-      ]
-    },
-    {
-      "id": "linux-v0.17.2",
-      "tags": [
-        "v0.17.2"
-      ]
-    },
-    {
-      "id": "linux-v0.17.3",
-      "tags": [
-        "v0.17.3"
-      ]
-    },
-    {
-      "id": "linux-v0.17.4",
-      "tags": [
-        "v0.17.4"
-      ]
-    },
-    {
-      "id": "linux-v0.17.5",
-      "tags": [
-        "v0.17.5"
-      ]
-    },
-    {
-      "id": "linux-v0.17.6",
-      "tags": [
-        "v0.17.6"
-      ]
-    },
-    {
-      "id": "linux-v0.17.7",
-      "tags": [
-        "v0.17.7"
-      ]
-    },
-    {
-      "id": "linux-v0.17.8",
-      "tags": [
-        "v0.17.8"
-      ]
-    },
-    {
-      "id": "linux-v0.17.9",
-      "tags": [
-        "v0.17.9"
-      ]
-    },
-    {
-      "id": "linux-v0.17.10",
-      "tags": [
-        "v0.17.10"
-      ]
-    },
-    {
-      "id": "linux-v0.17.11",
-      "tags": [
-        "v0.17.11"
-      ]
-    },
-    {
-      "id": "linux-v0.18.0",
-      "tags": [
-        "v0.18.0"
-      ]
-    },
-    {
-      "id": "linux-v0.18.1",
-      "tags": [
-        "v0.18.1"
-      ]
-    },
-    {
-      "id": "linux-v0.18.2",
-      "tags": [
-        "v0.18.2"
-      ]
-    },
-    {
-      "id": "linux-v0.18.3",
-      "tags": [
-        "v0.18.3"
-      ]
-    },
-    {
-      "id": "linux-v0.18.4",
-      "tags": [
-        "v0.18.4"
-      ]
-    },
-    {
-      "id": "linux-v0.18.5",
-      "tags": [
-        "v0.18.5"
-      ]
-    },
-    {
-      "id": "linux-v0.18.6",
-      "tags": [
-        "v0.18.6"
-      ]
-    },
-    {
-      "id": "linux-v0.18.7",
-      "tags": [
-        "v0.18.7"
-      ]
-    },
-    {
-      "id": "linux-v0.18.8",
-      "tags": [
-        "v0.18.8"
-      ]
-    },
-    {
-      "id": "linux-v0.18.9",
-      "tags": [
-        "v0.18.9"
-      ]
-    },
-    {
-      "id": "linux-v0.18.10",
-      "tags": [
-        "v0.18.10"
-      ]
-    },
-    {
-      "id": "linux-v0.18.11",
-      "tags": [
-        "v0.18.11"
-      ]
-    },
-    {
-      "id": "linux-v0.18.12",
-      "tags": [
-        "v0.18.12"
-      ]
-    },
-    {
-      "id": "linux-v0.18.13",
-      "tags": [
-        "v0.18.13"
-      ]
-    },
-    {
-      "id": "linux-v0.18.14",
-      "tags": [
-        "v0.18.14"
-      ]
-    },
-    {
-      "id": "linux-v0.18.15",
-      "tags": [
-        "v0.18.15"
-      ]
-    },
-    {
-      "id": "linux-v0.18.16",
-      "tags": [
-        "v0.18.16"
-      ]
-    },
-    {
-      "id": "linux-v0.18.17",
-      "tags": [
-        "v0.18.17"
-      ]
-    },
-    {
-      "id": "linux-v0.18.18",
-      "tags": [
-        "v0.18.18"
-      ]
-    },
-    {
-      "id": "linux-v0.18.19",
-      "tags": [
-        "v0.18.19"
-      ]
-    },
-    {
-      "id": "linux-v0.19.0",
-      "tags": [
-        "v0.19.0"
-      ]
-    },
-    {
-      "id": "linux-v0.19.1",
-      "tags": [
-        "v0.19.1"
-      ]
-    },
-    {
-      "id": "linux-v0.19.2",
-      "tags": [
+        "v0.7.0",
+        "v0.12.3",
         "v0.19.2"
       ]
     },
     {
-      "id": "linux-v0.19.3",
+      "id": "linux-02",
       "tags": [
-        "v0.19.3"
+        "v0.6.4",
+        "v0.12.2",
+        "v0.19.1"
       ]
     },
     {
-      "id": "linux-v0.20.0",
+      "id": "linux-03",
       "tags": [
+        "v0.6.3",
+        "v0.12.1",
+        "v0.19.0"
+      ]
+    },
+    {
+      "id": "linux-04",
+      "tags": [
+        "v0.6.2",
+        "v0.12.0",
+        "v0.18.19"
+      ]
+    },
+    {
+      "id": "linux-05",
+      "tags": [
+        "v0.6.1",
+        "v0.11.3",
+        "v0.18.18"
+      ]
+    },
+    {
+      "id": "linux-06",
+      "tags": [
+        "v0.6.0",
+        "v0.11.2",
+        "v0.13.7",
+        "v0.20.1"
+      ]
+    },
+    {
+      "id": "linux-07",
+      "tags": [
+        "v0.5.0",
+        "v0.11.1",
+        "v0.13.6",
         "v0.20.0"
       ]
     },
     {
-      "id": "linux-v0.20.1",
+      "id": "linux-08",
       "tags": [
-        "v0.20.1"
+        "v0.2.0",
+        "v0.11.0",
+        "v0.13.5",
+        "v0.19.3"
+      ]
+    },
+    {
+      "id": "linux-09",
+      "tags": [
+        "v0.1.0",
+        "v0.10.0",
+        "v0.13.4",
+        "v0.16.3",
+        "v0.18.9",
+        "v0.18.17"
+      ]
+    },
+    {
+      "id": "linux-10",
+      "tags": [
+        "v0.9.5",
+        "v0.13.3",
+        "v0.16.2",
+        "v0.17.6",
+        "v0.18.1",
+        "v0.18.8",
+        "v0.18.16"
+      ]
+    },
+    {
+      "id": "linux-11",
+      "tags": [
+        "v0.9.4",
+        "v0.13.2",
+        "v0.16.1",
+        "v0.17.5",
+        "v0.18.0",
+        "v0.18.7",
+        "v0.18.15"
+      ]
+    },
+    {
+      "id": "linux-12",
+      "tags": [
+        "v0.9.3",
+        "v0.13.1",
+        "v0.16.0",
+        "v0.17.4",
+        "v0.17.11",
+        "v0.18.6",
+        "v0.18.14"
+      ]
+    },
+    {
+      "id": "linux-13",
+      "tags": [
+        "v0.9.2",
+        "v0.13.0",
+        "v0.15.1",
+        "v0.17.3",
+        "v0.17.10",
+        "v0.18.5",
+        "v0.18.13"
+      ]
+    },
+    {
+      "id": "linux-14",
+      "tags": [
+        "v0.9.1",
+        "v0.12.6",
+        "v0.15.0",
+        "v0.17.2",
+        "v0.17.9",
+        "v0.18.4",
+        "v0.18.12"
+      ]
+    },
+    {
+      "id": "linux-15",
+      "tags": [
+        "v0.9.0",
+        "v0.12.5",
+        "v0.14.1",
+        "v0.17.1",
+        "v0.17.8",
+        "v0.18.3",
+        "v0.18.11"
+      ]
+    },
+    {
+      "id": "linux-16",
+      "tags": [
+        "v0.8.0",
+        "v0.12.4",
+        "v0.14.0",
+        "v0.17.0",
+        "v0.17.7",
+        "v0.18.2",
+        "v0.18.10"
       ]
     }
   ]

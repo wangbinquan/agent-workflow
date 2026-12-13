@@ -13,7 +13,9 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -25,7 +27,7 @@ import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixtur
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkflow } from './helpers/model/resourceWrites'
 
-setDefaultTimeout(120_000)
+ensureMinDefaultTimeout(120_000)
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const BACKEND_SRC = resolve(import.meta.dir, '..', 'src')
@@ -39,21 +41,6 @@ function git(cwd: string, ...args: string[]): void {
   if (proc.exitCode !== 0) {
     throw new Error(`git ${args.join(' ')} failed: ${proc.stderr.toString()}`)
   }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 let tmp = ''
@@ -129,7 +116,7 @@ describe('rfc310 pr4 — identity injection stays alive for RFC-067, absent for 
       updatedAt: 1,
     })
     const envLog = join(tmp, 'env.log')
-    await withEnv(
+    await withScopedEnv(
       {
         MOCK_OPENCODE_OUTPUTS: JSON.stringify({ out: 'ok' }),
         MOCK_OPENCODE_CAPTURE_ENV_TO: envLog,

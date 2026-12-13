@@ -25,11 +25,7 @@ import { actorOfDirectAuthority } from '@/modules/identity-access/composition/au
 // RFC-672: the tools and kinds moved to their owners; the test surface is the composition root's assembly.
 import { ALL_TOOLS } from './helpers/mcpToolSurface'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
-import {
-  configureLogger,
-  resetLoggerForTest,
-  setLoggerStdoutWriterForTest,
-} from '@/platform/logging/logger'
+import { useScopedLogger } from './helpers/scopedLogger'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -271,15 +267,16 @@ interface CommandLog {
   readonly errorCode?: string
 }
 
+const scopedLogger = useScopedLogger()
 let logLines: string[] = []
 function captureLogs(): void {
   logLines = []
-  configureLogger({ jsonMode: true })
-  setLoggerStdoutWriterForTest((line) => {
+  scopedLogger.configure({ jsonMode: true })
+  scopedLogger.setStdoutWriter((line) => {
     logLines.push(line)
   })
 }
-afterEach(() => resetLoggerForTest())
+afterEach(() => scopedLogger.restore())
 
 function commandLogs(): CommandLog[] {
   return logLines

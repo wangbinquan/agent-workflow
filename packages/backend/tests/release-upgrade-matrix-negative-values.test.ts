@@ -35,6 +35,9 @@ function fixture(observed: typeof seed) {
     async snapshotTarget() {
       throw new Error('in-memory oracle does not open a database')
     },
+    async readTargetTable() {
+      throw new Error('in-memory oracle does not open a database')
+    },
     async close() {},
   }
   const preflight: SourcePreflight = {

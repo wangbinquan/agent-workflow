@@ -1,5 +1,5 @@
 import type { V2Harness } from '../rfc395V2Harness'
-import { fixtureLookup } from '../rfc395V2Harness'
+import { fixtureLookup } from '../rfc395V2PureFixtures'
 import { frozenValues } from './frozenValues'
 import {
   canonicalValue,

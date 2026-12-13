@@ -222,16 +222,41 @@ jobs:
           fi
 
       # 不加 `--grep-invert`：这条腿的全部意义就是**全量**。
+      # RFC-700 T1c：使用原生 discovery + LPT 加权分片消除字母序 3.1× 偏斜（54 份 rfc319-* 曾扎堆分片 3），
+      # 并在 4 vCPU Ubuntu 上以 `--workers 2` 跑完整 4 分片与 route-journal 采集。
+      - name: Plan e2e shard (full tier, shard ${{ matrix.shard }}/4)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun run e2e -- --list --reporter=json --project=chromium > "$RUNNER_TEMP/e2e-discovery.json"
+          bun scripts/ci/plan-e2e-shards.ts \
+            --report "$RUNNER_TEMP/e2e-discovery.json" \
+            --platform Linux \
+            --tier nightly-full \
+            --project chromium \
+            --shard "${{ matrix.shard }}/4" \
+            --workers 2 \
+            --output "$RUNNER_TEMP/e2e-shard-plan.json" \
+            --tiers-out "$RUNNER_TEMP/e2e-shard-tiers.json"
+
       # `AW_E2E_ROUTE_JOURNAL` 打开 harness 的命中采集（见 e2e/route-journal.ts）。
       - name: Run e2e (full tier, shard ${{ matrix.shard }}/4)
         env:
           CI: 'true'
           AW_E2E_ROUTE_JOURNAL: ${{ github.workspace }}/route-hits
+          AW_E2E_SHARD_PLAN: ${{ runner.temp }}/e2e-shard-plan.json
+          AW_E2E_SHARD_TIERS_JSON: ${{ runner.temp }}/e2e-shard-tiers.json
+          AW_E2E_TIMINGS_OUTPUT: ${{ runner.temp }}/e2e-timings.json
         shell: bash
-        # Concurrent compiled daemons still overload the two-core Ubuntu runner:
-        # keep every shard, case, retry, trace and coverage assertion; serialize within each
-        # already-parallel matrix runner instead of weakening those contracts.
-        run: bun run e2e -- --shard=${{ matrix.shard }}/4 --workers=1
+        run: bun run e2e -- --config=playwright.ci.config.ts
+
+      - name: Upload full E2E shard timings
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: e2e-full-timings-Linux-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-timings.json
+          if-no-files-found: ignore
 
       - name: Upload route-hit journal
         if: always()

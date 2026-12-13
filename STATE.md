@@ -1,3 +1,7 @@
+## 2026-12-13 RFC-700 后 RFC-696 CI 三波零防护降级调度均衡、Nightly 加速与深度用例合并（In Progress；`design/RFC-700-ci-wave3-scheduling-nightly-and-consolidation/`）
+
+- **进行中 RFC**：Wave 1（`shared-readonly` 重型感知切块、Migration/All 双维 PG 优先分片与 timings 刷新、Nightly E2E 加权分片/WebKit 修复/Ubuntu `workers=2`、`release-upgrade-nightly` 缓存 + 82→16 分片 + 条件 PG16）、Wave 2（`rfc395V2PureFixtures` 解耦、Migration PG 批跑扩容 + `rfc625`/`rfc395`/`rfc398` 提速、`release-upgrade-matrix` fsync 与快照瘦身、4 个新 E2E 共享 fixture + `sharedBasicTest` 86→93）、Wave 3（`scopedLogger` + `SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES` 收回 Core 隔离、Top-4 巨文件与 `projectionStore.ts` 批更新优化、`frontendSourceCorpus` + 纯 Node 剥离 + `dom-isolated` 104→84 收编）。全量开发、本地验证已完成，正在完成独立功能实现门复核与主线 CI 收口。
+
 ## 2026-12-12 RFC-696 后 RFC-691 CI 三波零防护降级调度优化、夹具共享与用例合并（Done；`8797e337d` / `30ab33f5d` / `8687ecb0f`；`design/RFC-696-ci-wave2-scheduling-consolidation-and-harness-pooling/`）
 
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。

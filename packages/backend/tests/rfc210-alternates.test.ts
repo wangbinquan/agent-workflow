@@ -18,7 +18,7 @@
 //     所以 `pushObjectsToPool` 的 update-ref 失败是 error 不是 warning。
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { spawn } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -29,21 +29,25 @@ import {
   worktreeRefName,
 } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 
+let gitConfigPath = ''
+
 function git(cwd: string, args: string[]): Promise<{ code: number; out: string }> {
-  return new Promise((resolve) => {
-    const p = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
-    let out = ''
-    p.stdout.on('data', (d: Buffer) => (out += d.toString()))
-    p.stderr.on('data', (d: Buffer) => (out += d.toString()))
-    p.on('close', (code) => resolve({ code: code ?? 1, out: out.trim() }))
-    p.on('error', () => resolve({ code: 1, out: 'spawn failed' }))
+  const res = spawnSync('git', args, {
+    cwd,
+    env: gitConfigPath !== '' ? { ...process.env, GIT_CONFIG_GLOBAL: gitConfigPath } : process.env,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  if (res.error) return Promise.resolve({ code: 1, out: 'spawn failed' })
+  return Promise.resolve({
+    code: res.status ?? 1,
+    out: `${res.stdout ?? ''}${res.stderr ?? ''}`.trim(),
   })
 }
 
 let root = ''
 let pool = ''
 let wt = ''
-let prevGlobal: string | undefined
 
 beforeAll(async () => {
   const setupStartedAt = performance.now()
@@ -72,11 +76,8 @@ beforeAll(async () => {
   markSetupPhase('config-write:begin')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@t\n')
   markSetupPhase('config-write:end')
-  markSetupPhase('previous-config-value:begin')
-  prevGlobal = process.env.GIT_CONFIG_GLOBAL
-  markSetupPhase('previous-config-value:end')
   markSetupPhase('fixture-config-value:begin')
-  process.env.GIT_CONFIG_GLOBAL = cfg
+  gitConfigPath = cfg
   markSetupPhase('fixture-config-value:end')
 
   markSetupPhase('module-path:begin')
@@ -141,8 +142,7 @@ beforeAll(async () => {
 }, 60_000)
 
 afterAll(() => {
-  if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGlobal
+  gitConfigPath = ''
   if (root !== '') rmSync(root, { recursive: true, force: true })
 })
 

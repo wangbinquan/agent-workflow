@@ -16,46 +16,36 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { MemoryDistillJob } from '@agent-workflow/shared'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn(),
-      post: vi.fn(),
-      put: vi.fn(),
-      patch: vi.fn(),
-      delete: vi.fn(),
-    },
-  }
-})
-
-vi.mock('../src/hooks/useActor', () => ({
-  useActor: () => ({ data: { user: { role: 'user' } } }),
-  usePermission: () => true,
-  hasPermissionAtRequest: () => true,
-}))
-
+import { PERMISSIONS, type MemoryDistillJob } from '@agent-workflow/shared'
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest'
 import { api } from '../src/api/client'
+import { meQueryOptions, type MeResponse } from '../src/hooks/useActor'
 import { MemoryAllList } from '../src/components/memory/MemoryAllList'
 import { MemoryApprovalQueue } from '../src/components/memory/MemoryApprovalQueue'
 import { MemoryByScopeBrowser } from '../src/components/memory/MemoryByScopeBrowser'
 import { MemoryDistillJobsTable } from '../src/components/memory/MemoryDistillJobsTable'
 import { MemoryFusionList } from '../src/components/memory/MemoryFusionList'
 import { MemoryScopedList } from '../src/components/memory/MemoryScopedList'
+import { clearToken, getToken, setBaseUrl, setToken } from '../src/stores/auth'
 import '../src/i18n'
 
-const mockedGet = vi.mocked(api.get)
+const ACTOR: MeResponse = {
+  user: { id: 'me', username: 'me', displayName: 'Me', role: 'user', status: 'active' },
+  profile: { displayName: 'Me', gitName: 'Me', email: 'me@example.test', gitCommitIdentity: null },
+  source: 'session',
+  permissions: [...PERMISSIONS],
+  linkedIdentities: [],
+  pats: [],
+}
+
+let mockedGet: MockInstance
 
 function createClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   })
+  client.setQueryData(meQueryOptions(getToken()).queryKey, ACTOR)
+  return client
 }
 
 function renderPanel(node: ReactElement, client = createClient()) {
@@ -160,12 +150,15 @@ function job(overrides: Partial<MemoryDistillJob> = {}): MemoryDistillJob {
 }
 
 beforeEach(() => {
-  mockedGet.mockReset()
+  setBaseUrl('http://daemon.test')
+  setToken('tok')
+  mockedGet = vi.spyOn(api, 'get')
 })
 
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  clearToken()
+  vi.restoreAllMocks()
 })
 
 describe('RFC-198 memory panel async-state contract', () => {

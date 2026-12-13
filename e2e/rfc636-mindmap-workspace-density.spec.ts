@@ -22,13 +22,13 @@
 //   AC10  no minimap while the whole map is in view; "fit" keeps the map above the zoom
 //         controls.
 //   AC11  at 820 px high the review dialog's first screen shows at least 260 px of list.
-import { expect, test, type Page } from '@playwright/test'
-import recording from '../packages/system-mocks/src/runtime/fixtures/rfc372-real-hierarchy.json' with { type: 'json' }
+import type { Page } from '@playwright/test'
 import {
-  startRfc372RecordedContext,
-  stopRfc372RecordedContext,
+  expect,
+  sharedRfc372HierarchyTest as test,
   type Rfc372RecordedContext,
-} from './helpers/rfc372Recorded'
+} from './shared-rfc372-mindmap-fixture'
+import recording from '../packages/system-mocks/src/runtime/fixtures/rfc372-real-hierarchy.json' with { type: 'json' }
 
 test.setTimeout(240_000)
 
@@ -47,11 +47,22 @@ interface Round {
   questions: { id: string; title: string; mindmap: { categoryPath: string[] } }[]
 }
 
-test.beforeAll(async () => {
-  context = await startRfc372RecordedContext(recording)
+test.beforeAll(async ({ rfc372HierarchyContext }) => {
+  context = rfc372HierarchyContext
 })
 test.afterAll(async () => {
-  await stopRfc372RecordedContext(context)
+  // RFC-700 T2c: restore daemon language back to en-US so sibling specs sharing the
+  // worker-scoped hierarchy daemon never inherit zh-CN.
+  if (context) {
+    await fetch(`${context.daemon.baseUrl}/api/config`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${context.daemon.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ language: 'en-US' }),
+    })
+  }
 })
 
 async function api<T>(path: string, body?: unknown, method?: string): Promise<T> {

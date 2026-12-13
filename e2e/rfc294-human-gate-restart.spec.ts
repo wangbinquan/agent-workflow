@@ -44,7 +44,7 @@ test('clarify and review keep their durable identities across separate daemon cr
   try {
     daemonA = await startDaemon({
       stubMode: 'clarify',
-      extraEnv: { CLARIFY_STUB_STATE: stubState },
+      extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
     })
     home = daemonA.home
     const workflowId = await seedWorkflow(daemonA)
@@ -76,7 +76,7 @@ test('clarify and review keep their durable identities across separate daemon cr
     daemonB = await startDaemon({
       home,
       stubMode: 'clarify',
-      extraEnv: { CLARIFY_STUB_STATE: stubState },
+      extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
     })
 
     // A parked task owns no live runtime process. Boot recovery must preserve
@@ -124,7 +124,7 @@ test('clarify and review keep their durable identities across separate daemon cr
     daemonC = await startDaemon({
       home,
       stubMode: 'clarify',
-      extraEnv: { CLARIFY_STUB_STATE: stubState },
+      extraEnv: { CLARIFY_STUB_STATE: stubState, AW_E2E_OS_CADENCE_MS: '150' },
     })
 
     expect(await taskStatus(daemonC, taskId)).toBe('awaiting_review')

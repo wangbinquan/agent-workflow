@@ -2,23 +2,16 @@
 // a real daemon: a custom window's summary computed in the background, shared by whoever asks the
 // same, followed to its result, and left. The default end-to-end run must hit all three routes
 // (POST, GET and DELETE `/api/observability/jobs`, `architecture/e2e-endpoint-coverage.json`).
-import { expect, test } from '@playwright/test'
+import { expect, sharedObservabilityTest as test } from './shared-observability-fixture'
 import type { ObservationJob, ObservationSummary } from '@agent-workflow/shared'
-import {
-  OBSERVATION,
-  startRfc630ObservabilityHarness,
-  type Rfc630Harness,
-} from './helpers/rfc630Observability'
+import { OBSERVATION, type Rfc630Harness } from './helpers/rfc630Observability'
 
 let harness: Rfc630Harness
 
 test.setTimeout(180_000)
 
-test.beforeAll(async () => {
-  harness = await startRfc630ObservabilityHarness({ includeHinted: false })
-})
-test.afterAll(async () => {
-  if (harness !== undefined) await harness.stop()
+test.beforeAll(async ({ observabilityHarness }) => {
+  harness = observabilityHarness
 })
 
 const DAY = 86_400_000

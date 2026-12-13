@@ -9,36 +9,22 @@
 // manual true tabs: they keep their tree-shaped keyboard model, but still must
 // expose stable tab/control/panel associations.
 
-import { readFileSync, readdirSync } from 'node:fs'
-import path from 'node:path'
-import { toPortableRelativePath } from './portable-path'
-import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, test } from 'vitest'
-
-const here = path.dirname(fileURLToPath(import.meta.url))
-const SRC = path.resolve(here, '../src')
+import { frontendParsedTsxFiles, type FrontendParsedSource } from './helpers/frontendSourceCorpus'
 
 interface SourceUnit {
   file: string
   source: string
   ast: ts.SourceFile
   constants: Map<string, string>
+  allCallsites: JsxCallsite[]
+  callsitesByTag: Map<string, JsxCallsite[]>
 }
 
 interface JsxCallsite {
   unit: SourceUnit
   node: ts.JsxOpeningLikeElement
-}
-
-function listTsxFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) return listTsxFiles(full)
-      return entry.name.endsWith('.tsx') ? [full] : []
-    })
-    .sort()
 }
 
 function unwrapExpression(expression: ts.Expression): ts.Expression {
@@ -66,47 +52,61 @@ function stringConstants(ast: ts.SourceFile): Map<string, string> {
   return constants
 }
 
-const units: SourceUnit[] = listTsxFiles(SRC).map((absoluteFile) => {
-  const source = readFileSync(absoluteFile, 'utf8')
-  const ast = ts.createSourceFile(
-    absoluteFile,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX,
-  )
-  return {
-    file: toPortableRelativePath(path.relative(SRC, absoluteFile)),
-    source,
-    ast,
-    constants: stringConstants(ast),
+function buildSourceUnit(entry: FrontendParsedSource): SourceUnit {
+  const constants = new Map<string, string>()
+  const allCallsites: JsxCallsite[] = []
+  const callsitesByTag = new Map<string, JsxCallsite[]>()
+  const unit: SourceUnit = {
+    file: entry.file,
+    source: entry.text,
+    ast: entry.ast,
+    constants,
+    allCallsites,
+    callsitesByTag,
   }
-})
-
-function jsxCallsites(unit: SourceUnit, tagName?: string): JsxCallsite[] {
-  const matches: JsxCallsite[] = []
   const visit = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined
+    ) {
+      const initializer = unwrapExpression(node.initializer)
+      if (ts.isStringLiteralLike(initializer)) constants.set(node.name.text, initializer.text)
+    }
     const opening = ts.isJsxSelfClosingElement(node)
       ? node
       : ts.isJsxElement(node)
         ? node.openingElement
         : undefined
-    if (
-      opening !== undefined &&
-      (tagName === undefined || opening.tagName.getText(unit.ast) === tagName)
-    ) {
-      matches.push({ unit, node: opening })
+    if (opening !== undefined) {
+      const callsite: JsxCallsite = { unit, node: opening }
+      allCallsites.push(callsite)
+      const tag = ts.isIdentifier(opening.tagName)
+        ? opening.tagName.text
+        : opening.tagName.getText(entry.ast)
+      const bucket = callsitesByTag.get(tag)
+      if (bucket === undefined) callsitesByTag.set(tag, [callsite])
+      else bucket.push(callsite)
     }
     ts.forEachChild(node, visit)
   }
-  visit(unit.ast)
-  return matches
+  visit(entry.ast)
+  return unit
+}
+
+const units: SourceUnit[] = frontendParsedTsxFiles().map(buildSourceUnit)
+
+function jsxCallsites(unit: SourceUnit, tagName?: string): JsxCallsite[] {
+  return tagName === undefined ? unit.allCallsites : (unit.callsitesByTag.get(tagName) ?? [])
 }
 
 function attribute(callsite: JsxCallsite, name: string): ts.JsxAttribute | undefined {
   return callsite.node.attributes.properties.find(
     (property): property is ts.JsxAttribute =>
-      ts.isJsxAttribute(property) && property.name.getText(callsite.unit.ast) === name,
+      ts.isJsxAttribute(property) &&
+      (ts.isIdentifier(property.name)
+        ? property.name.text === name
+        : property.name.getText(callsite.unit.ast) === name),
   )
 }
 

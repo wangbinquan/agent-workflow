@@ -1030,4 +1030,113 @@ describeEachProvider('RFC-633 projection store — one writer per unit at a time
     expect(await store.hasPendingLiveMarks(T0 + 1_000)).toBe(true)
     expect(await store.hasPendingLiveMarks(T0 + 999)).toBe(false)
   })
+
+  test('RFC-700 T3b: mixed batch write preserves placeholder fast-path, live CAS/finalAt upsert, tombstone scope invalidation, and duplicate-fact rejection', async () => {
+    const store = createProjectionStore(harness.db)
+    // Seed existing live units (finalized at T0 + 3) and a unit to tombstone.
+    await project(harness, projectedUnit({ id: 'u-live' }), T0, { final: true })
+    await project(harness, projectedUnit({ id: 'u-kept-final' }), T0, { final: true })
+    await project(harness, projectedUnit({ id: 'u-gone' }), T0, { final: true })
+    expect((await unitOfDb(harness.db, 'u-live'))?.finalAt).toBe(T0 + 3)
+    expect((await unitOfDb(harness.db, 'u-kept-final'))?.finalAt).toBe(T0 + 3)
+
+    // Mark a brand-new placeholder, re-mark u-live & u-kept-final, and mark u-gone for tombstone.
+    await store.mark(
+      [
+        mark('u-new', 'transition'),
+        mark('u-live', 'live'),
+        mark('u-kept-final', 'transition'),
+        mark('u-gone', 'transition'),
+      ],
+      T0 + 20,
+    )
+    const claimed = await store.claim({ ...claimInput(T0 + 21), throttleMs: 0 })
+    const byId = new Map(claimed.map((entry) => [entry.unitId, entry]))
+    expect(byId.has('u-new')).toBe(true)
+    expect(byId.has('u-live')).toBe(true)
+    expect(byId.has('u-kept-final')).toBe(true)
+    expect(byId.has('u-gone')).toBe(true)
+
+    // Concurrent higher-priority mark lands on u-live AFTER claim so dirtySeq > claimedSeq
+    // and dirtyReason escalates from 'live' to 'transition'.
+    await store.mark([mark('u-live', 'transition')], T0 + 25)
+    const afterConcurrentMark = await unitOfDb(harness.db, 'u-live')
+    const expectedDirtySeq = afterConcurrentMark!.dirtySeq
+
+    const result = await store.write(
+      [
+        projectedOutcome(byId.get('u-new')!, projectedUnit({ id: 'u-new' }), {
+          snapshotAt: T0 + 30,
+          final: true,
+        }),
+        projectedOutcome(byId.get('u-live')!, projectedUnit({ id: 'u-live', secondRounds: 5 }), {
+          snapshotAt: T0 + 30,
+          final: true,
+        }),
+        projectedOutcome(
+          byId.get('u-kept-final')!,
+          projectedUnit({ id: 'u-kept-final', secondRounds: 4 }),
+          {
+            snapshotAt: T0 + 30,
+            final: true,
+          },
+        ),
+        { kind: 'tombstone', claimed: byId.get('u-gone')! },
+      ],
+      T0 + 31,
+    )
+
+    expect(result.written).toBe(4)
+    expect(result.changedScopes.has('all')).toBe(true)
+
+    // Brand-new placeholder became finalized projected row with all facts & viewers.
+    const newRow = await unitOfDb(harness.db, 'u-new')
+    expect(newRow).toMatchObject({
+      rowState: 'projected',
+      finalAt: T0 + 31,
+      dirtyFirstAt: null,
+      dirtyReason: null,
+    })
+    expect((await factsOfDb(harness.db, 'u-new')).length).toBeGreaterThan(0)
+    expect((await viewersOfDb(harness.db, 'u-new')).length).toBe(VIEWERS.length)
+
+    // Re-projected unit with a concurrent mark preserves dirtySeq + escalated dirtyReason +
+    // claimedAt as dirtyFirstAt, and clears finalAt because dirtySeq > claimedSeq.
+    const liveRow = await unitOfDb(harness.db, 'u-live')
+    expect(liveRow).toMatchObject({
+      rowState: 'projected',
+      dirtySeq: expectedDirtySeq,
+      projectedSeq: byId.get('u-live')!.claimedSeq,
+      dirtyFirstAt: T0 + 21,
+      dirtyReason: 'transition',
+      finalAt: null,
+    })
+
+    // Re-projected unit whose dirtySeq === claimedSeq preserves its earlier finalAt via COALESCE.
+    const keptFinalRow = await unitOfDb(harness.db, 'u-kept-final')
+    expect(keptFinalRow).toMatchObject({
+      rowState: 'projected',
+      dirtyFirstAt: null,
+      dirtyReason: null,
+      finalAt: T0 + 3,
+    })
+
+    // Tombstone dropped its rows & viewers.
+    const goneRow = await unitOfDb(harness.db, 'u-gone')
+    expect(goneRow).toMatchObject({ rowState: 'tombstone', deletedAt: T0 + 31 })
+    expect(await factKeysOfDb(harness.db, 'u-gone')).toEqual([])
+    expect(await viewersOfDb(harness.db, 'u-gone')).toEqual([])
+
+    // Duplicate factIdentity on a brand-new placeholder still throws (parity with diffFactRows).
+    await store.mark([mark('u-dup', 'transition')], T0 + 40)
+    const dupClaim = await claimOne(harness, 'u-dup', T0 + 41)
+    const dupBase = projectedUnit({ id: 'u-dup' })
+    const dupProjected: ProjectedUnit = {
+      ...dupBase,
+      facts: [dupBase.facts[0]!, dupBase.facts[0]!],
+    }
+    await expect(
+      store.write([projectedOutcome(dupClaim, dupProjected, { snapshotAt: T0 + 42 })], T0 + 43),
+    ).rejects.toThrow(/duplicate/i)
+  })
 })

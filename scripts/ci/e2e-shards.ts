@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto'
 import { posix, win32 } from 'node:path'
 
 export type E2EPlatform = 'linux' | 'macos' | 'windows'
-export type E2ETier = 'pr-full' | 'os-core'
+export type E2ETier = 'pr-full' | 'os-core' | 'nightly-full'
+export type E2EProject = 'chromium' | 'webkit'
 
 /**
  * RFC-629 / RFC-632: single-source authoritative OS-core E2E spec list (23 specs) executed on
@@ -53,6 +54,13 @@ export interface E2EDurationTier {
 }
 export const E2E_DURATION_TIER_THRESHOLDS_MS = Object.freeze([55_000, 30_000, 15_000, 0] as const)
 export const E2E_TIER_PROJECT_PREFIX = 'chromium-tier-'
+export function e2eTierProjectPrefix(project: E2EProject = 'chromium'): string {
+  return `${project}-tier-`
+}
+export function parseE2EProject(value: string): E2EProject {
+  if (value === 'chromium' || value === 'webkit') return value
+  throw new Error(`Unknown E2E project: ${value}`)
+}
 export interface E2ETimings {
   version: 1
   defaultMs: number
@@ -62,6 +70,8 @@ export interface E2EShardPlan {
   version: 1
   tier: E2ETier
   platform: E2EPlatform
+  project?: E2EProject
+  expectedWorkers?: number
   sourceSha: string | null
   shard: { current: number; total: number }
   discoveryDigest: string
@@ -96,7 +106,7 @@ export function e2ePlatform(value: string): E2EPlatform {
   throw new Error(`Unknown E2E platform: ${value}`)
 }
 export function parseE2ETier(value: string): E2ETier {
-  if (value === 'pr-full' || value === 'os-core') return value
+  if (value === 'pr-full' || value === 'os-core' || value === 'nightly-full') return value
   throw new Error(`Unknown E2E tier: ${value}`)
 }
 export function filterE2EDiscoveryByTier(
@@ -104,7 +114,7 @@ export function filterE2EDiscoveryByTier(
   tier: E2ETier,
 ): DiscoveredE2ETest[] {
   const canonical = canonicalTests(discovered)
-  if (tier === 'pr-full') return canonical
+  if (tier === 'pr-full' || tier === 'nightly-full') return canonical
   const discoveredFiles = new Set(canonical.map((test) => e2eSpecPath(test.file)))
   const missing = OS_CORE_E2E_SPECS.filter((spec) => !discoveredFiles.has(spec))
   if (missing.length > 0) {
@@ -147,7 +157,9 @@ export function partitionShardFilesIntoDurationTiers(
   files: readonly string[],
   timings: E2ETimings,
   platform: E2EPlatform,
+  project: E2EProject = 'chromium',
 ): E2EDurationTier[] {
+  const projectPrefix = e2eTierProjectPrefix(project)
   const buckets: string[][] = E2E_DURATION_TIER_THRESHOLDS_MS.map(() => [])
   const platformTimings = timings.platforms[platform]
   for (const rawFile of files) {
@@ -168,7 +180,7 @@ export function partitionShardFilesIntoDurationTiers(
     if (tierFiles.length > 0) {
       result.push({
         tier,
-        project: `${E2E_TIER_PROJECT_PREFIX}${tier}`,
+        project: `${projectPrefix}${tier}`,
         files: tierFiles,
       })
     }
@@ -176,7 +188,11 @@ export function partitionShardFilesIntoDurationTiers(
   return result
 }
 
-export function parseE2EDurationTiers(value: unknown): E2EDurationTier[] {
+export function parseE2EDurationTiers(
+  value: unknown,
+  expectedProject: E2EProject = 'chromium',
+): E2EDurationTier[] {
+  const projectPrefix = e2eTierProjectPrefix(expectedProject)
   const items = array(value)
   if (items.length === 0) throw new Error('Expected at least one E2E duration tier')
   const seenProjects = new Set<string>()
@@ -187,7 +203,7 @@ export function parseE2EDurationTiers(value: unknown): E2EDurationTier[] {
     if (typeof tier !== 'number' || !Number.isInteger(tier) || tier < 0 || tier > 3)
       throw new Error(`Invalid E2E duration tier index: ${String(tier)}`)
     const project = text(row.project)
-    if (project !== `${E2E_TIER_PROJECT_PREFIX}${tier}` || seenProjects.has(project))
+    if (project !== `${projectPrefix}${tier}` || seenProjects.has(project))
       throw new Error(`Invalid or duplicate E2E duration tier project: ${project}`)
     seenProjects.add(project)
     const files = array(row.files).map((file) => {
@@ -203,7 +219,11 @@ export function parseE2EDurationTiers(value: unknown): E2EDurationTier[] {
 }
 
 /** JSON comes from `playwright test --list --reporter=json`, with the same grep as execution. */
-export function parseE2EDiscovery(value: unknown, repoRoot: string): DiscoveredE2ETest[] {
+export function parseE2EDiscovery(
+  value: unknown,
+  repoRoot: string,
+  expectedProject: E2EProject = 'chromium',
+): DiscoveredE2ETest[] {
   const report = object(value)
   if (array(report.errors).length) throw new Error('Playwright discovery reported errors')
   const config = object(report.config)
@@ -221,8 +241,8 @@ export function parseE2EDiscovery(value: unknown, repoRoot: string): DiscoveredE
     for (const value of array(suite.specs)) {
       const spec = object(value)
       const entries = array(spec.tests)
-      if (entries.length !== 1 || object(entries[0]).projectName !== 'chromium')
-        throw new Error('The main CI discovery must contain chromium only, exactly once')
+      if (entries.length !== 1 || object(entries[0]).projectName !== expectedProject)
+        throw new Error(`The main CI discovery must contain ${expectedProject} only, exactly once`)
       const test = object(entries[0])
       if (array(test.results).length)
         throw new Error('Expected discovery, not an executed test report')
@@ -266,6 +286,7 @@ export function planE2EShards(
   total: number,
   sourceSha: string | null = null,
   tier: E2ETier = 'pr-full',
+  options?: { readonly project?: E2EProject; readonly expectedWorkers?: number },
 ): E2EShardPlan {
   if (
     !Number.isInteger(total) ||
@@ -276,6 +297,14 @@ export function planE2EShards(
   )
     throw new Error('Invalid E2E shard N/M')
   parseE2ETier(tier)
+  const project = options?.project !== undefined ? parseE2EProject(options.project) : undefined
+  const expectedWorkers = options?.expectedWorkers
+  if (
+    expectedWorkers !== undefined &&
+    (!Number.isInteger(expectedWorkers) || expectedWorkers < 1 || expectedWorkers > 8)
+  ) {
+    throw new Error(`Invalid E2E expectedWorkers '${String(expectedWorkers)}': expected 1..8`)
+  }
   const tests = canonicalTests(discovered)
   const files = [...new Set(tests.map((test) => e2eSpecPath(test.file)))]
   if (files.length < total) throw new Error('More E2E shards than discovered files')
@@ -304,6 +333,8 @@ export function planE2EShards(
     version: 1,
     tier,
     platform,
+    ...(project !== undefined ? { project } : {}),
+    ...(expectedWorkers !== undefined ? { expectedWorkers } : {}),
     sourceSha,
     shard: { current, total },
     discoveryDigest: discoveryDigest(tests),
@@ -318,6 +349,18 @@ export function parseE2EShardPlan(value: unknown): E2EShardPlan {
   const data = object(value)
   if (data.version !== 1) throw new Error('Unsupported E2E shard plan version')
   const tier: E2ETier = data.tier === undefined ? 'pr-full' : parseE2ETier(text(data.tier))
+  const project: E2EProject | undefined =
+    data.project === undefined ? undefined : parseE2EProject(text(data.project))
+  let expectedWorkers: number | undefined
+  if (data.expectedWorkers !== undefined) {
+    const parsedWorkers = positive(data.expectedWorkers)
+    if (!Number.isInteger(parsedWorkers) || parsedWorkers < 1 || parsedWorkers > 8) {
+      throw new Error(
+        `Invalid E2E expectedWorkers '${String(data.expectedWorkers)}': expected 1..8`,
+      )
+    }
+    expectedWorkers = parsedWorkers
+  }
   const shard = object(data.shard)
   const current = positive(shard.current)
   const total = positive(shard.total)
@@ -364,6 +407,8 @@ export function parseE2EShardPlan(value: unknown): E2EShardPlan {
     version: 1,
     tier,
     platform: e2ePlatform(text(data.platform)),
+    ...(project !== undefined ? { project } : {}),
+    ...(expectedWorkers !== undefined ? { expectedWorkers } : {}),
     sourceSha: data.sourceSha === null ? null : text(data.sourceSha),
     shard: { current, total },
     discoveryDigest: discoveryDigest(tests),
@@ -406,7 +451,7 @@ export function assertE2ERuntimeSelection(
   config: { shard: unknown; workers: number; fullyParallel: boolean },
 ): void {
   if (config.shard) throw new Error('Do not combine a duration plan with native --shard')
-  const expectedWorkers = EXPECTED_E2E_WORKERS[plan.platform]
+  const expectedWorkers = plan.expectedWorkers ?? EXPECTED_E2E_WORKERS[plan.platform]
   if (config.workers !== expectedWorkers || config.fullyParallel)
     throw new Error(
       `The main E2E plan for ${plan.platform} requires ${expectedWorkers} workers and file-local sequential execution`,

@@ -21,7 +21,7 @@ import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastr
 // So the tests below pin the four buckets as four, and pin the two cases where
 // the signals DISAGREE, since those are the ones a single rate destroys.
 
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -34,7 +34,7 @@ import { composeCodeHistoryQueries } from '../src/modules/code-capability/compos
 import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createCodeMetricsRead } from '../src/modules/code-capability/infrastructure/codeMetricsRead'
 import { mountCodeRoutes } from '../src/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
+import { useScopedRouteRegistry } from './helpers/scopedRouteRegistry'
 import { errorHandler } from '../src/platform/http/errorResponse'
 
 const NOW = 1_700_000_000_000
@@ -275,11 +275,8 @@ describeEachProvider('RFC-304 T58 — the metrics route', (harness) => {
 
   let db: PersistenceDb
   beforeEach(() => {
-    resetRouteMetaRegistry()
+    useScopedRouteRegistry({ reset: true })
     db = harness.db
-  })
-  afterEach(() => {
-    resetRouteMetaRegistry()
   })
 
   test('a non-numeric window is refused with `code-window-invalid`', async () => {

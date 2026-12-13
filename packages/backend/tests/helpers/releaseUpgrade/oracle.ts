@@ -52,13 +52,25 @@ export interface OracleEntry {
   }[]
   conditionalDispositions?: unknown[]
 }
-export function readOracle(): OracleEntry[] {
-  const oracle = JSON.parse(readFileSync(join(FIXTURES, 'mapping-oracle.json'), 'utf8')) as {
-    authority: string
-    entries: OracleEntry[]
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child)
   }
-  equal(oracle.authority, 'independent-rfc395-specification', 'independent mapping authority')
-  return oracle.entries
+  return value
+}
+
+let cachedOracleEntries: readonly OracleEntry[] | undefined
+export function readOracle(): OracleEntry[] {
+  if (!cachedOracleEntries) {
+    const oracle = JSON.parse(readFileSync(join(FIXTURES, 'mapping-oracle.json'), 'utf8')) as {
+      authority: string
+      entries: OracleEntry[]
+    }
+    equal(oracle.authority, 'independent-rfc395-specification', 'independent mapping authority')
+    cachedOracleEntries = deepFreeze(oracle.entries)
+  }
+  return [...cachedOracleEntries]
 }
 export function assertOracleCoverage(
   snapshot: Snapshot,
@@ -75,13 +87,33 @@ export function assertOracleCoverage(
     )
   }
 }
-function same(a: unknown, b: unknown): boolean {
-  return canonicalSchemaJson(normalized(a)) === canonicalSchemaJson(normalized(b))
+let cachedHeadTablesById:
+  | ReadonlyMap<
+      string,
+      ReturnType<typeof persistenceHead>['contract']['contract']['tables'][number]
+    >
+  | undefined
+let cachedHeadCodecByTableColumn: ReadonlyMap<string, string | undefined> | undefined
+const epoch1TablesById = new Map(frozenEpoch1Contract.tables.map((table) => [table.id, table]))
+
+function headTablesById() {
+  if (!cachedHeadTablesById) {
+    const tables = persistenceHead().contract.contract.tables
+    cachedHeadTablesById = new Map(tables.map((table) => [table.id, table]))
+    const codecs = new Map<string, string | undefined>()
+    for (const table of tables) {
+      for (const col of Object.values(table.columns)) {
+        codecs.set(`${table.id}\0${col.name}`, col.codec)
+      }
+    }
+    cachedHeadCodecByTableColumn = codecs
+  }
+  return cachedHeadTablesById
 }
+
 export function codecValue(table: string, column: string, value: unknown): unknown {
-  const definition = persistenceHead().contract.contract.tables.find((t) => t.id === table)
-  const codec =
-    definition && Object.values(definition.columns).find((c) => c.name === column)?.codec
+  headTablesById()
+  const codec = cachedHeadCodecByTableColumn!.get(`${table}\0${column}`)
   return codec === 'bool' && value !== null ? Boolean(value) : value
 }
 function countClass(entry: OracleEntry): string {
@@ -125,19 +157,37 @@ function expectedRowClass(entry: OracleEntry, row: Row): string {
   return countClass(entry)
 }
 const DELETED_PLACEHOLDER = 'deleted-placeholder'
-function targetByKey(snapshot: Snapshot, table: string, key: string): Row {
+type TargetKeyIndex = Map<string, Map<string, Row[]>>
+
+function targetByKey(
+  snapshot: Snapshot,
+  table: string,
+  key: string,
+  indexCache: TargetKeyIndex,
+): Row {
   invariant(key.startsWith('mk1:'), 'invalid target key')
   const [keyTable, cells] = JSON.parse(key.slice(4)) as [
     string,
     { type: string; value?: unknown }[],
   ]
   equal(keyTable, table, 'target reference table')
-  const definition = persistenceHead().contract.contract.tables.find((t) => t.id === table)
+  const definition = headTablesById().get(table)
   invariant(definition, `unknown target ${table}`)
-  const columns = definition.primaryKey
-  const rows = (snapshot.get(table) ?? []).filter((row) =>
-    columns.every((column, i) => same(keyCell(codecValue(table, column, row[column])), cells[i])),
-  )
+  let byCanonicalCells = indexCache.get(table)
+  if (!byCanonicalCells) {
+    byCanonicalCells = new Map()
+    const columns = definition.primaryKey
+    for (const row of snapshot.get(table) ?? []) {
+      const cellKey = canonicalSchemaJson(
+        normalized(columns.map((column) => keyCell(codecValue(table, column, row[column])))),
+      )
+      const list = byCanonicalCells.get(cellKey)
+      if (list) list.push(row)
+      else byCanonicalCells.set(cellKey, [row])
+    }
+    indexCache.set(table, byCanonicalCells)
+  }
+  const rows = byCanonicalCells.get(canonicalSchemaJson(normalized(cells))) ?? []
   invariant(rows.length === 1, `S2 target ${table}/${key} resolves ${rows.length} rows`)
   return rows[0]!
 }
@@ -153,6 +203,71 @@ export async function checkEpoch1(
   const sources = target.get('aw_meta_migration_unit_sources') ?? []
   const tableReceipts = target.get('aw_meta_migration_table_receipts') ?? []
   const dispositions = target.get('aw_meta_migration_row_dispositions') ?? []
+  const targetKeyIndex: TargetKeyIndex = new Map()
+
+  // RFC-700 T2b: Pre-index target metadata tables once per checkEpoch1 instead of O(N^2) scans.
+  const sourcesByPhaseTable = new Map<string, Row[]>()
+  for (const s of sources) {
+    const k = `${String(s.source_phase)}/${String(s.source_table)}`
+    const list = sourcesByPhaseTable.get(k)
+    if (list) list.push(s)
+    else sourcesByPhaseTable.set(k, [s])
+  }
+  const receiptsByPhaseTable = new Map<string, Row[]>()
+  for (const r of tableReceipts) {
+    const k = `${String(r.source_phase)}/${String(r.source_table)}`
+    const list = receiptsByPhaseTable.get(k)
+    if (list) list.push(r)
+    else receiptsByPhaseTable.set(k, [r])
+  }
+  const dispositionsByPhaseTable = new Map<string, Row[]>()
+  for (const d of dispositions) {
+    const k = `${String(d.source_phase)}/${String(d.source_table)}`
+    const list = dispositionsByPhaseTable.get(k)
+    if (list) list.push(d)
+    else dispositionsByPhaseTable.set(k, [d])
+  }
+  const archivesByRef = new Map<string, Row[]>()
+  for (const archive of target.get('aw_meta_migration_archives') ?? []) {
+    const ref = String(archive.archive_ref)
+    const list = archivesByRef.get(ref)
+    if (list) list.push(archive)
+    else archivesByRef.set(ref, [archive])
+  }
+  let cachedParsedRecords:
+    | {
+        evidenceByPhaseKey: Map<string, Row>
+        writerDrainByKey: Map<string, Row>
+      }
+    | undefined
+  const getParsedRecords = () => {
+    if (!cachedParsedRecords) {
+      const evidenceByPhaseKey = new Map<string, Row>()
+      const writerDrainByKey = new Map<string, Row>()
+      for (const rawRecord of target.get('aw_meta_migration_records') ?? []) {
+        const record = JSON.parse(String(rawRecord.record_json)) as Row
+        if (record.kind === 'writer-drain') {
+          const payload = record.payload as Row | undefined
+          const sourceKey = payload?.sourceKey
+          if (typeof sourceKey === 'string' && !writerDrainByKey.has(sourceKey)) {
+            writerDrainByKey.set(sourceKey, record)
+          }
+        }
+        for (const candidate of [record.payload, record.entries, record.evidence]) {
+          if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+            const row = candidate as Row
+            if (typeof row.sourceKey === 'string' && typeof row.sourcePhase === 'string') {
+              const phaseKey = `${row.sourcePhase}\0${row.sourceKey}`
+              if (!evidenceByPhaseKey.has(phaseKey)) evidenceByPhaseKey.set(phaseKey, row)
+            }
+          }
+        }
+      }
+      cachedParsedRecords = { evidenceByPhaseKey, writerDrainByKey }
+    }
+    return cachedParsedRecords
+  }
+
   equal(target.get('aw_meta_migration_blocks') ?? [], [], 'S1 blocked=0')
   equal(
     tableReceipts.map((r) => `${r.source_phase}/${r.source_table}`).sort(),
@@ -163,17 +278,13 @@ export async function checkEpoch1(
   for (const { entry, rows, keys, raw } of expected) {
     try {
       const label = `${entry.sourcePhase}/${entry.table}`
-      const units = sources.filter(
-        (s) => s.source_table === entry.table && s.source_phase === entry.sourcePhase,
-      )
+      const units = sourcesByPhaseTable.get(label) ?? []
       equal(
         units.reduce((n, r) => n + Number(r.rows), 0),
         rows.length,
         `S1 ${label} row count`,
       )
-      const receipt = tableReceipts.filter(
-        (s) => s.source_table === entry.table && s.source_phase === entry.sourcePhase,
-      )
+      const receipt = receiptsByPhaseTable.get(label) ?? []
       equal(receipt.length, 1, `S1 ${label} table receipt`)
       equal(Number(receipt[0]!.rows_read), rows.length, `S1 ${label} table count`)
       equal(receipt[0]!.key_digest, keyDigest(keys), `S2 ${label} independently hashed keys`)
@@ -231,19 +342,25 @@ export async function checkEpoch1(
         )
       }
       equal([...assigned].sort(), [...keys].sort(), `S2 ${label} every source key consumed once`)
-      const actual = dispositions.filter(
-        (d) => d.source_table === entry.table && d.source_phase === entry.sourcePhase,
-      )
+      const actual = dispositionsByPhaseTable.get(label) ?? []
+      const keySet = new Set(keys)
       invariant(
-        actual.every((d) => keys.includes(String(d.source_key))),
+        actual.every((d) => keySet.has(String(d.source_key))),
         `S2 unknown source disposition ${label}`,
       )
+      const dispositionsByKey = new Map<string, Row[]>()
+      for (const d of actual) {
+        const k = String(d.source_key)
+        const list = dispositionsByKey.get(k)
+        if (list) list.push(d)
+        else dispositionsByKey.set(k, [d])
+      }
       const historyPackage = entry.destinations?.some((d) => d.table === 'code_history_archives')
         ? checkHistoryPackage(built, entry, rows, keys, census, target)
         : null
       for (const [index, row] of rows.entries()) {
         const key = keys[index]!
-        const decisions = actual.filter((d) => d.source_key === key)
+        const decisions = dispositionsByKey.get(key) ?? []
         const expectedClass = expectedRowClass(entry, row)
         const placeholder = expectedClass === DELETED_PLACEHOLDER
         if (placeholder)
@@ -266,14 +383,12 @@ export async function checkEpoch1(
             table: string
             key: string
           }[])
-            targetByKey(target, ref.table, ref.key)
+            targetByKey(target, ref.table, ref.key, targetKeyIndex)
         }
         if (expectedClass === 'archived' || placeholder) {
           invariant(decisions.length > 0, `S2 ${label}/${key} missing archive disposition`)
           for (const decision of decisions) {
-            const archives = (target.get('aw_meta_migration_archives') ?? []).filter(
-              (a) => a.archive_ref === decision.archive_ref,
-            )
+            const archives = archivesByRef.get(String(decision.archive_ref)) ?? []
             equal(archives.length, 1, `S2 ${label} archive exists`)
             const bytes = archives[0]!.bytes as Uint8Array
             equal(
@@ -310,7 +425,7 @@ export async function checkEpoch1(
               typeof payload === 'object' &&
               'key' in payload
             ) {
-              const contract = frozenEpoch1Contract.tables.find((t) => t.id === entry.table)!
+              const contract = epoch1TablesById.get(entry.table)!
               invariant(
                 'values' in payload && Array.isArray(payload.values),
                 `S2 ${label} canonical archive value tuple`,
@@ -349,15 +464,8 @@ export async function checkEpoch1(
           continue
         }
         if (entry.disposition === 'metadata') {
-          const records = (target.get('aw_meta_migration_records') ?? []).map(
-            (r) => JSON.parse(String(r.record_json)) as Row,
-          )
-          const evidence = records
-            .flatMap((r) => [r.payload, r.entries, r.evidence])
-            .filter((v) => v && typeof v === 'object') as Row[]
-          const found = evidence.find(
-            (r) => r.sourceKey === key && r.sourcePhase === entry.sourcePhase,
-          )
+          const { evidenceByPhaseKey, writerDrainByKey } = getParsedRecords()
+          const found = evidenceByPhaseKey.get(`${entry.sourcePhase}\0${key}`)
           if (raw[index]) {
             invariant(found, `S2 ${label}/${key} migration record absent`)
             equal(JSON.parse(String(found.raw)), raw[index], `S2 ${label} raw metadata record`)
@@ -366,12 +474,10 @@ export async function checkEpoch1(
               entry.table === 'employee_os_writer_state',
               `S2 undeclared logical metadata ${entry.table}`,
             )
-            const writer = records.find(
-              (r) => r.kind === 'writer-drain' && (r.payload as Row)?.sourceKey === key,
-            )
+            const writer = writerDrainByKey.get(key)
             invariant(writer, 'S2 writer drain receipt absent')
             const payload = writer.payload as Row
-            const contract = frozenEpoch1Contract.tables.find((table) => table.id === entry.table)!
+            const contract = epoch1TablesById.get(entry.table)!
             equal(
               normalizeSqlLogicalValues(
                 built,
