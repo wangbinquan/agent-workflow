@@ -7,11 +7,15 @@
 // local helpers and symbol-aware frontend inspections) and exact sync with `.github/workflows/ci.yml:docs-fast-gate`
 // are locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadBackendTimingWeights } from './backend-shards'
-import { partitionSharedBatchFiles } from './backend-shared-pool'
 import type { BackendContractScope } from './classify-ci-changes'
+import {
+  LOW_MEMORY_RUNNER_BYTES,
+  partitionBackendCoreExecutionChannels,
+  type BackendCorePoolChannel,
+} from './run-backend-shard'
 
 /**
  * Backend test files (tracked on HEAD) that import, read, walk, or assert against
@@ -76,6 +80,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc691-ci-deep-consolidation.test.ts',
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
+  'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -186,6 +191,7 @@ export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc691-ci-deep-consolidation.test.ts',
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
+  'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -218,6 +224,7 @@ export const BACKEND_TIMINGS_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
+  'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
 ] as const)
 
@@ -285,8 +292,11 @@ export interface RunBackendFrontendContractArgs {
 
 export interface ContractFastPathChannelCommand {
   readonly channel: 'shared' | 'isolated'
+  readonly poolChannel: BackendCorePoolChannel
   readonly files: readonly string[]
   readonly args: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+  readonly highMemory?: boolean
 }
 
 export function parseRunBackendFrontendContractArgs(
@@ -343,6 +353,7 @@ export function buildContractFastPathCommands(
     seed?: string
     workers?: number
     weights?: Readonly<Record<string, number>>
+    env?: Record<string, string | undefined>
   },
 ): {
   shared: string[]
@@ -356,102 +367,42 @@ export function buildContractFastPathCommands(
   if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
     throw new Error(`Invalid workers count: ${workers}`)
   }
-  const { shared, isolated } = partitionSharedBatchFiles(files)
+  const baseEnv: Record<string, string | undefined> = options?.env ?? {
+    AW_TEST_PROVIDERS: 'sqlite',
+  }
+  const partitioned = partitionBackendCoreExecutionChannels(files, {
+    workers,
+    sharedPool: true,
+    weights: options?.weights,
+    baseEnv,
+    splitStandaloneSharedFiles: STANDALONE_HEAVY_SHARED_CONTRACT_FILES,
+  })
   const seedFlags = options?.seed ? ['--randomize', `--seed=${options.seed}`] : []
+  const multiWorkerTimeoutMs = 15_000
 
-  if (workers === 1) {
-    const commands: ContractFastPathChannelCommand[] = []
-    if (shared.length > 0) {
-      commands.push({
-        channel: 'shared',
-        files: shared,
-        args: ['bun', 'test', ...seedFlags, ...shared],
-      })
+  const commands: ContractFastPathChannelCommand[] = partitioned.units.map((unit) => {
+    const timeoutMs =
+      workers === 1
+        ? unit.timeoutMs
+        : unit.timeoutMs !== undefined
+          ? Math.max(multiWorkerTimeoutMs, unit.timeoutMs)
+          : multiWorkerTimeoutMs
+    const timeoutFlags = timeoutMs !== undefined ? [`--timeout=${timeoutMs}`] : []
+    const isolateFlags = unit.isolate ? ['--isolate'] : []
+    return {
+      channel: unit.channel,
+      poolChannel: unit.poolChannel,
+      files: unit.files,
+      args: ['bun', 'test', ...isolateFlags, ...seedFlags, ...timeoutFlags, ...unit.files],
+      ...(unit.env ? { env: unit.env } : {}),
+      ...(unit.highMemory ? { highMemory: true } : {}),
     }
-    if (isolated.length > 0) {
-      commands.push({
-        channel: 'isolated',
-        files: isolated,
-        args: ['bun', 'test', '--isolate', ...seedFlags, ...isolated],
-      })
-    }
-    return { shared, isolated, commands }
-  }
-
-  const timeoutFlags = ['--timeout=15000']
-  const weights = options?.weights ?? {}
-  const weightOf = (file: string) => {
-    const known = weights[file]
-    return typeof known === 'number' && Number.isFinite(known) && known >= 0 ? known : 1_500
-  }
-
-  const weightedCommands: Array<{ command: ContractFastPathChannelCommand; weightMs: number }> = []
-  const standaloneShared: string[] = []
-  const batchedShared: string[] = []
-  for (const file of shared) {
-    if (STANDALONE_HEAVY_SHARED_CONTRACT_FILES.has(file)) standaloneShared.push(file)
-    else batchedShared.push(file)
-  }
-  for (const file of standaloneShared) {
-    weightedCommands.push({
-      command: {
-        channel: 'shared',
-        files: [file],
-        args: ['bun', 'test', ...seedFlags, ...timeoutFlags, file],
-      },
-      weightMs: weightOf(file),
-    })
-  }
-  if (batchedShared.length > 0) {
-    weightedCommands.push({
-      command: {
-        channel: 'shared',
-        files: batchedShared,
-        args: ['bun', 'test', ...seedFlags, ...timeoutFlags, ...batchedShared],
-      },
-      weightMs: batchedShared.reduce((sum, file) => sum + weightOf(file), 0),
-    })
-  }
-
-  if (isolated.length > 0) {
-    const bucketCount = Math.min(workers, isolated.length)
-    const buckets = Array.from({ length: bucketCount }, () => ({
-      files: [] as string[],
-      weightMs: 0,
-    }))
-    const sortedIsolated = [...isolated].sort(
-      (a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b),
-    )
-    for (const file of sortedIsolated) {
-      let best = 0
-      for (let i = 1; i < buckets.length; i++) {
-        if (buckets[i]!.weightMs < buckets[best]!.weightMs) best = i
-      }
-      buckets[best]!.files.push(file)
-      buckets[best]!.weightMs += weightOf(file)
-    }
-    for (const bucket of buckets) {
-      if (bucket.files.length === 0) continue
-      bucket.files.sort((a, b) => a.localeCompare(b))
-      weightedCommands.push({
-        command: {
-          channel: 'isolated',
-          files: bucket.files,
-          args: ['bun', 'test', '--isolate', ...seedFlags, ...timeoutFlags, ...bucket.files],
-        },
-        weightMs: bucket.weightMs,
-      })
-    }
-  }
-
-  weightedCommands.sort(
-    (a, b) => b.weightMs - a.weightMs || a.command.files[0]!.localeCompare(b.command.files[0]!),
-  )
+  })
 
   return {
-    shared,
-    isolated,
-    commands: weightedCommands.map((entry) => entry.command),
+    shared: partitioned.shared,
+    isolated: partitioned.isolated,
+    commands,
   }
 }
 
@@ -520,17 +471,18 @@ export async function runBackendFrontendContractTests(
   if (missing.length > 0) {
     throw new Error(`Missing backend frontend-contract test file(s):\n- ${missing.join('\n- ')}`)
   }
-  const weights = workers > 1 ? loadBackendTimingWeights(repoRoot, 'core') : undefined
-  const plan = buildContractFastPathCommands(files, {
-    seed: options.seed,
-    workers,
-    weights,
-  })
   const baseEnv = options.env ?? process.env
   const env: Record<string, string | undefined> = {
     ...baseEnv,
     AW_TEST_PROVIDERS: baseEnv.AW_TEST_PROVIDERS ?? 'sqlite',
   }
+  const weights = workers > 1 ? loadBackendTimingWeights(repoRoot, 'core') : undefined
+  const plan = buildContractFastPathCommands(files, {
+    seed: options.seed,
+    workers,
+    weights,
+    env,
+  })
   const spawnChannel =
     options.spawnChannel ??
     ((command, cwd, workerEnv) => defaultSpawnChannel(command, cwd, workerEnv, workers > 1))
@@ -539,7 +491,8 @@ export async function runBackendFrontendContractTests(
   )
   if (workers === 1) {
     for (const command of plan.commands) {
-      const exitCode = await spawnChannel(command, repoRoot, env)
+      const commandEnv = command.env ? { ...env, ...command.env } : env
+      const exitCode = await spawnChannel(command, repoRoot, commandEnv)
       if (exitCode !== 0) return exitCode
     }
     return 0
@@ -547,7 +500,13 @@ export async function runBackendFrontendContractTests(
 
   const workRoot = mkdtempSync(join(tmpdir(), 'aw-fe-contract-'))
   try {
-    let nextIndex = 0
+    const pending = plan.commands.map((_, idx) => idx)
+    const highMemoryLimit = totalmem() < LOW_MEMORY_RUNNER_BYTES ? 1 : 2
+    let activeHighMemory = 0
+    const waiters: Array<() => void> = []
+    const wakeAll = () => {
+      while (waiters.length > 0) waiters.shift()!()
+    }
     const exitCodes: number[] = Array.from({ length: plan.commands.length }, () => 0)
     const activeWorkers = Math.min(workers, plan.commands.length)
     const runWorker = async (workerIndex: number) => {
@@ -564,10 +523,29 @@ export async function runBackendFrontendContractTests(
         TMP: workerTmp,
         TEMP: workerTmp,
       }
-      while (true) {
-        const idx = nextIndex++
-        if (idx >= plan.commands.length) break
-        exitCodes[idx] = await spawnChannel(plan.commands[idx]!, repoRoot, workerEnv)
+      while (pending.length > 0) {
+        const pickPos = pending.findIndex((cmdIdx) => {
+          const candidate = plan.commands[cmdIdx]!
+          return !(candidate.highMemory && activeHighMemory >= highMemoryLimit)
+        })
+        if (pickPos === -1) {
+          await new Promise<void>((resolveWait) => waiters.push(resolveWait))
+          continue
+        }
+        const idx = pending.splice(pickPos, 1)[0]!
+        const command = plan.commands[idx]!
+        const acquiredHighMemory = command.highMemory === true
+        if (acquiredHighMemory) activeHighMemory++
+        if (pending.length === 0) wakeAll()
+        try {
+          const commandEnv = command.env ? { ...workerEnv, ...command.env } : workerEnv
+          exitCodes[idx] = await spawnChannel(command, repoRoot, commandEnv)
+        } finally {
+          if (acquiredHighMemory) {
+            activeHighMemory--
+            wakeAll()
+          }
+        }
       }
     }
     await Promise.all(Array.from({ length: activeWorkers }, (_, idx) => runWorker(idx)))

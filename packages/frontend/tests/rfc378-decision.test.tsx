@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { expect, test, vi } from 'vitest'
 import {
   ClarifyQuestionSchema,
@@ -20,11 +21,9 @@ import { mindmapFollowupLimit, composeMindmapFollowup } from '../src/lib/clarify
 import { createClarifyDraftDurabilityController } from '../src/lib/clarify/durability'
 import { answersEqual } from '../src/lib/clarify/answers'
 
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: ({ onSelect }: { onSelect(id: string): void }) => (
-    <button onClick={() => onSelect('q:q')}>Select question</button>
-  ),
-}))
+const render = createMindmapCanvasRender(({ onSelect }) => (
+  <button onClick={() => onSelect('q:q')}>Select question</button>
+))
 const q = ClarifyQuestionSchema.parse({
   id: 'q',
   title: 'Booking limits?',

@@ -23,7 +23,7 @@ import {
   checkpointValues,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,7 +52,11 @@ import { Semaphore } from '@/platform/contracts/semaphore'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 import { startGitHttpRemote } from './helpers/gitHttpRemote'
-import { singleMemberWorkspaceFixture } from './helpers/singleMemberWorkspaceFixture'
+import {
+  disposeSingleMemberTemplateRepo,
+  singleMemberWorkspaceFixture,
+} from './helpers/singleMemberWorkspaceFixture'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { createProviderTaskExecutionTestTopology } from './helpers/providerTaskExecutionTestTopology'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createLocalIsolationWorkspaceFactory } from '@/modules/source-control/composition'
@@ -75,22 +79,22 @@ describeEachProvider('single non-root member isolation checkpoint regression', (
   let tmp: string
   let appHome: string
   const cleanup: Array<() => void | Promise<void>> = []
-  const priorAppHome = process.env.AGENT_WORKFLOW_HOME
+  const env = useScopedEnv()
 
   beforeAll(async () => {
     await startGitHttpRemote()
   })
+  afterAll(disposeSingleMemberTemplateRepo)
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), 'aw-iso-single-nonroot-'))
     appHome = join(tmp, 'home')
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    env.set('AGENT_WORKFLOW_HOME', appHome)
   })
   afterEach(async () => {
     try {
       for (const dispose of cleanup.splice(0).reverse()) await dispose()
     } finally {
-      if (priorAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = priorAppHome
+      env.restore()
       removeTempDirSync(tmp)
     }
   })

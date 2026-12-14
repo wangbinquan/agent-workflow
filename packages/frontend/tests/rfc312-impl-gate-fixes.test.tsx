@@ -61,8 +61,6 @@ class MockSocket {
   }
 }
 
-const RealWebSocket = globalThis.WebSocket
-
 function Probe({ id }: { id: string }) {
   const online = usePresenceOf(id)
   return <span data-testid="probe">{online === undefined ? 'unknown' : String(online)}</span>
@@ -138,12 +136,12 @@ describe('RFC-312 实现门 —— 查不到的用户是「未知」不是「离
 describe('RFC-312 实现门 —— 4403（权限被收回）与 4401（凭据失效）处置不同', () => {
   beforeEach(() => {
     MockSocket.instances = []
-    globalThis.WebSocket = MockSocket as never
+    vi.stubGlobal('WebSocket', MockSocket)
     setBaseUrl('http://d.test')
     setToken('t')
   })
   afterEach(() => {
-    globalThis.WebSocket = RealWebSocket
+    vi.unstubAllGlobals()
     clearToken()
     vi.restoreAllMocks()
   })
@@ -186,13 +184,13 @@ describe('RFC-312 实现门 —— 4403（权限被收回）与 4401（凭据失
 describe('RFC-312 实现门 —— 订阅接线必须被真的挂载过一次', () => {
   beforeEach(() => {
     MockSocket.instances = []
-    globalThis.WebSocket = MockSocket as never
+    vi.stubGlobal('WebSocket', MockSocket)
     setBaseUrl('http://d.test')
     resetPresence()
     setToken('t')
   })
   afterEach(() => {
-    globalThis.WebSocket = RealWebSocket
+    vi.unstubAllGlobals()
     appQueryClient.clear()
     clearToken()
     resetPresence()

@@ -19,12 +19,8 @@ import {
 import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-
-vi.mock('@/components/RuntimeList', () => ({
-  RuntimeList: () => <div data-testid="runtime-list-stub" />,
-}))
-
 import '../src/i18n'
+import { RUNTIMES_QUERY_KEY } from '../src/components/RuntimeList'
 import { getConfigQueryKey } from '../src/lib/config-resource'
 import { Route as SettingsRoute, validateSettingsSearch } from '../src/routes/settings'
 import { setBaseUrl, setToken } from '../src/stores/auth'
@@ -73,6 +69,7 @@ function renderSettingsRoute(
     },
   })
   if (options.config !== undefined) qc.setQueryData(getConfigQueryKey(), options.config)
+  qc.setQueryData(RUNTIMES_QUERY_KEY, [])
 
   // SettingsPage calls hooks on its production Route object. A cloned route
   // with the same /settings id supplies that match while avoiding AppShell and

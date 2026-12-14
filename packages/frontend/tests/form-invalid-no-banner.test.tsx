@@ -17,30 +17,28 @@
 import type { ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { seedFullAccessActor } from './unexpectedNetwork'
 import '../src/i18n'
-
-const h = vi.hoisted(() => ({
-  navigate: vi.fn(),
-  params: {} as Record<string, string>,
-}))
-vi.mock('@tanstack/react-router', () => ({
-  createRoute: (o: unknown) => ({
-    ...(o as Record<string, unknown>),
-    useParams: () => h.params,
-  }),
-  useNavigate: () => h.navigate,
-}))
-vi.mock('../src/routes/__root', () => ({ Route: {} }))
-
-// Imported AFTER the mocks so createRoute/useNavigate resolve to the stubs.
 import { Route as McpNewRoute } from '../src/routes/mcps.new'
 import { Route as McpDetailRoute } from '../src/routes/mcps.detail'
 import { Route as PluginNewRoute } from '../src/routes/plugins.new'
 import { Route as PluginDetailRoute } from '../src/routes/plugins.detail'
 import { SplitDirtyContext } from '../src/components/split/splitDirty'
+
+const h = {
+  navigate: vi.fn(),
+  params: {} as Record<string, string>,
+}
 
 interface FetchCall {
   url: string
@@ -112,14 +110,72 @@ const PLUGIN = {
 function renderRoute(route: unknown) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   seedFullAccessActor(qc)
-  const Comp = (route as { component: ComponentType }).component
-  // RFC-169: the mcps/plugins new+detail routes are now children of the split
-  // page — provide the SplitDirty context so useReportSplitDirty resolves.
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const mcpsParent = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/mcps',
+    component: () => <Outlet />,
+  })
+  const pluginsParent = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/plugins',
+    component: () => <Outlet />,
+  })
+  const wrapSplit = (Comp: ComponentType) =>
+    function SplitWrapped() {
+      // RFC-169: the mcps/plugins new+detail routes are now children of the split
+      // page — provide the SplitDirty context so useReportSplitDirty resolves.
+      return (
+        <SplitDirtyContext.Provider value={{ dirtyKey: null, report: () => {} }}>
+          <Comp />
+        </SplitDirtyContext.Provider>
+      )
+    }
+  const routeTree = rootRoute.addChildren([
+    mcpsParent.addChildren([
+      createRoute({
+        getParentRoute: () => mcpsParent,
+        path: '/new',
+        component: wrapSplit(McpNewRoute.options.component as ComponentType),
+      }),
+      createRoute({
+        getParentRoute: () => mcpsParent,
+        path: '/$id',
+        component: wrapSplit(McpDetailRoute.options.component as ComponentType),
+      }),
+    ]),
+    pluginsParent.addChildren([
+      createRoute({
+        getParentRoute: () => pluginsParent,
+        path: '/new',
+        component: wrapSplit(PluginNewRoute.options.component as ComponentType),
+      }),
+      createRoute({
+        getParentRoute: () => pluginsParent,
+        path: '/$id',
+        component: wrapSplit(PluginDetailRoute.options.component as ComponentType),
+      }),
+    ]),
+  ])
+  const initialPath =
+    route === McpNewRoute
+      ? '/mcps/new'
+      : route === McpDetailRoute
+        ? `/mcps/${h.params.id ?? ''}`
+        : route === PluginNewRoute
+          ? '/plugins/new'
+          : `/plugins/${h.params.id ?? ''}`
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+  })
+  vi.spyOn(router, 'navigate').mockImplementation((opts) => {
+    h.navigate(opts)
+    return Promise.resolve()
+  })
   return render(
     <QueryClientProvider client={qc}>
-      <SplitDirtyContext.Provider value={{ dirtyKey: null, report: () => {} }}>
-        <Comp />
-      </SplitDirtyContext.Provider>
+      <RouterProvider router={router as never} />
     </QueryClientProvider>,
   )
 }

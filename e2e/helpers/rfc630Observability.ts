@@ -93,7 +93,8 @@ export interface Rfc630Harness {
   readonly workflow: WorkflowFixture
   readonly group: GroupFixture
   readonly review: ReviewFixture
-  readonly hinted: HintedFixture | undefined
+  hinted: HintedFixture | undefined
+  ensureHinted(): Promise<HintedFixture>
   request(
     path: string,
     token?: string,
@@ -506,12 +507,32 @@ export async function startRfc630ObservabilityHarness(options: {
    */
   async function statisticsSettled(units: number): Promise<void> {
     const deadline = Date.now() + 60_000
+    const DAY_MS = 24 * 60 * 60 * 1_000
+    const tzOffset = -new Date().getTimezoneOffset()
     for (;;) {
-      const answer = await request(`${OBSERVATION}/summary?${windowQuery()}&breakdowns=,`)
-      if (answer.status === 200) {
+      const now = Date.now()
+      const queries = [
+        `${OBSERVATION}/summary?${windowQuery()}&breakdowns=,`,
+        // Also warm/flush the exact default 30d & 7d cached summary keys (`tzOffset` + `compare=off`
+        // + `breakdowns=type`) so RFC-633 SWR never serves a pre-seed snapshot to a subsequent spec
+        // sharing this worker daemon.
+        `${OBSERVATION}/summary?from=${now - 30 * DAY_MS}&to=${now}&tzOffset=${tzOffset}&compare=off&breakdowns=type`,
+        `${OBSERVATION}/summary?from=${now - 7 * DAY_MS}&to=${now}&tzOffset=${tzOffset}&compare=off&breakdowns=type`,
+      ]
+      let allSettled = true
+      for (const path of queries) {
+        const answer = await request(path)
+        if (answer.status !== 200) {
+          allSettled = false
+          break
+        }
         const summary = (await answer.json()) as ObservationSummary
-        if (summary.coverage.lagMs === null && summary.totals.units >= units) return
+        if (summary.coverage.lagMs !== null || summary.totals.units < units) {
+          allSettled = false
+          break
+        }
       }
+      if (allSettled) return
       if (Date.now() > deadline) throw new Error(`statistics did not take in ${units} units`)
       await pause(100)
     }
@@ -519,29 +540,51 @@ export async function startRfc630ObservabilityHarness(options: {
 
   try {
     const price = await priceTheModel()
-    const [workflow, group, review, hinted] = await Promise.all([
+    const [workflow, group, review, initialHinted] = await Promise.all([
       seedWorkflowTask(),
       seedWorkgroupTask(),
       seedReviewTask(),
       options.includeHinted ? seedHintedWorkflow() : Promise.resolve(undefined),
     ])
-    await statisticsSettled(3 + (hinted?.taskIds.length ?? 0))
-    return {
+    let seededUnits = 3 + (initialHinted?.taskIds.length ?? 0)
+    await statisticsSettled(seededUnits)
+    let hintedPromise: Promise<HintedFixture> | undefined = initialHinted
+      ? Promise.resolve(initialHinted)
+      : undefined
+    const harness: Rfc630Harness = {
       daemon,
       price,
       workflow,
       group,
       review,
-      hinted,
+      hinted: initialHinted,
+      ensureHinted() {
+        if (hintedPromise === undefined) {
+          hintedPromise = (async () => {
+            const seeded = await seedHintedWorkflow()
+            seededUnits += seeded.taskIds.length
+            await statisticsSettled(seededUnits)
+            harness.hinted = seeded
+            return seeded
+          })()
+        }
+        return hintedPromise
+      },
       request,
       api,
       seedAgent,
-      seedReviewTask,
+      async seedReviewTask(token?: string) {
+        const seeded = await seedReviewTask(token)
+        seededUnits += 1
+        await statisticsSettled(seededUnits)
+        return seeded
+      },
       createAccount,
       prime,
       pageAs,
       stop: () => daemon.stop(),
     }
+    return harness
   } catch (error) {
     await daemon.stop()
     throw error

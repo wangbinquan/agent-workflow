@@ -18,7 +18,7 @@
 //     这正是本 RFC 的主场景。
 
 import { describe, expect, test } from 'bun:test'
-import { spawn } from 'node:child_process'
+import { runGit } from '@/platform/execution/local/gitProcess'
 import {
   listSubmodules,
   poolRefName,
@@ -38,14 +38,6 @@ function stubGit(stdout: string, exitCode = 0) {
     return { exitCode, stdout, stderr: '' }
   }
   return { calls, impl: impl as never }
-}
-
-function runCli(cmd: string, args: string[]): Promise<number> {
-  return new Promise((resolve) => {
-    const p = spawn(cmd, args, { stdio: 'ignore' })
-    p.on('close', (code) => resolve(code ?? 1))
-    p.on('error', () => resolve(1))
-  })
 }
 
 describe('RFC-210 listSubmodules parsing', () => {
@@ -147,11 +139,12 @@ describe('RFC-210 ref naming safety', () => {
     // into one shell: `check-ref-format` still judges every name, twelve times,
     // and the test pays for one process instead of twelve. `set -e` makes the
     // first rejection the exit code, which is the assertion.
-    const script = refs.map((ref) => `git check-ref-format ${JSON.stringify(ref)}`).join('\n')
-    const codes = [await runCli('sh', ['-ec', script])]
+    const codes = await Promise.all(
+      refs.map(async (ref) => (await runGit(process.cwd(), ['check-ref-format', ref])).exitCode),
+    )
 
-    // One exit code now: zero means every name was accepted.
-    expect(codes).toEqual([0])
+    // Every name must be accepted by `git check-ref-format`.
+    expect(codes).toEqual(refs.map(() => 0))
   }, 30_000)
 
   test('pool ref is node-scoped, worktree ref is not', () => {

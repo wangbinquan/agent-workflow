@@ -252,23 +252,32 @@ describeV1Providers('RFC-395 V1 offline source upgrade', (h) => {
         rmSync(root, { recursive: true, force: true })
       }
     }, 300_000)
-    test('an offline target containing an application schema is rejected with a typed error', async () => {
-      await h.install()
-      const source = await h.source()
-      try {
-        await expect(
-          upgradeEpoch1Copy({
-            source,
-            manifest: await h.manifest(),
-            operationRoot: h.operationRoot,
-            async createEmptyDatabase() {
-              return { runtime: h.runtime, async close() {} }
-            },
-          }),
-        ).rejects.toBeInstanceOf(SourceBlockedError)
-      } finally {
-        await source.close()
-      }
-    }, 300_000)
   }
 })
+
+describeV1Providers(
+  'RFC-395 V1 offline source upgrade (head)',
+  (h) => {
+    if (h.provider === 'postgresql') {
+      test('an offline target containing an application schema is rejected with a typed error', async () => {
+        await h.install()
+        const source = await h.source()
+        try {
+          await expect(
+            upgradeEpoch1Copy({
+              source,
+              manifest: await h.manifest(),
+              operationRoot: h.operationRoot,
+              async createEmptyDatabase() {
+                return { runtime: h.runtime, async close() {} }
+              },
+            }),
+          ).rejects.toBeInstanceOf(SourceBlockedError)
+        } finally {
+          await source.close()
+        }
+      }, 300_000)
+    }
+  },
+  { initialSourceVersion: 'head' },
+)

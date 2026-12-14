@@ -525,7 +525,8 @@ const AUDIT_ENGINE = `
     // 'button, a[href], input, textarea, select, [tabindex]' silently omits
     // <summary> — natively keyboard-focusable, 29 of them in this frontend,
     // and the shared FormSection primitive IS a <details>/<summary>.
-    tag() {
+    tag(options) {
+      const skipSidebar = Boolean(options && options.skipSidebar);
       const base = document.querySelectorAll(
         'button, a[href], input, textarea, select, summary, [contenteditable=""],' +
         '[contenteditable="true"], audio[controls], video[controls],' +
@@ -534,6 +535,7 @@ const AUDIT_ENGINE = `
       let i = 0;
       for (const el of base) {
         if (el.disabled) continue;
+        if (skipSidebar && el.closest('.sidebar')) continue;
         if (el.closest('[inert]') || el.closest('[aria-hidden="true"]')) continue;
         if (el.tagName === 'SUMMARY' && !(el.parentElement && el.parentElement.tagName === 'DETAILS')) continue;
         el.setAttribute('data-fr-audit', String(i++));
@@ -606,7 +608,7 @@ interface Violation {
 declare global {
   interface Window {
     __frAudit: {
-      tag(): number
+      tag(options?: { skipSidebar?: boolean }): number
       measure(i: number): { alive: boolean; inMain: boolean; violations: Violation[] }
       untag(): void
     }
@@ -631,10 +633,11 @@ declare global {
 async function auditPage(
   page: Page,
   cdp: CDPSession,
+  options: { skipSidebar?: boolean } = {},
 ): Promise<{ found: Violation[]; measured: number }> {
   const hasEngine = await page.evaluate(() => Boolean(window.__frAudit))
   if (!hasEngine) await page.evaluate(AUDIT_ENGINE)
-  const count = await page.evaluate(() => window.__frAudit.tag())
+  const count = await page.evaluate((opts) => window.__frAudit.tag(opts), options)
 
   // nodeIds are invalidated by navigation — always re-root per page.
   const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
@@ -1023,7 +1026,50 @@ const ROUTES = [
 const FOCUSABLE_IN_PAGE =
   'main :is(a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"], [role="tab"], [role="button"])'
 
+const inFlightApiByPage = new WeakMap<Page, { count: number; waiters: Set<() => void> }>()
+
+function attachApiSettleTracker(page: Page): void {
+  if (inFlightApiByPage.has(page)) return
+  const tracker = { count: 0, waiters: new Set<() => void>() }
+  inFlightApiByPage.set(page, tracker)
+  const isApiRequest = (url: string): boolean => {
+    try {
+      return new URL(url).pathname.startsWith('/api/')
+    } catch {
+      return false
+    }
+  }
+  page.on('request', (req) => {
+    if (isApiRequest(req.url())) tracker.count += 1
+  })
+  const settle = (url: string) => {
+    if (!isApiRequest(url)) return
+    tracker.count = Math.max(0, tracker.count - 1)
+    if (tracker.count === 0) {
+      for (const resolve of [...tracker.waiters]) resolve()
+      tracker.waiters.clear()
+    }
+  }
+  page.on('requestfinished', (req) => settle(req.url()))
+  page.on('requestfailed', (req) => settle(req.url()))
+}
+
+async function waitForInFlightApi(page: Page, maxWaitMs = 1_500): Promise<void> {
+  const tracker = inFlightApiByPage.get(page)
+  if (!tracker || tracker.count === 0) return
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      tracker.waiters.delete(done)
+      resolve()
+    }
+    const timer = setTimeout(done, maxWaitMs)
+    tracker.waiters.add(done)
+  })
+}
+
 async function waitForSettledPaint(page: Page): Promise<void> {
+  await waitForInFlightApi(page)
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -1058,14 +1104,15 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
   )
   await context.addInitScript(AUDIT_ENGINE)
 
-  // RFC-632 / RFC-634 / RFC-691 T2b: split static ROUTES across concurrent pages alongside the
-  // seeded-detail page and dialog/narrow page. Cap route workers at 2 on Linux (2 vCPU) AND macOS
-  // (3 vCPU — 6 concurrent CDP tabs caused 97.8s thrashing); keep 4 on Windows.
-  const routeWorkerCount = process.platform === 'linux' || process.platform === 'darwin' ? 2 : 4
+  // RFC-632 / RFC-634 / RFC-691 T2b / RFC-704 T2d: split static ROUTES across concurrent pages
+  // alongside the seeded-detail page and dialog/narrow page. Use 3 route workers on Linux (now
+  // that `.sidebar` is audited once per viewport), keep 2 on macOS (3 vCPU), and 4 on Windows.
+  const routeWorkerCount = process.platform === 'linux' ? 3 : process.platform === 'darwin' ? 2 : 4
   const extraPages = await Promise.all(
     Array.from({ length: routeWorkerCount + 1 }, () => context.newPage()),
   )
   const allPages = [page, ...extraPages]
+  for (const p of allPages) attachApiSettleTracker(p)
   const cdps = await Promise.all(
     allPages.map(async (p) => {
       const cdp = await context.newCDPSession(p)
@@ -1108,10 +1155,15 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
       ...routeBuckets.map(async (bucket, bucketIndex) => {
         const p = allPages[bucketIndex]!
         const cdp = cdps[bucketIndex]!
-        for (const route of bucket) {
+        for (let routeIndex = 0; routeIndex < bucket.length; routeIndex++) {
+          const route = bucket[routeIndex]!
           await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
           await waitForRouteContent(p)
-          record(route, await auditPage(p, cdp))
+          // RFC-704 T2d: audit the shared `.sidebar` chrome once on the first desktop route;
+          // subsequent desktop routes skip `.sidebar` (avoiding ~700 redundant CDP round trips)
+          // while still auditing every control in `main` and modals.
+          const skipSidebar = !(bucketIndex === 0 && routeIndex === 0)
+          record(route, await auditPage(p, cdp, { skipSidebar }))
         }
         if (bucketIndex === 0) {
           // The canonical tabbed surface: mounts `.tabs` (TabBar, used by every tabbed
@@ -1127,7 +1179,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
           for (let i = 0; i < tabCount; i++) {
             await tabs.nth(i).click()
             await waitForSettledPaint(p)
-            record('/agents/{id}(tabs)', await auditPage(p, cdp))
+            record('/agents/{id}(tabs)', await auditPage(p, cdp, { skipSidebar: true }))
           }
         }
       }),
@@ -1144,13 +1196,13 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
         const node = p.locator('.react-flow__node').first()
         await expect(node).toBeVisible()
         await waitForSettledPaint(p)
-        record('/workflows/{id}(editor)', await auditPage(p, cdp))
+        record('/workflows/{id}(editor)', await auditPage(p, cdp, { skipSidebar: true }))
 
         // …and again with a node selected, which is the only way the right-hand
         // inspector (its own scroll box, full-width form controls) ever mounts.
         await node.click()
         await waitForSettledPaint(p)
-        record('/workflows/{id}(editor+inspector)', await auditPage(p, cdp))
+        record('/workflows/{id}(editor+inspector)', await auditPage(p, cdp, { skipSidebar: true }))
 
         // Task detail: .task-detail__pane is overflow:auto with NO padding of its
         // own — only `> .workgroup-room` was ever protected, so every other pane is
@@ -1159,7 +1211,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
         await expect(p.locator('.page--task-detail, .task-detail__panes').first()).toBeVisible()
         await expect(p.locator('[data-task-detail-section-link="outputs"]')).toBeVisible()
         await waitForSettledPaint(p)
-        record('/tasks/{id}', await auditPage(p, cdp))
+        record('/tasks/{id}', await auditPage(p, cdp, { skipSidebar: true }))
 
         const TASK_TABS = [
           'details',
@@ -1176,7 +1228,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
           await btn.first().click()
           await expect(p.locator('.page--task-detail, .task-detail__panes').first()).toBeVisible()
           await waitForSettledPaint(p)
-          record(`/tasks/{id}?tab=${tab}`, await auditPage(p, cdp))
+          record(`/tasks/{id}?tab=${tab}`, await auditPage(p, cdp, { skipSidebar: true }))
         }
 
         // Workgroup detail (the room's own page, distinct from the task chatroom pane).
@@ -1184,7 +1236,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
           waitUntil: 'domcontentloaded',
         })
         await waitForRouteContent(p)
-        record('/workgroups/{id}', await auditPage(p, cdp))
+        record('/workgroups/{id}', await auditPage(p, cdp, { skipSidebar: true }))
 
         // Review detail: .review-detail__layout carries `padding-right: 14px` only
         // (added for a different clip report), so left/top/bottom had zero room.
@@ -1196,7 +1248,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
             p.locator('.page--review-detail, .review-detail__layout').first(),
           ).toBeVisible()
           await waitForSettledPaint(p)
-          record('/reviews/{id}', await auditPage(p, cdp))
+          record('/reviews/{id}', await auditPage(p, cdp, { skipSidebar: true }))
         }
 
         // Workgroup room (chatroom pane): member cards + run log rows.
@@ -1207,7 +1259,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
           await expect(p.locator('.page--task-detail').first()).toBeVisible()
           await expect(p.locator('.workgroup-room, .task-detail__panes').first()).toBeVisible()
           await waitForSettledPaint(p)
-          record('/tasks/{id}?tab=chatroom', await auditPage(p, cdp))
+          record('/tasks/{id}?tab=chatroom', await auditPage(p, cdp, { skipSidebar: true }))
         }
       })(),
 
@@ -1231,7 +1283,10 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
                 .getByRole('dialog')
               await expect(createDialog).toBeVisible()
               await waitForSettledPaint(dialogPage)
-              record('/workflows(create-dialog)', await auditPage(dialogPage, cdp))
+              record(
+                '/workflows(create-dialog)',
+                await auditPage(dialogPage, cdp, { skipSidebar: true }),
+              )
               await createDialog.getByTestId('workflow-create-package').click()
             },
             label: '/workflows(import-dialog)',
@@ -1253,7 +1308,7 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
           await d.open(p)
           await expect(p.locator('.dialog__panel').first()).toBeVisible()
           await waitForSettledPaint(p)
-          record(d.label, await auditPage(p, cdp))
+          record(d.label, await auditPage(p, cdp, { skipSidebar: true }))
           await p.keyboard.press('Escape')
         }
 
@@ -1263,19 +1318,21 @@ test('focus rings are not clipped anywhere', async ({ page, daemon: sharedDaemon
         await p.getByRole('button', { name: /batch import/i }).click()
         await expect(p.locator('.dialog__panel')).toBeVisible()
         await waitForSettledPaint(p)
-        record('/repos(batch-import-dialog)', await auditPage(p, cdp))
+        record('/repos(batch-import-dialog)', await auditPage(p, cdp, { skipSidebar: true }))
 
         // ── Narrow viewport (<=720px) ─────────────────────────────────────────
         await p.setViewportSize({ width: 720, height: 900 })
-        for (const route of NARROW_ROUTES) {
+        for (let narrowIndex = 0; narrowIndex < NARROW_ROUTES.length; narrowIndex++) {
+          const route = NARROW_ROUTES[narrowIndex]!
           await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
           await waitForRouteContent(p)
-          record(`${route}@720`, await auditPage(p, cdp))
+          // Audit the narrow-viewport sidebar/shell once on the first `@720` route.
+          record(`${route}@720`, await auditPage(p, cdp, { skipSidebar: narrowIndex > 0 }))
         }
         await p.goto(`${daemon.baseUrl}/tasks/${seededTaskId}`, { waitUntil: 'domcontentloaded' })
         await expect(p.locator('.page--task-detail').first()).toBeVisible()
         await waitForSettledPaint(p)
-        record('/tasks/{id}@720', await auditPage(p, cdp))
+        record('/tasks/{id}@720', await auditPage(p, cdp, { skipSidebar: true }))
         await p.setViewportSize({ width: 1280, height: 800 })
       })(),
     ])

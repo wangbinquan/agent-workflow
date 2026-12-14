@@ -993,6 +993,11 @@ describe('RFC-635 Track C — WeightedShardSequencer LPT balance & deterministic
       estimateFrontendTestWeight('dom-isolated', 'tests/a.test.tsx', 3200, {
         'packages/frontend/tests/a.test.tsx': 4_321,
       }),
+    ).toBe(4_321 + 2_500)
+    expect(
+      estimateFrontendTestWeight('dom-shared', 'tests/a.test.tsx', 3200, {
+        'packages/frontend/tests/a.test.tsx': 4_321,
+      }),
     ).toBe(4_321)
     expect(estimateFrontendTestWeight('dom-isolated', 'tests/a.test.tsx', 0, {})).toBeGreaterThan(
       estimateFrontendTestWeight('source-guards', 'tests/b.test.ts', 0, {}),

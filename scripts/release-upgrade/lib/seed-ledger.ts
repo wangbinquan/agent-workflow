@@ -243,6 +243,7 @@ export function buildSeedDatabase(
     rowHome?: string
     contentHome?: string | null
     beforeMigration?: (db: Database, seed: SeedFile) => () => void
+    walCheckpoint?: 'truncate'
   } = {},
 ): BuildCoverage {
   mkdirSync(home, { recursive: true })
@@ -366,6 +367,15 @@ export function buildSeedDatabase(
       })
     }
     db.close()
+  }
+  if (options.walCheckpoint === 'truncate' && report.failures.length === 0) {
+    const walDb = new Database(path)
+    try {
+      walDb.exec('PRAGMA journal_mode=WAL')
+      walDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally {
+      walDb.close()
+    }
   }
   return report
 }

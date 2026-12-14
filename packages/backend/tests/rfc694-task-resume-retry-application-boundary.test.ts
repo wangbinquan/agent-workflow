@@ -41,7 +41,15 @@
 // CORPUS_TIMEOUT. Why: on db1fdafbe's CI (run 48951987412, shard 4/4) the fragment test and the preflight test re-printed
 // the ~3,300 production files four times between them under Bun's 15 s default and timed out at 34.7 s and 15.1 s (10.1 s
 // and 4.7 s on bb0db1689's green run); the last test (it reads this file) locks the timeout on every corpus test.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import {
+  backendBoundaryFiles,
+  boundaryDeclaredNames,
+  parseBackendBoundarySource,
+  readBackendBoundaryAbs,
+  readBackendBoundaryText,
+  walkBackendBoundaryPaths,
+} from './architecture/applicationBoundaryHelpers'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
@@ -184,9 +192,8 @@ const ONE_CALL: Readonly<Record<string, RegExp>> = {
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-const read = (rel: string) => readFileSync(join(SRC, `${rel}.ts`), 'utf8')
+const parse = parseBackendBoundarySource
+const read = readBackendBoundaryText
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 /** The code without its comments (printed from the syntax tree; strings kept), on one line, chains joined, spreads spaced. */
 const code = (path: string, text: string) =>
@@ -213,34 +220,10 @@ function declared(file: CorpusFile): readonly string[] {
   if (out === undefined) DECLARED.set(file, (out = declaredNames(file.rel, file.text)))
   return out
 }
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(path)
-    return /\.[cm]?tsx?$/.test(entry.name) ? [path] : []
-  })
-}
-const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.[cm]?tsx?$/, '')
+const walk = walkBackendBoundaryPaths
 
 /** Top-level declared names (function, class, interface, type alias, enum, const / let). */
-function declaredNames(path: string, text: string): string[] {
-  const names: string[] = []
-  for (const statement of parse(path, text).statements) {
-    if (
-      (ts.isFunctionDeclaration(statement) ||
-        ts.isClassDeclaration(statement) ||
-        ts.isInterfaceDeclaration(statement) ||
-        ts.isTypeAliasDeclaration(statement) ||
-        ts.isEnumDeclaration(statement)) &&
-      statement.name
-    )
-      names.push(statement.name.text)
-    if (ts.isVariableStatement(statement))
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name)) names.push(declaration.name.text)
-  }
-  return names
-}
+const declaredNames = boundaryDeclaredNames
 /** Names a file re-exports from another module (`export { … } from`). */
 function reExports(path: string, text: string): string[] {
   const names: string[] = []
@@ -1070,7 +1053,7 @@ const ERRORS: Readonly<Record<string, readonly [string, number]>> = {
   assertFrozenTaskTriggerPreflight: [GATES, 1],
 }
 
-const PRODUCTION = walk(SRC).map((abs) => ({ rel: srcPath(abs), text: readFileSync(abs, 'utf8') }))
+const PRODUCTION = backendBoundaryFiles()
 
 describe('RFC-694 ① the placement', () => {
   test(
@@ -1083,7 +1066,7 @@ describe('RFC-694 ① the placement', () => {
       const files = walk(SRC)
       expect(files.length).toBeGreaterThanOrEqual(3000)
       const takers = files.flatMap((abs) =>
-        specifiers(abs, readFileSync(abs, 'utf8'))
+        specifiers(abs, readBackendBoundaryAbs(abs))
           .filter((site) => [OLD_RETRY, OLD_PREFLIGHT].includes(site.target.replace(/\.ts$/, '')))
           .map((site) => `${slash(relative(BACKEND, abs))} -> ${site.target}`),
       )

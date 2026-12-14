@@ -6,11 +6,15 @@ import { liveSqlitePath } from './storage'
 // and adds a tool on the same page. The test deliberately has no legacy
 // `/code` journey, stage selector, or editable line: the fixed cards are the navigation model.
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import {
+  expect,
+  sharedDevelopmentTest as test,
+  type DaemonHandle,
+} from './shared-development-fixture'
 
 import { developmentEmployeeTypePackage } from '../packages/backend/src/modules/development-automation/composition/employeeTypePackage'
 import { runSqlite } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
 
 /**
  * 内置 development 类型包的**当前**引用，从 descriptor 派生。
@@ -65,12 +69,8 @@ async function chooseActiveSelectOption(page: Page, name: RegExp): Promise<void>
   await expect(page.getByRole('listbox')).toHaveCount(0)
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'development' })
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
+test.beforeAll(({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 })
 
 test('a first-time user publishes a job template with the built-in implementation tool', async ({
@@ -209,21 +209,31 @@ test('an older definition never becomes a user migration task or manual API', as
        ('legacy-browser-employee', 1, '${oldEmployeePublished}', '${'2'.repeat(64)}', 100, NULL);`,
   )
 
-  await primeAuth(page)
-  const staleTypeRequests: string[] = []
-  page.on('request', (request) => {
-    if (decodeURIComponent(request.url()).includes('/digital-employee-types/development@4')) {
-      staleTypeRequests.push(request.url())
-    }
-  })
-  await page.goto(`${daemon.baseUrl}/digital-employees/${DEVELOPMENT_TYPE_PATH}?view=jobs`)
-  await expect(page.getByTestId('legacy-job-template-upgrades')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Upgrade to current version' })).toHaveCount(0)
+  try {
+    await primeAuth(page)
+    const staleTypeRequests: string[] = []
+    page.on('request', (request) => {
+      if (decodeURIComponent(request.url()).includes('/digital-employee-types/development@4')) {
+        staleTypeRequests.push(request.url())
+      }
+    })
+    await page.goto(`${daemon.baseUrl}/digital-employees/${DEVELOPMENT_TYPE_PATH}?view=jobs`)
+    await expect(page.getByTestId('legacy-job-template-upgrades')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Upgrade to current version' })).toHaveCount(0)
 
-  await page.getByRole('tab', { name: 'Employees' }).click()
-  await expect(page.getByTestId('legacy-digital-employee-upgrades')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Upgrade to current version' })).toHaveCount(0)
-  expect(staleTypeRequests).toEqual([])
+    await page.getByRole('tab', { name: 'Employees' }).click()
+    await expect(page.getByTestId('legacy-digital-employee-upgrades')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Upgrade to current version' })).toHaveCount(0)
+    expect(staleTypeRequests).toEqual([])
+  } finally {
+    runSqlite(
+      liveSqlitePath(daemon.home),
+      `DELETE FROM employee_definition_revisions WHERE employee_id = 'legacy-browser-employee';
+       DELETE FROM employee_work_scope_revisions WHERE scope_id = 'legacy-browser-scope';
+       DELETE FROM employee_definitions WHERE id = 'legacy-browser-employee';
+       DELETE FROM employee_job_templates WHERE id = 'legacy-browser-job';`,
+    )
+  }
 })
 
 test('a first-time user configures a work-item tool directly on the fixed responsibility cards', async ({

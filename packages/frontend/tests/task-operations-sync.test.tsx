@@ -14,19 +14,12 @@ import { resolve } from 'node:path'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-
-let captured: ((message: unknown) => void) | null = null
-let connection = { connected: true, connectionEpoch: 1 }
-
-vi.mock('../src/hooks/useWebSocket', () => ({
-  useWebSocket: ({ onMessage }: { onMessage: (message: unknown) => void }) => {
-    captured = onMessage
-    return connection
-  },
-}))
-
 import { TASK_LIST_COALESCE_MS, useTaskOperationsSync } from '../src/hooks/useTaskOperationsSync'
 import { TASK_OPERATIONS_QUERY_KEY } from '../src/hooks/useTaskOperationsPage'
+import { setBaseUrl, setToken } from '../src/stores/auth'
+import { installMockWebSocket, type InstalledMockWebSocket } from './helpers/mockWebSocket'
+
+let ws: InstalledMockWebSocket
 
 const HOOK_SOURCE = resolve(import.meta.dirname, '..', 'src', 'hooks', 'useTaskOperationsSync.ts')
 
@@ -38,14 +31,17 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
   let client: QueryClient
 
   beforeEach(() => {
-    captured = null
-    connection = { connected: true, connectionEpoch: 1 }
+    setBaseUrl('http://daemon.test')
+    setToken('tok')
+    ws = installMockWebSocket()
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   })
 
   afterEach(() => {
     client.clear()
     vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   test.each([
@@ -59,8 +55,9 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     const reset = vi.spyOn(client, 'resetQueries')
     renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })
+    act(() => ws.emitOpen())
 
-    await act(async () => captured?.({ type, ...payload }))
+    await act(async () => ws.emitMessage({ type, ...payload }))
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['task-operations'] })
     // refetchType:'none' 会让这一帧只置脏、不取数——那正是旧实现要靠 15 秒
@@ -80,11 +77,12 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
     vi.useFakeTimers()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })
+    act(() => ws.emitOpen())
 
     act(() => {
-      captured?.({ type: 'task.status', taskId: 't1', status: 'running' })
-      captured?.({ type: 'task.status', taskId: 't2', status: 'running' })
-      captured?.({ type: 'task.status', taskId: 't3', status: 'done' })
+      ws.emitMessage({ type: 'task.status', taskId: 't1', status: 'running' })
+      ws.emitMessage({ type: 'task.status', taskId: 't2', status: 'running' })
+      ws.emitMessage({ type: 'task.status', taskId: 't3', status: 'done' })
     })
     expect(invalidate, '首帧没有立即生效 ⇒ 状态变化要等一整个窗口才上屏').toHaveBeenCalledTimes(1)
 
@@ -114,9 +112,10 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
       pageParams: [null],
     })
     renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })
+    act(() => ws.emitOpen())
 
     act(() => {
-      captured?.({ type: 'task.status', taskId: 't1', status: 'failed' })
+      ws.emitMessage({ type: 'task.status', taskId: 't1', status: 'failed' })
     })
 
     const patched = client.getQueryData(key) as {
@@ -148,9 +147,10 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
       pageParams: [null],
     })
     renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })
+    act(() => ws.emitOpen())
 
     act(() => {
-      captured?.({ type: 'task.deleted', taskId: 't1' })
+      ws.emitMessage({ type: 'task.deleted', taskId: 't1' })
     })
 
     const patched = client.getQueryData(key) as { pages: { items: { id: string }[] }[] }
@@ -158,18 +158,16 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
   })
 
   test('重连后补一次对账；首次建连不补（列表刚取过，再失效只会把它取消重来）', async () => {
+    vi.useFakeTimers()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    connection = { connected: false, connectionEpoch: 0 }
-    const { rerender } = renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })
+    renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })
 
-    connection = { connected: true, connectionEpoch: 1 }
-    await act(async () => rerender())
+    await act(async () => ws.emitOpen())
     expect(invalidate, '首次建连就失效一次 ⇒ 每次打开列表页都白取一遍').not.toHaveBeenCalled()
 
-    connection = { connected: false, connectionEpoch: 1 }
-    await act(async () => rerender())
-    connection = { connected: true, connectionEpoch: 2 }
-    await act(async () => rerender())
+    await act(async () => ws.emitClose())
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    await act(async () => ws.emitOpen())
 
     expect(
       invalidate,
@@ -179,7 +177,6 @@ describe('useTaskOperationsSync — 就地同步，绝不清空缓存', () => {
 
   test('断线时每 15 秒兜底重取一次，同样不清空缓存', async () => {
     vi.useFakeTimers()
-    connection = { connected: false, connectionEpoch: 1 }
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     const reset = vi.spyOn(client, 'resetQueries')
     renderHook(() => useTaskOperationsSync(), { wrapper: wrapper(client) })

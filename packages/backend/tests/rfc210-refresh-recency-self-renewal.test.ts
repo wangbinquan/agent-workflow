@@ -48,16 +48,16 @@ import {
   refreshDueRepos,
   selectDueRepos,
 } from '@/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh'
+import { runGit } from '@/platform/execution/local/gitProcess'
 import { remoteUrlFor, startGitHttpRemote } from './helpers/gitHttpRemote'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = 1_800_000_000_000
 
 async function git(cwd: string, ...args: string[]): Promise<void> {
-  const proc = Bun.spawn({ cmd: ['git', ...args], cwd, stdout: 'pipe', stderr: 'pipe' })
-  const code = await proc.exited
-  if (code !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${await new Response(proc.stderr).text()}`)
+  const res = await runGit(cwd, args)
+  if (res.exitCode !== 0) {
+    throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`)
   }
 }
 

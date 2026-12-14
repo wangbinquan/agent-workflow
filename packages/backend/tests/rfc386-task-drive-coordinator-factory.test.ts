@@ -13,7 +13,10 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
+
+const spies = useScopedSpy()
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -259,7 +262,7 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
     const trace: string[] = []
     let live: TaskDriveRuntimeOptions = { appHome, defaultNodeRetries: 1, commitPushModel: 'first' }
     const statements = harness.recordStatements(),
-      timer = spyOn(globalThis, 'setInterval')
+      timer = spies.spy(globalThis, 'setInterval')
     const factory = createTaskDriveCoordinatorFactory({
       runConfiguration: () => {
         trace.push('configuration')
@@ -463,8 +466,8 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
           })
           throw new Error('rfc386-engine-failure')
         }
-        const terminalize = spyOn(bundle.persistence.intentTerminalization, 'terminalize')
-        const transition = spyOn(bundle.persistence.runtimeLifecycle, 'trySet')
+        const terminalize = spies.spy(bundle.persistence.intentTerminalization, 'terminalize')
+        const transition = spies.spy(bundle.persistence.runtimeLifecycle, 'trySet')
         const coordinator =
           wiring === 'factory'
             ? bundle.coordinatorFactory.coordinatorFor({ failure })
@@ -856,8 +859,8 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
       fixture.schedulerDriver.drive = async () => {
         throw new Error('entry-drive-failed')
       }
-      const transition = spyOn(bundle.persistence.runtimeLifecycle, 'trySet')
-      const terminalize = spyOn(bundle.persistence.intentTerminalization, 'terminalize')
+      const transition = spies.spy(bundle.persistence.runtimeLifecycle, 'trySet')
+      const terminalize = spies.spy(bundle.persistence.intentTerminalization, 'terminalize')
       try {
         if (entry === 'child-launch') {
           await launch.launchWorkflow({ ...request, schedulerDriver: fixture.schedulerDriver })

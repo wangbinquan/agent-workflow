@@ -16,29 +16,11 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { screen } from '@testing-library/react'
 import '../src/i18n'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    Link: ({
-      to,
-      children,
-      ...rest
-    }: {
-      to: string
-      children: React.ReactNode
-    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-      <a href={to} {...rest}>
-        {children}
-      </a>
-    ),
-    useNavigate: () => vi.fn(),
-  }
-})
+const render = createMemoryRouterRender()
 
 import { PipelineHero } from '../src/components/home/PipelineHero'
 

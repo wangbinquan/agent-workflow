@@ -13,14 +13,13 @@
 //   P2-2 — right page + anchor stays missing → delayed escape-hatch Next (the
 //          do-the-thing contract is unfulfillable; don't trap at Back/Skip).
 
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { screen, fireEvent, act } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { getTour } from '../src/components/tour/tourScript'
 import { TourProvider } from '../src/components/tour/SpotlightTour'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
-}))
+const render = createMemoryRouterRender()
 
 afterEach(() => {
   vi.restoreAllMocks()

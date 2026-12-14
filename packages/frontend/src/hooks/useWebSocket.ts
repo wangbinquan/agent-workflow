@@ -82,6 +82,29 @@ interface SharedConn {
 
 const sharedConns = new Map<string, SharedConn>()
 
+/** Test-only teardown: close and clear every pooled WebSocket so shared-worker tests stay isolated. */
+export function resetWebSocketPoolForTest(): void {
+  for (const conn of sharedConns.values()) {
+    conn.stopped = true
+    if (conn.reconnectTimer !== null) {
+      clearTimeout(conn.reconnectTimer)
+      conn.reconnectTimer = null
+    }
+    const old = conn.socket
+    conn.socket = null
+    conn.listeners.clear()
+    conn.connectionStateListeners.clear()
+    closeSocket(old)
+  }
+  sharedConns.clear()
+}
+
+;(
+  (globalThis as Record<PropertyKey, unknown>)[Symbol.for('agent-workflow.vitest.moduleResets')] as
+    | Set<() => void>
+    | undefined
+)?.add(resetWebSocketPoolForTest)
+
 // The pool is keyed by path only, so a live socket would otherwise pin the
 // token/baseUrl it was created with — after a re-login or a remote-daemon
 // switch, later subscribers would ride the stale connection (the pre-share

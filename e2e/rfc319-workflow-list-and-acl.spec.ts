@@ -1,14 +1,18 @@
 // RFC-319 —— 工作流列表、搜索、三态与引用拒删 e2e（WF-03 / WF-04 / WF-05 / WF-50）。
 // Companion ACL / copy / launch / builtin cases run in parallel in
 // `e2e/rfc319-workflow-acl-matrix.spec.ts` (RFC-696 T3c).
-import { expect, test } from '@playwright/test'
+import {
+  createWorkflowAclHarnessRef,
+  expect,
+  sharedWorkflowAclTest as test,
+} from './shared-workflow-acl-fixture'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
 
-import { createRfc319WorkflowListHarness, type RefusalBody } from './helpers/rfc319WorkflowList'
+import type { RefusalBody } from './helpers/rfc319WorkflowList'
 
 test.setTimeout(120_000)
 
-const ctx = createRfc319WorkflowListHarness({ slowHold: true })
+const { bind, ctx } = createWorkflowAclHarnessRef()
 const {
   raw,
   json,
@@ -28,9 +32,9 @@ const {
   openWorkflowActions,
 } = ctx
 
-test.beforeAll(() => ctx.setup())
-test.afterEach(() => ctx.cleanupPublicised())
-test.afterAll(() => ctx.teardown())
+test.beforeAll(({ workflowAclHarness }) => {
+  bind(workflowAclHarness)
+})
 
 // ---------------------------------------------------------------------------
 // WF-03

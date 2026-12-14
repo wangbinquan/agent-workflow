@@ -19,7 +19,12 @@ import { liveSqlitePath } from './storage'
 // blocked 的分支（`packages/system-mocks/src/runtime/mode-development.ts:172-272` 只有
 // 成功分支），所以那一条用 `runSqlite` 落库造现场，并在注释里写清它锁的是哪一段。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import {
+  expect,
+  sharedDevelopmentTest as test,
+  type DaemonHandle,
+} from './shared-development-fixture'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +32,6 @@ import { join } from 'node:path'
 import { developmentEmployeeTypePackage } from '../packages/backend/src/modules/development-automation/composition/employeeTypePackage'
 import { initGitRepo, querySqlite, repoRemoteUrl, runSqlite } from './command'
 import { waitForEmployeeCaseUrl } from './employee-case-url'
-import { startDaemon, type DaemonHandle } from './harness'
 
 /**
  * 内置 development 类型包的**当前**引用，从生产 descriptor 派生。
@@ -283,11 +287,8 @@ async function forceBlockedCase(caseId: string, blockReason: string): Promise<vo
   throw new Error(`case ${caseId} never settled into a stable blocked fixture`)
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({
-    stubMode: 'development',
-    extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '500', AW_E2E_OS_CADENCE_MS: '200' },
-  })
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   const repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-de-'))
   writeFileSync(join(repoDir, 'README.md'), '# RFC-319 digital employee P1 fixture\n')
@@ -399,10 +400,6 @@ test.beforeAll(async () => {
     },
   )
   employeeWithPlanId = withPlan.id
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
 })
 
 test('DE-07：对已发布工具点「停用」、对草稿点「删除草稿」，二次确认后它们从职责工具列表里消失且刷新后不回来', async ({

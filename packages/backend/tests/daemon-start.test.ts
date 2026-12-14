@@ -15,11 +15,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { applyConfigPatch, loadConfig } from '../src/config'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
-
-const mainPath = resolve(import.meta.dir, '..', 'src', 'main.ts')
+import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 
 // Tests 1-3 share one daemon and complete the RFC-221 bootstrap handoff in
 // beforeAll, avoiding the ~400ms spawn-to-ready cost three times. The config-PUT
@@ -488,7 +487,7 @@ printf '%s\\n' 'stub-opencode custom-build'
 
 function spawnDaemon(env: Record<string, string>) {
   return Bun.spawn({
-    cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+    cmd: [...resolveBackendCliCommand({ env }), 'start', '--port', '0'],
     env,
     stdout: 'pipe',
     stderr: 'pipe',

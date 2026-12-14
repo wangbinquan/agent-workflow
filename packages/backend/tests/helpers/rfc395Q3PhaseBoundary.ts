@@ -189,7 +189,7 @@ function registerQ3PhaseCases(
 
       beforeAll(async () => {
         sharedSource = await createQ3SharedSource(provider)
-        const concurrency = provider === 'postgresql' ? 2 : 4
+        const concurrency = 4
         const queue = [...cases]
         const runWorker = async () => {
           while (queue.length > 0) {

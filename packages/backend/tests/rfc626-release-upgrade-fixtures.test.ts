@@ -21,7 +21,7 @@ import {
   readResolutionOracle,
   RFC626_FIXTURES,
   type OverlaySeed,
-} from './helpers/releaseUpgrade/rfc626'
+} from './helpers/releaseUpgrade/rfc626Fixtures'
 
 const oracle = readResolutionOracle()
 const scenarios = Object.keys(oracle.scenarios).sort()

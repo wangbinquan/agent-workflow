@@ -30,7 +30,7 @@ import {
   taskFixture,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -92,7 +92,12 @@ import { Semaphore } from '@/platform/contracts/semaphore'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 import { startGitHttpRemote } from './helpers/gitHttpRemote'
-import { singleMemberWorkspaceFixture, workspaceGit } from './helpers/singleMemberWorkspaceFixture'
+import {
+  disposeSingleMemberTemplateRepo,
+  singleMemberWorkspaceFixture,
+  workspaceGit,
+} from './helpers/singleMemberWorkspaceFixture'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import {
@@ -115,19 +120,19 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
   let tmp: string
   let appHome: string
   const cleanup: Array<() => void | Promise<void>> = []
-  const priorAppHome = process.env.AGENT_WORKFLOW_HOME
+  const env = useScopedEnv()
   beforeAll(startGitHttpRemote, TIMEOUT)
+  afterAll(disposeSingleMemberTemplateRepo)
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), 'aw-single-nonroot-workspace-'))
     appHome = join(tmp, 'home')
-    process.env.AGENT_WORKFLOW_HOME = appHome
+    env.set('AGENT_WORKFLOW_HOME', appHome)
   })
   afterEach(async () => {
     try {
       for (const dispose of cleanup.splice(0).reverse()) await dispose()
     } finally {
-      if (priorAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-      else process.env.AGENT_WORKFLOW_HOME = priorAppHome
+      env.restore()
       removeTempDirSync(tmp)
     }
   }, TIMEOUT)

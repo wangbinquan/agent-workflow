@@ -124,6 +124,12 @@ export function setGatewayReloadForTest(reload: () => void): void {
   reloadPage = reload
 }
 
+;(
+  (globalThis as Record<PropertyKey, unknown>)[Symbol.for('agent-workflow.vitest.moduleResets')] as
+    | Set<() => void>
+    | undefined
+)?.add(() => setGatewayReloadForTest(() => window.location.reload()))
+
 function reloadThroughGateway(): void {
   if (typeof window === 'undefined') return
   const now = Date.now()

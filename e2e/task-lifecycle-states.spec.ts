@@ -357,7 +357,7 @@ async function waitForStatus(
   while (Date.now() < deadline) {
     last = await getTaskStatus(daemon, taskId)
     if (predicate(last)) return last
-    await new Promise((r) => setTimeout(r, 200))
+    await new Promise((r) => setTimeout(r, 100))
   }
   throw new Error(
     `waitForStatus(${label}) timed out after ${timeoutMs}ms; last=${last}; daemon=${JSON.stringify(daemon.diagnostics())}`,
@@ -451,11 +451,25 @@ let sharedSlowDaemon: DaemonHandle
 let sharedHoldDir: string
 let sharedHoldFile: string
 let sharedRepo: RepoFixture
+let sharedSlowFixtures: {
+  running: BasicFixtures
+  done: BasicFixtures
+  canceled: BasicFixtures
+  review: BasicFixtures
+}
 
 function resetSharedHold(): void {
   rmSync(sharedHoldFile, { force: true })
   rmSync(`${sharedHoldFile}.started`, { force: true })
 }
+
+test.beforeAll(() => {
+  sharedRepo = makeFixtureRepo()
+})
+
+test.afterAll(() => {
+  sharedRepo?.cleanup()
+})
 
 test.describe('shared slow daemon states', () => {
   test.describe.configure({ mode: 'default' })
@@ -463,18 +477,23 @@ test.describe('shared slow daemon states', () => {
   test.beforeAll(async () => {
     sharedHoldDir = mkdtempSync(join(tmpdir(), 'aw-e2e-lifecycle-hold-'))
     sharedHoldFile = join(sharedHoldDir, 'turn-hold')
-    sharedRepo = makeFixtureRepo()
     sharedSlowDaemon = await startDaemon({
       stubMode: 'slow',
       extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: sharedHoldFile },
     })
+    const [running, done, canceled, review] = await Promise.all([
+      seedLinearWorkflow(sharedSlowDaemon, { agentName: `lifecycle-running-${Date.now()}` }),
+      seedLinearWorkflow(sharedSlowDaemon, { agentName: `lifecycle-done-${Date.now()}` }),
+      seedLinearWorkflow(sharedSlowDaemon, { agentName: `lifecycle-canceled-${Date.now()}` }),
+      seedReviewWorkflow(sharedSlowDaemon, `lifecycle-agent-review-${Date.now()}`),
+    ])
+    sharedSlowFixtures = { running, done, canceled, review }
   })
 
   test.afterAll(async () => {
     if (sharedHoldFile !== undefined) resetSharedHold()
     if (sharedSlowDaemon !== undefined) await sharedSlowDaemon.stop()
     if (sharedHoldDir !== undefined) rmSync(sharedHoldDir, { recursive: true, force: true })
-    sharedRepo?.cleanup()
   })
 
   // LOCKS: task-state-running — scheduler dispatch flips pending → running and
@@ -494,10 +513,11 @@ test.describe('shared slow daemon states', () => {
         timeout: 10_000,
       })
 
-      const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
-        agentName: `lifecycle-running-${Date.now()}`,
-      })
-      taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
+      taskId = await launchTask(
+        sharedSlowDaemon,
+        sharedSlowFixtures.running.workflowId,
+        sharedRepo.repoDir,
+      )
 
       // API layer.
       await waitForStatus(
@@ -543,10 +563,11 @@ test.describe('shared slow daemon states', () => {
       timeout: 10_000,
     })
 
-    const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
-      agentName: `lifecycle-done-${Date.now()}`,
-    })
-    const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
+    const taskId = await launchTask(
+      sharedSlowDaemon,
+      sharedSlowFixtures.done.workflowId,
+      sharedRepo.repoDir,
+    )
 
     await waitForStatus(
       sharedSlowDaemon,
@@ -571,10 +592,11 @@ test.describe('shared slow daemon states', () => {
       await primeAuthLocalStorage(page, sharedSlowDaemon)
       await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
 
-      const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
-        agentName: `lifecycle-canceled-${Date.now()}`,
-      })
-      const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
+      const taskId = await launchTask(
+        sharedSlowDaemon,
+        sharedSlowFixtures.canceled.workflowId,
+        sharedRepo.repoDir,
+      )
       await waitForStatus(
         sharedSlowDaemon,
         taskId,
@@ -608,11 +630,11 @@ test.describe('shared slow daemon states', () => {
     await primeAuthLocalStorage(page, sharedSlowDaemon)
     await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
 
-    const fixtures = await seedReviewWorkflow(
+    const taskId = await launchTask(
       sharedSlowDaemon,
-      `lifecycle-agent-review-${Date.now()}`,
+      sharedSlowFixtures.review.workflowId,
+      sharedRepo.repoDir,
     )
-    const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
 
     await waitForStatus(
       sharedSlowDaemon,
@@ -644,7 +666,6 @@ test.describe('dedicated daemon states', () => {
   // spawns outlasted the 60 s wait. Pin both budgets to 0 so the case exercises
   // exactly what it names: one non-zero exit, task failed.
   test('task lifecycle: failed (stub exit 1, retries=0)', async ({ page }) => {
-    const repo = makeFixtureRepo()
     const daemon = await startDaemon({
       stubMode: 'slow',
       extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_EXIT_CODE: '1' },
@@ -656,7 +677,7 @@ test.describe('dedicated daemon states', () => {
       await page.goto(`${daemon.baseUrl}/tasks`)
 
       const fixtures = await seedLinearWorkflow(daemon, { agentName: 'lifecycle-failed' })
-      const taskId = await launchTask(daemon, fixtures.workflowId, repo.repoDir)
+      const taskId = await launchTask(daemon, fixtures.workflowId, sharedRepo.repoDir)
 
       // This path includes the real clone + runner teardown before the task can
       // publish its terminal state. On a loaded macOS CI shard, the same product
@@ -671,7 +692,6 @@ test.describe('dedicated daemon states', () => {
       })
     } finally {
       await daemon.stop()
-      repo.cleanup()
     }
   })
 
@@ -681,7 +701,6 @@ test.describe('dedicated daemon states', () => {
   // this case verifies API + UI only. If a future refactor adds the broadcast,
   // add a `waitForWsStatus(rec, taskId, 'interrupted')` here.
   test('task lifecycle: interrupted (SIGKILL → restart → orphan reap)', async ({ page }) => {
-    const repo = makeFixtureRepo()
     const daemonA = await startDaemon({
       stubMode: 'slow',
       extraEnv: { STUB_OPENCODE_SLEEP_MS: '20000' },
@@ -689,7 +708,7 @@ test.describe('dedicated daemon states', () => {
     const home = daemonA.home
     try {
       const fixtures = await seedLinearWorkflow(daemonA, { agentName: 'lifecycle-interrupted' })
-      const taskId = await launchTask(daemonA, fixtures.workflowId, repo.repoDir)
+      const taskId = await launchTask(daemonA, fixtures.workflowId, sharedRepo.repoDir)
       await waitForStatus(
         daemonA,
         taskId,
@@ -724,7 +743,6 @@ test.describe('dedicated daemon states', () => {
       } catch {
         /* best-effort */
       }
-      repo.cleanup()
     }
   })
 
@@ -732,7 +750,6 @@ test.describe('dedicated daemon states', () => {
   // clarify>, clarify node parks awaiting user answers, task transitions to
   // awaiting_human.
   test('task lifecycle: awaiting_human (clarify stub asks question)', async ({ page }) => {
-    const repo = makeFixtureRepo()
     const clarifyState = mkdtempSync(join(tmpdir(), 'aw-e2e-clarify-state-'))
     const daemon = await startDaemon({
       stubMode: 'clarify',
@@ -744,7 +761,7 @@ test.describe('dedicated daemon states', () => {
       await page.goto(`${daemon.baseUrl}/tasks`)
 
       const fixtures = await seedClarifyWorkflow(daemon)
-      const taskId = await launchTask(daemon, fixtures.workflowId, repo.repoDir)
+      const taskId = await launchTask(daemon, fixtures.workflowId, sharedRepo.repoDir)
 
       await waitForStatus(
         daemon,
@@ -768,7 +785,6 @@ test.describe('dedicated daemon states', () => {
       } catch {
         /* best-effort */
       }
-      repo.cleanup()
     }
   })
 })

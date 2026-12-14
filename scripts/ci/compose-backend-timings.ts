@@ -6,8 +6,10 @@ import { dirname, resolve } from 'node:path'
 import {
   BACKEND_CORE_SHARDS,
   BACKEND_FULL_SHARDS,
+  BACKEND_MIGRATION_SHARDS,
   HISTORICAL_BACKEND_CORE_SHARDS,
   HISTORICAL_BACKEND_FULL_SHARDS,
+  HISTORICAL_BACKEND_MIGRATION_SHARDS,
 } from './backend-shards'
 import {
   assertBackendTestPopulation,
@@ -26,9 +28,11 @@ export interface BackendTimingTarget {
 }
 
 function allowedShardsForTier(tier: BackendTimingTier): readonly number[] {
-  return tier === 'core'
-    ? [BACKEND_CORE_SHARDS, ...HISTORICAL_BACKEND_CORE_SHARDS]
-    : [BACKEND_FULL_SHARDS, ...HISTORICAL_BACKEND_FULL_SHARDS]
+  if (tier === 'core') return [BACKEND_CORE_SHARDS, ...HISTORICAL_BACKEND_CORE_SHARDS]
+  if (tier === 'migration') {
+    return [BACKEND_MIGRATION_SHARDS, ...HISTORICAL_BACKEND_MIGRATION_SHARDS]
+  }
+  return [BACKEND_FULL_SHARDS, ...HISTORICAL_BACKEND_FULL_SHARDS]
 }
 
 function checkedSource(source: BackendTimingSource, expectedTier: BackendTimingTier) {
@@ -36,13 +40,13 @@ function checkedSource(source: BackendTimingSource, expectedTier: BackendTimingT
   const tier: BackendTimingTier = metadata?.tier ?? 'all'
   const allowedShards = allowedShardsForTier(expectedTier)
   const allowedWorkflows =
-    expectedTier === 'core'
+    expectedTier === 'core' || expectedTier === 'migration'
       ? [CI_WORKFLOW_PATH]
       : ['.github/workflows/ci.yml', CI_WORKFLOW_PATH, BACKEND_FULL_NIGHTLY_PATH]
 
   if (
     !metadata ||
-    (tier !== 'core' && tier !== 'all') ||
+    (tier !== 'core' && tier !== 'migration' && tier !== 'all') ||
     tier !== expectedTier ||
     !Number.isSafeInteger(metadata.sourceRun) ||
     metadata.sourceRun < 1 ||
@@ -94,7 +98,7 @@ export function composeBackendTimings(
   if (typeof target?.targetSha !== 'string' || !/^[0-9a-f]{40}$/.test(target.targetSha))
     throw new Error('Invalid committed timing target SHA')
   const resolvedTier: BackendTimingTier = tier ?? sources[0]?.provenance?.tier ?? 'all'
-  if (resolvedTier !== 'core' && resolvedTier !== 'all')
+  if (resolvedTier !== 'core' && resolvedTier !== 'migration' && resolvedTier !== 'all')
     throw new Error(`Invalid backend timing composition tier: ${String(resolvedTier)}`)
   const targetFiles = assertBackendTestPopulation(target.files)
   const checked = sources
@@ -154,12 +158,13 @@ export function parseBackendTimingCompositionArgs(args: readonly string[]) {
     const arg = args[index]!
     if (arg === '--tier') {
       const value = args[++index]
-      if (value !== 'core' && value !== 'all')
+      if (value !== 'core' && value !== 'migration' && value !== 'all')
         throw new Error(`Invalid --tier value: ${value ?? '(missing)'}`)
       tier = value
     } else if (arg.startsWith('--tier=')) {
       const value = arg.slice('--tier='.length)
-      if (value !== 'core' && value !== 'all') throw new Error(`Invalid --tier value: ${value}`)
+      if (value !== 'core' && value !== 'migration' && value !== 'all')
+        throw new Error(`Invalid --tier value: ${value}`)
       tier = value
     } else {
       positional.push(arg)
@@ -168,7 +173,7 @@ export function parseBackendTimingCompositionArgs(args: readonly string[]) {
   const [output] = positional
   if (!output || positional.length < 5 || (positional.length - 1) % 2 !== 0)
     throw new Error(
-      'Usage: bun scripts/ci/compose-backend-timings.ts [--tier <core|all>] OUTPUT_JSON ARTIFACTS_DIR RUN_ID [ARTIFACTS_DIR RUN_ID ...] (at least two sources)',
+      'Usage: bun scripts/ci/compose-backend-timings.ts [--tier <core|migration|all>] OUTPUT_JSON ARTIFACTS_DIR RUN_ID [ARTIFACTS_DIR RUN_ID ...] (at least two sources)',
     )
   const sources: { artifactsDirectory: string; runId: number }[] = []
   for (let index = 1; index < positional.length; index += 2) {

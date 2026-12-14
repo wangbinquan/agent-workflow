@@ -65,41 +65,73 @@ export async function extractFrozenEpoch1Migrations(directory: string): Promise<
     writeFileSync(destination, readFileSync(join(folder, key.slice(slash + 1))))
   }
 }
-export interface FrozenEpoch1History {
+export interface FrozenEpoch1SqliteHistory {
   readonly chainDigest: string
   readonly sqlite: ReturnType<typeof readMigrationFiles>
   readonly sqliteTags: readonly string[]
+}
+export interface FrozenEpoch1History extends FrozenEpoch1SqliteHistory {
   readonly postgresql: PostgresqlMigrationHistory
 }
-const histories = new Map<string, Promise<FrozenEpoch1History>>()
-export async function loadFrozenEpoch1History(): Promise<FrozenEpoch1History> {
+interface FrozenEpoch1HistoryCacheEntry {
+  readonly sqlite: Promise<FrozenEpoch1SqliteHistory>
+  postgresql?: Promise<PostgresqlMigrationHistory>
+}
+const histories = new Map<string, FrozenEpoch1HistoryCacheEntry>()
+export async function loadFrozenEpoch1History(): Promise<FrozenEpoch1History>
+export async function loadFrozenEpoch1History(options: {
+  readonly includePostgresql: false
+}): Promise<FrozenEpoch1SqliteHistory>
+export async function loadFrozenEpoch1History(options?: {
+  readonly includePostgresql?: true
+}): Promise<FrozenEpoch1History>
+export async function loadFrozenEpoch1History(options?: {
+  readonly includePostgresql?: boolean
+}): Promise<FrozenEpoch1History | FrozenEpoch1SqliteHistory> {
   // Verify on every admission, including after activation and cache hits.
   const folders = await resolveFrozenEpoch1Folders()
   const chainDigest = digestSchemaContract(provenance.migrationFiles)
-  let pending = histories.get(chainDigest)
-  if (!pending) {
-    pending = (async () => {
+  const includePostgresql = options?.includePostgresql !== false
+  let entry = histories.get(chainDigest)
+  if (!entry) {
+    const created: FrozenEpoch1HistoryCacheEntry = {
+      sqlite: (async () => {
+        const journal = JSON.parse(
+          readFileSync(join(folders.sqlite, 'meta/_journal.json'), 'utf8'),
+        ) as {
+          entries: { tag: string }[]
+        }
+        return {
+          chainDigest,
+          sqlite: readMigrationFiles({ migrationsFolder: folders.sqlite }),
+          sqliteTags: journal.entries.map((item) => item.tag),
+        }
+      })().catch((error: unknown) => {
+        if (histories.get(chainDigest) === created) histories.delete(chainDigest)
+        throw error
+      }),
+    }
+    histories.set(chainDigest, created)
+    entry = created
+  }
+  const sqliteHistory = await entry.sqlite
+  if (!includePostgresql) return sqliteHistory
+  let pgPending = entry.postgresql
+  if (!pgPending) {
+    const targetEntry = entry
+    pgPending = (async () => {
       const postgresql = await readPostgresqlMigrationHistoryPrefix({
         migrationsFolder: folders.postgresql,
       })
       if (postgresql.head.contract.digest !== frozenEpoch1Contract.digest)
         throw new SourceBlockedError(`Frozen history head differs. ${epoch1MaintenanceInstruction}`)
-      const journal = JSON.parse(
-        readFileSync(join(folders.sqlite, 'meta/_journal.json'), 'utf8'),
-      ) as {
-        entries: { tag: string }[]
-      }
-      return {
-        chainDigest,
-        sqlite: readMigrationFiles({ migrationsFolder: folders.sqlite }),
-        sqliteTags: journal.entries.map((entry) => entry.tag),
-        postgresql,
-      }
+      return postgresql
     })().catch((error: unknown) => {
-      histories.delete(chainDigest)
+      if (targetEntry.postgresql === pgPending) targetEntry.postgresql = undefined
       throw error
     })
-    histories.set(chainDigest, pending)
+    targetEntry.postgresql = pgPending
   }
-  return pending
+  const postgresql = await pgPending
+  return { ...sqliteHistory, postgresql }
 }

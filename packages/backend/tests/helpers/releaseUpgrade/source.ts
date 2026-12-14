@@ -57,7 +57,10 @@ export async function captureSource(
   const oracle = readOracle(),
     tables: SourceTable[] = [],
     current: Snapshot = new Map()
-  const history = await loadFrozenEpoch1History()
+  const history =
+    built.provider === 'postgresql'
+      ? await loadFrozenEpoch1History()
+      : await loadFrozenEpoch1History({ includePostgresql: false })
   const present = new Set(source.preflight.tables.map((t) => t.table))
   async function phase(
     reader: VersionedSourceReader,
@@ -153,7 +156,10 @@ export async function captureSource(
       }
       if (name === 'current' && !logical) {
         if (table.physicalTable.startsWith('agent_workflow')) {
-          const tail = history.postgresql.versions.length - built.release.epoch1!.postgresql!.length
+          const pgHistory = 'postgresql' in history ? history : await loadFrozenEpoch1History()
+          const pgVersions = (pgHistory as Awaited<ReturnType<typeof loadFrozenEpoch1History>>)
+            .postgresql.versions
+          const tail = pgVersions.length - built.release.epoch1!.postgresql!.length
           const counts: Record<string, number> = {
             schema_contract: 1,
             schema_migrations: 1 + tail,

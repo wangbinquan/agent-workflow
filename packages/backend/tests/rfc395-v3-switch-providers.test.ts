@@ -1,11 +1,12 @@
-import { expect, test, setDefaultTimeout } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { makeSwitchFixture } from './helpers/rfc395V3SwitchFixture'
 import { describeV3SwitchJourney } from './helpers/rfc395V3SwitchJourney'
 
 // A real backup and native switch or rollback take about 34 s per CI-scaled case; allow 105 s.
-setDefaultTimeout(105000)
+ensureMinDefaultTimeout(105000)
 describeV3SwitchJourney('activate')
 
 test('SQLite completion retains main, WAL and SHM independently across restarts', async () => {

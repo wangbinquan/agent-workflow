@@ -148,6 +148,26 @@ import {
 import { resetDeploymentModeForTest } from '../src/stores/deployment'
 import { setInboxOpen } from '../src/stores/inbox'
 
+// Lazy test-reset registry: hook/store modules that tests may mock via hoisted `vi.mock(...)`
+// (such as `useWebSocket`, `usePresence`, and `stores/auth`) MUST NOT be statically imported
+// from setupFiles, or Vitest evaluates them and binds unmocked transitive dependencies
+// (e.g. `useActor`) before the test file's hoisted mocks take effect. Instead, those modules
+// register their reset callbacks here only if/when actually loaded.
+const TEST_MODULE_RESETS_KEY = Symbol.for('agent-workflow.vitest.moduleResets')
+const testModuleResets: Set<() => void> = (() => {
+  const holder = globalThis as Record<PropertyKey, unknown>
+  let registry = holder[TEST_MODULE_RESETS_KEY] as Set<() => void> | undefined
+  if (registry === undefined) {
+    registry = new Set<() => void>()
+    holder[TEST_MODULE_RESETS_KEY] = registry
+  }
+  return registry
+})()
+
+function runTestModuleResets(): void {
+  for (const reset of testModuleResets) reset()
+}
+
 // Install immediately so test modules that capture the current fetch as their
 // restore target capture the guard, not Node's real network implementation.
 installUnexpectedNetworkGuard()
@@ -221,6 +241,7 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   installUnexpectedNetworkGuard()
+  runTestModuleResets()
   resetDeploymentModeForTest()
   setInboxOpen(false)
   if (unexpected.length > 0) {
@@ -290,6 +311,7 @@ async function restoreWorkerBaseline(options?: {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
+  runTestModuleResets()
   resetDeploymentModeForTest()
   setInboxOpen(false)
   resetUnexpectedNetworkRequests()

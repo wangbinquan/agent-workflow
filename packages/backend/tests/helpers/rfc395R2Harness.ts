@@ -113,9 +113,12 @@ export function describeR2Providers(
 export function withR2TargetHarness(
   harness: ProviderHarness,
   body: (target: R2TargetHarness) => void,
+  options?: { readonly resetStrategy?: FixtureResetStrategy },
 ): void {
   describe('empty target generation', () =>
-    body(createR2TargetHarness(() => harness.capabilities.provider)))
+    body(
+      createR2TargetHarness(() => harness.capabilities.provider, undefined, options?.resetStrategy),
+    ))
 }
 
 // RFC-696 T2a: Process-local immutable PG history catalog artifacts keyed by `(planDigest, pgMajor)`

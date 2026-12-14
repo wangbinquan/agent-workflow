@@ -19,6 +19,7 @@ import {
   SQLITE_GIT_HTTP_BATCH_POOL_FILES,
   SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES,
   SQLITE_INMEMORY_BATCH_POOL_FILES,
+  SQLITE_INMEMORY_CORPUS_CLUSTER_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
 import {
@@ -48,6 +49,7 @@ import {
   SQLITE_MIGRATION_BATCH_FILENAME_RE,
   unwrapExpr,
   usesPostgresqlTransitively,
+  type FilePurityFacts,
   type SharedBatchFileAnalysis,
 } from '../helpers/backendBatchPurityAnalyzer'
 
@@ -83,14 +85,32 @@ import { FRONTEND_CROSS_PACKAGE_TESTS } from '../../../../scripts/ci/run-fronten
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../..')
 
-// RFC-700 T3b: Share AST purity caches across the 6 pool verification tests and
-// `computeBackendSharedPools(...)` so each file is parsed and analyzed once per run
-// regardless of `--randomize` test order, while releasing non-backend ASTs in `afterAll`.
+// RFC-700 T3b / RFC-704 T2a: Share single-pass FilePurityFacts + all 8 AST purity caches across
+// the pool verification tests and `computeBackendSharedPools(...)` so each file is parsed and
+// analyzed once per run regardless of `--randomize` test order, while releasing non-backend ASTs
+// in `afterAll`.
 const SHARED_POOL_CACHES = {
+  factsCache: new Map<string, FilePurityFacts>(),
   sharedCache: new Map<string, SharedBatchFileAnalysis>(),
   migrationCache: new Map<string, { violations: string[]; valueImports: string[] }>(),
   inMemoryCache: new Map<string, { violations: string[]; valueImports: string[] }>(),
   appCache: new Map<string, { violations: string[]; valueImports: string[] }>(),
+  gitHttpCache: new Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }
+  >(),
+  gitSubprocessCache: new Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean }
+  >(),
+  migV2V3Cache: new Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }
+  >(),
+  migEachProviderCache: new Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesEachProviderHarness: boolean }
+  >(),
   pgMemo: new Map<string, boolean>(),
 }
 const WALK_TS_CACHE = new Map<string, readonly string[]>()
@@ -706,6 +726,7 @@ const BACKEND_FS_OR_WALK_CALLS = new Set([
   'spawnSync',
   'execFileSync',
   'packageSrcUnits',
+  'packageUnits',
   'repoTsFiles',
   'cachedSourceUnit',
 ])
@@ -1231,6 +1252,7 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
         readCachedRepoFile,
         resolveImport,
         SHARED_POOL_CACHES.sharedCache,
+        SHARED_POOL_CACHES.factsCache,
       )
       if (result.violations.length > 0) {
         violations.push(`${file}: ${result.violations.slice(0, 3).join('; ')}`)
@@ -1710,6 +1732,7 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
         readCachedRepoFile,
         resolveImport,
         SHARED_POOL_CACHES.migrationCache,
+        SHARED_POOL_CACHES.factsCache,
       )
       if (fileViolations.length > 0) {
         violations.push(`${file}: ${fileViolations.slice(0, 3).join('; ')}`)
@@ -1958,7 +1981,9 @@ export function analyzeFrontendDomSharedPurity(relPath: string, text: string): s
   const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
   const checkSpec = (spec: string) => {
-    if (/(?:^|\/)(?:canvasClipboard|usePresence|useWebSocket)(?:\.tsx?)?$/.test(spec)) {
+    // RFC-704 T2c: `setup.ts` resets `useWebSocket` (`resetWebSocketPoolForTest`) and `usePresence`
+    // (`resetPresence`) in `afterEach` and `restoreWorkerBaseline`; `canvasClipboard` remains banned.
+    if (/(?:^|\/)canvasClipboard(?:\.tsx?)?$/.test(spec)) {
       violations.add(`singleton-import:${spec}`)
     }
   }
@@ -2003,7 +2028,9 @@ export function analyzeFrontendDomSharedPurity(relPath: string, text: string): s
         }
       }
       if (ts.isIdentifier(expr)) {
-        if (expr.text === 'beforeAll' || expr.text === 'setGatewayReloadForTest') {
+        // RFC-704 T2c: `setGatewayReloadForTest` is reset by `setup.ts` in `afterEach` and
+        // `restoreWorkerBaseline`; `beforeAll` remains quarantined in `dom-isolated`.
+        if (expr.text === 'beforeAll') {
           violations.add(`banned-call:${expr.text}`)
         }
       } else if (ts.isPropertyAccessExpression(expr)) {
@@ -2108,6 +2135,9 @@ export function analyzeFrontendDomSharedPurity(relPath: string, text: string): s
 }
 
 export function findSnapshotDirReferences(relPath: string, text: string): string[] {
+  if (!text.includes('-snapshots') && !text.includes('\\u') && !text.includes('\\x')) {
+    return []
+  }
   const source = parseCachedSourceFile(relPath, text)
   const hits = new Set<string>()
   const inspectLiteral = (value: string) => {
@@ -2365,6 +2395,10 @@ export function analyzeBackendE2eContractSource(
         if (target !== null && isE2eTargetPath(target)) hits.add(`path:${target}`)
       }
       if (name && BACKEND_FS_OR_WALK_CALLS.has(name) && node.arguments.length >= 1) {
+        if (name === 'packageUnits' && node.arguments.length >= 2) {
+          const pkg = evalString(node.arguments[1]!)
+          if (pkg !== null && isE2eTargetPath(pkg)) hits.add(`walk:${pkg}`)
+        }
         const target = evalPath(node.arguments[0]!)
         if (target !== null && isE2eTargetPath(target)) hits.add(`fs:${target}`)
       }
@@ -2470,6 +2504,7 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
         readCachedRepoFile,
         resolveImport,
         SHARED_POOL_CACHES.inMemoryCache,
+        SHARED_POOL_CACHES.factsCache,
       )
       if (hits.length > 0) violations.push(`${file}: ${hits.slice(0, 3).join('; ')}`)
     }
@@ -2478,6 +2513,10 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     expect(nonExistent).toEqual([])
     expect(nonCore).toEqual([])
     expect(violations).toEqual([])
+    expect(new Set(SQLITE_INMEMORY_CORPUS_CLUSTER_FILES).size).toBe(
+      SQLITE_INMEMORY_CORPUS_CLUSTER_FILES.length,
+    )
+    expect(SQLITE_INMEMORY_CORPUS_CLUSTER_FILES.filter((file) => !inMemSet.has(file))).toEqual([])
     expect(new Set(SQLITE_APP_CORPUS_CLUSTER_FILES).size).toBe(
       SQLITE_APP_CORPUS_CLUSTER_FILES.length,
     )
@@ -2499,15 +2538,30 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 
     expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
     expect(nodeIsolated).toEqual(['tests/e2e-harness.test.ts'])
-    expect(domIsolated.length).toBeGreaterThanOrEqual(70)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
 
-    // RFC-635 Track E3: dom-shared relies on setup.ts unstubbing globals & envs after every test.
+    // RFC-635 Track E3 / RFC-704 T2c: dom-shared relies on setup.ts unstubbing globals & envs
+    // and running the lazy module-reset registry (populated by useWebSocket, usePresence, and
+    // stores/auth when loaded, without eagerly importing hook modules before hoisted vi.mock).
     const frontendSetup = readFileSync(
       resolve(REPO_ROOT, 'packages/frontend/tests/setup.ts'),
       'utf8',
     )
     expect(frontendSetup).toContain('vi.unstubAllGlobals()')
     expect(frontendSetup).toContain('vi.unstubAllEnvs()')
+    expect(frontendSetup).toContain("Symbol.for('agent-workflow.vitest.moduleResets')")
+    expect(frontendSetup).toContain('runTestModuleResets()')
+    expect(frontendSetup).not.toContain('../src/hooks/usePresence')
+    expect(frontendSetup).not.toContain('../src/hooks/useWebSocket')
+    expect(
+      readFileSync(resolve(REPO_ROOT, 'packages/frontend/src/hooks/useWebSocket.ts'), 'utf8'),
+    ).toContain('add(resetWebSocketPoolForTest)')
+    expect(
+      readFileSync(resolve(REPO_ROOT, 'packages/frontend/src/hooks/usePresence.ts'), 'utf8'),
+    ).toContain('add(resetPresence)')
+    expect(
+      readFileSync(resolve(REPO_ROOT, 'packages/frontend/src/stores/auth.ts'), 'utf8'),
+    ).toContain('add(() => setGatewayReloadForTest(() => window.location.reload()))')
 
     const sgSet = new Set(sourceGuards)
     const niSet = new Set(nodeIsolated)
@@ -2568,8 +2622,16 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     for (const rel of prodSources) {
       const text = readCachedRepoFile(rel) ?? ''
       prodSnapshotHits.push(...findSnapshotDirReferences(rel, text))
-      const e2eRes = analyzeBackendE2eContractSource(rel, text, () => null)
-      for (const hit of e2eRes.hits) prodE2eHits.push(`${rel} -> ${hit}`)
+      if (
+        text.includes('e2e') ||
+        text.includes('playwright') ||
+        text.includes('${') ||
+        text.includes('\\u') ||
+        text.includes('\\x')
+      ) {
+        const e2eRes = analyzeBackendE2eContractSource(rel, text, () => null)
+        for (const hit of e2eRes.hits) prodE2eHits.push(`${rel} -> ${hit}`)
+      }
     }
     expect(prodSnapshotHits).toEqual([])
     expect(
@@ -2707,8 +2769,9 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ).violations,
     ).toEqual([])
 
-    // RFC-691 T1c / M2: exact single-key literal `{ providers: ['sqlite'] }` is allowed,
-    // while extra keys or postgresql providers remain rejected.
+    // RFC-691 T1c / RFC-704 T2b: exact literal `{ providers: ['sqlite'] }` or
+    // `{ providers: ['sqlite'], resetBetweenTests: false }` is allowed, while any other extra key
+    // or postgresql providers remain rejected.
     expect(
       analyzeSqliteInMemoryBatchPurity(
         'packages/backend/tests/clean-sqlite-only.test.ts',
@@ -2718,8 +2781,15 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
     ).toEqual([])
     expect(
       analyzeSqliteInMemoryBatchPurity(
+        'packages/backend/tests/clean-sqlite-no-reset.test.ts',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('clean', () => {}, { providers: ['sqlite'], resetBetweenTests: false })`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+    expect(
+      analyzeSqliteInMemoryBatchPurity(
         'packages/backend/tests/bad-extra-key-sqlite.test.ts',
-        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('bad', () => {}, { providers: ['sqlite'], resetBetweenTests: false })`,
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('bad', () => {}, { providers: ['sqlite'], sqliteMigrationsFolder: '/tmp' })`,
         mockResolve,
       ).violations,
     ).toContain('provider-override:describeEachProvider')
@@ -2897,8 +2967,8 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ),
     ).toEqual([])
 
-    // Frontend dom-shared purity: catches vi.mock, globalThis/window/prototype/URL/overflow writes, Object.assign/Reflect/process.env, beforeAll, and static/dynamic/re-exported singleton imports;
-    // allows vi.stubGlobal/vi.stubEnv because setup.ts calls vi.unstubAllGlobals/vi.unstubAllEnvs in afterEach.
+    // Frontend dom-shared purity: catches vi.mock, globalThis/window/prototype/URL/overflow writes, Object.assign/Reflect/process.env, beforeAll, and canvasClipboard singleton imports;
+    // allows vi.stubGlobal/vi.stubEnv, useWebSocket, usePresence, and setGatewayReloadForTest because setup.ts resets them in afterEach and restoreWorkerBaseline.
     expect(
       analyzeFrontendDomSharedPurity(
         'packages/frontend/tests/bad-ds.test.tsx',
@@ -2906,15 +2976,12 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ),
     ).toEqual([
       'banned-call:beforeAll',
-      'banned-call:setGatewayReloadForTest',
       'dom-global-write:document.body.style.overflow',
       'global-write:globalThis',
       'Object.assign:globalThis',
       'process.env-write',
       'prototype-write:HTMLElement.prototype',
       'Reflect.set:window',
-      'singleton-import:@/hooks/usePresence',
-      'singleton-import:@/hooks/useWebSocket',
       'singleton-import:@/lib/canvasClipboard',
       'url-write:URL.createObjectURL',
       'vi.mock',
@@ -3211,7 +3278,7 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
         if (!res) {
           const text = readCachedRepoFile(cur)
           if (text === null) continue
-          res = analyzeSqliteAppBatchPurity(cur, text, resolveImport)
+          res = analyzeSqliteAppBatchPurity(cur, text, resolveImport, SHARED_POOL_CACHES.factsCache)
           analysisCache.set(cur, res)
         }
         for (const v of res.violations) fileViolations.push(`${cur} -> ${v}`)
@@ -3253,14 +3320,32 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     const invalidUnit: string[] = []
     for (const file of PURE_SQLITE_UNIT_BATCH_FILES) {
       if (!inMemOrApp.has(file) || !existsSync(resolve(REPO_ROOT, file))) invalidUnit.push(file)
-      else if (usesPostgresqlTransitively(file, readCachedRepoFile, resolveImport, pgMemo)) {
+      else if (
+        usesPostgresqlTransitively(
+          file,
+          readCachedRepoFile,
+          resolveImport,
+          pgMemo,
+          new Set(),
+          SHARED_POOL_CACHES.factsCache,
+        )
+      ) {
         invalidUnit.push(`uses-pg:${file}`)
       }
     }
     const invalidMig: string[] = []
     for (const file of PURE_SQLITE_MIGRATION_TEST_FILES) {
       if (!migSet.has(file) || !existsSync(resolve(REPO_ROOT, file))) invalidMig.push(file)
-      else if (usesPostgresqlTransitively(file, readCachedRepoFile, resolveImport, pgMemo)) {
+      else if (
+        usesPostgresqlTransitively(
+          file,
+          readCachedRepoFile,
+          resolveImport,
+          pgMemo,
+          new Set(),
+          SHARED_POOL_CACHES.factsCache,
+        )
+      ) {
         invalidMig.push(`uses-pg:${file}`)
       }
     }
@@ -3268,12 +3353,15 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(invalidMig).toEqual([])
   }, 60_000)
 
-  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696 / RFC-700: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 12 pools', () => {
+  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696 / RFC-700 / RFC-704: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 13 pools', () => {
     const computed = computeBackendSharedPools(REPO_ROOT, SHARED_POOL_CACHES)
     expect(computed.sharedBatchPoolFiles).toEqual([...SHARED_BATCH_POOL_FILES])
     expect(computed.sharedCorpusClusterFiles).toEqual([...SHARED_CORPUS_CLUSTER_FILES])
     expect(computed.sqliteMigrationBatchPoolFiles).toEqual([...SQLITE_MIGRATION_BATCH_POOL_FILES])
     expect(computed.sqliteInMemoryBatchPoolFiles).toEqual([...SQLITE_INMEMORY_BATCH_POOL_FILES])
+    expect(computed.sqliteInMemoryCorpusClusterFiles).toEqual([
+      ...SQLITE_INMEMORY_CORPUS_CLUSTER_FILES,
+    ])
     expect(computed.sqliteAppBatchPoolFiles).toEqual([...SQLITE_APP_BATCH_POOL_FILES])
     expect(computed.sqliteAppCorpusClusterFiles).toEqual([...SQLITE_APP_CORPUS_CLUSTER_FILES])
     expect(computed.pureSqliteUnitBatchFiles).toEqual([...PURE_SQLITE_UNIT_BATCH_FILES])

@@ -18,17 +18,11 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { TasksListWsMessage } from '@agent-workflow/shared'
-
-// We must mock the module BEFORE importing the hook under test.
-let captured: ((msg: unknown) => void) | null = null
-vi.mock('../src/hooks/useWebSocket', () => ({
-  useWebSocket: ({ onMessage }: { path: string; onMessage: (msg: unknown) => void }) => {
-    captured = onMessage
-    return { connected: false, connectionEpoch: 0 }
-  },
-}))
-
 import { useTasksSync } from '../src/hooks/useTasksSync'
+import { setBaseUrl, setToken } from '../src/stores/auth'
+import { installMockWebSocket, type InstalledMockWebSocket } from './helpers/mockWebSocket'
+
+let ws: InstalledMockWebSocket
 
 function makeWrapper(qc: QueryClient): React.FC<{ children: React.ReactNode }> {
   return ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -37,17 +31,21 @@ function makeWrapper(qc: QueryClient): React.FC<{ children: React.ReactNode }> {
 describe('useTasksSync — lifecycle.alert handler', () => {
   let qc: QueryClient
   beforeEach(() => {
+    setBaseUrl('http://daemon.test')
+    setToken('tok')
+    ws = installMockWebSocket()
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    captured = null
   })
   afterEach(() => {
     qc.clear()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   test('lifecycle.alert message invalidates the alerts query for that taskId', async () => {
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
     renderHook(() => useTasksSync(true), { wrapper: makeWrapper(qc) })
-    expect(captured).not.toBeNull()
+    expect(ws.latest()).toBeDefined()
     const msg: TasksListWsMessage = {
       type: 'lifecycle.alert',
       taskId: 'task-xyz',
@@ -55,7 +53,7 @@ describe('useTasksSync — lifecycle.alert handler', () => {
       severity: 'warning',
       transition: 'new',
     }
-    captured!(msg)
+    ws.emitMessage(msg)
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'task-xyz', 'alerts'] })
     })
@@ -71,7 +69,7 @@ describe('useTasksSync — lifecycle.alert handler', () => {
       severity: 'error',
       transition: 'promoted',
     }
-    captured!(msg)
+    ws.emitMessage(msg)
     await waitFor(() => {
       // Was invoked exactly once with the alerts key — not with ['tasks'].
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks', 'task-y', 'alerts'] })
@@ -93,7 +91,7 @@ describe('useTasksSync — lifecycle.alert handler', () => {
       taskId: 'task-z',
       status: 'done',
     }
-    captured!(msg)
+    ws.emitMessage(msg)
     await waitFor(() => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tasks'] })
     })
@@ -101,12 +99,6 @@ describe('useTasksSync — lifecycle.alert handler', () => {
 
   test('disabled=false does not subscribe', () => {
     renderHook(() => useTasksSync(false), { wrapper: makeWrapper(qc) })
-    // Mocked useWebSocket still runs; the contract here is that the hook
-    // can be disabled (some callers gate it on the tasks page).
-    // Cleared captured = null at beforeEach but mocked useWebSocket
-    // always captures — so the assertion is just that the call doesn't
-    // throw. The "enabled=false" gating is exercised in useWebSocket
-    // itself (out of scope here).
-    expect(captured).not.toBeNull()
+    expect(ws.instances).toHaveLength(0)
   })
 })

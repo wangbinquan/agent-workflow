@@ -7,8 +7,9 @@
 // on screen, and it keeps out of the way while a follow-up is being generated. Which
 // steps exist, and in what order, is covered in rfc490-mindmap-guidance.test.ts.
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { fireEvent, screen, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import {
   ClarifyQuestionSchema,
   clarifyAnswerBasis,
@@ -18,9 +19,7 @@ import {
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
 import { QuestionForm } from '../src/components/clarify/QuestionForm'
 
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: () => <div role="img" aria-label="Test map" />,
-}))
+const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test map" />)
 
 const make = (id: string, title: string): ClarifyQuestion =>
   ClarifyQuestionSchema.parse({

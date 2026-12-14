@@ -216,6 +216,15 @@ function quotePgIdent(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`
 }
 
+function parseJsonArrayColumn(value: unknown): Record<string, unknown>[] {
+  if (Array.isArray(value)) return value as Record<string, unknown>[]
+  if (typeof value === 'string') {
+    const parsed = JSON.parse(value) as unknown
+    if (Array.isArray(parsed)) return parsed as Record<string, unknown>[]
+  }
+  return []
+}
+
 export async function computePgDdlFingerprint(pool: {
   unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
 }): Promise<{
@@ -223,55 +232,66 @@ export async function computePgDdlFingerprint(pool: {
   businessTables: string[]
   metaTables: string[]
 }> {
-  // Run sequentially on one warm connection so pool-reuse health checks keep `backends === 1`.
-  const classes = await pool.unsafe(
-    `SELECT n.nspname, c.relname, c.relkind::text AS relkind
-     FROM pg_class c
-     JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-       AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", c.relkind::text COLLATE "C"`,
+  // RFC-704 T3a: coalesce the 5 pg_catalog structure queries into one CTE round trip on the
+  // single warm connection (keeping `backends === 1` and preserving exact deterministic ordering).
+  const rows = await pool.unsafe(
+    `WITH
+       classes AS (
+         SELECT n.nspname, c.relname, c.relkind::text AS relkind
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+           AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+       ),
+       attributes AS (
+         SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod) AS typ,
+                a.attnotnull, a.atthasdef, a.attgenerated::text AS attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
+         FROM pg_attribute a
+         JOIN pg_class c ON c.oid = a.attrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+         WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+           AND c.relkind IN ('r', 'p')
+           AND a.attnum > 0
+           AND NOT a.attisdropped
+       ),
+       constraints AS (
+         SELECT n.nspname, c.relname, con.conname, con.contype::text AS contype, pg_get_constraintdef(con.oid, true) AS condef
+         FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       ),
+       indexes AS (
+         SELECT n.nspname, tc.relname AS table_name, ic.relname AS index_name,
+                i.indisunique, i.indisprimary, pg_get_indexdef(i.indexrelid) AS idxdef
+         FROM pg_index i
+         JOIN pg_class tc ON tc.oid = i.indrelid
+         JOIN pg_class ic ON ic.oid = i.indexrelid
+         JOIN pg_namespace n ON n.oid = tc.relnamespace
+         WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       ),
+       triggers AS (
+         SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) AS tgdef
+         FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE NOT t.tgisinternal
+           AND n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       )
+     SELECT
+       COALESCE((SELECT json_agg(row_to_json(classes) ORDER BY nspname COLLATE "C", relname COLLATE "C", relkind COLLATE "C") FROM classes), '[]'::json) AS classes,
+       COALESCE((SELECT json_agg(row_to_json(attributes) ORDER BY nspname COLLATE "C", relname COLLATE "C", attnum) FROM attributes), '[]'::json) AS attributes,
+       COALESCE((SELECT json_agg(row_to_json(constraints) ORDER BY nspname COLLATE "C", relname COLLATE "C", conname COLLATE "C") FROM constraints), '[]'::json) AS constraints,
+       COALESCE((SELECT json_agg(row_to_json(indexes) ORDER BY nspname COLLATE "C", table_name COLLATE "C", index_name COLLATE "C") FROM indexes), '[]'::json) AS indexes,
+       COALESCE((SELECT json_agg(row_to_json(triggers) ORDER BY nspname COLLATE "C", relname COLLATE "C", tgname COLLATE "C") FROM triggers), '[]'::json) AS triggers`,
   )
-  const attributes = await pool.unsafe(
-    `SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod) AS typ,
-            a.attnotnull, a.atthasdef, a.attgenerated::text AS attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
-     FROM pg_attribute a
-     JOIN pg_class c ON c.oid = a.attrelid
-     JOIN pg_namespace n ON n.oid = c.relnamespace
-     LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-       AND c.relkind IN ('r', 'p')
-       AND a.attnum > 0
-       AND NOT a.attisdropped
-     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", a.attnum`,
-  )
-  const constraints = await pool.unsafe(
-    `SELECT n.nspname, c.relname, con.conname, con.contype::text AS contype, pg_get_constraintdef(con.oid, true) AS condef
-     FROM pg_constraint con
-     JOIN pg_class c ON c.oid = con.conrelid
-     JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", con.conname COLLATE "C"`,
-  )
-  const indexes = await pool.unsafe(
-    `SELECT n.nspname, tc.relname AS table_name, ic.relname AS index_name,
-            i.indisunique, i.indisprimary, pg_get_indexdef(i.indexrelid) AS idxdef
-     FROM pg_index i
-     JOIN pg_class tc ON tc.oid = i.indrelid
-     JOIN pg_class ic ON ic.oid = i.indexrelid
-     JOIN pg_namespace n ON n.oid = tc.relnamespace
-     WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-     ORDER BY n.nspname COLLATE "C", tc.relname COLLATE "C", ic.relname COLLATE "C"`,
-  )
-  const triggers = await pool.unsafe(
-    `SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) AS tgdef
-     FROM pg_trigger t
-     JOIN pg_class c ON c.oid = t.tgrelid
-     JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE NOT t.tgisinternal
-       AND n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
-     ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", t.tgname COLLATE "C"`,
-  )
+  const snapshot = rows[0] ?? {}
+  const classes = parseJsonArrayColumn(snapshot['classes'])
+  const attributes = parseJsonArrayColumn(snapshot['attributes'])
+  const constraints = parseJsonArrayColumn(snapshot['constraints'])
+  const indexes = parseJsonArrayColumn(snapshot['indexes'])
+  const triggers = parseJsonArrayColumn(snapshot['triggers'])
 
   const ddlFingerprint = createHash('sha256')
     .update(JSON.stringify({ classes, attributes, constraints, indexes, triggers }))
@@ -486,6 +506,40 @@ async function publishClusterTemplateFromPhysical(
     },
   })
   return templateName
+}
+
+/**
+ * RFC-704 T3a: Clone a PostgreSQL fixture database from the shared `aw_tpl_e1_*` cluster template
+ * when available; otherwise allocate a fresh database, build its schema once, and publish the
+ * cluster template for cross-file reuse (falling back to a direct database when fixture caching
+ * is disabled).
+ */
+export async function cloneOrBuildEpoch1ClusterTemplateDatabase(
+  sourceUrl: string,
+  key: string,
+  build: (db: FixtureDatabase) => Promise<void>,
+): Promise<FixtureDatabase> {
+  const cacheRoot = process.env[TEST_FIXTURE_CACHE_ENV]
+  const canUseTemplate =
+    typeof cacheRoot === 'string' && isAbsolute(cacheRoot) && key.startsWith('sha256:')
+  if (canUseTemplate) {
+    const { cacheKey, templateName } = clusterTemplateIdentity(sourceUrl, key)
+    if (existsSync(join(cacheRoot, `${CLUSTER_TEMPLATE_KIND}-${cacheKey}`, 'manifest.json'))) {
+      const cloned = await cloneDatabaseFromClusterTemplate(sourceUrl, templateName)
+      if (cloned) return cloned
+    }
+  }
+  const fresh = await createRfc395FixtureDatabase(sourceUrl)
+  try {
+    await build(fresh)
+    if (canUseTemplate) {
+      await publishClusterTemplateFromPhysical(sourceUrl, fresh, key).catch(() => {})
+    }
+    return fresh
+  } catch (error) {
+    await fresh.drop().catch(() => {})
+    throw error
+  }
 }
 
 export class Rfc395FixtureGeneration {

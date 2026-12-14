@@ -174,7 +174,9 @@ describe('RFC-634 A1–A2: lane-preseeded backend shard scheduler & SQLite in-me
       baseEnv: { AW_TEST_PROVIDERS: 'sqlite' },
     })
     expect(enabledUnits.every((u) => !u.isolate)).toBe(true)
-    expect(enabledUnits.length).toBe(3) // Math.ceil(95 / 40) = 3 chunks
+    // Math.ceil(regular / 40) + optional SQLITE_INMEMORY_CORPUS_CLUSTER_FILES chunk (RFC-704 T2a).
+    expect(enabledUnits.length).toBeGreaterThanOrEqual(3)
+    expect(enabledUnits.length).toBeLessThanOrEqual(4)
     expect(enabledUnits.flatMap((u) => u.files).sort()).toEqual([...inMemSample].sort())
 
     // Dual-engine files inside SQLITE_INMEMORY_BATCH_POOL_FILES must always isolate whenever
@@ -315,8 +317,8 @@ describe('RFC-634 A1: refresh-backend-timings --merge-base spike damping', () =>
       'packages/backend/tests/b-small-jump.test.ts': 3_275,
       // Normal drift => 10000*0.35 + 12000*0.65 = 11300
       'packages/backend/tests/c-normal.test.ts': 11_300,
-      // Downward drop => 20000*0.35 + 4000*0.65 = 9600
-      'packages/backend/tests/d-drop.test.ts': 9_600,
+      // Downward step-change drop (< 0.65 * prev, non-clamped; RFC-704 T1a) => 20000*0.15 + 4000*0.85 = 6400
+      'packages/backend/tests/d-drop.test.ts': 6_400,
       // prev <= 0 => exact measured
       'packages/backend/tests/e-prev-zero.test.ts': 2_500,
       // measured === 0 => exact 0

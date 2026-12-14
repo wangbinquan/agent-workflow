@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   loadFrozenEpoch1History,
   type FrozenEpoch1History,
+  type FrozenEpoch1SqliteHistory,
 } from '@/platform/persistence/migration/epoch1/bundle'
 import {
   createFrozenSqliteJournal,
@@ -50,7 +51,11 @@ export function frozenSqliteCacheInputs(
   }
 }
 
-function buildFrozenSqlite(path: string, history: FrozenEpoch1History, signal?: AbortSignal): void {
+function buildFrozenSqlite(
+  path: string,
+  history: FrozenEpoch1SqliteHistory,
+  signal?: AbortSignal,
+): void {
   signal?.throwIfAborted()
   const database = new Database(path)
   try {
@@ -136,11 +141,13 @@ export async function materializeFrozenEpoch1Sqlite(
     cacheRoot?: string | null
     signal?: AbortSignal
     /** Exercise admission failure without mutating the repository's frozen SQL. */
-    admitHistory?: typeof loadFrozenEpoch1History
+    admitHistory?: () => Promise<FrozenEpoch1SqliteHistory | FrozenEpoch1History>
   } = {},
 ) {
   // Admission verifies actual frozen SQL/provenance on every call, including cache hits.
-  const history = await (options.admitHistory ?? loadFrozenEpoch1History)()
+  const history = await (
+    options.admitHistory ?? (() => loadFrozenEpoch1History({ includePostgresql: false }))
+  )()
   const cacheRoot =
     options.cacheRoot === undefined ? process.env[TEST_FIXTURE_CACHE_ENV] : options.cacheRoot
   if (!cacheRoot) {

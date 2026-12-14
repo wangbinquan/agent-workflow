@@ -9,6 +9,8 @@ export interface WeightedShardItem<T> {
   readonly weight: number
 }
 
+export const DOM_ISOLATED_ENV_OVERHEAD_MS = 2_500
+
 const PROJECT_BASE_WEIGHT_MS: Readonly<Record<string, number>> = {
   'dom-isolated': 1_200,
   'dom-shared': 350,
@@ -61,13 +63,14 @@ export function estimateFrontendTestWeight(
   const prefixed = normalized.startsWith('packages/frontend/')
     ? normalized
     : `packages/frontend/${normalized}`
+  const envOverhead = projectName === 'dom-isolated' ? DOM_ISOLATED_ENV_OVERHEAD_MS : 0
   const recorded = timings[prefixed] ?? timings[normalized]
   if (typeof recorded === 'number' && Number.isFinite(recorded) && recorded > 0) {
-    return recorded
+    return recorded + envOverhead
   }
   const base = PROJECT_BASE_WEIGHT_MS[projectName ?? ''] ?? 250
   const sizeBonus = Math.min(1_500, Math.round(Math.max(0, fileSizeBytes) / 32))
-  return base + sizeBonus
+  return base + envOverhead + sizeBonus
 }
 
 /**

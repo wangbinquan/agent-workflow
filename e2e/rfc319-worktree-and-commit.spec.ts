@@ -35,7 +35,8 @@ import {
   patchNodeRunFixtureSql,
   readNodeRunCheckpointFixturesSql,
 } from './fixtures/model'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { sharedCommitTest as test, expect } from './shared-commit-fixture'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -88,7 +89,6 @@ let scenarioDaemonReady: Promise<void> | undefined
 
 function ensureCommitDaemon(): Promise<void> {
   return (commitDaemonReady ??= (async () => {
-    commitDaemon = await startDaemon({ stubMode: 'commit' })
     commitFixtures = await seedAgentAndWorkflow(commitDaemon, 'rfc319wt-commit')
   })())
 }
@@ -116,7 +116,8 @@ function ensureFailDaemon(): Promise<void> {
   return ensureScenarioDaemon()
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon }) => {
+  commitDaemon = daemon
   scenarioDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-wt-scenario-'))
   scenarioPlanFile = join(scenarioDir, 'plan.json')
   scenarioStateDir = join(scenarioDir, 'state')
@@ -138,7 +139,9 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await Promise.allSettled([commitDaemonReady, scenarioDaemonReady])
-  const uniqueDaemons = new Set([commitDaemon, runDaemon, failDaemon].filter(Boolean))
+  // commitDaemon is owned by the worker-scoped sharedCommitTest fixture; only stop
+  // file-private scenario daemons here.
+  const uniqueDaemons = new Set([runDaemon, failDaemon].filter(Boolean))
   for (const daemon of uniqueDaemons) {
     await daemon.stop()
   }
@@ -725,57 +728,59 @@ test('RFC-319 REPO-X3: 配置了排除模式之后，被排除的文件真的进
     expect(readBack['taskCommitExcludePatterns'], '排除规则没落进配置').toEqual(patterns)
   }
 
-  // ── A 组：规则**不**命中 agent 写的那个文件 ⇒ 照常提交并推送。
-  await dbPatterns(['*.trace'])
-  const remoteA = seedBareRemote('excl-a')
-  const branchA = 'rfc319-x3-a'
-  const taskA = await launchTask(commitDaemon, commitFixtures, {
-    name: 'rfc319-x3-a',
-    repoUrl: repoRemoteUrl(remoteA),
-    workingBranch: branchA,
-    autoCommitPush: true,
-  })
-  await waitForStatus(commitDaemon, taskA, 'done', '对照组任务没有跑完')
-  const rowA = (await nodeRuns(commitDaemon, taskA)).find((run) => run.commitPush !== null)
-  expect(rowA?.commitPush?.pushOutcome, '规则没命中却没推上去 ⇒ 对照组不成立').toBe('pushed')
-  expect(
-    runGit(['ls-tree', '-r', '--name-only', branchA], remoteA)
-      .split('\n')
-      .map((line) => line.trim()),
-    '对照组里 agent 写的文件没进提交 ⇒ 下面的对比失去意义',
-  ).toContain('e2e-change.txt')
+  try {
+    // ── A 组：规则**不**命中 agent 写的那个文件 ⇒ 照常提交并推送。
+    await dbPatterns(['*.trace'])
+    const remoteA = seedBareRemote('excl-a')
+    const branchA = 'rfc319-x3-a'
+    const taskA = await launchTask(commitDaemon, commitFixtures, {
+      name: 'rfc319-x3-a',
+      repoUrl: repoRemoteUrl(remoteA),
+      workingBranch: branchA,
+      autoCommitPush: true,
+    })
+    await waitForStatus(commitDaemon, taskA, 'done', '对照组任务没有跑完')
+    const rowA = (await nodeRuns(commitDaemon, taskA)).find((run) => run.commitPush !== null)
+    expect(rowA?.commitPush?.pushOutcome, '规则没命中却没推上去 ⇒ 对照组不成立').toBe('pushed')
+    expect(
+      runGit(['ls-tree', '-r', '--name-only', branchA], remoteA)
+        .split('\n')
+        .map((line) => line.trim()),
+      '对照组里 agent 写的文件没进提交 ⇒ 下面的对比失去意义',
+    ).toContain('e2e-change.txt')
 
-  // ── B 组：只把规则改成命中那个文件，其余一切不变 ⇒ 它必须被挡在提交之外。
-  await dbPatterns(['*.txt'])
-  const remoteB = seedBareRemote('excl-b')
-  const branchB = 'rfc319-x3-b'
-  const taskB = await launchTask(commitDaemon, commitFixtures, {
-    name: 'rfc319-x3-b',
-    repoUrl: repoRemoteUrl(remoteB),
-    workingBranch: branchB,
-    autoCommitPush: true,
-  })
-  await waitForStatus(commitDaemon, taskB, 'done', '排除组任务没有跑完')
-  const rowB = (await nodeRuns(commitDaemon, taskB)).find((run) => run.commitPush !== null)
-  expect(rowB?.commitPush, '排除组没有生成 commit&push 行 ⇒ 无从判断规则是否生效').toBeTruthy()
-  expect(
-    rowB!.commitPush!.pushOutcome,
-    '被排除之后仍然报「推送成功」⇒ 规则没有作用到真实提交内容上',
-  ).toBe('skipped-excluded')
-  expect(rowB!.commitPush!.commitSha, '什么都不该提交，却落了一个提交 sha').toBeNull()
-  expect(
-    rowB!.commitPush!.exclusions?.paths ?? [],
-    '回执里没有点名被排除的路径 ⇒ 用户无从知道自己的产出去哪了',
-  ).toContain('e2e-change.txt')
+    // ── B 组：只把规则改成命中那个文件，其余一切不变 ⇒ 它必须被挡在提交之外。
+    await dbPatterns(['*.txt'])
+    const remoteB = seedBareRemote('excl-b')
+    const branchB = 'rfc319-x3-b'
+    const taskB = await launchTask(commitDaemon, commitFixtures, {
+      name: 'rfc319-x3-b',
+      repoUrl: repoRemoteUrl(remoteB),
+      workingBranch: branchB,
+      autoCommitPush: true,
+    })
+    await waitForStatus(commitDaemon, taskB, 'done', '排除组任务没有跑完')
+    const rowB = (await nodeRuns(commitDaemon, taskB)).find((run) => run.commitPush !== null)
+    expect(rowB?.commitPush, '排除组没有生成 commit&push 行 ⇒ 无从判断规则是否生效').toBeTruthy()
+    expect(
+      rowB!.commitPush!.pushOutcome,
+      '被排除之后仍然报「推送成功」⇒ 规则没有作用到真实提交内容上',
+    ).toBe('skipped-excluded')
+    expect(rowB!.commitPush!.commitSha, '什么都不该提交，却落了一个提交 sha').toBeNull()
+    expect(
+      rowB!.commitPush!.exclusions?.paths ?? [],
+      '回执里没有点名被排除的路径 ⇒ 用户无从知道自己的产出去哪了',
+    ).toContain('e2e-change.txt')
 
-  // 最硬的一条：远端上根本没有这条分支——被排除的文件既没进提交，也没被推走。
-  expect(
-    branchesOf(remoteB),
-    '被排除的改动还是被推到了远端 ⇒ 排除规则只是回执上的装饰',
-  ).not.toContain(branchB)
-
-  // 收尾：把配置还原，免得同一个 daemon 上后面的用例继承一条排除规则。
-  await dbPatterns([])
+    // 最硬的一条：远端上根本没有这条分支——被排除的文件既没进提交，也没被推走。
+    expect(
+      branchesOf(remoteB),
+      '被排除的改动还是被推到了远端 ⇒ 排除规则只是回执上的装饰',
+    ).not.toContain(branchB)
+  } finally {
+    // 收尾：无论通过或失败都把配置还原，免得同一个 sharedCommitTest daemon 上后面的用例继承一条排除规则。
+    await dbPatterns([])
+  }
 })
 
 // ---------------------------------------------------------------------------

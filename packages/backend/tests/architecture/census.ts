@@ -249,6 +249,7 @@ const canonicalPackageUnitsCache = new Map<
 >()
 const canonicalDirTsFilesCache = new Map<string, readonly string[]>()
 const canonicalUnitByAbsPathCache = new Map<string, SourceUnit>()
+const canonicalSubdirUnitsCache = new Map<string, readonly SourceUnit[]>()
 let canonicalBackendTestUnitsCache: readonly SourceUnit[] | undefined
 const importEdgesCache = new WeakMap<SourceUnit, readonly ImportEdge[]>()
 
@@ -316,6 +317,27 @@ export function backendTestUnits(repoRoot: string = CANONICAL_REPO_ROOT): Source
     return [...built]
   }
   return walkTsFiles(testsRoot, [])
+    .sort()
+    .map((path) => sourceUnit(portable(relative(resolvedRoot, path)), readFileSync(path, 'utf8')))
+}
+
+/**
+ * RFC-704 T2a/T2b: Process-cached `SourceUnit` corpus for any repo-relative directory
+ * (e.g. `packages/backend/tests/architecture`, `e2e`). Non-canonical roots always walk fresh.
+ */
+export function packageUnits(repoRoot: string, relDir: string): SourceUnit[] {
+  const resolvedRoot = resolve(repoRoot)
+  const resolvedDir = resolve(resolvedRoot, relDir)
+  if (resolvedRoot === CANONICAL_REPO_ROOT && isInsideCanonicalRepo(resolvedDir)) {
+    const cached = canonicalSubdirUnitsCache.get(resolvedDir)
+    if (cached !== undefined) return [...cached]
+    const built = repoTsFiles(resolvedDir, resolvedRoot).map((path) =>
+      cachedSourceUnit(path, resolvedRoot),
+    )
+    canonicalSubdirUnitsCache.set(resolvedDir, built)
+    return [...built]
+  }
+  return walkTsFiles(resolvedDir, [])
     .sort()
     .map((path) => sourceUnit(portable(relative(resolvedRoot, path)), readFileSync(path, 'utf8')))
 }

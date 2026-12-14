@@ -16,6 +16,7 @@ import { tmpdir, totalmem } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import {
   assertTimingsMatchPlannedFiles,
+  DEFAULT_MIGRATION_FILE_MS,
   discoverBackendTests,
   filterBackendTestsByTier,
   isValidBackendTestPath,
@@ -33,6 +34,7 @@ import {
   isSqliteAppCorpusClusterFile,
   isSqliteGitHttpBatchFile,
   isSqliteGitSubprocessBatchFile,
+  isSqliteInMemoryCorpusClusterFile,
   partitionBackendCoreChannels,
   SHARED_CORPUS_CLUSTER_FILES,
 } from './backend-shared-pool'
@@ -558,7 +560,7 @@ export function splitMemoryHeavyUnits(
 ): ShardExecutionUnit[] {
   const exclusiveMode = options?.exclusive ?? true
   const heavy = new Set<string>(MEMORY_HEAVY_BACKEND_TEST_FILES)
-  const defaultWeightMs = tier === 'core' ? 1_000 : 10_000
+  const defaultWeightMs = tier === 'core' ? 1_000 : DEFAULT_MIGRATION_FILE_MS
   const weightOf = (file: string): number => {
     const known = weights[file]
     return typeof known === 'number' && Number.isFinite(known) && known >= 0
@@ -622,10 +624,12 @@ export function isHighMemoryExecutionUnit(unit: ShardExecutionUnit): boolean {
 export const SHARED_READONLY_REGULAR_TARGET_FILES = 60
 export const SHARED_READONLY_CORPUS_TARGET_FILES = 85
 export const SHARED_READONLY_CORPUS_MAX_CHUNKS = 2
+export const SHARED_SQLITE_APP_CORPUS_SPLIT_THRESHOLD_MS = 45_000
+export const ISOLATED_PG_SINGLE_FILE_THRESHOLD_MS = 5_000
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
 const SQLITE_APP_CHUNK_TARGET_FILES = 35
 const SHARED_PG_BATCH_TARGET_FILES = 14
-export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 4
+export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 2
 export const SHARED_SQLITE_GIT_HTTP_BATCH_TARGET_FILES = 8
 export const SHARED_SQLITE_GIT_SUBPROCESS_BATCH_TARGET_FILES = 12
 export const SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES = 4
@@ -710,14 +714,47 @@ export function splitReadOnlyClusteredChunks(
   return chunks
 }
 
-function splitAppClusteredChunks(
+export function splitAppClusteredChunks(
   files: readonly string[],
   weights: Readonly<Record<string, number>>,
   targetFiles: number,
   defaultWeightMs: number,
 ): Array<{ files: string[]; weightMs: number }> {
+  const weightOf = (file: string): number => {
+    const known = weights[file]
+    return typeof known === 'number' && Number.isFinite(known) && known >= 0
+      ? known
+      : defaultWeightMs
+  }
   const corpusFiles = files.filter((file) => isSqliteAppCorpusClusterFile(file))
   const regularFiles = files.filter((file) => !isSqliteAppCorpusClusterFile(file))
+  const chunks: Array<{ files: string[]; weightMs: number }> = []
+  if (corpusFiles.length > 0) {
+    const corpusWeightMs = corpusFiles.reduce((sum, file) => sum + weightOf(file), 0)
+    const baseCorpusChunks = Math.max(1, Math.ceil(corpusFiles.length / targetFiles))
+    // RFC-704 T1a: Split heavy app corpus blocks (> 45s across >= 2 files) into at most 2
+    // balanced LPT chunks so a single app corpus batch does not dominate Shard 3 wall time.
+    const corpusChunkCount =
+      corpusFiles.length >= 2 && corpusWeightMs > SHARED_SQLITE_APP_CORPUS_SPLIT_THRESHOLD_MS
+        ? Math.max(baseCorpusChunks, 2)
+        : baseCorpusChunks
+    chunks.push(...splitFilesLpt(corpusFiles, weights, corpusChunkCount, defaultWeightMs))
+  }
+  if (regularFiles.length > 0) {
+    const regularChunkCount = Math.max(1, Math.ceil(regularFiles.length / targetFiles))
+    chunks.push(...splitFilesLpt(regularFiles, weights, regularChunkCount, defaultWeightMs))
+  }
+  return chunks
+}
+
+function splitInMemoryClusteredChunks(
+  files: readonly string[],
+  weights: Readonly<Record<string, number>>,
+  targetFiles: number,
+  defaultWeightMs: number,
+): Array<{ files: string[]; weightMs: number }> {
+  const corpusFiles = files.filter((file) => isSqliteInMemoryCorpusClusterFile(file))
+  const regularFiles = files.filter((file) => !isSqliteInMemoryCorpusClusterFile(file))
   if (corpusFiles.length === 0 || regularFiles.length === 0) {
     const chunkCount = Math.max(1, Math.ceil(files.length / targetFiles))
     return splitFilesLpt(files, weights, chunkCount, defaultWeightMs)
@@ -780,7 +817,7 @@ export function buildShardExecutionUnits(options: {
   const { selectedFiles, tier, workers, weights } = options
   const env = options.baseEnv ?? {}
   const pgWorkers = Math.max(1, Math.min(options.pgWorkers ?? workers, workers))
-  const defaultWeightMs = tier === 'core' ? 1_000 : 10_000
+  const defaultWeightMs = tier === 'core' ? 1_000 : DEFAULT_MIGRATION_FILE_MS
   const weightOf = (file: string): number => {
     const known = weights[file]
     return typeof known === 'number' && Number.isFinite(known) && known >= 0
@@ -805,7 +842,7 @@ export function buildShardExecutionUnits(options: {
   //     `shared-pg-inmemory` and `shared-pg-app` (`sharedAppPool: true`, `pgSharedBatch: true`)
   //     using `eachProvider.ts`'s taint-evicted in-process PG database pool.
   // - On `tier === 'migration' || tier === 'all'`, AST-verified pure-SQLite release-upgrade matrix
-  //   files batch into `shared-sqlite-release-matrix` (`usesPg: false`, batchSize = 6).
+  //   files batch into `shared-sqlite-release-matrix` (`usesPg: false`, batchSize = 2).
   const allowPureSharedBatches = tier === 'core' || tier === 'all'
   const hasPostgresqlUrl = firstConfiguredPostgresqlUrl(env) !== undefined
   const allowFullSqliteCoreBatches =
@@ -934,11 +971,12 @@ export function buildShardExecutionUnits(options: {
         usesPg: false,
       })
     } else {
-      const chunkCount = Math.max(
-        1,
-        Math.ceil(activeSharedSqliteInMemory.length / SQLITE_INMEMORY_CHUNK_TARGET_FILES),
+      const chunks = splitInMemoryClusteredChunks(
+        activeSharedSqliteInMemory,
+        weights,
+        SQLITE_INMEMORY_CHUNK_TARGET_FILES,
+        defaultWeightMs,
       )
-      const chunks = splitFilesLpt(activeSharedSqliteInMemory, weights, chunkCount, defaultWeightMs)
       for (let idx = 0; idx < chunks.length; idx++) {
         const chunk = chunks[idx]!
         sharedUnits.push({
@@ -1174,20 +1212,46 @@ export function buildShardExecutionUnits(options: {
     const nonPgIsolated = isolatedFiles.filter((file) => isKnownPureSqliteBackendTest(file))
     const units: ShardExecutionUnit[] = [...sharedUnits]
     if (pgIsolated.length > 0) {
-      // RFC-696 T1b: split pgIsolated into fine-grained work-stealing buckets (up to
-      // max(2*pgWorkers, pgWorkers+3)) instead of only `pgWorkers` giant sequential buckets.
-      // Runtime PG concurrency remains strictly capped at `pgWorkers` via the PG slot semaphore.
-      const pgBucketCount = Math.min(pgIsolated.length, Math.max(pgWorkers * 2, pgWorkers + 3))
-      const pgBuckets = splitFilesLpt(pgIsolated, weights, pgBucketCount, defaultWeightMs)
-      for (let idx = 0; idx < pgBuckets.length; idx++) {
-        const bucket = pgBuckets[idx]!
+      // RFC-696 T1b / RFC-704 T1a: Split every pgIsolated file with measured weight >= 5s or
+      // unmeasured weight into an independent 1-file work-stealing unit so heavy PG tests never
+      // head-of-line block behind another heavy test; only known fast (< 5s) files share LPT
+      // buckets. Runtime PG concurrency remains strictly capped at `pgWorkers`.
+      const singlePgFiles: Array<{ file: string; weightMs: number }> = []
+      const smallPgFiles: string[] = []
+      for (const file of pgIsolated) {
+        const known = weights[file]
+        const hasKnownWeight = typeof known === 'number' && Number.isFinite(known) && known >= 0
+        if (!hasKnownWeight || known >= ISOLATED_PG_SINGLE_FILE_THRESHOLD_MS) {
+          singlePgFiles.push({ file, weightMs: hasKnownWeight ? known : defaultWeightMs })
+        } else {
+          smallPgFiles.push(file)
+        }
+      }
+      singlePgFiles.sort((a, b) => b.weightMs - a.weightMs || a.file.localeCompare(b.file))
+      let pgUnitIndex = 0
+      for (const entry of singlePgFiles) {
+        pgUnitIndex++
         units.push({
-          label: `isolated-pg-${idx + 1}`,
+          label: `isolated-pg-${pgUnitIndex}`,
           isolate: true,
-          files: bucket.files,
-          weightMs: bucket.weightMs,
+          files: [entry.file],
+          weightMs: entry.weightMs,
           usesPg: true,
         })
+      }
+      if (smallPgFiles.length > 0) {
+        const pgBucketCount = Math.min(smallPgFiles.length, Math.max(pgWorkers * 2, pgWorkers + 3))
+        const pgBuckets = splitFilesLpt(smallPgFiles, weights, pgBucketCount, defaultWeightMs)
+        for (const bucket of pgBuckets) {
+          pgUnitIndex++
+          units.push({
+            label: `isolated-pg-${pgUnitIndex}`,
+            isolate: true,
+            files: bucket.files,
+            weightMs: bucket.weightMs,
+            usesPg: true,
+          })
+        }
       }
     }
     if (nonPgIsolated.length > 0) {
@@ -1213,7 +1277,9 @@ export function buildShardExecutionUnits(options: {
   }
 
   if (sharedUnits.length === 0) {
-    const buckets = splitFilesLpt(isolatedFiles, weights, workers, defaultWeightMs)
+    const bucketCount =
+      tier === 'core' && workers > 1 ? Math.min(isolatedFiles.length, workers * 2) : workers
+    const buckets = splitFilesLpt(isolatedFiles, weights, bucketCount, defaultWeightMs)
     return buckets.map((bucket, idx) => ({
       label: `isolated-${idx + 1}`,
       isolate: true,
@@ -1283,19 +1349,239 @@ export function buildShardExecutionUnits(options: {
   let isolatedIndex = 0
   for (const bucket of isolatedBuckets) {
     if (bucket.files.length === 0) continue
-    bucket.files.sort((a, b) => a.localeCompare(b))
-    isolatedIndex++
-    units.push({
-      label: `isolated-${isolatedIndex}`,
-      isolate: true,
-      files: bucket.files,
-      weightMs: bucket.weightMs,
-      usesPg: bucket.files.some((file) => !isKnownPureSqliteBackendTest(file)),
-    })
+    // RFC-704 T1a: On core multi-worker shards, subdivide multi-file lane buckets into 2
+    // fine-grained LPT sub-buckets (up to 2 * workers total) so sibling workers steal slack
+    // dynamically while preserving the lane-preseeded makespan balance.
+    const subBuckets =
+      tier === 'core' && workers > 1 && bucket.files.length >= 2
+        ? splitFilesLpt(bucket.files, weights, 2, defaultWeightMs)
+        : [
+            {
+              files: [...bucket.files].sort((a, b) => a.localeCompare(b)),
+              weightMs: bucket.weightMs,
+            },
+          ]
+    for (const sub of subBuckets) {
+      isolatedIndex++
+      units.push({
+        label: `isolated-${isolatedIndex}`,
+        isolate: true,
+        files: sub.files,
+        weightMs: sub.weightMs,
+        usesPg: sub.files.some((file) => !isKnownPureSqliteBackendTest(file)),
+      })
+    }
   }
 
   units.sort((a, b) => b.weightMs - a.weightMs || a.label.localeCompare(b.label))
   return units
+}
+
+export type BackendCorePoolChannel =
+  | 'shared-readonly'
+  | 'shared-sqlite-migration'
+  | 'shared-sqlite-inmemory'
+  | 'shared-sqlite-app'
+  | 'shared-sqlite-git-http'
+  | 'shared-sqlite-git-subprocess'
+  | 'isolated'
+
+export interface BackendCoreExecutionChannelUnit {
+  readonly channel: 'shared' | 'isolated'
+  readonly poolChannel: BackendCorePoolChannel
+  readonly isolate: boolean
+  readonly files: readonly string[]
+  readonly weightMs: number
+  readonly env?: Readonly<Record<string, string>>
+  readonly timeoutMs?: number
+  readonly highMemory?: boolean
+}
+
+function poolChannelFromShardUnitLabel(label: string): BackendCorePoolChannel {
+  if (label === 'shared-readonly' || label.startsWith('shared-readonly-')) return 'shared-readonly'
+  if (label === 'shared-sqlite-migration') return 'shared-sqlite-migration'
+  if (label === 'shared-sqlite-inmemory' || label.startsWith('shared-sqlite-inmemory-')) {
+    return 'shared-sqlite-inmemory'
+  }
+  if (label === 'shared-sqlite-app' || label.startsWith('shared-sqlite-app-')) {
+    return 'shared-sqlite-app'
+  }
+  if (label === 'shared-sqlite-git-http' || label.startsWith('shared-sqlite-git-http-')) {
+    return 'shared-sqlite-git-http'
+  }
+  if (
+    label === 'shared-sqlite-git-subprocess' ||
+    label.startsWith('shared-sqlite-git-subprocess-')
+  ) {
+    return 'shared-sqlite-git-subprocess'
+  }
+  if (label.startsWith('memory-heavy-')) return 'shared-readonly'
+  return 'isolated'
+}
+
+/**
+ * RFC-704 T1c: Shared Core SQLite multi-channel planner reused by `run-backend-file-list.ts`
+ * (Windows platform suites / docs-fast-gate) and `run-backend-frontend-contract-tests.ts`.
+ * Enforces the exact same SQLite-only triple gate (`!hasPostgresqlUrl && AW_TEST_PROVIDERS==='sqlite'`),
+ * per-channel env flags (`AW_TEST_SHARED_APP_POOL`, `AW_TEST_SHARED_GIT_HTTP_BATCH`,
+ * `AW_TEST_BATCH_MIN_TIMEOUT_MS`), `--timeout=30000` for git batches, corpus clustering,
+ * and high-memory tagging as `run-backend-shard.ts`.
+ */
+export function partitionBackendCoreExecutionChannels(
+  files: readonly string[],
+  options?: {
+    readonly workers?: number
+    readonly sharedPool?: boolean
+    readonly weights?: Readonly<Record<string, number>>
+    readonly baseEnv?: Record<string, string | undefined>
+    readonly splitStandaloneSharedFiles?: ReadonlySet<string>
+  },
+): {
+  readonly shared: string[]
+  readonly isolated: string[]
+  readonly units: BackendCoreExecutionChannelUnit[]
+} {
+  const normalizedFiles: string[] = []
+  const seen = new Set<string>()
+  for (const file of files) {
+    const normalized = file.replaceAll('\\', '/')
+    if (!isValidBackendTestPath(normalized)) {
+      throw new Error(`Invalid backend test path: ${file}`)
+    }
+    if (seen.has(normalized)) {
+      throw new Error(`Duplicate backend test path: ${normalized}`)
+    }
+    seen.add(normalized)
+    normalizedFiles.push(normalized)
+  }
+
+  const workers = options?.workers ?? 1
+  if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
+    throw new Error(`Invalid workers count: ${workers}`)
+  }
+  const weights = options?.weights ?? {}
+  const weightOf = (file: string): number => {
+    const known = weights[file]
+    return typeof known === 'number' && Number.isFinite(known) && known >= 0 ? known : 1_500
+  }
+
+  if (options?.sharedPool === false) {
+    const sortedIsolated = [...normalizedFiles].sort((a, b) => a.localeCompare(b))
+    if (workers === 1) {
+      return {
+        shared: [],
+        isolated: sortedIsolated,
+        units: [
+          {
+            channel: 'isolated',
+            poolChannel: 'isolated',
+            isolate: true,
+            files: sortedIsolated,
+            weightMs: sortedIsolated.reduce((sum, file) => sum + weightOf(file), 0),
+          },
+        ],
+      }
+    }
+    const buckets = splitFilesLpt(
+      sortedIsolated,
+      weights,
+      Math.min(workers, sortedIsolated.length),
+      1_500,
+    )
+    return {
+      shared: [],
+      isolated: sortedIsolated,
+      units: buckets
+        .map((bucket) => ({
+          channel: 'isolated' as const,
+          poolChannel: 'isolated' as const,
+          isolate: true,
+          files: bucket.files,
+          weightMs: bucket.weightMs,
+        }))
+        .sort((a, b) => b.weightMs - a.weightMs || a.files[0]!.localeCompare(b.files[0]!)),
+    }
+  }
+
+  const baseEnv = options?.baseEnv ?? {}
+  const rawUnits = buildShardExecutionUnits({
+    selectedFiles: normalizedFiles,
+    tier: 'core',
+    coverage: false,
+    workers,
+    weights,
+    baseEnv,
+  })
+  const splitHeavyUnits =
+    workers > 1 ? splitMemoryHeavyUnits(rawUnits, weights, 'core', { exclusive: false }) : rawUnits
+
+  const extraStandalone = options?.splitStandaloneSharedFiles
+  const expandedUnits: ShardExecutionUnit[] = []
+  for (const unit of splitHeavyUnits) {
+    if (
+      workers > 1 &&
+      !unit.isolate &&
+      extraStandalone &&
+      extraStandalone.size > 0 &&
+      unit.files.length > 1 &&
+      unit.files.some((file) => extraStandalone.has(file))
+    ) {
+      const taken = unit.files.filter((file) => extraStandalone.has(file))
+      const kept = unit.files.filter((file) => !extraStandalone.has(file))
+      for (const file of taken) {
+        expandedUnits.push({
+          ...unit,
+          files: [file],
+          weightMs: weightOf(file),
+        })
+      }
+      if (kept.length > 0) {
+        expandedUnits.push({
+          ...unit,
+          files: kept,
+          weightMs: kept.reduce((sum, file) => sum + weightOf(file), 0),
+        })
+      }
+    } else {
+      expandedUnits.push(unit)
+    }
+  }
+
+  const channelUnits: BackendCoreExecutionChannelUnit[] = expandedUnits.map((unit) => {
+    const unitEnv: Record<string, string> = {}
+    if (unit.sharedAppPool === true) unitEnv.AW_TEST_SHARED_APP_POOL = '1'
+    if (unit.sharedGitHttpBatch === true) unitEnv.AW_TEST_SHARED_GIT_HTTP_BATCH = '1'
+    if (unit.timeoutMs !== undefined && unit.timeoutMs > 0) {
+      unitEnv.AW_TEST_BATCH_MIN_TIMEOUT_MS = String(unit.timeoutMs)
+    }
+    const poolChannel = unit.isolate ? 'isolated' : poolChannelFromShardUnitLabel(unit.label)
+    const highMemory = isHighMemoryExecutionUnit(unit)
+    return {
+      channel: unit.isolate ? 'isolated' : 'shared',
+      poolChannel,
+      isolate: unit.isolate,
+      files: unit.files,
+      weightMs: unit.weightMs,
+      ...(Object.keys(unitEnv).length > 0 ? { env: unitEnv } : {}),
+      ...(unit.timeoutMs !== undefined ? { timeoutMs: unit.timeoutMs } : {}),
+      ...(highMemory ? { highMemory: true } : {}),
+    }
+  })
+
+  if (workers > 1) {
+    channelUnits.sort((a, b) => b.weightMs - a.weightMs || a.files[0]!.localeCompare(b.files[0]!))
+  }
+
+  const shared = channelUnits
+    .filter((unit) => !unit.isolate)
+    .flatMap((unit) => unit.files)
+    .sort((a, b) => a.localeCompare(b))
+  const isolated = channelUnits
+    .filter((unit) => unit.isolate)
+    .flatMap((unit) => unit.files)
+    .sort((a, b) => a.localeCompare(b))
+
+  return { shared, isolated, units: channelUnits }
 }
 
 function buildSingleWorkerUnitEnv(

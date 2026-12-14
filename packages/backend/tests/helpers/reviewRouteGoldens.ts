@@ -60,6 +60,7 @@ import { o2Ports } from './o2Closure'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { agentFixture, nodeRunFixture, taskFixture, workflowFixture } from './model'
 import type { ProviderHarness } from './eachProvider'
+import { dumpGoldenDb } from './goldenDbSnapshot'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 // ---------------------------------------------------------------- instrumentation
@@ -407,40 +408,9 @@ function mechanics(world: World) {
 }
 
 // ---------------------------------------------------------------- recording
-interface RawExecute {
-  execute(query: ReturnType<typeof sql.raw>): Promise<Iterable<unknown>>
-}
-async function tableNames(harness: ProviderHarness): Promise<string[]> {
-  if (harness.applicationBinding.provider === 'sqlite') {
-    const rows = harness.applicationBinding.db.$client
-      .query(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-      )
-      .all() as { name: string }[]
-    return rows.map((row) => row.name)
-  }
-  const rows = await (harness.applicationBinding.db as unknown as RawExecute).execute(
-    sql.raw(
-      "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
-    ),
-  )
-  return [...rows].map((row) => (row as { name: string }).name)
-}
+const serializeGoldenRow = (row: unknown) => JSON.stringify(clone(row))
 async function dump(harness: ProviderHarness): Promise<Record<string, string[]>> {
-  const out: Record<string, string[]> = {}
-  for (const name of await tableNames(harness)) {
-    let rows: unknown[]
-    if (harness.applicationBinding.provider === 'sqlite')
-      rows = harness.applicationBinding.db.$client.query(`SELECT * FROM "${name}"`).all()
-    else
-      rows = [
-        ...(await (harness.applicationBinding.db as unknown as RawExecute).execute(
-          sql.raw(`SELECT * FROM "${name}"`),
-        )),
-      ]
-    out[name] = rows.map((row) => JSON.stringify(clone(row))).sort()
-  }
-  return out
+  return await dumpGoldenDb(harness, serializeGoldenRow)
 }
 function diff(before: Record<string, string[]>, after: Record<string, string[]>) {
   const out: Record<string, { removed: string[]; added: string[] }> = {}

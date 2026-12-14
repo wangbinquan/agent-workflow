@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MindmapNodeSummary } from '@/lib/clarify/mindmap/projection'
 import { NoticeBanner } from '@/components/NoticeBanner'
@@ -34,7 +43,7 @@ import {
   type MindmapPalette,
 } from '@/lib/clarify/mindmap/draw'
 
-interface Props {
+export interface MindmapCanvasProps {
   rootId: string
   topologyRevision: string | number
   nodes: readonly MindmapNodeSummary[]
@@ -53,13 +62,27 @@ interface Props {
   panelOpen?: boolean
 }
 
+/**
+ * Test-only override context (defaults to `null` — zero runtime impact in production).
+ * Allows shared-DOM tests to inject lightweight canvas stubs without `vi.mock`.
+ */
+export const MindmapCanvasOverrideContext = createContext<
+  ((props: MindmapCanvasProps) => ReactNode) | null
+>(null)
+
 const sameCamera = (a: MindmapCamera, b: MindmapCamera) =>
   a.x === b.x && a.y === b.y && a.zoom === b.zoom
 const reducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function MindmapCanvas(props: Props) {
+export function MindmapCanvas(props: MindmapCanvasProps) {
+  const override = useContext(MindmapCanvasOverrideContext)
+  if (override !== null) return override(props)
+  return <MindmapCanvasImpl {...props} />
+}
+
+function MindmapCanvasImpl(props: MindmapCanvasProps) {
   const { t } = useTranslation()
   const surface = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)

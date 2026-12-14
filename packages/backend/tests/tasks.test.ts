@@ -11,7 +11,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { TasksListWsMessage, WorkflowDefinition } from '@agent-workflow/shared'
-import { afterEach, beforeEach, expect, test, beforeAll } from 'bun:test'
+import { afterAll, afterEach, beforeEach, expect, test, beforeAll } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { Hono } from 'hono'
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -42,17 +42,18 @@ interface Harness {
 }
 
 let tasksTemplateRepoPromise: Promise<string> | null = null
+let tasksTemplateRepoDir: string | null = null
+afterAll(() => {
+  const dir = tasksTemplateRepoDir
+  tasksTemplateRepoDir = null
+  tasksTemplateRepoPromise = null
+  if (dir !== null) rmSync(dir, { recursive: true, force: true })
+})
 function getTasksTemplateRepo(): Promise<string> {
   if (tasksTemplateRepoPromise !== null) return tasksTemplateRepoPromise
   tasksTemplateRepoPromise = (async () => {
     const dir = mkdtempSync(join(tmpdir(), 'aw-tasks-repo-tpl-'))
-    process.once('exit', () => {
-      try {
-        rmSync(dir, { recursive: true, force: true })
-      } catch {
-        // best-effort process-exit cleanup
-      }
-    })
+    tasksTemplateRepoDir = dir
     await runGit(dir, ['init', '-q', '-b', 'main'])
     await runGit(dir, ['config', 'gc.auto', '0'])
     await runGit(dir, ['config', 'maintenance.auto', 'false'])

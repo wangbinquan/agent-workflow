@@ -25,6 +25,8 @@ import {
 } from '../src/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import { startGitHttpRemote, remoteUrlFor } from './helpers/gitHttpRemote'
 import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
+import { runGit } from '../src/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
 
 // RUN_GIT_NETWORK gate (P0 test-tier fortification): this suite cold-clones a
 // real bare repo with `--recurse-submodules` over `file://` URLs (and recurses
@@ -37,17 +39,9 @@ import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-con
 const RUN_GIT_NETWORK = process.env.RUN_GIT_NETWORK === '1'
 
 async function gitCmd(cwd: string, ...args: string[]): Promise<void> {
-  const proc = Bun.spawn({
-    cmd: ['git', ...args],
-    cwd,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-  })
-  const exitCode = await proc.exited
-  if (exitCode !== 0) {
-    const stderr = await new Response(proc.stderr).text()
-    throw new Error(`git ${args.join(' ')} failed: ${stderr}`)
+  const res = await runGit(cwd, args)
+  if (res.exitCode !== 0) {
+    throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`)
   }
 }
 
@@ -105,7 +99,7 @@ beforeAll(async () => {
 describe.skipIf(!RUN_GIT_NETWORK)('gitRepoCache RFC-034 submodule recursion', () => {
   let appHome: string
   let fix: { root: string; parentUrl: string; childBare: string }
-  let savedGlobal: string | undefined
+  const scopedEnv = useScopedEnv()
   let configHome: string
 
   beforeEach(async () => {
@@ -119,14 +113,12 @@ describe.skipIf(!RUN_GIT_NETWORK)('gitRepoCache RFC-034 submodule recursion', ()
     configHome = mkdtempSync(join(tmpdir(), 'aw-grc-sub-cfg-'))
     const gitconfig = join(configHome, '.gitconfig')
     writeFileSync(gitconfig, '[protocol "file"]\n  allow = always\n', 'utf-8')
-    savedGlobal = process.env.GIT_CONFIG_GLOBAL
-    process.env.GIT_CONFIG_GLOBAL = gitconfig
+    scopedEnv.set('GIT_CONFIG_GLOBAL', gitconfig)
     fix = await buildFixture()
   })
 
   afterEach(() => {
-    if (savedGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-    else process.env.GIT_CONFIG_GLOBAL = savedGlobal
+    scopedEnv.restore()
     try {
       rmSync(configHome, { recursive: true, force: true })
     } catch {
@@ -171,7 +163,7 @@ describeEachProvider('RFC-359 submodule repository store', (harness) => {
     let db: PersistenceDb
     let appHome: string
     let fix: { root: string; parentUrl: string; childBare: string }
-    let savedGlobal: string | undefined
+    const scopedEnv = useScopedEnv()
     let configHome: string
 
     beforeEach(async () => {
@@ -186,14 +178,12 @@ describeEachProvider('RFC-359 submodule repository store', (harness) => {
       configHome = mkdtempSync(join(tmpdir(), 'aw-grc-sub-cfg-'))
       const gitconfig = join(configHome, '.gitconfig')
       writeFileSync(gitconfig, '[protocol "file"]\n  allow = always\n', 'utf-8')
-      savedGlobal = process.env.GIT_CONFIG_GLOBAL
-      process.env.GIT_CONFIG_GLOBAL = gitconfig
+      scopedEnv.set('GIT_CONFIG_GLOBAL', gitconfig)
       fix = await buildFixture()
     })
 
     afterEach(() => {
-      if (savedGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-      else process.env.GIT_CONFIG_GLOBAL = savedGlobal
+      scopedEnv.restore()
       try {
         rmSync(configHome, { recursive: true, force: true })
       } catch {

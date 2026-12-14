@@ -1,6 +1,7 @@
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import {
@@ -13,57 +14,55 @@ import { runHostedEpochSwitchJob, verifyHostedEpochSwitch } from '@/bootstrap/ep
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
+import type { SupportedSourceManifest } from '@/platform/persistence/migration/supportedSources'
 import type { EpochSwitchPlanView } from '@/modules/system-operations/public/types'
 import {
-  describeV3Providers,
-  describeV3CrossProvider,
-  type V3Harness,
-} from './helpers/rfc395V3Harness'
-import { createRfc395FixtureDatabase } from './helpers/rfc395FixturePostgresql'
-import { resolvePostgresqlTestUrlEnv } from './helpers/eachProvider'
+  openIsolatedV1Source,
+  type IsolatedV1Source,
+  type V1Harness,
+} from './helpers/rfc395V1Harness'
+import { writeV2SourceRows } from './helpers/rfc395V2SourceRows'
+import type { V2Harness } from './helpers/rfc395V2Harness'
+import {
+  createRfc395FixtureDatabase,
+  createRfc395FixtureRuntime,
+} from './helpers/rfc395FixturePostgresql'
+import { prepareRfc395SourceManifest } from './helpers/rfc395SourceManifestFixture'
+import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
+import { seedFrozenPostgresqlSource } from './helpers/rfc395V3/sourceSeeds'
 
 // These entry journeys compile all frozen catalogs, convert, restart and verify on real PG.
+// RFC-704 T3a: run the 5 independent scratch-DB journeys concurrently with bounded concurrency 3
+// while keeping every test title, assertion, and isolated source/target/scratch DB unchanged.
 setDefaultTimeout(120_000)
 
-async function productionOptions(h: V3Harness) {
-  const base = process.env[resolvePostgresqlTestUrlEnv(process.env)!]!
-  const scratch = await createRfc395FixtureDatabase(base)
-  const sourceUrl = new URL(base)
-  if (h.sourceProvider === 'postgresql')
-    sourceUrl.pathname = `/${(await h.source.sourceHarness.native.execute('SELECT current_database() AS name'))[0]!.name}`
-  const targetUrl = new URL(base)
-  targetUrl.pathname = `/${(await h.target.execute('SELECT current_database() AS name'))[0]!.name}`
-  const env = {
-    ...process.env,
-    CIC_SOURCE_URL: sourceUrl.toString(),
-    CIC_TARGET_URL: targetUrl.toString(),
-    CIC_SCRATCH_URL: scratch.url,
-  }
-  const options: LocalEpochSwitchOptions = {
-    appHome: h.appHome,
-    config: resolveConfigurationValue(
-      h.sourceProvider === 'postgresql'
-        ? { database: { provider: 'postgresql', urlEnv: 'CIC_SOURCE_URL' } }
-        : {},
-    ),
-    env,
-    head: persistenceHead(),
-    catalogArtifacts: () => persistencePostgresqlCatalogs(),
-    sourceBornOnPostgresql: true,
-  }
-  return { options, env, scratch }
+const PRODUCTION_MANIFEST_CONCURRENCY = 3
+
+interface ProductionCaseHarness {
+  readonly sourceProvider: DatabaseProvider
+  readonly source: IsolatedV1Source
+  readonly seedRequired: () => Promise<void>
+  readonly appHome: string
+  readonly pointerPath: string
+  readonly options: LocalEpochSwitchOptions
+  readonly env: Record<string, string | undefined>
+  readonly scratchUrl: string
 }
+
 const planInput = {
   target: { provider: 'postgresql' as const, urlEnv: 'CIC_TARGET_URL' },
   scratchUrlEnv: 'CIC_SCRATCH_URL',
 }
-function catalogFile(h: V3Harness, operationId: string): string {
-  const root = join(h.appHome, 'database-migrations', operationId, 'source-catalogs')
+
+function catalogFile(appHome: string, operationId: string): string {
+  const root = join(appHome, 'database-migrations', operationId, 'source-catalogs')
   const files = readdirSync(root)
   expect(files).toHaveLength(1)
   return join(root, files[0]!)
 }
+
 async function runAndVerify(options: LocalEpochSwitchOptions, plan: EpochSwitchPlanView) {
   expect(plan.plan.payload.blocks).toEqual([])
   // Separate compositions model separate CLI invocations; neither injects a manifest.
@@ -80,30 +79,134 @@ async function runAndVerify(options: LocalEpochSwitchOptions, plan: EpochSwitchP
   ).toBe('verified')
 }
 
-describeV3Providers(
-  'production epoch-1 PostgreSQL source manifest',
-  (h) => {
-    if (h.sourceProvider !== 'postgresql') return
+async function withProductionCase(
+  baseUrl: string,
+  sourceProvider: DatabaseProvider,
+  getManifest: (provider: DatabaseProvider) => Promise<SupportedSourceManifest>,
+  fn: (c: ProductionCaseHarness) => Promise<void>,
+): Promise<void> {
+  const appHome = mkdtempSync(join(tmpdir(), 'aw-prod-manifest-'))
+  const [source, target, scratch] = await Promise.all([
+    openIsolatedV1Source({
+      provider: sourceProvider,
+      sourceUrl: sourceProvider === 'postgresql' ? baseUrl : undefined,
+      manifest: () => getManifest(sourceProvider),
+    }),
+    createRfc395FixtureDatabase(baseUrl),
+    createRfc395FixtureDatabase(baseUrl),
+  ])
+  try {
+    const seedAdapter = {
+      sourceHarness: source as unknown as V1Harness,
+      write: (table: string, rows: Parameters<typeof writeV2SourceRows>[2]) =>
+        writeV2SourceRows(source as unknown as V1Harness, table, rows),
+    } as unknown as V2Harness
+    const buildOptions = async (): Promise<ProductionCaseHarness> => {
+      const sourceUrl = new URL(baseUrl)
+      if (sourceProvider === 'postgresql') {
+        sourceUrl.pathname = `/${(await source.native.execute('SELECT current_database() AS name'))[0]!.name}`
+      }
+      const env: Record<string, string | undefined> = {
+        ...process.env,
+        CIC_SOURCE_URL: sourceUrl.toString(),
+        CIC_TARGET_URL: target.url,
+        CIC_SCRATCH_URL: scratch.url,
+      }
+      const options: LocalEpochSwitchOptions = {
+        appHome,
+        config: resolveConfigurationValue(
+          sourceProvider === 'postgresql'
+            ? { database: { provider: 'postgresql', urlEnv: 'CIC_SOURCE_URL' } }
+            : {},
+        ),
+        env,
+        head: persistenceHead(),
+        catalogArtifacts: () => persistencePostgresqlCatalogs(),
+        sourceBornOnPostgresql: true,
+      }
+      return {
+        sourceProvider,
+        source,
+        seedRequired: () => seedRequiredRows(seedAdapter),
+        appHome,
+        pointerPath: join(appHome, 'database-generation.json'),
+        options,
+        env,
+        scratchUrl: scratch.url,
+      }
+    }
+    // Note: source.install() runs inside fn (for PG it creates/clones the source DB), so
+    // `options` must read `current_database()` AFTER `source.install()`. Pass a thin proxy
+    // that resolves `options` once `source.install()` has run.
+    let initialized: ProductionCaseHarness | undefined
+    const ensureInitialized = async () => {
+      if (!initialized) initialized = await buildOptions()
+      return initialized
+    }
+    const proxy: ProductionCaseHarness = {
+      sourceProvider,
+      source,
+      seedRequired: () => seedRequiredRows(seedAdapter),
+      appHome,
+      pointerPath: join(appHome, 'database-generation.json'),
+      scratchUrl: scratch.url,
+      get options(): LocalEpochSwitchOptions {
+        if (!initialized) throw new Error('production case options accessed before install')
+        return initialized.options
+      },
+      get env(): Record<string, string | undefined> {
+        if (!initialized) throw new Error('production case env accessed before install')
+        return initialized.env
+      },
+    }
+    // Wrap source.install so `options`/`env` are populated immediately after installing,
+    // and seed PostgreSQL epoch-1 required family-cutover rows just like `describeV3Providers`.
+    const originalInstall = source.install.bind(source)
+    ;(source as { install: IsolatedV1Source['install'] }).install = async (which) => {
+      const version = await originalInstall(which)
+      if (sourceProvider === 'postgresql') await seedFrozenPostgresqlSource(seedAdapter, version)
+      initialized = undefined
+      await ensureInitialized()
+      return version
+    }
+    await fn(proxy)
+  } finally {
+    await Promise.allSettled([source.close(), target.drop(), scratch.drop()])
+    rmSync(appHome, { recursive: true, force: true })
+  }
+}
 
-    test('default local composition identifies, freezes, converts and verifies the real source', async () => {
-      await h.source.install()
-      await seedRequiredRows(h.source)
-      const { options, scratch } = await productionOptions(h)
-      const reference = new SQL(scratch.url, { max: 1 })
+type CaseId =
+  | 'local-default'
+  | 'bound-backup'
+  | 'refuses-negative'
+  | 'hosted-pre-seq'
+  | 'cross-restore'
+
+async function runCase(
+  id: CaseId,
+  baseUrl: string,
+  getManifest: (provider: DatabaseProvider) => Promise<SupportedSourceManifest>,
+): Promise<void> {
+  if (id === 'local-default') {
+    await withProductionCase(baseUrl, 'postgresql', getManifest, async (c) => {
+      await c.source.install('head')
+      await c.seedRequired()
+      const reference = new SQL(c.scratchUrl, { max: 1 })
       try {
-        const before = await h.source.sourceHarness.fingerprint()
-        const plan = await composeLocalEpochSwitch(options).plan(planInput)
+        const before = await c.source.fingerprint()
+        const plan = await composeLocalEpochSwitch(c.options).plan(planInput)
         expect(plan.plan.payload.source.provider).toBe('postgresql')
         expect(plan.plan.payload.source.sourceVersion).toStartWith('postgresql:')
-        expect(existsSync(catalogFile(h, plan.operationId))).toBe(true)
+        expect(existsSync(catalogFile(c.appHome, plan.operationId))).toBe(true)
         expect(
           await reference.unsafe(
             "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'agent_workflow%'",
           ),
         ).toHaveLength(0)
-        await runAndVerify(options, plan)
-        expect(await h.source.sourceHarness.fingerprint()).toEqual(before)
-        expect(readGenerationPointerV2(h.pointerPath).payload).toMatchObject({
+        await runAndVerify(c.options, plan)
+        expect(await c.source.fingerprint()).toEqual(before)
+        expect(readGenerationPointerV2(c.pointerPath).payload).toMatchObject({
           provider: 'postgresql',
           schemaEpoch: 2,
           role: 'converted',
@@ -111,54 +214,56 @@ describeV3Providers(
         })
       } finally {
         await reference.close()
-        await scratch.drop()
       }
     })
+    return
+  }
 
-    test('bound old PostgreSQL backup uses the same manifest before journal creation and at run', async () => {
-      const version = await h.source.install()
-      await seedRequiredRows(h.source)
-      const backup = await h.source.sourceHarness.backup(version)
-      const { options, scratch } = await productionOptions(h)
+  if (id === 'bound-backup') {
+    await withProductionCase(baseUrl, 'postgresql', getManifest, async (c) => {
+      const version = await c.source.install('head')
+      await c.seedRequired()
+      const backup = await c.source.backup(version)
       try {
         expect(existsSync(join(backup.artifactRoot, 'source-evidence/binding.json'))).toBe(true)
-        const plan = await composeLocalEpochSwitch(options).restoreBackup({
+        const plan = await composeLocalEpochSwitch(c.options).restoreBackup({
           ...planInput,
           artifact: backup.artifactRoot,
         })
         expect(plan.plan.payload.role).toBe('restored')
         expect(plan.plan.payload.source.provider).toBe('postgresql')
-        await runAndVerify(options, plan)
-        expect(readGenerationPointerV2(h.pointerPath).payload.role).toBe('restored')
+        await runAndVerify(c.options, plan)
+        expect(readGenerationPointerV2(c.pointerPath).payload.role).toBe('restored')
       } finally {
         backup.close()
-        await scratch.drop()
       }
     })
+    return
+  }
 
-    test('default composition refuses occupied references, unknown physical catalogs and changed cache', async () => {
-      await h.source.install()
-      const { options, scratch } = await productionOptions(h)
-      const reference = new SQL(scratch.url, { max: 1 })
+  if (id === 'refuses-negative') {
+    await withProductionCase(baseUrl, 'postgresql', getManifest, async (c) => {
+      await c.source.install('head')
+      const reference = new SQL(c.scratchUrl, { max: 1 })
       const request = {
         scratchOwner: 'dbm_e2_production_negative',
         scratchProfileRef: 'env:CIC_SCRATCH_URL',
         location: { kind: 'postgresql-database' as const, profileRef: 'env:CIC_SOURCE_URL' },
-        operationRoot: join(h.appHome, 'negative-source'),
+        operationRoot: join(c.appHome, 'negative-source'),
         emptyTables: [],
       }
-      const discover = () => composeLocalEpochSwitchDependencies(options).source.discover(request)
+      const discover = () => composeLocalEpochSwitchDependencies(c.options).source.discover(request)
       try {
-        const before = await h.source.sourceHarness.fingerprint()
+        const before = await c.source.fingerprint()
         await reference.unsafe('CREATE TABLE public.occupied_reference (id integer)')
         await expect(discover()).rejects.toThrow('scratch-not-empty')
-        expect(await h.source.sourceHarness.fingerprint()).toEqual(before)
+        expect(await c.source.fingerprint()).toEqual(before)
         await reference.unsafe('DROP TABLE public.occupied_reference')
         const source = await discover()
         await source.close()
-        const path = catalogFile(h, request.scratchOwner)
+        const path = catalogFile(c.appHome, request.scratchOwner)
         const bytes = readFileSync(path)
-        await h.source.sourceHarness.native.execute(
+        await c.source.native.execute(
           'ALTER TABLE agent_workflow.maintenance_state ADD COLUMN unknown_catalog_column text',
         )
         await expect(discover()).rejects.toMatchObject({ category: 'source-blocked' })
@@ -168,22 +273,15 @@ describeV3Providers(
         await expect(discover()).rejects.toThrow('reference catalog cache differs')
       } finally {
         await reference.close()
-        await scratch.drop()
       }
     })
-  },
-  { initialSourceVersion: 'head' },
-)
+    return
+  }
 
-describeV3Providers(
-  'production epoch-1 PostgreSQL source manifest (hosted pre-seq)',
-  (h) => {
-    if (h.sourceProvider !== 'postgresql') return
-
-    test('real hosted entry persists its reference catalogs across Job scratch loss, run and verify', async () => {
-      await h.source.install('pre-seq')
-      await seedRequiredRows(h.source)
-      const { env, scratch } = await productionOptions(h)
+  if (id === 'hosted-pre-seq') {
+    await withProductionCase(baseUrl, 'postgresql', getManifest, async (c) => {
+      await c.source.install('pre-seq')
+      await c.seedRequired()
       const artifacts = new Map<string, { bytes: string; digest: string }>()
       let pointsAt = 'source'
       let prepared = false
@@ -229,14 +327,14 @@ describeV3Providers(
       })
       const jobEnv = {
         CS_DATABASE_MIGRATION_OPERATION_ID: 'dbm_e2_production_hosted',
-        CS_DATABASE_MIGRATION_SOURCE_URL: env.CIC_SOURCE_URL,
-        CS_DATABASE_MIGRATION_TARGET_URL: env.CIC_TARGET_URL,
-        CS_DATABASE_MIGRATION_SCRATCH_URL: scratch.url,
+        CS_DATABASE_MIGRATION_SOURCE_URL: c.env.CIC_SOURCE_URL,
+        CS_DATABASE_MIGRATION_TARGET_URL: c.env.CIC_TARGET_URL,
+        CS_DATABASE_MIGRATION_SCRATCH_URL: c.scratchUrl,
         CS_DATABASE_MIGRATION_SOURCE_GENERATION: 'dbg_hosted_source',
         CS_DATABASE_MIGRATION_SOURCE_BORN_ON_POSTGRESQL: '1',
         CS_DATABASE_MIGRATION_FREEZE_REFERENCE: 'fixture-freeze',
         CS_DATABASE_MIGRATION_CONTROL_URL: server.url.toString(),
-        CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(h.appHome, 'job-one'),
+        CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(c.appHome, 'job-one'),
       }
       try {
         const line = await runHostedEpochSwitchJob(jobEnv, composeHostedEpochJobEntry(jobEnv))
@@ -260,7 +358,7 @@ describeV3Providers(
         expect(chunks.length).toBeGreaterThan(2)
         for (const [, chunk] of chunks)
           expect(Buffer.from(chunk.bytes, 'base64').byteLength).toBeLessThanOrEqual(4 * 1024 * 1024)
-        const upgraded = new SQL(scratch.url, { max: 1 })
+        const upgraded = new SQL(c.scratchUrl, { max: 1 })
         try {
           expect(
             (await upgraded.unsafe("SELECT to_regclass('agent_workflow.node_runs') AS name"))[0]!
@@ -272,7 +370,7 @@ describeV3Providers(
         rmSync(jobEnv.CS_DATABASE_MIGRATION_SCRATCH_ROOT, { recursive: true, force: true })
         const resumed = {
           ...jobEnv,
-          CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(h.appHome, 'job-two'),
+          CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(c.appHome, 'job-two'),
           CS_DATABASE_MIGRATION_ACTION: 'run',
           CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
         }
@@ -287,39 +385,153 @@ describeV3Providers(
         expect(artifacts.get(catalogNames[0]!)).toEqual(originalCatalog)
       } finally {
         await server.stop(true)
-        await scratch.drop()
       }
     })
-  },
-  { initialSourceVersion: 'pre-seq' },
-)
+    return
+  }
 
-describeV3CrossProvider(
-  'production SQLite-origin artifact with PostgreSQL scratch',
-  (h) => {
-    test('default restore composition identifies the upgraded scratch and reopens it at run', async () => {
-      const version = await h.source.install('pre-seq')
-      const backup = await h.source.sourceHarness.backup(version)
-      const { options, scratch } = await productionOptions(h)
-      try {
-        const plan = await composeLocalEpochSwitch(options).restoreBackup({
-          ...planInput,
-          artifact: backup.artifactRoot,
-        })
-        expect(plan.plan.payload.source.provider).toBe('sqlite')
-        expect(plan.plan.payload.source.location).toMatchObject({
-          kind: 'backup',
-          sourceKind: 'logical-artifact',
-        })
-        const catalog = readFileSync(catalogFile(h, plan.operationId))
-        await runAndVerify(options, plan)
-        expect(readFileSync(catalogFile(h, plan.operationId))).toEqual(catalog)
-        expect(readGenerationPointerV2(h.pointerPath).payload.role).toBe('restored')
-      } finally {
-        backup.close()
-        await scratch.drop()
+  // cross-restore
+  await withProductionCase(baseUrl, 'sqlite', getManifest, async (c) => {
+    const version = await c.source.install('pre-seq')
+    const backup = await c.source.backup(version)
+    try {
+      const plan = await composeLocalEpochSwitch(c.options).restoreBackup({
+        ...planInput,
+        artifact: backup.artifactRoot,
+      })
+      expect(plan.plan.payload.source.provider).toBe('sqlite')
+      expect(plan.plan.payload.source.location).toMatchObject({
+        kind: 'backup',
+        sourceKind: 'logical-artifact',
+      })
+      const catalog = readFileSync(catalogFile(c.appHome, plan.operationId))
+      await runAndVerify(c.options, plan)
+      expect(readFileSync(catalogFile(c.appHome, plan.operationId))).toEqual(catalog)
+      expect(readGenerationPointerV2(c.pointerPath).payload.role).toBe('restored')
+    } finally {
+      backup.close()
+    }
+  })
+}
+
+const activeProviders = resolveTestProviders(process.env)
+const runPg = activeProviders.includes('postgresql')
+const runCross = runPg && activeProviders.includes('sqlite')
+
+if (runPg) {
+  const scheduledCases: CaseId[] = [
+    'local-default',
+    'bound-backup',
+    'refuses-negative',
+    'hosted-pre-seq',
+    ...(runCross ? (['cross-restore'] as const) : []),
+  ]
+  const outcomes = new Map<CaseId, PromiseSettledResult<void>>()
+  let batchRun: Promise<void> | undefined
+
+  const ensureBatchExecuted = () => {
+    if (batchRun) return batchRun
+    batchRun = (async () => {
+      const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
+      const baseUrl = urlEnv ? process.env[urlEnv] : undefined
+      if (!baseUrl) {
+        throw new Error(
+          'PostgreSQL test URL environment variable is required for production manifest tests',
+        )
       }
+      const manifests = new Map<DatabaseProvider, Promise<SupportedSourceManifest>>()
+      const getManifest = (provider: DatabaseProvider) => {
+        let pending = manifests.get(provider)
+        if (!pending) {
+          pending = (async () => {
+            if (provider === 'sqlite') {
+              return prepareRfc395SourceManifest({ provider: 'sqlite' })
+            }
+            const refDb = await createRfc395FixtureDatabase(baseUrl)
+            const refRuntime = createRfc395FixtureRuntime({
+              generationId: 'dbg_rfc395_prod_manifest_ref',
+              config: {
+                provider: 'postgresql',
+                urlEnv: 'PROD_MANIFEST_REF_URL',
+                poolMax: 1,
+                connectTimeoutMs: 10_000,
+                statementTimeoutMs: 30_000,
+                idleTimeoutMs: 30_000,
+              },
+              env: { PROD_MANIFEST_REF_URL: refDb.url },
+            })
+            try {
+              return await prepareRfc395SourceManifest({
+                provider: 'postgresql',
+                referencePool: refRuntime.providerPool('migration'),
+                identityUrl: baseUrl,
+              })
+            } finally {
+              await refRuntime.close().catch(() => {})
+              await refDb.drop().catch(() => {})
+            }
+          })()
+          manifests.set(provider, pending)
+        }
+        return pending
+      }
+      // Run cases with bounded concurrency 3 so independent scratch PG compiles overlap cleanly.
+      let cursor = 0
+      const workers = Array.from(
+        { length: Math.min(PRODUCTION_MANIFEST_CONCURRENCY, scheduledCases.length) },
+        async () => {
+          while (cursor < scheduledCases.length) {
+            const id = scheduledCases[cursor++]!
+            try {
+              await runCase(id, baseUrl, getManifest)
+              outcomes.set(id, { status: 'fulfilled', value: undefined })
+            } catch (reason) {
+              outcomes.set(id, { status: 'rejected', reason })
+            }
+          }
+        },
+      )
+      await Promise.all(workers)
+    })()
+    return batchRun
+  }
+
+  const assertCasePassed = async (id: CaseId) => {
+    await ensureBatchExecuted()
+    const outcome = outcomes.get(id)
+    if (!outcome) throw new Error(`Missing execution outcome for case: ${id}`)
+    if (outcome.status === 'rejected') throw outcome.reason
+  }
+
+  describe('production epoch-1 PostgreSQL source manifest [postgresql]', () => {
+    beforeAll(async () => {
+      await ensureBatchExecuted()
+    }, 180_000)
+
+    test('default local composition identifies, freezes, converts and verifies the real source', async () => {
+      await assertCasePassed('local-default')
     })
-  },
-  { initialSourceVersion: 'pre-seq' },
-)
+
+    test('bound old PostgreSQL backup uses the same manifest before journal creation and at run', async () => {
+      await assertCasePassed('bound-backup')
+    })
+
+    test('default composition refuses occupied references, unknown physical catalogs and changed cache', async () => {
+      await assertCasePassed('refuses-negative')
+    })
+  })
+
+  describe('production epoch-1 PostgreSQL source manifest (hosted pre-seq) [postgresql]', () => {
+    test('real hosted entry persists its reference catalogs across Job scratch loss, run and verify', async () => {
+      await assertCasePassed('hosted-pre-seq')
+    })
+  })
+
+  if (runCross) {
+    describe('production SQLite-origin artifact with PostgreSQL scratch [sqlite -> postgresql]', () => {
+      test('default restore composition identifies the upgraded scratch and reopens it at run', async () => {
+        await assertCasePassed('cross-restore')
+      })
+    })
+  }
+}

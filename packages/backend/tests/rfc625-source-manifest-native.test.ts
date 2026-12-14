@@ -51,33 +51,46 @@ for (const provider of providers) {
   test(`complete cold/warm/off manifests agree with the real ${provider} compiler`, async () => {
     const root = await mkdtemp(join(tmpdir(), 'aw-r625-native-manifest-'))
     try {
-      await withReference(provider, async (referencePool) => {
-        let builds = 0
-        const input = {
-          provider,
-          referencePool,
-          cacheRoot: root,
-          async build(original: () => ReturnType<typeof prepareRfc395SourceManifest>) {
-            builds++
-            return original()
-          },
-        }
-        const cold = await prepareRfc395SourceManifest(input)
-        const warm = await prepareRfc395SourceManifest(input)
-        expect(builds).toBe(1)
-        const uncached = await prepareRfc395SourceManifest({ ...input, cacheRoot: null })
-        expect(builds).toBe(2)
-        expectCompleteSourceManifest(cold, uncached)
-        expectCompleteSourceManifest(warm, uncached)
-        expect(warm).not.toBe(cold)
-        expect(warm.sources[0]).not.toBe(cold.sources[0])
-      })
+      let cachedBuilds = 0
+      let uncachedBuilds = 0
+      const [{ cold, warm }, uncached] = await Promise.all([
+        withReference(provider, async (referencePool) => {
+          const input = {
+            provider,
+            referencePool,
+            cacheRoot: root,
+            async build(original: () => ReturnType<typeof prepareRfc395SourceManifest>) {
+              cachedBuilds++
+              return original()
+            },
+          }
+          const coldManifest = await prepareRfc395SourceManifest(input)
+          const warmManifest = await prepareRfc395SourceManifest(input)
+          expect(cachedBuilds).toBe(1)
+          return { cold: coldManifest, warm: warmManifest }
+        }),
+        withReference(provider, async (referencePool) =>
+          prepareRfc395SourceManifest({
+            provider,
+            referencePool,
+            cacheRoot: null,
+            async build(original: () => ReturnType<typeof prepareRfc395SourceManifest>) {
+              uncachedBuilds++
+              return original()
+            },
+          }),
+        ),
+      ])
+      expect(cachedBuilds + uncachedBuilds).toBe(2)
+      expectCompleteSourceManifest(cold, uncached)
+      expectCompleteSourceManifest(warm, uncached)
+      expect(warm).not.toBe(cold)
+      expect(warm.sources[0]).not.toBe(cold.sources[0])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
-    // Two full uncached 39-version PG compiles (cold private cache + cacheRoot: null),
-    // each bounded by SOURCE_MANIFEST_PREPARE_MS (90s), need a combined 180s budget
-    // when sharing the runner PostgreSQL instance across 3 shard workers.
+    // Two full uncached 39-version PG compiles (cold private cache + cacheRoot: null) run
+    // concurrently on isolated reference databases; keep generous 180s budget under shard load.
   }, 180_000)
 
   test(`separate ${provider} Bun processes hit a full artifact after its builder has closed`, async () => {

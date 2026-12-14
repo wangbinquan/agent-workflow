@@ -6,7 +6,8 @@
 // another look. The canvas itself is replaced here: its camera rule is covered in
 // rfc490-mindmap-layout.test.ts and its wiring in rfc372-mindmap-canvas.test.tsx.
 import { useState } from 'react'
-import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { afterEach, expect, test, vi } from 'vitest'
 import {
   ClarifyQuestionSchema,
@@ -18,19 +19,17 @@ import {
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
 import { QuestionForm } from '../src/components/clarify/QuestionForm'
 
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: (props: { onSelect(id: string): void; columns: number; panelOpen?: boolean }) => (
-    <div
-      role="img"
-      aria-label="Test map"
-      data-columns={props.columns}
-      data-panel-open={String(props.panelOpen === true)}
-    >
-      <button onClick={() => props.onSelect('q:q0')}>Canvas Q0</button>
-      <button onClick={() => props.onSelect('q:q1')}>Canvas Q1</button>
-    </div>
-  ),
-}))
+const render = createMindmapCanvasRender((props) => (
+  <div
+    role="img"
+    aria-label="Test map"
+    data-columns={props.columns}
+    data-panel-open={String(props.panelOpen === true)}
+  >
+    <button onClick={() => props.onSelect('q:q0')}>Canvas Q0</button>
+    <button onClick={() => props.onSelect('q:q1')}>Canvas Q1</button>
+  </div>
+))
 afterEach(() => vi.unstubAllGlobals())
 
 /** The stage reports this size as soon as it is observed. Other observers (the

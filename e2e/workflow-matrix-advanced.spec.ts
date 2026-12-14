@@ -7,10 +7,13 @@
 // git/fanout tasks so the 2s per-node timeout stays jitter-free), preserving every `test(...)`
 // title, ledger anchor, and assertion.
 
-import { expect, test } from '@playwright/test'
+import {
+  expect,
+  sharedWorkflowMatrixTest as test,
+  type WorkflowMatrixHarness,
+} from './shared-workflow-matrix-fixture'
 
 import {
-  createWorkflowMatrixHarness,
   expectHttp,
   frameKey,
   onlyRun,
@@ -19,24 +22,13 @@ import {
   runWithConcurrency,
   runsFor,
   sorted,
-  type CatalogFile,
   type ClarifySummaryRow,
   type NodeRunsResponse,
   type ReviewSummaryRow,
   type TaskRow,
 } from './helpers/workflowMatrix'
 
-const ADVANCED_CATALOG_FILES: readonly CatalogFile[] = [
-  'mixed-wrapper-human-roundtrip.yaml',
-  'wrapper-loop-review.yaml',
-  'clarify-self-roundtrip.yaml',
-  'clarify-cross-agent-roundtrip.yaml',
-  'wrapper-loop-nested.yaml',
-  'wrapper-nested-depth3.yaml',
-  'runtime-lifecycle.yaml',
-]
-
-const matrix = createWorkflowMatrixHarness(ADVANCED_CATALOG_FILES)
+let matrix: WorkflowMatrixHarness
 
 type Settled<T> =
   | { readonly ok: true; readonly value: T }
@@ -95,9 +87,9 @@ interface CancelOutcome {
 
 test.setTimeout(180_000)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ workflowMatrix }) => {
   test.setTimeout(300_000)
-  await matrix.setup()
+  matrix = workflowMatrix
 
   const runWave = async (jobs: Array<readonly [string, () => Promise<unknown>]>) => {
     await runWithConcurrency(
@@ -370,8 +362,6 @@ test.beforeAll(async () => {
     ],
   ])
 })
-
-test.afterAll(() => matrix.teardown())
 
 test('mixed wrappers + humans: clarified decision survives review rejection before fanout and final approval', async () => {
   const {

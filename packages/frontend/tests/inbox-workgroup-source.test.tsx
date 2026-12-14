@@ -8,23 +8,14 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
+import { InboxDrawer } from '../src/components/shell/InboxDrawer'
 
 const navigateSpy = vi.fn()
-
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    useNavigate: () => navigateSpy,
-  }
-})
-
-// Imported AFTER vi.mock so the mock is bound.
-import { InboxDrawer } from '../src/components/shell/InboxDrawer'
+const render = createMemoryRouterRender({ navigateSpy })
 
 function mockFeeds(opts: {
   wg?: { deliveries: number; gates: number; total: number } | 'error'

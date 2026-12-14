@@ -12,38 +12,13 @@ import { dirname, join } from 'node:path'
 import { isProcessAlive } from '@/platform/execution/local/process'
 import { autoUpgradeFixture, type AutoUpgradeFixture } from './rfc398AutoUpgrade'
 import { frozenValues } from './rfc395V2/frozenValues'
+import {
+  POSTGRESQL_RESUME_POINTS,
+  RESUME_COMMITTED_POINTS as committed,
+  RESUME_POINTS,
+} from './rfc398SplitConstants'
 
-const ordinary = [
-  'intent',
-  'discovered',
-  'plan',
-  'refused',
-  'phase-frozen',
-  'conversion-finished',
-  'phase-validated',
-  'awaiting-approval',
-  'phase-activated',
-  'phase-verified',
-  'failure-source-changed',
-] as const
-const committed: readonly string[] = [
-  'acceptance-published',
-  'acceptance-referenced',
-  'acceptance-journal-failed',
-  'verify-failed',
-  'rollback-retired',
-  'rollback-pointer-restored',
-]
-export const RESUME_POINTS: readonly string[] = [
-  ...ordinary,
-  'acceptance-unpublished',
-  ...committed,
-]
-export const POSTGRESQL_RESUME_POINTS: readonly string[] = [
-  'phase-frozen',
-  'run-returned',
-  'acceptance-published',
-]
+export { POSTGRESQL_RESUME_POINTS, RESUME_POINTS }
 const victims = ['child', 'parent', 'both'] as const
 
 /**
@@ -141,7 +116,7 @@ async function atPoint(f: AutoUpgradeFixture, point: string) {
 type ResumeVictim = (typeof victims)[number]
 type ResumeCaseOutcome = { readonly ok: true } | { readonly ok: false; readonly error: unknown }
 
-const SQLITE_RESUME_CONCURRENCY = 3
+const SQLITE_RESUME_CONCURRENCY = 5
 
 async function runResumeCase(
   point: string,

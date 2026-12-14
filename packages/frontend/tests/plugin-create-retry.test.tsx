@@ -20,20 +20,21 @@
 import type { ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import '../src/i18n'
-
-const h = vi.hoisted(() => ({ navigate: vi.fn() }))
-vi.mock('@tanstack/react-router', () => ({
-  createRoute: (o: unknown) => o,
-  useNavigate: () => h.navigate,
-}))
-vi.mock('../src/routes/__root', () => ({ Route: {} }))
-
-// Imported AFTER the mocks so createRoute/useNavigate resolve to the stubs.
 import { Route as PluginNewRoute } from '../src/routes/plugins.new'
 import { SplitDirtyContext } from '../src/components/split/splitDirty'
+
+const h = { navigate: vi.fn() }
 
 interface FetchCall {
   url: string
@@ -82,12 +83,33 @@ afterEach(() => {
 
 function renderCreatePage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const Comp = (PluginNewRoute as unknown as { component: ComponentType }).component
-  return render(
-    <QueryClientProvider client={qc}>
+  const Comp = PluginNewRoute.options.component as ComponentType
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const pluginsParent = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/plugins',
+    component: () => <Outlet />,
+  })
+  const newRoute = createRoute({
+    getParentRoute: () => pluginsParent,
+    path: '/new',
+    component: () => (
       <SplitDirtyContext.Provider value={{ dirtyKey: null, report: () => {} }}>
         <Comp />
       </SplitDirtyContext.Provider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([pluginsParent.addChildren([newRoute])]),
+    history: createMemoryHistory({ initialEntries: ['/plugins/new'] }),
+  })
+  vi.spyOn(router, 'navigate').mockImplementation((opts) => {
+    h.navigate(opts)
+    return Promise.resolve()
+  })
+  return render(
+    <QueryClientProvider client={qc}>
+      <RouterProvider router={router as never} />
     </QueryClientProvider>,
   )
 }

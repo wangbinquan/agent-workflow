@@ -23,7 +23,7 @@
 // projection's review fields equal the oracle computed from the inlined HEAD rows; the review documents are read right
 // after the clarify rounds, as in HEAD. Only production files are read (this guard never walks the test tree); every source
 // judgement has a negative control on altered text.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
@@ -37,6 +37,14 @@ import {
 import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
 import { referencedPersistenceTables } from './architecture/tableOwnership'
 import { sourceUnit } from './architecture/census'
+import {
+  backendBoundaryFiles,
+  boundaryDeclaredNames,
+  parseBackendBoundarySource,
+  readBackendBoundaryAbs,
+  readBackendBoundaryText,
+  walkBackendBoundaryPaths,
+} from './architecture/applicationBoundaryHelpers'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 import { o2Ports } from './helpers/o2Closure'
@@ -132,41 +140,18 @@ const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) => sourceUnit(path, text).source
-const read = (rel: string) => readFileSync(join(SRC, `${rel}.ts`), 'utf8')
+const parse = parseBackendBoundarySource
+const read = readBackendBoundaryText
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 /** The code without its comments (printed from the syntax tree; strings kept), on one line. */
 const code = (path: string, text: string) =>
   flat(ts.createPrinter({ removeComments: true }).printFile(parse(path, text)))
 const count = (body: string, marker: string) => body.split(marker).length - 1
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(path)
-    return /\.[cm]?tsx?$/.test(entry.name) ? [path] : []
-  })
-}
+const walk = walkBackendBoundaryPaths
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.[cm]?tsx?$/, '')
 
 /** Top-level declared names (function, class, interface, type alias, enum, const / let). */
-function declaredNames(path: string, text: string): string[] {
-  const names: string[] = []
-  for (const statement of parse(path, text).statements) {
-    if (
-      (ts.isFunctionDeclaration(statement) ||
-        ts.isClassDeclaration(statement) ||
-        ts.isInterfaceDeclaration(statement) ||
-        ts.isTypeAliasDeclaration(statement) ||
-        ts.isEnumDeclaration(statement)) &&
-      statement.name
-    )
-      names.push(statement.name.text)
-    if (ts.isVariableStatement(statement))
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name)) names.push(declaration.name.text)
-  }
-  return names
-}
+const declaredNames = boundaryDeclaredNames
 /** Exported names (declarations with `export`, `export { … }` lists; `*` for `export *`). */
 function exportedNames(path: string, text: string): string[] {
   const names: string[] = []
@@ -431,7 +416,7 @@ describe('RFC-682 ① placement', () => {
       const sources = walk(SRC)
       expect(sources.length).toBeGreaterThanOrEqual(3000)
       const takers = sources.flatMap((abs) =>
-        edges(abs, readFileSync(abs, 'utf8'))
+        edges(abs, readBackendBoundaryAbs(abs))
           .filter(({ target }) => target === OLD || target === `${OLD}.ts`)
           .map(({ target }) => `${srcPath(abs)} -> ${target}`),
       )
@@ -450,7 +435,7 @@ describe('RFC-682 ① placement', () => {
   test(
     'each placed name is declared once in task-execution, in its file (homonyms pinned)',
     () => {
-      const files = walk(join(SRC, TE)).map((abs) => ({ abs, text: readFileSync(abs, 'utf8') }))
+      const files = walk(join(SRC, TE)).map((abs) => ({ abs, text: readBackendBoundaryAbs(abs) }))
       expect(files.length).toBeGreaterThanOrEqual(800)
       const names = Object.values(PLACED).flat()
       const found: Record<string, string[]> = Object.fromEntries(names.map((n) => [n, []]))
@@ -594,9 +579,11 @@ describe('RFC-682 ④ the doc_versions crossing', () => {
   test(
     'no task-execution file names `doc_versions`; the ledger has no entry for it',
     () => {
-      const units = walk(join(SRC, TE)).map((abs) =>
-        sourceUnit(slash(relative(resolve(BACKEND, '..', '..'), abs)), readFileSync(abs, 'utf8')),
-      )
+      const units = backendBoundaryFiles(TE).map((entry) => ({
+        path: entry.repoPath,
+        text: entry.text,
+        source: entry.source,
+      }))
       expect(units.length).toBeGreaterThanOrEqual(800)
       const naming = units
         .filter((unit) =>

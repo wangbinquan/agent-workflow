@@ -476,7 +476,7 @@ describe('complete backend timing source reader', () => {
     }
   })
 
-  test('refresh CLI argument parser supports --tier core/all and rejects invalid tiers', () => {
+  test('refresh CLI argument parser supports --tier core/migration/all and rejects invalid tiers', () => {
     expect(parseRefreshBackendTimingsArgs(['dir', '123', 'out.json'])).toEqual({
       tier: 'all',
       artifacts: 'dir',
@@ -489,6 +489,14 @@ describe('complete backend timing source reader', () => {
       runId: 123,
       output: 'out.json',
     })
+    expect(
+      parseRefreshBackendTimingsArgs(['--tier', 'migration', 'dir', '123', 'out.json']),
+    ).toEqual({
+      tier: 'migration',
+      artifacts: 'dir',
+      runId: 123,
+      output: 'out.json',
+    })
     expect(parseRefreshBackendTimingsArgs(['--tier=all', 'dir', '123', 'out.json'])).toEqual({
       tier: 'all',
       artifacts: 'dir',
@@ -496,7 +504,6 @@ describe('complete backend timing source reader', () => {
       output: 'out.json',
     })
     for (const args of [
-      ['--tier', 'migration', 'dir', '123', 'out.json'],
       ['--tier=invalid', 'dir', '123', 'out.json'],
       ['--tier'],
       ['dir', 'abc', 'out.json'],
@@ -722,6 +729,17 @@ describe('composition of complete backend timing sources', () => {
         '202',
       ]).tier,
     ).toBe('core')
+    expect(
+      parseBackendTimingCompositionArgs([
+        '--tier',
+        'migration',
+        'review/migration.json',
+        'first',
+        '101',
+        'second',
+        '202',
+      ]).tier,
+    ).toBe('migration')
     for (const args of [
       [],
       ['out'],
@@ -735,7 +753,6 @@ describe('composition of complete backend timing sources', () => {
       ['out', 'a', '1', 'b', '1.5'],
       ['out', 'a', '1', 'b', '1e2'],
       ['out', 'a', '1', 'b', '9007199254740992'],
-      ['--tier', 'migration', 'out', 'a', '1', 'b', '2'],
       ['--tier=bad', 'out', 'a', '1', 'b', '2'],
     ])
       expect(() => parseBackendTimingCompositionArgs(args)).toThrow()
@@ -799,7 +816,7 @@ describe('composition of complete backend timing sources', () => {
     expect(() => composeBackendTimings([core1, core2], target, 'all')).toThrow('16/20/44-shard all')
     expect(() => composeBackendTimings([core3, full3], target, 'all')).toThrow('16/20/44-shard all')
     expect(() =>
-      composeBackendTimings([core1, core2], target, 'migration' as unknown as BackendTimingTier),
+      composeBackendTimings([core1, core2], target, 'invalid-tier' as unknown as BackendTimingTier),
     ).toThrow('Invalid backend timing composition tier')
   })
 })

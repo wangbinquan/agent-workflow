@@ -32,15 +32,15 @@
 // application (`application/workgroup/taskRoomCommands.ts`, `taskRoomQueries.ts`, `taskRoomLoad.ts`; the pure rules into
 // `domain/workgroup/roomRules.ts`); the infrastructure file keeps the transaction runner and the room session, the only
 // code that names the four tables. ① and ② follow the files to their RFC-679 homes; ⑧'s goldens are unchanged.
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import ts from 'typescript'
 import goldens from './fixtures/rfc678-workgroup-task-room-goldens.json'
 import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
 import mcpSurface from './fixtures/rfc672-mcp-surface.json'
-import { sourceUnit } from './architecture/census'
+import { backendUnits, sourceUnit } from './architecture/census'
 import { createGateCorpus, offDagOfferedPairs } from './architecture/rfc294Gates'
 import {
   crossingKey as key,
@@ -95,9 +95,20 @@ const MODULE_DEBT: readonly Readonly<{
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
-const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
+const BACKEND_UNITS = backendUnits(REPO_ROOT)
+const UNIT_BY_REL = new Map(
+  BACKEND_UNITS.filter((unit) => unit.path.startsWith(SRC)).map((unit) => [
+    unit.path.slice(SRC.length),
+    unit,
+  ]),
+)
+const read = (rel: string) => UNIT_BY_REL.get(rel)!.text
 const compact = (text: string) => text.replace(/\s+/g, '')
-const parse = (path: string, text: string) => sourceUnit(path, text).source
+const parse = (path: string, text: string) => {
+  const cached = UNIT_BY_REL.get(path) ?? UNIT_BY_REL.get(`modules/${path}`)
+  if (cached !== undefined && cached.text === text) return cached.source
+  return sourceUnit(path, text).source
+}
 function each(node: ts.Node, visit: (node: ts.Node) => void): void {
   visit(node)
   ts.forEachChild(node, (child) => each(child, visit))
@@ -216,15 +227,10 @@ const PORTS = [
 const TE_PUBLIC = ['commands', 'events', 'participants', 'queries', 'types'] as const
 
 function walk(rel: string): string[] {
-  const abs = resolve(REPO_ROOT, SRC, 'modules', rel)
-  return readdirSync(abs).flatMap((name) => {
-    const child = `${rel}/${name}`
-    return statSync(join(abs, name)).isDirectory()
-      ? walk(child)
-      : name.endsWith('.ts')
-        ? [child]
-        : []
-  })
+  const prefix = `modules/${rel}/`
+  return BACKEND_UNITS.filter(
+    (unit) => unit.path.startsWith(`${SRC}${prefix}`) && unit.path.endsWith('.ts'),
+  ).map((unit) => unit.path.slice(`${SRC}modules/`.length))
 }
 
 /** Identifiers a file declares or names in code (comments and strings excluded). */

@@ -9,9 +9,12 @@ import { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import {
   appendFileSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -46,6 +49,7 @@ interface Args {
   readonly reportPath: string
   readonly binary: string
   readonly keepHome: boolean
+  readonly preparedDbCache?: string
 }
 
 interface DatasetCounts {
@@ -57,10 +61,25 @@ interface DatasetCounts {
   readonly dbBytes: number
 }
 
-interface DatasetPreparation {
+export interface DatasetPreparation {
   readonly tasksTerminalized: number
   readonly nodeRunsTerminalized: number
   readonly elapsedMs: number
+}
+
+export interface SqliteSchemaFingerprint {
+  readonly schemaVersion: number
+  readonly contractDigest: string
+  readonly sqlitePlanDigest: string
+}
+
+export interface PreparedSoakDbCacheMeta {
+  readonly version: 1
+  readonly scale: 'full' | 'small'
+  readonly schemaVersion: number
+  readonly contractDigest: string
+  readonly sqlitePlanDigest: string
+  readonly preparation: DatasetPreparation
 }
 
 interface LatencyStats {
@@ -158,6 +177,7 @@ function parseArgs(): Args {
   if (scaleRaw !== 'full' && scaleRaw !== 'small') {
     throw new Error('--scale must be full or small')
   }
+  const preparedDbCacheRaw = flag('prepared-db-cache')
   return {
     clients: integer('clients', 50, 1),
     durationMs: integer('duration-seconds', 60, 5) * 1_000,
@@ -166,6 +186,7 @@ function parseArgs(): Args {
     reportPath: resolve(flag('report') ?? 'test-results/rfc338-maintenance-soak.json'),
     binary: resolve(flag('binary') ?? defaultBinaryPath()),
     keepHome: argv.includes('--keep-home'),
+    ...(preparedDbCacheRaw ? { preparedDbCache: resolve(preparedDbCacheRaw) } : {}),
   }
 }
 
@@ -249,6 +270,231 @@ function datasetCounts(dbPath: string): DatasetCounts {
     }
   } finally {
     raw.close()
+  }
+}
+
+export function readSqliteSchemaFingerprint(
+  dbPath: string,
+  options?: { readonly readonly?: boolean },
+): SqliteSchemaFingerprint {
+  const raw =
+    options?.readonly === false ? new Database(dbPath) : new Database(dbPath, { readonly: true })
+  try {
+    const row = raw
+      .query(
+        'SELECT version, contract_digest, sqlite_plan_digest FROM aw_meta_schema_history ORDER BY version DESC LIMIT 1',
+      )
+      .get() as {
+      readonly version?: number
+      readonly contract_digest?: string
+      readonly sqlite_plan_digest?: string
+    } | null
+    if (
+      row === null ||
+      typeof row.version !== 'number' ||
+      typeof row.contract_digest !== 'string' ||
+      typeof row.sqlite_plan_digest !== 'string'
+    ) {
+      throw new Error(`missing aw_meta_schema_history row in ${dbPath}`)
+    }
+    return {
+      schemaVersion: row.version,
+      contractDigest: row.contract_digest,
+      sqlitePlanDigest: row.sqlite_plan_digest,
+    }
+  } finally {
+    raw.close()
+  }
+}
+
+export function restampSqliteGenerationMetadata(dbPath: string, generationId: string): void {
+  const now = Date.now()
+  const raw = new Database(dbPath)
+  let inTransaction = false
+  try {
+    raw.exec('BEGIN IMMEDIATE')
+    inTransaction = true
+    const active = raw
+      .query("SELECT generation_id FROM aw_meta_generations WHERE state = 'active'")
+      .all() as { readonly generation_id: string }[]
+    if (active.length !== 1) {
+      throw new Error(
+        `expected exactly one active generation row in cached database, found ${active.length}`,
+      )
+    }
+    const previousGenerationId = active[0]!.generation_id
+    raw
+      .query(
+        "UPDATE aw_meta_generations SET generation_id = ?, created_at = ?, activated_at = ? WHERE generation_id = ? AND state = 'active'",
+      )
+      .run(generationId, now, now, previousGenerationId)
+    const updatedFirstWrite = raw
+      .query('UPDATE aw_meta_first_write SET generation_id = ? WHERE generation_id = ?')
+      .run(generationId, previousGenerationId)
+    if (updatedFirstWrite.changes === 0) {
+      const existingMarker = raw
+        .query('SELECT 1 FROM aw_meta_first_write WHERE generation_id = ?')
+        .get(generationId)
+      if (!existingMarker) {
+        raw
+          .query(
+            'INSERT INTO aw_meta_first_write (generation_id, first_live_write_at) VALUES (?, NULL)',
+          )
+          .run(generationId)
+      }
+    }
+    raw.exec('COMMIT')
+    inTransaction = false
+    raw.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  } catch (error) {
+    if (inTransaction) {
+      try {
+        raw.exec('ROLLBACK')
+      } catch {
+        // Preserve original error.
+      }
+    }
+    throw error
+  } finally {
+    raw.close()
+  }
+}
+
+function isValidPreparation(value: unknown): value is DatasetPreparation {
+  if (typeof value !== 'object' || value === null) return false
+  const candidate = value as Record<string, unknown>
+  return (
+    typeof candidate.tasksTerminalized === 'number' &&
+    Number.isFinite(candidate.tasksTerminalized) &&
+    typeof candidate.nodeRunsTerminalized === 'number' &&
+    Number.isFinite(candidate.nodeRunsTerminalized) &&
+    typeof candidate.elapsedMs === 'number' &&
+    Number.isFinite(candidate.elapsedMs)
+  )
+}
+
+export function savePreparedSoakDbCache(input: {
+  readonly dbPath: string
+  readonly cachePath: string
+  readonly scale: 'full' | 'small'
+  readonly preparation: DatasetPreparation
+}): PreparedSoakDbCacheMeta {
+  const checkpointDb = new Database(input.dbPath)
+  try {
+    checkpointDb.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  } finally {
+    checkpointDb.close()
+  }
+  const fingerprint = readSqliteSchemaFingerprint(input.dbPath)
+  const meta: PreparedSoakDbCacheMeta = {
+    version: 1,
+    scale: input.scale,
+    ...fingerprint,
+    preparation: input.preparation,
+  }
+  mkdirSync(dirname(input.cachePath), { recursive: true })
+  const tmpCachePath = `${input.cachePath}.${process.pid}.${randomUUID()}.tmp`
+  const metaPath = `${input.cachePath}.meta.json`
+  const tmpMetaPath = `${metaPath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    copyFileSync(input.dbPath, tmpCachePath)
+    // Convert the standalone cached copy from WAL to DELETE journal mode so a
+    // cold restore without -wal/-shm sidecars can always be opened readonly.
+    const cacheCopy = new Database(tmpCachePath)
+    try {
+      cacheCopy.exec('PRAGMA journal_mode = DELETE')
+    } finally {
+      cacheCopy.close()
+    }
+    rmSync(`${tmpCachePath}-wal`, { force: true })
+    rmSync(`${tmpCachePath}-shm`, { force: true })
+    renameSync(tmpCachePath, input.cachePath)
+    writeFileSync(tmpMetaPath, `${JSON.stringify(meta, null, 2)}\n`, 'utf-8')
+    renameSync(tmpMetaPath, metaPath)
+    return meta
+  } finally {
+    rmSync(tmpCachePath, { force: true })
+    rmSync(`${tmpCachePath}-wal`, { force: true })
+    rmSync(`${tmpCachePath}-shm`, { force: true })
+    rmSync(tmpMetaPath, { force: true })
+  }
+}
+
+export function restorePreparedSoakDbCache(input: {
+  readonly dbPath: string
+  readonly cachePath: string
+  readonly generationId: string
+  readonly scale: 'full' | 'small'
+}):
+  | { readonly restored: true; readonly preparation: DatasetPreparation }
+  | { readonly restored: false; readonly reason: string } {
+  if (!existsSync(input.cachePath)) return { restored: false, reason: 'cache file missing' }
+  const metaPath = `${input.cachePath}.meta.json`
+  if (!existsSync(metaPath)) return { restored: false, reason: 'cache metadata missing' }
+
+  const expected = readSqliteSchemaFingerprint(input.dbPath, { readonly: false })
+  let parsed: Partial<PreparedSoakDbCacheMeta>
+  try {
+    parsed = JSON.parse(readFileSync(metaPath, 'utf-8')) as Partial<PreparedSoakDbCacheMeta>
+  } catch (error) {
+    return {
+      restored: false,
+      reason: `unreadable cache metadata (${error instanceof Error ? error.message : String(error)})`,
+    }
+  }
+  if (
+    parsed.version !== 1 ||
+    parsed.scale !== input.scale ||
+    parsed.schemaVersion !== expected.schemaVersion ||
+    parsed.contractDigest !== expected.contractDigest ||
+    parsed.sqlitePlanDigest !== expected.sqlitePlanDigest ||
+    !isValidPreparation(parsed.preparation)
+  ) {
+    return {
+      restored: false,
+      reason: `cache metadata mismatch (scale=${String(parsed.scale)} expected=${input.scale} schemaVersion=${String(parsed.schemaVersion)} expected=${expected.schemaVersion})`,
+    }
+  }
+
+  const restoreTmpPath = `${input.dbPath}.restore.${process.pid}.${randomUUID()}.tmp`
+  try {
+    copyFileSync(input.cachePath, restoreTmpPath)
+    // Normalize journal mode to DELETE before readonly queries so even a WAL-header
+    // cache copy without -wal/-shm sidecars opens cleanly.
+    const normalizeDb = new Database(restoreTmpPath)
+    try {
+      normalizeDb.exec('PRAGMA journal_mode = DELETE')
+    } finally {
+      normalizeDb.close()
+    }
+    const cachedFingerprint = readSqliteSchemaFingerprint(restoreTmpPath)
+    if (
+      cachedFingerprint.schemaVersion !== expected.schemaVersion ||
+      cachedFingerprint.contractDigest !== expected.contractDigest ||
+      cachedFingerprint.sqlitePlanDigest !== expected.sqlitePlanDigest
+    ) {
+      return { restored: false, reason: 'cached database schema fingerprint mismatch' }
+    }
+    const cachedCounts = datasetCounts(restoreTmpPath)
+    if (cachedCounts.tasks <= 0 || cachedCounts.nodeRuns <= 0 || cachedCounts.events <= 0) {
+      return { restored: false, reason: 'cached database has empty soak tables' }
+    }
+    restampSqliteGenerationMetadata(restoreTmpPath, input.generationId)
+    rmSync(`${input.dbPath}-wal`, { force: true })
+    rmSync(`${input.dbPath}-shm`, { force: true })
+    rmSync(`${restoreTmpPath}-wal`, { force: true })
+    rmSync(`${restoreTmpPath}-shm`, { force: true })
+    renameSync(restoreTmpPath, input.dbPath)
+    return { restored: true, preparation: parsed.preparation }
+  } catch (error) {
+    return {
+      restored: false,
+      reason: error instanceof Error ? error.message : String(error),
+    }
+  } finally {
+    rmSync(restoreTmpPath, { force: true })
+    rmSync(`${restoreTmpPath}-wal`, { force: true })
+    rmSync(`${restoreTmpPath}-shm`, { force: true })
   }
 }
 
@@ -932,11 +1178,45 @@ async function main(): Promise<void> {
     daemon = null
 
     const { path: dbPath, generationId } = liveSqliteGeneration(home)
-    await runSeed(dbPath, args.scale)
-    const preparation = prepareSoakDataset(dbPath)
+    let preparation: DatasetPreparation = {
+      tasksTerminalized: 0,
+      nodeRunsTerminalized: 0,
+      elapsedMs: 0,
+    }
+    let usedPreparedCache = false
+    if (args.preparedDbCache !== undefined && existsSync(args.preparedDbCache)) {
+      const restored = restorePreparedSoakDbCache({
+        dbPath,
+        cachePath: args.preparedDbCache,
+        generationId,
+        scale: args.scale,
+      })
+      if (restored.restored) {
+        preparation = restored.preparation
+        usedPreparedCache = true
+        console.log(`[maintenance-soak] restored prepared database from ${args.preparedDbCache}`)
+      } else {
+        console.warn(
+          `[maintenance-soak] prepared database cache unusable (${restored.reason}); rebuilding seed`,
+        )
+      }
+    }
+    if (!usedPreparedCache) {
+      await runSeed(dbPath, args.scale)
+      preparation = prepareSoakDataset(dbPath)
+      if (args.preparedDbCache !== undefined) {
+        savePreparedSoakDbCache({
+          dbPath,
+          cachePath: args.preparedDbCache,
+          scale: args.scale,
+          preparation,
+        })
+        console.log(`[maintenance-soak] saved prepared database cache to ${args.preparedDbCache}`)
+      }
+    }
     const before = datasetCounts(dbPath)
     console.log(
-      `[maintenance-soak] seeded ${JSON.stringify(before)} preparation=${JSON.stringify(preparation)}`,
+      `[maintenance-soak] seeded ${JSON.stringify(before)} preparation=${JSON.stringify(preparation!)}`,
     )
 
     const coldStartBeganAt = performance.now()

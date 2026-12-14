@@ -56,6 +56,7 @@ import { taskRow } from './rfc395V2/taskFixtures'
 import { ordinaryDefinition, runValues } from './rfc395V2/runFixtures'
 import { makeSwitchFixture } from './rfc395V3SwitchFixture'
 import { describeRfc398Postgresql, rfc398Postgresql, pgQuote } from './rfc398Postgresql'
+export { BRIDGE_RELEASE_TAGS } from './rfc398SplitConstants'
 
 interface BridgeSuiteTemplate {
   readonly suitePg: Awaited<ReturnType<typeof rfc398Postgresql>>
@@ -383,8 +384,6 @@ async function conversionInput(source: FrozenSourceHandle, root: string) {
     bootUpgradeFacts,
   })
 }
-
-export const BRIDGE_RELEASE_TAGS: readonly string[] = releasedPostgresqlSources.map((r) => r.tag)
 
 /** Registers the bridge cases for one released PostgreSQL source. */
 export function registerBridgeRelease(tag: string): void {

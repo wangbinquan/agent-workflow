@@ -27,7 +27,13 @@
 // ⑥ RFC-633: HEAD signalled none of the dispatch's writes through the facts hint, and no member adds one.
 // Only production files are read (this guard never walks the test tree). Every source judgement has a negative control on
 // altered text. Behaviour: `rfc689-question-dispatch-goldens` replays HEAD's statement streams.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import {
+  backendBoundaryFiles,
+  boundaryDeclaredNames,
+  parseBackendBoundarySource,
+  readBackendBoundaryText,
+} from './architecture/applicationBoundaryHelpers'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
@@ -255,9 +261,8 @@ const ERROR_SITES: Readonly<Record<string, readonly string[]>> = {
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) =>
-  ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
-const read = (rel: string) => readFileSync(join(SRC, `${rel}.ts`), 'utf8')
+const parse = parseBackendBoundarySource
+const read = readBackendBoundaryText
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 /** The code without its comments (printed from the syntax tree; strings and templates kept), on one line, chains joined. */
 const code = (path: string, text: string) =>
@@ -266,34 +271,9 @@ const code = (path: string, text: string) =>
     '.',
   )
 const count = (body: string, marker: string) => body.split(marker).length - 1
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(path)
-    return /\.[cm]?tsx?$/.test(entry.name) ? [path] : []
-  })
-}
-const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.[cm]?tsx?$/, '')
 
 /** Top-level declared names (function, class, interface, type alias, enum, const / let). */
-function declaredNames(path: string, text: string): string[] {
-  const names: string[] = []
-  for (const statement of parse(path, text).statements) {
-    if (
-      (ts.isFunctionDeclaration(statement) ||
-        ts.isClassDeclaration(statement) ||
-        ts.isInterfaceDeclaration(statement) ||
-        ts.isTypeAliasDeclaration(statement) ||
-        ts.isEnumDeclaration(statement)) &&
-      statement.name
-    )
-      names.push(statement.name.text)
-    if (ts.isVariableStatement(statement))
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name)) names.push(declaration.name.text)
-  }
-  return names
-}
+const declaredNames = boundaryDeclaredNames
 /** Names a file re-exports from another module (`export { … } from`). */
 function reExports(path: string, text: string): string[] {
   const names: string[] = []
@@ -941,7 +921,7 @@ function signalFindings(texts: Readonly<Record<string, string>>): string[] {
     .map(([rel]) => `${rel}: signals facts`)
 }
 
-const PRODUCTION = walk(SRC).map((abs) => ({ rel: srcPath(abs), text: readFileSync(abs, 'utf8') }))
+const PRODUCTION = backendBoundaryFiles()
 const FILES = [
   USE_CASE,
   PORT,

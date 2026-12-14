@@ -172,8 +172,8 @@ describe('RFC-696 Track 1 — Scheduling, caches, isolation & frontend timings',
       baseEnv: { AW_TEST_POSTGRESQL_URL: PG_BASE_URL },
     })
     const pgBuckets = units.filter((u) => u.label.startsWith('isolated') && u.usesPg)
-    // Math.min(8, Math.max(3*2, 3+3)) === 6 fine-grained work-stealing buckets
-    expect(pgBuckets.length).toBe(6)
+    // RFC-704 T1a: all 8 files are >= 5_000ms so each becomes a 1-file work-stealing unit
+    expect(pgBuckets.length).toBe(8)
     expect(pgBuckets.flatMap((u) => u.files).sort()).toEqual([...pgFiles].sort())
 
     // splitMemoryHeavyUnits supports both exclusive: true (default) and exclusive: false (>= 12 GiB)
@@ -654,7 +654,7 @@ describe('RFC-696 Track 4 — PG gate batching, frontend setup/dom-shared & Core
 
     const vitestPath = resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts')
     const domIsolated = extractStringArrayConst(vitestPath, 'domIsolatedFiles')
-    expect(domIsolated.length).toBeGreaterThanOrEqual(70)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
     expect(domIsolated.length).toBeLessThanOrEqual(104)
     const domIsolatedSet = new Set(domIsolated)
     for (const migrated of MIGRATED_RFC696_FRONTEND_DOM_SHARED_FILES) {

@@ -57,13 +57,15 @@ jobs:
           names=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/artifacts?per_page=100" --paginate --jq '.artifacts[].name')
           legacy_count=$(printf '%s\n' "$names" | grep -Ec '^backend-test-timings-[0-9]+$' || true)
           core_count=$(printf '%s\n' "$names" | grep -Ec '^backend-core-timings-[0-9]+$' || true)
+          migration_count=$(printf '%s\n' "$names" | grep -Ec '^backend-migration-timings-[0-9]+$' || true)
           full_count=$(printf '%s\n' "$names" | grep -Ec '^backend-full-timings-[0-9]+$' || true)
           e2e_count=$(printf '%s\n' "$names" | grep -Ec '^e2e-test-timings-' || true)
           frontend_count=$(printf '%s\n' "$names" | grep -Ec '^frontend-test-timings-[0-9]+$' || true)
-          echo "Observed artifacts: workflow=$SOURCE_WORKFLOW event=$SOURCE_EVENT legacy=$legacy_count core=$core_count full=$full_count e2e=$e2e_count frontend=$frontend_count"
+          echo "Observed artifacts: workflow=$SOURCE_WORKFLOW event=$SOURCE_EVENT legacy=$legacy_count core=$core_count migration=$migration_count full=$full_count e2e=$e2e_count frontend=$frontend_count"
 
           mode=""
           has_frontend_timings="false"
+          has_migration_timings="false"
           if [ "$SOURCE_WORKFLOW" = "backend-full-nightly" ]; then
             if [ "$full_count" -gt 0 ]; then
               mode="full-nightly"
@@ -79,7 +81,7 @@ jobs:
               exit 1
             fi
           elif [ "$SOURCE_WORKFLOW" = "CI" ]; then
-            if [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -eq 0 ]; then
+            if [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$migration_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -eq 0 ]; then
               # Fail closed: allow zero backend/E2E artifacts ONLY for verified docs-only runs,
               # frontend-only full runs (with 2/2 frontend-test-timings-*), frontend-test-only /
               # snapshot / timings contract runs, or verified targeted test-only runs.
@@ -152,7 +154,7 @@ jobs:
                 echo "Legacy non-push CI run ${SOURCE_RUN}; skipping legacy collector."
                 mode="skip-docs-only"
               fi
-            elif [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -gt 0 ]; then
+            elif [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$migration_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -gt 0 ]; then
               # Fail closed: allow e2e-only-ci / e2e-linux-only-ci ONLY when test-backend ran the
               # contract fast path, zero full backend core shards existed, and PG gate was skipped.
               jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
@@ -186,7 +188,25 @@ jobs:
                 exit 1
               fi
             else
-              echo "::error::Inconsistent CI timing artifacts on run ${SOURCE_RUN} (legacy=${legacy_count}, core=${core_count}, full=${full_count}, e2e=${e2e_count}, frontend=${frontend_count})"
+              echo "::error::Inconsistent CI timing artifacts on run ${SOURCE_RUN} (legacy=${legacy_count}, core=${core_count}, migration=${migration_count}, full=${full_count}, e2e=${e2e_count}, frontend=${frontend_count})"
+              exit 1
+            fi
+            # Orthogonal migration timing verification for Full CI runs:
+            # 0 artifacts -> non-fatal false (standard/docs/frontend-only runs);
+            # 8 artifacts -> require 8/8 succeeded Backend migration tests shards; partial count -> fail closed.
+            if [ "$migration_count" -eq 8 ]; then
+              if [ -z "${jobs_json:-}" ]; then
+                jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
+              fi
+              mig_shard_success=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend migration tests \\(ubuntu-latest shard ")) | .conclusion' | grep -Ec '^success$' || true)
+              if [ "$mig_shard_success" -eq 8 ]; then
+                has_migration_timings="true"
+              else
+                echo "::error::CI run ${SOURCE_RUN} uploaded 8 migration timing artifacts without 8/8 succeeded Backend migration tests shards (succeeded=${mig_shard_success})"
+                exit 1
+              fi
+            elif [ "$migration_count" -ne 0 ]; then
+              echo "::error::Incomplete migration timing artifacts on run ${SOURCE_RUN} (migration=${migration_count}, expected 0 or 8)"
               exit 1
             fi
             # Orthogonal frontend timing verification for multi-artifact CI runs:
@@ -215,9 +235,10 @@ jobs:
           fi
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
           echo "has_frontend_timings=${has_frontend_timings}" >> "$GITHUB_OUTPUT"
+          echo "has_migration_timings=${has_migration_timings}" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
         with:
           bun-version: '1.4.3'
 
@@ -261,14 +282,23 @@ jobs:
           pattern: frontend-test-timings-*
           path: ${{ runner.temp }}/measured-frontend
 
+      - uses: actions/download-artifact@v6
+        if: steps.inspect.outputs.has_migration_timings == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: backend-migration-timings-*
+          path: ${{ runner.temp }}/measured-migration
+
       - name: Validate complete source measurements and prepare review artifacts
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ github.event.workflow_run.id }}
           COLLECTION_MODE: ${{ steps.inspect.outputs.mode }}
           HAS_FRONTEND_TIMINGS: ${{ steps.inspect.outputs.has_frontend_timings }}
+          HAS_MIGRATION_TIMINGS: ${{ steps.inspect.outputs.has_migration_timings }}
         run: |
           set -euo pipefail
           case "$COLLECTION_MODE" in
@@ -359,9 +389,15 @@ jobs:
               "$RUNNER_TEMP/measured-frontend" \
               "$RUNNER_TEMP/timing-review/frontend-test-timings.json"
           fi
+          if [ "${HAS_MIGRATION_TIMINGS:-false}" = "true" ]; then
+            bun scripts/ci/refresh-backend-timings.ts --tier migration \
+              --merge-base .github/backend-migration-test-timings.json \
+              "$RUNNER_TEMP/measured-migration" "$SOURCE_RUN" \
+              "$RUNNER_TEMP/timing-review/backend-migration-test-timings.json"
+          fi
 
       - uses: actions/upload-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
         with:
           name: reviewed-ci-timings-${{ github.event.workflow_run.id }}
           path: ${{ runner.temp }}/timing-review/

@@ -1,9 +1,10 @@
 // RFC-634 A4–A5: dual-engine parity tests for dedicated V3 conversion target cluster templates,
 // V3 catalog cache directory precedence, and opt-in `Rfc395FixtureGeneration` TRUNCATE fast reset.
-import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { createHistoryVersion } from '@/platform/persistence/schema/history/compiler'
 import { EPOCH2_SENTINEL } from '@/platform/persistence/schema/history/markers'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
@@ -26,7 +27,7 @@ import {
 } from './helpers/rfc395V3Harness'
 import { TEST_FIXTURE_CACHE_ENV } from './helpers/testFixtureCache'
 
-setDefaultTimeout(45_000)
+ensureMinDefaultTimeout(45_000)
 
 interface TargetStructureSnapshot {
   readonly tables: readonly Record<string, unknown>[]
@@ -205,17 +206,12 @@ const pgSourceUrl = pgUrlEnv ? process.env[pgUrlEnv] : undefined
 
 describeV3Providers('RFC-634 A5: V3 conversion target cluster template parity', (h: V3Harness) => {
   test('installTargetFromTemplate matches raw installConversionTarget across tables, columns, constraints, indexes, deferred FKs, and metadata', async () => {
-    const prevCacheDir = process.env[TEST_FIXTURE_CACHE_ENV]
-    let tempCacheDir: string | undefined
-    if (!prevCacheDir && h.targetProvider === 'postgresql') {
-      tempCacheDir = mkdtempSync(join(tmpdir(), 'aw-rfc634-v3-tpl-'))
-      process.env[TEST_FIXTURE_CACHE_ENV] = tempCacheDir
-    }
     const request = {
       head: h.head,
       metaTables: h.metaTables,
       generationId: h.generationId,
       now: 456_789,
+      forceTemplate: true,
     }
     let rawDb: Awaited<ReturnType<typeof createRfc395FixtureDatabase>> | undefined
     let rawRuntime: ReturnType<typeof migrationPostgresqlRuntime> | undefined
@@ -303,11 +299,6 @@ describeV3Providers('RFC-634 A5: V3 conversion target cluster template parity', 
       await rawTarget?.close().catch(() => undefined)
       await rawRuntime?.close().catch(() => undefined)
       await rawDb?.drop().catch(() => undefined)
-      if (tempCacheDir) {
-        if (prevCacheDir === undefined) delete process.env[TEST_FIXTURE_CACHE_ENV]
-        else process.env[TEST_FIXTURE_CACHE_ENV] = prevCacheDir
-        rmSync(tempCacheDir, { recursive: true, force: true })
-      }
     }
   })
 

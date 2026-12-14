@@ -23,13 +23,21 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { initBareGitRepo, initGitRepo, repoRemoteUrl, runGit } from './command'
+import {
+  initBareGitRepoAsync,
+  initGitRepoAsync,
+  repoRemoteUrl,
+  runGit,
+  runGitAsync,
+} from './command'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 
 let daemon: DaemonHandle
 let workflowId: string
+let prefetchedNff: { remote: string; other: string }
+let prefetchedAuthRemote: string
 const cleanups: string[] = []
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -109,8 +117,14 @@ test.beforeAll(async ({ daemon: sharedDaemon }) => {
     })
     repo18SeedByDaemon.set(sharedDaemon, pending)
   }
-  const seeded = await pending
+  const [seeded, nffFixture, authRemote] = await Promise.all([
+    pending,
+    seedNffFixtureAsync(),
+    seedRemoteAsync('auth'),
+  ])
   workflowId = seeded.workflowId
+  prefetchedNff = nffFixture
+  prefetchedAuthRemote = authRemote
 })
 
 test.afterAll(async () => {
@@ -123,17 +137,35 @@ test.afterAll(async () => {
   }
 })
 
-/** 一个带 main 的裸远端 + 一份用来播种的工作副本。 */
-function seedRemote(label: string): string {
+/** 一个带 main 的裸远端 + 一份用来播种的工作副本（异步并行初始化 bare 与 working 仓库）。 */
+async function seedRemoteAsync(label: string): Promise<string> {
   const remote = mkdtempSync(join(tmpdir(), `aw-rfc319-repo18-${label}-remote-`))
   const work = mkdtempSync(join(tmpdir(), `aw-rfc319-repo18-${label}-work-`))
   cleanups.push(remote, work)
-  initBareGitRepo(remote)
   writeFileSync(join(work, 'README.md'), 'seed\n')
-  initGitRepo(work, { email: 'e2e@test.local', message: 'init' })
-  runGit(['remote', 'add', 'origin', remote], work)
-  runGit(['push', '-q', '-u', 'origin', 'main'], work)
+  await Promise.all([
+    initBareGitRepoAsync(remote),
+    initGitRepoAsync(work, { email: 'e2e@test.local', message: 'init' }),
+  ])
+  await runGitAsync(['remote', 'add', 'origin', remote], work)
+  await runGitAsync(['push', '-q', '-u', 'origin', 'main'], work)
   return remote
+}
+
+async function seedNffFixtureAsync(): Promise<{ remote: string; other: string }> {
+  const remote = await seedRemoteAsync('nff')
+  const other = mkdtempSync(join(tmpdir(), 'aw-rfc319-repo18-other-'))
+  cleanups.push(other)
+  await runGitAsync(['clone', '-q', remote, other])
+  await runGitAsync(['config', 'user.email', 'other@test.local'], other)
+  await runGitAsync(['config', 'user.name', 'other'], other)
+  writeFileSync(join(other, 'other.txt'), 'work from someone else\n')
+  await runGitAsync(['add', 'other.txt'], other)
+  await runGitAsync(
+    ['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-q', '-m', 'other: prior work'],
+    other,
+  )
+  return { remote, other }
 }
 
 async function launchTask(remote: string, workingBranch: string): Promise<string> {
@@ -176,20 +208,8 @@ const filesOnBranch = (remote: string, branch: string): string[] =>
     .sort()
 
 test('非快进：取回合并后重推成功，而且没把别人刚推上去的提交吞掉', async () => {
-  const remote = seedRemote('nff')
+  const { remote, other } = prefetchedNff
   const branch = 'rfc319-nff'
-
-  // 「别人」的提交先在一份独立克隆里备好，**此刻不推**——分支若在任务启动时就
-  // 存在，任务会直接基于它建工作树，压根不会出现非快进（实测：先建好分支再跑，
-  // `repairAttempts` 是 0、一次就推上去了）。
-  const other = mkdtempSync(join(tmpdir(), 'aw-rfc319-repo18-other-'))
-  cleanups.push(other)
-  runGit(['clone', '-q', remote, other])
-  runGit(['config', 'user.email', 'other@test.local'], other)
-  runGit(['config', 'user.name', 'other'], other)
-  writeFileSync(join(other, 'other.txt'), 'work from someone else\n')
-  runGit(['add', 'other.txt'], other)
-  runGit(['commit', '-q', '-m', 'other: prior work'], other)
 
   // 把「推之前别人先推了」这件事做成**确定性**的：服务端钩子在任务的第一次推送
   // 上阻塞，测试侧趁这个窗口把别人那笔真的推到分支上，然后放行钩子、由它以
@@ -248,7 +268,7 @@ test('非快进：取回合并后重推成功，而且没把别人刚推上去�
 })
 
 test('认证被拒：不重试、改动留在本地提交里，并如实报出降级结局', async () => {
-  const remote = seedRemote('auth')
+  const remote = prefetchedAuthRemote
   const branch = 'rfc319-auth'
   // 服务端钩子拒收，stderr 落在 classifyPushFailure 的 auth 分支上。
   const hook = join(remote, 'hooks', 'pre-receive')

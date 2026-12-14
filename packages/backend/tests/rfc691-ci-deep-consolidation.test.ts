@@ -271,8 +271,8 @@ describe('RFC-691 Track 1 — P0 caches, pool isolation recovery & top-3 hotspot
     }
   })
 
-  test('T1a: pure SQLite release-upgrade matrix batches pack up to 4 files per worker unit', () => {
-    expect(SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES).toBe(4)
+  test('T1a: pure SQLite release-upgrade matrix batches pack up to 2 files per worker unit', () => {
+    expect(SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES).toBe(2)
     const realMatrixFiles = PURE_SQLITE_MIGRATION_TEST_FILES.filter(
       isPureSqliteReleaseMatrixFile,
     ).slice(0, 7)
@@ -287,8 +287,8 @@ describe('RFC-691 Track 1 — P0 caches, pool isolation recovery & top-3 hotspot
       workers: 2,
       weights,
     })
-    expect(units.length).toBe(2)
-    expect(units.every((u) => !u.isolate && !u.usesPg && u.files.length <= 4)).toBe(true)
+    expect(units.length).toBe(4)
+    expect(units.every((u) => !u.isolate && !u.usesPg && u.files.length <= 2)).toBe(true)
     expect(units.flatMap((u) => u.files).sort()).toEqual([...realMatrixFiles].sort())
   })
 
@@ -432,6 +432,7 @@ describe('RFC-691 Track 2 — E2E daemon sharing, sweeps & macOS OS_CORE', () =>
     expect(sharedCommitSpecs.sort()).toEqual([
       'commit-push-rejection.spec.ts',
       'commit-push.spec.ts',
+      'rfc319-worktree-and-commit.spec.ts',
     ])
 
     // T2b sweeps: ux-consistency uses sharedBasicTest and restores light / en-US;
@@ -552,10 +553,10 @@ describe('RFC-691 Track 3 — Migration consolidation & V2/V3 PG harness acceler
 })
 
 describe('RFC-691 Track 4 — Frontend dom-shared migration, docs & contract registration', () => {
-  test('T4a: exact 11 frontend tests moved out of domIsolatedFiles while keeping dom-isolated >= 70', () => {
+  test('T4a: exact 11 frontend tests moved out of domIsolatedFiles while keeping dom-isolated >= 30', () => {
     const vitestConfigPath = resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts')
     const domIsolated = extractStringArrayConst(vitestConfigPath, 'domIsolatedFiles')
-    expect(domIsolated.length).toBeGreaterThanOrEqual(70)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
     expect(domIsolated.length).toBeLessThanOrEqual(129)
 
     const domIsolatedSet = new Set(domIsolated)

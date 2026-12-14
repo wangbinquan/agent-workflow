@@ -17,7 +17,7 @@ import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
 //  3. **无 submodule 的仓必须零额外 git 进程**（AC-12）。所有 submodule 逻辑的
 //     第一道门是 `detectSubmodules`（纯 existsSync）；拓扑记录为空时后续全部短路。
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,6 +29,7 @@ import {
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
 
 const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc210-iso-home-'))
 const created: string[] = []
@@ -42,20 +43,31 @@ const created: string[] = []
 // set it is a trap: `bun test` shares one process locally (so the variable leaks
 // between files and everything looks green) while CI runs with --isolate, where
 // each file starts clean and these tests fail with exit 128.
-let prevGitGlobal: string | undefined
+const scopedEnv = useScopedEnv()
 const gitCfgDir = mkdtempSync(join(tmpdir(), 'aw-rfc210-gitcfg-'))
+const gitCfgPath = join(gitCfgDir, 'gitconfig')
 
 beforeAll(() => {
-  const cfg = join(gitCfgDir, 'gitconfig')
-  writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n')
-  prevGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+  writeFileSync(
+    gitCfgPath,
+    '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n',
+  )
+})
+
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', gitCfgPath)
 })
 
 afterAll(() => {
-  if (prevGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGitGlobal
   rmSync(gitCfgDir, { recursive: true, force: true })
+  rmSync(appHome, { recursive: true, force: true })
+  for (const d of created.splice(0)) {
+    try {
+      rmSync(d, { recursive: true, force: true })
+    } catch {
+      /* ignore */
+    }
+  }
 })
 
 function tmp(prefix: string): string {
@@ -209,15 +221,4 @@ describe('RFC-210 iso submodule topology', () => {
     // And canonical is still readable — the whole point of keeping the anchor.
     expect((await runGit(join(canon, 'vendor'), ['status', '--porcelain'])).exitCode).toBe(0)
   }, 120_000)
-})
-
-// Best-effort fixture cleanup; the OS temp dir is disposable either way.
-process.on('exit', () => {
-  for (const d of created) {
-    try {
-      rmSync(d, { recursive: true, force: true })
-    } catch {
-      /* ignore */
-    }
-  }
 })

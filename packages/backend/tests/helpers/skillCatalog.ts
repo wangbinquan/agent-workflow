@@ -34,10 +34,10 @@ export interface SkillCatalogFixture {
 
 const roots: string[] = []
 
-/** 夹具建的受管根目录在进程退出时一并清掉（用例之间互不影响，不必逐条清）。 */
-process.on('exit', () => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true })
-})
+/** 夹具建的受管根目录由调用测试在 `afterAll` 统一清掉（避免 `process.on('exit')` 阻断共享池）。 */
+export function disposeTestSkillCatalogRoots(): void {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+}
 
 export function composeTestSkillCatalog(db: PersistenceDb): SkillCatalogFixture {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-skill-conformance-'))

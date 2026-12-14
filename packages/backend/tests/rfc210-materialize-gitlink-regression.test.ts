@@ -23,7 +23,7 @@ import { nativeIsolationCleanup } from './helpers/nativeIsolationCleanup'
 // 往往就是脏状态，回滚忠实恢复它，超级项目对含未提交内容的子仓永远报 modified。
 // 断言 status 为空等于断言"改动被丢掉了"，方向正好反了。
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,6 +35,7 @@ import {
 import { discardNodeIso } from '@/modules/task-execution/engine/kernel/isolationCleanup'
 import { type CanonRepo } from '@/platform/contracts/isolationWorkspace'
 import { runGit } from '@/platform/execution/local/gitProcess'
+import { useScopedEnv } from './helpers/scopedEnv'
 
 const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc210-gl-home-'))
 const created: string[] = []
@@ -48,20 +49,31 @@ const created: string[] = []
 // set it is a trap: `bun test` shares one process locally (so the variable leaks
 // between files and everything looks green) while CI runs with --isolate, where
 // each file starts clean and these tests fail with exit 128.
-let prevGitGlobal: string | undefined
+const scopedEnv = useScopedEnv()
 const gitCfgDir = mkdtempSync(join(tmpdir(), 'aw-rfc210-gitcfg-'))
+const gitCfgPath = join(gitCfgDir, 'gitconfig')
 
 beforeAll(() => {
-  const cfg = join(gitCfgDir, 'gitconfig')
-  writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n')
-  prevGitGlobal = process.env.GIT_CONFIG_GLOBAL
-  process.env.GIT_CONFIG_GLOBAL = cfg
+  writeFileSync(
+    gitCfgPath,
+    '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@e.com\n',
+  )
+})
+
+beforeEach(() => {
+  scopedEnv.set('GIT_CONFIG_GLOBAL', gitCfgPath)
 })
 
 afterAll(() => {
-  if (prevGitGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-  else process.env.GIT_CONFIG_GLOBAL = prevGitGlobal
   rmSync(gitCfgDir, { recursive: true, force: true })
+  rmSync(appHome, { recursive: true, force: true })
+  for (const d of created.splice(0)) {
+    try {
+      rmSync(d, { recursive: true, force: true })
+    } catch {
+      /* ignore */
+    }
+  }
 })
 
 function tmp(prefix: string): string {
@@ -222,14 +234,4 @@ describe('RFC-210 merge-back preserves submodule commits', () => {
     expect(readFileSync(join(canon, 'README.md'), 'utf8')).toBe('only parent\n')
     await discardNodeIso(nativeIsolationCleanup(), handle)
   }, 120_000)
-})
-
-process.on('exit', () => {
-  for (const d of created) {
-    try {
-      rmSync(d, { recursive: true, force: true })
-    } catch {
-      /* ignore */
-    }
-  }
 })

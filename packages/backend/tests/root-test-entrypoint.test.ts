@@ -942,10 +942,10 @@ describe('repository test entrypoint', () => {
     expect(e2eCommandHelper).not.toContain("from 'bun:sqlite'")
     expect(e2eCommandHelper).not.toContain("execFileSync('sqlite3'")
     expect(e2eCommandHelper).toContain('sqlite-exec.ts')
-    // All three children are bounded — `runGit`, generic `runCommand`, and
+    // All four children are bounded — `runGit`, `runGitAsync`, generic `runCommand`, and
     // `sqliteExec`. The generic boundary accepts a caller's explicit finite
-    // budget but still defaults to the shared fence; the other two stay fixed.
-    expect(e2eCommandHelper.match(/timeout: COMMAND_TIMEOUT_MS/g) ?? []).toHaveLength(2)
+    // budget but still defaults to the shared fence; the other three stay fixed.
+    expect(e2eCommandHelper.match(/timeout: COMMAND_TIMEOUT_MS/g) ?? []).toHaveLength(3)
     expect(e2eCommandHelper).toContain('timeout: options.timeoutMs ?? COMMAND_TIMEOUT_MS')
     expect(e2eSqliteRunner).toContain("from 'bun:sqlite'")
     // Fixture SQL races the live daemon for the write lock. Behaviour is locked

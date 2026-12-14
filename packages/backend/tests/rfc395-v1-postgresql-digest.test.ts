@@ -11,7 +11,7 @@ import type {
 } from '@/platform/persistence/postgresqlRuntime'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { createSha256DigestBuilder } from '@/platform/contracts/hash'
-import { describeEachProvider, resolveTestProviders } from './helpers/eachProvider'
+import { describeEachProvider } from './helpers/eachProvider'
 import { withR2TargetHarness } from './helpers/rfc395R2Harness'
 
 const identities: readonly SourceIdentityHighWater[] = [
@@ -159,65 +159,59 @@ describe('RFC-395 V1 PostgreSQL digest cursor', () => {
   })
 })
 
-describeEachProvider(
-  'RFC-395 V1 PostgreSQL digest ordering',
-  (harness) =>
-    withR2TargetHarness(harness, (h) => {
-      test('the real cursor equals the former OFFSET query for duplicate JSON, Unicode, bigint and numeric', async () => {
-        const connection = await h.pool.reserve()
-        try {
-          await connection.unsafe('CREATE SCHEMA agent_workflow')
-          await connection.unsafe(
-            'CREATE TABLE agent_workflow.digest_rows (n bigint, amount numeric, label text, enabled boolean, payload text)',
-          )
-          await connection.unsafe(`INSERT INTO agent_workflow.digest_rows
+describeEachProvider('RFC-395 V1 PostgreSQL digest ordering', (harness) => {
+  withR2TargetHarness(harness, (h) => {
+    test('the real cursor equals the former OFFSET query for duplicate JSON, Unicode, bigint and numeric', async () => {
+      if (h.provider !== 'postgresql') return
+      const connection = await h.pool.reserve()
+      try {
+        await connection.unsafe('CREATE SCHEMA agent_workflow')
+        await connection.unsafe(
+          'CREATE TABLE agent_workflow.digest_rows (n bigint, amount numeric, label text, enabled boolean, payload text)',
+        )
+        await connection.unsafe(`INSERT INTO agent_workflow.digest_rows
           SELECT 9007199254740993::bigint, 12345678901234567890.123456789::numeric,
             CASE WHEN i % 3 = 0 THEN '值' WHEN i % 3 = 1 THEN 'é' ELSE 'z' END,
             i % 2 = 0, '{ "original": [2,1] }'
           FROM generate_series(1, 2005) AS s(i)`)
-          await connection.unsafe('CREATE TABLE agent_workflow.digest_empty (value text)')
-          await connection.unsafe('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
-          const source = fingerprint({
-            'agent_workflow.digest_rows': 2005,
-            'agent_workflow.digest_empty': 0,
-          })
-          const tables: Record<string, string[]> = {}
-          for (const table of Object.keys(source.tableRows).sort()) {
-            const values: string[] = []
-            for (let offset = 0; ; offset += 1000) {
-              const rows = await connection.unsafe(
-                `SELECT to_jsonb(t)::text AS value FROM ${table} t ORDER BY to_jsonb(t)::text COLLATE "C", ctid LIMIT 1000 OFFSET $1`,
-                [offset],
-              )
-              values.push(...rows.map((row) => String(row.value)))
-              if (rows.length < 1000) break
-            }
-            tables[table] = values
-          }
-          expect(tables['agent_workflow.digest_rows']).toHaveLength(2005)
-          expect(tables['agent_workflow.digest_rows']![0]).toContain('9007199254740993')
-          expect(tables['agent_workflow.digest_rows']![0]).toContain(
-            '12345678901234567890.123456789',
-          )
-          const expected = legacyDigest(source, tables)
-          for (let repeat = 0; repeat < 2; repeat++) {
-            expect(await postgresqlSourceContentDigest(connection, source, identities)).toBe(
-              expected,
+        await connection.unsafe('CREATE TABLE agent_workflow.digest_empty (value text)')
+        await connection.unsafe('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        const source = fingerprint({
+          'agent_workflow.digest_rows': 2005,
+          'agent_workflow.digest_empty': 0,
+        })
+        const tables: Record<string, string[]> = {}
+        for (const table of Object.keys(source.tableRows).sort()) {
+          const values: string[] = []
+          for (let offset = 0; ; offset += 1000) {
+            const rows = await connection.unsafe(
+              `SELECT to_jsonb(t)::text AS value FROM ${table} t ORDER BY to_jsonb(t)::text COLLATE "C", ctid LIMIT 1000 OFFSET $1`,
+              [offset],
             )
-            expect(
-              await connection.unsafe(
-                "SELECT name FROM pg_cursors WHERE name = 'rfc395_source_digest'",
-              ),
-            ).toHaveLength(0)
+            values.push(...rows.map((row) => String(row.value)))
+            if (rows.length < 1000) break
           }
-        } finally {
-          try {
-            await connection.unsafe('ROLLBACK')
-          } finally {
-            connection.release()
-          }
+          tables[table] = values
         }
-      }, 60_000)
-    }),
-  { providers: resolveTestProviders(process.env).filter((provider) => provider === 'postgresql') },
-)
+        expect(tables['agent_workflow.digest_rows']).toHaveLength(2005)
+        expect(tables['agent_workflow.digest_rows']![0]).toContain('9007199254740993')
+        expect(tables['agent_workflow.digest_rows']![0]).toContain('12345678901234567890.123456789')
+        const expected = legacyDigest(source, tables)
+        for (let repeat = 0; repeat < 2; repeat++) {
+          expect(await postgresqlSourceContentDigest(connection, source, identities)).toBe(expected)
+          expect(
+            await connection.unsafe(
+              "SELECT name FROM pg_cursors WHERE name = 'rfc395_source_digest'",
+            ),
+          ).toHaveLength(0)
+        }
+      } finally {
+        try {
+          await connection.unsafe('ROLLBACK')
+        } finally {
+          connection.release()
+        }
+      }
+    }, 60_000)
+  })
+})

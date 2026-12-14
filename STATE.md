@@ -1,3 +1,7 @@
+## 2026-12-14 RFC-704 后 RFC-700 CI 第四波零防护降级冷启消除、全通道调度与深度用例合并（In Progress；`design/RFC-704-ci-wave4-cold-boot-scheduling-and-consolidation/`）
+
+- **进行中 RFC**：Wave 1（Migration `isolated-pg` 细拆 + SQLite matrix 批粒度 4→2 + Full CI Migration timings 自动闭环 + Core 语料钉片、三处生产/CI 冷启历史消除、`windows-platform` 与 `frontend-contract` 全通道池化、Playwright 跨 project 共享夹具修复、Lint/Build/Nightly 缓存补齐）、Wave 2（边界守卫归并 `census.ts` + `backendBatchPurityAnalyzer` 单遍 `FilePurityFacts`、12 份 S15 黄金 `dump()` 提速 + Core 隔离收回 + CLI 缓存、Frontend `dom-isolated` 84→38 与分片权重修正、E2E 慢 spec 瘦身与 3 套新共享夹具）、Wave 3（Q3 池化 PG truncate + V2V3/V1/`rfc602`/`PG_ISO` 提速、`transactionEffects` 自顶向下可达遍历 + `statisticsOracle` 预言机侧缓存）。全部实现、集中验证与独立只读功能实现门 v4（0 P0 / 0 P1 / 0 P2）已 PASS，正推进主干 Full CI、`windows-platform` 与 `ci-timings` 验收。
+
 ## 2026-12-14 RFC-701、702、703 · 交付复核、检视经验复用与流程评测（Done）
 
 - [RFC-701 按业务要求复核架构与交付证据](design/RFC-701-delivery-acceptance-review/proposal.md) · P0 业务验收与架构复核工作台，P1 架构决定持续看护。

@@ -990,7 +990,7 @@ jobs:
       - name: Windows backend platform suites (3 parallel workers)
         shell: bash
         run: >-
-          bun scripts/ci/run-backend-file-list.ts --workers=3
+          bun scripts/ci/run-backend-file-list.ts --workers=3 --shared-pool
           packages/backend/tests/rfc625-daemon-process-identity.test.ts
           packages/backend/tests/lock.test.ts
           packages/backend/tests/rfc363-preparation-process-recovery.test.ts

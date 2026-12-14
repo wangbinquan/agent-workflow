@@ -14,6 +14,7 @@
 //   packages/backend/tests/rfc248-materialize-group.test.ts
 //   packages/backend/tests/rfc248-legacy-multi-repo-retired.test.ts
 
+import { randomUUID } from 'node:crypto'
 import type { Page, Route as PlaywrightRoute } from '@playwright/test'
 import { sharedBasicTest as test, expect } from './shared-basic-fixture'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -46,7 +47,6 @@ async function primeAuthLocalStorage(page: Page, d: DaemonHandle): Promise<void>
   )
 }
 
-test.describe.configure({ mode: 'serial' })
 test.setTimeout(90_000)
 
 interface RepoFixture {
@@ -259,24 +259,27 @@ async function waitTaskRepoProjection(
 
 test.describe('RFC-248 —— 仓库组多仓启动', () => {
   let daemon: DaemonHandle | undefined
-  const repos: RepoFixture[] = []
+  let sharedRepoA: RepoFixture
+  let sharedRepoB: RepoFixture
 
-  test.beforeAll(({ daemon: sharedDaemon }) => {
+  test.beforeAll(async ({ daemon: sharedDaemon }) => {
     daemon = sharedDaemon
+    // RFC-704 T2d: all tests in this suite treat fixture repos as read-only clone sources;
+    // build and cache-import two shared git fixtures once instead of spawning 8 separate repos.
+    sharedRepoA = makeFixtureRepo('shared-A')
+    sharedRepoB = makeFixtureRepo('shared-B')
+    await importCachedRepos(sharedDaemon, [sharedRepoA, sharedRepoB])
   })
   test.afterAll(async () => {
-    for (const r of repos) r.cleanup()
+    sharedRepoA?.cleanup()
+    sharedRepoB?.cleanup()
   })
 
   test('从仓库下拉里选中一个组 → 任务按组布局物化（repoCount=2 + 挂载点）', async ({ page }) => {
     const d = daemon!
-    const repoA = makeFixtureRepo('A')
-    const repoB = makeFixtureRepo('B')
-    repos.push(repoA, repoB)
-
     const wfId = await seedLinearWorkflow(d)
-    const groupName = `e2e-group-${Date.now() % 100000}`
-    await seedRepoGroup(d, [repoA, repoB], groupName)
+    const groupName = `e2e-group-${randomUUID().slice(0, 8)}`
+    await seedRepoGroup(d, [sharedRepoA, sharedRepoB], groupName)
 
     await primeAuthLocalStorage(page, d)
     await page.goto(`${d.baseUrl}/workflows/${wfId}/launch`)
@@ -327,12 +330,9 @@ test.describe('RFC-248 —— 仓库组多仓启动', () => {
 
   test('在同一选择器里从仓库组切回仓库输入', async ({ page }) => {
     const d = daemon!
-    const repoA = makeFixtureRepo('C')
-    const repoB = makeFixtureRepo('D')
-    repos.push(repoA, repoB)
     const wfId = await seedLinearWorkflow(d)
-    const groupName = `e2e-swap-${Date.now() % 100000}`
-    await seedRepoGroup(d, [repoA, repoB], groupName)
+    const groupName = `e2e-swap-${randomUUID().slice(0, 8)}`
+    await seedRepoGroup(d, [sharedRepoA, sharedRepoB], groupName)
 
     await primeAuthLocalStorage(page, d)
     await page.goto(`${d.baseUrl}/workflows/${wfId}/launch`)
@@ -358,7 +358,7 @@ test.describe('RFC-248 —— 仓库组多仓启动', () => {
     await page.getByRole('option', { name: 'Enter a new Git URL…', exact: true }).click()
     await expect(page.getByTestId('repo-source-url-0')).toBeVisible()
     await expect(page.getByTestId('repo-source-ref-0')).toHaveCount(0)
-    await page.getByTestId('repo-source-url-0').fill(repoRemoteUrl(repoA.repoDir))
+    await page.getByTestId('repo-source-url-0').fill(repoRemoteUrl(sharedRepoA.repoDir))
     await expect(page.getByTestId('repo-source-ref-0')).toBeVisible()
   })
 
@@ -387,11 +387,8 @@ test.describe('RFC-248 —— 仓库组多仓启动', () => {
 
   test('仓库组编辑草稿覆盖 dismiss、Back、URL 草稿、保存 pending 与失败保留', async ({ page }) => {
     const d = daemon!
-    const repoA = makeFixtureRepo('dirty-A')
-    const repoB = makeFixtureRepo('dirty-B')
-    repos.push(repoA, repoB)
-    const groupName = `rfc249-dirty-${Date.now() % 100000}`
-    const groupId = await seedRepoGroup(d, [repoA, repoB], groupName)
+    const groupName = `rfc249-dirty-${randomUUID().slice(0, 8)}`
+    const groupId = await seedRepoGroup(d, [sharedRepoA, sharedRepoB], groupName)
 
     await primeAuthLocalStorage(page, d)
     await page.goto(`${d.baseUrl}/repos?tab=repos`)
@@ -524,14 +521,10 @@ test.describe('RFC-248 —— 仓库组多仓启动', () => {
 
   test('UI 新建平铺组→整理层级→保存重开→启动→详情→sourceTask 重跑', async ({ page }) => {
     const d = daemon!
-    const repoA = makeFixtureRepo('tree-A')
-    const repoB = makeFixtureRepo('tree-B')
-    repos.push(repoA, repoB)
-    await importCachedRepos(d, [repoA, repoB])
     const wfId = await seedLinearWorkflow(d)
-    const groupName = `rfc249-ui-${Date.now() % 100000}`
-    const repoAName = basename(repoA.repoDir)
-    const repoBName = basename(repoB.repoDir)
+    const groupName = `rfc249-ui-${randomUUID().slice(0, 8)}`
+    const repoAName = basename(sharedRepoA.repoDir)
+    const repoBName = basename(sharedRepoB.repoDir)
 
     await primeAuthLocalStorage(page, d)
     await page.goto(`${d.baseUrl}/repos?tab=groups`)

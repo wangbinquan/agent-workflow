@@ -28,28 +28,23 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-let captured: ((message: unknown) => void) | null = null
-
-vi.mock('../src/hooks/useWebSocket', () => ({
-  useWebSocket: ({ onMessage }: { onMessage: (message: unknown) => void }) => {
-    captured = onMessage
-    return { connected: true, connectionEpoch: 1 }
-  },
-}))
-
 import '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { catalogPageFromOperations } from './task-catalog-fixtures'
+import { installMockWebSocket, type InstalledMockWebSocket } from './helpers/mockWebSocket'
+
+let ws: InstalledMockWebSocket
 
 beforeEach(() => {
-  captured = null
   setBaseUrl('http://daemon.test')
   setToken('tok')
+  ws = installMockWebSocket({ autoOpen: true })
 })
 
 afterEach(() => {
   cleanup()
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -258,7 +253,7 @@ describe('/tasks — WS 推送就地更新，不整表重建', () => {
       item('older'),
     ])
     await act(async () => {
-      captured?.({ type: 'task.status', taskId: 't_running-one', status: 'done' })
+      ws.emitMessage({ type: 'task.status', taskId: 't_running-one', status: 'done' })
     })
 
     // ── 取数在途的这一刻，就是旧实现把屏幕清空的那一刻 ──────────────────
@@ -336,7 +331,7 @@ describe('/tasks — WS 推送就地更新，不整表重建', () => {
     net.hold()
     kidStatus = 'done'
     await act(async () => {
-      captured?.({ type: 'task.status', taskId: 't_kid', status: 'done' })
+      ws.emitMessage({ type: 'task.status', taskId: 't_kid', status: 'done' })
     })
 
     await waitFor(() => expect(net.inflight(), '收到帧后压根没去取数').toBeGreaterThan(0))

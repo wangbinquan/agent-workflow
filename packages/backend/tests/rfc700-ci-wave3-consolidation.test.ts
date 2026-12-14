@@ -134,7 +134,6 @@ const RFC700_SHARED_CLARIFY_SPECS = [
 ] as const
 
 const RFC700_ISOLATED_EMPTY_DB_E2E_SPECS = [
-  'e2e/nav-redesign.spec.ts',
   'e2e/rfc319-memory-panels.spec.ts',
   'e2e/rfc319-repos-list-and-import.spec.ts',
   'e2e/rfc319-repo-groups-and-hosts.spec.ts',
@@ -209,7 +208,7 @@ describe('RFC-700 Wave 1 â€” Scheduling & Nightly (T1aâ€“T1d)', () => {
     expect(SHARED_READONLY_REGULAR_TARGET_FILES).toBe(60)
     expect(SHARED_READONLY_CORPUS_TARGET_FILES).toBe(85)
     expect(SHARED_READONLY_CORPUS_MAX_CHUNKS).toBe(2)
-    expect(SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES).toBe(4)
+    expect(SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES).toBe(2)
     expect(SHARED_SQLITE_GIT_SUBPROCESS_BATCH_TARGET_FILES).toBe(12)
     expect(SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES).toBe(4)
     expect(SHARED_PG_MIGRATION_EACH_PROVIDER_BATCH_TARGET_FILES).toBe(6)
@@ -640,7 +639,7 @@ describe('RFC-700 Wave 2 â€” Migration, Release-Matrix & E2E Consolidation (T2aâ
     for (const excluded of [
       'packages/backend/tests/rfc625-source-manifest-native.test.ts',
       'packages/backend/tests/rfc395-ci-fixture-lifecycle.test.ts',
-      'packages/backend/tests/rfc395-v3-switch-backup.test.ts',
+      'packages/backend/tests/rfc395-v3-switch-crash-matrix.test.ts',
     ]) {
       expect(MIGRATION_PG_V2_V3_BATCH_POOL_FILES).not.toContain(excluded)
       expect(MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES).not.toContain(excluded)
@@ -692,10 +691,10 @@ describe('RFC-700 Wave 2 â€” Migration, Release-Matrix & E2E Consolidation (T2aâ
       expect(hits.length, `expected ${label} rejection`).toBeGreaterThan(0)
     }
 
-    // V2/V3 analyzer rejects excluded switch files.
+    // V2/V3 analyzer rejects excluded switch crash-matrix files.
     const v3Callee = `describeV3${'Providers'}`
     const switchAnalysis = analyzeMigrationPgV2V3BatchPurity(
-      'packages/backend/tests/rfc395-v3-switch-backup.test.ts',
+      'packages/backend/tests/rfc395-v3-switch-crash-matrix.test.ts',
       `import { ${v3Callee} } from './helpers/rfc395V3Harness'\n${v3Callee}('x', () => {})`,
       resolveImport,
     )
@@ -866,13 +865,13 @@ describe('RFC-700 Wave 2 â€” Migration, Release-Matrix & E2E Consolidation (T2aâ
     }
     expect(clarifySpecs.sort()).toEqual([...RFC700_SHARED_CLARIFY_SPECS].sort())
 
-    // Guarded isolated specs stay isolated.
+    // Guarded isolated specs stay isolated (e2e/nav-redesign.spec.ts and e2e/rfc630-observability.spec.ts
+    // were safely migrated in RFC-704 T2d with explicit user/hint isolation guards).
     for (const isolated of [
       ...RFC700_ISOLATED_EMPTY_DB_E2E_SPECS,
       'e2e/inbox-badge-live.spec.ts',
       'e2e/rfc319-memory-and-workgroup-ops.spec.ts',
       'e2e/human-gate-optimistic-locks.spec.ts',
-      'e2e/rfc630-observability.spec.ts',
     ]) {
       const text = readFileSync(resolve(REPO_ROOT, isolated), 'utf8')
       expect(text, `${isolated} must not use sharedBasicTest`).not.toContain('sharedBasicTest')
@@ -1141,7 +1140,7 @@ describe('RFC-700 Wave 3 â€” Core Tail Pooling, Hotspots & Frontend Corpus (T3aâ
     expect(txEffectsSrc).toContain('getResolvedSignature')
   })
 
-  test('T3c: frontendSourceCorpus pure-Node contract, 3 guards wired, and vitest.config.ts domIsolatedFiles in [70, 86]', () => {
+  test('T3c: frontendSourceCorpus pure-Node contract, 3 guards wired, and vitest.config.ts domIsolatedFiles in [30, 86]', () => {
     const corpusPath = resolve(REPO_ROOT, 'packages/frontend/tests/helpers/frontendSourceCorpus.ts')
     expect(existsSync(corpusPath)).toBe(true)
     const corpusSrc = readFileSync(corpusPath, 'utf8')
@@ -1168,7 +1167,7 @@ describe('RFC-700 Wave 3 â€” Core Tail Pooling, Hotspots & Frontend Corpus (T3aâ
     const sourceGuards = extractStringArrayConst(vitestPath, 'sourceGuardFiles')
     const domIsolated = extractStringArrayConst(vitestPath, 'domIsolatedFiles')
     expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
-    expect(domIsolated.length).toBeGreaterThanOrEqual(70)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
     expect(domIsolated.length).toBeLessThanOrEqual(86)
 
     const sgSet = new Set(sourceGuards)

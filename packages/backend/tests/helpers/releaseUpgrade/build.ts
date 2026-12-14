@@ -65,10 +65,12 @@ import {
   sqliteValue,
 } from '../../../../../scripts/release-upgrade/lib/seed-ledger'
 import type { ReleaseEntry } from '../../../../../scripts/release-upgrade/lib/model'
-import { epoch2HistoryNames } from '../../../../../scripts/release-upgrade/lib/seed-epoch2'
 import type { SeedFile } from '../../../../../scripts/release-upgrade/lib/seed-model'
 import { migrationExpectations } from './effects'
+import { assertBuildCoverage, releaseSeeds } from './coverage'
 import { equal, invariant, q, sqliteSnapshot, pgSnapshot, type Snapshot, type Row } from './data'
+
+export { assertBuildCoverage, releaseSeeds }
 
 export type Variant = 'sqlite' | 'sqlite-no-sidecar' | 'postgresql'
 const NOW = 1778459500000
@@ -108,27 +110,6 @@ export interface BuiltRelease {
   snapshotTarget(): Promise<Snapshot>
   readTargetTable(table: string): Promise<Row[]>
   close(): Promise<void>
-}
-
-export function releaseSeeds(release: ReleaseEntry, seeds = SEEDS): SeedFile[] {
-  if (release.epoch1)
-    return release.epoch1.sqlite.map((r) =>
-      readSeed(join(seeds, 'epoch1', `${r.tag}.json`), 1, r.tag),
-    )
-  invariant(release.epoch2, 'release has no epoch')
-  // A release at history point N holds the rows of every point up to N: each point's seed covers
-  // only the tables that point introduced (2026-12-04, registering v0.20.0 at point 20).
-  return epoch2HistoryNames(release.epoch2.version).map((name) =>
-    readSeed(join(seeds, 'epoch2', `${name.slice(0, 4)}.json`), 2, name),
-  )
-}
-export function assertBuildCoverage(release: ReleaseEntry, snapshot: Snapshot): void {
-  const exemptions = readApprovedExemptions()
-  for (const [table, rows] of snapshot)
-    invariant(
-      rows.length > 0 || exemptions.some((e) => e.build === release.buildKey && e.table === table),
-      `${release.tag}: uncovered table ${table}`,
-    )
 }
 
 function resolvePostgresqlReleaseContract(
@@ -1236,7 +1217,7 @@ export async function buildExpectedCurrent(
   // RFC-696 T2b: copy `built.sourcePath` synchronously before any `await` so concurrent
   // `missingAliasProof` never races with SQLite copy.
   if (built.provider === 'sqlite') copyFileSync(built.sourcePath, path)
-  const history = await loadFrozenEpoch1History()
+  const history = await loadFrozenEpoch1History({ includePostgresql: false })
   // Preserves exact `new Database(` literal count (7) for rfc359-w5-t19f while supporting
   // sha256-verified epoch-1 empty-schema SQLite template reuse for PG matrix cases.
   const openExpectedSqlite = (filePath: string) => new Database(filePath)

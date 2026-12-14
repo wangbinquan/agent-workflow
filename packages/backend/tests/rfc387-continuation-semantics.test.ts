@@ -19,7 +19,10 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeTaskAutoResumeCommand } from '@/modules/task-execution/composition/taskAutoResume'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
+
+const spies = useScopedSpy()
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -263,7 +266,7 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
     const controller = new AbortController()
     const attached = await bundle.driverLifecycle.attach({ ...seeded, controller })
     expect(attached.kind).toBe('attached')
-    const submit = spyOn(bundle.coordinator, 'submit')
+    const submit = spies.spy(bundle.coordinator, 'submit')
     await bundle.gateContinuation({ taskId: seeded.taskId, continuationRef: seeded.intentId })
     expect(submit).not.toHaveBeenCalled()
     const { taskExecutionIntents } = tablesOf(harness.db)
@@ -308,9 +311,9 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         fixture = taskBundleInput(harness, appHome),
         bundle = fixture.compose()
       const seeded = await gate(harness, appHome)
-      const failure = spyOn(bundle.coordinator, 'submit').mockRejectedValue(
-        new Error('configuration-read-failed'),
-      )
+      const failure = spies
+        .spy(bundle.coordinator, 'submit')
+        .mockRejectedValue(new Error('configuration-read-failed'))
       const continuation = { taskId: seeded.taskId, intentId: seeded.intentId }
       const result = former
         ? bundle.gateContinuation({ taskId: seeded.taskId, continuationRef: seeded.intentId })

@@ -3,33 +3,25 @@
 // execute in parallel with core input/output/linear/git/loop scenarios across Playwright shards
 // with zero assertion or coverage reduction.
 
-import { expect, test } from '@playwright/test'
+import {
+  expect,
+  sharedWorkflowMatrixTest as test,
+  type WorkflowMatrixHarness,
+} from './shared-workflow-matrix-fixture'
 
 import {
-  createWorkflowMatrixHarness,
   frameKey,
   onlyRun,
   outputValue,
   runWithConcurrency,
   runsFor,
   sorted,
-  type CatalogFile,
   type NodeRunsResponse,
   type TaskRow,
   type ValidationIssue,
 } from './helpers/workflowMatrix'
 
-const PART2_CATALOG_FILES: readonly CatalogFile[] = [
-  'wrapper-fanout-aggregate.yaml',
-  'wrapper-fanout-unsupported-inner.yaml',
-  'wrapper-git-around-fanout.yaml',
-  'wrapper-loop-around-fanout.yaml',
-  'wrapper-loop-around-git.yaml',
-  'wrapper-git-around-loop.yaml',
-  'wrapper-git-around-git.yaml',
-]
-
-const matrix = createWorkflowMatrixHarness(PART2_CATALOG_FILES)
+let matrix: WorkflowMatrixHarness
 
 interface PrefetchedRun {
   readonly final: TaskRow
@@ -60,9 +52,9 @@ const MATRIX_CONCURRENCY = process.platform === 'win32' ? 4 : 6
 
 test.setTimeout(180_000)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ workflowMatrix }) => {
   test.setTimeout(300_000)
-  await matrix.setup()
+  matrix = workflowMatrix
   const jobs: Array<readonly [string, () => Promise<PrefetchedRun>]> = [
     [
       'wrapper-loop-around-fanout',
@@ -148,8 +140,6 @@ test.beforeAll(async () => {
     }),
   )
 })
-
-test.afterAll(() => matrix.teardown())
 
 test('wrapper-fanout: shards paths, broadcasts context, joins, aggregates, and renames output', async () => {
   const { final, data } = getPrefetched('wrapper-fanout-aggregate')

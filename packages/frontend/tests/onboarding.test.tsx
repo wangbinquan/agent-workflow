@@ -14,31 +14,14 @@
 // hero + intro grid, and no /api/overview traffic on a fresh install.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { computeIsFirstRun, Onboarding, useOnboardingProbe } from '../src/components/Onboarding'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { seedFullAccessActor } from './unexpectedNetwork'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    Link: ({
-      to,
-      children,
-      ...rest
-    }: {
-      to: string
-      children: React.ReactNode
-    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-      <a href={to} {...rest}>
-        {children}
-      </a>
-    ),
-  }
-})
+const render = createMemoryRouterRender()
 
 function wrap(node: React.ReactElement) {
   const qc = new QueryClient({

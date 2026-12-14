@@ -61,9 +61,9 @@ import { resolveReleaseSqliteTemplateCacheDir } from './helpers/releaseUpgrade/b
 import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 import {
   CORPUS_ENUMERATION_CALLEES,
-  backendTestUnits,
   cachedSourceUnit,
   importEdges,
+  packageUnits,
   repoTsFiles,
 } from './architecture/census'
 import {
@@ -298,9 +298,9 @@ describe('RFC-690 Wave 2 — T4/T5/T6/T7 zero-loss consolidations', () => {
     const files2 = repoTsFiles(resolve(REPO_ROOT, 'packages/backend/tests/architecture'), REPO_ROOT)
     expect(files1).toEqual(files2)
     expect(files1).not.toBe(files2)
-    const tests1 = backendTestUnits(REPO_ROOT)
-    const tests2 = backendTestUnits(REPO_ROOT)
-    expect(tests1.length).toBeGreaterThan(100)
+    const tests1 = packageUnits(REPO_ROOT, 'packages/backend/tests/architecture')
+    const tests2 = packageUnits(REPO_ROOT, 'packages/backend/tests/architecture')
+    expect(tests1.length).toBeGreaterThan(20)
     expect(tests1[0]).toBe(tests2[0])
 
     // Negative control: synthetic tmpdir MUST NOT be served stale cached text or file lists.
@@ -578,8 +578,8 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
       sharedAppPool: true,
       pgSharedBatch: true,
     })
-    expect(matrixUnits).toHaveLength(2) // 8 files / batchSize 4 => 2 chunks (RFC-700 T2b)
-    expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 4)).toBe(true)
+    expect(matrixUnits).toHaveLength(4) // 8 files / batchSize 2 => 4 chunks (RFC-704 T1a)
+    expect(matrixUnits.every((u) => !u.isolate && !u.usesPg && u.files.length <= 2)).toBe(true)
 
     // Verify deterministic prefix cleanup runs on BOTH workers=1 and workers=3 even on failure.
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc690-shard-cleanup-'))
@@ -703,8 +703,8 @@ describe('RFC-690 Wave 3 — T8/T9/T10 migration, nightly PG pool & hotspots', (
       resolve(REPO_ROOT, 'packages/backend/tests/rfc395-production-source-manifest.test.ts'),
       'utf8',
     )
-    expect(prodManifestTest).toContain("initialSourceVersion: 'head'")
-    expect(prodManifestTest).toContain("initialSourceVersion: 'pre-seq'")
+    expect(prodManifestTest).toContain("c.source.install('head')")
+    expect(prodManifestTest).toContain("c.source.install('pre-seq')")
 
     const q3Boundary = readFileSync(
       resolve(REPO_ROOT, 'packages/backend/tests/helpers/rfc395Q3PhaseBoundary.ts'),

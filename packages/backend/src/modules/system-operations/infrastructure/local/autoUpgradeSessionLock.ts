@@ -59,7 +59,7 @@ export function createAutoUpgradeSessionLock(input: {
         if (active && active.pid !== process.pid) {
           own.release()
           own = null
-          await Bun.sleep(1000)
+          await Bun.sleep(200)
           continue
         }
         return
@@ -89,13 +89,13 @@ export function createAutoUpgradeSessionLock(input: {
         if (active && active.pid !== process.pid) {
           own.release()
           own = null
-          await Bun.sleep(1000)
+          await Bun.sleep(200)
           continue
         }
         await autoUpgradeTestCheckpoint('takeover-acquired')
         return
       }
-      await Bun.sleep(1000)
+      await Bun.sleep(200)
     }
   }
   const ensure = async () => {
@@ -112,7 +112,7 @@ export function createAutoUpgradeSessionLock(input: {
       for (;;) {
         const active = liveAutoUpgrade(input.appHome)
         if (active && active.pid !== process.pid) {
-          await Bun.sleep(2000)
+          await Bun.sleep(200)
           continue
         }
         if (input.delegation !== undefined) {
@@ -144,7 +144,7 @@ export function createAutoUpgradeSessionLock(input: {
           own = acquireLock(lockPath)
         } catch (error) {
           if (error instanceof DaemonLockHeldError && liveAutoUpgrade(input.appHome)) {
-            await Bun.sleep(2000)
+            await Bun.sleep(200)
             continue
           }
           throw error
@@ -153,7 +153,7 @@ export function createAutoUpgradeSessionLock(input: {
         if (after && after.pid !== process.pid) {
           own.release()
           own = null
-          await Bun.sleep(2000)
+          await Bun.sleep(200)
           continue
         }
         writeActive()

@@ -282,6 +282,7 @@ export const BACKEND_TEST_META_GUARD_FILES = Object.freeze([
   'packages/backend/tests/rfc691-ci-deep-consolidation.test.ts',
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
+  'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
@@ -412,7 +413,7 @@ export function isDocsOnlyPath(path: string): boolean {
 
 export function isBackendTimingsOnlyPath(path: string): boolean {
   if (!isValidRepoRelativePath(path)) return false
-  return /^\.github\/backend-(?:core-)?test-timings[^/]*\.json$/.test(path)
+  return /^\.github\/backend-(?:core-|migration-)?test-timings[^/]*\.json$/.test(path)
 }
 
 export function isE2eTimingsOnlyPath(path: string): boolean {

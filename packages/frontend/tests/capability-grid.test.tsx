@@ -9,40 +9,14 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { screen, waitFor } from '@testing-library/react'
 import '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { fullAccessActorResponse } from './unexpectedNetwork'
-
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    // Render search params as a data-attr so href + search are both assertable.
-    Link: ({
-      to,
-      search,
-      children,
-      ...rest
-    }: {
-      to: string
-      search?: Record<string, string>
-      children: React.ReactNode
-    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-      <a
-        href={to}
-        data-search={search === undefined ? undefined : JSON.stringify(search)}
-        {...rest}
-      >
-        {children}
-      </a>
-    ),
-    useNavigate: () => vi.fn(),
-  }
-})
-
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 import { CapabilityGrid } from '../src/components/home/CapabilityGrid'
+
+const render = createMemoryRouterRender()
 
 const HEALTHY = {
   resources: {
@@ -120,16 +94,20 @@ describe('RFC-190 CapabilityGrid', () => {
     for (const [testid, href] of targets) {
       const tile = screen.getByTestId(testid)
       expect(tile.tagName.toLowerCase()).toBe('a')
-      expect(tile.getAttribute('href')).toBe(href)
+      const url = new URL(tile.getAttribute('href') ?? '', 'http://localhost')
+      expect(url.pathname).toBe(href)
       // Card `to` root keeps the shared card chrome — no forked chrome class.
       expect(tile.className).toContain('card')
       expect(tile.className).toContain('card--interactive')
     }
     // The memory tile deep-links to the tab whose default view is the
     // approved pool the count reflects (design gate P2-6).
-    expect(screen.getByTestId('home-cap-memory').getAttribute('data-search')).toBe(
-      JSON.stringify({ tab: 'all' }),
+    const memoryUrl = new URL(
+      screen.getByTestId('home-cap-memory').getAttribute('href') ?? '',
+      'http://localhost',
     )
+    expect(memoryUrl.pathname).toBe('/memory')
+    expect(memoryUrl.searchParams.get('tab')).toBe('all')
     expect(screen.getByTestId('home-cap-workflows-count').textContent).toBe('3')
     expect(screen.getByTestId('home-cap-repos-count').textContent).toBe('2')
   })

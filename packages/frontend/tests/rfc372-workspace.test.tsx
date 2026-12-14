@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { describe, expect, test, vi } from 'vitest'
 import { ClarifyQuestionSchema, type ClarifyAnswer } from '@agent-workflow/shared'
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
 
 // Canvas handlers have their own actual-event tests. Keep workspace tests focused
 // on one original controlled answer, view switches and inline confirmation.
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: ({ onSelect }: { onSelect(id: string): void }) => (
-    <button onClick={() => onSelect('q:a')}>Select canvas question</button>
-  ),
-}))
+const render = createMindmapCanvasRender(({ onSelect }) => (
+  <button onClick={() => onSelect('q:a')}>Select canvas question</button>
+))
 const question = ClarifyQuestionSchema.parse({
   id: 'a',
   title: 'Scope question',

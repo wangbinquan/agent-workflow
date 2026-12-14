@@ -23,20 +23,13 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { DocVersion, ReviewDetail } from '@agent-workflow/shared'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return { ...actual, api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }
-})
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-
 import { api } from '../src/api/client'
 import { MultiDocReviewView } from '../src/components/review/MultiDocReviewView'
 import i18n from '../src/i18n'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 function doc(id: string): DocVersion {
   return {
@@ -146,17 +139,22 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.patch as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+  installMockWebSocket()
+  vi.spyOn(api, 'get').mockImplementation(((url: string) => {
     if (url === '/api/reviews/run') return Promise.resolve(detail)
     if (url === '/api/config') return Promise.resolve({})
     return Promise.resolve(undefined)
-  })
+  }) as typeof api.get)
   // useUserLookup resolves the decider id via POST /api/users/lookup.
-  ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue([])
-  ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+  vi.spyOn(api, 'post').mockResolvedValue([] as never)
+  vi.spyOn(api, 'patch').mockResolvedValue({ ok: true } as never)
+  vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('MultiDocReviewView — decided current round (mode="decided")', () => {

@@ -2,7 +2,12 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { isKnownPureSqliteBackendTest, SHARED_CORPUS_CLUSTER_FILES } from './backend-shared-pool'
+import {
+  isKnownPureSqliteBackendTest,
+  SHARED_CORPUS_CLUSTER_FILES,
+  SQLITE_APP_CORPUS_CLUSTER_FILES,
+  SQLITE_INMEMORY_CORPUS_CLUSTER_FILES,
+} from './backend-shared-pool'
 
 export type BackendTestTier = 'core' | 'migration' | 'all'
 
@@ -307,10 +312,17 @@ export function loadBackendTimingWeights(
 ): Readonly<Record<string, number>> {
   const fullPath = resolve(repoRoot, '.github/backend-test-timings.json')
   const fallback = readTimingMap(fullPath)
-  if (tier !== 'core') return fallback
-  const corePath = resolve(repoRoot, '.github/backend-core-test-timings.json')
-  const core = readTimingMap(corePath)
-  return { ...fallback, ...core }
+  if (tier === 'core') {
+    const corePath = resolve(repoRoot, '.github/backend-core-test-timings.json')
+    const core = readTimingMap(corePath)
+    return { ...fallback, ...core }
+  }
+  if (tier === 'migration') {
+    const migrationPath = resolve(repoRoot, '.github/backend-migration-test-timings.json')
+    const migration = readTimingMap(migrationPath)
+    return { ...fallback, ...migration }
+  }
+  return fallback
 }
 
 export function planBackendShards(
@@ -365,38 +377,50 @@ export function planBackendShards(
     }
   }
 
-  // RFC-631: cluster pure corpus-scanning guards onto shard 2 (index 1) so the shared
-  // non-isolated process parses `backendUnits(ROOT)` once via `census.ts`.
-  if (tier === 'core' && total >= 2) {
-    const clusterHits = SHARED_CORPUS_CLUSTER_FILES.filter(
-      (file) => unique.has(file) && !pinnedSet.has(file),
-    ).sort((a, b) => a.localeCompare(b))
-    const requiredOtherEmptyShards = total - (assignments[0]!.length > 0 ? 2 : 1)
+  const pinCorpusClusterToShard = (
+    clusterFiles: readonly string[],
+    targetShardIndex: number,
+  ): void => {
+    const clusterHits = clusterFiles
+      .filter((file) => unique.has(file) && !pinnedSet.has(file))
+      .sort((a, b) => a.localeCompare(b))
+    if (clusterHits.length === 0) return
+    const emptyOtherShards = assignments.filter(
+      (bucket, idx) => idx !== targetShardIndex && bucket.length === 0,
+    ).length
     const remainingAfterCluster = unique.size - pinnedSet.size - clusterHits.length
-    if (clusterHits.length > 0 && remainingAfterCluster >= requiredOtherEmptyShards) {
-      const rawWeights = clusterHits.map((file) => weightOf(file))
-      const sortedWeights = [...rawWeights].sort((a, b) => a - b)
-      const mid = Math.floor(sortedWeights.length / 2)
-      const medianMs =
-        sortedWeights.length % 2 === 1
-          ? sortedWeights[mid]!
-          : (sortedWeights[mid - 1]! + sortedWeights[mid]!) / 2
-      const discountColdParse = medianMs > SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS
-      for (let idx = 0; idx < clusterHits.length; idx++) {
-        const file = clusterHits[idx]!
-        const rawMs = rawWeights[idx]!
-        const effectiveMs =
-          discountColdParse && idx > 0
-            ? Math.max(
-                SHARED_CORPUS_MIN_DISCOUNTED_MS,
-                rawMs - SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS,
-              )
-            : rawMs
-        pinnedSet.add(file)
-        assignments[1]!.push(file)
-        estimatedShardMs[1]! += effectiveMs
-      }
+    if (remainingAfterCluster < emptyOtherShards) return
+    const rawWeights = clusterHits.map((file) => weightOf(file))
+    const sortedWeights = [...rawWeights].sort((a, b) => a - b)
+    const mid = Math.floor(sortedWeights.length / 2)
+    const medianMs =
+      sortedWeights.length % 2 === 1
+        ? sortedWeights[mid]!
+        : (sortedWeights[mid - 1]! + sortedWeights[mid]!) / 2
+    const discountColdParse = medianMs > SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS
+    for (let idx = 0; idx < clusterHits.length; idx++) {
+      const file = clusterHits[idx]!
+      const rawMs = rawWeights[idx]!
+      const effectiveMs =
+        discountColdParse && idx > 0
+          ? Math.max(SHARED_CORPUS_MIN_DISCOUNTED_MS, rawMs - SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS)
+          : rawMs
+      pinnedSet.add(file)
+      assignments[targetShardIndex]!.push(file)
+      estimatedShardMs[targetShardIndex]! += effectiveMs
     }
+  }
+
+  // RFC-631 / RFC-704 T1a: cluster pure corpus-scanning guards onto shard 2 (index 1),
+  // app corpus guards onto shard 3 (index 2), and in-memory corpus guards onto shard 4
+  // (index 3 — avoiding Shard 1 which already carries the 45s `SHARD_1_SETUP_OFFSET_MS`),
+  // so each shared non-isolated process parses `backendUnits(ROOT)` once via `census.ts`.
+  if (tier === 'core' && total >= 2) {
+    pinCorpusClusterToShard(SHARED_CORPUS_CLUSTER_FILES, 1)
+  }
+  if (tier === 'core' && total >= 4) {
+    pinCorpusClusterToShard(SQLITE_APP_CORPUS_CLUSTER_FILES, 2)
+    pinCorpusClusterToShard(SQLITE_INMEMORY_CORPUS_CLUSTER_FILES, 3)
   }
 
   const remaining = [...unique]

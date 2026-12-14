@@ -67,6 +67,12 @@ export function resetPresence(): void {
   emit(EMPTY)
 }
 
+;(
+  (globalThis as Record<PropertyKey, unknown>)[Symbol.for('agent-workflow.vitest.moduleResets')] as
+    | Set<() => void>
+    | undefined
+)?.add(resetPresence)
+
 function onPresenceConnectionState(state: WebSocketConnectionState): void {
   if (!state.connected) resetPresence()
 }

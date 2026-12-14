@@ -7,13 +7,18 @@
 // evidence -> repair -> merged lifecycle is covered by the backend system-mock
 // E2E, where those deterministic participants can be asserted without UI races.
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import {
+  expect,
+  sharedDevelopmentTest as test,
+  type DaemonHandle,
+} from './shared-development-fixture'
 
 import { SYSTEM_MOCK_CODE_HOST_TOKEN, SystemMockClient } from '@agent-workflow/system-mocks'
 
 import { DEVELOPMENT_TYPE_REF as TYPE_REF } from './development-type-ref'
 import { waitForEmployeeCaseUrl } from './employee-case-url'
-import { defaultSystemMockToolPath, startDaemon, type DaemonHandle } from './harness'
+import { defaultSystemMockToolPath } from './harness'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(300_000)
@@ -451,20 +456,12 @@ async function settledRound(caseId: string, workItemRef: string): Promise<CaseRo
   throw new Error(`${workItemRef} never settled: ${JSON.stringify(latest)}`)
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
   mocks = new SystemMockClient(
     requiredEnv('AW_SYSTEM_MOCK_CONTROL_URL'),
     requiredEnv('AW_SYSTEM_MOCK_CONTROL_TOKEN'),
   )
-  daemon = await startDaemon({
-    stubMode: 'development',
-    extraEnv: {
-      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'win32' ? '500' : '250',
-      AW_E2E_OS_CADENCE_MS: '100',
-      AW_E2E_LEASE_MS: '1000',
-      AW_E2E_RETRY_BACKOFF_CAP_MS: '300',
-    },
-  })
   await requestJson('/api/code-hosts/gitlab', {
     method: 'PUT',
     body: {
@@ -484,10 +481,6 @@ test.beforeAll(async () => {
   })
   repositoryId = await importRepository(project.repoHttpUrl)
   await seedPublishedEmployee()
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
 })
 
 test('RFC-323 DE-18/39: employee Adapter override and restore live in the lane while retired URLs redirect', async ({

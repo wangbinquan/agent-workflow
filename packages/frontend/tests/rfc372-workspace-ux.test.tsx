@@ -10,7 +10,8 @@
 //     the "Deepen this question" toggle and its `aria-expanded` are gone;
 //   - the outline search also matches options and answers, hence its new label.
 import { useState } from 'react'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { expect, test, vi } from 'vitest'
 import {
   ClarifyQuestionSchema,
@@ -24,9 +25,7 @@ import { projectClarifyMindmap } from '../src/lib/clarify/mindmap/projection'
 import { QuestionForm } from '../src/components/clarify/QuestionForm'
 import { indexMindmapNavigation } from '../src/lib/clarify/mindmap/navigation'
 
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: () => <div role="img" aria-label="Test map" />,
-}))
+const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test map" />)
 const questions = ['Main decision', 'Network timeout recovery', 'Idempotency retention'].map(
   (title, i) =>
     ClarifyQuestionSchema.parse({

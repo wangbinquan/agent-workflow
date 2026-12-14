@@ -5,7 +5,7 @@
 // after the request returns, after a refresh and for the other members — cancel from
 // that state, and show a background failure on its branch like a rejected request.
 // Canceling is not a failure, so it is never shown as one.
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import {
   ClarifyQuestionSchema,
@@ -13,18 +13,12 @@ import {
   type ClarifyFollowupTarget,
 } from '@agent-workflow/shared'
 import { api, ApiError } from '../src/api/client'
-import type * as ClientModule from '../src/api/client'
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
 import { mindmapTargetNodeId } from '../src/lib/clarify/mindmap/projection'
 import { useClarifyFollowup } from '../src/lib/clarify/useClarifyFollowup'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 
-vi.mock('../src/api/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof ClientModule>()),
-  api: { post: vi.fn(), delete: vi.fn() },
-}))
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: () => <div role="img" aria-label="Test map" />,
-}))
+const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test map" />)
 
 const request = { parentQuestionId: 'q1', basis: 'basis', instruction: '' }
 const running = (target: string | string[] = 'q1'): ClarifyFollowupStatus => ({
@@ -42,7 +36,7 @@ const failed = (code: string): ClarifyFollowupStatus => ({
 })
 
 test('an accepted request keeps the page generating from the round until it settles', async () => {
-  vi.mocked(api.post).mockClear().mockResolvedValue({ state: 'running' })
+  const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ state: 'running' })
   let status: ClarifyFollowupStatus | undefined
   // The refetched round reports the background generation.
   const refresh = vi.fn(async () => {
@@ -59,14 +53,14 @@ test('an accepted request keeps the page generating from the round until it sett
   await act(async () => {
     await result.current.start(request, async () => {})
   })
-  expect(api.post).toHaveBeenCalledTimes(1)
+  expect(postSpy).toHaveBeenCalledTimes(1)
   status = undefined
   rerender()
   expect(result.current.pending).toBe(false)
 })
 
 test('a refreshed page recovers the generation from the round and cancels it there', async () => {
-  vi.mocked(api.delete).mockClear().mockResolvedValue(undefined)
+  const deleteSpy = vi.spyOn(api, 'delete').mockResolvedValue(undefined)
   const refresh = vi.fn(async () => {})
   const { result } = renderHook(() => useClarifyFollowup('A', refresh, running(['Scope'])))
   expect(result.current.pending).toBe(true)
@@ -74,7 +68,7 @@ test('a refreshed page recovers the generation from the round and cancels it the
   await act(async () => {
     await result.current.cancel()
   })
-  expect(api.delete).toHaveBeenCalledWith('/api/clarify/A/followup/server-request')
+  expect(deleteSpy).toHaveBeenCalledWith('/api/clarify/A/followup/server-request')
   // The cached round still reports it until the refetch lands; this page canceled it.
   expect(result.current.pending).toBe(false)
   expect(refresh).toHaveBeenCalledWith('A')

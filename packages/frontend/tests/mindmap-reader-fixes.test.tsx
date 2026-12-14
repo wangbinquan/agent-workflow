@@ -14,7 +14,8 @@
 import { useState } from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { expect, test, vi } from 'vitest'
 import { ClarifyQuestionSchema, type ClarifyAnswer } from '@agent-workflow/shared'
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
@@ -26,14 +27,12 @@ import {
   placeSelectionControl,
 } from '../src/lib/clarify/mindmap/selection'
 
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: (props: { onSelect(id: string): void }) => (
-    <>
-      <div role="img" aria-label="Test map" />
-      <button onClick={() => props.onSelect('q:q0')}>Pick Q1 on the map</button>
-    </>
-  ),
-}))
+const render = createMindmapCanvasRender((props) => (
+  <>
+    <div role="img" aria-label="Test map" />
+    <button onClick={() => props.onSelect('q:q0')}>Pick Q1 on the map</button>
+  </>
+))
 
 const questions = ['Recovery target', 'Replica lag'].map((title, i) =>
   ClarifyQuestionSchema.parse({

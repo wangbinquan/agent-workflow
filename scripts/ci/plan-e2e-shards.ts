@@ -89,6 +89,7 @@ if (tiersOut) {
     timings,
     plan.platform,
     plan.project ?? 'chromium',
+    { coalesceSingleProject: tier === 'os-core' },
   )
   writeFileSync(tiersOut, `${JSON.stringify(tiers, null, 2)}\n`)
 }

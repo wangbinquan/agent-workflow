@@ -7,7 +7,6 @@ import type { PostgresqlDatabaseRuntime, PostgresqlReservedConnection } from '..
 import { canonicalSchemaJson, digestSchemaContract } from '../schema/canonical'
 import type { LogicalTableContract } from '../schema/contractTypes'
 import { postgresqlHistoryConnection } from '../schema/history/connection'
-import { readPostgresqlMajor } from '../schema/history/catalog'
 import type { ConversionResolution } from './conversion/types'
 import { createSourceWatch, type SourceWatch } from './freeze/sourceWatch'
 import { settleContentIdentity } from './sourceBaseline'
@@ -94,24 +93,42 @@ async function identityHighWater(
   connection: PostgresqlReservedConnection,
   fingerprint: SourceFingerprint,
 ): Promise<readonly SourceIdentityHighWater[]> {
-  const result: SourceIdentityHighWater[] = []
-  for (const sequence of fingerprint.catalog.filter((row) => row.kind === 'sequence')) {
-    const rows = await connection.unsafe(
-      `SELECT last_value::text AS value, is_called FROM ${qualified(sequence.relation)}`,
+  const sequences = fingerprint.catalog.filter((row) => row.kind === 'sequence')
+  if (sequences.length === 0) return []
+  const ownerByRelation = new Map<string, string[]>()
+  for (const row of fingerprint.catalog) {
+    if (row.kind === 'sequence-owner' && !ownerByRelation.has(row.relation)) {
+      ownerByRelation.set(row.relation, row.definition.split('.'))
+    }
+  }
+  // RFC-704 T3a: batch all sequence high-water reads into one integer-ordinal UNION ALL round trip
+  // and reconstruct results by ordinal `idx` so output order matches catalog sequence order exactly.
+  const sql = sequences
+    .map(
+      (sequence, idx) =>
+        `SELECT ${idx} AS idx, last_value::text AS value, is_called FROM ${qualified(sequence.relation)}`,
     )
-    const owner = fingerprint.catalog
-      .find((row) => row.kind === 'sequence-owner' && row.relation === sequence.relation)
-      ?.definition.split('.')
-    result.push({
+    .join(' UNION ALL ')
+  const rows = await connection.unsafe(sql)
+  const rowByIdx = new Map<number, { value: unknown; is_called: unknown }>()
+  for (const row of rows) {
+    rowByIdx.set(Number(row.idx), row as { value: unknown; is_called: unknown })
+  }
+  return sequences.map((sequence, idx) => {
+    const row = rowByIdx.get(idx)
+    if (!row) {
+      throw new SourceBlockedError(`Missing sequence high-water row for ${sequence.relation}`)
+    }
+    const owner = ownerByRelation.get(sequence.relation)
+    return {
       name: sequence.relation,
       table: owner?.[1] ?? null,
       column: owner?.[2] ?? null,
-      value: String(rows[0]!.value),
-      isCalled: rows[0]!.is_called === true,
+      value: String(row.value),
+      isCalled: row.is_called === true,
       increment: sequence.definition.split('|')[4]!,
-    })
-  }
-  return result
+    }
+  })
 }
 /**
  * The caller owns the source's repeatable-read, read-only transaction.
@@ -284,11 +301,14 @@ export function openEpoch1PostgresqlSource(input: {
         watchKey ??= await sourceKey(connection)
         const observed = await observeSource(connection)
         const fingerprint = observed.fingerprint
+        if (fingerprint.postgresqlMajor === null) {
+          throw new SourceBlockedError('PostgreSQL source fingerprint missing server major version')
+        }
         const identified = identifySource({
           fingerprint,
           manifest: input.manifest,
           emptyTables: input.emptyTables,
-          postgresqlMajor: await readPostgresqlMajor(postgresqlHistoryConnection(connection)),
+          postgresqlMajor: fingerprint.postgresqlMajor,
         })
         const measured = await measure(connection, observed)
         snapshot = {

@@ -63,8 +63,6 @@ class MockSocket {
   }
 }
 
-const RealWebSocket = globalThis.WebSocket
-
 function Sub({ path, onMessage = () => {} }: { path: string; onMessage?: (m: unknown) => void }) {
   useWebSocket({ path, onMessage })
   return null
@@ -74,13 +72,11 @@ beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
   MockSocket.instances = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = MockSocket as unknown as typeof WebSocket
+  vi.stubGlobal('WebSocket', MockSocket)
 })
 
 afterEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = RealWebSocket
+  vi.unstubAllGlobals()
 })
 
 describe('RFC-152 — shared WS pool rotates on auth changes', () => {

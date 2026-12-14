@@ -4,15 +4,11 @@
 // aligned). Test covers a few representative statuses; the full map is
 // exercised by tests/task-status-kind.test.ts.
 
-import { describe, expect, test, vi } from 'vitest'
-import { render } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { describe, expect, test } from 'vitest'
 import type { TaskSummary, TaskStatus } from '@agent-workflow/shared'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return { ...actual, useNavigate: () => vi.fn() }
-})
+const render = createMemoryRouterRender()
 
 import { TaskRow } from '../src/components/home/task-row'
 import { TASK_STATUS_KIND } from '../src/lib/task-status'

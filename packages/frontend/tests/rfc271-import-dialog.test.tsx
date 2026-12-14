@@ -14,21 +14,18 @@
 import { describe, expect, test, vi, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type * as TanStackRouter from '@tanstack/react-router'
 import {
   ResourcePackageImportDialog,
   ResourcePackageImportPanel,
 } from '../src/components/ResourcePackageImportDialog'
 import { api, ApiError } from '../src/api/client'
 import * as pkgApi from '../src/api/resourcePackages'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-const { navigateSpy } = vi.hoisted(() => ({ navigateSpy: vi.fn() }))
-vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof TanStackRouter>()
-  return { ...actual, useNavigate: () => navigateSpy }
-})
+const navigateSpy = vi.fn()
+const render = createMemoryRouterRender({ navigateSpy })
 
 /** ⚠️ 先剥注释再扫：本组件的注释里就写着「不该出现 `.xxx__overlay`」，裸文本扫描
  *  会自己撞上自己（同一个坑在 RFC-217 守卫与 RFC-271 的 ref 契约测试上都踩过）。 */

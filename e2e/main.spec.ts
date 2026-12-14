@@ -138,7 +138,7 @@ async function pollUntilTerminal(
       last = (await res.json()) as { status: string }
       if (terminal.has(last.status)) return last
     }
-    await new Promise((r) => setTimeout(r, 500))
+    await new Promise((r) => setTimeout(r, 100))
   }
   throw new Error(
     `task ${taskId} did not reach terminal status in ${timeoutMs}ms; last=${last.status}`,
@@ -601,7 +601,7 @@ test('RFC-033: batch import remote repos on /repos page', async ({ page }) => {
       snap = (await r.json()) as typeof snap
       if (snap!.state === 'completed') break
     }
-    await new Promise((res) => setTimeout(res, 300))
+    await new Promise((res) => setTimeout(res, 100))
   }
   expect(snap).not.toBeNull()
   expect(snap!.state).toBe('completed')
@@ -700,6 +700,42 @@ test('RFC-022: agent form Dependency tree (preview) renders the full closure', a
   expect(body.agents.map((a) => a.name)).toEqual(['rfc022-a', 'rfc022-b', 'rfc022-c'])
 })
 
+// RFC-704 T2d: RFC-027 (Session conversation) and RFC-029 (Runtime Inventory) both inspect the
+// same completed happy-path task's NodeDetailDrawer. Launch it once lazily and reuse its taskId so
+// both tests keep 100% of their assertions while cutting a full redundant clone + agent run.
+let sharedDrawerTaskIdPromise: Promise<string> | undefined
+
+function ensureSharedDrawerTaskId(): Promise<string> {
+  if (sharedDrawerTaskIdPromise === undefined) {
+    sharedDrawerTaskIdPromise = (async () => {
+      const headers = {
+        Authorization: `Bearer ${daemon.token}`,
+        'Content-Type': 'application/json',
+      }
+      const startRes = await fetch(`${daemon.baseUrl}/api/tasks`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          workflowId: fixtures.workflowId,
+          name: 'e2e-main-fixture-task',
+          inputs: { topic: 'rfc-027' },
+          repoUrl: repoRemoteUrl(fixtures.repoPath),
+          ref: 'main',
+        }),
+      })
+      expectOk(startRes, 'start shared drawer fixture task for rfc-027/rfc-029')
+      const startedTask = (await startRes.json()) as { id: string }
+      const finalTask = await pollUntilTerminal(daemon, startedTask.id, 30_000)
+      expect(finalTask.status).toBe('done')
+      return startedTask.id
+    })().catch((error) => {
+      sharedDrawerTaskIdPromise = undefined
+      throw error
+    })
+  }
+  return sharedDrawerTaskIdPromise
+}
+
 // RFC-027 e2e: NodeDetailDrawer "Session" tab renders the conversation
 // flow for the previously-completed agent_1 node from the happy path.
 // Verifies AC-1 (tab renamed to Session), AC-2 (attempts picker), AC-3
@@ -709,31 +745,9 @@ test('RFC-022: agent form Dependency tree (preview) renders the full closure', a
 // covers that part of the contract.
 test('RFC-027: NodeDetailDrawer Session tab renders the agent conversation', async ({ page }) => {
   await primeAuthLocalStorage(page, daemon)
+  const taskId = await ensureSharedDrawerTaskId()
 
-  // Find the most-recently completed happy-path task. The happy-path
-  // beforeAll seeded the fixture; the earlier test may not have run in
-  // this file order, so launch a fresh task here to guarantee state.
-  const headers = {
-    Authorization: `Bearer ${daemon.token}`,
-    'Content-Type': 'application/json',
-  }
-  const startRes = await fetch(`${daemon.baseUrl}/api/tasks`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      workflowId: fixtures.workflowId,
-      name: 'e2e-main-fixture-task',
-      inputs: { topic: 'rfc-027' },
-      repoUrl: repoRemoteUrl(fixtures.repoPath),
-      ref: 'main',
-    }),
-  })
-  expectOk(startRes, 'start task for rfc-027')
-  const startedTask = (await startRes.json()) as { id: string }
-  const finalTask = await pollUntilTerminal(daemon, startedTask.id, 30_000)
-  expect(finalTask.status).toBe('done')
-
-  await page.goto(`${daemon.baseUrl}/tasks/${startedTask.id}`)
+  await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
   await expect(page.locator('.status-chip', { hasText: /^done$/i }).first()).toBeVisible({
     timeout: 15_000,
   })
@@ -783,28 +797,9 @@ test('RFC-027: NodeDetailDrawer Session tab renders the agent conversation', asy
 // (MCP status badge color), AC-9 (chips show counts in the summary).
 test('RFC-029: Runtime Inventory section renders on the Session tab', async ({ page }) => {
   await primeAuthLocalStorage(page, daemon)
+  const taskId = await ensureSharedDrawerTaskId()
 
-  const headers = {
-    Authorization: `Bearer ${daemon.token}`,
-    'Content-Type': 'application/json',
-  }
-  const startRes = await fetch(`${daemon.baseUrl}/api/tasks`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      workflowId: fixtures.workflowId,
-      name: 'e2e-main-fixture-task',
-      inputs: { topic: 'rfc-029' },
-      repoUrl: repoRemoteUrl(fixtures.repoPath),
-      ref: 'main',
-    }),
-  })
-  expectOk(startRes, 'start task for rfc-029')
-  const startedTask = (await startRes.json()) as { id: string }
-  const finalTask = await pollUntilTerminal(daemon, startedTask.id, 30_000)
-  expect(finalTask.status).toBe('done')
-
-  await page.goto(`${daemon.baseUrl}/tasks/${startedTask.id}`)
+  await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
   await expect(page.locator('.status-chip', { hasText: /^done$/i }).first()).toBeVisible({
     timeout: 15_000,
   })

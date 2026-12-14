@@ -134,6 +134,20 @@ jobs:
             dist/.mock-input-digest
           key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
 
+      - name: Cache compiled e2e daemon binary
+        id: e2e-daemon-cache
+        uses: actions/cache@v6
+        with:
+          path: dist/agent-workflow-e2e-*
+          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+
+      - name: Cache prepared soak SQLite baseline (zstd)
+        id: soak-db-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-soak-prepared-db
+          key: soak-prepared-db-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.event_name == 'workflow_dispatch' && inputs.scale || 'full' }}-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/schema-history/**', 'scripts/perf-seed.ts', 'scripts/perf-corpus.ts', 'scripts/rfc338-maintenance-soak.ts') }}
+
       - name: Cache bun package downloads (slim)
         if: steps.frontend-dist-valid.outputs.usable == 'true'
         uses: actions/cache@v6
@@ -167,11 +181,22 @@ jobs:
         shell: bash
         env:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+          E2E_DAEMON_CACHE_HIT: ${{ steps.e2e-daemon-cache.outputs.cache-hit }}
+          MOCKS_CACHE_HIT: ${{ steps.mocks-cache.outputs.cache-hit }}
         run: |
-          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
-          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+          set -euo pipefail
+          chmod +x dist/agent-workflow-e2e-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          if [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null)" ]; then
+            echo "Reusing cached e2e daemon binary for maintenance soak."
+            if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
+              bun run scripts/build-binary.ts --mocks-only
+            fi
+          else
+            bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+          fi
 
       - name: Run RFC-338 control and maintenance windows
+        shell: bash
         env:
           # CI 37614922089 failed at 511.7ms; the default 1s log threshold
           # omits the timestamp needed to attribute a sub-second gate failure.
@@ -181,12 +206,29 @@ jobs:
           SOAK_CLIENTS: ${{ github.event_name == 'schedule' && '100' || github.event_name == 'workflow_dispatch' && inputs.clients || '50' }}
           SOAK_DURATION: ${{ github.event_name == 'schedule' && '180' || github.event_name == 'workflow_dispatch' && inputs.duration_seconds || '60' }}
           SOAK_SCALE: ${{ github.event_name == 'workflow_dispatch' && inputs.scale || 'full' }}
-        run: >-
-          bun run soak:maintenance
-          --clients "$SOAK_CLIENTS"
-          --duration-seconds "$SOAK_DURATION"
-          --scale "$SOAK_SCALE"
-          --report test-results/rfc338-maintenance-soak.json
+        run: |
+          set -euo pipefail
+          cache_dir="$RUNNER_TEMP/aw-soak-prepared-db"
+          work_cache="$RUNNER_TEMP/aw-soak-prepared-work/prepared.sqlite"
+          mkdir -p "$cache_dir" "$(dirname "$work_cache")"
+          if [ -f "$cache_dir/prepared.sqlite.zst" ] && command -v zstd >/dev/null 2>&1; then
+            zstd -d -f -q "$cache_dir/prepared.sqlite.zst" -o "$work_cache"
+            if [ -f "$cache_dir/prepared.sqlite.meta.json" ]; then
+              cp "$cache_dir/prepared.sqlite.meta.json" "${work_cache}.meta.json"
+            fi
+          fi
+          bun run soak:maintenance \
+            --clients "$SOAK_CLIENTS" \
+            --duration-seconds "$SOAK_DURATION" \
+            --scale "$SOAK_SCALE" \
+            --prepared-db-cache "$work_cache" \
+            --report test-results/rfc338-maintenance-soak.json
+          if [ ! -f "$cache_dir/prepared.sqlite.zst" ] && [ -f "$work_cache" ] && command -v zstd >/dev/null 2>&1; then
+            zstd -3 -T0 -f -q "$work_cache" -o "$cache_dir/prepared.sqlite.zst"
+            if [ -f "${work_cache}.meta.json" ]; then
+              cp "${work_cache}.meta.json" "$cache_dir/prepared.sqlite.meta.json"
+            fi
+          fi
 
       - name: Upload machine-readable and Markdown reports
         if: always()

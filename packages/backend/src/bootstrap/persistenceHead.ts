@@ -21,6 +21,12 @@ import {
 let files: Readonly<Record<string, string>> | undefined
 const histories = new Map<number | undefined, readonly HistoryVersion[]>()
 const heads = new Map<number | undefined, HistoryVersion>()
+let cachedPostgresqlCatalogs:
+  | readonly ReturnType<typeof readHistoryPostgresqlCatalogs>[number][]
+  | undefined
+let cachedPostgresqlLoader: ReturnType<typeof postgresqlCatalogLoader> | undefined
+let cachedCatalogCache: HistoryCatalogCache | undefined
+
 function artifactFiles(): Readonly<Record<string, string>> {
   return (files ??= IS_EMBEDDED
     ? SCHEMA_HISTORY_FILES
@@ -49,9 +55,11 @@ export function persistenceHead(postgresqlMajor?: number): HistoryVersion {
   return head
 }
 export function persistencePostgresqlCatalogs() {
-  return persistenceHistory().flatMap((version) =>
-    readHistoryPostgresqlCatalogs(artifactFiles(), version, EPOCH2_META_TABLES),
-  )
+  return (cachedPostgresqlCatalogs ??= Object.freeze(
+    persistenceHistory().flatMap((version) =>
+      readHistoryPostgresqlCatalogs(artifactFiles(), version, EPOCH2_META_TABLES),
+    ),
+  ))
 }
 export function persistencePostgresqlMajors(): readonly number[] {
   const catalogs = persistencePostgresqlCatalogs()
@@ -65,6 +73,13 @@ export function persistencePostgresqlMajors(): readonly number[] {
     ),
   )
 }
+function getPostgresqlCatalogLoader(): ReturnType<typeof postgresqlCatalogLoader> {
+  return (cachedPostgresqlLoader ??= postgresqlCatalogLoader(persistencePostgresqlCatalogs()))
+}
 export function persistenceCatalogCache(): HistoryCatalogCache {
-  return new HistoryCatalogCache(postgresqlCatalogLoader(persistencePostgresqlCatalogs()))
+  // RFC-704 T1b: defer loading the 100 PostgreSQL catalog JSON artifacts until a
+  // PostgreSQL lookup actually executes so SQLite startups and doctors pay 0ms.
+  return (cachedCatalogCache ??= new HistoryCatalogCache((plan, metaTables, postgresqlMajor) =>
+    getPostgresqlCatalogLoader()(plan, metaTables, postgresqlMajor),
+  ))
 }

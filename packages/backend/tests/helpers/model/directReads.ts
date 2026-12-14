@@ -63,37 +63,108 @@ export interface FixtureReadFinding {
   column?: string
 }
 
+// RFC-704 T2a: Precompile moved-column lookups and per-table SQL RegExps once at module load
+// instead of recompiling 27+ RegExps per SQL fragment and scanning `movedFixtureColumns` linearly
+// on every property access across 2,500+ test files.
+const MOVED_PROPS_BY_TABLE = new Map<string, Set<string>>()
+for (const entry of movedFixtureColumns) {
+  const tableSymbol = physical[entry.table]
+  if (!tableSymbol) continue
+  let props = MOVED_PROPS_BY_TABLE.get(tableSymbol)
+  if (props === undefined) {
+    props = new Set<string>()
+    MOVED_PROPS_BY_TABLE.set(tableSymbol, props)
+  }
+  props.add(entry.property)
+}
+const INVENTORY_COLUMN_BY_TABLE_PROP = new Map<string, string>()
+for (const entry of inventory.columns) {
+  const tableSymbol = physical[entry.table]
+  if (tableSymbol)
+    INVENTORY_COLUMN_BY_TABLE_PROP.set(`${tableSymbol}\0${entry.property}`, entry.physical)
+}
+const TABLE_SYMBOL_TO_PHYSICAL = new Map<string, string>(
+  Object.entries(physical).map(([name, table]) => [table, name]),
+)
+const PHYSICAL_SQL_TABLE_CHECKS = Object.entries(physical).map(([name, table]) => ({
+  name,
+  table,
+  mentionRe: new RegExp(`\\b(?:from|join)\\s+[\x60"\\[]?${name}\\b`, 'i'),
+  columnChecks: movedFixtureColumns
+    .filter((entry) => entry.table === name)
+    .map((entry) => ({
+      physical: entry.physical,
+      re: new RegExp(`\\b${entry.physical}\\b`, 'i'),
+    })),
+}))
+const SQL_SELECT_RE = /\bselect\b/i
+const SQL_STAR_RE = /\bselect\s+(?:[\w]+\.)?\*/i
+const E2E_SQL_WRITE_RE =
+  /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+[\x60"[]?([a-zA-Z_]+)\b/gi
+const RAW_SQL_METHOD_NAMES: ReadonlySet<string> = new Set([
+  'exec',
+  'run',
+  'query',
+  'prepare',
+  'rawRows',
+  'rawFirst',
+  'rawExec',
+  'execSql',
+  'querySql',
+  'sqliteQuery',
+  'readSql',
+  'sql',
+  'runSqlite',
+  'sqlite',
+])
+const DIRECT_READ_PREFILTER_RE = new RegExp(
+  `\\b(?:${[
+    ...new Set([
+      ...fixtureTableSymbols,
+      ...Object.keys(physical),
+      ...RAW_SQL_METHOD_NAMES,
+      'select',
+      'from',
+    ]),
+  ].join('|')})\\b|\\\\[ux]`,
+  'i',
+)
+
 export function movedSqlReads(text: string): { table: string; column?: string }[] {
+  if (!SQL_SELECT_RE.test(text)) return []
   const findings: { table: string; column?: string }[] = []
   // Find SQL inside child-process scripts before removing SQL string values.
   const sql = text.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
   for (const fragment of sql.split(';')) {
-    const start = fragment.search(/\bselect\b/i)
+    const start = fragment.search(SQL_SELECT_RE)
     if (start < 0) continue
     const statement = fragment.slice(start).replace(/'(?:''|[^'])*'/g, "''")
-    for (const [name, table] of Object.entries(physical)) {
-      const mention = new RegExp(`\\b(?:from|join)\\s+[\x60"\\[]?${name}\\b`, 'i')
-      if (!mention.test(statement)) continue
-      if (name === 'task_repos') {
-        findings.push({ table })
+    const isStar = SQL_STAR_RE.test(statement)
+    for (const check of PHYSICAL_SQL_TABLE_CHECKS) {
+      if (!check.mentionRe.test(statement)) continue
+      if (check.name === 'task_repos') {
+        findings.push({ table: check.table })
         continue
       }
-      const columns = movedFixtureColumns.filter((entry) => entry.table === name)
-      if (!columns.length) continue
-      if (/\bselect\s+(?:[\w]+\.)?\*/i.test(statement)) {
-        findings.push({ table, column: '*' })
+      if (check.columnChecks.length === 0) continue
+      if (isStar) {
+        findings.push({ table: check.table, column: '*' })
         continue
       }
-      for (const entry of columns)
-        if (new RegExp(`\\b${entry.physical}\\b`, 'i').test(statement))
-          findings.push({ table, column: entry.physical })
+      for (const col of check.columnChecks)
+        if (col.re.test(statement)) findings.push({ table: check.table, column: col.physical })
     }
   }
   return findings
 }
 
-export function directFixtureReads(path: string, text: string): FixtureReadFinding[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+export function directFixtureReads(
+  path: string,
+  text: string,
+  preParsed?: ts.SourceFile,
+): FixtureReadFinding[] {
+  if (!DIRECT_READ_PREFILTER_RE.test(text)) return []
+  const source = preParsed ?? ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   const aliases = new Map<string, string>(fixtureTableSymbols.map((name) => [name, name]))
   const variables = new Map<string, ts.Expression>()
   const columnAliases = new Map<string, { table: string; property: string }>()
@@ -346,9 +417,7 @@ export function directFixtureReads(path: string, text: string): FixtureReadFindi
       line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
     })
   const moved = (table: string, property: string) =>
-    movedFixtureColumns.some(
-      (entry) => physical[entry.table] === table && entry.property === property,
-    )
+    MOVED_PROPS_BY_TABLE.get(table)?.has(property) ?? false
   function sqlText(node: ts.Node | undefined, seen = new Set<string>()): string {
     if (!node) return ''
     if (ts.isStringLiteralLike(node)) return node.text
@@ -358,17 +427,14 @@ export function directFixtureReads(path: string, text: string): FixtureReadFindi
         node.templateSpans
           .map((span) => {
             const table = tableOf(span.expression)
-            const column = ts.isPropertyAccessExpression(span.expression)
-              ? inventory.columns.find(
-                  (entry) =>
-                    physical[entry.table] ===
-                      tableOf((span.expression as ts.PropertyAccessExpression).expression) &&
-                    entry.property === (span.expression as ts.PropertyAccessExpression).name.text,
+            const columnPhysical = ts.isPropertyAccessExpression(span.expression)
+              ? INVENTORY_COLUMN_BY_TABLE_PROP.get(
+                  `${tableOf(span.expression.expression) ?? ''}\0${span.expression.name.text}`,
                 )
               : undefined
             return (
-              (column?.physical ??
-                Object.keys(physical).find((name) => physical[name] === table) ??
+              (columnPhysical ??
+                (table ? TABLE_SYMBOL_TO_PHYSICAL.get(table) : undefined) ??
                 sqlText(span.expression, seen)) + span.literal.text
             )
           })
@@ -435,30 +501,12 @@ export function directFixtureReads(path: string, text: string): FixtureReadFindi
           inputs.push(...receiver.arguments)
         for (const input of inputs) {
           const table = rowOf(input)
-          if (table && movedFixtureColumns.some((column) => physical[column.table] === table))
-            add(input, { table, shape: 'whole-row' })
+          if (table && MOVED_PROPS_BY_TABLE.has(table)) add(input, { table, shape: 'whole-row' })
         }
       }
       if (name === 'from' && tableOf(node.arguments[0]) === 'taskRepos')
         add(node, { table: 'taskRepos', shape: 'task-repos' })
-      if (
-        [
-          'exec',
-          'run',
-          'query',
-          'prepare',
-          'rawRows',
-          'rawFirst',
-          'rawExec',
-          'execSql',
-          'querySql',
-          'sqliteQuery',
-          'readSql',
-          'sql',
-          'runSqlite',
-          'sqlite',
-        ].includes(name)
-      )
+      if (RAW_SQL_METHOD_NAMES.has(name))
         for (const argument of node.arguments)
           for (const finding of movedSqlReads(sqlText(argument)))
             add(argument, { ...finding, shape: 'raw-sql' })
@@ -485,8 +533,9 @@ export function directFixtureReads(path: string, text: string): FixtureReadFindi
 export function e2eFixtureSqlFindings(
   path: string,
   text: string,
+  preParsed?: ts.SourceFile,
 ): { line: number; kind: 'read' | 'write'; table: string }[] {
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+  const source = preParsed ?? ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   const findings: { line: number; kind: 'read' | 'write'; table: string }[] = []
   function sqlValue(node: ts.Node): string {
     if (ts.isStringLiteralLike(node)) return node.text
@@ -527,9 +576,8 @@ export function e2eFixtureSqlFindings(
       const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
       for (const finding of movedSqlReads(value))
         findings.push({ line, kind: 'read', table: finding.table })
-      for (const match of value.matchAll(
-        /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+[\x60"[]?([a-zA-Z_]+)\b/gi,
-      )) {
+      E2E_SQL_WRITE_RE.lastIndex = 0
+      for (const match of value.matchAll(E2E_SQL_WRITE_RE)) {
         const table = physical[match[1]!.toLowerCase()]
         if (table) findings.push({ line, kind: 'write', table })
       }

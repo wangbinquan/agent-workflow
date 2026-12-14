@@ -23,27 +23,6 @@ import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { Window as HappyWindow } from 'happy-dom'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn(),
-      put: vi.fn(),
-      post: vi.fn(),
-      patch: vi.fn(),
-      delete: vi.fn(),
-    },
-  }
-})
-
-vi.mock('@/components/RuntimeList', () => ({
-  RuntimeList: () => <div data-testid="runtime-list-stub" />,
-}))
-
 import { api } from '../src/api/client'
 import i18n from '../src/i18n'
 import { getConfigQueryKey } from '../src/lib/config-resource'
@@ -147,11 +126,11 @@ function renderAuthentication(
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
   setToken('oidc-provider-configurer')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.put as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.patch as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.delete as ReturnType<typeof vi.fn>).mockReset()
+  vi.spyOn(api, 'get').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'put').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'post').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'patch').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'delete').mockImplementation(vi.fn() as never)
 })
 
 afterEach(() => {

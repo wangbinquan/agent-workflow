@@ -10,24 +10,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { BatchImportRow, BatchImportSnapshot } from '@agent-workflow/shared'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      get: vi.fn(),
-      post: vi.fn(),
-      delete: vi.fn(),
-      put: vi.fn(),
-      patch: vi.fn(),
-      postMultipart: vi.fn(),
-    },
-  }
-})
-
 import { api } from '../src/api/client'
 import { BatchImportDialog, parseTextarea } from '../src/components/repos/BatchImportDialog'
 import i18n from '../src/i18n'
@@ -53,8 +35,6 @@ class MockSocket {
     for (const fn of this.listeners.close ?? []) fn(null)
   }
 }
-
-const RealWebSocket = globalThis.WebSocket
 
 function mkSnap(overrides: Partial<BatchImportSnapshot> = {}): BatchImportSnapshot {
   return {
@@ -147,20 +127,22 @@ beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
   MockSocket.instances = []
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = MockSocket as unknown as typeof WebSocket
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
+  vi.stubGlobal('WebSocket', MockSocket)
+  vi.spyOn(api, 'get').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'post').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'delete').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'put').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'patch').mockImplementation(vi.fn() as never)
+  vi.spyOn(api, 'postMultipart').mockImplementation(vi.fn() as never)
 })
 
 afterEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(globalThis as any).WebSocket = RealWebSocket
   // RFC-035 PR3: BatchImportDialog now renders via <Dialog> + createPortal,
   // so the panel attaches to document.body. We let React's own unmount
   // clean up its portal subtree — manually wiping body.innerHTML here
   // races with React 19's commit-time removal and throws "removeChild:
   // The node to be removed is not a child of this node."
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 

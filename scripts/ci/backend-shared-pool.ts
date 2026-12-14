@@ -1,4 +1,4 @@
-// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690 / RFC-696 / RFC-700: AST-verified backend test batch pools.
+// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690 / RFC-696 / RFC-700 / RFC-704: AST-verified backend test batch pools.
 // Generated deterministically by `bun run sync:backend-pool` (`scripts/sync-backend-shared-pool.ts`).
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
@@ -830,7 +830,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (163 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (175 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -870,6 +870,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc394-deployment-profile.test.ts',
   'packages/backend/tests/architecture/rfc395-d4-mint-order-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-explicit-schema-contributions.test.ts',
+  'packages/backend/tests/architecture/rfc395-fixture-direct-reads.test.ts',
   'packages/backend/tests/architecture/rfc395-nonruntime-source-roles.test.ts',
   'packages/backend/tests/architecture/rfc395-o2-cross-context-closure.test.ts',
   'packages/backend/tests/architecture/rfc395-o3-cross-context-closure.test.ts',
@@ -922,6 +923,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc294-architecture-preflight.test.ts',
   'packages/backend/tests/rfc310-digital-employee-os-architecture.test.ts',
   'packages/backend/tests/rfc328-architecture-guards.test.ts',
+  'packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts',
   'packages/backend/tests/rfc440-transport-helpers-out-of-services.test.ts',
   'packages/backend/tests/rfc441-platform-helpers-out-of-services.test.ts',
   'packages/backend/tests/rfc442-collaboration-facades-out-of-services.test.ts',
@@ -994,7 +996,17 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc679-workgroup-room-use-cases-application-boundary.test.ts',
   'packages/backend/tests/rfc681-task-route-commands-application-boundary.test.ts',
   'packages/backend/tests/rfc684-clarify-round-open-application-boundary.test.ts',
+  'packages/backend/tests/rfc685-review-decision-application-boundary.test.ts',
+  'packages/backend/tests/rfc686-review-route-operations-application-boundary.test.ts',
+  'packages/backend/tests/rfc687-review-dispatch-application-boundary.test.ts',
+  'packages/backend/tests/rfc688-question-board-application-boundary.test.ts',
+  'packages/backend/tests/rfc689-question-dispatch-application-boundary.test.ts',
+  'packages/backend/tests/rfc692-task-cancel-delete-application-boundary.test.ts',
+  'packages/backend/tests/rfc693-clarify-remainder-application-boundary.test.ts',
+  'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
+  'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
   'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
+  'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
 
 /** Pure SQLite migration-NNNN tests (84 files). */
@@ -1491,10 +1503,30 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/transition-cas-route-409.test.ts',
 ] as const)
 
-/** Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (0 files). */
-export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([] as const)
+/** RFC-704 T2a: Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (19 files). */
+export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
+  'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
+  'packages/backend/tests/architecture/rfc379-daemon-lifecycle-guard.test.ts',
+  'packages/backend/tests/rfc468-node-run-mint-split.test.ts',
+  'packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts',
+  'packages/backend/tests/rfc480-te-collaboration-public-lock.test.ts',
+  'packages/backend/tests/rfc507-graph-development-evidence-acceptance-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc529-module-interval-timers-boundary.test.ts',
+  'packages/backend/tests/rfc533-session-child-task-budget-boundary.test.ts',
+  'packages/backend/tests/rfc537-database-after-commit-pump-boundary.test.ts',
+  'packages/backend/tests/rfc538-mcp-probe-environment-boundary.test.ts',
+  'packages/backend/tests/rfc539-database-file-snapshots-boundary.test.ts',
+  'packages/backend/tests/rfc557-task-execution-launch-deletion-wiring-boundary.test.ts',
+  'packages/backend/tests/rfc568-execution-resource-query-bindings-boundary.test.ts',
+  'packages/backend/tests/rfc619-util-emptied-boundary.test.ts',
+  'packages/backend/tests/rfc651-legacy-test-database-explicit-seam-boundary.test.ts',
+  'packages/backend/tests/rfc667-acl-roster-owner-contributions-boundary.test.ts',
+  'packages/backend/tests/rfc676-task-visibility-membership-fragment-boundary.test.ts',
+  'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
+  'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
+] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1422 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1429 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1553,6 +1585,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/clarify-service-source-agent-title.test.ts',
   'packages/backend/tests/clarify-service-task-name.test.ts',
   'packages/backend/tests/clarify-service.test.ts',
+  'packages/backend/tests/claude-dependency-injection-2026-08-09.test.ts',
   'packages/backend/tests/claude-skill-injection-2026-08-09.test.ts',
   'packages/backend/tests/claude-version-neutral-probe.test.ts',
   'packages/backend/tests/commit-push-core.test.ts',
@@ -1822,6 +1855,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc205-git-credential.test.ts',
   'packages/backend/tests/rfc205-mirror-origin-sanitize.test.ts',
   'packages/backend/tests/rfc207-runtime-accounting.test.ts',
+  'packages/backend/tests/rfc210-alternates.test.ts',
   'packages/backend/tests/rfc210-commitpush-nested-precommitted.test.ts',
   'packages/backend/tests/rfc210-commitpush-subrepo.test.ts',
   'packages/backend/tests/rfc210-commitpush-untouched-subrepo.test.ts',
@@ -1830,6 +1864,8 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc210-crash-replay-submodules.test.ts',
   'packages/backend/tests/rfc210-dirty-submodule-snapshot.test.ts',
   'packages/backend/tests/rfc210-git-diff-subrepo-paths.test.ts',
+  'packages/backend/tests/rfc210-iso-submodule-topology.test.ts',
+  'packages/backend/tests/rfc210-materialize-gitlink-regression.test.ts',
   'packages/backend/tests/rfc210-multi-and-nested-pools.test.ts',
   'packages/backend/tests/rfc210-new-submodule-topology.test.ts',
   'packages/backend/tests/rfc210-nonroot-and-uninitialized-gitlinks.test.ts',
@@ -1837,6 +1873,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc210-recursive-submodule-merge.test.ts',
   'packages/backend/tests/rfc210-refresh-loop.test.ts',
   'packages/backend/tests/rfc210-submodule-conflict-parks.test.ts',
+  'packages/backend/tests/rfc210-submodule-topology.test.ts',
   'packages/backend/tests/rfc210-subsnap-pin-hard-fails.test.ts',
   'packages/backend/tests/rfc212-revalidation-behavior.test.ts',
   'packages/backend/tests/rfc212-revalidation-infrastructure.test.ts',
@@ -2295,6 +2332,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w4-d19a-adapters.test.ts',
   'packages/backend/tests/rfc359-w4-d19b-adapters.test.ts',
   'packages/backend/tests/rfc359-w4-d19c-adapters.test.ts',
+  'packages/backend/tests/rfc359-w4-d23a-skill-conformance.test.ts',
   'packages/backend/tests/rfc359-w4-d23c-skill-machinery-conformance.test.ts',
   'packages/backend/tests/rfc359-w4-d25-adapters.test.ts',
   'packages/backend/tests/rfc359-w4-d26-adapters.test.ts',
@@ -2350,6 +2388,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc359-w8-system-operations-recovery-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-t26-plan-reshape-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-t28-lost-update.test.ts',
+  'packages/backend/tests/rfc359-w8-t29-unique-insert-conflict.test.ts',
   'packages/backend/tests/rfc359-w8-task-archive-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-task-execution-recovery-conformance.test.ts',
   'packages/backend/tests/rfc359-w8-task-route-capability-parity.test.ts',
@@ -2920,9 +2959,10 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (78 files). */
+/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (80 files). */
 export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
+  'packages/backend/tests/rfc305-architecture-lock.test.ts',
   'packages/backend/tests/rfc331-task-execution-topology.test.ts',
   'packages/backend/tests/rfc346-system-operations-contracts.test.ts',
   'packages/backend/tests/rfc377-util-git-leaf-lock.test.ts',
@@ -2989,6 +3029,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc658-launch-members-active-users-boundary.test.ts',
   'packages/backend/tests/rfc659-account-directory-reads-boundary.test.ts',
   'packages/backend/tests/rfc660-reference-checks-boundary.test.ts',
+  'packages/backend/tests/rfc662-transport-neutral-error-categories-boundary.test.ts',
   'packages/backend/tests/rfc664-employee-workspace-repository-location-boundary.test.ts',
   'packages/backend/tests/rfc665-recovery-events-maintenance-stores-boundary.test.ts',
   'packages/backend/tests/rfc666-single-crossings-boundary.test.ts',
@@ -3002,7 +3043,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc682-task-route-queries-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (623 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (628 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3030,6 +3071,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/clarify-fallback.test.ts',
   'packages/backend/tests/clarify-inline-isolated-parity.test.ts',
   'packages/backend/tests/claude-capability-regressions-2026-08-04.test.ts',
+  'packages/backend/tests/claude-dependency-injection-2026-08-09.test.ts',
   'packages/backend/tests/claude-skill-injection-2026-08-09.test.ts',
   'packages/backend/tests/claude-version-neutral-probe.test.ts',
   'packages/backend/tests/commit-push-core.test.ts',
@@ -3134,17 +3176,21 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc205-git-credential.test.ts',
   'packages/backend/tests/rfc207-human-derived-clarify.test.ts',
   'packages/backend/tests/rfc208-boot-and-external-timeouts.test.ts',
+  'packages/backend/tests/rfc210-alternates.test.ts',
   'packages/backend/tests/rfc210-config-nested-merge.test.ts',
   'packages/backend/tests/rfc210-config-wiring.test.ts',
   'packages/backend/tests/rfc210-crash-replay-submodules.test.ts',
   'packages/backend/tests/rfc210-dirty-submodule-snapshot.test.ts',
   'packages/backend/tests/rfc210-git-diff-subrepo-paths.test.ts',
+  'packages/backend/tests/rfc210-iso-submodule-topology.test.ts',
+  'packages/backend/tests/rfc210-materialize-gitlink-regression.test.ts',
   'packages/backend/tests/rfc210-multi-and-nested-pools.test.ts',
   'packages/backend/tests/rfc210-new-submodule-topology.test.ts',
   'packages/backend/tests/rfc210-nonroot-and-uninitialized-gitlinks.test.ts',
   'packages/backend/tests/rfc210-publish-failure-hard-fails.test.ts',
   'packages/backend/tests/rfc210-recursive-submodule-merge.test.ts',
   'packages/backend/tests/rfc210-submodule-conflict-parks.test.ts',
+  'packages/backend/tests/rfc210-submodule-topology.test.ts',
   'packages/backend/tests/rfc210-subsnap-pin-hard-fails.test.ts',
   'packages/backend/tests/rfc212-revalidation-behavior.test.ts',
   'packages/backend/tests/rfc213-backup-retention.test.ts',
@@ -3629,7 +3675,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** AST-verified zero-PG migration-tier tests (173 files). */
+/** AST-verified zero-PG migration-tier tests (178 files). */
 export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-contract.test.ts',
   'packages/backend/tests/release-upgrade-matrix-00-v0_1_0-sqlite.test.ts',
@@ -3691,6 +3737,8 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/release-upgrade-matrix-56-v0_19_3-sqlite.test.ts',
   'packages/backend/tests/release-upgrade-matrix-57-v0_20_0-sqlite.test.ts',
   'packages/backend/tests/release-upgrade-matrix-guards.test.ts',
+  'packages/backend/tests/release-upgrade-matrix-negative-seed.test.ts',
+  'packages/backend/tests/release-upgrade-matrix-negative-sidecar.test.ts',
   'packages/backend/tests/release-upgrade-matrix-negative-values.test.ts',
   'packages/backend/tests/rfc349-postgresql-migration-history-load.test.ts',
   'packages/backend/tests/rfc349-postgresql-migration-history.test.ts',
@@ -3709,6 +3757,7 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/rfc395-af1-pointer-replacement.test.ts',
   'packages/backend/tests/rfc395-af2-parity-baseline.test.ts',
   'packages/backend/tests/rfc395-boot-environment-approval.test.ts',
+  'packages/backend/tests/rfc395-boot-rule-coverage.test.ts',
   'packages/backend/tests/rfc395-ci-partitions.test.ts',
   'packages/backend/tests/rfc395-clarify-target-projection.test.ts',
   'packages/backend/tests/rfc395-d4-legacy-mint-order.test.ts',
@@ -3753,6 +3802,7 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/rfc398-auto-upgrade-resume-verify-failure.test.ts',
   'packages/backend/tests/rfc398-legacy-url-key.test.ts',
   'packages/backend/tests/rfc398-release-registry.test.ts',
+  'packages/backend/tests/rfc398-split-test-coverage.test.ts',
   'packages/backend/tests/rfc398-start-auto-upgrade-barriers.test.ts',
   'packages/backend/tests/rfc398-start-auto-upgrade-retry.test.ts',
   'packages/backend/tests/rfc398-start-auto-upgrade-signals.test.ts',
@@ -3789,6 +3839,7 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/rfc626-postgresql-scratch-copy.test.ts',
   'packages/backend/tests/rfc626-reapproval-idempotency.test.ts',
   'packages/backend/tests/rfc626-release-upgrade-composite-sqlite.test.ts',
+  'packages/backend/tests/rfc626-release-upgrade-fixtures.test.ts',
   'packages/backend/tests/rfc626-required-seeds.test.ts',
   'packages/backend/tests/rfc626-run-rule-units.test.ts',
   'packages/backend/tests/rfc626-skill-boot-quarantine.test.ts',
@@ -3806,16 +3857,19 @@ export const PURE_SQLITE_MIGRATION_TEST_FILES = Object.freeze([
   'packages/backend/tests/upgrade-rolling.test.ts',
 ] as const)
 
-/** RFC-696 T2c: AST-verified core SQLite git-http batch pool (26 files). */
+/** RFC-696 T2c: AST-verified core SQLite git-http batch pool (31 files). */
 export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/cached-repos-http.test.ts',
   'packages/backend/tests/callgraph-multirepo-prefix.test.ts',
   'packages/backend/tests/gettask-multi-repo.test.ts',
+  'packages/backend/tests/git-repo-cache.test.ts',
+  'packages/backend/tests/iso-single-nonroot-member-replay.test.ts',
   'packages/backend/tests/resume-multi-repo-rollback.test.ts',
   'packages/backend/tests/rfc107-url-upload-multipart.test.ts',
   'packages/backend/tests/rfc165-agent-launch.test.ts',
   'packages/backend/tests/rfc165-scheduled-heal.test.ts',
   'packages/backend/tests/rfc199-start-task-workflow-race.test.ts',
+  'packages/backend/tests/rfc210-refresh-recency-self-renewal.test.ts',
   'packages/backend/tests/rfc248-materialize-group.test.ts',
   'packages/backend/tests/rfc248-preview-layout.test.ts',
   'packages/backend/tests/rfc248-repo-group-service.test.ts',
@@ -3825,6 +3879,7 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc370-v3-coarse-candidate.test.ts',
   'packages/backend/tests/rfc370-v3-coarse-employee-case.test.ts',
   'packages/backend/tests/rfc370-v3-volume-repository-mirrors.test.ts',
+  'packages/backend/tests/single-nonroot-member-workspace.test.ts',
   'packages/backend/tests/start-task-multi-repo-gates.test.ts',
   'packages/backend/tests/start-task-url.test.ts',
   'packages/backend/tests/structural-diff-callchain-multi-repo.test.ts',
@@ -3834,9 +3889,10 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/task-start-pre-worktree.test.ts',
   'packages/backend/tests/tasks-create-name.test.ts',
   'packages/backend/tests/tasks-multipart.test.ts',
+  'packages/backend/tests/tasks.test.ts',
 ] as const)
 
-/** RFC-700 T3a: AST-verified core SQLite git-subprocess batch pool (65 files). */
+/** RFC-700 T3a: AST-verified core SQLite git-subprocess batch pool (69 files). */
 export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-module-boundary.test.ts',
   'packages/backend/tests/input-port-contract.test.ts',
@@ -3883,8 +3939,12 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc370-task-deletion-effects.test.ts',
   'packages/backend/tests/rfc370-task-script-family.test.ts',
   'packages/backend/tests/rfc382-gate-continuation-bundle.test.ts',
+  'packages/backend/tests/rfc386-task-drive-coordinator-factory.test.ts',
+  'packages/backend/tests/rfc387-continuation-semantics.test.ts',
   'packages/backend/tests/rfc396-http.test.ts',
+  'packages/backend/tests/rfc396-mr-bridge.test.ts',
   'packages/backend/tests/rfc396-unborn-candidate.test.ts',
+  'packages/backend/tests/rfc396-verification.test.ts',
   'packages/backend/tests/rfc396-workspace.test.ts',
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
@@ -3905,7 +3965,7 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/task-start-working-branch.test.ts',
 ] as const)
 
-/** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (105 files). */
+/** RFC-696 T2a / RFC-700 T2a: AST-verified migration PG V1/R2/V2/V3/626 shared batch pool (112 files). */
 export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/epoch1-permission-text-backup.test.ts',
   'packages/backend/tests/fusion-provenance-repair.test.ts',
@@ -3979,8 +4039,14 @@ export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-v3-postgresql-target-preflight.test.ts',
   'packages/backend/tests/rfc395-v3-receipt-export.test.ts',
   'packages/backend/tests/rfc395-v3-sink.test.ts',
+  'packages/backend/tests/rfc395-v3-switch-backup.test.ts',
+  'packages/backend/tests/rfc395-v3-switch-missing-freeze-providers.test.ts',
+  'packages/backend/tests/rfc395-v3-switch-missing-plan-providers.test.ts',
+  'packages/backend/tests/rfc395-v3-switch-providers.test.ts',
+  'packages/backend/tests/rfc395-v3-switch-rollback-providers.test.ts',
   'packages/backend/tests/rfc395-v3-target-finalize.test.ts',
   'packages/backend/tests/rfc395-v3-target-load.test.ts',
+  'packages/backend/tests/rfc395-v3-template-and-truncate-parity.test.ts',
   'packages/backend/tests/rfc395-v3-trace.test.ts',
   'packages/backend/tests/rfc395-v3-validation.test.ts',
   'packages/backend/tests/rfc395-wave2-followup-content-conversion.test.ts',
@@ -3995,6 +4061,7 @@ export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc626-content-listing-once.test.ts',
   'packages/backend/tests/rfc626-content-resolution.test.ts',
   'packages/backend/tests/rfc626-conversion-reclaim.test.ts',
+  'packages/backend/tests/rfc626-family-cutover-mode-switch.test.ts',
   'packages/backend/tests/rfc626-finalize-dangling.test.ts',
   'packages/backend/tests/rfc626-freeze-record.test.ts',
   'packages/backend/tests/rfc626-legacy-missions-writer-state.test.ts',
@@ -4014,7 +4081,7 @@ export const MIGRATION_PG_V2_V3_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/skill-legacy-op-upgrade.test.ts',
 ] as const)
 
-/** RFC-700 T2a: AST-verified migration PG describeEachProvider shared batch pool (28 files). */
+/** RFC-700 T2a: AST-verified migration PG describeEachProvider shared batch pool (30 files). */
 export const MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-a3-oracle-evidence.test.ts',
   'packages/backend/tests/rfc395-a3-oracle-query-cost.test.ts',
@@ -4029,6 +4096,7 @@ export const MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-history-response-parity.test.ts',
   'packages/backend/tests/rfc395-model-fixtures.test.ts',
   'packages/backend/tests/rfc395-n-oracle-equivalence.test.ts',
+  'packages/backend/tests/rfc395-postgresql-reference-catalog.test.ts',
   'packages/backend/tests/rfc395-q1-clarify-history.test.ts',
   'packages/backend/tests/rfc395-q3-application-restart.test.ts',
   'packages/backend/tests/rfc395-r1-target-behavior.test.ts',
@@ -4037,6 +4105,7 @@ export const MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc395-selection-table-cas.test.ts',
   'packages/backend/tests/rfc395-selection-table-equivalence.test.ts',
   'packages/backend/tests/rfc395-task-generation-zero.test.ts',
+  'packages/backend/tests/rfc395-v1-postgresql-digest.test.ts',
   'packages/backend/tests/rfc395-workflow-index-target.test.ts',
   'packages/backend/tests/rfc398-database-health-identity.test.ts',
   'packages/backend/tests/rfc398-health-database.test.ts',
@@ -4092,12 +4161,12 @@ export function isPureSqliteUnitBatchFile(file: string): boolean {
   return PURE_SQLITE_UNIT_BATCH_SET.has(file)
 }
 
-export function isSqliteAppCorpusClusterFile(file: string): boolean {
-  return SQLITE_APP_CORPUS_CLUSTER_SET.has(file)
-}
-
 export function isSqliteInMemoryCorpusClusterFile(file: string): boolean {
   return SQLITE_INMEMORY_CORPUS_CLUSTER_SET.has(file)
+}
+
+export function isSqliteAppCorpusClusterFile(file: string): boolean {
+  return SQLITE_APP_CORPUS_CLUSTER_SET.has(file)
 }
 
 export function isSqliteGitHttpBatchFile(file: string): boolean {

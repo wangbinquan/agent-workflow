@@ -2,19 +2,19 @@
 // Only the global navigation shell and HTTP effects are fixtures. The polling clock
 // is held still so request budgets describe explicit user operations, not wall time.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { seedFullAccessActor } from './unexpectedNetwork'
-
-vi.mock('../src/routes/__root', async () => {
-  const { createRootRoute, Outlet } = await import('@tanstack/react-router')
-  return { Route: createRootRoute({ component: Outlet }) }
-})
-
-import { Route as RootRoute } from '../src/routes/__root'
 import { Route as EventsRoute } from '../src/routes/events'
 
 interface Delivery {
@@ -138,13 +138,20 @@ function retryButton() {
 }
 
 function mount() {
+  const rootRoute = createRootRoute({ component: Outlet })
+  const eventsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/events',
+    validateSearch: EventsRoute.options.validateSearch,
+    component: EventsRoute.options.component,
+  })
   const router = createRouter({
-    routeTree: RootRoute.addChildren([EventsRoute]),
+    routeTree: rootRoute.addChildren([eventsRoute]),
     history: createMemoryHistory({ initialEntries: ['/events?tab=deliveries'] }),
   })
   return render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <RouterProvider router={router as never} />
     </QueryClientProvider>,
   )
 }

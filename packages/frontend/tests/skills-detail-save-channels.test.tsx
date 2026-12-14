@@ -3,28 +3,27 @@
 // partial/ambiguous outcomes preserve exact pending scopes.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { seedFullAccessActor } from './unexpectedNetwork'
 import '../src/i18n'
-
-const h = vi.hoisted(() => ({
-  navigate: vi.fn(),
-  params: {} as Record<string, string>,
-}))
-vi.mock('@tanstack/react-router', () => ({
-  createRoute: (options: unknown) => ({
-    ...(options as Record<string, unknown>),
-    useParams: () => h.params,
-  }),
-  useNavigate: () => h.navigate,
-}))
-vi.mock('../src/routes/__root', () => ({ Route: {} }))
-
 import { Route as SkillDetailRoute } from '../src/routes/skills.detail'
 import { SplitDirtyContext } from '../src/components/split/splitDirty'
+
+const h = {
+  navigate: vi.fn(),
+  params: {} as Record<string, string>,
+}
 
 interface FetchCall {
   url: string
@@ -206,12 +205,33 @@ function createServer(
 function renderDetail(report = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   seedFullAccessActor(client)
-  const Component = (SkillDetailRoute as unknown as { component: ComponentType }).component
-  const view = render(
-    <QueryClientProvider client={client}>
+  const Component = SkillDetailRoute.options.component as ComponentType
+  const rootRoute = createRootRoute({ component: () => <Outlet /> })
+  const skillsParent = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/skills',
+    component: () => <Outlet />,
+  })
+  const detailRoute = createRoute({
+    getParentRoute: () => skillsParent,
+    path: '/$id',
+    component: () => (
       <SplitDirtyContext.Provider value={{ dirtyKey: null, report }}>
         <Component />
       </SplitDirtyContext.Provider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([skillsParent.addChildren([detailRoute])]),
+    history: createMemoryHistory({ initialEntries: [`/skills/${h.params.id ?? ''}`] }),
+  })
+  vi.spyOn(router, 'navigate').mockImplementation((opts) => {
+    h.navigate(opts)
+    return Promise.resolve()
+  })
+  const view = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router as never} />
     </QueryClientProvider>,
   )
   return { ...view, client, report }

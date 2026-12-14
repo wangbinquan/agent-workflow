@@ -629,9 +629,15 @@ export async function prepareEpoch2DatabaseProviderRuntime(
       } finally {
         reader.close()
       }
-      const pending = (binding.history?.() ?? [head]).filter(
-        (version) => version.contract.version > installed,
-      )
+      // RFC-704 T1b: when the database is already at or beyond binary head, skip
+      // loading all embedded epoch-2 history versions; admitHistory below still
+      // validates the installed rows, digests and physical catalog against head.
+      const pending =
+        installed >= head.contract.version
+          ? []
+          : (binding.history?.() ?? [head]).filter(
+              (version) => version.contract.version > installed,
+            )
       if (pending.length) await options.requireUpgradeLock?.()
       // Epoch-1 order: the hook follows the upgrade lock and precedes every write open.
       await options.beforeSqliteOpen?.()
@@ -787,14 +793,16 @@ async function preparePostgresqlEpoch2(
     } finally {
       connection.release()
     }
-    for (const version of binding.history?.() ?? [head]) {
-      if (version.contract.version > installed) {
-        await requireUpgradeLock?.()
-        applied =
-          (await applyHistoryVersion(postgresqlHistorySession(pool), {
-            version,
-            metaTables: binding.metaTables,
-          })) || applied
+    if (installed < head.contract.version) {
+      for (const version of binding.history?.() ?? [head]) {
+        if (version.contract.version > installed) {
+          await requireUpgradeLock?.()
+          applied =
+            (await applyHistoryVersion(postgresqlHistorySession(pool), {
+              version,
+              metaTables: binding.metaTables,
+            })) || applied
+        }
       }
     }
   }

@@ -9,22 +9,13 @@
 // settings UI undiscoverable for sighted + screen-reader users.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { fireEvent, screen } from '@testing-library/react'
 import '../src/i18n'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
+import { SettingsGearButton } from '../src/components/shell/SettingsGearButton'
 
 const navigateSpy = vi.fn()
-
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    useNavigate: () => navigateSpy,
-  }
-})
-
-// Imported AFTER vi.mock so the mock applies inside the component module.
-import { SettingsGearButton } from '../src/components/shell/SettingsGearButton'
+const render = createMemoryRouterRender({ navigateSpy })
 
 beforeEach(() => {
   navigateSpy.mockReset()

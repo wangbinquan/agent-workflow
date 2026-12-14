@@ -9,24 +9,15 @@ import { readFileSync } from 'node:fs'
 import path, { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { RefObject } from 'react'
 import '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
+import { InboxDrawer } from '../src/components/shell/InboxDrawer'
 
 const navigateSpy = vi.fn()
-
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    useNavigate: () => navigateSpy,
-  }
-})
-
-// Imported AFTER vi.mock so the mock is bound.
-import { InboxDrawer } from '../src/components/shell/InboxDrawer'
+const render = createMemoryRouterRender({ navigateSpy })
 
 interface ReviewFixture {
   nodeRunId: string

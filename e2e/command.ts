@@ -5,11 +5,14 @@
 // entire Playwright shard. Keep every Git/SQLite invocation parameterized,
 // non-interactive, and covered by a hard deadline here.
 
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
 
 const COMMAND_TIMEOUT_MS = 15_000
 
@@ -50,6 +53,16 @@ export function runGit(args: string[], cwd?: string): string {
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: COMMAND_TIMEOUT_MS,
   })
+}
+
+export async function runGitAsync(args: string[], cwd?: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    env: nonInteractiveGitEnv(),
+    timeout: COMMAND_TIMEOUT_MS,
+  })
+  return stdout
 }
 
 export interface RunCommandOptions {
@@ -134,6 +147,32 @@ export function initGitRepo(
 
 export function initBareGitRepo(repoPath: string): void {
   runGit(['init', '--bare', '-b', 'main', '-q', repoPath])
+}
+
+export async function initGitRepoAsync(
+  repoPath: string,
+  options: { email?: string; message?: string; name?: string } = {},
+): Promise<void> {
+  await runGitAsync(['init', '-b', 'main', '-q'], repoPath)
+  await runGitAsync(['config', 'user.email', options.email ?? 'e2e@example.com'], repoPath)
+  await runGitAsync(['config', 'user.name', options.name ?? 'e2e'], repoPath)
+  await runGitAsync(['add', '.'], repoPath)
+  await runGitAsync(
+    [
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--no-verify',
+      '-q',
+      '-m',
+      options.message ?? 'initial',
+    ],
+    repoPath,
+  )
+}
+
+export async function initBareGitRepoAsync(repoPath: string): Promise<void> {
+  await runGitAsync(['init', '--bare', '-b', 'main', '-q', repoPath])
 }
 
 export function cloneBareGitRepo(sourcePath: string, destinationPath: string): void {

@@ -1,28 +1,27 @@
 // RFC-395 II-a A1: moved columns are read through model fixtures so II-b changes adapters, not test journeys.
 import { describe, expect, test } from 'bun:test'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import ledger from '../fixtures/rfc395-direct-read-ledger.json'
+import { backendTestUnits, packageUnits } from './census'
 import { directFixtureReads, e2eFixtureSqlFindings } from '../helpers/model/directReads'
 
-const root = resolve(import.meta.dir, '..')
-function sources(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const file = join(directory, entry.name)
-    return entry.isDirectory() ? sources(file) : file.endsWith('.ts') ? [file] : []
-  })
-}
+const REPO_ROOT = resolve(import.meta.dir, '../../../..')
+const BACKEND_TESTS_PREFIX = 'packages/backend/tests/'
+const E2E_PREFIX = 'e2e/'
+
 describe('RFC-395 II-a A1 fixture read boundary', () => {
   test('no moved-column reader outside the ledger and no stale exception', () => {
-    const files = sources(root).filter(
-      (file) => !relative(root, file).replaceAll('\\', '/').startsWith('helpers/model/'),
+    const units = backendTestUnits(REPO_ROOT).filter(
+      (unit) =>
+        unit.path.endsWith('.ts') &&
+        !unit.path.slice(BACKEND_TESTS_PREFIX.length).startsWith('helpers/model/'),
     )
-    expect(files.length).toBeGreaterThan(2000)
+    expect(units.length).toBeGreaterThan(2000)
     const readers = Object.fromEntries(
-      files
-        .map((file) => {
-          const path = relative(root, file).replaceAll('\\', '/')
-          return [path, directFixtureReads(path, readFileSync(file, 'utf8'))] as const
+      units
+        .map((unit) => {
+          const path = unit.path.slice(BACKEND_TESTS_PREFIX.length)
+          return [path, directFixtureReads(path, unit.text, unit.source)] as const
         })
         .filter(([, findings]) => findings.length),
     )
@@ -80,12 +79,13 @@ describe('RFC-395 II-a A1 fixture read boundary', () => {
     ).toEqual([])
   })
   test('e2e SQL writes and moved-column reads live only in the fixture module', () => {
-    const e2eRoot = resolve(root, '../../../e2e')
-    const files = sources(e2eRoot).filter((file) => file !== join(e2eRoot, 'fixtures/model.ts'))
-    expect(files.length).toBeGreaterThan(100)
-    const findings = files.flatMap((file) =>
-      e2eFixtureSqlFindings(file, readFileSync(file, 'utf8')).map((finding) => ({
-        file: relative(e2eRoot, file),
+    const units = packageUnits(REPO_ROOT, 'e2e').filter(
+      (unit) => unit.path.endsWith('.ts') && unit.path !== 'e2e/fixtures/model.ts',
+    )
+    expect(units.length).toBeGreaterThan(100)
+    const findings = units.flatMap((unit) =>
+      e2eFixtureSqlFindings(unit.path, unit.text, unit.source).map((finding) => ({
+        file: unit.path.slice(E2E_PREFIX.length),
         ...finding,
       })),
     )

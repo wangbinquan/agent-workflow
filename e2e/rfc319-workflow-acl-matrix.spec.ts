@@ -2,18 +2,21 @@
 //（WF-06 / WF-08 / WF-48 / WF-51 / WF-53）。
 // Split from `e2e/rfc319-workflow-list-and-acl.spec.ts` (RFC-696 T3c) so both halves run in
 // parallel across Playwright shards with zero assertion reduction.
-import { expect, test } from '@playwright/test'
+import {
+  createWorkflowAclHarnessRef,
+  expect,
+  sharedWorkflowAclTest as test,
+} from './shared-workflow-acl-fixture'
 
 import {
   BUILTIN_FUSION_WORKFLOW_ID,
   BUILTIN_FUSION_WORKFLOW_NAME,
-  createRfc319WorkflowListHarness,
   type RefusalBody,
 } from './helpers/rfc319WorkflowList'
 
 test.setTimeout(120_000)
 
-const ctx = createRfc319WorkflowListHarness({ slowHold: false })
+const { bind, ctx } = createWorkflowAclHarnessRef()
 const {
   raw,
   nextTag,
@@ -33,9 +36,9 @@ const {
   openWorkflowAcl,
 } = ctx
 
-test.beforeAll(() => ctx.setup())
-test.afterEach(() => ctx.cleanupPublicised())
-test.afterAll(() => ctx.teardown())
+test.beforeAll(({ workflowAclHarness }) => {
+  bind(workflowAclHarness)
+})
 
 // ---------------------------------------------------------------------------
 // WF-06

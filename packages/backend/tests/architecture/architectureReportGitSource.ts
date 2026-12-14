@@ -1,9 +1,20 @@
 // RFC-691 T1b-1: Git CLI shell extracted from architectureReport.ts so pure AST/report
 // analyzers stay free of `node:child_process` and eligible for shared backend batch pools.
 import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { readCommittedArchitectureSource } from '../../../../scripts/lib/committed-architecture-source'
 import type { ArchitectureSource } from './architectureReport'
-import { sourceUnit } from './census'
+import { sourceUnit, type SourceUnit } from './census'
+
+interface CachedReportSource {
+  readonly sourceSha: string
+  readonly sourceTime: string
+  readonly units: readonly SourceUnit[]
+  readonly architectureFiles: readonly string[]
+  readonly readText: (path: string) => string | undefined
+}
+
+const reportSourceByShaCache = new Map<string, CachedReportSource>()
 
 function gitText(repoRoot: string, args: string[]): string {
   const result = spawnSync('git', args, {
@@ -17,6 +28,21 @@ function gitText(repoRoot: string, args: string[]): string {
 
 export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSource {
   const base = readCommittedArchitectureSource(repoRoot, ref)
+  const cacheKey = /^[0-9a-f]{40}$/i.test(base.sourceSha)
+    ? `${resolve(repoRoot)}\0${base.sourceSha}`
+    : null
+  if (cacheKey !== null) {
+    const cached = reportSourceByShaCache.get(cacheKey)
+    if (cached !== undefined) {
+      return {
+        sourceSha: cached.sourceSha,
+        sourceTime: cached.sourceTime,
+        units: [...cached.units],
+        architectureFiles: [...cached.architectureFiles],
+        readText: cached.readText,
+      }
+    }
+  }
   const paths = gitText(repoRoot, [
     'ls-tree',
     '-r',
@@ -65,7 +91,7 @@ export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSo
       offset += size + 1
     }
   }
-  return {
+  const entry: CachedReportSource = {
     sourceSha: base.sourceSha,
     sourceTime: gitText(repoRoot, ['show', '-s', '--format=%cI', base.sourceSha]).trim(),
     units: [
@@ -78,5 +104,13 @@ export function readReportSource(repoRoot: string, ref = 'HEAD'): ArchitectureSo
       .filter((path) => path.startsWith('architecture/'))
       .map((path) => path.slice('architecture/'.length)),
     readText: (path) => texts.get(path) ?? base.readText(path),
+  }
+  if (cacheKey !== null) reportSourceByShaCache.set(cacheKey, entry)
+  return {
+    sourceSha: entry.sourceSha,
+    sourceTime: entry.sourceTime,
+    units: [...entry.units],
+    architectureFiles: [...entry.architectureFiles],
+    readText: entry.readText,
   }
 }

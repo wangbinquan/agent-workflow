@@ -4,9 +4,10 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+const render = createMemoryRouterRender()
 
 import { InboxPreviewList } from '@/components/home/InboxPreviewList'
 import { setBaseUrl, setToken } from '@/stores/auth'

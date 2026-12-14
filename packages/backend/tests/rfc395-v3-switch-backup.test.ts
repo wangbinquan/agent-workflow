@@ -1,7 +1,8 @@
 // RFC-395 V3-F: backups bind an identified snapshot and never omit committed WAL.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV1Providers } from './helpers/rfc395V1Harness'
 import {
   openFrozenSource,
@@ -28,7 +29,7 @@ import { sourceFilesDigest } from '@/platform/persistence/migration/sourceReader
 import { readManifest } from '@/platform/persistence/migration/legacy/backupManifest'
 
 // A real backup and native switch or rollback take about 4 s per CI-scaled case; allow 15 s.
-setDefaultTimeout(15000)
+ensureMinDefaultTimeout(15000)
 
 describeV1Providers(
   'RFC-395 V3 switch backup',

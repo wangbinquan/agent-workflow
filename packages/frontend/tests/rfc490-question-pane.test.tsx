@@ -4,7 +4,8 @@
 // have one name and one entry, and Enter means "confirm and go on" without ever
 // sharing a keystroke with picking an option.
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { expect, test, vi } from 'vitest'
 import {
   ClarifyQuestionSchema,
@@ -21,9 +22,7 @@ import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorks
 import { QuestionForm } from '../src/components/clarify/QuestionForm'
 import { composeMindmapFollowup } from '../src/lib/clarify/mindmap/followup'
 
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: () => <div role="img" aria-label="Test map" />,
-}))
+const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test map" />)
 
 const parse = (value: Record<string, unknown>): ClarifyQuestion =>
   ClarifyQuestionSchema.parse({

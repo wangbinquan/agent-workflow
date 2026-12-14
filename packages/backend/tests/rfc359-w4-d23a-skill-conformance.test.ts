@@ -9,12 +9,14 @@
 // 通过同一个 `SkillCatalogModule` 端口在两个引擎上各跑一遍，用实测差异代替纸面对账。这份文件是
 // D23 的判据基线：它现在锁住的每一条，合一之后都必须继续成立。
 
-import { expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
-import { composeTestSkillCatalog } from './helpers/skillCatalog'
+import { composeTestSkillCatalog, disposeTestSkillCatalogRoots } from './helpers/skillCatalog'
+
+afterAll(disposeTestSkillCatalogRoots)
 import { describeEachProvider } from './helpers/eachProvider'
 
 const OWNER = 'user-d23a'

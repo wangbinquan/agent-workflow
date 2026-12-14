@@ -32,7 +32,7 @@
 //    不能静默吞掉。父 unconstrained（bypassPermissions）时整组不发，历史形状不变。
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_CONFIG_DIR_PROFILE, type Agent } from '@agent-workflow/shared'
@@ -99,7 +99,7 @@ function fixture(prefix: string): Fixture {
   mkdirSync(binDir, { recursive: true })
   const claudeBinary = join(binDir, 'claude')
   writeFileSync(claudeBinary, '#!/bin/sh\nexit 0\n')
-  Bun.spawnSync(['chmod', '755', claudeBinary])
+  chmodSync(claudeBinary, 0o755)
   return { base, appHome, worktreePath, runRoot, claudeBinary }
 }
 

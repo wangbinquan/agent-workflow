@@ -8,16 +8,15 @@
 // step shows no Next button (you advance it by DOING the thing), a manual step
 // does, and Skip always stops the tour.
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { getTour, ALL_TOUR_IDS } from '../src/components/tour/tourScript'
 import { TourProvider, useTour } from '../src/components/tour/SpotlightTour'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
-}))
+const render = createMemoryRouterRender()
 
 afterEach(() => {
   vi.restoreAllMocks()

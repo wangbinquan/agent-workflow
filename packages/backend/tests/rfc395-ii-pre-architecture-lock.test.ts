@@ -1,10 +1,13 @@
 // RFC-395 II-pre：锁定测试专用入口与 GC 副本的删除，保留生产启动、历史读取和共享进程租约。
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import ts from 'typescript'
+import { backendTestUnits, backendUnits } from './architecture/census'
 
+const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const BACKEND = resolve(import.meta.dir, '..')
+const BACKEND_PREFIX = 'packages/backend/'
 const RETIRED_IDENTIFIERS = new Set([
   'startTaskWithLocalRepo',
   'startTask',
@@ -26,20 +29,13 @@ const RETIRED_MODULES = [
   '@/modules/identity-access/infrastructure/legacyUserService',
 ]
 
-function filesIn(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(directory, entry.name)
-    return entry.isDirectory() ? filesIn(path) : entry.name.endsWith('.ts') ? [path] : []
-  })
-}
-
 function isRetiredModule(specifier: string): boolean {
   const normalized = specifier.replace(/^(?:\.\.\/)+src\//, '@/').replace(/\.ts$/, '')
   return RETIRED_MODULES.includes(normalized)
 }
 
-function retiredReferences(text: string): string[] {
-  const source = ts.createSourceFile('fixture.ts', text, ts.ScriptTarget.Latest, true)
+function retiredReferences(text: string, preParsed?: ts.SourceFile): string[] {
+  const source = preParsed ?? ts.createSourceFile('fixture.ts', text, ts.ScriptTarget.Latest, true)
   const found: string[] = []
   function visit(node: ts.Node): void {
     if (ts.isIdentifier(node) && RETIRED_IDENTIFIERS.has(node.text)) found.push(node.text)
@@ -68,14 +64,17 @@ const readSource = (path: string): string => readFileSync(join(BACKEND, 'src', p
 
 describe('RFC-395 II-pre deletion locks', () => {
   test('src and tests have no executable references to the retired admission, projection or facade', () => {
-    const files = [...filesIn(join(BACKEND, 'src')), ...filesIn(join(BACKEND, 'tests'))]
-    expect(files.length).toBeGreaterThan(1000)
+    const units = [...backendUnits(REPO_ROOT), ...backendTestUnits(REPO_ROOT)].filter((unit) =>
+      unit.path.endsWith('.ts'),
+    )
+    expect(units.length).toBeGreaterThan(1000)
     expect(
-      files.flatMap((file) =>
-        retiredReferences(readFileSync(file, 'utf8')).map(
-          (name) => `${relative(BACKEND, file)}: ${name}`,
-        ),
-      ),
+      units.flatMap((unit) => {
+        const rel = unit.path.startsWith(BACKEND_PREFIX)
+          ? unit.path.slice(BACKEND_PREFIX.length)
+          : unit.path
+        return retiredReferences(unit.text, unit.source).map((name) => `${rel}: ${name}`)
+      }),
     ).toEqual([])
   }, 60_000)
 

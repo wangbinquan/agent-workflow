@@ -16,13 +16,36 @@ export function tableOwnerContext(owner: string): string {
     : owner
 }
 
+interface OwnershipLookup {
+  readonly symbols: ReadonlySet<string>
+  readonly physical: ReadonlyMap<string, string>
+}
+
+const ownershipLookupCache = new WeakMap<readonly OwnershipTable[], OwnershipLookup>()
+
+function lookupFor(tables: readonly OwnershipTable[]): OwnershipLookup {
+  const cached = ownershipLookupCache.get(tables)
+  if (cached !== undefined) return cached
+  const lookup: OwnershipLookup = {
+    symbols: new Set(tables.map((table) => table.schemaSymbol)),
+    physical: new Map(tables.map((table) => [table.id, table.schemaSymbol])),
+  }
+  ownershipLookupCache.set(tables, lookup)
+  return lookup
+}
+
+const SQL_KEYWORD_PREFILTER_RE = /\b(?:from|join|update|into|using)\b/i
+const SQL_FROM_TABLE_RE =
+  /\b(?:from|join|update|into|using)\s+(?:["`]?\w+["`]?\.)?["`]?([a-z][a-z0-9_]*)["`]?/gi
+const SQL_COMMA_JOIN_TABLE_RE =
+  /\bfrom\s+[^;()]*?,\s*(?:["`]?\w+["`]?\.)?["`]?([a-z][a-z0-9_]*)["`]?/gi
+
 /** 只解析源码，不执行业务模块或数据库操作。 */
 export function referencedPersistenceTables(
   unit: SourceUnit,
   tables: readonly OwnershipTable[],
 ): readonly string[] {
-  const symbols = new Set(tables.map((table) => table.schemaSymbol))
-  const physical = new Map(tables.map((table) => [table.id, table.schemaSymbol]))
+  const { symbols, physical } = lookupFor(tables)
   const seen = new Set<string>()
   const namespaces = new Set<string>()
   const readers = new Set<string>()
@@ -93,18 +116,20 @@ export function referencedPersistenceTables(
     aliases(unit.source)
   }
   const sqlTables = (text: string): void => {
+    if (!SQL_KEYWORD_PREFILTER_RE.test(text)) return
     // 字符串 / 模板的 SQL 标识符，而非注释或同名 DTO 字符串。
-    const pattern =
-      /\b(?:from|join|update|into|using)\s+(?:["`]?\w+["`]?\.)?["`]?([a-z][a-z0-9_]*)["`]?/gi
-    for (const match of text.matchAll(pattern)) {
+    SQL_FROM_TABLE_RE.lastIndex = 0
+    for (const match of text.matchAll(SQL_FROM_TABLE_RE)) {
       const symbol = physical.get(match[1]!.toLowerCase())
       if (symbol) seen.add(symbol)
     }
     // 逗号连接：`FROM a x, b y` 的第二张及之后的表。只认紧跟逗号的标识符，名字仍须是 registry 物理表名。
-    const commaJoin = /\bfrom\s+[^;()]*?,\s*(?:["`]?\w+["`]?\.)?["`]?([a-z][a-z0-9_]*)["`]?/gi
-    for (const match of text.matchAll(commaJoin)) {
-      const symbol = physical.get(match[1]!.toLowerCase())
-      if (symbol) seen.add(symbol)
+    if (text.includes(',')) {
+      SQL_COMMA_JOIN_TABLE_RE.lastIndex = 0
+      for (const match of text.matchAll(SQL_COMMA_JOIN_TABLE_RE)) {
+        const symbol = physical.get(match[1]!.toLowerCase())
+        if (symbol) seen.add(symbol)
+      }
     }
   }
   const visit = (node: ts.Node): void => {

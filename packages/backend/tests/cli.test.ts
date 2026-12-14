@@ -27,8 +27,7 @@ import { stopCommand } from '../src/cli/stop'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
 import { readControlFile, requestShutdown } from '../src/platform/execution/local/controlListener'
-
-const mainPath = resolve(import.meta.dir, '..', 'src', 'main.ts')
+import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 
 // 这四条会 spawn 一个真的 daemon 并等它打出 ready；bun 的**每条用例默认超时是 5s**，于是
 // 它们在慢机器上必然先被 5s 掐掉——不是偶发，是等待预算天生大于用例预算。2026-09-02 macOS
@@ -239,7 +238,7 @@ describe('CLI subcommands (P-1-05)', () => {
     'status + stop: end-to-end against a real daemon',
     async () => {
       const child = Bun.spawn({
-        cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+        cmd: [...resolveBackendCliCommand(), 'start', '--port', '0'],
         env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: tmp },
         stdout: 'pipe',
         stderr: 'pipe',
@@ -328,7 +327,7 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
         )
 
         const child = Bun.spawn({
-          cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+          cmd: [...resolveBackendCliCommand(), 'start', '--port', '0'],
           env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
           stdout: 'pipe',
           stderr: 'pipe',
@@ -367,7 +366,7 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
       const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-rfc300-'))
       try {
         const migrateProc = Bun.spawn({
-          cmd: ['bun', 'run', mainPath, 'migrate'],
+          cmd: [...resolveBackendCliCommand(), 'migrate'],
           env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
           stdout: 'pipe',
           stderr: 'pipe',
@@ -408,7 +407,7 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
         seeded.$client.close()
 
         const child = Bun.spawn({
-          cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+          cmd: [...resolveBackendCliCommand(), 'start', '--port', '0'],
           env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
           stdout: 'pipe',
           stderr: 'pipe',
@@ -455,7 +454,7 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
       const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-info-'))
       try {
         const child = Bun.spawn({
-          cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+          cmd: [...resolveBackendCliCommand(), 'start', '--port', '0'],
           env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
           stdout: 'pipe',
           stderr: 'pipe',

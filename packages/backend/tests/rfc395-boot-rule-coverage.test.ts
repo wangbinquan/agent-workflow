@@ -31,7 +31,7 @@ import {
   type BootUpgradeCaptureInput,
 } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
 import { makeSwitchFixture } from './helpers/rfc395V3SwitchFixture'
-import { emptyV2Content } from './helpers/rfc395V2Harness'
+import { emptyV2Content } from './helpers/rfc395V2PureFixtures'
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 
 const skills = createSkillBootConversion(async () => {

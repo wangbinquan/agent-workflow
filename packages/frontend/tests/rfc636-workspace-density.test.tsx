@@ -24,7 +24,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { useState, type ReactNode } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
   ClarifyQuestionSchema,
@@ -40,35 +41,25 @@ import { QuestionForm } from '../src/components/clarify/QuestionForm'
 
 // What the workspace hands the canvas is readable from the stand-in, and the stand-in
 // can do what the real canvas does to its owner: pick a node, move the camera.
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: (props: {
-    nodes: readonly { id: string }[]
-    selectedId: string | null
-    selectionRevision?: number
-    topologyRevision: string | number
-    camera: { x: number; y: number; zoom: number } | null
-    onCameraChange(camera: { x: number; y: number; zoom: number }): void
-    onSelect(id: string): void
-  }) => (
-    <div
-      role="img"
-      aria-label="Test map"
-      data-nodes={props.nodes.map((node) => node.id).join(' ')}
-      data-selected={props.selectedId ?? ''}
-      data-revision={props.selectionRevision}
-      data-topology={String(props.topologyRevision)}
-      data-camera={props.camera ? `${props.camera.x},${props.camera.y},${props.camera.zoom}` : ''}
+const render = createMindmapCanvasRender((props) => (
+  <div
+    role="img"
+    aria-label="Test map"
+    data-nodes={props.nodes.map((node) => node.id).join(' ')}
+    data-selected={props.selectedId ?? ''}
+    data-revision={props.selectionRevision}
+    data-topology={String(props.topologyRevision)}
+    data-camera={props.camera ? `${props.camera.x},${props.camera.y},${props.camera.zoom}` : ''}
+  >
+    <button onClick={() => props.onSelect('q:q0')}>Canvas Q0</button>
+    <button onClick={() => props.onSelect('q:q1')}>Canvas Q1</button>
+    <button
+      onClick={() => props.onCameraChange({ x: (props.camera?.x ?? 0) + 10, y: 5, zoom: 0.85 })}
     >
-      <button onClick={() => props.onSelect('q:q0')}>Canvas Q0</button>
-      <button onClick={() => props.onSelect('q:q1')}>Canvas Q1</button>
-      <button
-        onClick={() => props.onCameraChange({ x: (props.camera?.x ?? 0) + 10, y: 5, zoom: 0.85 })}
-      >
-        Move camera
-      </button>
-    </div>
-  ),
-}))
+      Move camera
+    </button>
+  </div>
+))
 afterEach(() => vi.unstubAllGlobals())
 
 /** The stage reports this size as soon as it is observed (as in rfc490-workspace-panel). */

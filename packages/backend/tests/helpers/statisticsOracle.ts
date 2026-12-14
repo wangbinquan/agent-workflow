@@ -35,6 +35,7 @@ import { createActualSpend } from '@/modules/run-observability/application/proce
 import type { ObservationQueries } from '@/modules/run-observability/application/process/observationApi'
 import { createObservationQueries } from '@/modules/run-observability/application/process/observationQueries'
 import { createScopeLoader } from '@/modules/run-observability/application/process/scopeLoader'
+import type { CallStore } from '@/modules/run-observability/application/ports/callStore'
 import type { ProcessSources } from '@/modules/run-observability/application/process/sources'
 import type {
   CaseKindAssembler,
@@ -2140,6 +2141,75 @@ export interface OracleEngines {
   readonly unplaced: string[]
 }
 
+/**
+ * RFC-704 T3b: Read-through memoization proxy for `env.oracle`'s `sources.calls` under
+ * `immutableWorld: true`. `env.projected` continues reading `db` directly with zero caching.
+ * Any write method defensively clears the cache before forwarding.
+ */
+export function memoizeReadOnlyCallStore(inner: CallStore): CallStore {
+  const cache = new Map<string, Promise<unknown>>()
+  const cached = <T>(key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = cache.get(key)
+    if (hit !== undefined) return hit as Promise<T>
+    const pending = load().catch((error: unknown) => {
+      cache.delete(key)
+      throw error
+    })
+    cache.set(key, pending)
+    return pending
+  }
+  return {
+    insert: async (call, at) => {
+      cache.clear()
+      return inner.insert(call, at)
+    },
+    writeUsage: async (callId, write) => {
+      cache.clear()
+      return inner.writeUsage(callId, write)
+    },
+    end: async (callId, end, at) => {
+      cache.clear()
+      return inner.end(callId, end, at)
+    },
+    interruptRunning: async (bootAt, at) => {
+      cache.clear()
+      return inner.interruptRunning(bootAt, at)
+    },
+    pricingContext: (callId) =>
+      cached(JSON.stringify(['pricingContext', callId]), () => inner.pricingContext(callId)),
+    windowTaskIds: (from, to, limit) =>
+      cached(JSON.stringify(['windowTaskIds', from, to, limit]), () =>
+        inner.windowTaskIds(from, to, limit),
+      ),
+    aggregate: (filter, group, options) =>
+      cached(JSON.stringify(['aggregate', filter, group, options]), () =>
+        inner.aggregate(filter, group, options),
+      ),
+    aggregateModels: (filter, group, options) =>
+      cached(JSON.stringify(['aggregateModels', filter, group, options]), () =>
+        inner.aggregateModels(filter, group, options),
+      ),
+    runtimeModels: () => cached('["runtimeModels"]', () => inner.runtimeModels()),
+    callSlices: (taskIds, options) =>
+      cached(JSON.stringify(['callSlices', taskIds, options]), () =>
+        inner.callSlices(taskIds, options),
+      ),
+    modelSlices: (taskIds, options) =>
+      cached(JSON.stringify(['modelSlices', taskIds, options]), () =>
+        inner.modelSlices(taskIds, options),
+      ),
+    callIndex: (taskIds) =>
+      cached(JSON.stringify(['callIndex', taskIds]), () => inner.callIndex(taskIds)),
+    callsOf: (filter, page) =>
+      cached(JSON.stringify(['callsOf', filter, page]), () => inner.callsOf(filter, page)),
+    systemCalls: (taskIds, systemKind, options) =>
+      cached(JSON.stringify(['systemCalls', taskIds, systemKind, options]), () =>
+        inner.systemCalls(taskIds, systemKind, options),
+      ),
+    usageSince: () => cached('["usageSince"]', () => inner.usageSince()),
+  }
+}
+
 export function oracleEngines(input: {
   readonly db: PersistenceDb
   readonly sources: ProcessSources
@@ -2207,10 +2277,13 @@ export function oracleEngines(input: {
     },
     clock,
   })
+  const oracleSources: ProcessSources = immutableWorld
+    ? { ...sources, calls: memoizeReadOnlyCallStore(sources.calls) }
+    : sources
   return {
     oracle: createObservationQueries({
-      sources,
-      actual: createActualSpend({ sources, clock }),
+      sources: oracleSources,
+      actual: createActualSpend({ sources: oracleSources, clock }),
       clock,
     }),
     projected: { summary, ...lists },

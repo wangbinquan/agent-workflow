@@ -68,7 +68,7 @@ import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspace
 import { taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -83,7 +83,9 @@ import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { postgresqlUniqueViolationConstraint } from '../src/platform/persistence/capabilities'
 import { describeEachProvider } from './helpers/eachProvider'
-import { composeTestSkillCatalog } from './helpers/skillCatalog'
+import { composeTestSkillCatalog, disposeTestSkillCatalogRoots } from './helpers/skillCatalog'
+
+afterAll(disposeTestSkillCatalogRoots)
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 

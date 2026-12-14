@@ -657,6 +657,8 @@ export interface V3Harness {
     generationId: string
     now: number
     initialize?: (tx: HistoryConnection) => Promise<void>
+    /** Exercise the PG cluster-template path even when AW_TEST_FIXTURE_CACHE_DIR is unset. */
+    forceTemplate?: boolean
   }): Promise<{ readonly deferred: readonly HistoryStatement[] }>
   admit(): Promise<HistoryVersion>
   input(
@@ -1233,7 +1235,7 @@ function withV3Target(
         request.head === head &&
         digestSchemaContract(request.metaTables) === EPOCH2_META_DIGEST &&
         Boolean(sourceUrl) &&
-        Boolean(process.env[TEST_FIXTURE_CACHE_ENV])
+        (Boolean(process.env[TEST_FIXTURE_CACHE_ENV]) || request.forceTemplate === true)
 
       if (!isCanonicalConversion) {
         if (needsEmptyBeforeRawUse) await ensureEmptyTarget()

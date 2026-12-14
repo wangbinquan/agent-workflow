@@ -17,45 +17,15 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { TaskStatus } from '@agent-workflow/shared'
 import '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { fullAccessActorResponse } from './unexpectedNetwork'
-
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    Link: ({
-      to,
-      search,
-      hash,
-      children,
-      ...rest
-    }: {
-      to: string
-      search?: Record<string, unknown>
-      hash?: string
-      children: React.ReactNode
-    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-      <a
-        href={to}
-        data-router-link="true"
-        data-search={search === undefined ? undefined : JSON.stringify(search)}
-        data-hash={hash}
-        {...rest}
-      >
-        {children}
-      </a>
-    ),
-    useNavigate: () => vi.fn(),
-  }
-})
-
-// Imported AFTER vi.mock so the mock binds.
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 import { Homepage } from '../src/components/home/Homepage'
+
+const render = createMemoryRouterRender()
 
 interface MockTask {
   id: string
@@ -306,9 +276,10 @@ describe('RFC-032 Homepage dashboard', () => {
     expect(text).toContain('claude-code')
     expect(text).toMatch(/2\.1\.193/)
     const runtimeLink = screen.getByTestId('homepage-runtime').querySelector('a')
-    expect(runtimeLink?.getAttribute('href')).toBe('/settings')
-    expect(runtimeLink?.getAttribute('data-search')).toBe(JSON.stringify({ tab: 'runtime' }))
-    expect(runtimeLink?.getAttribute('data-hash')).toBeNull()
+    const runtimeUrl = new URL(runtimeLink?.getAttribute('href') ?? '', 'http://localhost')
+    expect(runtimeUrl.pathname).toBe('/settings')
+    expect(runtimeUrl.searchParams.get('tab')).toBe('runtime')
+    expect(runtimeUrl.hash).toBe('')
   })
 
   test('default runtime missing → per-runtime "not found" while the other stays versioned', async () => {
@@ -350,18 +321,27 @@ describe('RFC-032 Homepage dashboard', () => {
 
   test('task feed uses typed Links and preserves the running status search', async () => {
     mockEndpoints({})
-    wrap(<Homepage />)
+    const { navigateSpy } = wrap(<Homepage />)
     const running = await screen.findByTestId('homepage-running-tasks-link')
     const all = screen.getByTestId('homepage-all-tasks-link')
 
-    expect(running.getAttribute('data-router-link')).toBe('true')
-    expect(running.getAttribute('href')).toBe('/tasks')
-    expect(running.getAttribute('data-search')).toBe(
-      JSON.stringify({ view: 'active', statuses: 'running' }),
+    const runningUrl = new URL(running.getAttribute('href') ?? '', 'http://localhost')
+    expect(runningUrl.pathname).toBe('/tasks')
+    expect(runningUrl.searchParams.get('view')).toBe('active')
+    expect(runningUrl.searchParams.get('statuses')).toBe('running')
+    fireEvent.click(running)
+    expect(navigateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: '/tasks',
+        search: { view: 'active', statuses: 'running' },
+      }),
     )
-    expect(all.getAttribute('data-router-link')).toBe('true')
-    expect(all.getAttribute('href')).toBe('/tasks')
-    expect(all.getAttribute('data-search')).toBeNull()
+
+    const allUrl = new URL(all.getAttribute('href') ?? '', 'http://localhost')
+    expect(allUrl.pathname).toBe('/tasks')
+    expect(allUrl.search).toBe('')
+    fireEvent.click(all)
+    expect(navigateSpy).toHaveBeenCalledWith(expect.objectContaining({ to: '/tasks' }))
   })
 })
 
@@ -420,9 +400,11 @@ describe('RFC-190 capability portal on the homepage', () => {
     expect(screen.getByTestId('home-cap-memory-count').textContent).toBe('5')
     expect(screen.getByTestId('pipeline-hero')).toBeTruthy()
     // Secondary CTA next to start-task.
-    expect(screen.getByTestId('homepage-new-workflow').getAttribute('href')).toBe('/workflows')
-    expect(screen.getByTestId('homepage-new-workflow').getAttribute('data-search')).toBe(
-      JSON.stringify({ create: true }),
+    const newWorkflowUrl = new URL(
+      screen.getByTestId('homepage-new-workflow').getAttribute('href') ?? '',
+      'http://localhost',
     )
+    expect(newWorkflowUrl.pathname).toBe('/workflows')
+    expect(newWorkflowUrl.searchParams.get('create')).toBe('true')
   })
 })

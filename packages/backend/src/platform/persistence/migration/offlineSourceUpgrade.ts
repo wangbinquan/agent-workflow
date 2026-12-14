@@ -91,7 +91,7 @@ async function upgradeFileCopy(input: {
       manifest: input.manifest,
       emptyTables: input.emptyTables,
     })
-    const history = await loadFrozenEpoch1History()
+    const history = await loadFrozenEpoch1History({ includePostgresql: false })
     applyFrozenSqliteMigrations(copy, history.sqlite.slice(identified.source.sqliteThrough))
     assertSqliteIntegrity(copy, { tolerateForeignKeys: input.resolution === 'automatic' })
     const after = collectSourceFingerprint(copy)

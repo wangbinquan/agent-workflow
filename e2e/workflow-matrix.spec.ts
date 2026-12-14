@@ -3,11 +3,14 @@
 // `workflow-matrix-part2.spec.ts` (RFC-696 T3c); advanced nested-wrapper, human-gate,
 // and runtime-lifecycle cases run in parallel in `workflow-matrix-advanced.spec.ts`.
 
-import { expect, test } from '@playwright/test'
+import {
+  expect,
+  sharedWorkflowMatrixTest as test,
+  type WorkflowMatrixHarness,
+} from './shared-workflow-matrix-fixture'
 
 import {
   WORKFLOW_MATRIX_CATALOG_FILES,
-  createWorkflowMatrixHarness,
   expectHttp,
   onlyRun,
   outputValue,
@@ -17,7 +20,7 @@ import {
   type TaskRow,
 } from './helpers/workflowMatrix'
 
-const matrix = createWorkflowMatrixHarness(WORKFLOW_MATRIX_CATALOG_FILES)
+let matrix: WorkflowMatrixHarness
 
 interface PrefetchedRun {
   readonly final: TaskRow
@@ -49,9 +52,9 @@ async function runAndFetch(launch: () => Promise<TaskRow>): Promise<PrefetchedRu
 
 test.setTimeout(180_000)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ workflowMatrix }) => {
   test.setTimeout(300_000)
-  await matrix.setup()
+  matrix = workflowMatrix
   const jobs: Array<readonly [string, () => Promise<PrefetchedRun>]> = [
     [
       'prompt-input-kinds',
@@ -158,8 +161,6 @@ test.beforeAll(async () => {
     }),
   )
 })
-
-test.afterAll(() => matrix.teardown())
 
 test('catalog: every YAML imports; runnable definitions validate; a wrapper inside a fan-out is rejected statically', async () => {
   const staticallyValid = WORKFLOW_MATRIX_CATALOG_FILES.filter(

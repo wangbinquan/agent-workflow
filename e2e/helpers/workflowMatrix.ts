@@ -686,6 +686,12 @@ export function createWorkflowMatrixHarness(
   }
 
   return {
+    get daemonHome(): string {
+      if (daemon === undefined) {
+        throw new Error('workflowMatrix harness not set up')
+      }
+      return daemon.home
+    },
     setup,
     teardown,
     apiFetch,

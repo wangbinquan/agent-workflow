@@ -32,6 +32,7 @@ import {
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 import type { HistoryVersion } from '@/platform/persistence/schema/history/types'
 import { closePostgresqlFixtureDatabases, resolvePostgresqlTestUrlEnv } from './eachProvider'
+import { cloneOrBuildEpoch1ClusterTemplateDatabase } from './rfc395FixtureGeneration'
 import {
   createRfc395FixtureDatabase,
   createRfc395FixtureRuntime,
@@ -268,7 +269,136 @@ export interface Q3SharedSource {
   readonly pgSourceUrl?: string
   readonly pgSourceRuntime?: PostgresqlDatabaseRuntime
   readonly catalogCache: HistoryCatalogCache
+  acquirePgTarget?(request: {
+    readonly generationId: string
+    readonly now: number
+  }): Promise<StandaloneV3ConversionTarget>
+  releasePgTarget?(handle: StandaloneV3ConversionTarget): Promise<void>
   close(): Promise<void>
+}
+
+function quotePgIdent(identifier: string): string {
+  return `"${identifier.replaceAll('"', '""')}"`
+}
+
+/**
+ * RFC-704 T3a: Reset a pooled PostgreSQL Q3 conversion target database back to exact clean
+ * post-`installConversionHistoryHead` state (drop any attached deferred FK constraints in
+ * `agent_workflow`, truncate dirty `agent_workflow` tables/sequences and mutable
+ * `agent_workflow_meta` tables while preserving `schema_history` and `schema_migrations`, then
+ * re-seed `first_write` and `schema_history.applied_at` for the new generation).
+ */
+async function resetPooledQ3PgTarget(
+  handle: StandaloneV3ConversionTarget,
+  generationId: string,
+  now: number,
+): Promise<void> {
+  await handle.target.execute(
+    `DO $$
+     DECLARE r RECORD;
+     BEGIN
+       FOR r IN
+         SELECT c.relname, con.conname
+         FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'agent_workflow' AND con.contype = 'f'
+       LOOP
+         EXECUTE format('ALTER TABLE agent_workflow.%I DROP CONSTRAINT IF EXISTS %I', r.relname, r.conname);
+       END LOOP;
+     END $$`,
+  )
+  const [dirtyBusinessRows, mutableMetaRows, allSeqRows] = await Promise.all([
+    handle.target.execute(
+      `SELECT c.relname
+       FROM pg_catalog.pg_class c
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'agent_workflow'
+         AND c.relkind IN ('r', 'p')
+         AND (c.relkind = 'p' OR pg_catalog.pg_relation_size(c.oid) > 0)`,
+    ),
+    handle.target.execute(
+      `SELECT c.relname
+       FROM pg_catalog.pg_class c
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'agent_workflow_meta'
+         AND c.relkind IN ('r', 'p')
+         AND c.relname NOT IN ('schema_history', 'schema_migrations')`,
+    ),
+    handle.target.execute(
+      `SELECT s.schemaname, s.sequencename, s.start_value::text AS start_value,
+              tn.nspname AS owner_schema, tc.relname AS owner_table
+       FROM pg_catalog.pg_sequences s
+       JOIN pg_catalog.pg_namespace sn ON sn.nspname = s.schemaname
+       JOIN pg_catalog.pg_class sc ON sc.relnamespace = sn.oid AND sc.relname = s.sequencename AND sc.relkind = 'S'
+       LEFT JOIN pg_catalog.pg_depend d ON d.objid = sc.oid AND d.deptype IN ('a', 'i')
+       LEFT JOIN pg_catalog.pg_class tc ON tc.oid = d.refobjid
+       LEFT JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
+       WHERE s.schemaname IN ('agent_workflow', 'agent_workflow_meta')`,
+    ),
+  ])
+  const tablesToTruncate = new Set<string>()
+  for (const row of dirtyBusinessRows) {
+    tablesToTruncate.add(`"agent_workflow".${quotePgIdent(String(row['relname']))}`)
+  }
+  for (const row of mutableMetaRows) {
+    tablesToTruncate.add(`"agent_workflow_meta".${quotePgIdent(String(row['relname']))}`)
+  }
+  const unownedSequences: string[] = []
+  if (allSeqRows.length > 0) {
+    const seqSql = allSeqRows
+      .map((row, idx) => {
+        const schema = String(row['schemaname'])
+        const name = String(row['sequencename'])
+        return `SELECT ${idx} AS idx, last_value::text AS last_value, is_called FROM ${quotePgIdent(schema)}.${quotePgIdent(name)}`
+      })
+      .join(' UNION ALL ')
+    const seqStates = await handle.target.execute(seqSql)
+    const stateByIdx = new Map<number, { lastValue: string; isCalled: boolean }>()
+    for (const row of seqStates) {
+      stateByIdx.set(Number(row['idx']), {
+        lastValue: String(row['last_value']),
+        isCalled: Boolean(row['is_called']),
+      })
+    }
+    for (let idx = 0; idx < allSeqRows.length; idx += 1) {
+      const row = allSeqRows[idx]!
+      const schema = String(row['schemaname'])
+      const name = String(row['sequencename'])
+      const startValue = String(row['start_value'])
+      const state = stateByIdx.get(idx)
+      if (state && state.lastValue === startValue && !state.isCalled) continue
+      const ownerSchema = row['owner_schema'] ? String(row['owner_schema']) : null
+      const ownerTable = row['owner_table'] ? String(row['owner_table']) : null
+      if (
+        (ownerSchema === 'agent_workflow' || ownerSchema === 'agent_workflow_meta') &&
+        ownerTable &&
+        !(
+          ownerSchema === 'agent_workflow_meta' &&
+          (ownerTable === 'schema_history' || ownerTable === 'schema_migrations')
+        )
+      ) {
+        tablesToTruncate.add(`${quotePgIdent(ownerSchema)}.${quotePgIdent(ownerTable)}`)
+      } else {
+        unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+      }
+    }
+  }
+  if (tablesToTruncate.size > 0) {
+    await handle.target.execute(
+      `TRUNCATE TABLE ${[...tablesToTruncate].join(', ')} RESTART IDENTITY CASCADE`,
+    )
+  }
+  for (const seq of unownedSequences) {
+    await handle.target.execute(`ALTER SEQUENCE ${seq} RESTART`)
+  }
+  await handle.target.transaction(async (tx) => {
+    await tx.execute(
+      'INSERT INTO "agent_workflow_meta"."first_write" (generation_id, first_live_write_at) VALUES ($1, NULL)',
+      [generationId],
+    )
+    await tx.execute('UPDATE "agent_workflow_meta"."schema_history" SET applied_at = $1', [now])
+  })
 }
 
 /**
@@ -360,24 +490,6 @@ export async function createQ3SharedSource(provider: DatabaseProvider): Promise<
   let refRuntime: PostgresqlDatabaseRuntime | undefined
 
   try {
-    sourceDb = await createRfc395FixtureDatabase(baseUrl)
-    sourceRuntime = migrationPostgresqlRuntime(
-      createRfc395FixtureRuntime({
-        generationId: 'dbg_q3_shared_source',
-        config: {
-          provider: 'postgresql',
-          urlEnv: 'Q3_SHARED_SOURCE_URL',
-          // >= 4 connections so 2 concurrent VersionedSourceReaders each hold an independent
-          // reserved connection without ROLLBACK/BEGIN contention.
-          poolMax: 8,
-          connectTimeoutMs: 10_000,
-          statementTimeoutMs: 60_000,
-          idleTimeoutMs: 30_000,
-        },
-        env: { Q3_SHARED_SOURCE_URL: sourceDb.url },
-      }),
-    )
-
     const ensureReferencePool = async () => {
       if (!refRuntime) {
         refDb = await createRfc395FixtureDatabase(baseUrl)
@@ -399,7 +511,8 @@ export async function createQ3SharedSource(provider: DatabaseProvider): Promise<
       return refRuntime.providerPool('migration')
     }
 
-    const [manifest] = await Promise.all([
+    const templateKey = `${history.chainDigest}:${headVersion.plan.digest}:${headVersion.sqliteMigrations.length}`
+    const [manifest, clonedSourceDb] = await Promise.all([
       prepareRfc395SourceManifest({
         provider: 'postgresql',
         ensureReferencePool,
@@ -417,12 +530,49 @@ export async function createQ3SharedSource(provider: DatabaseProvider): Promise<
           return pending
         },
       }),
-      migratePostgresqlSchema({
-        runtime: sourceRuntime,
-        headContract: frozenEpoch1Contract,
-        plan: headVersion.plan,
+      cloneOrBuildEpoch1ClusterTemplateDatabase(baseUrl, templateKey, async (freshDb) => {
+        const buildRuntime = migrationPostgresqlRuntime(
+          createRfc395FixtureRuntime({
+            generationId: 'dbg_q3_shared_source_tpl',
+            config: {
+              provider: 'postgresql',
+              urlEnv: 'Q3_SHARED_SOURCE_TPL_URL',
+              poolMax: 2,
+              connectTimeoutMs: 10_000,
+              statementTimeoutMs: 60_000,
+              idleTimeoutMs: 30_000,
+            },
+            env: { Q3_SHARED_SOURCE_TPL_URL: freshDb.url },
+          }),
+        )
+        try {
+          await migratePostgresqlSchema({
+            runtime: buildRuntime,
+            headContract: frozenEpoch1Contract,
+            plan: headVersion.plan,
+          })
+        } finally {
+          await buildRuntime.close()
+        }
       }),
     ])
+    sourceDb = clonedSourceDb
+    sourceRuntime = migrationPostgresqlRuntime(
+      createRfc395FixtureRuntime({
+        generationId: 'dbg_q3_shared_source',
+        config: {
+          provider: 'postgresql',
+          urlEnv: 'Q3_SHARED_SOURCE_URL',
+          // >= 12 connections so 4 concurrent VersionedSourceReaders each hold an independent
+          // reserved connection without ROLLBACK/BEGIN contention.
+          poolMax: 12,
+          connectTimeoutMs: 10_000,
+          statementTimeoutMs: 60_000,
+          idleTimeoutMs: 30_000,
+        },
+        env: { Q3_SHARED_SOURCE_URL: sourceDb.url },
+      }),
+    )
 
     const native = postgresqlHistoryConnection(sourceRuntime.providerPool())
     const v1Stub = {
@@ -462,6 +612,45 @@ export async function createQ3SharedSource(provider: DatabaseProvider): Promise<
       }),
     )
 
+    const allPgTargets = new Set<StandaloneV3ConversionTarget>()
+    const idlePgTargets: StandaloneV3ConversionTarget[] = []
+    let closingTargets = false
+
+    const acquirePgTarget = async (request: {
+      readonly generationId: string
+      readonly now: number
+    }): Promise<StandaloneV3ConversionTarget> => {
+      while (idlePgTargets.length > 0) {
+        const candidate = idlePgTargets.pop()!
+        try {
+          await resetPooledQ3PgTarget(candidate, request.generationId, request.now)
+          return candidate
+        } catch {
+          allPgTargets.delete(candidate)
+          await candidate.close().catch(() => {})
+        }
+      }
+      const created = await installStandaloneV3ConversionTarget({
+        provider: 'postgresql',
+        sourceUrl: baseUrl,
+        head,
+        metaTables: EPOCH2_META_TABLES,
+        generationId: request.generationId,
+        now: request.now,
+      })
+      allPgTargets.add(created)
+      return created
+    }
+
+    const releasePgTarget = async (handle: StandaloneV3ConversionTarget): Promise<void> => {
+      if (closingTargets || !allPgTargets.has(handle)) {
+        allPgTargets.delete(handle)
+        await handle.close()
+        return
+      }
+      idlePgTargets.push(handle)
+    }
+
     return {
       provider: 'postgresql',
       head,
@@ -470,8 +659,15 @@ export async function createQ3SharedSource(provider: DatabaseProvider): Promise<
       pgSourceUrl: baseUrl,
       pgSourceRuntime: activeSourceRuntime,
       catalogCache,
+      acquirePgTarget,
+      releasePgTarget,
       async close() {
+        closingTargets = true
+        const targets = [...allPgTargets]
+        allPgTargets.clear()
+        idlePgTargets.length = 0
         try {
+          await Promise.allSettled(targets.map((target) => target.close()))
           await closePostgresqlFixtureDatabases(
             [sourceRuntime, refRuntime].filter((r) => r !== undefined),
             [sourceDb, refDb].filter((d) => d !== undefined),
@@ -670,18 +866,29 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
       },
       async create(request) {
         if (targetHandle) {
-          await targetHandle.close()
+          const prev = targetHandle
           targetHandle = undefined
+          if (provider === 'postgresql' && shared.releasePgTarget) {
+            await shared.releasePgTarget(prev)
+          } else {
+            await prev.close()
+          }
         }
-        targetHandle = await installStandaloneV3ConversionTarget({
-          provider,
-          sourceUrl: shared.pgSourceUrl,
-          sqlitePath: join(caseHome, 'databases', request.generationId, 'db.sqlite'),
-          head: shared.head,
-          metaTables: shared.metaTables,
-          generationId: request.generationId,
-          now: request.now,
-        })
+        targetHandle =
+          provider === 'postgresql' && shared.acquirePgTarget
+            ? await shared.acquirePgTarget({
+                generationId: request.generationId,
+                now: request.now,
+              })
+            : await installStandaloneV3ConversionTarget({
+                provider,
+                sourceUrl: shared.pgSourceUrl,
+                sqlitePath: join(caseHome, 'databases', request.generationId, 'db.sqlite'),
+                head: shared.head,
+                metaTables: shared.metaTables,
+                generationId: request.generationId,
+                now: request.now,
+              })
         await createMigrationMetaStore({ target: connection, registry: persistenceSchema }).insert(
           'generations',
           {
@@ -760,11 +967,16 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
       },
       assertSourceUnchanged: () => input.source.assertUnchanged(input.preflight),
       async close() {
+        const currentTarget = targetHandle
+        targetHandle = undefined
         const results = await Promise.allSettled([
           reader.close(),
-          targetHandle ? targetHandle.close() : Promise.resolve(),
+          currentTarget
+            ? provider === 'postgresql' && shared.releasePgTarget
+              ? shared.releasePgTarget(currentTarget)
+              : currentTarget.close()
+            : Promise.resolve(),
         ])
-        targetHandle = undefined
         f.close()
         rmSync(caseHome, { recursive: true, force: true })
         const errors = results.flatMap((result) =>
@@ -775,9 +987,15 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
       },
     }
   } catch (error) {
+    const currentTarget = targetHandle
+    targetHandle = undefined
     await Promise.allSettled([
       reader.close(),
-      targetHandle ? targetHandle.close() : Promise.resolve(),
+      currentTarget
+        ? provider === 'postgresql' && shared.releasePgTarget
+          ? shared.releasePgTarget(currentTarget)
+          : currentTarget.close()
+        : Promise.resolve(),
     ])
     f.close()
     rmSync(caseHome, { recursive: true, force: true })

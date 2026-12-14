@@ -9,6 +9,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
+import { cachedSourceUnit } from './architecture/census'
 import { sourcePathReads } from './architecture/sourcePathReads'
 import ts from 'typescript'
 import { toPortableRelativePath } from '@/platform/execution/local/platformExec'
@@ -226,7 +227,7 @@ const REQUIRED_GATE_ACTIVATIONS: Record<string, GateActivationCheck[]> = {
     },
     {
       file: '.github/workflows/visual-regression-nightly.yml',
-      marker: 'run: bun run test:visual -- --retries=0',
+      marker: 'run: bun run test:visual -- --retries=0 --workers=2',
     },
   ],
 }
@@ -278,17 +279,20 @@ function rootTestApi(expr: ts.Expression): string | null {
 function parseTestModifiers(
   file: string,
   sourceText: string,
+  preParsed?: ts.SourceFile,
 ): { modifiers: TestModifierUse[]; aliases: TestModifierUse[]; gates: OptInGateUse[] } {
   const modifiers: TestModifierUse[] = []
   const aliases: TestModifierUse[] = []
   const gates: OptInGateUse[] = []
-  const source = ts.createSourceFile(
-    file,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source =
+    preParsed ??
+    ts.createSourceFile(
+      file,
+      sourceText,
+      ts.ScriptTarget.Latest,
+      true,
+      file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    )
 
   const visit = (node: ts.Node): void => {
     const gate = optInGateName(node)
@@ -344,7 +348,12 @@ function collectTestModifiers(): {
     // than a separator. The counts were right all along; only the spelling was
     // not, so the path is normalized once, here, where it becomes a key.
     const file = toPortableRelativePath(relative(REPO_ROOT, absolute))
-    const parsed = parseTestModifiers(file, readFileSync(absolute, 'utf8'))
+    const parsed = /\.[cm]?tsx?$/.test(absolute)
+      ? (() => {
+          const unit = cachedSourceUnit(absolute, REPO_ROOT)
+          return parseTestModifiers(file, unit.text, unit.source)
+        })()
+      : parseTestModifiers(file, readFileSync(absolute, 'utf8'))
     modifiers.push(...parsed.modifiers)
     aliases.push(...parsed.aliases)
     gates.push(...parsed.gates)

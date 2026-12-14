@@ -12,7 +12,8 @@
 // The harness follows clarify-detail-route.test.tsx.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { createMindmapCanvasRender } from './helpers/mindmapCanvasStub'
 import {
   RouterProvider,
   createMemoryHistory,
@@ -30,9 +31,7 @@ import '../src/i18n'
 
 // The canvas needs a layout worker and a 2D context; the outline and the panel are
 // what these cases use.
-vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
-  MindmapCanvas: () => <div role="img" aria-label="Test map" />,
-}))
+const render = createMindmapCanvasRender(() => <div role="img" aria-label="Test map" />)
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')

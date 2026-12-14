@@ -8,15 +8,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  beforeAll,
-  describe,
-  expect,
-  test,
-  setDefaultTimeout,
-  beforeEach,
-  afterEach,
-} from 'bun:test'
+import { beforeAll, describe, expect, test, beforeEach, afterEach } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { startGitHttpRemote, remoteUrlFor } from './helpers/gitHttpRemote'
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -55,19 +48,12 @@ import {
 // A timeout would not fail politely either — bun reaps the test's children
 // mid-clone, and the wreckage reads as a git defect rather than a slow host
 // (fusion-engine.test.ts records the case where that cost a wrong P1).
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 async function spawnGitInit(cwd: string, ...args: string[]): Promise<void> {
-  const proc = Bun.spawn({
-    cmd: ['git', ...args],
-    cwd,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const exitCode = await proc.exited
-  if (exitCode !== 0) {
-    const stderr = await new Response(proc.stderr).text()
-    throw new Error(`git ${args.join(' ')} failed: ${stderr}`)
+  const res = await runGit(cwd, args)
+  if (res.exitCode !== 0) {
+    throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`)
   }
 }
 

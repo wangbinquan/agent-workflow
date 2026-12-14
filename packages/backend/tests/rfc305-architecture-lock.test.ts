@@ -6,10 +6,11 @@ import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { relative, resolve, join } from 'node:path'
 import { PERMISSIONS, SYSTEM_DOMAIN_POINTS } from '@agent-workflow/shared'
 import ts from 'typescript'
+import { cachedSourceUnit, repoTsFiles } from './architecture/census'
 
 import { tmpdir } from 'node:os'
 
@@ -32,55 +33,23 @@ const IDENTITY_ROOT = resolve(BACKEND_SRC, 'modules', 'identity-access')
 const FRONTEND_SRC = resolve(REPO_ROOT, 'packages', 'frontend', 'src')
 
 function sourceFiles(root: string, extensions = ['.ts']): string[] {
-  const files: string[] = []
-  const visit = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = resolve(directory, entry.name)
-      if (entry.isDirectory()) visit(path)
-      else if (entry.isFile() && extensions.some((extension) => path.endsWith(extension))) {
-        files.push(path)
-      }
-    }
-  }
-  visit(root)
-  return files.sort()
+  return repoTsFiles(root, REPO_ROOT).filter((path) =>
+    extensions.some((extension) => path.endsWith(extension)),
+  )
 }
 
 function relativeToRepo(file: string): string {
   return relative(REPO_ROOT, file).replaceAll('\\', '/')
 }
 
-// 每条锁都要扫整棵 src 树，而 TypeScript 解析是这里的大头；源码在一次运行里不会变，按路径缓存解析结果，
-// 否则十几条锁各自重解析全树，CI 分片负载一高就撞 20s 超时（2026-09-05 shard 3 实撞）。
-//
-// 缓存是**共享**的，于是全树解析那笔开销落在**恰好先跑的那条锁**头上，而 bun 的用例顺序不固定：
-// 2026-09-11 macOS shard 1 上「AST 字面量消费者」这条排到了最前，5.4s 撞死在 bun 默认的 5s 超时上，
-// 而同一条锁在上一次绿的 run 里只花 473ms（那次先跑的是「roles 只是展示数据」，它自带 20s）。
-// 因此**凡是要扫整棵树的锁都显式写 20_000**，不靠「谁先跑」的运气。
-const parsedSources = new Map<string, ts.SourceFile>()
-const rawTexts = new Map<string, string>()
-
+// RFC-704 T2a: Reuse `census.ts`'s process-level `cachedSourceUnit` + `repoTsFiles` cache so
+// `rfc305-architecture-lock` shares the already-parsed backend + frontend ASTs across the batch.
 function readSourceText(file: string): string {
-  const cached = rawTexts.get(file)
-  if (cached !== undefined) return cached
-  const text = readFileSync(file, 'utf8')
-  rawTexts.set(file, text)
-  return text
+  return cachedSourceUnit(file, REPO_ROOT).text
 }
 
 function parse(file: string): ts.SourceFile {
-  const cached = parsedSources.get(file)
-  if (cached !== undefined) return cached
-  const text = readSourceText(file)
-  const source = ts.createSourceFile(
-    file,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
-  parsedSources.set(file, source)
-  return source
+  return cachedSourceUnit(file, REPO_ROOT).source
 }
 
 function stringLiterals(file: string): ReadonlyArray<string> {

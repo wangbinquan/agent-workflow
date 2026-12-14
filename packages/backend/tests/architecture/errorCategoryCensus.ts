@@ -15,8 +15,9 @@
 // The oracle is therefore never derived from the new table.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { backendUnits, portable, type SourceUnit } from './census'
 
 export type CensusMode = 'status' | 'category'
 type Value =
@@ -67,12 +68,13 @@ interface ClassInfo {
   readonly sf: ts.SourceFile
 }
 
-/** Runs the census over in-memory sources (`relative path → text`). */
-export function censusOfSources(sources: ReadonlyMap<string, string>, mode: CensusMode): Census {
-  const files = new Map<string, ts.SourceFile>()
-  for (const [path, text] of sources)
-    files.set(path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true))
-
+/** Runs the census over pre-parsed TypeScript `SourceFile`s (`relative path → ts.SourceFile`). */
+export function censusOfParsedFiles(
+  files: ReadonlyMap<string, ts.SourceFile>,
+  mode: CensusMode,
+): Census {
+  const relBySf = new Map<ts.SourceFile, string>()
+  for (const [rel, sf] of files) relBySf.set(sf, rel)
   const classes = new Map<string, ClassInfo[]>()
   for (const sf of files.values()) {
     const visit = (node: ts.Node): void => {
@@ -170,7 +172,10 @@ export function censusOfSources(sources: ReadonlyMap<string, string>, mode: Cens
       for (const element of named) {
         if (element.name.text !== name) continue
         const specifier = (statement as ts.ImportDeclaration | ts.ExportDeclaration).moduleSpecifier
-        const target = moduleFile((specifier as ts.StringLiteral).text, sf.fileName)
+        const target = moduleFile(
+          (specifier as ts.StringLiteral).text,
+          relBySf.get(sf) ?? sf.fileName,
+        )
         return target === null
           ? null
           : constInit((element.propertyName ?? element.name).text, files.get(target)!, depth + 1)
@@ -317,10 +322,49 @@ export function censusOfSources(sources: ReadonlyMap<string, string>, mode: Cens
   return { family, sites }
 }
 
+/** Runs the census over in-memory sources (`relative path → text`). */
+export function censusOfSources(sources: ReadonlyMap<string, string>, mode: CensusMode): Census {
+  const files = new Map<string, ts.SourceFile>()
+  for (const [path, text] of sources)
+    files.set(path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true))
+  return censusOfParsedFiles(files, mode)
+}
+
+/**
+ * RFC-704 T2a: Runs the census over cached `census.ts` `SourceUnit`s, parsing only explicit
+ * synthetic overrides (negative controls) while reusing pre-parsed ASTs for the rest of the tree.
+ */
+export function censusOfUnits(
+  units: readonly SourceUnit[],
+  mode: CensusMode,
+  overrides?: ReadonlyMap<string, string>,
+): Census {
+  const prefix = 'packages/backend/src/'
+  const files = new Map<string, ts.SourceFile>()
+  for (const unit of units) {
+    if (!unit.path.endsWith('.ts') || unit.path.endsWith('.d.ts')) continue
+    const rel = unit.path.startsWith(prefix) ? unit.path.slice(prefix.length) : unit.path
+    files.set(rel, unit.source)
+  }
+  if (overrides !== undefined) {
+    for (const [rel, text] of overrides) {
+      files.set(rel, ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true))
+    }
+  }
+  return censusOfParsedFiles(files, mode)
+}
+
+const CANONICAL_REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
+const CANONICAL_BACKEND_SRC = resolve(CANONICAL_REPO_ROOT, 'packages', 'backend', 'src')
+
 /** Runs the census over every `.ts` file below `srcRoot` (paths relative to it). */
 export function censusOfTree(srcRoot: string, mode: CensusMode): Census {
+  if (resolve(srcRoot) === CANONICAL_BACKEND_SRC) {
+    return censusOfUnits(backendUnits(CANONICAL_REPO_ROOT), mode)
+  }
   const sources = new Map<string, string>()
-  for (const path of walk(srcRoot)) sources.set(relative(srcRoot, path), readFileSync(path, 'utf8'))
+  for (const path of walk(srcRoot))
+    sources.set(portable(relative(srcRoot, path)), readFileSync(path, 'utf8'))
   return censusOfSources(sources, mode)
 }
 

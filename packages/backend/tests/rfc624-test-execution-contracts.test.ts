@@ -15,13 +15,14 @@ const independentSpecs = [
   ['e2e/rfc294-human-gate-restart-review.spec.ts', 2, ['parallel'], [] as string[]],
   ['e2e/crash-recovery.spec.ts', 2, ['parallel'], [] as string[]],
   ['e2e/crash-recovery-sigterm.spec.ts', 1, ['default'], [] as string[]],
-  // RFC-631 / RFC-635: task-lifecycle-states shares one beforeAll/afterAll daemon across its 4 slow exit-0 cases
-  // and runs its independent isolated-daemon cases in parallel while retaining all 7 cases.
+  // RFC-631 / RFC-635 / RFC-704: task-lifecycle-states shares a file-level read-only fixture repo
+  // (beforeAll/afterAll) and one nested beforeAll/afterAll daemon across its 4 slow exit-0 cases
+  // while keeping independent isolated-daemon cases in parallel and retaining all 7 cases.
   [
     'e2e/task-lifecycle-states.spec.ts',
     7,
     ['default', 'parallel'],
-    ['test.beforeAll', 'test.afterAll'],
+    ['test.beforeAll', 'test.afterAll', 'test.beforeAll', 'test.afterAll'],
   ],
 ] as const
 const nodeGuards = [
@@ -288,7 +289,7 @@ describe('frontend source guards retain their original discovery and budgets', (
     expect(domIsolated?.setupFiles).toEqual(['./tests/setup.ts'])
     expect(domIsolated?.environmentOptions).toEqual({ happyDOM: { url: 'http://localhost/' } })
     const domIsolatedFiles = [...(domIsolated?.include as string[])]
-    expect(domIsolatedFiles.length).toBeGreaterThanOrEqual(70)
+    expect(domIsolatedFiles.length).toBeGreaterThanOrEqual(30)
     expect(new Set(domIsolatedFiles).size).toBe(domIsolatedFiles.length)
     for (const file of domIsolatedFiles) {
       expect(existsSync(join(root, 'packages/frontend', file))).toBe(true)

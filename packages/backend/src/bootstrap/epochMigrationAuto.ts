@@ -91,8 +91,8 @@ export async function runAutomaticEpochUpgrade(
     startMonitor: (onTick) =>
       startMaintenanceTicker({
         job: 'auto-upgrade-lock',
-        intervalMs: 1000,
-        phaseOffsetMs: 1000,
+        intervalMs: 200,
+        phaseOffsetMs: 200,
         keepAlive: true,
         onTick,
       }),

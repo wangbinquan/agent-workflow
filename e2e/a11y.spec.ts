@@ -21,6 +21,7 @@ import {
 import { routePopulatedInbox } from './inbox-fixtures'
 
 let daemon: DaemonHandle
+let prefetchedTerminalTaskId: Promise<string> | undefined
 
 function postJson(path: string, body: unknown): Promise<unknown> {
   return postJsonToDaemon(daemon, path, body)
@@ -28,6 +29,13 @@ function postJson(path: string, body: unknown): Promise<unknown> {
 
 function seedTerminalTask(label = 'detail'): Promise<string> {
   return seedTerminalTaskOnDaemon(daemon, label)
+}
+
+function ensureTerminalTaskId(): Promise<string> {
+  return (prefetchedTerminalTaskId ??= seedTerminalTask('detail').catch((error) => {
+    prefetchedTerminalTaskId = undefined
+    throw error
+  }))
 }
 
 function setDaemonTheme(theme: 'light' | 'dark'): Promise<void> {
@@ -39,6 +47,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
+  await prefetchedTerminalTaskId?.catch(() => undefined)
   if (daemon !== undefined) await daemon.stop()
 })
 
@@ -81,6 +90,15 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
     }
 
     const readOnlyAuthedScans: Array<(page: Page) => Promise<void>> = [
+      // Clean daemon `/` renders first-run Onboarding first; as soon as this scan finishes,
+      // kick off `seedTerminalTask()` concurrently in the background while the remaining
+      // read-only Axe tabs continue scanning (RFC-704 T2d).
+      async (page) => {
+        await page.goto(`${daemon.baseUrl}/`)
+        await expect(page.getByTestId('onboarding-hero')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/ (onboarding)')
+        void ensureTerminalTaskId().catch(() => undefined)
+      },
       async (page) => {
         await page.goto(`${daemon.baseUrl}/agents`)
         await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
@@ -131,12 +149,6 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
         await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (manual)')
         await page.getByRole('tab', { name: 'Import ZIP', exact: true }).click()
         await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (ZIP)')
-      },
-      // Clean daemon `/` renders first-run Onboarding before seeded dashboard runs below.
-      async (page) => {
-        await page.goto(`${daemon.baseUrl}/`)
-        await expect(page.getByTestId('onboarding-hero')).toBeVisible()
-        await expectNoCriticalOrSeriousAxeViolations(page, '/ (onboarding)')
       },
     ]
 
@@ -245,7 +257,7 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
   })
 
   test('/tasks/:id grouped page sections pass a11y', async ({ page }) => {
-    const taskId = await seedTerminalTask()
+    const taskId = await ensureTerminalTaskId()
     await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
     await expect(page.getByRole('heading', { name: /^A11y task detail/ })).toBeVisible()

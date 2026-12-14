@@ -1,5 +1,8 @@
 // RFC-396: actual Git candidate + executable profile, and evidence never trusts agent claims.
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
+
+const spies = useScopedSpy()
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -643,7 +646,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
         record.version,
       )
       const links = f.store.links.bind(f.store)
-      const failedStructure = spyOn(f.store, 'links').mockImplementation(async (id) =>
+      const failedStructure = spies.spy(f.store, 'links').mockImplementation(async (id) =>
         (await links(id)).map((link) =>
           link.id === 'structure:h5-checks'
             ? {
@@ -673,7 +676,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
       const f = await reviewFixture()
       expect((await f.verification.run(f.input)).passed).toBe(true)
       const files = f.artifacts.files.bind(f.artifacts)
-      const unreadable = spyOn(f.artifacts, 'files').mockImplementation(async (reference) => {
+      const unreadable = spies.spy(f.artifacts, 'files').mockImplementation(async (reference) => {
         if (reference.artifactRef === f.evidence.artifactRef)
           throw new Error('judgment-artifact-unavailable')
         return files(reference)
@@ -697,7 +700,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
       async () => {
         const f = await reviewFixture()
         const links = f.store.links.bind(f.store)
-        const mismatched = spyOn(f.store, 'links').mockImplementation(async (id) =>
+        const mismatched = spies.spy(f.store, 'links').mockImplementation(async (id) =>
           (await links(id)).map((link) => {
             if (link.id !== f.evidence.id) return link
             const evidence = { ...f.evidence }
@@ -745,7 +748,7 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
         verification: { create: f.verificationDependencies.verification.create },
       })
       expect((await withoutEnvironment.run(f.input)).passed).toBe(false)
-      const revision = spyOn(f.profiles, 'getRevision').mockResolvedValue(null)
+      const revision = spies.spy(f.profiles, 'getRevision').mockResolvedValue(null)
       try {
         expect((await f.verification.run(f.input)).passed).toBe(false)
       } finally {

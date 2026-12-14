@@ -16,37 +16,29 @@
 //   #5 — auth gate: visiting /agents without a token kicks the user out
 //        to /auth (no sidebar visible).
 
-import { test, expect, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { sharedBasicTest as test, expect, type DaemonHandle } from './shared-basic-fixture'
 import { routePopulatedInbox } from './inbox-fixtures'
 
-let daemon: DaemonHandle
-
-test.beforeAll(async () => {
-  daemon = await startDaemon()
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
-})
-
-async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
+async function primeAuth(page: Page, d: DaemonHandle, token: string = d.token): Promise<void> {
   await page.addInitScript(
-    ({ baseUrl, token }) => {
+    ({ baseUrl, sessionToken }) => {
       try {
         window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
-        window.localStorage.setItem('agent-workflow.token', token)
+        window.localStorage.setItem('agent-workflow.token', sessionToken)
         window.localStorage.setItem('aw-language', 'en-US')
       } catch {
         // ignore
       }
     },
-    { baseUrl: d.baseUrl, token: d.token },
+    { baseUrl: d.baseUrl, sessionToken: token },
   )
 }
 
 test('RFC-032 nav-redesign happy path: agents group → click Skills → URL flips + active class', async ({
   page,
+  daemon,
 }) => {
   await primeAuth(page, daemon)
   await page.goto(`${daemon.baseUrl}/agents`)
@@ -68,6 +60,7 @@ test('RFC-032 nav-redesign happy path: agents group → click Skills → URL fli
 
 test('RFC-032 nav-redesign settings gear: click → /settings + --active outline', async ({
   page,
+  daemon,
 }) => {
   await primeAuth(page, daemon)
   await page.goto(`${daemon.baseUrl}/agents`)
@@ -84,7 +77,7 @@ test('RFC-032 nav-redesign settings gear: click → /settings + --active outline
   await expect(gear).toHaveAttribute('aria-current', 'page')
 })
 
-test('RFC-032 nav-redesign auth gate: no token → /auth, no sidebar', async ({ page }) => {
+test('RFC-032 nav-redesign auth gate: no token → /auth, no sidebar', async ({ page, daemon }) => {
   // Deliberately do NOT prime auth. The root beforeLoad must redirect to
   // /auth, and the bare shell must NOT render the sidebar.
   await page.goto(`${daemon.baseUrl}/agents`)
@@ -94,6 +87,7 @@ test('RFC-032 nav-redesign auth gate: no token → /auth, no sidebar', async ({ 
 
 test('RFC-032 nav-redesign homepage: non-first-run / renders 3 sections + Start task button', async ({
   page,
+  daemon,
 }) => {
   await primeAuth(page, daemon)
   // Seed a workflow + repo so the onboarding probe says "not first run".
@@ -139,14 +133,38 @@ test('RFC-032 nav-redesign homepage: non-first-run / renders 3 sections + Start 
 
 test('RFC-195 inbox dialog: footer button opens an accessible empty-state dialog', async ({
   page,
+  daemon,
 }) => {
-  // The daemon comes up clean — no pending reviews / clarify sessions —
-  // so the button stays visible without a badge, and clicking it brings
-  // up the drawer with the empty hint. We don't seed pending items here;
-  // dedicated e2e for the populated path lives next to the review /
-  // clarify e2e (e2e/review.spec.ts / e2e/clarify.spec.ts), which already
-  // mount full task fixtures and would otherwise duplicate setup.
-  await primeAuth(page, daemon)
+  // Use a fresh user account with zero own tasks/reviews/clarify sessions so
+  // this empty-state UI check stays isolated on the shared basic daemon even
+  // when review/clarify specs ran earlier in the same Playwright worker.
+  const suffix = randomUUID().slice(0, 8)
+  const username = `nav-empty-inbox-${suffix}`
+  const password = 'longEnoughPassword'
+  const created = await fetch(`${daemon.baseUrl}/api/users`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${daemon.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      username,
+      displayName: `Nav Empty ${suffix}`,
+      email: `${username}@example.com`,
+      role: 'user',
+      password,
+    }),
+  })
+  expect(created.status).toBe(201)
+  const loginRes = await fetch(`${daemon.baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+  expect(loginRes.ok).toBe(true)
+  const { sessionToken } = (await loginRes.json()) as { sessionToken: string }
+
+  await primeAuth(page, daemon, sessionToken)
   await page.goto(`${daemon.baseUrl}/agents`)
 
   const inboxButton = page.locator('[data-testid="inbox-footer-button"]')
@@ -172,6 +190,7 @@ test('RFC-195 inbox dialog: footer button opens an accessible empty-state dialog
 
 test('RFC-195 inbox dialog: populated 390px panel keeps content and footer in bounds', async ({
   page,
+  daemon,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await routePopulatedInbox(page)

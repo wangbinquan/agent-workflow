@@ -11,15 +11,14 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { seedFullAccessActor } from './unexpectedNetwork'
 import '../src/i18n'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-const h = vi.hoisted(() => ({ navigate: vi.fn() }))
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => h.navigate,
-}))
+const h = { navigate: vi.fn() }
+const render = createMemoryRouterRender({ navigateSpy: h.navigate })
 
 import { FuseDialog, type FuseDialogEntry } from '../src/components/fusion/FuseDialog'
 

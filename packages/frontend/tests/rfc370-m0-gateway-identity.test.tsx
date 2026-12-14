@@ -54,8 +54,6 @@ function stateDeployment(mode: 'crewstation' | null): void {
   resetDeploymentModeForTest()
 }
 
-const realFetch = globalThis.fetch
-
 beforeEach(() => {
   window.sessionStorage.clear()
 })
@@ -63,7 +61,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   stateDeployment(null)
-  globalThis.fetch = realFetch
+  vi.unstubAllGlobals()
   setGatewayReloadForTest(() => window.location.reload())
 })
 
@@ -114,13 +112,13 @@ describe('the gateway session', () => {
   test('API requests behind the gateway carry no Authorization header', async () => {
     stateDeployment('crewstation')
     const seen: Array<Record<string, string>> = []
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal('fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
       seen.push({ ...(init?.headers as Record<string, string>) })
       return new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
-    }) as typeof fetch
+    })
     await apiRequest('/api/agents')
     expect(seen).toHaveLength(1)
     expect(seen[0]).not.toHaveProperty('Authorization')

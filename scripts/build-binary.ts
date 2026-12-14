@@ -196,23 +196,43 @@ export interface BuildBinaryOptions {
   readonly reuseCachedMocks: boolean
   readonly mocksOnly: boolean
   readonly cliOnly: boolean
+  readonly daemonWorkerManifestPath?: string
 }
 
 export function parseBuildBinaryArgs(argv: readonly string[]): BuildBinaryOptions {
+  // `--daemon-worker <manifestPath>` compiles a single daemon binary inside an isolated cwd
+  // so the parent process can overlap `agent-workflow` and `agent-workflow-e2e` compilation
+  // without `.bun-build` collisions.
+  const workerIdx = argv.indexOf('--daemon-worker')
+  const daemonWorkerManifestPath =
+    workerIdx >= 0 && typeof argv[workerIdx + 1] === 'string' && argv[workerIdx + 1]!.length > 0
+      ? argv[workerIdx + 1]!
+      : undefined
   // `--mocks-only` builds only `stub-opencode` + `system-mock-tool` (cache-eviction self-heal).
   // `--cli-only` builds only `agent-workflow-cli-<platform>-<arch>` (backend CLI + workers, no frontend).
   // `--e2e-only` explicitly takes precedence over `--include-e2e` (e.g. `bun run build:binary:e2e -- --e2e-only`).
-  const mocksOnly = argv.includes('--mocks-only')
-  const cliOnly = !mocksOnly && argv.includes('--cli-only')
+  const mocksOnly = daemonWorkerManifestPath === undefined && argv.includes('--mocks-only')
+  const cliOnly =
+    daemonWorkerManifestPath === undefined && !mocksOnly && argv.includes('--cli-only')
   const e2eOnly = argv.includes('--e2e-only')
   const includeE2e = argv.includes('--include-e2e')
   return {
-    buildProduction: !mocksOnly && !cliOnly && !e2eOnly,
-    buildE2e: !mocksOnly && !cliOnly && (e2eOnly || includeE2e),
-    reuseFrontendDist: !mocksOnly && !cliOnly && argv.includes('--reuse-frontend-dist'),
-    reuseCachedMocks: !mocksOnly && !cliOnly && argv.includes('--reuse-cached-mocks'),
+    buildProduction: daemonWorkerManifestPath === undefined && !mocksOnly && !cliOnly && !e2eOnly,
+    buildE2e:
+      daemonWorkerManifestPath === undefined && !mocksOnly && !cliOnly && (e2eOnly || includeE2e),
+    reuseFrontendDist:
+      daemonWorkerManifestPath === undefined &&
+      !mocksOnly &&
+      !cliOnly &&
+      argv.includes('--reuse-frontend-dist'),
+    reuseCachedMocks:
+      daemonWorkerManifestPath === undefined &&
+      !mocksOnly &&
+      !cliOnly &&
+      argv.includes('--reuse-cached-mocks'),
     mocksOnly,
     cliOnly,
+    ...(daemonWorkerManifestPath !== undefined ? { daemonWorkerManifestPath } : {}),
   }
 }
 
@@ -542,11 +562,36 @@ function grammarWasmPaths(): string[] {
   return [runtime, ...grammars].filter((p) => existsSync(p))
 }
 
+interface DaemonWorkerManifest {
+  readonly outfile: string
+  readonly buildVersion: string
+  readonly generatedContentsPath: string
+  readonly e2e: boolean
+}
+
+async function runDaemonWorker(manifestPath: string): Promise<void> {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as DaemonWorkerManifest
+  const generatedContents = readFileSync(manifest.generatedContentsPath, 'utf8')
+  await buildDaemonBinary({
+    outfile: manifest.outfile,
+    buildVersion: manifest.buildVersion,
+    generatedContents,
+    e2e: manifest.e2e,
+  })
+}
+
 async function main(): Promise<void> {
+  const parsedArgs = parseBuildBinaryArgs(Bun.argv.slice(2))
+  if (parsedArgs.daemonWorkerManifestPath !== undefined) {
+    // Stay in the caller-assigned isolated temp cwd so Bun's `.bun-build` scratch file
+    // never collides with the parent process compiling the sibling daemon binary.
+    await runDaemonWorker(parsedArgs.daemonWorkerManifestPath)
+    return
+  }
   process.chdir(repoRoot)
   await mkdir(outDir, { recursive: true })
   const { buildProduction, buildE2e, reuseFrontendDist, reuseCachedMocks, mocksOnly, cliOnly } =
-    parseBuildBinaryArgs(Bun.argv.slice(2))
+    parsedArgs
   const distKey = process.env.AW_FRONTEND_DIST_KEY?.trim() ?? ''
   const stubOutfile = join(outDir, `stub-opencode-${platformSuffix()}${executableExtension()}`)
   const systemMockToolOutfile = join(
@@ -704,6 +749,25 @@ async function main(): Promise<void> {
         ])
       }
       if (buildProduction) {
+        // RFC-704 T1e: Compile `agent-workflow` in-process (cwd=repoRoot) concurrently with
+        // `agent-workflow-e2e` in a dedicated `--daemon-worker` child process whose cwd is an
+        // isolated temp directory so Bun's `.bun-build` scratch artifacts never collide.
+        const e2eDaemonCwd = join(compileWorkRoot, 'e2e-daemon')
+        const generatedContentsPath = join(compileWorkRoot, 'embed.generated.ts')
+        const manifestPath = join(compileWorkRoot, 'e2e-daemon-manifest.json')
+        await mkdir(e2eDaemonCwd, { recursive: true })
+        writeFileSync(generatedContentsPath, generated.contents, 'utf8')
+        writeFileSync(
+          manifestPath,
+          JSON.stringify({
+            outfile: e2eOutfile,
+            buildVersion,
+            generatedContentsPath,
+            e2e: true,
+          } satisfies DaemonWorkerManifest),
+          'utf8',
+        )
+        const scriptPath = join(repoRoot, 'scripts', 'build-binary.ts')
         await Promise.all([
           buildDaemonBinary({
             outfile,
@@ -711,7 +775,7 @@ async function main(): Promise<void> {
             generatedContents: generated.contents,
             e2e: false,
           }),
-          // RFC-254 T28b — the e2e model stand-in compiled as one artifact for every mode.
+          run([process.execPath, 'run', scriptPath, '--daemon-worker', manifestPath], e2eDaemonCwd),
           ...(reusingMocks
             ? []
             : [
@@ -727,28 +791,6 @@ async function main(): Promise<void> {
                   ],
                   stubCwd,
                 ),
-              ]),
-        ])
-        const size = statSync(outfile).size
-        process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
-        if (!reusingMocks) {
-          const stubSize = statSync(stubOutfile).size
-          process.stdout.write(
-            `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-          )
-        }
-
-        await Promise.all([
-          buildDaemonBinary({
-            outfile: e2eOutfile,
-            buildVersion,
-            generatedContents: generated.contents,
-            e2e: true,
-          }),
-          // One additional executable covers every external CLI-shaped dependency.
-          ...(reusingMocks
-            ? []
-            : [
                 run(
                   [
                     'bun',
@@ -763,6 +805,14 @@ async function main(): Promise<void> {
                 ),
               ]),
         ])
+        const size = statSync(outfile).size
+        process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
+        if (!reusingMocks) {
+          const stubSize = statSync(stubOutfile).size
+          process.stdout.write(
+            `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+          )
+        }
       } else {
         await Promise.all([
           buildDaemonBinary({

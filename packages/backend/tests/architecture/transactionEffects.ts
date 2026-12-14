@@ -769,6 +769,382 @@ export function scanTransactionEffects(
   const functions: FnLike[] = []
   const allCallsWithArgs: ts.CallExpression[] = []
   const allCallLikes: CallLike[] = []
+  // RFC-704 T3b: Pure-AST index tables built in a single pass with ZERO TypeChecker calls so
+  // init, forwarding discovery, scope discovery, reference bindings, and corpus target counting
+  // only invoke the TypeChecker on candidate AST sites that can actually resolve to runners,
+  // ports reached from scopes, or effect targets.
+  const pushMap = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
+    const list = map.get(key)
+    if (list === undefined) map.set(key, [value])
+    else list.push(value)
+  }
+  const addSetMap = <K, V>(map: Map<K, Set<V>>, key: K, value: V): void => {
+    let set = map.get(key)
+    if (set === undefined) {
+      set = new Set<V>()
+      map.set(key, set)
+    }
+    set.add(value)
+  }
+  // Directed alias graph `originalName -> aliasNames` from import/export renames,
+  // `const alias = orig` / `const alias = obj.orig`, `const { orig: alias } = obj`,
+  // and property/field aliases.
+  const nameAliases = new Map<string, Set<string>>()
+  const defaultImportNames = new Set<string>()
+  const defaultExportedNames = new Set<string>()
+  const expandAliases = (seeds: Iterable<string>, includeDefaultImports = false): Set<string> => {
+    const out = new Set<string>(seeds)
+    if (includeDefaultImports) {
+      out.add('default')
+      for (const name of defaultImportNames) out.add(name)
+    }
+    const queue = [...out]
+    while (queue.length > 0) {
+      const current = queue.pop()!
+      for (const next of nameAliases.get(current) ?? []) {
+        if (!out.has(next)) {
+          out.add(next)
+          queue.push(next)
+        }
+      }
+    }
+    return out
+  }
+  const isDefaultExportedDecl = (declaration: ts.Node, baseName: string): boolean => {
+    if (baseName === '<anonymous>') return true
+    if (
+      ts.canHaveModifiers(declaration) &&
+      ts.getModifiers(declaration)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true
+    )
+      return true
+    if (defaultExportedNames.has(baseName)) return true
+    for (const aliased of expandAliases([baseName], false)) {
+      if (defaultExportedNames.has(aliased)) return true
+    }
+    return false
+  }
+  // Pure-AST type-reference reverse graph: `referencedTypeName -> dependentTypeNames` and
+  // `referencedTypeName -> property/field/parameter-property names`.
+  // Includes workspace files outside `sourceRoot` (e.g. `packages/shared/src/**`), generic
+  // containers (`Box<T>`, `Holder<F>`), inferred generic calls/constructors, `Record<K, V>`,
+  // `MappedTypeNode`, and `IndexSignatureDeclaration` with fail-open wildcard protection.
+  const typeDependentsByRef = new Map<string, Set<string>>()
+  const propSigNamesByRefType = new Map<string, Set<string>>()
+  const wildcardMemberRefTypes = new Set<string>()
+  const wildcardIndexedRefs: { readonly objType: string | undefined; readonly prop: string }[] = []
+  const callableOwnerPropKeys = new Set<string>()
+  const genericInlinePropNames = new Set<string>()
+  // Built-in lib utility/collection wrappers never declare user runner/effect properties of their
+  // own; recursing through their type arguments preserves inner references (`Readonly<Tx>`,
+  // `NonNullable<Tx>`) without turning `Promise`/`Array`/`Partial` into graph hubs.
+  const BUILTIN_WRAPPER_TYPES: ReadonlySet<string> = new Set([
+    'Promise',
+    'PromiseLike',
+    'Awaited',
+    'Array',
+    'ReadonlyArray',
+    'Map',
+    'ReadonlyMap',
+    'Set',
+    'ReadonlySet',
+    'WeakMap',
+    'WeakSet',
+    'Iterable',
+    'IterableIterator',
+    'AsyncIterable',
+    'AsyncIterableIterator',
+    'Generator',
+    'AsyncGenerator',
+    'Iterator',
+    'Partial',
+    'Required',
+    'Readonly',
+    'Pick',
+    'Omit',
+    'Record',
+    'Exclude',
+    'Extract',
+    'NonNullable',
+    'ReturnType',
+    'Parameters',
+    'ConstructorParameters',
+    'InstanceType',
+    'ThisParameterType',
+    'OmitThisParameter',
+    'NoInfer',
+    'Uppercase',
+    'Lowercase',
+    'Capitalize',
+    'Uncapitalize',
+  ])
+  const collectTypeRefs = (typeNode: ts.TypeNode | undefined, refs: Set<string>): void => {
+    if (typeNode === undefined) return
+    if (ts.isTypeReferenceNode(typeNode)) {
+      const refName = ts.isIdentifier(typeNode.typeName)
+        ? typeNode.typeName.text
+        : typeNode.typeName.right.text
+      if (!BUILTIN_WRAPPER_TYPES.has(refName)) refs.add(refName)
+      for (const arg of typeNode.typeArguments ?? []) collectTypeRefs(arg, refs)
+      return
+    }
+    if (ts.isTypeQueryNode(typeNode)) {
+      const q = typeNode.exprName
+      refs.add(ts.isIdentifier(q) ? q.text : q.right.text)
+      return
+    }
+    if (ts.isIndexedAccessTypeNode(typeNode)) {
+      collectTypeRefs(typeNode.objectType, refs)
+      if (
+        ts.isLiteralTypeNode(typeNode.indexType) &&
+        ts.isStringLiteral(typeNode.indexType.literal)
+      )
+        refs.add(typeNode.indexType.literal.text)
+      return
+    }
+    if (
+      ts.isParenthesizedTypeNode(typeNode) ||
+      ts.isTypeOperatorNode(typeNode) ||
+      ts.isOptionalTypeNode(typeNode) ||
+      ts.isRestTypeNode(typeNode)
+    ) {
+      collectTypeRefs(typeNode.type, refs)
+      return
+    }
+    if (ts.isArrayTypeNode(typeNode)) {
+      collectTypeRefs(typeNode.elementType, refs)
+      return
+    }
+    if (ts.isTupleTypeNode(typeNode)) {
+      for (const element of typeNode.elements) {
+        if (ts.isNamedTupleMember(element)) collectTypeRefs(element.type, refs)
+        else collectTypeRefs(element, refs)
+      }
+      return
+    }
+    if (ts.isImportTypeNode(typeNode)) {
+      if (typeNode.qualifier !== undefined) {
+        const q = typeNode.qualifier
+        refs.add(ts.isIdentifier(q) ? q.text : q.right.text)
+      }
+      for (const arg of typeNode.typeArguments ?? []) collectTypeRefs(arg, refs)
+      return
+    }
+    if (ts.isFunctionTypeNode(typeNode)) {
+      collectTypeRefs(typeNode.type, refs)
+      return
+    }
+    if (ts.isUnionTypeNode(typeNode) || ts.isIntersectionTypeNode(typeNode)) {
+      for (const sub of typeNode.types) collectTypeRefs(sub, refs)
+      return
+    }
+    if (ts.isConditionalTypeNode(typeNode)) {
+      collectTypeRefs(typeNode.trueType, refs)
+      collectTypeRefs(typeNode.falseType, refs)
+      return
+    }
+    if (ts.isMappedTypeNode(typeNode)) {
+      collectTypeRefs(typeNode.type, refs)
+      return
+    }
+  }
+  const extractStringLiteralKeys = (typeNode: ts.TypeNode | undefined): string[] | null => {
+    if (typeNode === undefined) return null
+    if (ts.isParenthesizedTypeNode(typeNode)) return extractStringLiteralKeys(typeNode.type)
+    if (ts.isLiteralTypeNode(typeNode) && ts.isStringLiteral(typeNode.literal)) {
+      return [typeNode.literal.text]
+    }
+    if (ts.isUnionTypeNode(typeNode)) {
+      const keys: string[] = []
+      for (const member of typeNode.types) {
+        const sub = extractStringLiteralKeys(member)
+        if (sub === null) return null
+        keys.push(...sub)
+      }
+      return keys.length > 0 ? keys : null
+    }
+    return null
+  }
+  const NON_CALLABLE_BUILTIN_TYPES: ReadonlySet<string> = new Set([
+    'Array',
+    'ReadonlyArray',
+    'Map',
+    'ReadonlyMap',
+    'Set',
+    'ReadonlySet',
+    'WeakMap',
+    'WeakSet',
+    'Promise',
+    'PromiseLike',
+    'Date',
+    'RegExp',
+    'Uint8Array',
+    'Buffer',
+    'Record',
+    'Error',
+    'URL',
+    'URLSearchParams',
+    'AbortSignal',
+    'AbortController',
+  ])
+  /** True only when a syntactic type annotation is guaranteed to have zero call signatures. */
+  const isSyntacticallyNonCallableType = (typeNode: ts.TypeNode): boolean => {
+    switch (typeNode.kind) {
+      case ts.SyntaxKind.StringKeyword:
+      case ts.SyntaxKind.NumberKeyword:
+      case ts.SyntaxKind.BooleanKeyword:
+      case ts.SyntaxKind.BigIntKeyword:
+      case ts.SyntaxKind.SymbolKeyword:
+      case ts.SyntaxKind.VoidKeyword:
+      case ts.SyntaxKind.UndefinedKeyword:
+      case ts.SyntaxKind.NullKeyword:
+      case ts.SyntaxKind.NeverKeyword:
+        return true
+      default:
+        break
+    }
+    if (
+      ts.isLiteralTypeNode(typeNode) ||
+      ts.isTemplateLiteralTypeNode(typeNode) ||
+      ts.isArrayTypeNode(typeNode) ||
+      ts.isTupleTypeNode(typeNode)
+    )
+      return true
+    if (
+      ts.isParenthesizedTypeNode(typeNode) ||
+      ts.isOptionalTypeNode(typeNode) ||
+      ts.isRestTypeNode(typeNode) ||
+      ts.isTypeOperatorNode(typeNode)
+    )
+      return isSyntacticallyNonCallableType(typeNode.type)
+    if (ts.isUnionTypeNode(typeNode)) return typeNode.types.every(isSyntacticallyNonCallableType)
+    if (ts.isTypeLiteralNode(typeNode))
+      return !typeNode.members.some(
+        (m) => ts.isCallSignatureDeclaration(m) || ts.isConstructSignatureDeclaration(m),
+      )
+    if (ts.isTypeReferenceNode(typeNode)) {
+      const name = ts.isIdentifier(typeNode.typeName)
+        ? typeNode.typeName.text
+        : typeNode.typeName.right.text
+      return NON_CALLABLE_BUILTIN_TYPES.has(name)
+    }
+    return false
+  }
+  const enclosingTypeScope = (
+    node: ts.Node,
+  ): {
+    readonly ownerName: string | undefined
+    readonly ownerTypeParams: ReadonlyMap<string, ts.TypeNode | undefined>
+    readonly fnOwnerName: string | undefined
+    readonly fnTypeParams: ReadonlyMap<string, ts.TypeNode | undefined>
+  } => {
+    let ownerName: string | undefined
+    const ownerTypeParams = new Map<string, ts.TypeNode | undefined>()
+    let fnOwnerName: string | undefined
+    const fnTypeParams = new Map<string, ts.TypeNode | undefined>()
+    for (let cur = node.parent; cur !== undefined; cur = cur.parent) {
+      if (
+        (ts.isInterfaceDeclaration(cur) ||
+          ts.isClassDeclaration(cur) ||
+          ts.isTypeAliasDeclaration(cur)) &&
+        cur.name !== undefined
+      ) {
+        if (ownerName === undefined) ownerName = cur.name.text
+        for (const tp of cur.typeParameters ?? []) {
+          if (tp.constraint === undefined || !isSyntacticallyNonCallableType(tp.constraint)) {
+            if (!ownerTypeParams.has(tp.name.text)) ownerTypeParams.set(tp.name.text, tp.constraint)
+          }
+        }
+      } else if (
+        ts.isFunctionDeclaration(cur) ||
+        ts.isMethodDeclaration(cur) ||
+        ts.isArrowFunction(cur) ||
+        ts.isFunctionExpression(cur) ||
+        ts.isMethodSignature(cur) ||
+        ts.isCallSignatureDeclaration(cur) ||
+        ts.isConstructSignatureDeclaration(cur) ||
+        ts.isFunctionTypeNode(cur)
+      ) {
+        if (cur.typeParameters !== undefined && cur.typeParameters.length > 0) {
+          if (fnOwnerName === undefined) {
+            const name = declName(cur)
+            if (name !== '<anonymous>') fnOwnerName = name
+          }
+          for (const tp of cur.typeParameters) {
+            if (tp.constraint === undefined || !isSyntacticallyNonCallableType(tp.constraint)) {
+              if (!fnTypeParams.has(tp.name.text)) fnTypeParams.set(tp.name.text, tp.constraint)
+            }
+          }
+        }
+      }
+    }
+    return { ownerName, ownerTypeParams, fnOwnerName, fnTypeParams }
+  }
+  const resolveScopedRefs = (
+    refs: ReadonlySet<string>,
+    scope: ReturnType<typeof enclosingTypeScope>,
+  ): { readonly expanded: Set<string>; readonly hasFnTypeParam: boolean } => {
+    const expanded = new Set<string>(refs)
+    let hasFnTypeParam = false
+    for (const ref of refs) {
+      if (scope.ownerName !== undefined && scope.ownerTypeParams.has(ref)) {
+        expanded.add(scope.ownerName)
+      } else if (scope.fnTypeParams.has(ref)) {
+        hasFnTypeParam = true
+        if (scope.fnOwnerName !== undefined) expanded.add(scope.fnOwnerName)
+      }
+    }
+    return { expanded, hasFnTypeParam }
+  }
+  /**
+   * Returns all property/member names reachable from `seedTypeNames`, or `null` when a
+   * dynamic-key `Record<string, V>`, index signature, or non-literal `MappedTypeNode` is
+   * reachable (fail-open wildcard disabling `PropertyAccessExpression` name pre-filtering).
+   */
+  const propSigNamesReachableFromTypes = (seedTypeNames: Iterable<string>): Set<string> | null => {
+    const types = new Set<string>(seedTypeNames)
+    const out = new Set<string>(genericInlinePropNames)
+    let addedDefaultImports = false
+    const enqueueDefaultImports = (queue: string[]): void => {
+      if (addedDefaultImports) return
+      addedDefaultImports = true
+      for (const name of defaultImportNames) {
+        if (!types.has(name)) {
+          types.add(name)
+          queue.push(name)
+        }
+      }
+    }
+    const queue = [...types]
+    while (queue.length > 0) {
+      const current = queue.pop()!
+      if (wildcardMemberRefTypes.has(current)) return null
+      if (defaultExportedNames.has(current)) enqueueDefaultImports(queue)
+      for (const dep of typeDependentsByRef.get(current) ?? []) {
+        if (!types.has(dep)) {
+          types.add(dep)
+          queue.push(dep)
+        }
+      }
+      for (const propName of propSigNamesByRefType.get(current) ?? []) {
+        out.add(propName)
+        if (!types.has(propName)) {
+          types.add(propName)
+          queue.push(propName)
+        }
+      }
+    }
+    for (const { objType, prop } of wildcardIndexedRefs) {
+      if (!types.has(prop)) continue
+      if (
+        objType === undefined ||
+        types.has(objType) ||
+        callableOwnerPropKeys.has(`${objType}#${prop}`)
+      ) {
+        return null
+      }
+    }
+    return out
+  }
   const membersOf = (literal: ts.ObjectLiteralExpression, name: string): ts.Node[] => {
     try {
       const contextual = checker.getContextualType(literal)
@@ -864,39 +1240,910 @@ export function scanTransactionEffects(
     return (symbol?.declarations ?? []).filter(isFunctionValue)
   }
   // `{ notify: notifyChanged }` and `{ notifyChanged }` bind a function by reference: its
-  // declarations implement the contextual member. Collected in one unified AST pass alongside
-  // `functions`, `allCallsWithArgs`, and `allCallLikes`.
-  const referenceBindings = new Map<ts.Node, ts.Node[]>()
-  for (const file of sourceFiles) {
-    const visit = (node: ts.Node): void => {
-      if (isFnLike(node)) functions.push(node)
-      if (isCallLike(node)) {
-        allCallLikes.push(node)
-        if (ts.isCallExpression(node) && node.arguments.length > 0) allCallsWithArgs.push(node)
+  // declarations implement the contextual member. Indexed purely by AST in the single pass and
+  // resolved lazily via the TypeChecker only for queried declarations / reached ports.
+  type RefBindingProp = ts.PropertyAssignment | ts.ShorthandPropertyAssignment
+  const refPropsByValueName = new Map<string, RefBindingProp[]>()
+  const refPropsByMemberName = new Map<string, RefBindingProp[]>()
+  const resolvedRefPropCache = new Map<
+    RefBindingProp,
+    { readonly from: ts.Node[]; readonly to: ts.Node[] }
+  >()
+  const resolveRefProp = (
+    node: RefBindingProp,
+  ): { readonly from: ts.Node[]; readonly to: ts.Node[] } => {
+    const cached = resolvedRefPropCache.get(node)
+    if (cached !== undefined) return cached
+    let from: ts.Node[] = []
+    if (ts.isShorthandPropertyAssignment(node)) {
+      let symbol = checker.getShorthandAssignmentValueSymbol(node)
+      if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias)
+        symbol = checker.getAliasedSymbol(symbol)
+      from = (symbol?.declarations ?? []).filter(isFunctionValue)
+    } else {
+      from = referencedFunctions(skipOuter(node.initializer))
+    }
+    const to =
+      from.length > 0
+        ? membersOf(node.parent as ts.ObjectLiteralExpression, declName(node)).filter(
+            (item) => !from.includes(item),
+          )
+        : []
+    const result = { from, to }
+    resolvedRefPropCache.set(node, result)
+    return result
+  }
+  const refPortsCache = new Map<ts.Node, ts.Node[]>()
+  const getReferenceBindingsOf = (declaration: ts.Node): ts.Node[] => {
+    const cached = refPortsCache.get(declaration)
+    if (cached !== undefined) return cached
+    const baseName = declName(declaration)
+    const includeDefault = isDefaultExportedDecl(declaration, baseName)
+    const candidateNames = expandAliases(
+      baseName === '<anonymous>' ? [] : [baseName],
+      includeDefault,
+    )
+    const ports: ts.Node[] = []
+    for (const name of candidateNames) {
+      for (const prop of refPropsByValueName.get(name) ?? []) {
+        const entry = resolveRefProp(prop)
+        if (entry.to.length > 0 && entry.from.includes(declaration)) ports.push(...entry.to)
+      }
+    }
+    refPortsCache.set(declaration, ports)
+    return ports
+  }
+  const refSourcesCache = new Map<ts.Node, ts.Node[]>()
+  const getRefSourcesOfPort = (portDecl: ts.Node): ts.Node[] => {
+    const cached = refSourcesCache.get(portDecl)
+    if (cached !== undefined) return cached
+    const memberName = declName(portDecl)
+    const sources: ts.Node[] = []
+    if (memberName !== '<anonymous>') {
+      for (const prop of refPropsByMemberName.get(memberName) ?? []) {
+        const entry = resolveRefProp(prop)
+        if (entry.from.length > 0 && entry.to.includes(portDecl)) sources.push(...entry.from)
+      }
+    }
+    refSourcesCache.set(portDecl, sources)
+    return sources
+  }
+
+  const sourceFileSet = new Set<ts.SourceFile>(sourceFiles)
+  const workspaceFiles = program.getSourceFiles().filter((file) => {
+    if (sourceFileSet.has(file)) return true
+    if (program.isSourceFileDefaultLibrary(file) || program.isSourceFileFromExternalLibrary(file))
+      return false
+    const normalized = slash(file.fileName)
+    return !normalized.includes('/node_modules/') && !normalized.includes('/tests/')
+  })
+  // Classifies a `TypeAliasDeclaration`'s RHS for callable-type propagation:
+  // - `direct`: syntax directly denotes a callable/lookup (`() => ...`, `T['k']`, `typeof x`,
+  //   `import(...)`, `{ (): ... }`, or an unconstrained type parameter).
+  // - `refs`: bare `TypeReferenceNode` names whose callability determines whether this alias can
+  //   be callable (resolved by a post-walk fixpoint so string-union alias chains like
+  //   `type Kind = 'a' | 'b'; type ResourceKind = Kind` are accurately excluded).
+  const analyzeTypeAliasCallability = (
+    typeNode: ts.TypeNode | undefined,
+    ownCallableParams: ReadonlySet<string>,
+  ): { readonly direct: boolean; readonly refs: Set<string> } => {
+    const refs = new Set<string>()
+    const visit = (node: ts.TypeNode | undefined): boolean => {
+      if (node === undefined) return false
+      if (
+        ts.isFunctionTypeNode(node) ||
+        ts.isIndexedAccessTypeNode(node) ||
+        ts.isTypeQueryNode(node) ||
+        ts.isImportTypeNode(node)
+      )
+        return true
+      if (ts.isTypeReferenceNode(node)) {
+        const refName = ts.isIdentifier(node.typeName)
+          ? node.typeName.text
+          : node.typeName.right.text
+        if (BUILTIN_WRAPPER_TYPES.has(refName)) {
+          if (refName === 'Record') return false
+          let hit = false
+          for (const arg of node.typeArguments ?? []) {
+            if (visit(arg)) hit = true
+          }
+          return hit
+        }
+        if (ownCallableParams.has(refName)) return true
+        refs.add(refName)
+        return false
       }
       if (
+        ts.isParenthesizedTypeNode(node) ||
+        ts.isTypeOperatorNode(node) ||
+        ts.isOptionalTypeNode(node) ||
+        ts.isRestTypeNode(node)
+      )
+        return visit(node.type)
+      if (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) {
+        let hit = false
+        for (const sub of node.types) {
+          if (visit(sub)) hit = true
+        }
+        return hit
+      }
+      if (ts.isConditionalTypeNode(node)) {
+        const a = visit(node.trueType)
+        const b = visit(node.falseType)
+        return a || b
+      }
+      if (ts.isTypeLiteralNode(node))
+        return node.members.some((m) => ts.isCallSignatureDeclaration(m))
+      return false
+    }
+    return { direct: visit(typeNode), refs }
+  }
+  const canTypeNodeBeCallable = (typeNode: ts.TypeNode | undefined): boolean => {
+    const { direct, refs } = analyzeTypeAliasCallability(typeNode, new Set())
+    return direct || refs.size > 0
+  }
+
+  const genericTypeOwnerNames = new Set<string>()
+  const genericClassNames = new Set<string>()
+  const genericFactoryReturnTypes = new Map<string, Set<string>>()
+  const workspaceDeclaredNonCallableTypes = new Set<string>()
+  const directlyCallableTypes = new Set<string>()
+  const aliasCallabilityDeps = new Map<string, Set<string>>()
+  const queriedValueNames = new Set<string>()
+  const hasMappedOrRecordOrIndex = (typeNode: ts.TypeNode | undefined): boolean => {
+    if (typeNode === undefined) return false
+    if (ts.isMappedTypeNode(typeNode) || ts.isIndexSignatureDeclaration(typeNode)) return true
+    if (ts.isTypeReferenceNode(typeNode)) {
+      const name = ts.isIdentifier(typeNode.typeName)
+        ? typeNode.typeName.text
+        : typeNode.typeName.right.text
+      if (name === 'Record') return true
+      return (typeNode.typeArguments ?? []).some(hasMappedOrRecordOrIndex)
+    }
+    if (
+      ts.isParenthesizedTypeNode(typeNode) ||
+      ts.isTypeOperatorNode(typeNode) ||
+      ts.isOptionalTypeNode(typeNode) ||
+      ts.isRestTypeNode(typeNode)
+    )
+      return hasMappedOrRecordOrIndex(typeNode.type)
+    if (ts.isUnionTypeNode(typeNode) || ts.isIntersectionTypeNode(typeNode))
+      return typeNode.types.some(hasMappedOrRecordOrIndex)
+    if (ts.isConditionalTypeNode(typeNode))
+      return (
+        hasMappedOrRecordOrIndex(typeNode.trueType) || hasMappedOrRecordOrIndex(typeNode.falseType)
+      )
+    if (ts.isTypeLiteralNode(typeNode))
+      return typeNode.members.some((m) => ts.isIndexSignatureDeclaration(m))
+    return false
+  }
+  const pendingAliasTypeEdges: {
+    readonly ref: string
+    readonly aliasName: string
+    readonly alwaysKeep: boolean
+  }[] = []
+  const pendingNewArgEdges: { readonly argName: string; readonly calleeName: string }[] = []
+  const pendingFactoryCallArgEdges: { readonly argName: string; readonly calleeName: string }[] = []
+  const pendingGenericTypeEdges: {
+    readonly ref: string
+    readonly gName: string
+    readonly direct: boolean
+    readonly constraintRef?: string
+  }[] = []
+  const pendingPropTypeEdges: {
+    readonly ref: string
+    readonly propName: string
+    readonly ownerName?: string
+    readonly constraintRef?: string
+  }[] = []
+  const pendingReturnTypeEdges: {
+    readonly ref: string
+    readonly fnName: string
+    readonly direct: boolean
+  }[] = []
+  const pendingInferredReturnEdges: { readonly ref: string; readonly fnName: string }[] = []
+  const pendingWildcardTypeRefs = new Set<string>()
+
+  const bareTypeRefConstraintName = (constraint: ts.TypeNode | undefined): string | undefined => {
+    if (constraint === undefined) return undefined
+    const unwrapped = ts.isParenthesizedTypeNode(constraint) ? constraint.type : constraint
+    if (ts.isTypeReferenceNode(unwrapped)) {
+      const name = ts.isIdentifier(unwrapped.typeName)
+        ? unwrapped.typeName.text
+        : unwrapped.typeName.right.text
+      if (!BUILTIN_WRAPPER_TYPES.has(name)) return name
+    }
+    return undefined
+  }
+
+  // Extracts references from a callable-position type annotation (property/field/parameter-property,
+  // generic container type argument, or dynamic-key `Record<string, V>` / index signature /
+  // non-literal `MappedTypeNode`):
+  // - `IndexedAccessTypeNode` (`DatabaseSession['transaction']`, `DatabaseSession[K]`): directly
+  //   links the indexed member name (or object type when index is non-literal).
+  // - `TypeQueryNode` (`typeof runGit`): directly links the queried value name.
+  // - Type parameter of an enclosing generic container (`T` in `Box<T>`): directly links the
+  //   container's name (`Box`); function-level type param flags `hasFnTypeParam`.
+  // - Bare `TypeReferenceNode` (`TxRunner`, `SharedExec`, or non-callable `DatabaseSession`/`SQL`):
+  //   queued in `pendingRefs` and admitted only for callable aliases, callable interfaces, or
+  //   generic container types — preventing container fields like `session: DatabaseSession` or
+  //   `Record<string, FactCell<...>>` from exploding property/wildcard sets.
+  const collectCallableValueRefs = (
+    typeNode: ts.TypeNode | undefined,
+    scope: ReturnType<typeof enclosingTypeScope>,
+    directRefs: Set<string>,
+    pendingRefs: Set<string>,
+    constrainedOwnerRefs?: Map<string, string>,
+    indexedRefsOut?: { readonly objType: string | undefined; readonly prop: string }[],
+  ): boolean => {
+    if (typeNode === undefined) return false
+    if (ts.isIndexedAccessTypeNode(typeNode)) {
+      if (
+        ts.isLiteralTypeNode(typeNode.indexType) &&
+        ts.isStringLiteral(typeNode.indexType.literal)
+      ) {
+        const prop = typeNode.indexType.literal.text
+        if (indexedRefsOut !== undefined) {
+          const objNode = ts.isParenthesizedTypeNode(typeNode.objectType)
+            ? typeNode.objectType.type
+            : typeNode.objectType
+          const objType = ts.isTypeReferenceNode(objNode)
+            ? ts.isIdentifier(objNode.typeName)
+              ? objNode.typeName.text
+              : objNode.typeName.right.text
+            : undefined
+          indexedRefsOut.push({
+            objType:
+              objType !== undefined && !BUILTIN_WRAPPER_TYPES.has(objType) ? objType : undefined,
+            prop,
+          })
+        } else {
+          directRefs.add(prop)
+        }
+      } else {
+        const objRefs = new Set<string>()
+        collectTypeRefs(typeNode.objectType, objRefs)
+        const { expanded, hasFnTypeParam } = resolveScopedRefs(objRefs, scope)
+        for (const ref of expanded) directRefs.add(ref)
+        return hasFnTypeParam
+      }
+      return false
+    }
+    if (ts.isTypeQueryNode(typeNode)) {
+      const q = typeNode.exprName
+      const name = ts.isIdentifier(q) ? q.text : q.right.text
+      queriedValueNames.add(name)
+      directRefs.add(name)
+      return false
+    }
+    if (ts.isTypeReferenceNode(typeNode)) {
+      const refName = ts.isIdentifier(typeNode.typeName)
+        ? typeNode.typeName.text
+        : typeNode.typeName.right.text
+      if (BUILTIN_WRAPPER_TYPES.has(refName)) {
+        let hasFn = false
+        for (const arg of typeNode.typeArguments ?? []) {
+          if (
+            collectCallableValueRefs(
+              arg,
+              scope,
+              directRefs,
+              pendingRefs,
+              constrainedOwnerRefs,
+              indexedRefsOut,
+            )
+          )
+            hasFn = true
+        }
+        return hasFn
+      }
+      if (scope.ownerName !== undefined && scope.ownerTypeParams.has(refName)) {
+        const constraintRef = bareTypeRefConstraintName(scope.ownerTypeParams.get(refName))
+        if (constraintRef !== undefined && constrainedOwnerRefs !== undefined) {
+          constrainedOwnerRefs.set(scope.ownerName, constraintRef)
+        } else {
+          directRefs.add(scope.ownerName)
+        }
+        return false
+      }
+      if (scope.fnTypeParams.has(refName)) {
+        const constraintRef = bareTypeRefConstraintName(scope.fnTypeParams.get(refName))
+        if (constraintRef !== undefined && constrainedOwnerRefs !== undefined) {
+          if (scope.fnOwnerName !== undefined)
+            constrainedOwnerRefs.set(scope.fnOwnerName, constraintRef)
+          return false
+        }
+        if (scope.fnOwnerName !== undefined) directRefs.add(scope.fnOwnerName)
+        return true
+      }
+      pendingRefs.add(refName)
+      return false
+    }
+    if (
+      ts.isParenthesizedTypeNode(typeNode) ||
+      ts.isTypeOperatorNode(typeNode) ||
+      ts.isOptionalTypeNode(typeNode) ||
+      ts.isRestTypeNode(typeNode)
+    ) {
+      return collectCallableValueRefs(
+        typeNode.type,
+        scope,
+        directRefs,
+        pendingRefs,
+        constrainedOwnerRefs,
+        indexedRefsOut,
+      )
+    }
+    if (ts.isUnionTypeNode(typeNode) || ts.isIntersectionTypeNode(typeNode)) {
+      let hasFn = false
+      for (const sub of typeNode.types) {
+        if (
+          collectCallableValueRefs(
+            sub,
+            scope,
+            directRefs,
+            pendingRefs,
+            constrainedOwnerRefs,
+            indexedRefsOut,
+          )
+        )
+          hasFn = true
+      }
+      return hasFn
+    }
+    if (ts.isConditionalTypeNode(typeNode)) {
+      const a = collectCallableValueRefs(
+        typeNode.trueType,
+        scope,
+        directRefs,
+        pendingRefs,
+        constrainedOwnerRefs,
+        indexedRefsOut,
+      )
+      const b = collectCallableValueRefs(
+        typeNode.falseType,
+        scope,
+        directRefs,
+        pendingRefs,
+        constrainedOwnerRefs,
+        indexedRefsOut,
+      )
+      return a || b
+    }
+    return false
+  }
+  const collectWildcardValueRefs = (
+    typeNode: ts.TypeNode | undefined,
+    scope: ReturnType<typeof enclosingTypeScope>,
+  ): void => {
+    collectCallableValueRefs(
+      typeNode,
+      scope,
+      wildcardMemberRefTypes,
+      pendingWildcardTypeRefs,
+      undefined,
+      wildcardIndexedRefs,
+    )
+  }
+
+  const extractExprRefName = (expr: ts.Expression): string | undefined => {
+    const unwrapped = skipOuter(expr)
+    if (ts.isIdentifier(unwrapped)) return unwrapped.text
+    if (ts.isPropertyAccessExpression(unwrapped)) return unwrapped.name.text
+    if (ts.isCallExpression(unwrapped) || ts.isNewExpression(unwrapped)) {
+      const target = skipOuter(unwrapped.expression)
+      if (ts.isIdentifier(target)) return target.text
+      if (ts.isPropertyAccessExpression(target)) return target.name.text
+    }
+    return undefined
+  }
+
+  for (const file of workspaceFiles) {
+    const inSourceRoot = sourceFileSet.has(file)
+    const visit = (node: ts.Node): void => {
+      if (inSourceRoot) {
+        if (isFnLike(node)) functions.push(node)
+        if (isCallLike(node)) {
+          allCallLikes.push(node)
+          if (ts.isCallExpression(node) && node.arguments.length > 0) allCallsWithArgs.push(node)
+        }
+      }
+      if (
+        (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+        node.arguments !== undefined &&
+        node.arguments.length > 0
+      ) {
+        const target = skipOuter(node.expression)
+        const callee = ts.isIdentifier(target)
+          ? target.text
+          : ts.isPropertyAccessExpression(target)
+            ? target.name.text
+            : undefined
+        if (callee !== undefined) {
+          const edgeList = ts.isNewExpression(node)
+            ? pendingNewArgEdges
+            : pendingFactoryCallArgEdges
+          for (const arg of node.arguments) {
+            const argName = extractExprRefName(arg)
+            if (argName !== undefined && argName !== callee) {
+              edgeList.push({ argName, calleeName: callee })
+            }
+          }
+        }
+      }
+      if (ts.isTypeQueryNode(node)) {
+        const q = node.exprName
+        queriedValueNames.add(ts.isIdentifier(q) ? q.text : q.right.text)
+      }
+      if (
+        ts.isFunctionDeclaration(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isMethodSignature(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isFunctionExpression(node)
+      ) {
+        const fnName = declName(node)
+        if (fnName !== '<anonymous>') {
+          if (
+            ts.isFunctionDeclaration(node) &&
+            ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true
+          ) {
+            defaultExportedNames.add(fnName)
+          }
+          if (node.type !== undefined) {
+            if (
+              node.typeParameters !== undefined &&
+              node.typeParameters.length > 0 &&
+              ts.isTypeReferenceNode(node.type) &&
+              node.type.typeArguments !== undefined
+            ) {
+              const retTypeName = ts.isIdentifier(node.type.typeName)
+                ? node.type.typeName.text
+                : node.type.typeName.right.text
+              if (!BUILTIN_WRAPPER_TYPES.has(retTypeName)) {
+                const fnParams = new Set(node.typeParameters.map((tp) => tp.name.text))
+                const retArgRefs = new Set<string>()
+                for (const arg of node.type.typeArguments) collectTypeRefs(arg, retArgRefs)
+                if ([...retArgRefs].some((r) => fnParams.has(r))) {
+                  addSetMap(genericFactoryReturnTypes, fnName, retTypeName)
+                }
+              }
+            }
+            const directRefs = new Set<string>()
+            const pendingRefs = new Set<string>()
+            collectCallableValueRefs(node.type, enclosingTypeScope(node), directRefs, pendingRefs)
+            for (const ref of directRefs) pendingReturnTypeEdges.push({ ref, fnName, direct: true })
+            for (const ref of pendingRefs)
+              pendingReturnTypeEdges.push({ ref, fnName, direct: false })
+          } else if (isFnLike(node) && node.body !== undefined) {
+            const collectInferredReturns = (bodyNode: ts.Node): void => {
+              if (bodyNode !== node.body && isFnLike(bodyNode)) return
+              if (ts.isReturnStatement(bodyNode) && bodyNode.expression !== undefined) {
+                const ref = extractExprRefName(bodyNode.expression)
+                if (ref !== undefined) pendingInferredReturnEdges.push({ ref, fnName })
+                return
+              }
+              ts.forEachChild(bodyNode, collectInferredReturns)
+            }
+            if (ts.isBlock(node.body)) {
+              collectInferredReturns(node.body)
+            } else {
+              const ref = extractExprRefName(node.body)
+              if (ref !== undefined) pendingInferredReturnEdges.push({ ref, fnName })
+            }
+          }
+        }
+      }
+      if (ts.isImportClause(node) && node.name !== undefined) {
+        defaultImportNames.add(node.name.text)
+      } else if (ts.isImportSpecifier(node) && node.propertyName !== undefined) {
+        addSetMap(nameAliases, node.propertyName.text, node.name.text)
+        addSetMap(typeDependentsByRef, node.propertyName.text, node.name.text)
+        if (node.propertyName.text === 'default') defaultImportNames.add(node.name.text)
+      } else if (ts.isExportSpecifier(node)) {
+        if (node.name.text === 'default') {
+          defaultExportedNames.add((node.propertyName ?? node.name).text)
+        }
+        if (node.propertyName !== undefined) {
+          addSetMap(nameAliases, node.propertyName.text, node.name.text)
+          addSetMap(typeDependentsByRef, node.propertyName.text, node.name.text)
+        }
+      } else if (ts.isExportAssignment(node) && !node.isExportEquals) {
+        const exported = skipOuter(node.expression)
+        if (ts.isIdentifier(exported)) defaultExportedNames.add(exported.text)
+        else if (ts.isPropertyAccessExpression(exported))
+          defaultExportedNames.add(exported.name.text)
+      } else if (
+        ts.isBindingElement(node) &&
+        node.propertyName !== undefined &&
+        ts.isIdentifier(node.propertyName) &&
+        ts.isIdentifier(node.name)
+      ) {
+        addSetMap(nameAliases, node.propertyName.text, node.name.text)
+      } else if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer !== undefined
+      ) {
+        const init = skipOuter(node.initializer)
+        if (ts.isIdentifier(init)) addSetMap(nameAliases, init.text, node.name.text)
+        else if (ts.isPropertyAccessExpression(init))
+          addSetMap(nameAliases, init.name.text, node.name.text)
+      } else if (ts.isTypeAliasDeclaration(node)) {
+        const ownParams = new Set<string>()
+        const ownCallableParams = new Set<string>()
+        if (node.typeParameters !== undefined && node.typeParameters.length > 0) {
+          genericTypeOwnerNames.add(node.name.text)
+          for (const tp of node.typeParameters) {
+            ownParams.add(tp.name.text)
+            if (tp.constraint === undefined || !isSyntacticallyNonCallableType(tp.constraint)) {
+              ownCallableParams.add(tp.name.text)
+            }
+          }
+        }
+        const callability = analyzeTypeAliasCallability(node.type, ownCallableParams)
+        if (callability.direct) {
+          directlyCallableTypes.add(node.name.text)
+        } else if (callability.refs.size > 0) {
+          for (const ref of callability.refs) addSetMap(aliasCallabilityDeps, ref, node.name.text)
+        } else {
+          workspaceDeclaredNonCallableTypes.add(node.name.text)
+        }
+        const keepAliasDeps = hasMappedOrRecordOrIndex(node.type)
+        const refs = new Set<string>()
+        collectTypeRefs(node.type, refs)
+        for (const ref of refs) {
+          if (!ownParams.has(ref)) {
+            pendingAliasTypeEdges.push({
+              ref,
+              aliasName: node.name.text,
+              alwaysKeep: keepAliasDeps,
+            })
+          }
+        }
+      } else if (ts.isEnumDeclaration(node)) {
+        workspaceDeclaredNonCallableTypes.add(node.name.text)
+      } else if (
+        (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) &&
+        node.name !== undefined
+      ) {
+        if (ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true) {
+          defaultExportedNames.add(node.name.text)
+        }
+        if (
+          ts.isInterfaceDeclaration(node) &&
+          node.members.some((m) => ts.isCallSignatureDeclaration(m))
+        ) {
+          directlyCallableTypes.add(node.name.text)
+        } else {
+          workspaceDeclaredNonCallableTypes.add(node.name.text)
+        }
+        if (node.typeParameters !== undefined && node.typeParameters.length > 0) {
+          genericTypeOwnerNames.add(node.name.text)
+          if (ts.isClassDeclaration(node)) genericClassNames.add(node.name.text)
+        }
+        if (node.heritageClauses !== undefined) {
+          for (const clause of node.heritageClauses) {
+            for (const expr of clause.types) {
+              const refName = ts.isIdentifier(expr.expression)
+                ? expr.expression.text
+                : ts.isPropertyAccessExpression(expr.expression)
+                  ? expr.expression.name.text
+                  : undefined
+              if (refName !== undefined) {
+                addSetMap(typeDependentsByRef, refName, node.name.text)
+                if (expr.typeArguments !== undefined) {
+                  const scope = enclosingTypeScope(expr)
+                  for (const arg of expr.typeArguments) {
+                    const directRefs = new Set<string>()
+                    const pendingRefs = new Set<string>()
+                    const constrainedOwnerRefs = new Map<string, string>()
+                    collectCallableValueRefs(
+                      arg,
+                      scope,
+                      directRefs,
+                      pendingRefs,
+                      constrainedOwnerRefs,
+                    )
+                    for (const ref of directRefs)
+                      pendingGenericTypeEdges.push({ ref, gName: refName, direct: true })
+                    for (const ref of pendingRefs)
+                      pendingGenericTypeEdges.push({ ref, gName: refName, direct: false })
+                    for (const [ownerRef, constraintRef] of constrainedOwnerRefs)
+                      pendingGenericTypeEdges.push({
+                        ref: ownerRef,
+                        gName: refName,
+                        direct: false,
+                        constraintRef,
+                      })
+                  }
+                }
+              }
+            }
+          }
+        }
+      } else if (
+        (ts.isPropertySignature(node) || ts.isPropertyDeclaration(node)) &&
+        ts.isIdentifier(node.name)
+      ) {
+        const propName = node.name.text
+        if (node.type !== undefined) {
+          const directRefs = new Set<string>()
+          const pendingRefs = new Set<string>()
+          const constrainedOwnerRefs = new Map<string, string>()
+          const scope = enclosingTypeScope(node)
+          const hasFnTypeParam = collectCallableValueRefs(
+            node.type,
+            scope,
+            directRefs,
+            pendingRefs,
+            constrainedOwnerRefs,
+          )
+          for (const ref of directRefs) {
+            addSetMap(propSigNamesByRefType, ref, propName)
+            if (scope.ownerName !== undefined)
+              callableOwnerPropKeys.add(`${scope.ownerName}#${propName}`)
+          }
+          for (const ref of pendingRefs)
+            pendingPropTypeEdges.push({ ref, propName, ownerName: scope.ownerName })
+          for (const [ownerRef, constraintRef] of constrainedOwnerRefs)
+            pendingPropTypeEdges.push({
+              ref: ownerRef,
+              propName,
+              ownerName: scope.ownerName,
+              constraintRef,
+            })
+          if (hasFnTypeParam) genericInlinePropNames.add(propName)
+        }
+        if (ts.isPropertyDeclaration(node) && node.initializer !== undefined) {
+          const init = skipOuter(node.initializer)
+          if (ts.isIdentifier(init)) addSetMap(nameAliases, init.text, propName)
+          else if (ts.isPropertyAccessExpression(init))
+            addSetMap(nameAliases, init.name.text, propName)
+        }
+      } else if (
+        ts.isParameter(node) &&
+        ts.isIdentifier(node.name) &&
+        ts.isConstructorDeclaration(node.parent) &&
+        (node.modifiers?.length ?? 0) > 0
+      ) {
+        // Constructor parameter properties (`constructor(private readonly exec: ...)`) are
+        // accessed via `this.exec(...)` (`PropertyAccessExpression`) and resolved through their
+        // type's call signature in `targetsOf()`.
+        const propName = node.name.text
+        if (node.type !== undefined) {
+          const directRefs = new Set<string>()
+          const pendingRefs = new Set<string>()
+          const constrainedOwnerRefs = new Map<string, string>()
+          const scope = enclosingTypeScope(node)
+          const hasFnTypeParam = collectCallableValueRefs(
+            node.type,
+            scope,
+            directRefs,
+            pendingRefs,
+            constrainedOwnerRefs,
+          )
+          for (const ref of directRefs) {
+            addSetMap(propSigNamesByRefType, ref, propName)
+            if (scope.ownerName !== undefined)
+              callableOwnerPropKeys.add(`${scope.ownerName}#${propName}`)
+          }
+          for (const ref of pendingRefs)
+            pendingPropTypeEdges.push({ ref, propName, ownerName: scope.ownerName })
+          for (const [ownerRef, constraintRef] of constrainedOwnerRefs)
+            pendingPropTypeEdges.push({
+              ref: ownerRef,
+              propName,
+              ownerName: scope.ownerName,
+              constraintRef,
+            })
+          if (hasFnTypeParam) genericInlinePropNames.add(propName)
+        }
+        if (node.initializer !== undefined) {
+          const init = skipOuter(node.initializer)
+          if (ts.isIdentifier(init)) addSetMap(nameAliases, init.text, propName)
+          else if (ts.isPropertyAccessExpression(init))
+            addSetMap(nameAliases, init.name.text, propName)
+        }
+      } else if (ts.isTypeReferenceNode(node) && node.typeArguments !== undefined) {
+        const gName = ts.isIdentifier(node.typeName) ? node.typeName.text : node.typeName.right.text
+        const scope = enclosingTypeScope(node)
+        if (gName === 'Record' && node.typeArguments.length === 2) {
+          const literalKeys = extractStringLiteralKeys(node.typeArguments[0])
+          if (literalKeys !== null) {
+            const directRefs = new Set<string>()
+            const pendingRefs = new Set<string>()
+            collectCallableValueRefs(node.typeArguments[1], scope, directRefs, pendingRefs)
+            for (const ref of directRefs) {
+              for (const key of literalKeys) addSetMap(propSigNamesByRefType, ref, key)
+            }
+            for (const ref of pendingRefs) {
+              for (const key of literalKeys) pendingPropTypeEdges.push({ ref, propName: key })
+            }
+          } else {
+            collectWildcardValueRefs(node.typeArguments[1], scope)
+          }
+        } else if (!BUILTIN_WRAPPER_TYPES.has(gName)) {
+          for (const arg of node.typeArguments) {
+            const directRefs = new Set<string>()
+            const pendingRefs = new Set<string>()
+            const constrainedOwnerRefs = new Map<string, string>()
+            collectCallableValueRefs(arg, scope, directRefs, pendingRefs, constrainedOwnerRefs)
+            for (const ref of directRefs) pendingGenericTypeEdges.push({ ref, gName, direct: true })
+            for (const ref of pendingRefs)
+              pendingGenericTypeEdges.push({ ref, gName, direct: false })
+            for (const [ownerRef, constraintRef] of constrainedOwnerRefs)
+              pendingGenericTypeEdges.push({
+                ref: ownerRef,
+                gName,
+                direct: false,
+                constraintRef,
+              })
+          }
+        }
+      } else if (ts.isMappedTypeNode(node)) {
+        const scope = enclosingTypeScope(node)
+        const recordMappedKeys = (keys: readonly string[]) => {
+          const vRefs = new Set<string>()
+          collectTypeRefs(node.type, vRefs)
+          const { expanded } = resolveScopedRefs(vRefs, scope)
+          for (const ref of expanded) {
+            for (const key of keys) addSetMap(propSigNamesByRefType, ref, key)
+          }
+        }
+        if (node.nameType !== undefined) {
+          const literalKeys = extractStringLiteralKeys(node.nameType)
+          if (literalKeys !== null) recordMappedKeys(literalKeys)
+          else collectWildcardValueRefs(node.type, scope)
+        } else {
+          const constraint = node.typeParameter.constraint
+          const preservesKeys =
+            constraint !== undefined &&
+            ts.isTypeOperatorNode(constraint) &&
+            constraint.operator === ts.SyntaxKind.KeyOfKeyword
+          if (!preservesKeys) {
+            const literalKeys = extractStringLiteralKeys(constraint)
+            if (literalKeys !== null) recordMappedKeys(literalKeys)
+            else collectWildcardValueRefs(node.type, scope)
+          }
+        }
+      } else if (ts.isIndexSignatureDeclaration(node)) {
+        collectWildcardValueRefs(node.type, enclosingTypeScope(node))
+      }
+      if (
+        inSourceRoot &&
         (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
         ts.isObjectLiteralExpression(node.parent)
       ) {
-        let from: ts.Node[] = []
-        if (ts.isShorthandPropertyAssignment(node)) {
-          let symbol = checker.getShorthandAssignmentValueSymbol(node)
-          if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias)
-            symbol = checker.getAliasedSymbol(symbol)
-          from = (symbol?.declarations ?? []).filter(isFunctionValue)
-        } else from = referencedFunctions(skipOuter(node.initializer))
-        if (from.length > 0) {
-          const to = membersOf(node.parent, declName(node)).filter((item) => !from.includes(item))
-          for (const declaration of from) {
-            const ports = referenceBindings.get(declaration)
-            if (ports === undefined) referenceBindings.set(declaration, [...to])
-            else ports.push(...to)
+        const memberName = declName(node)
+        if (memberName !== '<anonymous>') {
+          let valueName: string | undefined
+          if (ts.isShorthandPropertyAssignment(node)) {
+            valueName = node.name.text
+          } else {
+            const init = skipOuter(node.initializer)
+            if (ts.isIdentifier(init)) valueName = init.text
+            else if (
+              ts.isPropertyAccessExpression(init) &&
+              init.expression.kind === ts.SyntaxKind.ThisKeyword
+            )
+              valueName = init.name.text
+          }
+          if (valueName !== undefined) {
+            pushMap(refPropsByValueName, valueName, node)
+            pushMap(refPropsByMemberName, memberName, node)
           }
         }
       }
       ts.forEachChild(node, visit)
     }
     visit(file)
+  }
+  const isDefaultExportedName = (name: string): boolean => {
+    if (defaultExportedNames.has(name)) return true
+    for (const aliased of expandAliases([name], false)) {
+      if (defaultExportedNames.has(aliased)) return true
+    }
+    return false
+  }
+  const defaultGenericTypes = [...genericTypeOwnerNames].filter(isDefaultExportedName)
+  const defaultGenericClasses = [...genericClassNames].filter(isDefaultExportedName)
+  for (const g of defaultGenericTypes) {
+    for (const imp of defaultImportNames) addSetMap(typeDependentsByRef, imp, g)
+  }
+  for (const g of defaultGenericClasses) {
+    for (const imp of defaultImportNames) addSetMap(typeDependentsByRef, imp, g)
+  }
+  const expandedGenericTypes = expandAliases(genericTypeOwnerNames, defaultGenericTypes.length > 0)
+  const expandedGenericClasses = expandAliases(genericClassNames, defaultGenericClasses.length > 0)
+  // Fixpoint: compute all callable type aliases & callable interfaces transitively (including
+  // aliases of external callable types, while excluding pure string/enum/object alias chains).
+  const callableSeedTypes = new Set<string>(directlyCallableTypes)
+  for (const ref of aliasCallabilityDeps.keys()) {
+    if (!workspaceDeclaredNonCallableTypes.has(ref) && !aliasCallabilityDeps.has(ref)) {
+      callableSeedTypes.add(ref)
+    }
+  }
+  const expandedCallableOrAliasTypes = new Set<string>(expandAliases(callableSeedTypes, false))
+  const callQueue = [...expandedCallableOrAliasTypes]
+  while (callQueue.length > 0) {
+    const cur = callQueue.pop()!
+    for (const dep of aliasCallabilityDeps.get(cur) ?? []) {
+      if (!expandedCallableOrAliasTypes.has(dep)) {
+        expandedCallableOrAliasTypes.add(dep)
+        callQueue.push(dep)
+      }
+    }
+    for (const alias of nameAliases.get(cur) ?? []) {
+      if (!expandedCallableOrAliasTypes.has(alias)) {
+        expandedCallableOrAliasTypes.add(alias)
+        callQueue.push(alias)
+      }
+    }
+  }
+  // Resolve reverse aliases for `ReturnType<typeof fn>` queries (including aliased/default imports).
+  const reverseNameAliases = new Map<string, Set<string>>()
+  for (const [orig, aliases] of nameAliases) {
+    for (const alias of aliases) addSetMap(reverseNameAliases, alias, orig)
+  }
+  const queriedFnNames = new Set<string>(queriedValueNames)
+  const queriedQueue = [...queriedFnNames]
+  let queriedIncludesDefault = false
+  while (queriedQueue.length > 0) {
+    const cur = queriedQueue.pop()!
+    if (defaultImportNames.has(cur)) queriedIncludesDefault = true
+    for (const prev of reverseNameAliases.get(cur) ?? []) {
+      if (!queriedFnNames.has(prev)) {
+        queriedFnNames.add(prev)
+        queriedQueue.push(prev)
+      }
+    }
+  }
+  if (queriedIncludesDefault) {
+    for (const defName of defaultExportedNames) queriedFnNames.add(defName)
+  }
+  for (const { ref, aliasName, alwaysKeep } of pendingAliasTypeEdges) {
+    if (alwaysKeep || expandedCallableOrAliasTypes.has(aliasName)) {
+      addSetMap(typeDependentsByRef, ref, aliasName)
+    }
+  }
+  for (const { ref, fnName, direct } of pendingReturnTypeEdges) {
+    if (!queriedFnNames.has(fnName)) continue
+    if (direct || expandedCallableOrAliasTypes.has(ref)) {
+      addSetMap(typeDependentsByRef, ref, fnName)
+    }
+  }
+  for (const { ref, fnName } of pendingInferredReturnEdges) {
+    if (queriedFnNames.has(fnName)) addSetMap(typeDependentsByRef, ref, fnName)
+  }
+  for (const ref of pendingWildcardTypeRefs) {
+    if (expandedCallableOrAliasTypes.has(ref)) wildcardMemberRefTypes.add(ref)
+  }
+  for (const { ref, propName, ownerName, constraintRef } of pendingPropTypeEdges) {
+    const checkType = constraintRef ?? ref
+    if (expandedCallableOrAliasTypes.has(checkType)) {
+      addSetMap(propSigNamesByRefType, ref, propName)
+      if (ownerName !== undefined) callableOwnerPropKeys.add(`${ownerName}#${propName}`)
+    }
+  }
+  for (const { ref, gName, direct, constraintRef } of pendingGenericTypeEdges) {
+    if (!expandedGenericTypes.has(gName)) continue
+    if (direct || expandedCallableOrAliasTypes.has(constraintRef ?? ref)) {
+      addSetMap(typeDependentsByRef, ref, gName)
+    }
+  }
+  for (const { argName, calleeName } of pendingNewArgEdges) {
+    if (expandedGenericClasses.has(calleeName)) {
+      addSetMap(typeDependentsByRef, argName, calleeName)
+    }
+  }
+  for (const { argName, calleeName } of pendingFactoryCallArgEdges) {
+    const targetTypes = genericFactoryReturnTypes.get(calleeName)
+    if (targetTypes !== undefined) {
+      for (const retType of targetTypes) {
+        if (expandedGenericTypes.has(retType)) addSetMap(typeDependentsByRef, argName, retType)
+      }
+    }
   }
 
   // ---------- 1. transaction entries ----------
@@ -912,10 +2159,14 @@ export function scanTransactionEffects(
   const isCallableParameter = (parameter: ts.ParameterDeclaration): boolean => {
     let callable = callableParameters.get(parameter)
     if (callable === undefined) {
-      const type = checker.getNonNullableType(checker.getTypeAtLocation(parameter))
-      callable = (type.isUnion() ? type.types : [type]).some(
-        (member) => member.getCallSignatures().length > 0,
-      )
+      if (parameter.type !== undefined && isSyntacticallyNonCallableType(parameter.type)) {
+        callable = false
+      } else {
+        const type = checker.getNonNullableType(checker.getTypeAtLocation(parameter))
+        callable = (type.isUnion() ? type.types : [type]).some(
+          (member) => member.getCallSignatures().length > 0,
+        )
+      }
       callableParameters.set(parameter, callable)
     }
     return callable
@@ -1045,48 +2296,112 @@ export function scanTransactionEffects(
     argumentNames.set(value, names)
     return names
   }
-  const sitesByDeclaration = new Map<ts.Node, ForwardSite[]>()
+  // RFC-704 T3b: Demand-driven forwarding site resolution. Index candidate AST sites purely by
+  // callee name with ZERO TypeChecker calls, then resolve `isCallableParameter` + `targetsOf`
+  // lazily only for buckets reachable from `pending` runner entries.
+  const forwardSitesByCalleeName = new Map<string, ForwardSite[]>()
+  const wildcardForwardSites: ForwardSite[] = []
+  const collectEnclosingParamNames = (fn: FnLike): Set<string> => {
+    const names = new Set<string>()
+    let cur: ts.Node | undefined = fn
+    while (cur !== undefined) {
+      if (isFnLike(cur)) {
+        for (const param of cur.parameters) {
+          if (ts.isIdentifier(param.name)) names.add(param.name.text)
+          else if (ts.isObjectBindingPattern(param.name)) {
+            for (const el of param.name.elements) {
+              if (ts.isIdentifier(el.name)) names.add(el.name.text)
+            }
+          }
+        }
+      }
+      cur = cur.parent
+    }
+    return names
+  }
   for (const fn of functions) {
     if (fn.body === undefined) continue
-    // RFC-696 T1c: index identifier parameters purely by AST first and check `isCallableParameter`
-    // lazily only when a parameter name actually appears in an argument of a call inside `fn.body`.
-    const candidateParameters = new Map<string, { index: number; node: ts.ParameterDeclaration }>()
+    const candidateParameters = new Map<string, number>()
     fn.parameters.forEach((parameter, index) => {
-      if (ts.isIdentifier(parameter.name)) {
-        candidateParameters.set(parameter.name.text, { index, node: parameter })
-      }
+      if (
+        ts.isIdentifier(parameter.name) &&
+        (parameter.type === undefined || !isSyntacticallyNonCallableType(parameter.type))
+      )
+        candidateParameters.set(parameter.name.text, index)
     })
     if (candidateParameters.size === 0) continue
-    const callableChecked = new Map<string, boolean>()
-    const isCandidateCallable = (name: string): { index: number } | undefined => {
-      const candidate = candidateParameters.get(name)
-      if (candidate === undefined) return undefined
-      let callable = callableChecked.get(name)
-      if (callable === undefined) {
-        callable = isCallableParameter(candidate.node)
-        callableChecked.set(name, callable)
-      }
-      return callable ? candidate : undefined
-    }
+    let enclosingParams: Set<string> | undefined
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         node.arguments.forEach((argument, position) => {
           for (const name of namesIn(skipOuter(argument))) {
-            const candidate = isCandidateCallable(name)
-            if (candidate === undefined) continue
-            const site: ForwardSite = { fn, index: candidate.index, call: node, position }
-            for (const declaration of targetsOf(node))
-              for (const key of new Set([declaration, signatureOf(declaration)])) {
-                const sites = sitesByDeclaration.get(key)
-                if (sites === undefined) sitesByDeclaration.set(key, [site])
-                else sites.push(site)
-              }
+            const index = candidateParameters.get(name)
+            if (index === undefined) continue
+            const site: ForwardSite = { fn, index, call: node, position }
+            const callee = skipOuter(node.expression)
+            if (ts.isPropertyAccessExpression(callee)) {
+              pushMap(forwardSitesByCalleeName, callee.name.text, site)
+            } else if (ts.isIdentifier(callee)) {
+              enclosingParams ??= collectEnclosingParamNames(fn)
+              if (enclosingParams.has(callee.text)) wildcardForwardSites.push(site)
+              else pushMap(forwardSitesByCalleeName, callee.text, site)
+            } else {
+              wildcardForwardSites.push(site)
+            }
           }
         })
       }
       ts.forEachChild(node, visit)
     }
     visit(fn.body)
+  }
+  const sitesByDeclaration = new Map<ts.Node, ForwardSite[]>()
+  const resolvedForwardBuckets = new Set<string>()
+  let wildcardResolved = false
+  const indexForwardSite = (site: ForwardSite): void => {
+    const parameterNode = site.fn.parameters[site.index]!
+    if (!isCallableParameter(parameterNode)) return
+    for (const declaration of targetsOf(site.call)) {
+      for (const key of new Set([declaration, signatureOf(declaration)])) {
+        pushMap(sitesByDeclaration, key, site)
+      }
+    }
+  }
+  const ensureForwardSitesFor = (entry: ts.Node): void => {
+    if (!wildcardResolved) {
+      wildcardResolved = true
+      for (const site of wildcardForwardSites) indexForwardSite(site)
+    }
+    const baseName = declName(entry)
+    const includeDefault = isDefaultExportedDecl(entry, baseName)
+    const typeSeeds = new Set<string>()
+    if (baseName !== '<anonymous>') typeSeeds.add(baseName)
+    const container = containerName(entry)
+    if (container !== '') typeSeeds.add(container)
+    if (
+      entry.parent !== undefined &&
+      (ts.isTypeAliasDeclaration(entry.parent) || ts.isInterfaceDeclaration(entry.parent))
+    ) {
+      typeSeeds.add(entry.parent.name.text)
+    }
+    const propTypeAliases = propSigNamesReachableFromTypes(typeSeeds)
+    if (propTypeAliases === null) {
+      for (const [name, sites] of forwardSitesByCalleeName) {
+        if (resolvedForwardBuckets.has(name)) continue
+        resolvedForwardBuckets.add(name)
+        for (const site of sites) indexForwardSite(site)
+      }
+      return
+    }
+    const candidateNames = expandAliases(
+      [...(baseName === '<anonymous>' ? [] : [baseName]), ...propTypeAliases],
+      includeDefault,
+    )
+    for (const name of candidateNames) {
+      if (resolvedForwardBuckets.has(name)) continue
+      resolvedForwardBuckets.add(name)
+      for (const site of forwardSitesByCalleeName.get(name) ?? []) indexForwardSite(site)
+    }
   }
   const forwards = (site: ForwardSite): boolean => {
     const parameterNode = site.fn.parameters[site.index]!
@@ -1105,6 +2420,7 @@ export function scanTransactionEffects(
   while (pending.length > 0) {
     const entry = pending.pop()!
     const runner = runners.get(entry)!
+    ensureForwardSitesFor(entry)
     for (const site of sitesByDeclaration.get(entry) ?? []) {
       if (!runner.indexes.has(site.position) || !forwards(site)) continue
       const known = forwarders.get(site.fn)
@@ -1116,7 +2432,7 @@ export function scanTransactionEffects(
       for (const declaration of [...own, ...ports])
         addRunner(declaration, [site.index], `forwards to ${via}`)
     }
-    for (const port of referenceBindings.get(entry) ?? [])
+    for (const port of getReferenceBindingsOf(entry))
       addRunner(port, runner.indexes, `bound to ${label(entry)}`)
   }
   const runnerOf = (
@@ -1130,6 +2446,35 @@ export function scanTransactionEffects(
   }
 
   // ---------- 2. transaction scopes ----------
+  const runnerBaseNames = new Set<string>()
+  const runnerTypeSeeds = new Set<string>()
+  let hasDefaultRunner = false
+  for (const declaration of runners.keys()) {
+    const name = declName(declaration)
+    if (name !== '<anonymous>') {
+      runnerBaseNames.add(name)
+      runnerTypeSeeds.add(name)
+    } else {
+      hasDefaultRunner = true
+    }
+    const container = containerName(declaration)
+    if (container !== '') runnerTypeSeeds.add(container)
+    if (
+      declaration.parent !== undefined &&
+      (ts.isTypeAliasDeclaration(declaration.parent) ||
+        ts.isInterfaceDeclaration(declaration.parent))
+    ) {
+      runnerTypeSeeds.add(declaration.parent.name.text)
+    }
+    if (isDefaultExportedDecl(declaration, name)) {
+      hasDefaultRunner = true
+    }
+  }
+  const phase2ReachableProps = propSigNamesReachableFromTypes(runnerTypeSeeds)
+  const phase2PropertyNames =
+    phase2ReachableProps === null
+      ? null
+      : expandAliases([...runnerBaseNames, ...phase2ReachableProps], hasDefaultRunner)
   const scopes: { readonly root: FnLike; readonly scope: TransactionScope }[] = []
   const scopeRoots = new Set<ts.Node>()
   const unresolvedCallbacks: string[] = []
@@ -1147,7 +2492,53 @@ export function scanTransactionEffects(
     }
     return undefined
   }
+  const isAliasVarDecl = (d: ts.Node): boolean => {
+    if (!ts.isVariableDeclaration(d) || d.initializer === undefined) return false
+    const init = skipOuter(d.initializer)
+    return ts.isIdentifier(init) || ts.isPropertyAccessExpression(init)
+  }
+  const resolveLexicalSymbol = (ident: ts.Identifier): ts.Symbol | undefined => {
+    let sym = checker.getSymbolAtLocation(ident)
+    const seen = new Set<ts.Symbol>()
+    while (sym !== undefined && sym.flags & ts.SymbolFlags.Alias && !seen.has(sym)) {
+      seen.add(sym)
+      try {
+        sym = checker.getAliasedSymbol(sym)
+      } catch {
+        return undefined
+      }
+    }
+    return sym
+  }
   for (const node of allCallsWithArgs) {
+    // RFC-704 T3b: Skip PropertyAccessExpression calls whose member name cannot alias any runner;
+    // for bare identifiers not in `phase2PropertyNames`, use fast lexical symbol lookup (unwrapping
+    // import/export aliases) to skip concrete non-runner calls without triggering `getTypeAtLocation`.
+    const callee = skipOuter(node.expression)
+    if (ts.isPropertyAccessExpression(callee)) {
+      if (phase2PropertyNames !== null && !phase2PropertyNames.has(callee.name.text)) continue
+    } else if (
+      ts.isIdentifier(callee) &&
+      (phase2PropertyNames === null || !phase2PropertyNames.has(callee.text))
+    ) {
+      const sym = resolveLexicalSymbol(callee)
+      if (sym !== undefined) {
+        const decls = sym.declarations ?? []
+        if (
+          decls.length > 0 &&
+          decls.every(
+            (d) =>
+              !runners.has(d) &&
+              !runners.has(signatureOf(d)) &&
+              !ts.isParameter(d) &&
+              !ts.isBindingElement(d) &&
+              !ts.isPropertySignature(d) &&
+              !isAliasVarDecl(d),
+          )
+        )
+          continue
+      }
+    }
     const entry = runnerOf(node)
     for (const position of [...(entry?.runner.indexes ?? [])].sort((a, b) => a - b)) {
       const argument = node.arguments[position]
@@ -1287,6 +2678,31 @@ export function scanTransactionEffects(
     })
     return out
   }
+  const ownCallsCache = new Map<FnLike, CallLike[]>()
+  const cachedOwnCalls = (fn: FnLike): CallLike[] => {
+    let cached = ownCallsCache.get(fn)
+    if (cached === undefined) {
+      cached = ownCalls(fn)
+      ownCallsCache.set(fn, cached)
+    }
+    return cached
+  }
+  const argRefsCache = new Map<
+    CallLike,
+    {
+      readonly argument: ts.Expression
+      readonly position: number
+      readonly declarations: readonly ts.Node[]
+    }[]
+  >()
+  const cachedArgumentReferences = (call: CallLike) => {
+    let cached = argRefsCache.get(call)
+    if (cached === undefined) {
+      cached = argumentReferences(call)
+      argRefsCache.set(call, cached)
+    }
+    return cached
+  }
   const allowanceHits: Record<string, number> = Object.fromEntries(
     TRANSACTION_EFFECT_ALLOWANCES.map((allowance) => [allowance.path, 0]),
   )
@@ -1298,6 +2714,183 @@ export function scanTransactionEffects(
     allowanceHits[allowance.path] = (allowanceHits[allowance.path] ?? 0) + 1
     return false
   })
+  // RFC-704 T3b: Top-down reachability from `scopes` to prune unreachable corpus functions before
+  // running the exact bottom-up `setTag`/`callersOf` fixpoint over `reachableFollowed`.
+  // Pure-AST indexes map own declarations, object-literal members, and class-heritage methods to
+  // `followed` functions; a lazy contextual-signature index ensures anonymous arrows assigned to
+  // function types (`const h: Notifier = () => ...`) have zero false negatives.
+  const concreteFnsByOwnDecl = new Map<ts.Node, FnLike[]>()
+  const objectMemberFnsByName = new Map<string, FnLike[]>()
+  const classMethodFnsByName = new Map<string, FnLike[]>()
+  const contextualCandidateFns: (ts.ArrowFunction | ts.FunctionExpression)[] = []
+  for (const fn of followed) {
+    pushMap(concreteFnsByOwnDecl, fn, fn)
+    const parent = fn.parent
+    if (isFunctionLiteral(fn) && parent !== undefined) {
+      if (
+        ts.isVariableDeclaration(parent) ||
+        ts.isPropertyDeclaration(parent) ||
+        ts.isPropertyAssignment(parent)
+      )
+        pushMap(concreteFnsByOwnDecl, parent, fn)
+      let up: ts.Node = parent
+      while (
+        ts.isParenthesizedExpression(up) ||
+        ts.isBinaryExpression(up) ||
+        ts.isConditionalExpression(up)
+      )
+        up = up.parent
+      if (up !== parent && ts.isVariableDeclaration(up)) pushMap(concreteFnsByOwnDecl, up, fn)
+      if (
+        (ts.isVariableDeclaration(parent) && parent.type !== undefined) ||
+        ts.isPropertyDeclaration(parent) ||
+        ts.isPropertyAssignment(parent) ||
+        ts.isReturnStatement(parent) ||
+        ts.isArrowFunction(parent)
+      ) {
+        contextualCandidateFns.push(fn)
+      }
+    }
+    const member = ts.isMethodDeclaration(fn)
+      ? fn
+      : parent !== undefined && ts.isPropertyAssignment(parent)
+        ? parent
+        : undefined
+    if (member !== undefined && ts.isObjectLiteralExpression(member.parent)) {
+      const name = declName(member)
+      if (name !== '<anonymous>') pushMap(objectMemberFnsByName, name, fn)
+    }
+    if (
+      ts.isMethodDeclaration(fn) &&
+      (ts.isClassDeclaration(fn.parent) || ts.isClassExpression(fn.parent)) &&
+      (fn.parent.heritageClauses?.length ?? 0) > 0
+    ) {
+      const name = declName(fn)
+      if (name !== '<anonymous>') pushMap(classMethodFnsByName, name, fn)
+    }
+  }
+  let contextualFuncImplsByPortDecl: Map<ts.Node, FnLike[]> | undefined
+  const getContextualFuncImplsByPortDecl = (): Map<ts.Node, FnLike[]> => {
+    if (contextualFuncImplsByPortDecl !== undefined) return contextualFuncImplsByPortDecl
+    contextualFuncImplsByPortDecl = new Map<ts.Node, FnLike[]>()
+    const objLitContextual = new Map<ts.ObjectLiteralExpression, boolean>()
+    const hasObjectLiteralContextualType = (lit: ts.ObjectLiteralExpression): boolean => {
+      let cached = objLitContextual.get(lit)
+      if (cached === undefined) {
+        try {
+          cached = checker.getContextualType(lit) !== undefined
+        } catch {
+          cached = false
+        }
+        objLitContextual.set(lit, cached)
+      }
+      return cached
+    }
+    for (const fn of contextualCandidateFns) {
+      const parent = fn.parent
+      if (
+        parent !== undefined &&
+        ts.isPropertyAssignment(parent) &&
+        ts.isObjectLiteralExpression(parent.parent) &&
+        !hasObjectLiteralContextualType(parent.parent)
+      )
+        continue
+      try {
+        for (const signature of checker.getContextualType(fn)?.getCallSignatures() ?? []) {
+          if (signature.declaration !== undefined)
+            pushMap(contextualFuncImplsByPortDecl, signature.declaration, fn)
+        }
+      } catch {
+        // No contextual type.
+      }
+    }
+    return contextualFuncImplsByPortDecl
+  }
+  const portImplsCache = new Map<ts.Node, FnLike[]>()
+  const portImplementationsOf = (portDecl: ts.Node): FnLike[] => {
+    const cached = portImplsCache.get(portDecl)
+    if (cached !== undefined) return cached
+    const impls = new Set<FnLike>()
+    for (const refSource of getRefSourcesOfPort(portDecl)) {
+      for (const fn of concreteFnsByOwnDecl.get(refSource) ?? []) impls.add(fn)
+    }
+    const name = declName(portDecl)
+    if (name !== '<anonymous>') {
+      for (const fn of objectMemberFnsByName.get(name) ?? []) {
+        if (bindings(fn).ports.includes(portDecl)) impls.add(fn)
+      }
+      for (const fn of classMethodFnsByName.get(name) ?? []) {
+        if (bindings(fn).ports.includes(portDecl)) impls.add(fn)
+      }
+    }
+    if (
+      ts.isFunctionTypeNode(portDecl) ||
+      ts.isCallSignatureDeclaration(portDecl) ||
+      ts.isMethodSignature(portDecl) ||
+      ts.isPropertySignature(portDecl) ||
+      isFnLike(portDecl)
+    ) {
+      for (const fn of getContextualFuncImplsByPortDecl().get(portDecl) ?? []) {
+        if (bindings(fn).ports.includes(portDecl)) impls.add(fn)
+      }
+    }
+    const list = [...impls]
+    portImplsCache.set(portDecl, list)
+    return list
+  }
+  const reachableFollowed = new Set<FnLike>()
+  const visitedDeclConcrete = new Set<ts.Node>()
+  const visitedDeclAfterPort = new Set<ts.Node>()
+  const exploredFnConcrete = new Set<FnLike>()
+  const exploredFnAfterPort = new Set<FnLike>()
+  const reachQueue: { readonly decl: ts.Node; readonly afterPort: boolean }[] = []
+  const enqueueDecl = (decl: ts.Node, afterPort: boolean): void => {
+    if (afterPort) {
+      if (visitedDeclAfterPort.has(decl) || visitedDeclConcrete.has(decl)) return
+      visitedDeclAfterPort.add(decl)
+    } else {
+      if (visitedDeclConcrete.has(decl)) return
+      visitedDeclConcrete.add(decl)
+    }
+    reachQueue.push({ decl, afterPort })
+  }
+  const exploreFn = (fn: FnLike, afterPort: boolean): void => {
+    if (afterPort) {
+      if (exploredFnAfterPort.has(fn) || exploredFnConcrete.has(fn)) return
+      exploredFnAfterPort.add(fn)
+    } else {
+      if (exploredFnConcrete.has(fn)) return
+      exploredFnConcrete.add(fn)
+    }
+    reachableFollowed.add(fn)
+    for (const call of cachedOwnCalls(fn)) {
+      for (const declaration of targetsOf(call)) enqueueDecl(declaration, afterPort)
+      for (const reference of cachedArgumentReferences(call)) {
+        for (const declaration of reference.declarations) enqueueDecl(declaration, afterPort)
+      }
+    }
+  }
+  for (const { root: scopeRoot } of scopes) {
+    const visitScopeSeed = (node: ts.Node): void => {
+      if (node !== scopeRoot && isFnLike(node) && isAfterCommitCallback(node)) return
+      if (isCallLike(node)) {
+        for (const declaration of targetsOf(node)) enqueueDecl(declaration, false)
+        for (const reference of cachedArgumentReferences(node)) {
+          for (const declaration of reference.declarations) enqueueDecl(declaration, false)
+        }
+      }
+      ts.forEachChild(node, visitScopeSeed)
+    }
+    if (scopeRoot.body !== undefined) visitScopeSeed(scopeRoot.body)
+  }
+  while (reachQueue.length > 0) {
+    const { decl, afterPort } = reachQueue.pop()!
+    for (const fn of concreteFnsByOwnDecl.get(decl) ?? []) exploreFn(fn, afterPort)
+    if (!afterPort) {
+      for (const fn of portImplementationsOf(decl)) exploreFn(fn, true)
+    }
+  }
+
   const tags = new Map<ts.Node, Map<EffectCategory, Tag>>()
   const queue: ts.Node[] = []
   /** A tag that has not crossed a port is stronger: it replaces one that has. */
@@ -1311,8 +2904,9 @@ export function scanTransactionEffects(
   }
   const callersOf = new Map<ts.Node, Set<FnLike>>()
   for (const fn of followed) {
+    if (!reachableFollowed.has(fn)) continue
     let fnBindings: ReturnType<typeof bindings> | undefined
-    for (const call of ownCalls(fn)) {
+    for (const call of cachedOwnCalls(fn)) {
       const direct = directTarget(call)
       if (direct !== null) {
         fnBindings ??= bindings(fn)
@@ -1324,7 +2918,7 @@ export function scanTransactionEffects(
       }
       const reached = [
         ...targetsOf(call),
-        ...argumentReferences(call).flatMap((reference) => reference.declarations),
+        ...cachedArgumentReferences(call).flatMap((reference) => reference.declarations),
       ]
       for (const declaration of reached) {
         const callers = callersOf.get(declaration) ?? new Set<FnLike>()
@@ -1344,7 +2938,7 @@ export function scanTransactionEffects(
           for (const port of ports) setTag(port, { ...learned, throughPort: true })
       }
       if (!tag.throughPort)
-        for (const port of referenceBindings.get(declaration) ?? [])
+        for (const port of getReferenceBindingsOf(declaration))
           setTag(port, { ...learned, throughPort: true })
     }
   }
@@ -1487,7 +3081,7 @@ export function scanTransactionEffects(
       if (isCallLike(node)) {
         // A named callback in an entry's callback position is a scope of its own (see 2.).
         const entry = ts.isCallExpression(node) ? runnerOf(node) : undefined
-        for (const reference of argumentReferences(node)) {
+        for (const reference of cachedArgumentReferences(node)) {
           if (entry?.runner.indexes.has(reference.position) === true) continue
           if (seenCalls.has(reference.argument)) continue
           for (const declaration of reference.declarations) {
@@ -1547,10 +3141,126 @@ export function scanTransactionEffects(
 
   // ---------- corpus: every live row still resolves somewhere ----------
   // Preserves exact corpus-wide coverage over ALL CallLike nodes in ALL sourceFiles.
+  // RFC-704 T3b: Dynamically extract all declarations & member names from `@types/node/child_process.d.ts`
+  // via the TypeScript Program, union with `EFFECT_TARGET_ROWS` method names + type-reachable property
+  // signatures/fields/parameter-properties (`propSigNamesReachableFromTypes` + `expandAliases`) to
+  // pre-filter PropertyAccessExpression calls while keeping all `new` expressions unfiltered and
+  // bare identifiers checked via exact lexical-symbol resolution.
+  const effectPropertyNames = new Set<string>([
+    'broadcast',
+    'announceMembersChanged',
+    'send',
+    'sendText',
+    'sendBinary',
+    'publish',
+    'publishText',
+    'publishBinary',
+    'publishCommittedEventsAfterCommit',
+    'publishNow',
+    'nudge',
+    'changed',
+    'spawn',
+    'spawnSync',
+    '$',
+    'fetch',
+    'request',
+    'get',
+    'connect',
+    'createConnection',
+    'delete',
+    'unlink',
+    'write',
+    'writer',
+    'runGit',
+    'WebSocket',
+    ...FS_WRITE_NAMES,
+  ])
+  const childProcessTypeSeeds = new Set<string>()
+  for (const file of program.getSourceFiles()) {
+    if (!/\/@types\/node\/child_process\.d\.ts$/.test(slash(file.fileName))) continue
+    const collectChildProcessNames = (node: ts.Node): void => {
+      if (
+        ts.isFunctionDeclaration(node) ||
+        ts.isMethodSignature(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isVariableDeclaration(node) ||
+        (ts.isPropertySignature(node) && canTypeNodeBeCallable(node.type))
+      ) {
+        const name = node.name
+        if (name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name))) {
+          effectPropertyNames.add(name.text)
+        }
+      } else if (
+        ts.isInterfaceDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isTypeAliasDeclaration(node)
+      ) {
+        if (node.name !== undefined) childProcessTypeSeeds.add(node.name.text)
+      }
+      ts.forEachChild(node, collectChildProcessNames)
+    }
+    collectChildProcessNames(file)
+  }
+  const effectTypeSeeds = new Set<string>([
+    ...effectPropertyNames,
+    ...childProcessTypeSeeds,
+    'TypedBroadcaster',
+    'TaskMembershipRealtimeRevalidation',
+    'ServerWebSocket',
+    'AfterCommitEventPump',
+    'ProcessFactChangeSink',
+    'BunFile',
+    'WebSocket',
+    'ClientRequest',
+    'Socket',
+    'ChildProcess',
+    'Bun',
+    'bun',
+    'fs',
+    'child_process',
+    'http',
+    'https',
+    'http2',
+    'net',
+    'tls',
+    'dgram',
+  ])
+  const phase5ReachableProps = propSigNamesReachableFromTypes(effectTypeSeeds)
+  const phase5PropertyNames =
+    phase5ReachableProps === null
+      ? null
+      : expandAliases([...effectPropertyNames, ...phase5ReachableProps], true)
   const resolvedTargets: Record<string, number> = Object.fromEntries(
     EFFECT_TARGET_ROWS.map((row) => [row.id, 0]),
   )
   for (const node of allCallLikes) {
+    const construct = ts.isNewExpression(node)
+    if (!construct) {
+      const callee = skipOuter(calleeOf(node))
+      if (ts.isPropertyAccessExpression(callee)) {
+        if (phase5PropertyNames !== null && !phase5PropertyNames.has(callee.name.text)) continue
+      } else if (
+        ts.isIdentifier(callee) &&
+        (phase5PropertyNames === null || !phase5PropertyNames.has(callee.text))
+      ) {
+        const sym = resolveLexicalSymbol(callee)
+        if (sym !== undefined) {
+          const decls = sym.declarations ?? []
+          if (
+            decls.length > 0 &&
+            decls.every(
+              (d) =>
+                !ts.isParameter(d) &&
+                !ts.isBindingElement(d) &&
+                !ts.isPropertySignature(d) &&
+                !isAliasVarDecl(d) &&
+                matchEffectRow(d, false) === null,
+            )
+          )
+            continue
+        }
+      }
+    }
     const direct = directTarget(node)
     if (direct !== null) resolvedTargets[direct.row.id] = (resolvedTargets[direct.row.id] ?? 0) + 1
   }

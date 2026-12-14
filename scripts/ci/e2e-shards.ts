@@ -41,6 +41,20 @@ export const OS_CORE_E2E_SPECS = Object.freeze([
 
 const OS_CORE_E2E_SPEC_SET: ReadonlySet<string> = new Set(OS_CORE_E2E_SPECS)
 
+/**
+ * RFC-704 T1d: Shared-fixture spec pairs bundled onto the same shard in multi-shard `os-core`
+ * plans so they execute inside one Playwright worker and reuse `sharedCommitTest`.
+ */
+export const OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS: readonly (readonly string[])[] = Object.freeze(
+  [
+    Object.freeze([
+      'e2e/commit-push.spec.ts',
+      'e2e/commit-push-rejection.spec.ts',
+      'e2e/rfc319-worktree-and-commit.spec.ts',
+    ] as const),
+  ],
+)
+
 export interface DiscoveredE2ETest {
   id: string
   file: string
@@ -158,10 +172,48 @@ export function partitionShardFilesIntoDurationTiers(
   timings: E2ETimings,
   platform: E2EPlatform,
   project: E2EProject = 'chromium',
+  options?: { readonly coalesceSingleProject?: boolean },
 ): E2EDurationTier[] {
   const projectPrefix = e2eTierProjectPrefix(project)
-  const buckets: string[][] = E2E_DURATION_TIER_THRESHOLDS_MS.map(() => [])
   const platformTimings = timings.platforms[platform]
+  if (options?.coalesceSingleProject === true) {
+    const normalized = files.map((rawFile) => e2eSpecPath(rawFile))
+    if (normalized.length === 0) return []
+    const durationOf = (file: string): number => platformTimings[file] ?? timings.defaultMs
+    const groupByFile = new Map<string, number>()
+    for (let groupIdx = 0; groupIdx < OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS.length; groupIdx++) {
+      for (const spec of OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS[groupIdx]!) {
+        groupByFile.set(spec, groupIdx)
+      }
+    }
+    const groupMaxMs = new Map<number, number>()
+    for (const file of normalized) {
+      const groupIdx = groupByFile.get(file)
+      if (groupIdx !== undefined) {
+        groupMaxMs.set(groupIdx, Math.max(groupMaxMs.get(groupIdx) ?? 0, durationOf(file)))
+      }
+    }
+    const ordered = [...normalized].sort((a, b) => {
+      const ga = groupByFile.get(a)
+      const gb = groupByFile.get(b)
+      const ka = ga !== undefined ? groupMaxMs.get(ga)! : durationOf(a)
+      const kb = gb !== undefined ? groupMaxMs.get(gb)! : durationOf(b)
+      if (kb !== ka) return kb - ka
+      if (ga !== gb) {
+        if (ga !== undefined && gb !== undefined) return ga - gb
+        return a.localeCompare(b)
+      }
+      return durationOf(b) - durationOf(a) || a.localeCompare(b)
+    })
+    return [
+      {
+        tier: 0,
+        project: `${projectPrefix}0`,
+        files: ordered,
+      },
+    ]
+  }
+  const buckets: string[][] = E2E_DURATION_TIER_THRESHOLDS_MS.map(() => [])
   for (const rawFile of files) {
     const file = e2eSpecPath(rawFile)
     const durationMs = platformTimings[file] ?? timings.defaultMs
@@ -309,23 +361,45 @@ export function planE2EShards(
   const files = [...new Set(tests.map((test) => e2eSpecPath(test.file)))]
   if (files.length < total) throw new Error('More E2E shards than discovered files')
   const unknownFiles: string[] = []
-  const weighted = files.map((file) => {
+  const weightedByFile = new Map<string, number>()
+  for (const file of files) {
     // A fully skipped spec still belongs to exactly one shard; it has no worker workload.
     const skipped = tests
       .filter((test) => test.file === file)
       .every((test) => test.expectedStatus === 'skipped')
     const known = timings.platforms[platform][file]
     if (known === undefined && !skipped) unknownFiles.push(file)
-    return { file, ms: skipped ? 1 : (known ?? timings.defaultMs) }
-  })
-  weighted.sort((a, b) => b.ms - a.ms || a.file.localeCompare(b.file))
+    weightedByFile.set(file, skipped ? 1 : (known ?? timings.defaultMs))
+  }
+  const units: Array<{ files: string[]; ms: number; key: string }> = []
+  const bundledFiles = new Set<string>()
+  if (tier === 'os-core' && total > 1) {
+    for (const group of OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS) {
+      const present = group.filter((file) => weightedByFile.has(file) && !bundledFiles.has(file))
+      if (present.length >= 2) {
+        const remainingIfBundled =
+          files.length - (bundledFiles.size + present.length) + units.length + 1
+        if (remainingIfBundled >= total) {
+          const sortedGroup = [...present].sort((a, b) => a.localeCompare(b))
+          const ms = sortedGroup.reduce((sum, file) => sum + weightedByFile.get(file)!, 0)
+          units.push({ files: sortedGroup, ms, key: sortedGroup[0]! })
+          for (const file of sortedGroup) bundledFiles.add(file)
+        }
+      }
+    }
+  }
+  for (const file of files) {
+    if (bundledFiles.has(file)) continue
+    units.push({ files: [file], ms: weightedByFile.get(file)!, key: file })
+  }
+  units.sort((a, b) => b.ms - a.ms || a.key.localeCompare(b.key))
   const assignments: string[][] = Array.from({ length: total }, () => [])
   const estimatedShardMs = Array.from({ length: total }, () => 0)
-  for (const { file, ms } of weighted) {
+  for (const { files: unitFiles, ms } of units) {
     let index = 0
     for (let candidate = 1; candidate < total; candidate++)
       if (estimatedShardMs[candidate]! < estimatedShardMs[index]!) index = candidate
-    assignments[index]!.push(file)
+    assignments[index]!.push(...unitFiles)
     estimatedShardMs[index]! += ms
   }
   for (const files of assignments) files.sort()

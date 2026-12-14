@@ -2,9 +2,8 @@
 // state machine while preserving RFC-019/102 parse, decision, and ACL wire.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as TanStackRouter from '@tanstack/react-router'
 import {
   SKILL_ZIP_LIMITS,
   type CommitSkillZipResponse,
@@ -15,35 +14,10 @@ import { ImportZipPanel } from '../src/components/skills/ImportZipPanel'
 import type { ImportZipPanelProps } from '../src/components/skills/ImportZipPanel'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import i18n from '../src/i18n'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
 const navigateSpy = vi.fn()
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof TanStackRouter>('@tanstack/react-router')
-  return {
-    ...actual,
-    useNavigate: () => navigateSpy,
-    Link: ({
-      children,
-      to,
-      params,
-      'aria-label': ariaLabel,
-    }: {
-      children: React.ReactNode
-      to: string
-      params?: Record<string, string>
-      'aria-label'?: string
-    }) => (
-      <a
-        href={to
-          .replace('$name', encodeURIComponent(params?.name ?? ''))
-          .replace('$id', encodeURIComponent(params?.id ?? ''))}
-        aria-label={ariaLabel}
-      >
-        {children}
-      </a>
-    ),
-  }
-})
+const render = createMemoryRouterRender({ navigateSpy })
 
 const actionLabel = {
   import: () => i18n.t('skills.zipActionImport'),
@@ -69,8 +43,6 @@ function chooseAction(testid: string, label: string): void {
   const list = document.getElementById(trigger.getAttribute('aria-controls')!)!
   fireEvent.mouseDown(within(list).getByText(label))
 }
-
-const realFetch = globalThis.fetch
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -176,7 +148,7 @@ function mockFetch(router: FetchRouter): ReturnType<typeof vi.fn> {
 
 function installRouter(router: FetchRouter): ReturnType<typeof vi.fn> {
   const fetchMock = mockFetch(router)
-  globalThis.fetch = fetchMock as unknown as typeof fetch
+  vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch)
   return fetchMock
 }
 
@@ -230,7 +202,8 @@ describe('ImportZipPanel (RFC-196)', () => {
   })
 
   afterEach(() => {
-    globalThis.fetch = realFetch
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   test('select phase rejects wrong type and oversize before any parse request', async () => {

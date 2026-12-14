@@ -6,8 +6,11 @@ import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
-import { POSTGRESQL_RESUME_POINTS, RESUME_POINTS } from './helpers/rfc398AutoUpgradeResume'
-import { BRIDGE_RELEASE_TAGS } from './helpers/rfc398PostgresqlBridge'
+import {
+  BRIDGE_RELEASE_TAGS,
+  POSTGRESQL_RESUME_POINTS,
+  RESUME_POINTS,
+} from './helpers/rfc398SplitConstants'
 
 const EXPECTED_SQLITE_FAMILY_FILES = [
   'rfc398-auto-upgrade-resume-acceptance.test.ts',

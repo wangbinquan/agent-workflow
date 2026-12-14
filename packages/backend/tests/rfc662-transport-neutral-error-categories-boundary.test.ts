@@ -18,11 +18,12 @@
 // Every structural rule runs its detector on a synthetic negative control first.
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { Hono } from 'hono'
 import { DrizzleQueryError } from 'drizzle-orm'
+import { backendUnits } from './architecture/census'
 import {
   ConflictError,
   DomainError,
@@ -54,32 +55,36 @@ import { UserAccessError } from '@/modules/identity-access/domain/userAccessErro
 import { IllegalNodeRunTransition } from '@agent-workflow/shared'
 import { z } from 'zod'
 import {
-  censusOfSources,
   censusOfTree,
+  censusOfUnits,
   oracleOf,
   type CensusCounts,
   type CensusOracle,
 } from './architecture/errorCategoryCensus'
 import oracle from './fixtures/rfc662-error-code-status-oracle.json'
 
+const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = join(import.meta.dir, '../src')
 const TABLE_FILE = 'platform/http/errorStatus.ts'
 const HANDLER_FILE = 'platform/http/errorResponse.ts'
+const SRC_PREFIX = 'packages/backend/src/'
 
-function sourcesUnder(root: string): Map<string, string> {
-  const out = new Map<string, string>()
-  const visit = (dir: string): void => {
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name)
-      if (statSync(path).isDirectory()) visit(path)
-      else if (path.endsWith('.ts') && !path.endsWith('.d.ts'))
-        out.set(relative(root, path), readFileSync(path, 'utf8'))
-    }
-  }
-  visit(root)
-  return out
+const BACKEND_UNITS = backendUnits(REPO_ROOT).filter(
+  (unit) => unit.path.endsWith('.ts') && !unit.path.endsWith('.d.ts'),
+)
+const SOURCES = new Map<string, string>()
+const PARSED_BY_REL = new Map<string, ts.SourceFile>()
+for (const unit of BACKEND_UNITS) {
+  const rel = unit.path.startsWith(SRC_PREFIX) ? unit.path.slice(SRC_PREFIX.length) : unit.path
+  SOURCES.set(rel, unit.text)
+  PARSED_BY_REL.set(rel, unit.source)
 }
-const SOURCES = sourcesUnder(SRC)
+
+function parseSource(path: string, text: string): ts.SourceFile {
+  const cached = PARSED_BY_REL.get(path)
+  if (cached !== undefined && SOURCES.get(path) === text) return cached
+  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+}
 
 // --- AC-1 -------------------------------------------------------------------------------------------
 
@@ -87,7 +92,7 @@ function honoImports(sources: ReadonlyMap<string, string>, prefix: string): stri
   const hits: string[] = []
   for (const [path, text] of sources) {
     if (!path.startsWith(prefix)) continue
-    const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+    const sf = parseSource(path, text)
     const visit = (node: ts.Node): void => {
       const specifier =
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
@@ -185,7 +190,7 @@ function statusTables(sources: ReadonlyMap<string, string>): string[] {
   const hits: string[] = []
   for (const [path, text] of sources) {
     if (!/\b[1-5]\d\d\b/.test(text)) continue
-    const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+    const sf = parseSource(path, text)
     const at = (node: ts.Node) =>
       `${path}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`
     const visit = (node: ts.Node): void => {
@@ -365,13 +370,13 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
     'negative control: one changed category at a single-status code and at a multi-status code is red',
     () => {
       const swap = (path: string, from: string, to: string) => {
-        const sources = new Map(SOURCES)
-        const text = sources.get(path)!
+        const text = SOURCES.get(path)!
         expect(text.includes(from)).toBe(true)
-        sources.set(path, text.replace(from, to))
-        return driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map(
-          (d) => d.key,
-        )
+        const overrides = new Map([[path, text.replace(from, to)]])
+        return driftOf(
+          frozen,
+          oracleOf(censusOfUnits(BACKEND_UNITS, 'category', overrides), toStatus),
+        ).map((d) => d.key)
       }
       expect(
         swap(
@@ -381,18 +386,23 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
         ),
       ).toEqual(['hosted-command-input-too-large'])
       // task-not-found is 404 × 56 and 409 × 2: one more 409 site changes the counts, not the set.
-      const sources = new Map(SOURCES)
-      const path = [...sources.keys()].find((p) =>
-        /new NotFoundError\(\s*'task-not-found'/.test(sources.get(p)!),
+      const path = [...SOURCES.keys()].find((p) =>
+        /new NotFoundError\(\s*'task-not-found'/.test(SOURCES.get(p)!),
       )!
-      sources.set(
-        path,
-        sources
-          .get(path)!
-          .replace(/new NotFoundError\(\s*'task-not-found'/, "new ConflictError('task-not-found'"),
-      )
+      const overrides = new Map([
+        [
+          path,
+          SOURCES.get(path)!.replace(
+            /new NotFoundError\(\s*'task-not-found'/,
+            "new ConflictError('task-not-found'",
+          ),
+        ],
+      ])
       expect(
-        driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map((d) => d.key),
+        driftOf(
+          frozen,
+          oracleOf(censusOfUnits(BACKEND_UNITS, 'category', overrides), toStatus),
+        ).map((d) => d.key),
       ).toEqual(['task-not-found'])
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,

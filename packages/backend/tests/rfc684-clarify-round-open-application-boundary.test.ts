@@ -27,11 +27,17 @@
 //    clock draws and the error construction sites per function; the park's and the command context's argument objects.
 // Only production files are read (this guard never walks the test tree). Every source judgement has a negative control on
 // altered text. Behaviour: `rfc684-clarify-round-open-goldens` replays HEAD's statement streams.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
-import { sourceUnit } from './architecture/census'
+import {
+  boundaryDeclaredNames,
+  parseBackendBoundarySource,
+  readBackendBoundaryAbs,
+  readBackendBoundaryText,
+  walkBackendBoundaryPaths,
+} from './architecture/applicationBoundaryHelpers'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -159,8 +165,8 @@ const ERROR_SITES: Readonly<Record<string, Readonly<Record<string, readonly stri
 }
 
 const slash = (path: string) => path.split('\\').join('/')
-const parse = (path: string, text: string) => sourceUnit(path, text).source
-const read = (rel: string) => readFileSync(join(SRC, `${rel}.ts`), 'utf8')
+const parse = parseBackendBoundarySource
+const read = readBackendBoundaryText
 const flat = (text: string) => text.replace(/\s+/g, ' ')
 /** The code without its comments (printed from the syntax tree; strings and templates kept), on one line, chains joined. */
 const code = (path: string, text: string) =>
@@ -169,34 +175,11 @@ const code = (path: string, text: string) =>
     '.',
   )
 const count = (body: string, marker: string) => body.split(marker).length - 1
-function walk(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(path)
-    return /\.[cm]?tsx?$/.test(entry.name) ? [path] : []
-  })
-}
+const walk = walkBackendBoundaryPaths
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.[cm]?tsx?$/, '')
 
 /** Top-level declared names (function, class, interface, type alias, enum, const / let). */
-function declaredNames(path: string, text: string): string[] {
-  const names: string[] = []
-  for (const statement of parse(path, text).statements) {
-    if (
-      (ts.isFunctionDeclaration(statement) ||
-        ts.isClassDeclaration(statement) ||
-        ts.isInterfaceDeclaration(statement) ||
-        ts.isTypeAliasDeclaration(statement) ||
-        ts.isEnumDeclaration(statement)) &&
-      statement.name
-    )
-      names.push(statement.name.text)
-    if (ts.isVariableStatement(statement))
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name)) names.push(declaration.name.text)
-  }
-  return names
-}
+const declaredNames = boundaryDeclaredNames
 /** Names a file re-exports from another module (`export { … } from`). */
 function reExports(path: string, text: string): string[] {
   const names: string[] = []
@@ -763,7 +746,7 @@ describe('RFC-684 ① the clarify round use cases moved, nothing forwards them',
     'the two files are gone; each moved name is declared once, in its new file; nothing re-exports or takes the old paths',
     () => {
       for (const old of OLD) expect([old, existsSync(join(SRC, `${old}.ts`))]).toEqual([old, false])
-      const files = walk(SRC).map((path) => ({ path, text: readFileSync(path, 'utf8') }))
+      const files = walk(SRC).map((path) => ({ path, text: readBackendBoundaryAbs(path) }))
       expect(files.length).toBeGreaterThanOrEqual(3000)
       const names = [...MOVED_NAMES, ...DELETED_NAMES]
       const declaredAt: Record<string, string[]> = Object.fromEntries(names.map((n) => [n, []]))

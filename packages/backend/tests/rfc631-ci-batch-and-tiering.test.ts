@@ -339,13 +339,14 @@ describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFul
     )
 
     const plan = buildContractFastPathCommands(BACKEND_FRONTEND_FAST_PATH_TESTS, { seed: '42' })
-    expect(plan.commands).toHaveLength(2)
+    expect(plan.commands.length).toBeGreaterThanOrEqual(2)
     expect(plan.commands[0]!.channel).toBe('shared')
     expect(plan.commands[0]!.args).not.toContain('--isolate')
     expect(plan.commands[0]!.args).toContain('--seed=42')
-    expect(plan.commands[1]!.channel).toBe('isolated')
-    expect(plan.commands[1]!.args).toContain('--isolate')
-    expect(plan.commands[1]!.args).toContain('--seed=42')
+    const isolatedCmd = plan.commands.find((c) => c.channel === 'isolated')
+    expect(isolatedCmd).toBeDefined()
+    expect(isolatedCmd!.args).toContain('--isolate')
+    expect(isolatedCmd!.args).toContain('--seed=42')
 
     const seen: { channel: string; providers?: string }[] = []
     const okCode = await runBackendFrontendContractTests({

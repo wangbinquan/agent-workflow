@@ -1,17 +1,15 @@
 // RFC-159 — <ScheduleDialog> contract: mode picker, save gating, and the POST body.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { ScheduleDialog } from '../src/components/ScheduleDialog'
 import '../src/i18n'
+import { createMemoryRouterRender } from './helpers/memoryRouter'
 
-vi.mock('@tanstack/react-router', async (orig) => {
-  const actual = (await orig()) as Record<string, unknown>
-  return { ...actual, useNavigate: () => vi.fn() }
-})
+const render = createMemoryRouterRender()
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')

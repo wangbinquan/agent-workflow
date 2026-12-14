@@ -2,13 +2,16 @@
 // `windows-platform.yml`. Zero third-party dependencies: runs directly under Bun using
 // `node:*`, `./backend-shards`, and `./backend-shared-pool`.
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isValidBackendTestPath, loadBackendTimingWeights } from './backend-shards'
-import { partitionSharedBatchFiles } from './backend-shared-pool'
+import {
+  LOW_MEMORY_RUNNER_BYTES,
+  partitionBackendCoreExecutionChannels,
+  type BackendCorePoolChannel,
+} from './run-backend-shard'
 
 const MULTI_WORKER_TEST_TIMEOUT_MS = 15_000
-const DEFAULT_FILE_WEIGHT_MS = 1_500
 
 export interface RunBackendFileListArgs {
   readonly workers: number
@@ -19,8 +22,11 @@ export interface RunBackendFileListArgs {
 
 export interface BackendFileListChannelCommand {
   readonly channel: 'shared' | 'isolated'
+  readonly poolChannel: BackendCorePoolChannel
   readonly files: readonly string[]
   readonly args: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+  readonly highMemory?: boolean
 }
 
 export function parseRunBackendFileListArgs(args: readonly string[]): RunBackendFileListArgs {
@@ -84,6 +90,7 @@ export function buildBackendFileListCommands(
     readonly sharedPool?: boolean
     readonly seed?: string
     readonly weights?: Readonly<Record<string, number>>
+    readonly env?: Record<string, string | undefined>
   },
 ): {
   shared: string[]
@@ -93,122 +100,43 @@ export function buildBackendFileListCommands(
   if (files.length === 0) {
     throw new Error('Backend test file list must not be empty')
   }
-  const normalizedFiles: string[] = []
-  const seen = new Set<string>()
-  for (const file of files) {
-    const normalized = file.replaceAll('\\', '/')
-    if (!isValidBackendTestPath(normalized)) {
-      throw new Error(`Invalid backend test path: ${file}`)
-    }
-    if (seen.has(normalized)) {
-      throw new Error(`Duplicate backend test path: ${normalized}`)
-    }
-    seen.add(normalized)
-    normalizedFiles.push(normalized)
-  }
-
   const workers = options?.workers ?? 1
   if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
     throw new Error(`Invalid workers count: ${workers}`)
   }
 
   const sharedPool = options?.sharedPool ?? false
-  const partitioned = sharedPool
-    ? partitionSharedBatchFiles(normalizedFiles)
-    : { shared: [] as string[], isolated: [...normalizedFiles].sort((a, b) => a.localeCompare(b)) }
-  const { shared, isolated } = partitioned
+  const partitioned = partitionBackendCoreExecutionChannels(files, {
+    workers,
+    sharedPool,
+    weights: options?.weights,
+    baseEnv: options?.env,
+  })
   const seedFlags = options?.seed ? ['--randomize', `--seed=${options.seed}`] : []
 
-  if (workers === 1) {
-    const commands: BackendFileListChannelCommand[] = []
-    if (shared.length > 0) {
-      commands.push({
-        channel: 'shared',
-        files: shared,
-        args: ['bun', 'test', ...seedFlags, ...shared],
-      })
+  const commands: BackendFileListChannelCommand[] = partitioned.units.map((unit) => {
+    const timeoutMs =
+      workers === 1
+        ? unit.timeoutMs
+        : unit.timeoutMs !== undefined
+          ? Math.max(MULTI_WORKER_TEST_TIMEOUT_MS, unit.timeoutMs)
+          : MULTI_WORKER_TEST_TIMEOUT_MS
+    const timeoutFlags = timeoutMs !== undefined ? [`--timeout=${timeoutMs}`] : []
+    const isolateFlags = unit.isolate ? ['--isolate'] : []
+    return {
+      channel: unit.channel,
+      poolChannel: unit.poolChannel,
+      files: unit.files,
+      args: ['bun', 'test', ...isolateFlags, ...seedFlags, ...timeoutFlags, ...unit.files],
+      ...(unit.env ? { env: unit.env } : {}),
+      ...(unit.highMemory ? { highMemory: true } : {}),
     }
-    if (isolated.length > 0) {
-      commands.push({
-        channel: 'isolated',
-        files: isolated,
-        args: ['bun', 'test', '--isolate', ...seedFlags, ...isolated],
-      })
-    }
-    return { shared, isolated, commands }
-  }
-
-  const timeoutFlags = [`--timeout=${MULTI_WORKER_TEST_TIMEOUT_MS}`]
-  const weights = options?.weights ?? {}
-  const weightOf = (file: string): number => {
-    const known = weights[file]
-    return typeof known === 'number' && Number.isFinite(known) && known >= 0
-      ? known
-      : DEFAULT_FILE_WEIGHT_MS
-  }
-
-  const weightedCommands: Array<{ command: BackendFileListChannelCommand; weightMs: number }> = []
-  const sharedWeightMs = shared.reduce((sum, file) => sum + weightOf(file), 0)
-  if (shared.length > 0) {
-    weightedCommands.push({
-      command: {
-        channel: 'shared',
-        files: shared,
-        args: ['bun', 'test', ...seedFlags, ...timeoutFlags, ...shared],
-      },
-      weightMs: sharedWeightMs,
-    })
-  }
-
-  if (isolated.length > 0) {
-    const laneCount = Math.min(workers, Math.max(1, (shared.length > 0 ? 1 : 0) + isolated.length))
-    const laneLoads = Array.from({ length: laneCount }, () => 0)
-    const buckets: Array<{ files: string[]; weightMs: number }> = Array.from(
-      { length: laneCount },
-      () => ({ files: [], weightMs: 0 }),
-    )
-
-    if (shared.length > 0) {
-      // Pre-seed lane 0 with the shared batch weight so isolated buckets balance around it.
-      laneLoads[0] = sharedWeightMs
-    }
-
-    const sortedIsolated = [...isolated].sort(
-      (a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b),
-    )
-    for (const file of sortedIsolated) {
-      let best = 0
-      for (let i = 1; i < laneCount; i++) {
-        if (laneLoads[i]! < laneLoads[best]!) best = i
-      }
-      const weight = weightOf(file)
-      buckets[best]!.files.push(file)
-      buckets[best]!.weightMs += weight
-      laneLoads[best]! += weight
-    }
-
-    for (const bucket of buckets) {
-      if (bucket.files.length === 0) continue
-      bucket.files.sort((a, b) => a.localeCompare(b))
-      weightedCommands.push({
-        command: {
-          channel: 'isolated',
-          files: bucket.files,
-          args: ['bun', 'test', '--isolate', ...seedFlags, ...timeoutFlags, ...bucket.files],
-        },
-        weightMs: bucket.weightMs,
-      })
-    }
-  }
-
-  weightedCommands.sort(
-    (a, b) => b.weightMs - a.weightMs || a.command.files[0]!.localeCompare(b.command.files[0]!),
-  )
+  })
 
   return {
-    shared,
-    isolated,
-    commands: weightedCommands.map((entry) => entry.command),
+    shared: partitioned.shared,
+    isolated: partitioned.isolated,
+    commands,
   }
 }
 
@@ -273,14 +201,15 @@ export async function runBackendFileList(options: RunBackendFileListOptions): Pr
   if (missing.length > 0) {
     throw new Error(`Missing backend test file(s):\n- ${missing.join('\n- ')}`)
   }
+  const baseEnv = options.env ?? process.env
   const weights = workers > 1 ? loadBackendTimingWeights(repoRoot, 'core') : undefined
   const plan = buildBackendFileListCommands(options.files, {
     workers,
     sharedPool: options.sharedPool ?? false,
     seed: options.seed,
     weights,
+    env: baseEnv,
   })
-  const baseEnv = options.env ?? process.env
   const pgUrlEnvKeys = [
     'AW_TEST_POSTGRESQL_URL',
     'RFC357_DATABASE_URL',
@@ -300,7 +229,8 @@ export async function runBackendFileList(options: RunBackendFileListOptions): Pr
   )
   if (workers === 1) {
     for (const command of plan.commands) {
-      const exitCode = await spawnChannel(command, repoRoot, baseEnv)
+      const commandEnv = command.env ? { ...baseEnv, ...command.env } : baseEnv
+      const exitCode = await spawnChannel(command, repoRoot, commandEnv)
       if (exitCode !== 0) return exitCode
     }
     return 0
@@ -308,7 +238,13 @@ export async function runBackendFileList(options: RunBackendFileListOptions): Pr
 
   const workRoot = mkdtempSync(join(tmpdir(), 'aw-backend-file-list-'))
   try {
-    let nextIndex = 0
+    const pending = plan.commands.map((_, idx) => idx)
+    const highMemoryLimit = totalmem() < LOW_MEMORY_RUNNER_BYTES ? 1 : 2
+    let activeHighMemory = 0
+    const waiters: Array<() => void> = []
+    const wakeAll = () => {
+      while (waiters.length > 0) waiters.shift()!()
+    }
     const exitCodes: number[] = Array.from({ length: plan.commands.length }, () => 0)
     const activeWorkers = Math.min(workers, plan.commands.length)
     const runWorker = async (workerIndex: number) => {
@@ -325,10 +261,29 @@ export async function runBackendFileList(options: RunBackendFileListOptions): Pr
         TMP: workerTmp,
         TEMP: workerTmp,
       }
-      while (true) {
-        const idx = nextIndex++
-        if (idx >= plan.commands.length) break
-        exitCodes[idx] = await spawnChannel(plan.commands[idx]!, repoRoot, workerEnv)
+      while (pending.length > 0) {
+        const pickPos = pending.findIndex((cmdIdx) => {
+          const candidate = plan.commands[cmdIdx]!
+          return !(candidate.highMemory && activeHighMemory >= highMemoryLimit)
+        })
+        if (pickPos === -1) {
+          await new Promise<void>((resolveWait) => waiters.push(resolveWait))
+          continue
+        }
+        const idx = pending.splice(pickPos, 1)[0]!
+        const command = plan.commands[idx]!
+        const acquiredHighMemory = command.highMemory === true
+        if (acquiredHighMemory) activeHighMemory++
+        if (pending.length === 0) wakeAll()
+        try {
+          const commandEnv = command.env ? { ...workerEnv, ...command.env } : workerEnv
+          exitCodes[idx] = await spawnChannel(command, repoRoot, commandEnv)
+        } finally {
+          if (acquiredHighMemory) {
+            activeHighMemory--
+            wakeAll()
+          }
+        }
       }
     }
     await Promise.all(Array.from({ length: activeWorkers }, (_, idx) => runWorker(idx)))

@@ -7,9 +7,11 @@ import { dirname, join, resolve } from 'node:path'
 import {
   BACKEND_CORE_SHARDS,
   BACKEND_FULL_SHARDS,
+  BACKEND_MIGRATION_SHARDS,
   BACKEND_TEST_PATH_PATTERN,
   HISTORICAL_BACKEND_CORE_SHARDS,
   HISTORICAL_BACKEND_FULL_SHARDS,
+  HISTORICAL_BACKEND_MIGRATION_SHARDS,
   filterBackendTestsByTier,
   isValidBackendTestPath,
 } from './backend-shards'
@@ -20,7 +22,7 @@ import {
   resolveNightlyBackendSource,
 } from './workflow-source'
 
-export type BackendTimingTier = 'core' | 'all'
+export type BackendTimingTier = 'core' | 'migration' | 'all'
 
 export interface TimingSourceRule {
   readonly workflowName: string
@@ -258,7 +260,7 @@ export function assertSafeBackendTimingUploads(
         typeof step?.uses === 'string' &&
         step.uses.startsWith('actions/upload-artifact@') &&
         typeof step.with?.name === 'string' &&
-        /^backend-(?:test|core|full)-timings-/.test(step.with.name),
+        /^backend-(?:test|core|full|migration)-timings-/.test(step.with.name),
     )
     const condition = typeof upload?.if === 'string' ? upload.if.trim() : ''
     const allowedConditions = hasOsMatrix
@@ -303,18 +305,25 @@ export function readBackendTimingSource(
 ): BackendTimingSource {
   const { artifactsDirectory, runId, repository } = request
   const tier: BackendTimingTier = request.tier ?? 'all'
-  if (tier !== 'core' && tier !== 'all') throw new Error(`Invalid backend timing tier: ${tier}`)
+  if (tier !== 'core' && tier !== 'migration' && tier !== 'all') {
+    throw new Error(`Invalid backend timing tier: ${tier}`)
+  }
   if (!Number.isSafeInteger(runId) || runId < 1)
     throw new Error('Invalid backend timing source run ID')
   const sourceRun = reader.readRun(repository, runId)
-  const allowedSources = tier === 'core' ? CORE_CI_TIMING_SOURCES : ALL_BACKEND_TIMING_SOURCES
+  const allowedSources =
+    tier === 'core' || tier === 'migration' ? CORE_CI_TIMING_SOURCES : ALL_BACKEND_TIMING_SOURCES
   const sourceSha = assertSuccessfulTimingSource(sourceRun, repository, runId, allowedSources)
   const runName = (sourceRun as { name: string }).name
   const finalRunAttempt = (sourceRun as { run_attempt: number }).run_attempt
 
   const readFile = (path: string) => reader.readSourceFile(sourceSha, path)
   const isNightly = runName === 'backend-full-nightly'
-  const jobId = isNightly ? 'test-backend-full' : 'test-backend'
+  const jobId = isNightly
+    ? 'test-backend-full'
+    : tier === 'migration'
+      ? 'test-backend-migration'
+      : 'test-backend'
   const sourceDefinition = isNightly
     ? resolveNightlyBackendSource(readFile)
     : resolveCiWorkSource(readFile)
@@ -337,6 +346,22 @@ export function readBackendTimingSource(
         `Core backend timing source must be ${CI_WORKFLOW_PATH} with ${BACKEND_CORE_SHARDS} (or historical ${HISTORICAL_BACKEND_CORE_SHARDS.join('/')}) SQLite shards`,
       )
     }
+  } else if (tier === 'migration') {
+    if (hasSqliteOnly) {
+      throw new Error('Migration backend timing source must not narrow AW_TEST_PROVIDERS to sqlite')
+    }
+    const allowedMigrationShards: readonly number[] = [
+      BACKEND_MIGRATION_SHARDS,
+      ...HISTORICAL_BACKEND_MIGRATION_SHARDS,
+    ]
+    if (
+      sourceDefinition.path !== CI_WORKFLOW_PATH ||
+      !allowedMigrationShards.includes(shardCount)
+    ) {
+      throw new Error(
+        `Migration backend timing source must be ${CI_WORKFLOW_PATH} with ${BACKEND_MIGRATION_SHARDS} (or historical ${HISTORICAL_BACKEND_MIGRATION_SHARDS.join('/')}) dual-engine shards`,
+      )
+    }
   } else {
     if (hasSqliteOnly) {
       throw new Error('Full backend timing source must not narrow AW_TEST_PROVIDERS to sqlite')
@@ -357,7 +382,12 @@ export function readBackendTimingSource(
   }
 
   const rawFiles = [...reader.readSourceTests(sourceSha)]
-  const expectedFiles = tier === 'core' ? filterBackendTestsByTier(rawFiles, 'core') : rawFiles
+  const expectedFiles =
+    tier === 'core'
+      ? filterBackendTestsByTier(rawFiles, 'core')
+      : tier === 'migration'
+        ? filterBackendTestsByTier(rawFiles, 'migration')
+        : rawFiles
   const timings = mergeBackendTimings(
     reader.readShards(artifactsDirectory),
     expectedFiles,
@@ -411,6 +441,9 @@ function artifactLayout(
 } {
   if (tier === 'core') {
     return { dirPrefix: 'backend-core-timings-', fileName: 'backend-core-timings.json' }
+  }
+  if (tier === 'migration') {
+    return { dirPrefix: 'backend-migration-timings-', fileName: 'backend-migration-timings.json' }
   }
   if (runName === 'backend-full-nightly') {
     return { dirPrefix: 'backend-full-timings-', fileName: 'backend-full-timings.json' }
@@ -473,8 +506,14 @@ export function dampBackendTimings(
       damped[file] = ms
       continue
     }
-    const effective = ms > prev * 3 && ms > 5_000 ? Math.round(prev * 2) : ms
-    damped[file] = Math.round(prev * 0.35 + effective * 0.65)
+    const wasClamped = ms > prev * 3 && ms > 5_000
+    const effective = wasClamped ? Math.round(prev * 2) : ms
+    // RFC-704 T1a: Downward-only non-clamped step-change EWMA (85/15) so genuine speedups
+    // converge rapidly while upward spikes remain damped at 65/35.
+    const isDownwardStepChange = !wasClamped && effective < prev * 0.65
+    damped[file] = isDownwardStepChange
+      ? Math.round(prev * 0.15 + effective * 0.85)
+      : Math.round(prev * 0.35 + effective * 0.65)
   }
   return { version: 1, files: damped }
 }
@@ -526,12 +565,13 @@ export function parseRefreshBackendTimingsArgs(args: readonly string[]): {
     const arg = args[index]!
     if (arg === '--tier') {
       const value = args[++index]
-      if (value !== 'core' && value !== 'all')
+      if (value !== 'core' && value !== 'migration' && value !== 'all')
         throw new Error(`Invalid --tier value: ${value ?? '(missing)'}`)
       tier = value
     } else if (arg.startsWith('--tier=')) {
       const value = arg.slice('--tier='.length)
-      if (value !== 'core' && value !== 'all') throw new Error(`Invalid --tier value: ${value}`)
+      if (value !== 'core' && value !== 'migration' && value !== 'all')
+        throw new Error(`Invalid --tier value: ${value}`)
       tier = value
     } else if (arg === '--merge-base') {
       const value = args[++index]
@@ -548,7 +588,7 @@ export function parseRefreshBackendTimingsArgs(args: readonly string[]): {
   const [artifacts, runArg, output] = positional
   if (positional.length !== 3 || !artifacts || !runArg || !/^\d+$/.test(runArg) || !output)
     throw new Error(
-      'Usage: bun scripts/ci/refresh-backend-timings.ts [--tier <core|all>] [--merge-base PATH] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
+      'Usage: bun scripts/ci/refresh-backend-timings.ts [--tier <core|migration|all>] [--merge-base PATH] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
     )
   return {
     tier,

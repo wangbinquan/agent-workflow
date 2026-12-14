@@ -75,7 +75,12 @@ import { liveSqlitePath } from './storage'
 //     接口面就是它的完整用户面。
 
 import { taskFixtureSql } from './fixtures/model'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import {
+  expect,
+  sharedDevelopmentTest as test,
+  type DaemonHandle,
+} from './shared-development-fixture'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -83,7 +88,6 @@ import { join } from 'node:path'
 import { developmentEmployeeTypePackage } from '../packages/backend/src/modules/development-automation/composition/employeeTypePackage'
 import { initGitRepo, querySqlite, repoRemoteUrl, runSqlite } from './command'
 import { waitForEmployeeCaseUrl } from './employee-case-url'
-import { startDaemon, type DaemonHandle } from './harness'
 
 /**
  * 内置 development 类型包的**当前**引用，从生产 descriptor 派生。
@@ -470,8 +474,8 @@ async function forceQuietCase(caseId: string): Promise<void> {
 
 // ------------------------------------------------------------------- fixtures
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'development' })
+test.beforeAll(async ({ daemon: sharedDaemon }) => {
+  daemon = sharedDaemon
 
   adminUserId = (await api<{ user: { id: string } }>('/api/auth/me')).user.id
 
@@ -553,10 +557,6 @@ test.beforeAll(async () => {
     workScope: { kind: 'task' },
   })
   employeeOnTaskId = onTask.id
-})
-
-test.afterAll(async () => {
-  await daemon?.stop()
 })
 
 // ------------------------------------------------------------------- DE-16b
@@ -648,6 +648,13 @@ test('RFC-319 DE-31b: 统一任务列表选「数字员工」类别后只剩员�
   page,
 }) => {
   // 现场：一条真实的员工案例 + 一条 Agent 任务。两类同时在库里，排他性才可能被证伪。
+  // Record any pre-existing digital-employee cases in the shared worker daemon before launching
+  // `caseId` so the count assertion stays exact regardless of cross-spec execution order.
+  const priorEmployeeCases = (
+    await api<{ items: Array<{ id: string }> }>(
+      '/api/task-catalog?type=digital-employee&view=all&scope=all&origin=all&limit=50',
+    )
+  ).items.length
   const launched = await api<{ case: { id: string } }>(
     `/api/digital-employees/${encodeURIComponent(employeeOnAlphaId)}/cases`,
     {
@@ -741,10 +748,15 @@ test('RFC-319 DE-31b: 统一任务列表选「数字员工」类别后只剩员�
     'Agent 任务出现在「数字员工」类别下 ⇒ 类别过滤退化成了「返回全量」，' +
       '而这正是只做正向存在断言时永远发现不了的那一格',
   ).toHaveCount(0)
+  const visibleEmployeeRows = page.locator('.task-operations__item[data-depth="0"]')
   await expect(
-    page.locator('.task-operations__item[data-depth="0"]'),
-    '「数字员工」类别下的行数不是 1 ⇒ 过滤没有把这一屏收敛到单一执行源',
-  ).toHaveCount(1)
+    visibleEmployeeRows,
+    '「数字员工」类别下的行数不是原有案例数 + 1 ⇒ 过滤没有把这一屏收敛到单一执行源',
+  ).toHaveCount(priorEmployeeCases + 1)
+  await expect(
+    visibleEmployeeRows.locator('a[href^="/tasks/employee-cases/"]'),
+    '「数字员工」类别下出现了非员工案例链接 ⇒ 存在非数字员工任务混入',
+  ).toHaveCount(priorEmployeeCases + 1)
 
   // --- 反向：Agent ---------------------------------------------------------------
   dialog = await openFilters()

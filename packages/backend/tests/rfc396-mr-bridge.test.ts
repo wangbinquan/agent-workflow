@@ -5,7 +5,7 @@
 // Run the real repository check through Bun explicitly so every assertion also
 // runs on native Windows; this suite does not require POSIX shebang/chmod semantics.
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
-import { afterEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -75,18 +75,18 @@ const mrBridgeTemplateRepos: { born: string | null; unborn: string | null } = {
   born: null,
   unborn: null,
 }
+afterAll(() => {
+  for (const key of ['born', 'unborn'] as const) {
+    const dir = mrBridgeTemplateRepos[key]
+    mrBridgeTemplateRepos[key] = null
+    if (dir !== null) rmSync(dir, { recursive: true, force: true })
+  }
+})
 function getMrBridgeTemplateRepo(unborn: boolean): string {
   const key = unborn ? 'unborn' : 'born'
   const existing = mrBridgeTemplateRepos[key]
   if (existing !== null) return existing
   const dir = mkdtempSync(join(tmpdir(), `rfc396-mr-bridge-tpl-${key}-`))
-  process.once('exit', () => {
-    try {
-      rmSync(dir, { recursive: true, force: true })
-    } catch {
-      // best-effort process-exit cleanup
-    }
-  })
   git(dir, 'init', '-q', '-b', 'main')
   git(dir, 'config', 'gc.auto', '0')
   git(dir, 'config', 'maintenance.auto', 'false')

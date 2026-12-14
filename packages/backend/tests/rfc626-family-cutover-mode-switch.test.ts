@@ -5,7 +5,8 @@
 // and change_ref. Delivery only takes events produced in the route's current epoch
 // (platform/events/committed/deliveryPersistence.ts), so events recorded under the old mode
 // are not delivered afterwards. Operator resolution still blocks the route.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import { frozenValues } from './helpers/rfc395V2/contentFixtures'
@@ -18,7 +19,7 @@ import { seedPresence } from '@/platform/persistence/migration/conversion/generi
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import type { MigrationRecord } from '@/platform/persistence/migration/conversion/types'
 
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const table = 'committed_event_family_cutovers'
 // The four routes the target schema seeds.

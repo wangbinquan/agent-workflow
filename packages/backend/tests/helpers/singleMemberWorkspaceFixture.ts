@@ -39,18 +39,18 @@ const templateRepoState: { promise: Promise<string> | null; dir: string | null }
   dir: null,
 }
 
+export function disposeSingleMemberTemplateRepo(): void {
+  const dir = templateRepoState.dir
+  templateRepoState.dir = null
+  templateRepoState.promise = null
+  if (dir !== null) rmSync(dir, { recursive: true, force: true })
+}
+
 async function getSingleMemberTemplateRepo(): Promise<string> {
   if (templateRepoState.promise === null) {
     templateRepoState.promise = (async () => {
       const dir = mkdtempSync(join(tmpdir(), 'aw-single-member-tpl-'))
       templateRepoState.dir = dir
-      process.once('exit', () => {
-        try {
-          rmSync(dir, { recursive: true, force: true })
-        } catch {
-          // best-effort process-exit cleanup
-        }
-      })
       await workspaceGit(dir, ['init', '-q', '-b', 'main'])
       await workspaceGit(dir, ['config', 'gc.auto', '0'])
       await workspaceGit(dir, ['config', 'maintenance.auto', 'false'])

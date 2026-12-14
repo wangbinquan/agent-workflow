@@ -8,6 +8,7 @@ import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/dat
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { removeTempDirSync } from './fixtures/tempDir'
+import { resolveBackendCliCommand } from './helpers/releaseUpgrade/cliCommand'
 
 for (const kind of ['receipt-mismatch', 'physical-drift'] as const)
   test(`BF-D17 start and migrate name ${kind}, the live database and recovery options`, async () => {
@@ -38,16 +39,13 @@ for (const kind of ['receipt-mismatch', 'physical-drift'] as const)
       db.close()
       const before = readFileSync(pointerPath)
       for (const command of ['start', 'migrate']) {
-        const child = Bun.spawn(
-          [process.execPath, resolve(import.meta.dir, '../src/main.ts'), command],
-          {
-            cwd: resolve(import.meta.dir, '..'),
-            env: { ...process.env, AGENT_WORKFLOW_HOME: home },
-            stdout: 'pipe',
-            stderr: 'pipe',
-            timeout: 30_000,
-          },
-        )
+        const child = Bun.spawn([...resolveBackendCliCommand(), command], {
+          cwd: resolve(import.meta.dir, '..'),
+          env: { ...process.env, AGENT_WORKFLOW_HOME: home },
+          stdout: 'pipe',
+          stderr: 'pipe',
+          timeout: 30_000,
+        })
         const [stdout, stderr, code] = await Promise.all([
           new Response(child.stdout).text(),
           new Response(child.stderr).text(),

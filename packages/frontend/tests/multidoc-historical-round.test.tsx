@@ -18,25 +18,18 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type {
   DocVersion,
   DocVersionWithBodyAndComments,
   ReviewDetail,
   ReviewRoundSummary,
 } from '@agent-workflow/shared'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return { ...actual, api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }
-})
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-
 import { api } from '../src/api/client'
 import { MultiDocReviewView } from '../src/components/review/MultiDocReviewView'
 import i18n from '../src/i18n'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 function doc(id: string): DocVersion {
   return {
@@ -243,9 +236,8 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.patch as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+  installMockWebSocket()
+  vi.spyOn(api, 'get').mockImplementation(((url: string) => {
     if (url === '/api/reviews/run') return Promise.resolve(detail)
     if (url === '/api/reviews/run/rounds') return Promise.resolve(rounds)
     if (url === '/api/reviews/run/versions/h0')
@@ -254,8 +246,16 @@ beforeEach(async () => {
       return Promise.resolve(histVersion('h1', 'Hist B v1'))
     if (url === '/api/config') return Promise.resolve({})
     return Promise.resolve(undefined)
-  })
-  ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
+  }) as typeof api.get)
+  vi.spyOn(api, 'post').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'patch').mockResolvedValue({ ok: true } as never)
+  vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('MultiDocReviewView — historical round (?round=)', () => {

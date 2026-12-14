@@ -14,19 +14,12 @@ import {
 } from '@tanstack/react-router'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { DocVersion, ReviewDetail } from '@agent-workflow/shared'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return { ...actual, api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }
-})
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-
 import { api } from '../src/api/client'
 import { MultiDocReviewView } from '../src/components/review/MultiDocReviewView'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 function doc(id: string): DocVersion {
   return {
@@ -146,12 +139,21 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
 }
 
 beforeEach(() => {
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+  installMockWebSocket()
+  vi.spyOn(api, 'get').mockImplementation(((url: string) => {
     if (url === '/api/reviews/run') return Promise.resolve(detail)
     if (url === '/api/config') return Promise.resolve({})
     return Promise.resolve(undefined)
-  })
+  }) as typeof api.get)
+  vi.spyOn(api, 'post').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'patch').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('RFC-129 — multi-doc stale badge', () => {
