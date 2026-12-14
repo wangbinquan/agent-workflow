@@ -1,6 +1,6 @@
 # RFC-700 Plan: 后 RFC-696 CI 三波零防护降级调度均衡、Nightly 加速与深度用例合并
 
-- **Status**: In Progress (Design Gate v2)
+- **Status**: Done (2026-12-13; 见 [acceptance.md](./acceptance.md))
 - **Date**: 2026-12-13
 - **Execution Discipline**: 严格遵守 `AGENTS.md` 硬规则 —— 设计门通过后，一次性完成全部 Wave 1 + Wave 2 + Wave 3 生产/测试/配置实现与全部契约用例编写，再集中进行本地功能验证、实现门复核与主线 CI 闭环（绝不边写边跑验证循环）。
 

@@ -1,6 +1,6 @@
 # RFC-700 Proposal: 后 RFC-696 CI 三波零防护降级调度均衡、Nightly 加速与深度用例合并
 
-- **Status**: In Progress (Design Gate v2)
+- **Status**: Done (2026-12-13; Full CI run `49198819463` / `windows-platform` `49198831089` / `ci-timings` `49200091860`)
 - **Date**: 2026-12-13
 - **Predecessors**: [RFC-690](../RFC-690-ci-zero-loss-consolidation-and-throughput/proposal.md), [RFC-691](../RFC-691-ci-deep-consolidation-and-isolation-recovery/proposal.md), [RFC-696](../RFC-696-ci-wave2-scheduling-consolidation-and-harness-pooling/proposal.md)
 
@@ -31,7 +31,7 @@ RFC-696 将主线 Full CI 墙钟压降至 **`9m14s`**（Run `48956060402`），�
 - 生产代码仅限三处最小且架构对齐的纯性能改进：
   1. `packages/backend/src/modules/run-observability/infrastructure/projection/projectionStore.ts`（`run-observability` 自身 `infrastructure/projection/` 内部批处理优化，零跨 context 耦合、零语义变化）；
   2. `packages/backend/src/cli/stop.ts`（锁文件释放轮询间隔 `100ms → 25ms`）；
-  3. `packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts`（`readFixtureCacheReferenceCatalogs` 9 行进程内字节全等校验缓存，仍拒绝同毫秒等长篡改）。
+  3. `packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts`（`readFixtureCacheReferenceCatalogs` 接受调用方可选 `memoryCache` 参数的字节全等校验缓存，零模块级单例，仍拒绝同毫秒等长篡改）。
 - 显式与并发中的 **RFC-698 / RFC-699 零冲突**：不触碰 `docs/audit-backlog.md`、`architecture/module-singleton-exceptions.json`、`MUTABLE_SINGLETON_HAND_FILES` 或 `rfc629-ci-optimization-invariants.test.ts` 的 22 项单例精确列表。
 - 预期收益：主线 Full CI 墙钟 **`9m14s → ~5m00s–5m30s`**；`e2e-full-nightly` **`35m → ~10–12m`**；`e2e-webkit-nightly` **`42m → ~15–17m`**；`release-upgrade-nightly` 算力 **`5.5h → ~1.5h`**。
 

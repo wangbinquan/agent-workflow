@@ -1,11 +1,11 @@
 # RFC-700 Design: 后 RFC-696 CI 三波零防护降级调度均衡、Nightly 加速与深度用例合并
 
-- **Status**: In Progress (Design Gate v2 — 已吸收设计门 r1 全部 6 项 P0、8 项 P1、5 项 P2 修订)
+- **Status**: Done (2026-12-13; 设计门 v2 & 实现门 r2 PASS; Full CI run `49198819463` 全绿)
 - **Date**: 2026-12-13
 - **RFC-294 Architecture Alignment**: 本 RFC 98% 改动位于 `scripts/ci/`、`scripts/release-upgrade/`、`.github/`、`packages/backend/tests/`、`e2e/` 与 `packages/frontend/tests/`。唯三触及 `packages/backend/src/` 的改动为：
   1. `packages/backend/src/modules/run-observability/infrastructure/projection/projectionStore.ts`（`run-observability` bounded context 的 `infrastructure/projection/` 内部批处理优化，零跨 context 依赖、零对外接口变动）；
   2. `packages/backend/src/cli/stop.ts`（CLI 入口层的锁文件释放轮询间隔 `100ms → 25ms`）；
-  3. `packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts`（`readFixtureCacheReferenceCatalogs` 9 行字节全等校验的进程内缓存，零对外接口变动，保留同毫秒等长篡改拦截）。
+  3. `packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts`（`readFixtureCacheReferenceCatalogs` 增加可选纯参数 `memoryCache` 的字节全等校验缓存，零模块级单例，保留同毫秒等长篡改拦截）。
   无任何偏离 RFC-294 分层边界项。
 
 ---
