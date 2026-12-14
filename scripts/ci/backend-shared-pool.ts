@@ -1085,7 +1085,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (400 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (402 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1469,6 +1469,8 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc679-workgroup-room-session-handover.test.ts',
   'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
+  'packages/backend/tests/rfc702-checks.test.ts',
+  'packages/backend/tests/rfc703-capability-groups.test.ts',
   'packages/backend/tests/runtime-session-lease.test.ts',
   'packages/backend/tests/scheduler-audit-s10-async-transaction-decorative.test.ts',
   'packages/backend/tests/scheduler-cross-clarify-no-runaway.test.ts',
@@ -1492,7 +1494,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
 /** Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (0 files). */
 export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1418 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1422 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2778,6 +2780,10 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc682-task-route-queries-application-boundary.test.ts',
   'packages/backend/tests/rfc682-task-route-read-goldens.test.ts',
   'packages/backend/tests/rfc697-clarify-followup-two-applications.test.ts',
+  'packages/backend/tests/rfc701-acceptance-review.test.ts',
+  'packages/backend/tests/rfc702-review-http.test.ts',
+  'packages/backend/tests/rfc703-hosted-material.test.ts',
+  'packages/backend/tests/rfc703-workflow-evaluations.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
