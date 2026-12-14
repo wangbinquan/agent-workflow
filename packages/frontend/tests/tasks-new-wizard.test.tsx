@@ -563,6 +563,9 @@ describe('RFC-165 T12 — /tasks/new wizard', () => {
   test('switching execution cards stays in one creation session and never reopens draft recovery', async () => {
     installFetch()
     await renderWizard('/tasks/new')
+    // Wait for initial agent inventory seed & draft baseline initialization
+    // before switching execution cards so the card switch marks the draft dirty.
+    await waitFor(() => expect(materialFieldset().disabled).toBe(false))
 
     fireEvent.click(screen.getByTestId('wizard-kind-workflow'))
     await waitFor(() => expect(window.sessionStorage.length).toBeGreaterThan(0))
