@@ -296,6 +296,9 @@ describe('RFC-703 fixed inputs, source families and declared differences', () =>
     )
   })
   test('floating aliases, hidden tools, unsupported steps and absent required text block the preview', () => {
+    for (const name of [' ', 'provider/auto ', 'vendor:Default', 'model-preview']) {
+      expect(method('A', name).method.limitations).toContain('floating-model:inspect')
+    }
     expect(
       reasons((i) => {
         i.methods[1]!.selected = method('B', 'vendor/latest')

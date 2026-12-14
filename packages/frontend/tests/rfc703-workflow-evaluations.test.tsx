@@ -18,11 +18,31 @@ import { ReportView, reportHeadline } from '@/features/review-experiments/Evalua
 import { api } from '@/api/client'
 import { ImportCheck, OracleFields } from '@/features/review-experiments/EvaluationCases'
 import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
+import { canUseTemplateRuntime } from '@/features/review-experiments/EvaluationCandidate'
 import { FrozenSummary } from '@/features/review-experiments/EvaluationWizard'
 import '@/i18n'
 
 afterEach(cleanup)
 const base: ReviewMethodRef = { id: 'first', revision: 1, digest: 'a'.repeat(64) }
+test('RFC-703 a first template only offers enabled, pinned OpenCode runtimes without extra arguments', () => {
+  const pinned = { name: 'r', enabled: true, model: 'fixture/review-202612', protocol: 'opencode' }
+  expect(canUseTemplateRuntime(pinned)).toBe(true)
+  for (const model of [
+    null,
+    '',
+    ' ',
+    'auto',
+    'vendor/latest',
+    'model-Preview ',
+    'vendor:default',
+  ]) {
+    expect(canUseTemplateRuntime({ ...pinned, model })).toBe(false)
+  }
+  expect(canUseTemplateRuntime({ ...pinned, enabled: false })).toBe(false)
+  expect(canUseTemplateRuntime({ ...pinned, protocol: 'claude-code' })).toBe(false)
+  expect(canUseTemplateRuntime({ ...pinned, extraArgs: ['extra'] })).toBe(false)
+})
+
 test('RFC-703 upgrading B keeps C aligned, copies simplification to D and retains the original baseline', () => {
   const initial = initialPlan('owner', base)
   expect(evaluationGaps(initial, 0, 'owner', false).map((g) => g.field)).toEqual(['name'])

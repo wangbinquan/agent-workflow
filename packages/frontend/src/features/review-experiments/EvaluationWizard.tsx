@@ -21,7 +21,6 @@ import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import { usePermission } from '@/hooks/useActor'
 import {
   ReviewAttribution,
-  MethodPicker,
   MaterialSummary,
   RunBudget,
   readTime,
@@ -30,6 +29,7 @@ import {
   useReviewMethods,
 } from './ReviewMaterial'
 import type { EvaluationActions } from './EvaluationWorkspace'
+import { MethodPicker } from './MethodPicker'
 import { EvaluationCases } from './EvaluationCases'
 import { evaluationGaps, type EvaluationAnchor, type EvaluationGap } from './evaluationGuidance'
 import {

@@ -1,5 +1,6 @@
 import {
   ReviewObservationSchema,
+  isPinnedReviewModel,
   type ReviewMethod,
   type ReviewObservation,
   type ReviewRunReceipt,
@@ -164,8 +165,7 @@ export function freezeReviewMethod(
     const { agent, runtime } = resolved
     if (!agent.runtime || !resolved.registered || !runtime.identity || !resolved.toolFreeReview)
       limitations.push('unsupported-runtime:' + id)
-    if (!runtime.model || /(^|[/:_-])(default|latest|auto|preview)$/iu.test(runtime.model))
-      limitations.push('floating-model:' + id)
+    if (!isPinnedReviewModel(runtime.model)) limitations.push('floating-model:' + id)
     if (
       agent.permission['*'] !== 'deny' ||
       Object.values(agent.permission).some((v) => v !== 'deny') ||

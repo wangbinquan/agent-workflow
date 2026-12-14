@@ -66,6 +66,138 @@ async function fits(page: Page) {
   expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 }
 
+test('RFC-703 first review template survives the empty gallery, refreshes runtimes and selects the saved revision @nightly', async ({
+  page,
+}) => {
+  const daemon = await startDaemon()
+  const api = experimentApi(daemon)
+  const tag = randomUUID().slice(0, 8)
+  const name = 'first-review-' + tag
+  const runtime = 'review-local-' + tag
+  // Simulate an empty gallery, unavailable registry options and a stale catalog.
+  // All writes and final method resolution hit the daemon.
+  let emptyGallery = true
+  let newRuntime = false
+  try {
+    await page.route(/\/api\/workflows(?:\?.*)?$/, (route) =>
+      emptyGallery && route.request().method() === 'GET'
+        ? route.fulfill({ json: [] })
+        : route.continue(),
+    )
+    await page.route(/\/api\/runtimes(?:\?.*)?$/, (route) =>
+      !newRuntime && route.request().method() === 'GET'
+        ? route.fulfill({
+            json: {
+              runtimes: [
+                {
+                  name: 'disabled',
+                  model: 'fixture/review-202612',
+                  protocol: 'opencode',
+                  enabled: false,
+                },
+                { name: 'unfixed', model: 'vendor/latest', protocol: 'opencode', enabled: true },
+              ],
+            },
+          })
+        : route.continue(),
+    )
+    await reviewLogin(page, daemon, 'en-US')
+    await page.goto(daemon.baseUrl + '/workflows')
+    const entryButton = page.getByTestId('evaluation-entry')
+    await expect(entryButton).toHaveText('Past evaluations and assigned reviews')
+    await entryButton.press('Enter')
+    await page.getByTestId('evaluation-create').press('Enter')
+    const batch = page.getByRole('textbox', { name: /Evaluation name/ })
+    await batch.fill('First comparison')
+    const firstTemplate = button(page, 'New review template · A · Review workflow')
+    await button(page, 'A · Review workflow').press('Enter')
+    await expect(firstTemplate).toBeFocused()
+    await firstTemplate.press('Enter')
+    const dialog = page.getByRole('dialog', { name: 'New review template' })
+    const workflowName = dialog.getByRole('textbox', { name: /Workflow name/ })
+    await workflowName.fill(name)
+    await expect(dialog.getByText('No eligible review runtime')).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'Open runtime settings' })).toHaveAttribute(
+      'target',
+      '_blank',
+    )
+    await expect(dialog.getByRole('combobox', { name: 'Runtime' })).toHaveCount(0)
+    await expect(button(page, 'Save new workflow')).toBeDisabled()
+    await dialog.screenshot({ path: test.info().outputPath('first-template-runtime.png') })
+    await api('/api/runtimes', {
+      name: runtime,
+      protocol: 'opencode',
+      binaryPath: daemon.stubOpencode,
+      probe: false,
+      model: 'fixture/review-202612',
+    })
+    newRuntime = true
+    await button(page, 'Refresh runtimes').press('Enter')
+    await expect(workflowName).toHaveValue(name)
+    const agent = dialog.getByRole('textbox', { name: /Agent name/ })
+    await agent.fill('Invalid name')
+    await expect(dialog.getByText(/Start with a lowercase letter/)).toBeVisible()
+    await agent.fill('first-inspector-' + tag)
+    await choose(page, 'Runtime', new RegExp(runtime))
+    await button(page, 'Create and select agent').press('Enter')
+    await expect(dialog.getByText(/Agent saved/)).toBeVisible()
+    await dialog
+      .getByRole('textbox', { name: /General review instructions/ })
+      .fill('Inspect both subscriptions')
+    emptyGallery = false
+    let stale = true
+    await page.route('**/api/review-runs/methods', async (route) => {
+      if (!stale) return route.continue()
+      const response = await route.fetch()
+      const { items } = (await response.json()) as { items: ReviewMethod[] }
+      const current = items.find((m) => m.name === name)
+      if (!current) return route.fulfill({ response })
+      // Neither a namesake nor a later revision may replace the just-saved choice.
+      return route.fulfill({
+        json: {
+          items: [
+            { ...current, id: 'a-different-workflow' },
+            { ...current, revision: current.revision + 1 },
+          ],
+        },
+      })
+    })
+    await button(page, 'Save new workflow').press('Enter')
+    await expect(dialog.getByRole('link', { name: 'Open workflow editor' })).toBeVisible()
+    await expect(entryButton).toHaveText('Compare workflows')
+    await expect(dialog.getByText(/saved revision is unavailable/)).toBeVisible()
+    await expect(button(page, 'Use this revision')).toHaveCount(0)
+    stale = false
+    await button(page, 'Refresh review workflows').press('Enter')
+    await expect(button(page, 'Use this revision')).toBeEnabled()
+    const methods = (await api<{ items: ReviewMethod[] }>('/api/review-runs/methods')).items
+    const live = methods.filter((m) => m.name === name)
+    expect(live).toHaveLength(1)
+    expect(live[0]?.limitations).toEqual([])
+    expect(live[0]?.agents[0]?.runtime).toBe(runtime)
+    await button(page, 'Use this revision').press('Enter')
+    await expect(firstTemplate).toBeFocused()
+    await expect(batch).toHaveValue('First comparison')
+    for (const key of ['A', 'B'])
+      await expect(page.getByRole('combobox', { name: key + ' · Review workflow' })).toContainText(
+        name + ' · v1',
+      )
+    await page.setViewportSize({ width: 390, height: 844 })
+    const comparison = page.getByRole('dialog', { name: 'New comparison' })
+    await firstTemplate.scrollIntoViewIfNeeded()
+    await expect(firstTemplate).toBeInViewport()
+    await expect
+      .poll(() => comparison.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1)
+    await page.screenshot({ path: test.info().outputPath('first-template-selected.png') })
+    await page.keyboard.press('Escape')
+    await button(page, 'Discard').press('Enter')
+    await expect(entryButton).toBeFocused()
+  } finally {
+    await daemon.stop()
+  }
+})
+
 test('RFC-703 manual dataset, review both approvals blind, fixed report, candidate and overlapping groups @nightly', async ({
   page,
   browser,

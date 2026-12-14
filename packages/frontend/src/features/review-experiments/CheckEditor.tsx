@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
 import { AttributionChip } from '@/components/AttributionChip'
 import { useUserLookup } from '@/hooks/useUserLookup'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   missingReviewFields,
   reviewReceiptSettled,
@@ -21,7 +21,8 @@ import { NoticeBanner } from '@/components/NoticeBanner'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
-import { MethodPicker, readTime, shortDigest, term, useReviewCommand } from './ReviewMaterial'
+import { MethodPicker } from './MethodPicker'
+import { readTime, shortDigest, term, useReviewCommand } from './ReviewMaterial'
 import type { CheckView } from './ReviewCheckWorkspace'
 
 export const fieldText = {
@@ -93,6 +94,13 @@ function VersionFacts({
     </div>
   )
 }
+// Suggestions are append-only. A delayed response can carry older revisions,
+// trials or decisions, so only take a longer suggestion history for this check.
+export function withSuggestions(current: ReviewCheckDetail, response: ReviewCheckDetail) {
+  return current.id === response.id && response.suggestions.length > current.suggestions.length
+    ? { ...current, suggestions: response.suggestions }
+    : current
+}
 export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => void) => void }) {
   const { zh, check, path, send, busy, setDirty, pick, revision } = view
   // A saved draft can acquire a newer head during a refetch. Keep the mounted
@@ -104,6 +112,10 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   const active = check.revisions.find((r) => r.revision === check.activeRevision)
   const [base, setBase] = useState(selected)
   const [draft, setDraft] = useState(base.content)
+  // Switching the type to inspect another option must not erase typed steps
+  // or an exact workflow selection. Only the current method is persisted.
+  type Method = ReviewCheckContent['method']
+  const methods = useRef<Partial<Record<Method['kind'], Method>>>({})
   const [confirm, setConfirm] = useState(false)
   const [savingVersion, setSavingVersion] = useState(check.version)
   const [showMissing, setShowMissing] = useState(false)
@@ -114,6 +126,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   const source = check.sources[0]
   const authors = useUserLookup(check.sources.map((s) => s.comment.author))
   const suggestion = useReviewCommand()
+  const client = useQueryClient()
   const execution = useExecutionAvailability('memory')
   const form = useRef<HTMLDivElement>(null)
   const label = (key: keyof typeof fieldText) => fieldText[key][zh ? 0 : 1]
@@ -127,6 +140,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
     setBase(selected)
     setSavingVersion(check.version)
     if (!keep) {
+      methods.current = {}
       setDraft(selected.content)
       setMethod(selected.content.method.kind)
       setDirty(false)
@@ -141,6 +155,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
     if (result) {
       const version = result.revisions.at(-1)!
       setBase(version)
+      methods.current = {}
       setDraft(version.content)
       setSavingVersion(result.version)
       pick(check.id, 'edit', undefined, version.revision)
@@ -156,7 +171,12 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
       expectedVersion: check.version,
       expectedRevision: check.editHead,
     })
-    if (result) view.refresh()
+    if (!result) return
+    client.setQueryData<ReviewCheckDetail>(
+      ['review-check', check.id],
+      (current) => current && withSuggestions(current, result),
+    )
+    if (result.version > check.version) view.refresh()
   }
   function editField(key: TextKey) {
     const hint = latestSuggestion?.fields[key]
@@ -356,7 +376,16 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
                   onChange={(references) => patch({ references })}
                 />
               </Field>
-              <Field label={label('method')} group required>
+              <Field
+                label={label('method')}
+                group
+                required
+                hint={
+                  zh
+                    ? '切换方式可保留本次填写的内容，仅保存最后选择的方式。'
+                    : 'Switch back to recover your entries. Only the selected method will be saved.'
+                }
+              >
                 <Select
                   ariaLabel={label('method')}
                   value={method}
@@ -365,12 +394,14 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
                     label: term(zh, v),
                   }))}
                   onChange={(v) => {
+                    methods.current[draft.method.kind] = draft.method
                     setMethod(v)
                     patch({
                       method:
-                        v === 'manual'
+                        methods.current[v] ??
+                        (v === 'manual'
                           ? { kind: 'manual', steps: '', requiredEvidence: '' }
-                          : { kind: 'unassigned' },
+                          : { kind: 'unassigned' }),
                     })
                   }}
                 />

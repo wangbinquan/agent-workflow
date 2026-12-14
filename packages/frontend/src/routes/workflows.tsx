@@ -5,7 +5,7 @@
 // editing happens on the editor page), mirroring the RFC-164 pattern.
 // Delete / export live in the EDITOR header (RFC-191: no list-level delete).
 
-import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
+import { useEvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
 import { ResourcePackageImportDialog } from '@/components/ResourcePackageImportDialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createRoute, redirect, useNavigate } from '@tanstack/react-router'
@@ -198,12 +198,16 @@ function WorkflowsPage() {
     </button>
   )
 
+  const emptyGallery = canCreate && !isLoading && items?.length === 0
+  const evaluation = useEvaluationEntry(
+    emptyGallery ? { title: t('workflows.evaluationHistory') } : { size: 'md' },
+  )
   return (
     <ResourceGalleryPage
       title={t('workflows.title')}
       headerActions={
         <>
-          <EvaluationEntry size="md" />
+          {evaluation.button}
           <IntentEntryButton
             variant="create"
             hint="workflow"
@@ -228,11 +232,8 @@ function WorkflowsPage() {
     >
       {/* Without a workflow, creation stays the only empty-state CTA. Reviewers can
           still retrieve batches assigned before the last workflow disappeared. */}
-      {canCreate && !isLoading && items?.length === 0 && (
-        <div className="form-actions">
-          <EvaluationEntry title={t('workflows.evaluationHistory')} />
-        </div>
-      )}
+      {emptyGallery && <div className="form-actions">{evaluation.button}</div>}
+      {evaluation.dialog}
       {canCreate && (
         <QuickCreateDialog
           open={createSurface === 'quick'}

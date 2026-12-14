@@ -8,6 +8,7 @@ import {
   EvaluationDimensionSchema,
   type ReviewMethod,
   reviewWorkflowTemplate,
+  isPinnedReviewModel,
   type Agent,
   type EvaluationCandidate,
   type EvaluationDetail,
@@ -24,7 +25,13 @@ import { Field, TextInput, TextArea } from '@/components/Form'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { ErrorBanner } from '@/components/ErrorBanner'
-import { shortDigest, useReviewCommand, useReviewExit } from './ReviewMaterial'
+import {
+  shortDigest,
+  term,
+  useReviewCommand,
+  useReviewExit,
+  useReviewMethods,
+} from './ReviewMaterial'
 import { evaluationBase, label } from './evaluationModel'
 
 function Created({ zh, value }: { zh: boolean; value: WorkflowDetail }) {
@@ -56,7 +63,28 @@ function useCreate() {
   }
   return { saved, command, create }
 }
-function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
+interface TemplateProps {
+  zh: boolean
+  forField?: string
+  onSelect?: (method: ReviewMethod) => void
+}
+interface TemplateRuntime {
+  name: string
+  model: string | null
+  protocol: string
+  enabled: boolean
+  extraArgs?: string[] | null
+}
+export function canUseTemplateRuntime(runtime: TemplateRuntime) {
+  return (
+    runtime.enabled &&
+    runtime.protocol === 'opencode' &&
+    isPinnedReviewModel(runtime.model) &&
+    !runtime.extraArgs?.length
+  )
+}
+
+function TemplateDialog({ zh, close, onSelect, forField }: TemplateProps & { close: () => void }) {
   const exit = useReviewExit(zh),
     { saved, command, create } = useCreate()
   const [name, setName] = useState(''),
@@ -64,6 +92,13 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
     [instructions, setInstructions] = useState('')
   const canAdd = usePermission('agents:create')
   const runtimeRead = usePermission('runtime:read')
+  const settingsRead = usePermission('settings:read')
+  // Select exactly what was saved, never a namesake or a later revision.
+  const methods = useReviewMethods(!!saved && !!onSelect)
+  const created =
+    saved &&
+    methods.data?.items.find((row) => row.id === saved.id && row.revision === saved.version)
+  const selectable = created && !methods.isFetching && !methods.error && !created.limitations.length
   const [runtime, setRuntime] = useState(''),
     [agentName, setAgentName] = useState('')
   const client = useQueryClient()
@@ -74,19 +109,25 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
   const runtimes = useQuery({
     queryKey: ['runtimes'],
     queryFn: ({ signal }) =>
-      api.get<{ runtimes: { name: string; model: string | null; protocol: string }[] }>(
-        '/api/runtimes',
-        undefined,
-        signal,
-      ),
-    enabled: canAdd && runtimeRead,
+      api.get<{ runtimes: TemplateRuntime[] }>('/api/runtimes', undefined, signal),
+    enabled: runtimeRead,
   })
+  const choices = (runtimes.data?.runtimes ?? []).filter(canUseTemplateRuntime)
+  const validRuntime = choices.some((r) => r.name === runtime)
+  const validName = AgentNameSchema.safeParse(agentName).success
   const usable =
     agents.data?.filter(
       (a) =>
         a.outputs.includes('reviewResult') &&
         a.runtime &&
+        (!runtimeRead || !runtimes.data || choices.some((r) => r.name === a.runtime)) &&
         a.permission?.['*'] === 'deny' &&
+        Object.values(a.permission).every((v) => v === 'deny') &&
+        !a.skills.length &&
+        !a.dependsOn.length &&
+        !a.plugins.length &&
+        !a.mcp.length &&
+        !a.branchPorts?.length &&
         a.inputs?.some((i) => i.name === 'reviewSample'),
     ) ?? []
   const selected = usable.find((a) => a.id === agentId)
@@ -128,6 +169,18 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
             <button type="button" className="btn" disabled={command.busy} onClick={dismiss}>
               {zh ? '关闭' : 'Close'}
             </button>
+            {onSelect && created && selectable && (
+              <button
+                className="btn btn--primary"
+                type="button"
+                onClick={() => {
+                  onSelect(created)
+                  close()
+                }}
+              >
+                {zh ? '选用此版本' : 'Use this revision'}
+              </button>
+            )}
             {!saved && (
               <button
                 type="button"
@@ -153,7 +206,32 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
       >
         <div className="review-experiment" inert={command.busy} aria-busy={command.busy}>
           {saved ? (
-            <Created zh={zh} value={saved} />
+            <>
+              <Created zh={zh} value={saved} />
+              {onSelect &&
+                (methods.isFetching ? (
+                  <LoadingState size="compact" />
+                ) : methods.error ? (
+                  <ErrorBanner error={methods.error} onRetry={() => void methods.refetch()} />
+                ) : selectable ? (
+                  <p>
+                    {forField} · {saved.name} · v{saved.version}
+                  </p>
+                ) : (
+                  <ErrorBanner
+                    error={null}
+                    message={
+                      created
+                        ? created.limitations.map((reason) => term(zh, reason)).join(' · ')
+                        : zh
+                          ? '刚保存的版本暂不可用。可打开编辑器核对，或刷新检视工作流。'
+                          : 'The saved revision is unavailable. Check it in the editor or refresh the review workflows.'
+                    }
+                    onRetry={() => void methods.refetch()}
+                    retryLabel={zh ? '刷新检视工作流' : 'Refresh review workflows'}
+                  />
+                ))}
+            </>
           ) : (
             <>
               <NoticeBanner tone="info">
@@ -181,7 +259,7 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
                   }}
                 />
               </Field>
-              {agents.isLoading ? (
+              {agents.isLoading || (runtimes.isLoading && !canAdd) ? (
                 <LoadingState size="compact" />
               ) : agents.error ? (
                 <ErrorBanner error={agents.error} onRetry={() => void agents.refetch()} />
@@ -212,59 +290,110 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
                 </NoticeBanner>
               )}
               {!createdAgent && canAdd && runtimeRead ? (
-                <Card
-                  title={zh ? '或创建无工具的检视 Agent' : 'Or create a tool-free review agent'}
-                >
+                <Card title={zh ? '创建无工具的检视 Agent' : 'Create a tool-free review agent'}>
                   <div className="review-experiment__stack">
-                    <div className="review-experiment__fields">
-                      <Field label={zh ? 'Agent 名称' : 'Agent name'}>
-                        <TextInput
-                          value={agentName}
-                          placeholder="review-agent"
-                          onChange={(v) => {
-                            setAgentName(v)
-                            exit.setDirty(true)
-                          }}
-                        />
-                      </Field>
-                      <Field
-                        label={zh ? '固定模型的 OpenCode 环境' : 'Pinned OpenCode runtime'}
-                        group
-                      >
-                        <Select
-                          value={runtime}
-                          ariaLabel={zh ? '运行环境' : 'Runtime'}
-                          options={(runtimes.data?.runtimes ?? [])
-                            .filter((r) => r.protocol === 'opencode' && r.model)
-                            .map((r) => ({ value: r.name, label: r.name + ' · ' + r.model }))}
-                          onChange={(v) => {
-                            setRuntime(v)
-                            exit.setDirty(true)
-                          }}
-                        />
-                      </Field>
-                    </div>
-                    {runtimes.error && (
+                    {runtimes.isLoading ? (
+                      <LoadingState size="compact" />
+                    ) : runtimes.error ? (
                       <ErrorBanner error={runtimes.error} onRetry={() => void runtimes.refetch()} />
-                    )}
-                    <div>
-                      <button
-                        className="btn btn--sm"
-                        type="button"
-                        disabled={
-                          command.busy || !AgentNameSchema.safeParse(agentName).success || !runtime
-                        }
-                        onClick={() => void add()}
+                    ) : !choices.length ? (
+                      <NoticeBanner
+                        tone="info"
+                        title={zh ? '还没有可用的检视环境' : 'No eligible review runtime'}
                       >
-                        {zh ? '创建并选用这个 Agent' : 'Create and select agent'}
-                      </button>
-                    </div>
+                        {zh
+                          ? '需要启用使用固定模型版本的 OpenCode 环境。配置后在这里刷新，已填内容会保留。'
+                          : 'Enable an OpenCode runtime with a pinned model, then refresh here. Your inputs will be kept.'}
+                        <div className="review-experiment__actions">
+                          {settingsRead && (
+                            <Link
+                              to="/settings"
+                              search={{ tab: 'runtime' }}
+                              target="_blank"
+                              className="btn btn--sm"
+                            >
+                              {zh ? '打开运行环境设置' : 'Open runtime settings'}
+                            </Link>
+                          )}
+                          <button
+                            className="btn btn--sm"
+                            type="button"
+                            disabled={runtimes.isFetching || agents.isFetching}
+                            onClick={() => {
+                              // Settings may have changed both the runtime and its agents in another tab.
+                              void client.invalidateQueries({ queryKey: ['runtimes'] })
+                              void client.invalidateQueries({ queryKey: ['agents'] })
+                              void client.invalidateQueries({
+                                queryKey: ['review-runs', 'methods'],
+                              })
+                            }}
+                          >
+                            {zh ? '刷新运行环境' : 'Refresh runtimes'}
+                          </button>
+                        </div>
+                      </NoticeBanner>
+                    ) : (
+                      <>
+                        <div className="review-experiment__fields">
+                          <Field
+                            label={zh ? 'Agent 名称' : 'Agent name'}
+                            error={
+                              agentName && !validName
+                                ? zh
+                                  ? '以小写字母或数字开头，可用短横线和下划线，最多 128 个字符。'
+                                  : 'Start with a lowercase letter or digit. Use lowercase letters, digits, hyphens and underscores, up to 128 characters.'
+                                : undefined
+                            }
+                          >
+                            <TextInput
+                              value={agentName}
+                              placeholder="review-agent"
+                              onChange={(v) => {
+                                setAgentName(v)
+                                exit.setDirty(true)
+                              }}
+                            />
+                          </Field>
+                          <Field
+                            label={zh ? '固定模型的 OpenCode 环境' : 'Pinned OpenCode runtime'}
+                            group
+                          >
+                            <Select
+                              value={runtime}
+                              ariaLabel={zh ? '运行环境' : 'Runtime'}
+                              options={choices.map((r) => ({
+                                value: r.name,
+                                label: r.name + ' · ' + r.model,
+                              }))}
+                              onChange={(v) => {
+                                setRuntime(v)
+                                exit.setDirty(true)
+                              }}
+                            />
+                          </Field>
+                        </div>
+                        <div>
+                          <button
+                            className="btn btn--sm"
+                            type="button"
+                            disabled={command.busy || !validName || !validRuntime}
+                            onClick={() => void add()}
+                          >
+                            {zh ? '创建并选用这个 Agent' : 'Create and select agent'}
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </Card>
               ) : (
-                !usable.length && (
+                !usable.length &&
+                !agents.isLoading &&
+                !runtimes.isLoading && (
                   <NoticeBanner tone="warning">
-                    {zh ? '请选择已配置的检视 Agent。' : 'A configured review agent is required.'}
+                    {zh
+                      ? '没有可选的检视 Agent。请联系资源维护者配置，已填内容可以继续编辑。'
+                      : 'No review agent is available. Ask a resource owner to configure one. You can keep editing here.'}
                   </NoticeBanner>
                 )
               )}
@@ -287,23 +416,22 @@ function TemplateDialog({ zh, close }: { zh: boolean; close: () => void }) {
     </>
   )
 }
-export function ReviewTemplate({ zh, compact = false }: { zh: boolean; compact?: boolean }) {
+export function ReviewTemplate(props: TemplateProps) {
   const [open, setOpen] = useState(false)
   const canCreate = usePermission('workflows:create')
-  if (!canCreate)
-    return compact ? null : (
-      <NoticeBanner tone="info">
-        {zh
-          ? '请选用已发布的检视工作流。创建模板需工作流创建权限。'
-          : 'Use a published review workflow. Creating templates requires workflow creation access.'}
-      </NoticeBanner>
-    )
+  if (!canCreate) return null
+  const title = props.zh ? '新建检视模板' : 'New review template'
   return (
     <>
-      <button type="button" className="btn btn--sm" onClick={() => setOpen(true)}>
-        {zh ? '新建检视模板' : 'New review template'}
+      <button
+        type="button"
+        className="btn btn--sm"
+        aria-label={props.forField && title + ' · ' + props.forField}
+        onClick={() => setOpen(true)}
+      >
+        {title}
       </button>
-      {open && <TemplateDialog zh={zh} close={() => setOpen(false)} />}
+      {open && <TemplateDialog {...props} close={() => setOpen(false)} />}
     </>
   )
 }

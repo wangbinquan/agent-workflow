@@ -12,7 +12,7 @@ import {
 import { CheckEffects, CheckTrialPanel } from '@/features/review-experiments/CheckTrials'
 import type { CheckView } from '@/features/review-experiments/ReviewCheckWorkspace'
 import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
-import { CheckEditor } from '@/features/review-experiments/CheckEditor'
+import { CheckEditor, withSuggestions } from '@/features/review-experiments/CheckEditor'
 import { MaterialSummary, term } from '@/features/review-experiments/ReviewMaterial'
 import '@/i18n'
 afterEach(cleanup)
@@ -88,6 +88,23 @@ function fixture(zh = true) {
   }
   return { view, trial }
 }
+test('a late suggestion keeps newer check state, never shortens the history or crosses checks', () => {
+  const { view } = fixture()
+  const current = { ...view.check, version: 3, editHead: 2, suggestions: [] }
+  const late = {
+    ...current,
+    version: 1,
+    editHead: 1,
+    trials: [],
+    suggestions: [{ revision: 1, fields: { expected: 'two deliveries' }, error: null, at: 100 }],
+  }
+  const updated = withSuggestions(current, late)
+  expect(updated).toEqual({ ...current, suggestions: late.suggestions })
+  expect(updated.trials).toBe(current.trials)
+  expect(withSuggestions(updated, current)).toBe(updated)
+  expect(withSuggestions(current, { ...late, id: 'another' })).toBe(current)
+})
+
 test('manual evidence is counted by distinct required name, not by keystrokes', () => {
   expect(checkEvidenceNames('log\n log \n\nrecord')).toEqual(['log', 'record'])
   expect(

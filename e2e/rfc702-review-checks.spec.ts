@@ -57,6 +57,20 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
       },
       { times: 1 },
     )
+    // The POST contains the actual suggestion. A delayed detail read must not
+    // hide it or force the writer to reload a form that contains unsaved fields.
+    let releaseReads!: () => void
+    const details = new Promise<void>((resolve) => {
+      releaseReads = resolve
+    })
+    await page.route(
+      /\/api\/review-checks\/[0-9A-Z]{26}$/,
+      async (route) => {
+        if (route.request().method() === 'GET') await details
+        await route.continue()
+      },
+      { times: 1 },
+    )
     await ask.press('Enter')
     const fields = [
       ['Business constraint', 'Notify both'],
@@ -70,7 +84,11 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     for (const [label, text] of fields)
       await editor.getByRole('textbox', { name: new RegExp(label!, 'i') }).fill(text!)
     release()
-    await expect(editor.getByText(/Agent draft only/)).toBeVisible()
+    try {
+      await expect(editor.getByText(/Agent draft only/)).toBeVisible()
+    } finally {
+      releaseReads()
+    }
     await expect(editor.getByRole('textbox', { name: /Expected behavior/ })).toHaveValue(
       'Two deliveries',
     )
@@ -78,6 +96,24 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await page.getByRole('option', { name: 'Manual steps' }).click()
     await editor.getByRole('textbox', { name: /Steps/ }).fill('Count actual deliveries')
     await editor.getByRole('textbox', { name: /Required evidence/ }).fill('delivery log')
+    await editor.getByRole('combobox', { name: 'How to check' }).press('Enter')
+    await page.getByRole('option', { name: 'Published workflow' }).click()
+    const template = editor.getByRole('button', { name: 'New review template · Workflow revision' })
+    await template.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'New review template' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(template).toBeFocused()
+    await expect(editor.getByRole('textbox', { name: /Expected behavior/ })).toHaveValue(
+      'Two deliveries',
+    )
+    await editor.getByRole('combobox', { name: 'How to check' }).press('Enter')
+    await page.getByRole('option', { name: 'Manual steps' }).click()
+    await expect(editor.getByRole('textbox', { name: /Steps/ })).toHaveValue(
+      'Count actual deliveries',
+    )
+    await expect(editor.getByRole('textbox', { name: /Required evidence/ })).toHaveValue(
+      'delivery log',
+    )
     await editor.getByRole('button', { name: 'Save new draft' }).press('Enter')
     const activate = editor.getByRole('button', { name: 'Confirm for this repository' })
     await expect(activate).toBeEnabled()

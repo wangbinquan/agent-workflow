@@ -94,13 +94,15 @@ export function EvaluationDialog({
   )
 }
 
-export function EvaluationEntry(props: EvaluationEntryProps) {
+// Keep the dialog mounted when creating the first workflow moves the button
+// from the gallery's empty state to its header.
+export function useEvaluationEntry(props: EvaluationEntryProps) {
   const { i18n } = useTranslation(),
     zh = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh')
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(() => hasSavedEvaluation(props))
-  return (
-    <>
+  return {
+    button: (
       <button
         ref={trigger}
         type="button"
@@ -117,7 +119,19 @@ export function EvaluationEntry(props: EvaluationEntryProps) {
               ? '对照评测'
               : 'Compare workflows')}
       </button>
-      {open && <EvaluationDialog entry={props} trigger={trigger} close={() => setOpen(false)} />}
+    ),
+    dialog: open && (
+      <EvaluationDialog entry={props} trigger={trigger} close={() => setOpen(false)} />
+    ),
+  }
+}
+
+export function EvaluationEntry(props: EvaluationEntryProps) {
+  const { button, dialog } = useEvaluationEntry(props)
+  return (
+    <>
+      {button}
+      {dialog}
     </>
   )
 }

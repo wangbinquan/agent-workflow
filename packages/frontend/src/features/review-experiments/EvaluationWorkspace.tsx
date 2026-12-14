@@ -176,7 +176,7 @@ function Prepare({
       api.get<ReviewCheckDetail>('/api/review-checks/' + ref!.id, undefined, signal),
   })
   if (methods.isLoading || check.isLoading) return <LoadingState />
-  if (methods.error || check.error)
+  if ((methods.error && !methods.data) || check.error)
     return (
       <ErrorBanner
         error={methods.error ?? check.error}
@@ -205,7 +205,6 @@ function Prepare({
             : 'This revision has no replayable review input. Choose a workflow that accepts snapshots.'}
         </NoticeBanner>
       )}
-      {!methods.data?.items.some((m) => !m.limitations.length) && <ReviewTemplate zh={zh} />}
       <EvaluationWizard {...actions} initial={value} />
     </>
   )
@@ -267,7 +266,7 @@ function History({
         </button>
         {canRun && (
           <>
-            <ReviewTemplate zh={zh} compact />
+            <ReviewTemplate zh={zh} />
             <button
               type="button"
               className="btn btn--primary"

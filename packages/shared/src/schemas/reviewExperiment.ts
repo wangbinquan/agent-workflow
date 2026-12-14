@@ -21,6 +21,10 @@ export const ReviewBudgetSchema = z
   })
   .strict()
 export type ReviewBudget = z.infer<typeof ReviewBudgetSchema>
+/** The new-template picker and the frozen run must agree on floating model aliases. */
+export function isPinnedReviewModel(model: string | null | undefined): model is string {
+  return !!model?.trim() && !/(^|[/:_-])(default|latest|auto|preview)$/iu.test(model.trim())
+}
 export interface ReviewMethod extends ReviewMethodRef {
   name: string
   limitations: string[]
