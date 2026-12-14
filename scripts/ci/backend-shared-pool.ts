@@ -3826,7 +3826,7 @@ export const SQLITE_GIT_HTTP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/tasks-multipart.test.ts',
 ] as const)
 
-/** RFC-700 T3a: AST-verified core SQLite git-subprocess batch pool (66 files). */
+/** RFC-700 T3a: AST-verified core SQLite git-subprocess batch pool (65 files). */
 export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-module-boundary.test.ts',
   'packages/backend/tests/input-port-contract.test.ts',
@@ -3837,7 +3837,6 @@ export const SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc122-clarify-directive-dispatch.test.ts',
   'packages/backend/tests/rfc145-write-side.test.ts',
   'packages/backend/tests/rfc167-dynamic-workflow-engine.test.ts',
-  'packages/backend/tests/rfc210-alternates.test.ts',
   'packages/backend/tests/rfc210-subrepo-snapshot-rollback.test.ts',
   'packages/backend/tests/rfc230-wrapper-finalize-superseded.test.ts',
   'packages/backend/tests/rfc248-git-primitives.test.ts',

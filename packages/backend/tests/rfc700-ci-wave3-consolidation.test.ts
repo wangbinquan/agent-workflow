@@ -80,6 +80,7 @@ import { createLogger } from '@/platform/logging/logger'
 import {
   readFixtureCacheReferenceCatalogs,
   serializeReferenceCatalogs,
+  type FixtureReferenceCatalogCacheEntry,
   type ReferenceCatalogs,
 } from '@/platform/persistence/migration/freeze/sourceManifest'
 import type { ProjectionStore } from '@/modules/run-observability/application/projection/ports'
@@ -696,10 +697,23 @@ describe('RFC-700 Wave 2 â€” Migration, Release-Matrix & E2E Consolidation (T2aâ
       const validBytes = serializeReferenceCatalogs(payload)
       writeFileSync(cacheFile, validBytes)
       const originalStat = statSync(cacheFile)
-      const first = readFixtureCacheReferenceCatalogs(cacheFile, chainDigest, 17, [
-        { plan: { digest: planDigest } },
-      ])
+      const memoryCache = new Map<string, FixtureReferenceCatalogCacheEntry>()
+      const first = readFixtureCacheReferenceCatalogs(
+        cacheFile,
+        chainDigest,
+        17,
+        [{ plan: { digest: planDigest } }],
+        memoryCache,
+      )
       expect(first).not.toBeNull()
+      const cachedHit = readFixtureCacheReferenceCatalogs(
+        cacheFile,
+        chainDigest,
+        17,
+        [{ plan: { digest: planDigest } }],
+        memoryCache,
+      )
+      expect(cachedHit).toBe(first)
 
       // Overwrite with same byte length and restore identical mtime/atime.
       const tampered = Buffer.from(validBytes)
@@ -710,9 +724,13 @@ describe('RFC-700 Wave 2 â€” Migration, Release-Matrix & E2E Consolidation (T2aâ
       writeFileSync(cacheFile, tampered)
       utimesSync(cacheFile, originalStat.atime, originalStat.mtime)
 
-      const second = readFixtureCacheReferenceCatalogs(cacheFile, chainDigest, 17, [
-        { plan: { digest: planDigest } },
-      ])
+      const second = readFixtureCacheReferenceCatalogs(
+        cacheFile,
+        chainDigest,
+        17,
+        [{ plan: { digest: planDigest } }],
+        memoryCache,
+      )
       expect(second).toBeNull()
     } finally {
       rmSync(dir, { recursive: true, force: true })

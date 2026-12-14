@@ -172,27 +172,31 @@ export function resolveOpSourceCatalogCacheFile(
   return join(fallbackRoot, 'op-source-catalogs', fileName)
 }
 
-const fixtureCacheReferenceCatalogMemory = new Map<
-  string,
-  { readonly bytes: Buffer; readonly catalogs: ReferenceCatalogs }
->()
+export interface FixtureReferenceCatalogCacheEntry {
+  readonly bytes: Buffer
+  readonly catalogs: ReferenceCatalogs
+}
 
 export function readFixtureCacheReferenceCatalogs(
   cacheFile: string,
   chainDigest: string,
   major: number,
   versions: readonly { readonly plan: { readonly digest: string } }[],
+  memoryCache?: Map<string, FixtureReferenceCatalogCacheEntry>,
 ): ReferenceCatalogs | null {
   try {
     const bytes = readFileSync(cacheFile)
-    const key = `${chainDigest}|${major}|${versions.map((v) => v.plan.digest).join(',')}`
-    const cached = fixtureCacheReferenceCatalogMemory.get(key)
+    const key =
+      memoryCache !== undefined
+        ? `${chainDigest}|${major}|${versions.map((v) => v.plan.digest).join(',')}`
+        : ''
+    const cached = memoryCache?.get(key)
     if (cached && cached.bytes.equals(bytes)) {
       return cached.catalogs
     }
     const parsed = parseAndVerifyReferenceCatalogs(bytes, chainDigest, major, versions)
-    if (parsed) {
-      fixtureCacheReferenceCatalogMemory.set(key, { bytes, catalogs: parsed })
+    if (parsed && memoryCache !== undefined) {
+      memoryCache.set(key, { bytes, catalogs: parsed })
     }
     return parsed
   } catch {

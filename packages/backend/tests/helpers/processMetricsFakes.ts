@@ -301,7 +301,9 @@ export function fakeProcessSources(
   let openAlertsSortedIdx: ProcessAlertRow[] | undefined
   let recoveryEventsByTaskIdx: Map<string, ProcessRecoveryEventRow[]> | undefined
   let operationsByKeyIdx: Map<string, ProcessOperation[]> | undefined
-  let identitiesByIdIdx: Map<string, ProcessIdentity> | undefined
+  let identitiesByIdIdx:
+    | Map<string, { readonly entry: ProcessIdentity; readonly order: number }>
+    | undefined
   let hostByTaskIdIdx: Map<string, FakeHostTask> | undefined
   let hostsByRoundIdIdx: Map<string, FakeHostTask[]> | undefined
   let hostsOnlyIdx: FakeHostTask[] | undefined
@@ -363,7 +365,9 @@ export function fakeProcessSources(
       (op) => `${op.subjectKind}\u0000${op.subjectId}`,
     ))
   const getIdentitiesById = () =>
-    (identitiesByIdIdx ??= new Map(data.identities.map((id) => [id.id, id])))
+    (identitiesByIdIdx ??= new Map(
+      data.identities.map((entry, order) => [entry.id, { entry, order }]),
+    ))
   const getHostByTaskId = () => {
     if (hostByTaskIdIdx === undefined) {
       hostByTaskIdIdx = new Map()
@@ -1347,14 +1351,15 @@ export function fakeProcessSources(
         if (immutable) {
           const idx = getIdentitiesById()
           const seen = new Set<string>()
-          const out: ProcessIdentity[] = []
+          const matched: Array<{ readonly entry: ProcessIdentity; readonly order: number }> = []
           for (const id of userIds) {
             if (seen.has(id)) continue
             seen.add(id)
-            const entry = idx.get(id)
-            if (entry !== undefined) out.push(entry)
+            const hit = idx.get(id)
+            if (hit !== undefined) matched.push(hit)
           }
-          return out
+          matched.sort((left, right) => left.order - right.order)
+          return matched.map((hit) => hit.entry)
         }
         return data.identities.filter((identity) => userIds.includes(identity.id))
       },

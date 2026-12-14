@@ -18,6 +18,7 @@ import {
   serializeReferenceCatalogs,
   withOpSourceCatalogBuildLock,
   writeFixtureCacheReferenceCatalogs,
+  type FixtureReferenceCatalogCacheEntry,
   type ReferenceCatalogs,
 } from '@/platform/persistence/migration/freeze/sourceManifest'
 import {
@@ -46,6 +47,7 @@ const repositoryRoot = resolve(join(import.meta.dir, '../../../..'))
 // `build`, custom `admitHistory`, or custom `identity` is supplied (keeping all rfc625 mutation /
 // tamper / isolation tests on the disk materialization path verbatim).
 const inProcessFrozenSourceManifests = new Map<string, SupportedSourceManifest>()
+const fixtureCacheReferenceCatalogMemory = new Map<string, FixtureReferenceCatalogCacheEntry>()
 
 function deepFreezePlain<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
@@ -570,7 +572,13 @@ export async function prepareRfc395SourceManifest(
         verifiedCatalogs = await withOpSourceCatalogBuildLock(
           sharedCatalogFile,
           () =>
-            readFixtureCacheReferenceCatalogs(sharedCatalogFile, opChainDigest, major, versions),
+            readFixtureCacheReferenceCatalogs(
+              sharedCatalogFile,
+              opChainDigest,
+              major,
+              versions,
+              fixtureCacheReferenceCatalogMemory,
+            ),
           async () => {
             const compiled: ReferenceCatalogs['catalogs'][number][] = []
             const compilePool = await resolveCompilePool()

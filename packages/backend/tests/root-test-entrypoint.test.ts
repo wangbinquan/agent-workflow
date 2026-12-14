@@ -458,7 +458,11 @@ describe('repository test entrypoint', () => {
 
   test('logger tests capture through a local sink without mutating process stdout', () => {
     expect(loggerRegression).not.toContain('process.stdout.write =')
-    expect(loggerRegression).toContain('setLoggerStdoutWriterForTest(')
+    const usesDirectSink = loggerRegression.includes('setLoggerStdoutWriterForTest(')
+    const usesScopedSink =
+      loggerRegression.includes('useScopedLogger(') &&
+      loggerRegression.includes('.setStdoutWriter(')
+    expect(usesDirectSink || usesScopedSink).toBe(true)
     expect(loggerRegression).toContain('stdout failure is best-effort')
   })
 
@@ -848,9 +852,12 @@ describe('repository test entrypoint', () => {
       expect(source).toContain('isTaskActive(taskId)')
       expect(source).toContain('afterEach(')
     }
-    expect(remainingLaunchRegressions[0]).toContain(
-      'process.env.AGENT_WORKFLOW_HOME = previousAppHome',
-    )
+    const rfc122Source = remainingLaunchRegressions[0]!
+    const rfc122RestoresAppHome =
+      rfc122Source.includes('process.env.AGENT_WORKFLOW_HOME = previousAppHome') ||
+      (rfc122Source.includes('useScopedEnv(') &&
+        rfc122Source.includes("scopedEnv.set('AGENT_WORKFLOW_HOME'"))
+    expect(rfc122RestoresAppHome).toBe(true)
     expect(remainingLaunchRegressions[1]).toContain('const [taskA, taskB] = await Promise.all([')
     expect(remainingLaunchRegressions[1]).toContain('expect(captured).toEqual([')
 
