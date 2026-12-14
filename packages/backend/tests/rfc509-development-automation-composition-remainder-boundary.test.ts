@@ -1249,7 +1249,9 @@ describe('RFC-509 ④ graph@2 类型包与编解码', () => {
     const runtime = createGraphDeliveryLifecycleRuntimeCodec(codec(log))
     const older = JSON.stringify({ employeeTypeRef: { typeId: 'graph-development', revision: 1 } })
     expect(runtime.buildInitialCaseJson(older)).toBe(codec([]).buildInitialCaseJson(older))
-    const current = JSON.stringify({ employeeTypeRef: GRAPH_DELIVERY_EMPLOYEE_TYPE })
+    const current = JSON.stringify({
+      employeeTypeRef: { typeId: 'graph-development', revision: 2 },
+    })
     const launch = JSON.parse(runtime.buildInitialCaseJson(current)) as {
       primaryContextJson: string
       extra: number
@@ -1258,6 +1260,17 @@ describe('RFC-509 ④ graph@2 类型包与编解码', () => {
       request: { body: 'x', deliveryMode: 'merge-request' },
     })
     expect(launch.extra).toBe(1)
+    const v4 = createGraphDeliveryLifecycleRuntimeCodec(codec([]))
+    const latest = JSON.parse(
+      v4.buildInitialCaseJson(
+        JSON.stringify({
+          employeeTypeRef: GRAPH_DELIVERY_EMPLOYEE_TYPE,
+        }),
+      ),
+    ) as { primaryContextJson: string }
+    expect(JSON.parse(latest.primaryContextJson)).toEqual({
+      request: { body: 'x', deliveryMode: 'merge-request', designVersion: 2 },
+    })
     expect(log).toEqual([
       'core.buildInitialCaseJson',
       'core.buildInitialCaseJson',

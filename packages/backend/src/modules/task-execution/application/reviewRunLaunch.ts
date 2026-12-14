@@ -28,6 +28,7 @@ export type ReviewLaunchInput = Pick<
 
 export function createReviewLaunch(
   input: ReviewLaunchInput,
+  supportsToolFreeReview: (protocol: string) => boolean,
 ): Pick<ReviewRunDependencies, 'method' | 'launch'> {
   return {
     async method(actor, id) {
@@ -71,6 +72,7 @@ export function createReviewLaunch(
             runtime.observationIdentity,
           ),
           registered: !!runtime.observationIdentity,
+          toolFreeReview: supportsToolFreeReview(runtime.protocol),
         })
       }
       return freezeReviewMethod(current.workflow, agents, unavailable)

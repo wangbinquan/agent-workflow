@@ -1172,8 +1172,10 @@ describe('RFC-165 T12 — /tasks/new wizard', () => {
     // Reconstructed from the task: name + description + scratch, and allowClarify
     // false (the agent-single snapshot proves clarify was off). The frozen
     // sourceAgentId selects the exact resource; no name lookup participates.
+    // Keep the source identity even on a scratch relaunch. It is distinct from copying a workspace.
     expect(post.body).toEqual({
       name: 'prior audit',
+      relaunchFromTaskId: 'relaunch-task',
       description: 'audit the auth module',
       scratch: true,
       allowClarify: false,

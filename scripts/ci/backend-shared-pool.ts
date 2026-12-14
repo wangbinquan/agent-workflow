@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (822 files). */
+/** Pure read-only core backend tests (823 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -745,6 +745,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
   'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
   'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
+  'packages/backend/tests/rfc703-paired-evaluation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -1487,6 +1488,9 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/transcode-opencode-rows.test.ts',
   'packages/backend/tests/transition-cas-route-409.test.ts',
 ] as const)
+
+/** Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (0 files). */
+export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([] as const)
 
 /** AST-verified SQLite / dual-engine application batch pool (1418 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
@@ -4043,6 +4047,9 @@ const SQLITE_MIGRATION_BATCH_POOL_SET: ReadonlySet<string> = new Set(
 const SQLITE_INMEMORY_BATCH_POOL_SET: ReadonlySet<string> = new Set(
   SQLITE_INMEMORY_BATCH_POOL_FILES,
 )
+const SQLITE_INMEMORY_CORPUS_CLUSTER_SET: ReadonlySet<string> = new Set(
+  SQLITE_INMEMORY_CORPUS_CLUSTER_FILES,
+)
 const SQLITE_APP_BATCH_POOL_SET: ReadonlySet<string> = new Set(SQLITE_APP_BATCH_POOL_FILES)
 const SQLITE_APP_CORPUS_CLUSTER_SET: ReadonlySet<string> = new Set(SQLITE_APP_CORPUS_CLUSTER_FILES)
 const PURE_SQLITE_UNIT_BATCH_SET: ReadonlySet<string> = new Set(PURE_SQLITE_UNIT_BATCH_FILES)
@@ -4081,6 +4088,10 @@ export function isPureSqliteUnitBatchFile(file: string): boolean {
 
 export function isSqliteAppCorpusClusterFile(file: string): boolean {
   return SQLITE_APP_CORPUS_CLUSTER_SET.has(file)
+}
+
+export function isSqliteInMemoryCorpusClusterFile(file: string): boolean {
+  return SQLITE_INMEMORY_CORPUS_CLUSTER_SET.has(file)
 }
 
 export function isSqliteGitHttpBatchFile(file: string): boolean {

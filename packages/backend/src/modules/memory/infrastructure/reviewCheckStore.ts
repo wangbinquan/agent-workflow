@@ -1,4 +1,4 @@
-import { asc, and, desc, eq, or, like } from 'drizzle-orm'
+import { asc, and, desc, eq, or } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -38,10 +38,16 @@ export function createReviewCheckStore(db: PersistenceDb): CheckStore {
         .limit(1)
       const direct = decode(primary)
       if (direct) return direct
+      // Limit candidate reads by the serialized digest. The decoded source identity below
+      // remains the exact match, including the case of every original identifier.
+      const engine = engineOf(db)
+      const { pattern, escape } = engine.likeEscape(key)
       const aliases = await db
         .select({ snapshotJson: t.snapshotJson })
         .from(t)
-        .where(and(eq(t.repoId, repoId), like(t.snapshotJson, '%' + key + '%')))
+        .where(
+          and(eq(t.repoId, repoId), engine.likeCaseInsensitive(t.snapshotJson, pattern, escape)),
+        )
       return (
         aliases.map(decode).find((row) => row?.sources.some((s) => sourceKey(s) === key)) ?? null
       )

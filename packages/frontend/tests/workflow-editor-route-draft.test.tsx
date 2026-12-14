@@ -491,6 +491,8 @@ describe('WorkflowEditorLoaded RFC-199 draft integration', () => {
     expect(launchButton?.textContent).not.toContain('→')
     expect(screen.getByRole('button', { name: /^校验$|^Validate$/ }).className).toBe('btn')
     expect(screen.getByTestId('workflow-more-actions').classList.contains('btn--sm')).toBe(false)
+    // RFC-703 puts versioned comparisons in the existing secondary actions surface.
+    expect(screen.queryByTestId('evaluation-entry')).toBeNull()
     expect(screen.queryByRole('button', { name: /导出 YAML|Export YAML/ })).toBeNull()
     expect(screen.queryByTestId('workflow-rename-button')).toBeNull()
     expect(screen.queryByTestId('export-package-workflow')).toBeNull()
@@ -500,6 +502,7 @@ describe('WorkflowEditorLoaded RFC-199 draft integration', () => {
 
     fireEvent.click(screen.getByTestId('workflow-more-actions'))
     expect(screen.getByTestId('workflow-actions-dialog')).toBeTruthy()
+    expect(screen.getByTestId('evaluation-entry').closest('.resource-action-list')).not.toBeNull()
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
     // RFC-271 C1：「导出 YAML」已下线。这条断言的意图是「More 打开的是动作对话框
     // 且里面有东西」，不是「必须有导出」。

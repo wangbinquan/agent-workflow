@@ -233,6 +233,20 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     expect(evidence.metrics[0]?.firstQualified).toBe(1)
     expect(evidence.metrics.map((m) => m.humanMs).sort()).toEqual([12000, 16000])
     expect(evidence.metrics[1]?.totalCost).toBeGreaterThan(0)
+    // The gallery and version-level entry reach the same record. Keep Launch and More
+    // visible on the 1280px canvas and never stack a comparison on top of the actions list.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(daemon.baseUrl + '/workflows/' + method.id)
+    const more = page.getByTestId('workflow-more-actions')
+    await expect(more).toBeInViewport({ ratio: 1 })
+    await more.press('Enter')
+    await page.getByTestId('evaluation-entry').press('Enter')
+    await expect(page.getByTestId('workflow-actions-dialog')).toHaveCount(0)
+    await expect(page.getByTestId('evaluation-create')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(page.getByText('Check delivery ' + tag, { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
     const window = { from: Date.now() - 3600000, to: Date.now() + 1000, tzOffset: 0 }
     const scopePath =
       '/api/observability/scopes?from=' + window.from + '&to=' + window.to + '&tzOffset=0'

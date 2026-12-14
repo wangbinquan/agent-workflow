@@ -24,6 +24,8 @@ type OverlayFamily =
   | 'task-execution'
   | 'review-and-clarify'
   | 'graph-development'
+  | 'review-checks'
+  | 'workflow-evaluations'
   | 'memory-and-fusion'
   | 'workgroup'
   | 'shell-navigation'
@@ -64,6 +66,14 @@ const OVERLAY_FAMILY_OWNERS = {
   },
   'review-and-clarify': {
     owner: 'clarify-detail-route.test.tsx',
+    mobileOwner: MOBILE_OWNER,
+  },
+  'review-checks': {
+    owner: 'rfc702-review-checks.test.tsx',
+    mobileOwner: MOBILE_OWNER,
+  },
+  'workflow-evaluations': {
+    owner: 'rfc703-workflow-evaluations.test.tsx',
     mobileOwner: MOBILE_OWNER,
   },
   'graph-development': {
@@ -269,8 +279,40 @@ const OVERLAY_CALLSITES = {
   },
   'features/development-automation/graph-development/GraphDesignWorkspace.tsx': {
     family: 'graph-development',
-    count: 5,
+    count: 6,
   },
+  // RFC-701/702/703 acceptance arrangements, checks, trials and evaluation reports.
+  'features/development-automation/graph-development/GraphArrangements.tsx': {
+    family: 'graph-development',
+    count: 1,
+  },
+  'features/development-automation/graph-development/GraphDecisionReview.tsx': {
+    family: 'graph-development',
+    count: 2,
+  },
+  'features/development-automation/graph-development/GraphRequirementReview.tsx': {
+    family: 'graph-development',
+    count: 2,
+  },
+  'features/review-experiments/CapabilityWorkspace.tsx': {
+    family: 'workflow-evaluations',
+    count: 2,
+  },
+  'features/review-experiments/CheckEditor.tsx': { family: 'review-checks', count: 2 },
+  'features/review-experiments/EvaluationCandidate.tsx': {
+    family: 'workflow-evaluations',
+    count: 2,
+  },
+  'features/review-experiments/EvaluationCases.tsx': { family: 'workflow-evaluations', count: 1 },
+  'features/review-experiments/EvaluationReport.tsx': { family: 'workflow-evaluations', count: 1 },
+  'features/review-experiments/EvaluationReview.tsx': { family: 'workflow-evaluations', count: 1 },
+  'features/review-experiments/EvaluationRun.tsx': { family: 'workflow-evaluations', count: 2 },
+  'features/review-experiments/EvaluationWorkspace.tsx': {
+    family: 'workflow-evaluations',
+    count: 1,
+  },
+  'features/review-experiments/ReviewCheckWorkspace.tsx': { family: 'review-checks', count: 1 },
+  'features/review-experiments/ReviewMaterial.tsx': { family: 'workflow-evaluations', count: 1 },
   // RFC-323: the lane-scoped Adapter resource/binding editor is a compact
   // shared Dialog with its own rendered behavior coverage.
   'components/digital-employees/LaneAdapterBindingDialog.tsx': {

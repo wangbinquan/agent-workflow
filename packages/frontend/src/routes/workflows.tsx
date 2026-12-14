@@ -203,7 +203,7 @@ function WorkflowsPage() {
       title={t('workflows.title')}
       headerActions={
         <>
-          <EvaluationEntry />
+          <EvaluationEntry size="md" />
           <IntentEntryButton
             variant="create"
             hint="workflow"
@@ -212,14 +212,7 @@ function WorkflowsPage() {
           {canCreate && createAction}
         </>
       }
-      emptyAction={
-        canCreate ? (
-          <>
-            <EvaluationEntry />
-            {createAction}
-          </>
-        ) : undefined
-      }
+      emptyAction={canCreate ? createAction : undefined}
       emptyIcon={WORKFLOW_ICON}
       items={items}
       isLoading={isLoading}
@@ -233,6 +226,13 @@ function WorkflowsPage() {
       emptyTestid="workflows-empty"
       loadingTestid="workflows-loading"
     >
+      {/* Without a workflow, creation stays the only empty-state CTA. Reviewers can
+          still retrieve batches assigned before the last workflow disappeared. */}
+      {canCreate && !isLoading && items?.length === 0 && (
+        <div className="form-actions">
+          <EvaluationEntry title={t('workflows.evaluationHistory')} />
+        </div>
+      )}
       {canCreate && (
         <QuickCreateDialog
           open={createSurface === 'quick'}

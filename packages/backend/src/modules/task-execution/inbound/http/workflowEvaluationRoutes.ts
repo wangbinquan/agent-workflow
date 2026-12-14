@@ -17,7 +17,7 @@ import type { Actor } from '../../application/ports/actor'
 import type { WorkflowEvaluations } from '../../application/workflowEvaluations'
 
 const actor = (c: Context) => requestPrincipalOf<Actor>(c)
-const body = (c: Context) => c.req.json().catch(() => null) as Promise<unknown>
+const body = (c: Context): Promise<unknown> => c.req.json<unknown>().catch(() => null)
 function parse<T>(schema: z.ZodType<T>, value: unknown) {
   const parsed = schema.safeParse(value)
   if (!parsed.success)

@@ -252,21 +252,19 @@ export function ImportCheck({ zh, value, change }: Edit<EvaluationCase>) {
             )
           ))}
         {selected && detail.data && detail.data.activeRevision !== selected.activeRevision && (
-          <NoticeBanner tone="warning">
-            {zh
-              ? '检查版本有变化，请刷新后重选。'
-              : 'The active revision changed. Refresh and select it again.'}
-            <button
-              type="button"
-              className="btn btn--sm"
-              onClick={() => {
-                setId('')
-                void choices.refetch()
-              }}
-            >
-              {zh ? '刷新' : 'Refresh'}
-            </button>
-          </NoticeBanner>
+          <ErrorBanner
+            error={null}
+            message={
+              zh
+                ? '检查版本有变化，请刷新后重选。'
+                : 'The active revision changed. Refresh and select it again.'
+            }
+            retryLabel={zh ? '刷新' : 'Refresh'}
+            onRetry={() => {
+              setId('')
+              void choices.refetch()
+            }}
+          />
         )}
       </div>
     </details>

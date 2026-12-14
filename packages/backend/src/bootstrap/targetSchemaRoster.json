@@ -78,6 +78,12 @@
     "definition": "reused"
   },
   {
+    "table": "capability_groups",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
+  },
+  {
     "table": "capability_templates",
     "owner": "code-capability",
     "sources": ["capability_templates"],
@@ -1190,6 +1196,12 @@
     "definition": "reused"
   },
   {
+    "table": "review_checks",
+    "owner": "memory",
+    "sources": [],
+    "definition": "target"
+  },
+  {
     "table": "review_comments",
     "owner": "collaboration",
     "sources": ["review_comments"],
@@ -1525,6 +1537,12 @@
     "table": "workflow_dependency_index",
     "owner": "resource-catalog",
     "sources": ["workflows"],
+    "definition": "target"
+  },
+  {
+    "table": "workflow_evaluations",
+    "owner": "task-execution",
+    "sources": [],
     "definition": "target"
   },
   {

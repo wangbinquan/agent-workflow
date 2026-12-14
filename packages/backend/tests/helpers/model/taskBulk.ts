@@ -109,6 +109,8 @@ export async function bulkSeedTasksWithReposFixture(
           startedAt: spec.startedAt,
           ownerUserId: spec.ownerUserId ?? null,
           catalogVisibility: spec.catalogVisibility ?? 'public',
+          executionPurpose: spec.executionPurpose,
+          relaunchSourceTaskId: spec.relaunchSourceTaskId,
           branchStartedAt: spec.branchStartedAt ?? spec.startedAt,
           parentTaskId: spec.parentTaskId,
           parentNodeRunId: spec.parentNodeRunId,

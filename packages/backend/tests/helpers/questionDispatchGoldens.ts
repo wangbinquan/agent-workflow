@@ -89,6 +89,8 @@ import {
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import type { ProviderHarness } from './eachProvider'
+import { dumpGoldenDb } from './goldenDbSnapshot'
+import { productionTaskSnapshot, clonedProductionStatement } from './productionTaskGolden'
 import { createClarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 
 // ---------------------------------------------------------------- instrumentation
@@ -440,45 +442,14 @@ function borrow(db: PersistenceDb, taskId: string, nodeId: string, iteration = 0
 }
 
 // ---------------------------------------------------------------- recording
-interface RawExecute {
-  execute(query: ReturnType<typeof sql.raw>): Promise<Iterable<unknown>>
-}
-async function tableNames(harness: ProviderHarness): Promise<string[]> {
-  if (harness.applicationBinding.provider === 'sqlite') {
-    const rows = harness.applicationBinding.db.$client
-      .query(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-      )
-      .all() as { name: string }[]
-    return rows.map((row) => row.name)
-  }
-  const rows = await (harness.applicationBinding.db as unknown as RawExecute).execute(
-    sql.raw(
-      "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
-    ),
-  )
-  return [...rows].map((row) => (row as { name: string }).name)
-}
 /** Wall-clock values masked before the difference is taken (see the header). */
 const maskWall = (text: string) =>
   text
     .replace(/\b(?:1[7-9]|[23]\d|40)\d{11}\b/g, '<wall>')
     .replace(/\b20(2[5-9]|[3-9]\d)-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\b/g, '<wallIso>')
+const serializeGoldenRow = (row: unknown) => maskWall(JSON.stringify(clone(row)))
 async function dump(harness: ProviderHarness): Promise<Record<string, string[]>> {
-  const out: Record<string, string[]> = {}
-  for (const name of await tableNames(harness)) {
-    let rows: unknown[]
-    if (harness.applicationBinding.provider === 'sqlite')
-      rows = harness.applicationBinding.db.$client.query(`SELECT * FROM "${name}"`).all()
-    else
-      rows = [
-        ...(await (harness.applicationBinding.db as unknown as RawExecute).execute(
-          sql.raw(`SELECT * FROM "${name}"`),
-        )),
-      ]
-    out[name] = rows.map((row) => maskWall(JSON.stringify(clone(row)))).sort()
-  }
-  return out
+  return await dumpGoldenDb(harness, serializeGoldenRow)
 }
 function diff(before: Record<string, string[]>, after: Record<string, string[]>) {
   const out: Record<string, { removed: string[]; added: string[] }> = {}
@@ -648,8 +619,7 @@ async function call(harness: ProviderHarness, label: string, fn: () => Promise<u
   state.hook = null
   state.busy = null
   const raw = state.recording!.dispatched.map((s) => ({
-    sql: s.sql,
-    values: clone(s.values),
+    ...clonedProductionStatement(s, clone),
     ...(s.failedWith === undefined ? {} : { failedWith: s.failedWith }),
     ...(dispatchedConnection(s) === undefined ? {} : { connection: dispatchedConnection(s) }),
   }))
@@ -663,7 +633,7 @@ async function call(harness: ProviderHarness, label: string, fn: () => Promise<u
     events: windowed.events,
     logs: state.logs,
     outcome,
-    diff: diff(before, after),
+    diff: diff(productionTaskSnapshot(before), productionTaskSnapshot(after)),
   }) as Omit<QuestionDispatchFullRecord, 'label'> & { statements: unknown[]; events: Ev[] }
   for (const table of Object.values(record.diff)) {
     table.removed.sort()

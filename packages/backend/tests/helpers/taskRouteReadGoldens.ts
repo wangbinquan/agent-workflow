@@ -18,6 +18,7 @@
 // message after the route's own prefix (Bun's text) and the message of every schema issue but a custom one (zod's text)
 // — a Bun or zod upgrade does not move the fixture (RFC-682 implementation gate N4).
 import { createHash } from 'node:crypto'
+import { productionTaskStatement } from './productionTaskGolden'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -642,7 +643,10 @@ async function call(harness: ProviderHarness, name: string, run: () => Promise<u
   } finally {
     state.active = false
   }
-  const dispatched = recording.dispatched.map((d) => [d.sql, plain(d.values), d.failedWith ?? null])
+  const dispatched = recording.dispatched.map((d) => {
+    const statement = productionTaskStatement(d)
+    return [statement.sql, plain(statement.values), d.failedWith ?? null]
+  })
   recording.stop()
   state.recording = null
   // SQLite runs a statement when its query is awaited, so the dispatch order is the program's order. On PostgreSQL the

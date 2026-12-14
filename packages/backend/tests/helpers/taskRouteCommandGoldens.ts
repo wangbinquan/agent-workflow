@@ -55,6 +55,8 @@ import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { composeTaskRouteOperations } from '@/modules/task-execution/composition/taskRouteOperations'
 import type { ProviderHarness } from './eachProvider'
+import { dumpGoldenDb } from './goldenDbSnapshot'
+import { productionTaskSnapshot, clonedProductionStatement } from './productionTaskGolden'
 import type { Actor } from './auth/actor'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { HistoryRestrictionRequest } from '@/platform/contracts/historyRestriction'
@@ -603,37 +605,9 @@ const actor = {
 interface RawExecute {
   execute(query: ReturnType<typeof sql.raw>): Promise<Iterable<unknown>>
 }
-async function tableNames(harness: ProviderHarness): Promise<string[]> {
-  if (harness.applicationBinding.provider === 'sqlite') {
-    const rows = harness.applicationBinding.db.$client
-      .query(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
-      )
-      .all() as { name: string }[]
-    return rows.map((row) => row.name)
-  }
-  const rows = await (harness.applicationBinding.db as unknown as RawExecute).execute(
-    sql.raw(
-      "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name",
-    ),
-  )
-  return [...rows].map((row) => (row as { name: string }).name)
-}
+const serializeGoldenRow = (row: unknown) => JSON.stringify(clone(row))
 async function dump(harness: ProviderHarness): Promise<Record<string, string[]>> {
-  const out: Record<string, string[]> = {}
-  for (const name of await tableNames(harness)) {
-    let rows: unknown[]
-    if (harness.applicationBinding.provider === 'sqlite')
-      rows = harness.applicationBinding.db.$client.query(`SELECT * FROM "${name}"`).all()
-    else
-      rows = [
-        ...(await (harness.applicationBinding.db as unknown as RawExecute).execute(
-          sql.raw(`SELECT * FROM "${name}"`),
-        )),
-      ]
-    out[name] = rows.map((row) => JSON.stringify(clone(row))).sort()
-  }
-  return out
+  return await dumpGoldenDb(harness, serializeGoldenRow)
 }
 function diff(before: Record<string, string[]>, after: Record<string, string[]>) {
   const out: Record<string, { removed: string[]; added: string[] }> = {}
@@ -752,15 +726,14 @@ async function call(
   }
   state.active = false
   const statements = state.recording!.dispatched.map((s) => ({
-    sql: s.sql,
-    values: clone(s.values),
+    ...clonedProductionStatement(s, clone),
     ...(s.failedWith === undefined ? {} : { failedWith: s.failedWith }),
   }))
   state.recording!.stop()
   state.recording = null
   state.script = {}
   const after = await dump(harness)
-  const changes = diff(before, after)
+  const changes = diff(productionTaskSnapshot(before), productionTaskSnapshot(after))
   const record = numberDigests(
     normalize({ outcome, statements, events: state.events, logs: state.logs, diff: changes }),
   ) as {

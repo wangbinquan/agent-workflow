@@ -46,6 +46,8 @@ export type DeclarationFace = keyof DeclaredInjectionManifest
  * copy of each value, which is exactly what this RFC exists to kill.
  */
 export interface RuntimeDriverCapabilities {
+  /** Driver accepts a review agent with every tool permission denied. Opt in explicitly. */
+  readonly toolFreeReview?: true
   /**
    * Where this runtime's startup inventory comes from. The runner switches on
    * this (C2) instead of the `readInventory !== undefined` proxy; a third

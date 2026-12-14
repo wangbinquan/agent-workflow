@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import inventory from './fixtures/rfc395-column-destinations.json'
+import { productionTaskSnapshot, productionTaskStatement } from './helpers/productionTaskGolden'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   agentFixture,
@@ -40,6 +41,50 @@ const specs = {
   workflows: 'workflow',
   clarify_rounds: 'clarifyRound',
 }
+test('RFC-702/703 retain the full legacy row and SQL evidence and reject drift in the extensions', () => {
+  const task = {
+    id: 'one',
+    name: 'name',
+    execution_purpose: 'production',
+    relaunch_source_task_id: null,
+  }
+  const encoded = (row: unknown) => ({ tasks: [JSON.stringify(row)] })
+  expect(productionTaskSnapshot(encoded(task))).toEqual(encoded({ id: 'one', name: 'name' }))
+  for (const row of [
+    { ...task, execution_purpose: 'evaluation' },
+    { ...task, relaunch_source_task_id: 'one' },
+    { id: 'one' },
+  ]) {
+    expect(() => productionTaskSnapshot(encoded(row))).toThrow('Legacy task')
+  }
+  const columns =
+    '"branch_started_at", "workspace_root_ref", "execution_purpose", "relaunch_source_task_id"'
+  const current = 'select "id", ' + columns + ' from "tasks" where "name" = ?'
+  const values = ['record']
+  const legacy =
+    'select "id", "branch_started_at", "workspace_root_ref" from "tasks" where "name" = ?'
+  expect(productionTaskStatement({ sql: current, values })).toEqual({ sql: legacy, values })
+  expect(() => productionTaskStatement({ sql: legacy, values })).toThrow('Missing task purpose')
+  expect(() =>
+    productionTaskStatement({ sql: current.replace('"execution_purpose", ', ''), values }),
+  ).toThrow()
+  expect(
+    productionTaskStatement({ sql: current.replace('"name"', '"status"'), values }),
+  ).not.toEqual({ sql: legacy, values })
+  const insert = 'insert into "tasks" (' + columns + ') values (?, ?, ?, null)'
+  expect(() => productionTaskStatement({ sql: insert, values: [4, null, 'evaluation'] })).toThrow()
+  expect(() =>
+    productionTaskStatement({
+      sql: insert.replace(', null)', ', ?)'),
+      values: [4, null, 'production', 'source'],
+    }),
+  ).toThrow()
+  expect(productionTaskStatement({ sql: insert, values: [4, null, 'production'] })).toEqual({
+    sql: 'insert into "tasks" ("branch_started_at", "workspace_root_ref") values (?, ?)',
+    values: [4, null],
+  })
+})
+
 test('inventory covers every bootstrap contract column once and each settable destination has a public spec field', () => {
   const columns = frozenEpoch1Registry.tables
     .filter((t) => t.id in specs)

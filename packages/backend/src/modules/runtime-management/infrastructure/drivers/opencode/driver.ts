@@ -32,6 +32,7 @@ export const opencodeDriver: RuntimeDriver = {
   // (plugins injected but key-domain-mismatched ⇒ unobservable; tools/
   // droppedParams never produced ⇒ unsupported).
   capabilities: {
+    toolFreeReview: true,
     startupObservation: 'inventory-file',
     observationRequiresFreshRun: true,
     declarationFaces: {

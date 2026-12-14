@@ -28,7 +28,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown) {
     })
   return result.data
 }
-const body = (c: Context) => c.req.json().catch(() => null) as Promise<unknown>
+const body = (c: Context): Promise<unknown> => c.req.json<unknown>().catch(() => null)
 export function mountReviewCheckRoutes(app: Hono, checks: ReviewChecks) {
   registerRoute(
     app,

@@ -518,6 +518,14 @@ describe('/workflows gallery assembly (T3)', () => {
     expect(within(empty).getByTestId('workflow-new-button')).toBeTruthy()
     const header = screen.getByRole('banner')
     expect(within(header).queryByTestId('workflow-new-button')).toBeNull()
+    // A missing/deleted workflow must not strand comparisons already assigned for review.
+    expect(screen.getAllByTestId('evaluation-entry')).toHaveLength(1)
+    expect(within(header).queryByTestId('evaluation-entry')).toBeNull()
+    expect(header.querySelector('.page__actions')).toBeNull()
+    expect(screen.getByTestId('evaluation-entry').textContent).toBe(
+      enUS.workflows.evaluationHistory,
+    )
+    expect(within(empty).queryByTestId('evaluation-entry')).toBeNull()
     expect(within(header).queryByTestId('import-package-entry')).toBeNull()
     expect(
       within(empty).getByTestId('workflow-new-button').classList.contains('btn--primary'),

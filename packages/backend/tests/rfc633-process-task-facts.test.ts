@@ -18,7 +18,8 @@
 //     cursor;
 //   - the id batch rule, and that a list read with no room reads nothing.
 import { describe, expect, test } from 'bun:test'
-import { eq } from 'drizzle-orm'
+import { createReviewRunFacts } from '@/modules/task-execution/infrastructure/reviewRuns'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { createTaskKnowledgeQueries } from '@/modules/task-execution/infrastructure/taskKnowledgeQueries'
 import { repositoryExistsExpression } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { readFileSync } from 'node:fs'
@@ -146,15 +147,44 @@ const groupConfig = (): string =>
   })
 
 describeEachProvider('RFC-633 process task facts for the statistics projection', (harness) => {
+  test('RFC-702/703 target search treats user input as case-insensitive text on both providers', async () => {
+    const db = harness.db
+    await seedBase(db)
+    for (const [id, name] of [
+      ['literal', 'Delivery 30%_OK'],
+      ['other', 'Delivery 302Xok'],
+    ] as const)
+      await seedTask(db, id, {
+        name,
+        repos: [
+          {
+            repoIndex: 0,
+            repoPath: '/tmp/never-read',
+            branch: 'review',
+            worktreePath: '/tmp/never-read',
+          },
+        ],
+      })
+    const facts = createReviewRunFacts(db, createTaskExecutionOwnReadModels(db).executionOutcome)
+    expect((await facts.choices({ q: 'DELIVERY' })).map((row) => row.id)).toEqual([
+      'literal',
+      'other',
+    ])
+    expect((await facts.choices({ q: '30%_ok' })).map((row) => row.id)).toEqual(['literal'])
+    expect((await facts.choices({ q: 'other' })).map((row) => row.id)).toEqual(['other'])
+  })
   test('RFC-702/703: only production reaches backfill, live statistics, injection and distillation', async () => {
     const db = harness.db
     await seedBase(db)
     const { tasks } = tablesOf(db)
     const ids = ['production', 'check-trial', 'evaluation'] as const
     for (const purpose of ids) {
-      await seedTask(db, purpose, { ownerUserId: 'u-owner', finishedAt: T0 + 2 * HOUR })
-      if (purpose !== 'production')
-        await db.update(tasks).set({ executionPurpose: purpose }).where(eq(tasks.id, purpose))
+      await seedTask(db, purpose, {
+        ownerUserId: 'u-owner',
+        finishedAt: T0 + 2 * HOUR,
+        // Exercise the legacy column default for ordinary tasks.
+        executionPurpose: purpose === 'production' ? undefined : purpose,
+      })
     }
     const facts = factsOf(db)
     const memory = createTaskKnowledgeQueries(db, repositoryExistsExpression)

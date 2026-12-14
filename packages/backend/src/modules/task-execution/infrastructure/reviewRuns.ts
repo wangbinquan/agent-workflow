@@ -1,14 +1,22 @@
-import { and, asc, desc, eq, inArray, isNull, like, lt, or } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
+import {
+  isKnownRuntimeKind,
+  runtimeDriverCapabilities,
+} from '@/modules/runtime-management/public/queries'
 import type { ReviewTaskOption } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import type { ReviewRunFacts } from '../application/ports/reviewRuns'
 import type { TaskExecutionOutcomeReadModel } from '../public/types'
 import { taskReadColumns } from './taskRepositorySql'
 import { taskMountWorktreePath } from '../domain/taskMountPath'
 import { getExecutionOutcome } from './executionOutcome'
 import { reviewDigest } from '../domain/reviewExperiment'
+
+export function supportsToolFreeReview(protocol: string): boolean {
+  return isKnownRuntimeKind(protocol) && runtimeDriverCapabilities(protocol).toolFreeReview === true
+}
 
 interface RepoIdentity {
   cachedRepoId: string | null
@@ -48,6 +56,8 @@ export function createReviewRunFacts(
       return !row || row.purpose === 'production'
     },
     async choices(search) {
+      const engine = engineOf(db)
+      const term = search.q ? engine.likeEscape(search.q) : undefined
       const matching = await db
         .select({ id: tasks.id, name: tasks.name, startedAt: tasks.startedAt })
         .from(tasks)
@@ -67,8 +77,11 @@ export function createReviewRunFacts(
                 )
               : undefined,
             search.before ? lt(tasks.startedAt, search.before) : undefined,
-            search.q
-              ? or(like(tasks.name, '%' + search.q + '%'), eq(tasks.id, search.q))
+            term && search.q
+              ? or(
+                  engine.likeCaseInsensitive(tasks.name, term.pattern, term.escape),
+                  eq(tasks.id, search.q),
+                )
               : undefined,
           ),
         )

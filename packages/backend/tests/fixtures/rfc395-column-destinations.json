@@ -1958,7 +1958,9 @@
       "rootTaskId": "root_task_id",
       "invocationDepth": "invocation_depth",
       "branchStartedAt": "branch_started_at",
-      "workspaceRootRef": "workspace_root_ref"
+      "workspaceRootRef": "workspace_root_ref",
+      "executionPurpose": "execution_purpose",
+      "relaunchSourceTaskId": "relaunch_source_task_id"
     },
     "task_definitions": {
       "taskId": "task_id",

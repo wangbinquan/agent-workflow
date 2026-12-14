@@ -68,10 +68,11 @@ export function createTaskRunPorts(
       async admit(input) {
         const taskExecutionIdentity = opts.identityAccess
         const taskExecutionAdmission =
-          await taskExecutionIdentity.delegatedRequests.forTaskExecution({
-            taskId: input.taskId,
-            ownerUserId: input.ownerUserId,
-          })
+          await taskExecutionIdentity.delegatedRequests.forTaskExecution(
+            input.frozenReview === undefined
+              ? input
+              : { taskId: input.taskId, ownerUserId: input.ownerUserId },
+          )
         if (taskExecutionAdmission === null) return null
         return createTaskAgentResourceSession(
           Object.freeze({

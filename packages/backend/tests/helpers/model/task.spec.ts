@@ -45,6 +45,8 @@ export interface TaskFixtureSpec {
   ownerUserId?: string | null
   launchOrigin?: 'manual' | 'scheduled' | 'event' | 'webhook' | 'api'
   catalogVisibility?: 'public' | 'internal'
+  executionPurpose?: 'production' | 'check-trial' | 'evaluation'
+  relaunchSourceTaskId?: string | null
   gitUserName?: string | null
   gitUserEmail?: string | null
   workingBranch?: string | null

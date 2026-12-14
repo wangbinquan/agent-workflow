@@ -105,7 +105,7 @@ describe('Zod 4 API and schema contracts', () => {
       // document may now carry on an imported answer. `graph/design-and-clarify` is the
       // schema printed in the published built-in prompts and keeps its recorded digest
       // (see rfc490-published-graph-prompts.test.ts).
-      'graph/assist': '0f05d3f5e1c38780b0b22ddc4128f1d3a2c5581db0636543219c1db62a490678',
+      'graph/assist': 'ae981312ce7fbf4641f2d92d476f89149828378819c3332c15bd75b013efa35d',
     })
     expect(JSON.stringify(schemas)).not.toContain('"format":"starts_with"')
   })

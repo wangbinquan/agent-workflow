@@ -410,10 +410,13 @@ describe('RFC-395 II-b R1 target contract', () => {
         )
       }
     }
-    expect(Object.keys(nativeTableSets.sqlite.tasks)).toContain('workspaceRootRef')
+    for (const field of ['workspaceRootRef', 'executionPurpose', 'relaunchSourceTaskId']) {
+      expect(Object.keys(nativeTableSets.sqlite.tasks)).toContain(field)
+      expect(Object.keys(nativeTableSets.postgresql.tasks)).toContain(field)
+    }
     expect(
       Object.values(persistenceSchema.tables.find((table) => table.id === 'tasks')!.columns),
-    ).toHaveLength(28)
+    ).toHaveLength(30)
   })
   test('all install paths receive byte-identical seeds, with a single resolved installation time', () => {
     const compiled = (['new-install', 'test-baseline', 'hosted-installation'] as const).map(

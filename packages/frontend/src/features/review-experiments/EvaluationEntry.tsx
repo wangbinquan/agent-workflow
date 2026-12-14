@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   EvaluationCheckRef,
@@ -15,6 +15,7 @@ export interface EvaluationEntryProps {
   evaluationId?: string
   report?: number
   title?: string
+  size?: 'md' | 'sm'
 }
 export interface EvaluationHistoryFilters {
   status: string
@@ -41,11 +42,8 @@ function restore(key: string) {
     return null
   }
 }
-export function EvaluationEntry(props: EvaluationEntryProps) {
-  const { i18n } = useTranslation(),
-    zh = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh')
-  const trigger = useRef<HTMLButtonElement>(null)
-  const key = [
+function entryKey(props: EvaluationEntryProps) {
+  return [
     'workflow-evaluation',
     props.workflowId,
     props.workflowRevision,
@@ -56,7 +54,22 @@ export function EvaluationEntry(props: EvaluationEntryProps) {
     props.evaluationId,
     props.report,
   ].join('/')
-  const [open, setOpen] = useState(() => !!restore(key))
+}
+
+export function hasSavedEvaluation(entry: EvaluationEntryProps) {
+  return !!restore(entryKey(entry))
+}
+
+export function EvaluationDialog({
+  entry,
+  trigger,
+  close,
+}: {
+  entry: EvaluationEntryProps
+  trigger: RefObject<HTMLButtonElement | null>
+  close: () => void
+}) {
+  const key = entryKey(entry)
   function keep(loc: EvaluationLocation | null) {
     try {
       if (loc) window.sessionStorage.setItem(key, JSON.stringify(loc))
@@ -66,11 +79,32 @@ export function EvaluationEntry(props: EvaluationEntryProps) {
     }
   }
   return (
+    <Suspense fallback={<LoadingState size="compact" />}>
+      <Workspace
+        entry={entry}
+        trigger={trigger}
+        initial={restore(key)}
+        keep={keep}
+        close={() => {
+          keep(null)
+          close()
+        }}
+      />
+    </Suspense>
+  )
+}
+
+export function EvaluationEntry(props: EvaluationEntryProps) {
+  const { i18n } = useTranslation(),
+    zh = (i18n.resolvedLanguage ?? i18n.language).startsWith('zh')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(() => hasSavedEvaluation(props))
+  return (
     <>
       <button
         ref={trigger}
         type="button"
-        className="btn btn--sm"
+        className={props.size === 'md' ? 'btn' : 'btn btn--sm'}
         onClick={() => setOpen(true)}
         data-testid="evaluation-entry"
       >
@@ -83,20 +117,7 @@ export function EvaluationEntry(props: EvaluationEntryProps) {
               ? '对照评测'
               : 'Compare workflows')}
       </button>
-      {open && (
-        <Suspense fallback={<LoadingState size="compact" />}>
-          <Workspace
-            entry={props}
-            trigger={trigger}
-            initial={restore(key)}
-            keep={keep}
-            close={() => {
-              keep(null)
-              setOpen(false)
-            }}
-          />
-        </Suspense>
-      )}
+      {open && <EvaluationDialog entry={props} trigger={trigger} close={() => setOpen(false)} />}
     </>
   )
 }

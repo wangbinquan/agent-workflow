@@ -23,6 +23,7 @@
 // statement hash, and every run of consecutive `wg.assignment.updated` / `node.status` frames is kept sorted by its id
 // (the order of the runs against the other events is kept).
 import { createHash } from 'node:crypto'
+import { productionTaskStatement } from './productionTaskGolden'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { mintNodeRun } from '@/modules/task-execution/infrastructure/legacyNodeRunMint'
@@ -1080,8 +1081,7 @@ export async function recordRoomGolden(
       const statements = recording.dispatched
         .filter((statement) => isRoomStatement(statement.sql))
         .map((statement) => ({
-          sql: statement.sql,
-          values: statement.values,
+          ...productionTaskStatement(statement),
           ...(statement.failedWith === undefined ? {} : { failedWith: statement.failedWith }),
         }))
       recording.stop()

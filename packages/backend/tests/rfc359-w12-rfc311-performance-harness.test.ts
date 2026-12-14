@@ -167,11 +167,27 @@ describeEachProvider('RFC-311 performance corpus real database', (harness) => {
     const persistedRuns = await readStoredNodeRunRows(harness.db)
     expect(persistedRuns.every((row) => Number.isSafeInteger(row.seq))).toBe(true)
     // Target storage goldens are derived from corpus facts and target defaults; logical digests above stay unchanged.
+    // RFC-702/703 extend only the task columns on this production corpus. Keep proof
+    // of the entire pre-extension row set as well as the new all-column contract.
+    const taskRows = await harness.db.select().from(tasks).orderBy(tasks.id)
+    expect(taskRows.length).toBeGreaterThan(0)
+    expect(
+      taskRows.every(
+        (row) => row.executionPurpose === 'production' && row.relaunchSourceTaskId === null,
+      ),
+    ).toBe(true)
+    expect(
+      allColumnDigest(
+        taskRows.map(
+          ({ executionPurpose: _purpose, relaunchSourceTaskId: _source, ...row }) => row,
+        ),
+      ),
+    ).toBe('62e6d84daaef551844ca409f39ac3fb6a304955a9ae39050b50f2478d582ae85')
     expect({
       cachedRepos: allColumnDigest(
         await harness.db.select().from(cachedRepos).orderBy(cachedRepos.id),
       ),
-      tasks: allColumnDigest(await harness.db.select().from(tasks).orderBy(tasks.id)),
+      tasks: allColumnDigest(taskRows),
       nodeRuns: allColumnDigest(await harness.db.select().from(nodeRuns).orderBy(nodeRuns.id)),
       nodeRunEvents: allColumnDigest(
         await harness.db.select().from(nodeRunEvents).orderBy(nodeRunEvents.id),
@@ -181,7 +197,7 @@ describeEachProvider('RFC-311 performance corpus real database', (harness) => {
       ),
     }).toEqual({
       cachedRepos: '049c5274754fbad8f36a4e0eab251627306cd73eff6da6d64f329af59c02c75f',
-      tasks: '62e6d84daaef551844ca409f39ac3fb6a304955a9ae39050b50f2478d582ae85',
+      tasks: 'f86d995e0e2eba472445dd42f7e390f6bcfb6eef5299044fb1aa8599f2b73ac9',
       nodeRuns: 'a38ae5d9a0d72f8546134b658a8035beda582a98d003882524cb24581f0fa4be',
       nodeRunEvents: '7cee993669b0192816195d5c2646b36bb098bb18bdb390c95146f8b3cd233bc0',
       webhookDeliveries: 'c706e9dc61a968060cb9fcc103e3bfe04d1998d1f4d4069c0b156c5953d10d59',

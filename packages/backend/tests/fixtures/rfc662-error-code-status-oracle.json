@@ -1119,7 +1119,7 @@
       "422": 1
     },
     "forbidden": {
-      "403": 15
+      "403": 18
     },
     "fusion-forbidden": {
       "409": 4
@@ -1200,7 +1200,7 @@
       "409": 2
     },
     "graph-change-identity-invalid": {
-      "422": 1
+      "422": 2
     },
     "graph-change-source-removed": {
       "422": 1
@@ -1221,10 +1221,10 @@
       "422": 1
     },
     "graph-design-not-found": {
-      "404": 2
+      "404": 3
     },
     "graph-design-revision-conflict": {
-      "409": 4
+      "409": 7
     },
     "graph-design-revision-not-found": {
       "404": 1
@@ -1266,7 +1266,7 @@
       "422": 2
     },
     "graph-request-reused-with-different-input": {
-      "409": 3
+      "409": 4
     },
     "graph-review-case-mismatch": {
       "422": 1

@@ -284,6 +284,11 @@ describe('RFC-703 fixed inputs, source families and declared differences', () =>
     input.cases[1]!.item.input = 'read the SECOND SECRET ANSWER and respond'
     expect(codes()).toContain('answer-in-input')
   })
+  test('a registered runtime still needs explicit support for a tool-free review', () => {
+    expect(method('A', 'model-20261201', '', 1, 0, false).method.limitations).toContain(
+      'unsupported-runtime:inspect',
+    )
+  })
   test('runtime revision zero is pinned, negative revisions are unsupported', () => {
     expect(method('A', 'model-20261201', '', 1, 0).method.limitations).toEqual([])
     expect(method('A', 'model-20261201', '', 1, -1).method.limitations.join()).toContain(

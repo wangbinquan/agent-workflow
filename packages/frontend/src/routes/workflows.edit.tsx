@@ -30,7 +30,7 @@ import { EditorPaletteContent, EditorSidebar } from '@/components/canvas/EditorS
 import { usePrivilegedNodes } from '@/hooks/usePrivilegedNodes'
 import { EdgeInspector } from '@/components/canvas/EdgeInspector'
 import { NodeInspector } from '@/components/canvas/NodeInspector'
-import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
+import { EvaluationDialog, hasSavedEvaluation } from '@/features/review-experiments/EvaluationEntry'
 import { nodeTitle } from '@/components/canvas/nodeTitle'
 import type { InspectorChangeMeta } from '@/components/canvas/inspector/historyMeta'
 import { syncInputDefs } from '@/components/canvas/syncInputDefs'
@@ -113,6 +113,7 @@ type EditorModalSurface =
   | 'inspector'
   | 'starter'
   | 'actions'
+  | 'evaluation'
   | 'rename'
   | 'acl'
   | 'delete'
@@ -328,7 +329,9 @@ export function WorkflowEditorLoaded({
   const workspaceMode = useWorkflowEditorWorkspaceMode()
   const hasPaletteRail = workspaceHasPaletteRail(workspaceMode)
   const hasInspectorRail = workspaceHasInspectorRail(workspaceMode)
-  const [modalSurface, setModalSurface] = useState<EditorModalSurface>('none')
+  const [modalSurface, setModalSurface] = useState<EditorModalSurface>(() =>
+    hasSavedEvaluation({ workflowId, workflowRevision: initial.version }) ? 'evaluation' : 'none',
+  )
   const [exportActionBusy, setExportActionBusy] = useState(false)
   const [connection, setConnection] = useState({ connected: false, connectionEpoch: 0 })
   const controller = useWorkflowEditorDraft({
@@ -919,10 +922,6 @@ export function WorkflowEditorLoaded({
   const headerActions = (
     <>
       <IntentProvenanceBadge resourceType="workflow" resourceId={workflowId} />
-      <EvaluationEntry
-        workflowId={workflowId}
-        workflowRevision={controller.state.serverRevision.version}
-      />
       {/* RFC-324 —— 只读授权者需要知道自己为什么拖不动画布；沉默的只读态与
           「界面坏了」在体感上没有区别。另存为副本的入口走 canCreate，不受影响。 */}
       {workflowAccess.isResolved && !workflowAccess.canEdit && (
@@ -1223,6 +1222,13 @@ export function WorkflowEditorLoaded({
           </Dialog>
         )}
 
+        {modalSurface === 'evaluation' && (
+          <EvaluationDialog
+            trigger={moreTriggerRef}
+            entry={{ workflowId, workflowRevision: controller.state.serverRevision.version }}
+            close={() => setModalSurface('none')}
+          />
+        )}
         <Dialog
           open={modalSurface === 'actions'}
           onClose={() => setModalSurface('none')}
@@ -1261,6 +1267,13 @@ export function WorkflowEditorLoaded({
               variant="action"
               disabled={unsafe || exactActionRef.current !== null}
               disabledReason={t('resourcePackage.saveBeforeExport')}
+            />
+            <ResourceActionItem
+              label={t('editor.compare')}
+              description={unsafe ? t('editor.comparePending') : t('editor.compareHint')}
+              disabled={unsafe || exactActionRef.current !== null}
+              data-testid="evaluation-entry"
+              onClick={() => setModalSurface('evaluation')}
             />
             {canOpenObservation && (
               <ResourceActionItem

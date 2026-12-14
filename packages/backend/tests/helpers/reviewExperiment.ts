@@ -100,6 +100,7 @@ export function method(
   instructions = '',
   revision = 1,
   configurationRevision = revision,
+  toolFreeReview = true,
 ) {
   const agent = {
     id: 'agent-' + id,
@@ -127,7 +128,7 @@ export function method(
       version: revision,
       definition: reviewWorkflowTemplate(agent, instructions),
     },
-    new Map([[agent.id, { agent, runtime, registered: true }]]),
+    new Map([[agent.id, { agent, runtime, registered: true, toolFreeReview }]]),
   )
 }
 export function prepared(

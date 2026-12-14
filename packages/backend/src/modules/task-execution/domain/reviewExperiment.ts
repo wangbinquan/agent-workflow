@@ -68,6 +68,7 @@ export interface ReviewAgentResolution {
   agent: ReviewAgentFacts
   runtime: ReviewRuntimeFacts
   registered: boolean
+  toolFreeReview: boolean
 }
 
 function methodShape(definition: WorkflowDefinition): string[] {
@@ -161,12 +162,7 @@ export function freezeReviewMethod(
       return n
     }
     const { agent, runtime } = resolved
-    if (
-      !agent.runtime ||
-      !resolved.registered ||
-      !runtime.identity ||
-      runtime.protocol !== 'opencode'
-    )
+    if (!agent.runtime || !resolved.registered || !runtime.identity || !resolved.toolFreeReview)
       limitations.push('unsupported-runtime:' + id)
     if (!runtime.model || /(^|[/:_-])(default|latest|auto|preview)$/iu.test(runtime.model))
       limitations.push('floating-model:' + id)

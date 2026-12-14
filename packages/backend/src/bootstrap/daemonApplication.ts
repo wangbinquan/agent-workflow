@@ -877,11 +877,11 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     realtime: realtimeTopics.intentSessions,
   })
   const http = composeProviderAppComposition({
+    historyRestrictions: gateHistoryRestrictions,
     workspaceQueries,
     reviewRuns,
     reviewChecks,
     workflowEvaluations,
-    historyRestrictions: gateHistoryRestrictions,
     codeHistory,
     repositoryBatchImports,
     repoImportRealtime: realtimeTopics.repoImport,
