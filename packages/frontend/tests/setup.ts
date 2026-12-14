@@ -270,6 +270,9 @@ async function restoreWorkerBaseline(options?: {
 }): Promise<void> {
   if (vi.isFakeTimers()) vi.useRealTimers()
   cleanup()
+  // Clear raw `document.body.appendChild(...)` nodes left behind by non-RTL tests (e.g. anchor.test.ts)
+  // AFTER `cleanup()` has safely unmounted all React roots and portals.
+  document.body.replaceChildren()
   if (!options?.skipPointerRelease) {
     releaseReactPointerState()
   }

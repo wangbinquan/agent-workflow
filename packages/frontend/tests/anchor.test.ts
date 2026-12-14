@@ -6,7 +6,11 @@
 // guarantee the client produces a well-formed anchor so the backend isn't
 // rejecting on shape.
 
-import { describe, expect, test, beforeEach } from 'vitest'
+import { afterEach, describe, expect, test, beforeEach } from 'vitest'
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
 import {
   anchorKey,
   computeAnchorFromSelection,

@@ -278,6 +278,34 @@ export async function startSourceDaemon(
       login = (await request('/api/auth/login', 'POST', { ...credentials, password })) as Row
       token = String(login.sessionToken)
     }
+    // RFC-170 / RFC-700: `resource-reverify` runs detached post-ready while the skill availability
+    // gate hides unverified managed skills. When `startSourceDaemon` skips the old full 110-table
+    // snapshot and `checkApiExpectations` fires parallel GETs immediately after login, wait for
+    // the detached reverify step to finish so `/api/skills/:id` never races boot verification.
+    if (
+      child.output.includes('id=resource-reverify') &&
+      !child.output.includes('boot snapshot reverify')
+    ) {
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          child.process.stdout.off('data', check)
+          child.process.stderr.off('data', check)
+          resolve()
+        }
+        const check = () => {
+          if (child.output.includes('boot snapshot reverify')) finish()
+        }
+        const timer = setTimeout(finish, 10_000)
+        child.process.stdout.on('data', check)
+        child.process.stderr.on('data', check)
+        void child.exited.then(finish, finish)
+        check()
+      })
+    }
     return { request, stop, child }
   } catch (error) {
     // During start-mode checks the parent can still own a delegated auto child.
