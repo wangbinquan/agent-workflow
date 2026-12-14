@@ -1,3 +1,11 @@
+## 2026-12-14 进行中 RFC · 交付复核、检视经验复用与流程评测（Draft）
+
+- [RFC-701 按业务要求复核架构与交付证据](design/RFC-701-delivery-acceptance-review/proposal.md) · P0 业务验收与架构复核工作台，P1 架构决定持续看护。
+- [RFC-702 从检视意见到跨任务检查](design/RFC-702-review-check-reuse/proposal.md) · P0 检视纠偏、反例复用与试用反馈。
+- [RFC-703 工作流对照评测与持续改进](design/RFC-703-workflow-evaluation/proposal.md) · P1 工作流评测与模型升级精简，P2 团队能力视图。
+
+本次只登记提案、技术设计和计划。三个 RFC 均待确认，未授权实施。702 与 703 共用试用和评测用途的约定，先落地者定义，后续复用。既有检查和发布条件不变。
+
 ## 2026-12-13 RFC-294 运行时合同与关闭条件刷新（In Progress）
 
 - 按用户要求刷新 [总纲](design/RFC-294-backend-layered-target-architecture/proposal.md)。保留目标 DAG、18 个目标业务上下文和执行职责。D11 改为按生命周期实例与共享键唯一构造，D21～D24 补事务重放、副作用恢复、变更影响与治理边界。
