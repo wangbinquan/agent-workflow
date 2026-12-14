@@ -596,6 +596,28 @@ export function splitMemoryHeavyUnits(
 
 const MEMORY_HEAVY_BACKEND_TEST_SET: ReadonlySet<string> = new Set(MEMORY_HEAVY_BACKEND_TEST_FILES)
 const SHARED_CORPUS_CLUSTER_SET: ReadonlySet<string> = new Set(SHARED_CORPUS_CLUSTER_FILES)
+export const HIGH_MEMORY_CORPUS_UNIT_MIN_FILES = 20
+
+/**
+ * RFC-700: A worker unit is high-memory (~4.5–5.8 GiB RSS) if it runs any
+ * `MEMORY_HEAVY_BACKEND_TEST_FILES` entry OR a multi-file shared corpus cluster
+ * (`>= 20` `SHARED_CORPUS_CLUSTER_FILES` populating `census.ts` AST caches).
+ * Capping concurrent high-memory units at 2 on `>= 12 GiB` runners (and 1 on `< 12 GiB`)
+ * prevents 3 simultaneous ~5.3 GiB processes from exceeding 16 GiB RAM and swap-thrashing
+ * Core Shard 2/4 into 15s test timeouts.
+ */
+export function isHighMemoryExecutionUnit(unit: ShardExecutionUnit): boolean {
+  if (unit.files.some((file) => MEMORY_HEAVY_BACKEND_TEST_SET.has(file))) return true
+  if (unit.isolate) return false
+  let corpusCount = 0
+  for (const file of unit.files) {
+    if (SHARED_CORPUS_CLUSTER_SET.has(file)) {
+      corpusCount++
+      if (corpusCount >= HIGH_MEMORY_CORPUS_UNIT_MIN_FILES) return true
+    }
+  }
+  return false
+}
 
 export const SHARED_READONLY_REGULAR_TARGET_FILES = 60
 export const SHARED_READONLY_CORPUS_TARGET_FILES = 85
@@ -1496,13 +1518,17 @@ export async function runBackendShard(
         }
       }
     } else {
-      // RFC-635 B6: Slot-aware dual-semaphore dispatcher eliminating head-of-line blocking.
+      // RFC-635 B6 / RFC-700: Slot-aware multi-semaphore dispatcher eliminating head-of-line
+      // blocking for both PG slots (`pgWorkers`) and high-memory AST/program units (`highMemoryLimit`).
       // `pending` is filled per phase below: first the exclusive units, then all the others.
       const pending: number[] = []
       const freePgSlots = [...createdSlots]
-      const pgSlotWaiters: Array<() => void> = []
+      const unitIsHighMemory = units.map((unit) => isHighMemoryExecutionUnit(unit))
+      const highMemoryLimit = totalMemoryBytes < LOW_MEMORY_RUNNER_BYTES ? 1 : 2
+      let activeHighMemory = 0
+      const slotWaiters: Array<() => void> = []
       const wakeAllWaiters = () => {
-        while (pgSlotWaiters.length > 0) pgSlotWaiters.shift()!()
+        while (slotWaiters.length > 0) slotWaiters.shift()!()
       }
       const exitCodes: number[] = Array.from({ length: units.length }, () => 0)
 
@@ -1515,27 +1541,30 @@ export async function runBackendShard(
         while (pending.length > 0) {
           let pickPos = -1
           let acquiredSlot: { slotIndex: number; dbName: string; slotUrl: string } | undefined
+          let acquiredHighMemory = false
 
-          if (!pgBaseUrl || freePgSlots.length > 0) {
-            pickPos = 0
-            const candidate = units[pending[0]!]!
-            if (pgBaseUrl && candidate.usesPg) {
-              acquiredSlot = freePgSlots.shift()!
-            }
-          } else {
-            // All PG slots are currently busy: skip head-of-line PG units and dispatch the
-            // heaviest non-PG unit so CPU workers stay saturated.
-            pickPos = pending.findIndex((unitIdx) => !units[unitIdx]!.usesPg)
-            if (pickPos === -1) {
-              await new Promise<void>((resolveWait) => pgSlotWaiters.push(resolveWait))
-              continue
-            }
+          pickPos = pending.findIndex((unitIdx) => {
+            const candidate = units[unitIdx]!
+            if (pgBaseUrl && candidate.usesPg && freePgSlots.length === 0) return false
+            if (unitIsHighMemory[unitIdx] && activeHighMemory >= highMemoryLimit) return false
+            return true
+          })
+          if (pickPos === -1) {
+            await new Promise<void>((resolveWait) => slotWaiters.push(resolveWait))
+            continue
           }
 
           const idx = pending.splice(pickPos, 1)[0]!
+          const unit = units[idx]!
+          if (pgBaseUrl && unit.usesPg) {
+            acquiredSlot = freePgSlots.shift()!
+          }
+          if (unitIsHighMemory[idx]) {
+            activeHighMemory++
+            acquiredHighMemory = true
+          }
           if (pending.length === 0) wakeAllWaiters()
 
-          const unit = units[idx]!
           const meta = unitTimings[idx]!
           if (meta.coverageDir) mkdirSync(meta.coverageDir, { recursive: true })
           const effectiveTimeoutMs =
@@ -1589,6 +1618,10 @@ export async function runBackendShard(
               } catch (error) {
                 cleanupErrors.push(error instanceof Error ? error : new Error(String(error)))
               }
+            }
+            if (acquiredHighMemory) {
+              activeHighMemory--
+              wakeAllWaiters()
             }
             if (acquiredSlot) {
               freePgSlots.push(acquiredSlot)

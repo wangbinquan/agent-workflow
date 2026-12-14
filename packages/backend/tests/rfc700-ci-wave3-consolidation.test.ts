@@ -55,6 +55,7 @@ import {
 } from '../../../scripts/ci/run-backend-frontend-contract-tests'
 import {
   buildShardExecutionUnits,
+  isHighMemoryExecutionUnit,
   MEMORY_HEAVY_BACKEND_TEST_FILES,
   SHARED_PG_MIGRATION_EACH_PROVIDER_BATCH_TARGET_FILES,
   SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES,
@@ -280,6 +281,35 @@ describe('RFC-700 Wave 1 — Scheduling & Nightly (T1a–T1d)', () => {
     expect(degenerate.length).toBeGreaterThan(0)
     expect(degenerate.every((c) => c.files.length > 0)).toBe(true)
     expect(degenerate.flatMap((c) => c.files).sort()).toEqual([...onlyHeavy].sort())
+    // High-memory AST/program unit detector flags memory-heavy files and >=20-file shared corpus chunks,
+    // while leaving regular shared/isolated units unconstrained so light workers stay saturated.
+    expect(
+      isHighMemoryExecutionUnit({
+        label: 'heavy',
+        isolate: false,
+        files: [heavy[0]!],
+        weightMs: 80_000,
+        usesPg: false,
+      }),
+    ).toBe(true)
+    expect(
+      isHighMemoryExecutionUnit({
+        label: 'shared-readonly-1',
+        isolate: false,
+        files: corpusSample.slice(0, 81),
+        weightMs: 100_000,
+        usesPg: false,
+      }),
+    ).toBe(true)
+    expect(
+      isHighMemoryExecutionUnit({
+        label: 'shared-readonly-3',
+        isolate: false,
+        files: regularSample.slice(0, 50),
+        weightMs: 15_000,
+        usesPg: false,
+      }),
+    ).toBe(false)
   })
 
   test('T1b: 2-stage PG-first planBackendShards balances PG loads on migration & all while keeping core single-stage and deterministic', () => {
