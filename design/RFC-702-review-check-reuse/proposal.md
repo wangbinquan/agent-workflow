@@ -1,6 +1,6 @@
 # RFC-702 从检视意见到跨任务检查
 
-> 状态：In Progress（2026-12-14 获批实施）。P0 检视纠偏、反例复用与试用反馈。
+> 状态：Done（2026-12-14 获批并完成，见[使用与验收记录](./acceptance.md)）。P0 检视纠偏、反例复用与试用反馈。
 > 产品提案 · [技术设计](./design.md) · [界面交互](./design.md#interaction) · [实施计划](./plan.md)
 
 > [使用与验收](./acceptance.md) · [实现检视](./implementation-gate.md)

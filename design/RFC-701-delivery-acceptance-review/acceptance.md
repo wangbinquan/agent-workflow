@@ -27,3 +27,15 @@
 - 本地 SQLite 和 PostgreSQL 17 的图研发与相关兼容用例共 400 项通过，涉及 `rfc396-*`、`rfc701-*`、`rfc507-graph-*` 和 `rfc628-graph-catalog`。双引擎只用于声明了双库的测试。
 - 浏览器使用单二进制测试构建，含预约、异步通知、已有模块、图形选择、MR 修复五条旅程。用本地代码托管、CI 和模型测试适配器再现 F4 条件。托管验证覆盖工作区接口和原始材料，未经外部生产项目部署，未对历史 MR 发起操作。
 - 六个新增设计接口覆盖要求复核、代码、决定来源、决定动作、MR 观察写入与材料读取。路由日志核对实际调用，结果正确性由对应断言核对。
+
+### 保存 MR 观察后的键盘操作
+
+[macOS 的浏览器轨迹](https://github.com/wangbinquan/agent-workflow/actions/runs/49307445903/job/151739892730)显示，保存请求成功后，复核列表先显示「通过」，Case 仍在刷新。提交窗口还拥有焦点，用例已向窗口背后的「查看材料」发送回车，浏览器没有发出读取材料的请求。
+
+[修正后的旅程](../../e2e/rfc396-graph-care-repair.spec.ts)等待提交窗口关闭并核对焦点回到「补充 MR 观察」。再用回车打开「查看材料」，核对原始记录中的 MR 提交哈希。按 Escape 后，焦点回到「查看材料」，所选检查保持不变。本机 Chromium、WebKit 各复验通过，未加固定延时或延长超时。
+
+## 主干验证
+
+三项 RFC 的功能和交互改进均已合入，提交 [`4622353be`](https://github.com/wangbinquan/agent-workflow/commit/4622353bed238e38341d0ee2188f24cbc3cc01c5) 的 [完整 CI（28/28 个适用作业）](https://github.com/wangbinquan/agent-workflow/actions/runs/49318441033) 通过。按验证范围跳过 3 个作业。覆盖八个迁移分片、真实 PostgreSQL、前后端测试和 Linux、Windows、macOS 浏览器。
+
+[0561999c2 的后端第 4 分片](https://github.com/wangbinquan/agent-workflow/actions/runs/49300687051/job/151691985473)发现测试分组缺项。提交 `c011eed6a` 补齐六个登记和两处计数，七个新增测试文件均已各归入一个组。[该次 CI](https://github.com/wangbinquan/agent-workflow/actions/runs/49307445903) 的 macOS 作业前两次未分配到执行机，第三次执行发现 MR 材料的键盘用例过早操作。随后只修改该用例，核对弹窗关闭与焦点恢复，生产代码保持不变。

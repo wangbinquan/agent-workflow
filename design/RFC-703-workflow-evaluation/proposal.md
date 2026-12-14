@@ -1,6 +1,6 @@
 # RFC-703 工作流对照评测与持续改进
 
-> 状态：In Progress（2026-12-14 获批实施）。P1 工作流评测与模型升级精简，P2 团队能力视图。
+> 状态：Done（2026-12-14 获批并完成，见[使用与验收记录](./acceptance.md)）。P1 工作流评测与模型升级精简，P2 团队能力视图。
 > 产品提案 · [技术设计](./design.md) · [界面交互](./design.md#interaction) · [实施计划](./plan.md)
 
 > [使用与验收](./acceptance.md) · [实现检视](./implementation-gate.md)

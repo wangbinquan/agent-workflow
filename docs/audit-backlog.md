@@ -70,6 +70,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 **现象**：RFC-656 实现门在 PostgreSQL 15.20 上跑升级矩阵分片与 `rfc395-o3-owner-facts`：4 例与两个矩阵分片因 `function pg_input_is_valid(text, unknown) does not exist` 失败，HEAD 上同样如此；
 16 / 17 / 18 正常。**待办（owner：用户指定）**：要么把最低版本提到 16 并让预检拒绝 15，要么去掉对该函数的依赖。
 
+2026-12-14 在 `0561999c2` 的 [RFC-702/703 托管检视](../packages/backend/tests/rfc703-hosted-material.test.ts) 与原 [RFC-630 过程事实](../packages/backend/tests/rfc630-process-facts.test.ts) 用例中再次复现。两者在准备第一条任务、回读完整任务投影时执行了相同 SQL。PostgreSQL 15 均在第 6903 个字符报 `42883`，16 均通过。错误发生在托管检视操作之前。[分版本验收记录](../design/RFC-703-workflow-evaluation/acceptance.md)保留了失败项。
+
 ## `runGit` 带 signal / 超时的读法只等 stdout 250 毫秒，高负载下把成功的 git 命令读成“退出 0、无输出”（2026-11-16，RFC-499 集中验证实测，未修）
 
 **现象**：本机高负载（10 核，1 分钟负载 40～50）下，RFC-499 的复跑里 `single-nonroot-member-workspace` 候选与对照各红一例，都是任务准备在 git 上失败、由准备绑定的 `space()` 重放落库的错误：
@@ -5655,7 +5657,9 @@ CrewStation 侧行为，只记录）；AW 的 Case 恢复不依赖它结束，�
 `durable task owner heartbeat was fenced`，到 02:50 已有 326 条。被 fence 的心跳不可能再成功，可在首次 fence 时停掉定时器
 （临时性错误仍保留续租，避免停机途中租约过期被别处认领）。
 
-## RFC-396：真实设计员会把只能在交付后核对的条件写成实现依据里的人工义务，验证门因此卡死（2026-10-28，企业与托管验收各撞一次，未处置）
+## RFC-396：真实设计员会把只能在交付后核对的条件写成实现依据里的人工义务，验证门因此卡死（2026-10-28，企业与托管验收各撞一次，2026-12-14 已在 graph@4 处置）
+
+**处置结果**　[RFC-701](../design/RFC-701-delivery-acceptance-review/acceptance.md) 把候选检查和 MR 观察分开记录。混写时在「按要求复核」中拆分，两组安排都随设计审核。交付前仍须通过至少一项有效的候选检查，MR 观察按实际提交和事件核实。已用受控托管及流水线应答回归下述两种情形。历史 Case 保持原有规则，以下为当时的复现和绕行记录。
 
 graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**通过（`application/graph-development/platformWorkItems.ts:174-205`，
 未通过时 Case 停在「候选存在失败或未完成的验收项。」）。而真实设计员两次都把交付后的步骤写进了义务：
@@ -5668,8 +5672,8 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
 
 交付后的事（CI、评审、修复、合入或关闭）本来由 MR 看护负责，不该成为实现依据的义务。设计员的语义规则
 （`application/graph-development/toolContracts.ts:9-20` 的 `GRAPH_DESIGN_AUTHORING_RULES`）没有说明义务必须能在候选上于交付前核对；
-人工义务的 `when` 是自由文本，平台也无从判断。可选处置（未立项）：在语义规则里写明义务的时点边界，并在设计导入时拒绝时点在交付之后的
-人工义务；或给义务增加显式阶段，`verify-change` 只要求交付前阶段，交付后阶段转交 MR 看护记账。当前的绕行做法写在
+人工义务的 `when` 是自由文本，平台也无从判断。当时考虑过两种处置。在语义规则里写明义务的时点边界，并在设计导入时拒绝时点在交付之后的
+人工义务；或给义务增加显式阶段，`verify-change` 只要求交付前阶段，交付后阶段转交 MR 看护记账。旧版绕行做法写在
 `design/RFC-396-adaptive-graph-development/usage.md`。
 
 ## RFC-396 托管：证据产物偶发读不到时，证据页把已记录的验收显示为「未知」（2026-10-28，托管验收实撞，未处置）
