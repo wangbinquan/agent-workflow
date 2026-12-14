@@ -262,6 +262,8 @@ export function MultiDocReviewView({
   // multiDocHotkeyAction) so Cmd+W / Shift+Arrow etc. pass through untouched.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Modal controls may render their listbox in a portal outside the dialog.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
       if (paneCapturing) return
       if (dialog !== null) return
       if (

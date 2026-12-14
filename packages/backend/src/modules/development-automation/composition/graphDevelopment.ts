@@ -11,6 +11,7 @@ import type {
   ChangeCandidateParticipant,
 } from '@/modules/source-control/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
+import { createGraphAcceptanceReview } from '../application/graph-development/acceptanceReview'
 import { createGraphDesignCommands } from '../application/graph-development/designCommands'
 import { createGraphDesignQueries } from '../application/graph-development/designQueries'
 import {
@@ -60,6 +61,8 @@ export function composeGraphDevelopment(input: {
   cases: GraphDesignCasePort
   readCase(caseId: string): Promise<{ projectionJson: string }>
   artifacts: EvidenceArtifactPort
+  // Pipeline import and graph design use distinct stores, including on hosted deployments.
+  pipelineArtifacts: Pick<EvidenceArtifactPort, 'getBundle' | 'contents' | 'hasBlob'>
   rounds: EmployeeReactionRoundQueryPort
   humanInputs: GraphHumanInputFacts
   executions: GraphExecutionFacts
@@ -240,6 +243,13 @@ export function composeGraphDevelopment(input: {
     detailProjection,
     progress: { observe: consumption.progress },
     recover: planning.recoverInterrupted,
+    reviews: createGraphAcceptanceReview({
+      ...dependencies,
+      commands,
+      acceptance,
+      readCase: input.readCase,
+      evidenceStore: input.pipelineArtifacts,
+    }),
     basis: acceptance.basis,
     evidence: acceptance.evidence,
     verificationProfiles: acceptance.verificationProfiles,

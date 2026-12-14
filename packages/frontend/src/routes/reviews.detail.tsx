@@ -391,6 +391,8 @@ function ReviewDetailPage() {
       if (mode === 'historical') return
       if (detail.data?.capabilities.canDecide !== true) return
       if (paneCapturing) return
+      // Modal controls may render their listbox in a portal outside the dialog.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
       // Don't hijack typing inside form fields.
       if (
         document.activeElement !== null &&
@@ -539,6 +541,8 @@ function ReviewDetailPage() {
           />
         </div>
         <PriorCommentsSidebar
+          taskId={data.capabilities.scope === 'task' ? data.summary.taskId : undefined}
+          docVersionId={priorVersion.id}
           comments={priorBody.data.comments}
           body={priorBody.data.body}
           versionIndex={priorVersion.versionIndex}

@@ -145,6 +145,7 @@ describe('RFC-371 v2 observation boundaries', () => {
       'observationDefinitions',
       'observationStatisticJobs',
       'observationProjectionState',
+      'capabilityGroups', // RFC-703
     ])
     const importsTables = (unit: SourceUnit) =>
       unit.source.statements.some(

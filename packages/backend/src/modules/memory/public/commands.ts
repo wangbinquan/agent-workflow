@@ -39,7 +39,7 @@ export interface MemoryDistillCommands {
 
 // RFC-434: the memory catalog contract, folded in from the former non-exact `public/catalog`.
 export interface MemoryCatalogCommands {
-  createManual(input: MemoryCreateRequest): Promise<Memory>
+  createManual(input: MemoryCreateRequest, reservedId?: string): Promise<Memory>
   promote(id: string, input: MemoryCandidatePromote, administratorUserId: string): Promise<Memory>
   patch(id: string, input: MemoryPatchRequest, editorUserId?: string): Promise<PatchMemoryResult>
   move(context: CommandContext, id: string, input: MemoryMoveRequest): Promise<MoveMemoryResult>

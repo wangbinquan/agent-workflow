@@ -68,6 +68,7 @@ test('the canonical program declares every step, phase, failure policy and profi
     'scheduled-backup',
     'submodule-refresh',
     'batch-import-gc',
+    'review-experiments',
     'process-insight',
     // RFC-633: the run statistics projection's execution-authority writers.
     'observation-projection',

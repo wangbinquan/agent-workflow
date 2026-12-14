@@ -445,6 +445,7 @@ export async function composeDaemonSession(
     codecs: committedEventCodecs,
     consumers: [
       ...createTaskLifecycleDurableConsumerDefinitions({
+        isProductionTask: runtime.reviewRuns.production,
         events: runtime.eventCenter.commands,
         async closeTerminalGates(taskId, status) {
           await terminalSweep.run({ taskId, cause: `task-${status}` })
@@ -735,6 +736,22 @@ export async function composeDaemonSession(
   })
   // RFC-616: the queue of process-metrics text-theme analyses. One analysis per beat, so one model call at a time;
   // an analysis the previous session left running can no longer finish and is failed before the first beat.
+  const reviewExperimentRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
+    id: 'review-experiments',
+    intervalMs: DAEMON_CADENCE.reviewExperiments,
+    run: async () => {
+      const results = await Promise.allSettled([
+        runtime.reviewChecks.tick(),
+        runtime.workflowEvaluations.tick(),
+      ])
+      for (const result of results) if (result.status === 'rejected') throw result.reason
+    },
+    onError(error) {
+      input.log.warn('Review experiment reconciliation failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    },
+  })
   const processInsightRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'process-insight',
     intervalMs: DAEMON_CADENCE.processInsight,
@@ -868,6 +885,7 @@ export async function composeDaemonSession(
       'scheduled-backup': backupRuntimeFactory,
       'submodule-refresh': submoduleRefreshRuntimeFactory,
       'batch-import-gc': batchImportRuntimeFactory,
+      'review-experiments': reviewExperimentRuntimeFactory,
       'process-insight': processInsightRuntimeFactory,
       'observation-projection': observationProjectionRuntimeFactory,
       'observation-backfill': observationBackfillRuntimeFactory,

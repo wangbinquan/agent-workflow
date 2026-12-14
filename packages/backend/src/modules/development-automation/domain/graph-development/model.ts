@@ -27,6 +27,15 @@ export function graphContentRefs(document: GraphDesignDocument): GraphContentRef
     ...document.models,
     ...document.views,
     ...document.obligations,
+    ...(document.schemaVersion === 2
+      ? document.elements
+          .filter((e) => e.kind === 'requirement')
+          .map((e) => ({
+            id: 'decision-watches:' + graphDigest(e.id),
+            revision: 1,
+            watches: (document.decisionWatches ?? []).filter((w) => w.requirementId === e.id),
+          }))
+      : []),
     ...document.sources.map((source) => ({ ...source, revision: 1 })),
     ...document.elements.map((element) => ({
       id: graphDependencyRefId(element.id),
@@ -111,8 +120,14 @@ export function graphScopeContentRefs(
     for (const obligation of document.obligations)
       if (obligation.elementIds.some((id) => included.has(id))) {
         changed = take(obligation.id) || changed
+        for (const sourceId of obligation.expectation?.sourceIds ?? [])
+          changed = take(sourceId) || changed
         for (const id of [...obligation.elementIds, ...obligation.concernIds])
           changed = take(id) || changed
+      }
+    for (const watch of document.decisionWatches ?? [])
+      if (included.has(watch.requirementId)) {
+        for (const id of watch.dependencyIds) changed = take(id) || changed
       }
     for (const concern of document.concerns)
       if (concern.resolutionIds.some((id) => included.has(id)))
@@ -127,8 +142,13 @@ export function graphScopeContentRefs(
   }
   included.add(`${document.id}:repository`)
   included.add(`${document.id}:scope`)
-  for (const element of document.elements)
-    if (included.has(element.id)) included.add(graphDependencyRefId(element.id))
+  for (const element of document.elements) {
+    if (!included.has(element.id)) continue
+    included.add(graphDependencyRefId(element.id))
+    // Freeze empty lists too. Linking the first decision changes a previously reviewed requirement.
+    if (document.schemaVersion === 2 && element.kind === 'requirement')
+      included.add('decision-watches:' + graphDigest(element.id))
+  }
   return graphContentRefs(document).filter((ref) => included.has(ref.id))
 }
 
@@ -329,6 +349,38 @@ export function validateGraphDocument(input: unknown): GraphIssue[] {
         report('unsupported-behavior-check-model', obligation.id, check.modelId)
     }
   }
+  if (document.schemaVersion === 2) {
+    for (const watch of document.decisionWatches ?? []) {
+      if (all.has(watch.id) || elements.get(watch.requirementId)?.kind !== 'requirement')
+        report('invalid-decision-watch', watch.id, watch.requirementId)
+      all.set(watch.id, watch)
+    }
+    for (const obligation of document.obligations) {
+      references(obligation.id, obligation.expectation.sourceIds, (id) => sources.has(id))
+      const requirements = obligation.elementIds.filter(
+        (id) => elements.get(id)?.kind === 'requirement',
+      )
+      if (obligation.stage === 'mergeRequest' && !requirements.length)
+        report('mr-requirement-missing', obligation.id, 'Attach the observation to a requirement')
+      if (
+        obligation.splitFrom &&
+        !document.obligations.some(
+          (o) =>
+            o.id === obligation.splitFrom?.id &&
+            o.stage === 'candidate' &&
+            o.elementIds.some((id) => requirements.includes(id)),
+        )
+      )
+        report('split-source-missing', obligation.id, obligation.splitFrom.id)
+      for (const element of document.elements) {
+        if (
+          element.kind === 'requirement' &&
+          element.obligationIds.includes(obligation.id) !== requirements.includes(element.id)
+        )
+          report('requirement-obligation-mismatch', obligation.id, element.id)
+      }
+    }
+  }
   return issues
 }
 
@@ -449,7 +501,8 @@ export function applyGraphProposal(
   if (
     document.id !== proposal.designId ||
     document.id !== proposal.document.id ||
-    document.caseId !== proposal.document.caseId
+    document.caseId !== proposal.document.caseId ||
+    document.schemaVersion !== proposal.document.schemaVersion
   )
     throw new Error('graph-proposal-identity-mismatch')
   const changedIds = staleGraphReads(document, proposal.readSet)

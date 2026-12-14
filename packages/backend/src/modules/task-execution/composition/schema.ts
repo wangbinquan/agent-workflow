@@ -24,6 +24,7 @@ export {
   workgroupMemberCursors,
   workgroupMessages,
   tasks,
+  workflowEvaluations,
   taskDefinitions,
   taskLaunchContexts,
   taskWorkspaces,

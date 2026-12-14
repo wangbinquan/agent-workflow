@@ -6,6 +6,7 @@ export {
   observationPrices,
   observationOperations,
   observationInsightAnalyses,
+  capabilityGroups,
 } from '../infrastructure/persistence/schema'
 // RFC-633: the statistics projection's six tables.
 export {

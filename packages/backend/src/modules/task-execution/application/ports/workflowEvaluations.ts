@@ -1,0 +1,31 @@
+import type { EvaluationList, EvaluationPrice, EvaluationSummary } from '@agent-workflow/shared'
+import type {
+  EvaluationMaterial,
+  EvaluationPackage,
+  EvaluationSeries,
+} from '../../domain/evaluationPreview'
+import type { EvaluationRecord } from '../../domain/workflowEvaluation'
+import type { createReviewRuns } from '../reviewRuns'
+import type { Actor } from './actor'
+
+export interface EvaluationStore {
+  get(id: string): Promise<EvaluationRecord | null>
+  existing(request: string): Promise<EvaluationRecord | null>
+  packages(id: string): Promise<EvaluationPackage>
+  series(workflowId: string): Promise<EvaluationSeries[]>
+  open(
+    workflowId: string,
+    request: string,
+    create: (history: EvaluationSeries[]) => { row: EvaluationRecord; packages: EvaluationPackage },
+  ): Promise<EvaluationRecord>
+  update<T>(id: string, apply: (row: EvaluationRecord) => T): Promise<T>
+  list(user: string, query: EvaluationList): Promise<{ items: EvaluationSummary[]; total: number }>
+  pending(): Promise<string[]>
+}
+export interface EvaluationDependencies {
+  store: EvaluationStore
+  runs: Pick<ReturnType<typeof createReviewRuns>, 'plan' | 'target' | 'method' | 'reconcile'>
+  price(runtime: string, model: string, at: number): Promise<EvaluationPrice>
+  check(actor: Actor, id: string, revision: number): Promise<EvaluationMaterial>
+  activeReviewer(id: string): Promise<boolean>
+}

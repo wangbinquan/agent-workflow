@@ -12,7 +12,7 @@ import type { GraphDesignArtifacts } from '../ports/graphDesignArtifacts'
 import type { GraphDesignStore } from '../ports/graphDesignStore'
 import type { GraphVerificationWorkspace, createGraphVerification } from './verification'
 import type { GraphEmployeeContext } from './employeeCodec'
-import { GraphReactionPlanSchema, graphWork } from './reactionMaterial'
+import { GraphReactionPlanSchema, graphWork, requestedVerification } from './reactionMaterial'
 
 interface GraphDeliveryInput {
   work: GraphEmployeeContext
@@ -154,6 +154,7 @@ export function createGraphPlatformWorkItems(deps: {
         ])
         const document = await deps.commands.ensure({
           id: work.designId,
+          designVersion: work.request.designVersion ?? 1,
           caseId: work.caseId,
           repositoryId: work.repositoryId,
           title: (work.request.body?.split('\n')[0] || '研发设计').slice(0, 200),
@@ -181,7 +182,14 @@ export function createGraphPlatformWorkItems(deps: {
                 published: publishedContext(plan.inputEnvelopeJson),
               })) ?? workspace)
             : workspace
+        const requested = await requestedVerification(plan, work.designId, deps)
         result = await deps.verification.run({
+          ...(requested
+            ? {
+                implementationRoundRef: requested.implementationRoundRef,
+                expectedBasisDigest: requested.basisDigest,
+              }
+            : {}),
           designId: work.designId,
           roundRef: plan.roundRef,
           workspace: verificationWorkspace,

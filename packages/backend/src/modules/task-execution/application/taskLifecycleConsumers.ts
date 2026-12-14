@@ -39,6 +39,7 @@ export function taskStatisticsMarkUrgency(
 }
 
 export function createTaskLifecycleDurableConsumerDefinitions(input: {
+  readonly isProductionTask?: (taskId: string) => Promise<boolean>
   readonly events: EventObservationParticipant
   readonly closeTerminalGates: (taskId: string, status: 'done' | 'canceled') => Promise<void>
   readonly notifyChildBudget: (taskId: string, status: TaskStatus) => Promise<void>
@@ -65,6 +66,7 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
       async handle(value) {
         const event = decodeTaskLifecycleCommittedEvent(value)
         if (event.type === 'task.node-statuses-transitioned.v1') return
+        if (input.isProductionTask && !(await input.isProductionTask(event.payload.taskId))) return
         await input.events.observe(
           taskLifecycleObservation({
             taskId: event.payload.taskId,
@@ -150,6 +152,7 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
         if (event.type !== 'task.lifecycle-transitioned.v1') return
         if (event.payload.status !== 'done' && event.payload.status !== 'failed') return
         if (event.payload.continuationHandoff) return
+        if (input.isProductionTask && !(await input.isProductionTask(event.payload.taskId))) return
         await input.enqueueTaskRunDistill(event.payload.taskId)
       },
     },
@@ -193,6 +196,7 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
       settle: 'durable-effect-recorded',
       async handle(value) {
         const event = decodeTaskLifecycleCommittedEvent(value)
+        if (input.isProductionTask && !(await input.isProductionTask(event.payload.taskId))) return
         await input.markStatistics?.([event.payload.taskId], taskStatisticsMarkUrgency(event.type))
       },
     },

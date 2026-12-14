@@ -34,6 +34,7 @@ import { LoadingState } from '@/components/LoadingState'
 import { BannerDismissButton, NoticeBanner } from '@/components/NoticeBanner'
 import { PageHeader } from '@/components/PageHeader'
 import { PageSectionLink, PageSectionNav, type PageSectionGroup } from '@/components/PageSectionNav'
+import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
 import { TableViewport } from '@/components/TableViewport'
 import { TaskSubjectLink } from '@/components/TaskSubjectLink'
 import { WorkflowCanvas, type WorkflowCanvasHandle } from '@/components/canvas/WorkflowCanvas'
@@ -665,6 +666,9 @@ function TaskDetailPage() {
         }
         actions={
           <>
+            {tk.spaceKind !== 'scratch' && tk.spaceKind !== 'internal' && (
+              <ReviewCheckEntry taskId={id} />
+            )}
             <TaskMembersDialogButton taskId={id} />
             <TaskReviewersLinkButton taskId={id} />
             {observationTarget !== null && (

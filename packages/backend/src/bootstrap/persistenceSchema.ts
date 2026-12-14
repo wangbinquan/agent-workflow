@@ -483,6 +483,7 @@ export const {
   memoryDistillJobs,
   memoryScopeMoveEvents,
   memories,
+  reviewChecks,
   committedEventAggregateHeads,
   committedEventDeliveries,
   committedEvents,
@@ -519,6 +520,7 @@ export const {
   observationPrices,
   observationOperations,
   observationInsightAnalyses,
+  capabilityGroups,
   // RFC-633: the statistics projection.
   observationUnits,
   observationUnitFacts,
@@ -567,6 +569,7 @@ export const {
   workgroupMemberCursors,
   workgroupMessages,
   tasks,
+  workflowEvaluations,
   taskDefinitions,
   taskLaunchContexts,
   taskWorkspaces,

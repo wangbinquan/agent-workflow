@@ -62,6 +62,7 @@ export function graphSemanticClosureIds(
           obligation.id,
           ...obligation.elementIds,
           ...obligation.concernIds,
+          ...(obligation.expectation?.sourceIds ?? []),
           ...(obligation.verification.kind === 'execution' && obligation.verification.modelCheck
             ? [obligation.verification.modelCheck.modelId]
             : []),
@@ -123,6 +124,13 @@ export function graphPlanningScope(
   for (const key of collections)
     Object.assign(material, { [key]: document[key].filter((item) => included.has(item.id)) })
   const readIds = new Set(included)
+  if (document.schemaVersion === 2) {
+    material.decisionWatches = (document.decisionWatches ?? []).filter((w) =>
+      included.has(w.requirementId),
+    )
+    for (const e of material.elements)
+      if (e.kind === 'requirement') readIds.add('decision-watches:' + graphDigest(e.id))
+  }
   readIds.add(`${document.id}:scope`)
   readIds.add(`${document.id}:repository`)
   for (const element of material.elements) readIds.add(graphDependencyRefId(element.id))

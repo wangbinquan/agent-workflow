@@ -13,6 +13,7 @@ import type {
   ProcessSubjectKind,
   ProcessThemeGroup,
 } from '@agent-workflow/shared'
+import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
 import { Card } from '@/components/Card'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorBanner } from '@/components/ErrorBanner'
@@ -37,6 +38,9 @@ function stageText(
 }
 
 function ThemeGroup(props: {
+  subjectId: string
+  from: number
+  to: number
   group: ProcessThemeGroup
   kind: ProcessSubjectKind
   labels: Readonly<Record<string, ObservationLabel>>
@@ -69,6 +73,18 @@ function ThemeGroup(props: {
                   : ''}
               </span>
             </div>
+            <EvaluationEntry
+              origin={{
+                type: props.kind,
+                subjectId: props.subjectId,
+                from: props.from,
+                to: props.to,
+                theme: [theme.name, theme.advice, ...theme.quotes.map((q) => q.text)]
+                  .filter(Boolean)
+                  .join('\n'),
+                unitIds: theme.quotes.map((q) => q.unitId),
+              }}
+            />
             <MeterBar share={theme.share} valueText={percent(theme.share)} />
             {theme.quotes.map((quote, quoteIndex) => (
               <blockquote key={quoteIndex} className="observation-cap__theme-quote">
@@ -202,6 +218,9 @@ export function ThemesCard(props: {
                 <ThemeGroup
                   key={group.source}
                   group={group}
+                  subjectId={props.capabilityId}
+                  from={result.windowFrom}
+                  to={result.windowTo}
                   kind={props.kind}
                   labels={result.stageLabels}
                 />

@@ -36,6 +36,8 @@ describeV2Providers(
       })
       const result = await convertTaskFixtures(h)
       expect(result.summary.blocks).toEqual([])
+      expect(result.sink.rows('tasks')[0]?.relaunch_source_task_id).toBeNull()
+      expect(result.sink.rows('tasks')[0]?.execution_purpose).toBe('production')
       expect(result.sink.rows('task_repository_mounts')[0]).toMatchObject({
         ordinal: 0,
         readonly: true,

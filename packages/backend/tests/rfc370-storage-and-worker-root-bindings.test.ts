@@ -207,11 +207,10 @@ test('CLI initial and replacement sessions forward the same selected storage obj
 })
 
 // RFC-431: the profile states both owners (standalone: local workspace content and the local plugin root).
-test('both actual HTTP composers take the stated workspace and package owners', () => {
-  for (const [path, receiver, workspaceReceiver] of [
-    ['bootstrap/daemonHttpComposition.ts', 'input.selections', 'input.selections'],
-  ] as const) {
-    const source = load(path)
+test('the application and HTTP composer take the stated workspace and package owners', () => {
+  {
+    const source = load('bootstrap/daemonApplication.ts')
+    const workspaceReceiver = 'input'
     const workspace = oneRoot(source, 'composeTaskWorkspaceQueries')
     const scope = property(workspace, source, 'contentScope')
     if (!ts.isArrowFunction(scope)) throw new Error('selected scope must retain owner lifetime')
@@ -228,7 +227,10 @@ test('both actual HTTP composers take the stated workspace and package owners', 
     if (owner === undefined || !ts.isFunctionDeclaration(owner))
       throw new Error('workspace binding must have an actual composition owner')
     expect(owner.parameters.map((parameter) => compact(parameter.name, source))).toContain('input')
-
+  }
+  {
+    const source = load('bootstrap/daemonHttpComposition.ts')
+    const receiver = 'input.selections'
     // RFC-520: the daemon takes the module's one resource-package graph; the owners are its inputs.
     const packages = oneRoot(source, 'composeResourcePackageRuntime')
     expect(compact(property(packages, source, 'skillArtifacts'), source)).toBe(

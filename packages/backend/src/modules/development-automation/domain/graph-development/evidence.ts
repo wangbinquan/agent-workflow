@@ -58,27 +58,30 @@ export function graphObligationCoverage(
   readonly state: 'passed' | 'failed' | 'pending'
   readonly evidenceIds: readonly string[]
 }[] {
-  return document.obligations.map((obligation) => {
-    const relevant = evidence.filter(
-      (item) =>
-        item.freshness === 'current' &&
-        item.evidence.obligationIds.includes(obligation.id) &&
-        item.evidence.kind ===
-          (obligation.verification.kind === 'manual' ? 'acceptance' : 'execution'),
-    )
-    const latest = [...relevant].sort(
-      (a, b) =>
-        b.evidence.recordedAt - a.evidence.recordedAt || b.evidence.id.localeCompare(a.evidence.id),
-    )[0]
-    return {
-      obligationId: obligation.id,
-      state:
-        latest?.evidence.result === 'failed'
-          ? 'failed'
-          : latest?.evidence.result === 'passed'
-            ? 'passed'
-            : 'pending',
-      evidenceIds: relevant.map((item) => item.evidence.id),
-    }
-  })
+  return document.obligations
+    .filter((o) => o.stage !== 'mergeRequest')
+    .map((obligation) => {
+      const relevant = evidence.filter(
+        (item) =>
+          item.freshness === 'current' &&
+          item.evidence.obligationIds.includes(obligation.id) &&
+          item.evidence.kind ===
+            (obligation.verification.kind === 'manual' ? 'acceptance' : 'execution'),
+      )
+      const latest = [...relevant].sort(
+        (a, b) =>
+          b.evidence.recordedAt - a.evidence.recordedAt ||
+          b.evidence.id.localeCompare(a.evidence.id),
+      )[0]
+      return {
+        obligationId: obligation.id,
+        state:
+          latest?.evidence.result === 'failed'
+            ? 'failed'
+            : latest?.evidence.result === 'passed'
+              ? 'passed'
+              : 'pending',
+        evidenceIds: relevant.map((item) => item.evidence.id),
+      }
+    })
 }

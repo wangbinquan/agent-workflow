@@ -11,6 +11,7 @@ import type { Task } from '@agent-workflow/shared'
 import {
   SPACE_KIND_LS_KEY,
   buildAgentStartBody,
+  buildAgentStartFormData,
   buildScheduledEnvelope,
   buildWorkflowStartBody,
   buildWorkflowStartFormData,
@@ -734,4 +735,31 @@ describe('RFC-175 §3 — snapshotClarifyState + taskToLaunchPayload', () => {
     const wiz = readFileSync(join(here, '../src/lib/task-wizard.ts'), 'utf-8')
     expect(wiz).toContain("startsWith('worktree creation failed:')")
   })
+})
+
+test('RFC-702 a relaunch with a different space keeps the original task outside the layout selector', async () => {
+  const common = { name: 'again', relaunchFromTaskId: 'first' }
+  const wf = { ...common, workflowId: 'flow', inputs: { q: 'changed' } }
+  const agent = { ...common, allowClarify: true, description: 'new goal' }
+  for (const value of [
+    buildWorkflowStartBody(REMOTE, wf),
+    buildAgentStartBody(GROUP, agent),
+    buildWorkgroupStartBody(SCRATCH, { ...common, goal: 'changed' }),
+  ]) {
+    expect(value.relaunchFromTaskId).toBe('first')
+    expect(value.sourceTaskId).toBeUndefined()
+  }
+  for (const form of [
+    buildWorkflowStartFormData(REMOTE, wf, {}),
+    buildAgentStartFormData(REMOTE, agent, {}),
+  ]) {
+    const payload = form.get('payload') as Blob
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(reader.error)
+      reader.readAsText(payload)
+    })
+    expect(JSON.parse(data).relaunchFromTaskId).toBe('first')
+  }
 })

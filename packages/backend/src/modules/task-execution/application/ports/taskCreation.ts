@@ -15,6 +15,8 @@ export interface TaskCreationInput {
     errorMessage?: string | null
     ownerUserId: string | null
     catalogVisibility: TaskCatalogVisibility
+    readonly relaunchSourceTaskId?: string | null
+    readonly executionPurpose?: 'production' | 'check-trial' | 'evaluation'
     branchStartedAt: number
     parentTaskId?: string | null
     parentNodeRunId?: string | null

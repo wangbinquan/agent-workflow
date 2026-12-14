@@ -8001,6 +8001,103 @@ export const enUS: Resources = {
     rawSummary: 'Raw error message',
   },
   errors: {
+    // RFC-701..703
+    'review-method-changed':
+      'Workflow or agent changed. Compare the current revision and preview again.',
+    'review-active-changed': 'The active revision changed. Reload and check the new revision.',
+    'review-candidate-changed': 'The candidate changed during the read. Preview again.',
+    'review-check-changed': 'This check has a newer revision. Compare it with your draft.',
+    'review-check-incomplete':
+      'Complete the required fields and select a method before activation.',
+    'review-check-invalid': 'Check the highlighted fields.',
+    'review-check-not-active': 'Choose the active revision of this check.',
+    'review-check-not-draft':
+      'Save a draft from the current revision before changing the decision.',
+    'review-check-not-found': 'Check unavailable. Choose another check in this repository.',
+    'review-evidence-incomplete': 'Provide a separate record for each required piece of evidence.',
+    'review-file-path': 'Enter one repository-relative file path per line.',
+    'review-files-too-large': 'Select at most 500,000 bytes of text.',
+    'review-handoff-linked': 'This handoff has already been linked. Reload the record.',
+    'review-handoff-missing': 'Handoff unavailable. Check the history of this revision.',
+    'review-handoff-reference': 'Enter the confirmed reference.',
+    'review-judgment-changed': 'A newer judgment is available. Read it before revising.',
+    'review-memory-invalid': 'Check the memory title and text.',
+    'review-memory-reference': 'Resume the existing handoff to use its assigned memory ID.',
+    'review-merge-destination': 'Choose a different open check from this repository.',
+    'review-method-unavailable':
+      'This workflow revision cannot run the review. Check its limitations.',
+    'review-observation-changed':
+      'The manual observation was saved or is unavailable. Reload it first.',
+    'review-observation-pending': 'Wait for this observation to finish before judging.',
+    'review-replacement-reason': 'Explain the change to the original judgment.',
+    'review-request-reused':
+      'This request was already used for another source. Check the original record.',
+    'review-reselect-target': 'The target changed during preparation. Select it again and preview.',
+    'review-revision-changed': 'This check changed. Select the active revision again.',
+    'review-revision-missing': 'Revision unavailable. Check the revision history.',
+    'review-source-linked': 'A check already exists for this comment. Open it or merge the checks.',
+    'review-source-repository': 'Choose a comment from the same repository.',
+    'review-source-unavailable':
+      'Archived comment unavailable. Check the source and document version.',
+    'review-target-not-found': 'Choose an available production task and one of its repositories.',
+    'review-trial-not-found': 'Trial unavailable. Choose a trial from the history.',
+    'review-trial-reconcile': 'Recheck the last unverified receipt before starting another trial.',
+    'review-trial-reselect': 'Select the active revision and its repository again.',
+    'review-trial-unavailable': 'Supply the missing trial materials and preview again.',
+    'review-workflow-unavailable':
+      'The review workflow is unavailable. Choose an available workflow.',
+    'capability-group-changed': 'The group changed. Check its latest revision before saving.',
+    'capability-group-missing':
+      'Group or revision unavailable. Check the selected scope and revision.',
+    'capability-unavailable': 'Choose a resource used in this time window.',
+    'evaluation-baseline-changed':
+      'The baseline differs from the frozen plan. Check it and preview again.',
+    'evaluation-blocked': 'Resolve the blockers in the preview.',
+    'evaluation-cannot-resume': 'This batch cannot resume. Copy the plan to adjust the budget.',
+    'evaluation-cannot-stop': 'No execution can be stopped. Refresh the batch status.',
+    'evaluation-changed': 'This evaluation changed. Refresh progress and change history.',
+    'evaluation-history-changed': 'Dataset history changed. Preview again.',
+    'evaluation-insert': 'Could not create the batch. Check evaluation history first.',
+    'evaluation-invalid': 'Check samples, criteria and budget.',
+    'evaluation-invalid-pair': 'Select a comparison pair from the frozen plan.',
+    'evaluation-match':
+      'Match each finding and issue at most once. Classify every finding or abstain.',
+    'evaluation-no-difference': 'There are no editable differences in this variant.',
+    'evaluation-not-finished': 'Some runs are incomplete. Check progress.',
+    'evaluation-not-ready': 'Review opens when all runs settle.',
+    'evaluation-not-retryable': 'Check the receipt and remaining retries for this item.',
+    'evaluation-oracle-changed': 'The criteria changed. Reload the latest version before revising.',
+    'evaluation-preview-changed': 'The plan or inputs changed. Preview again and confirm.',
+    'evaluation-query-invalid': 'Check the time window, scope and revision.',
+    'evaluation-reason': 'Explain the change to the judgment or criteria.',
+    'evaluation-report-changed': 'The report changed. Select the latest settled report.',
+    'evaluation-report-missing': 'Report unavailable. Check the selected revision.',
+    'evaluation-request-reused':
+      'This request was already submitted with different content. Check the original submission.',
+    'evaluation-result-unavailable': 'Result unavailable. Refresh the review queue.',
+    'evaluation-review-changed':
+      'The review or criteria changed. Compare with the latest revision.',
+    'evaluation-unavailable': 'This batch is unavailable. Choose another evaluation.',
+    'graph-decision-dependencies-changed':
+      'A dependency or the candidate changed. Check the new context before deciding.',
+    'graph-dependency-required': 'Choose at least one verified reference or current dependency.',
+    'graph-observation-target-changed':
+      'The MR, event or implementation basis changed. Collect fresh evidence.',
+    'graph-source-not-previous': 'Select a previous design revision from the same repository.',
+    'graph-observation-missing': 'Observation receipt unavailable. Reload the record.',
+    'graph-decision-anchor-missing': 'Decision unavailable. Select the design and revision again.',
+    'graph-watch-missing': 'The link changed. Refresh the decision history.',
+    'graph-watch-already-exists': 'This decision is already linked. Open the existing record.',
+    'graph-implementation-changed':
+      'The implementation changed. Reload the candidate and verification scope.',
+    'graph-design-revision-conflict':
+      'A newer design revision is available. Check it before continuing.',
+    'graph-basis-stale': 'The basis is out of date. Preview it again and request a new review.',
+    'graph-not-manual-observation':
+      'This observation is recorded automatically. Inspect the corresponding event.',
+    'graph-observation-unreadable': 'Observation evidence unavailable. Reload the MR event.',
+    'graph-trace-missing': 'The source changed. Reload the design and its checks.',
+    'graph-unverified-path': 'This path is unverified. Check the implementation and path first.',
     // --- wire / transport（Tier-2） ---
     'network-unreachable': 'Cannot reach the service.',
     // --- RFC-370 CrewStation hosting ---

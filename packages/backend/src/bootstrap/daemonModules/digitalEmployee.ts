@@ -287,6 +287,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     cases: graphCases,
     readCase: (caseId) => module.runtime.queries.getCase(caseId),
     artifacts: graphArtifacts,
+    pipelineArtifacts: input.evidenceArtifacts,
     rounds: reactionRounds,
     humanInputs,
     executions: createEmployeeExecutionArtifactQueries(db, input.content),

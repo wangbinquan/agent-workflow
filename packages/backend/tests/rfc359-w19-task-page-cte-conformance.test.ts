@@ -248,6 +248,8 @@ function expectedStoredRows(repeatedParent = false) {
       rootTaskId: row.rootTaskId ?? null,
       invocationDepth: row.invocationDepth ?? 0,
       branchStartedAt: row.branchStartedAt ?? row.startedAt,
+      executionPurpose: 'production' as const,
+      relaunchSourceTaskId: null,
       workspaceRootRef: row.worktreePath === '' ? null : row.worktreePath,
     }))
     .sort((a, b) => a.id.localeCompare(b.id))

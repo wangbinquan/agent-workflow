@@ -167,6 +167,7 @@ describeEachProvider('RFC-396 published evidence uses the actual Git tree', (har
         appHome: root,
         cases: f.cases,
         artifacts: evidence,
+        pipelineArtifacts: evidence,
         rounds: {} as Input['rounds'],
         humanInputs: {} as Input['humanInputs'],
         executions: {} as Input['executions'],

@@ -330,7 +330,10 @@ export function createGraphEmployeeWorkspace(deps: {
           errorDetail: 'Expected business JSON',
         }
       }
-      const result = graphToolResultSchema(plan.workItemRef).safeParse(parsed)
+      const result = graphToolResultSchema(
+        plan.workItemRef,
+        plan.employeeTypeRef.revision >= 4 ? 2 : 1,
+      ).safeParse(parsed)
       if (!result.success)
         return {
           ok: false as const,

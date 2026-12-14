@@ -1,6 +1,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { eq, inArray, type SQL, type SQLWrapper } from 'drizzle-orm'
+import { and, eq, inArray, type SQL, type SQLWrapper } from 'drizzle-orm'
 import type { TaskKnowledgeQueries } from '../application/ports/taskKnowledgeQueries'
 import { definitionAnchorId, taskSubjectFromDefinition } from '../domain/taskSubject'
 import { listNodeEventContents } from './nodeEventQueries'
@@ -41,7 +41,7 @@ export function createTaskKnowledgeQueries(
           repoGroupId: taskReadColumns(db).repoGroupId,
         })
         .from(tasks)
-        .where(eq(tasks.id, taskId))
+        .where(and(eq(tasks.id, taskId), eq(tasks.executionPurpose, 'production')))
         .limit(1)
       const row = rows[0]
       return row === undefined
@@ -84,7 +84,7 @@ export function createTaskKnowledgeQueries(
             spaceKind: taskReadColumns(db).spaceKind,
           })
           .from(tasks)
-          .where(eq(tasks.id, taskId))
+          .where(and(eq(tasks.id, taskId), eq(tasks.executionPurpose, 'production')))
           .limit(1)
       )[0]
       return row === undefined
@@ -118,7 +118,7 @@ export function createTaskKnowledgeQueries(
           workflowSnapshot: taskReadColumns(db).workflowSnapshot,
         })
         .from(tasks)
-        .where(inArray(tasks.id, [...ids]))
+        .where(and(inArray(tasks.id, [...ids]), eq(tasks.executionPurpose, 'production')))
     },
     async distillationEvents(nodeRunIds: readonly string[]) {
       return listNodeEventContents(db, nodeRunIds)

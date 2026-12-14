@@ -2,6 +2,8 @@
 // collaboration (their owner) the way `ClarifyAnswerQueries` reads the clarify sources. The two light reads serve the
 // distillation monitoring surface; the full reads serve the distillation evidence.
 
+import type { ReviewComment } from '@agent-workflow/shared'
+
 export interface ReviewDocumentSummary {
   readonly id: string
   readonly taskId: string
@@ -42,4 +44,14 @@ export interface ReviewFeedbackSourceQueries {
   listReviewComments(docVersionIds: readonly string[]): Promise<readonly ReviewCommentSource[]>
   listFeedback(ids: readonly string[]): Promise<readonly TaskFeedbackSummary[]>
   listFeedbackSources(ids: readonly string[]): Promise<readonly TaskFeedbackSource[]>
+}
+
+export interface ArchivedReviewQueries {
+  committedComment(key: { taskId: string; docVersionId: string; commentId: string }): Promise<{
+    comment: ReviewComment
+    bodyPath: string
+    versionIndex: number
+    decision: string
+    nodeId: string
+  } | null>
 }

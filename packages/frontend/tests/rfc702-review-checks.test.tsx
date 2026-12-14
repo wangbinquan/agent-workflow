@@ -1,0 +1,297 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
+import {
+  checkEvidenceNames,
+  emptyReviewCheck,
+  missingReviewFields,
+  pendingReviewReceipt,
+  type ReviewCheckDetail,
+  type ReviewTrial,
+} from '@agent-workflow/shared'
+import { CheckEffects, CheckTrialPanel } from '@/features/review-experiments/CheckTrials'
+import type { CheckView } from '@/features/review-experiments/ReviewCheckWorkspace'
+import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
+import { CheckEditor } from '@/features/review-experiments/CheckEditor'
+import { MaterialSummary, term } from '@/features/review-experiments/ReviewMaterial'
+import '@/i18n'
+afterEach(cleanup)
+function fixture(zh = true) {
+  const trial: ReviewTrial = {
+    id: 'one~attempt',
+    revision: 1,
+    receipt: pendingReviewReceipt(null),
+    requestedAt: 10,
+    requestedBy: 'reviewer',
+    relation: 'independent',
+    stale: false,
+    cancelRequested: false,
+    observation: null,
+    judgments: [],
+    methodDigest: 'method',
+    budget: { maxDurationMs: 10000, maxTotalTokens: 1000 },
+    target: {
+      name: 'Trial task',
+      taskId: 'task',
+      repoId: 'repo',
+      files: [],
+      paths: [],
+      inputDigest: 'input',
+      baseline: 'base',
+      candidate: 'candidate',
+      family: 'family',
+      digest: 'digest',
+      ancestry: [],
+      sourceRef: null,
+      limitations: [],
+    },
+  }
+  const content = {
+    ...emptyReviewCheck(),
+    name: 'delivery',
+    counterexample: 'a:b',
+    method: { kind: 'manual', steps: 'Run', requiredEvidence: 'log\nrecord' },
+  }
+  const check = {
+    id: 'one',
+    activeRevision: 1,
+    revisions: [{ content, revision: 1 }],
+    trials: [trial],
+    stats: {
+      attempts: 1,
+      groups: [
+        {
+          id: 'group',
+          trialIds: [trial.id],
+          relation: trial.relation,
+          classification: 'unverified',
+          first: null,
+          latest: null,
+        },
+      ],
+    },
+    canTrial: true,
+    encounters: [],
+  } as unknown as ReviewCheckDetail
+  const view: CheckView = {
+    zh,
+    check,
+    taskId: 'task',
+    revision: 1,
+    path: '/api/review-checks/one',
+    send: vi.fn().mockResolvedValue(null),
+    setDirty: vi.fn(),
+    pick: vi.fn(),
+    busy: false,
+    command: { send: vi.fn(), busy: false, clear: vi.fn(), banner: () => null, error: null },
+    refresh: vi.fn(),
+  }
+  return { view, trial }
+}
+test('manual evidence is counted by distinct required name, not by keystrokes', () => {
+  expect(checkEvidenceNames('log\n log \n\nrecord')).toEqual(['log', 'record'])
+  expect(
+    missingReviewFields({
+      ...emptyReviewCheck(),
+      method: { kind: 'manual', steps: 'run', requiredEvidence: '' },
+    }),
+  ).toContain('requiredEvidence')
+  const { view, trial } = fixture()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CheckTrialPanel view={view} trialId={trial.id} go={vi.fn()} />
+    </QueryClientProvider>,
+  )
+  const send = screen.getByRole('button', { name: '提交人工观察' })
+  expect(send).toHaveProperty('disabled', true)
+  for (const name of [/实测情况/, /log/])
+    fireEvent.change(screen.getByRole('textbox', { name }), { target: { value: '1 sent' } })
+  expect(send).toHaveProperty('disabled', true)
+  fireEvent.change(screen.getByRole('textbox', { name: /record/ }), {
+    target: { value: '2 expected' },
+  })
+  fireEvent.click(send)
+  expect(view.send).toHaveBeenCalledWith(
+    '/api/check-trials/one~attempt/observations',
+    expect.objectContaining({
+      result: 'inconclusive',
+      evidence: [
+        { name: 'log', content: '1 sent' },
+        { name: 'record', content: '2 expected' },
+      ],
+    }),
+  )
+})
+test('material, results and historical trial navigation stay distinct in English', () => {
+  const { view, trial } = fixture(false)
+  const { container } = render(
+    <>
+      <MaterialSummary target={trial.target} zh={false} />
+      <CheckEffects view={view} />
+    </>,
+  )
+  expect(screen.getByText(/Candidate digest/)).toBeDefined()
+  fireEvent.click(within(container).getByRole('button', { name: /Manual steps/ }))
+  expect(view.pick).toHaveBeenCalledWith('one', 'trial', trial.id)
+})
+test('an unsubmitted comment cannot open a draft', () => {
+  render(<ReviewCheckEntry taskId="task" docVersionId="doc" commentId="comment" pending />)
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('a closed observation and a changed judgment retain unsent evidence until reconciled', () => {
+  const { trial, view } = fixture(false)
+  const client = new QueryClient()
+  const panel = () => (
+    <QueryClientProvider client={client}>
+      <CheckTrialPanel view={view} trialId={trial.id} go={vi.fn()} />
+    </QueryClientProvider>
+  )
+  const page = render(panel())
+  fireEvent.change(screen.getByRole('textbox', { name: /Actual behavior/ }), {
+    target: { value: 'local observation' },
+  })
+  trial.receipt.state = 'completed'
+  trial.observation = {
+    at: 20,
+    actor: 'reviewer',
+    expectedSequence: 0,
+    requestId: 'another',
+    result: 'failed',
+    actual: 'saved elsewhere',
+    evidence: [],
+  }
+  page.rerender(panel())
+  expect(screen.getByText(/^local observation/)).toBeTruthy()
+  expect(screen.getByText('saved elsewhere')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Submit manual observation' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Discard local observation' }))
+  const input = screen.getByRole('textbox', { name: /Explanation/ })
+  fireEvent.change(input, { target: { value: 'local explanation' } })
+  trial.judgments.push({
+    classification: 'unverified',
+    explanation: 'remote explanation',
+    observedFailure: '',
+    independentExpectation: '',
+    originalCheckEvidence: '',
+    originalCandidate: '',
+    evidenceRefs: [],
+    replacementReason: '',
+    confirmed: false,
+    expectedSequence: 0,
+    actor: 'reviewer',
+    at: 30,
+    effective: 'unverified',
+    requestId: 'judgment',
+    missing: [],
+  })
+  page.rerender(panel())
+  expect(screen.getByRole('textbox', { name: /Explanation/ })).toHaveProperty(
+    'value',
+    'local explanation',
+  )
+  const save = screen.getByRole('button', { name: 'Save revised judgment' })
+  expect(save).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByRole('button', { name: 'Keep input and revise latest' }))
+  const why = screen.getByRole('textbox', { name: /reason|revise|revision|change/i })
+  fireEvent.change(why, { target: { value: 'additional proof' } })
+  fireEvent.click(save)
+  expect(view.send).toHaveBeenCalledWith(
+    expect.stringContaining('/judgments'),
+    expect.objectContaining({
+      expectedSequence: 1,
+      explanation: 'local explanation',
+      confirmed: false,
+    }),
+  )
+})
+
+test('a saved draft follows the edit head without replacing the local form or altering a fixed older revision', () => {
+  const { view } = fixture(false)
+  const check = view.check
+  const v1 = {
+    ...check.revisions[0]!,
+    parent: null,
+    author: 'writer',
+    createdAt: 1,
+    digest: 'one',
+    events: [{ state: 'draft' as const, reason: '', actor: 'writer', at: 1 }],
+  }
+  const v2 = { ...v1, parent: 1, revision: 2, digest: 'two' }
+  Object.assign(check, {
+    version: 2,
+    editHead: 2,
+    status: 'open',
+    canManage: true,
+    sourceAvailable: true,
+    activeRevision: null,
+    sources: [],
+    state: 'draft',
+    suggestions: [],
+    handoffs: [],
+    revisions: [v1, v2],
+  })
+  view.revision = 2
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const editor = () => (
+    <QueryClientProvider client={client}>
+      <CheckEditor view={view} go={(fn) => fn()} />
+    </QueryClientProvider>
+  )
+  const page = render(editor())
+  fireEvent.change(screen.getByRole('textbox', { name: /Business constraint/ }), {
+    target: { value: 'local copy' },
+  })
+  check.revisions.push({
+    ...v2,
+    parent: 2,
+    revision: 3,
+    content: { ...v2.content, constraint: 'remote copy', method: { kind: 'unassigned' } },
+  })
+  check.editHead = 3
+  check.version = 3
+  page.rerender(editor())
+  expect(screen.getByRole('textbox', { name: /Business constraint/ })).toHaveProperty(
+    'value',
+    'local copy',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Keep my edits' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save new draft' }))
+  expect(view.send).toHaveBeenCalledWith(
+    expect.stringContaining('/revisions'),
+    expect.objectContaining({
+      expectedVersion: 3,
+      expectedRevision: 3,
+      content: expect.objectContaining({ constraint: 'local copy' }),
+    }),
+  )
+  check.version = 4
+  page.rerender(editor())
+  fireEvent.click(screen.getByRole('button', { name: 'Load latest' }))
+  expect(screen.getByRole('textbox', { name: /Business constraint/ })).toHaveProperty(
+    'value',
+    'remote copy',
+  )
+  expect(screen.getByRole('combobox', { name: 'How to check' }).textContent).toContain(
+    'Not selected',
+  )
+  expect(screen.queryByRole('textbox', { name: /Required evidence/ })).toBeNull()
+  page.unmount()
+  render(editor())
+  expect(screen.queryByRole('textbox', { name: /Business constraint/ })).toBeNull()
+})
+
+test('localized limitations keep the node id and a reason in both languages', () => {
+  for (const code of [
+    'unversioned-runtime',
+    'disconnected-node',
+    'unsupported-output',
+    'missing-agent',
+    'sample-id-mismatch',
+    'missing-review-result',
+    'invalid-review-result',
+  ]) {
+    expect(term(true, code + ':N1')).toMatch(/[\u4e00-\u9fff].*N1/)
+    expect(term(false, code + ':N1')).not.toContain(code)
+  }
+})

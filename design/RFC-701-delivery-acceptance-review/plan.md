@@ -1,11 +1,15 @@
 # RFC-701 按业务要求复核架构与交付证据 · 实施计划
 
-> 状态：Draft（2026-12-14 登记）。P0 业务验收与架构复核工作台，P1 架构决定持续看护。仅登记设计，尚未批准实施。
+> 状态：In Progress（2026-12-14 获批实施）。P0 业务验收与架构复核工作台，P1 架构决定持续看护。
 > [产品提案](./proposal.md) · [技术设计](./design.md) · [界面交互](./design.md#interaction) · 实施计划
 
 ## 1. 依赖和提交边界
 
-独立依赖 [RFC-396](../RFC-396-adaptive-graph-development/proposal.md) 的设计、候选与交付，[RFC-378](../RFC-378-mindmap-decision-review/proposal.md) 的决定字段及 [RFC-628](../RFC-628-employee-reply-after-preemption/proposal.md) 的现行看护。下游复用不阻塞本项。P0 与 P1 是责任划分，整份获批时一起交付。按主干规则一次集中验证，建议一个功能提交，不开分支或 PR。仅批准部分时先修订范围和验收项。
+独立依赖 [RFC-396](../RFC-396-adaptive-graph-development/proposal.md) 的设计、候选与交付，[RFC-378](../RFC-378-mindmap-decision-review/proposal.md) 的决定字段及 [RFC-628](../RFC-628-employee-reply-after-preemption/proposal.md) 的现行看护。下游复用不阻塞本项。P0 与 P1 是责任划分，整份获批后一起交付。按共享主干规则集中验证。
+
+## 集成与验收记录
+
+2026-12-14 整份获批。三个 RFC 同批实现，保留各自的验收项和[独立检视](./implementation-gate.md)。共享合同出口、HTTP 路由清单与启动装配同时变更，检查和评测还共用任务用途、执行与升级链。因此同一个功能提交集成三项，远端 CI 结束后另提交收尾记录。[使用路径和逐项证据](./acceptance.md)区分浏览器、存储、托管适配器和固定题集。
 
 ## 2. 任务分解
 

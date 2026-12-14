@@ -5,6 +5,8 @@
 import {
   canonicalJson,
   GraphEvidenceBindingSchema,
+  graphExpectationConfirmed,
+  type GraphVerificationBinding,
   repositoryMaterializationCommit,
   type GraphImplementationBasis,
 } from '@agent-workflow/shared'
@@ -70,6 +72,7 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
       ? (JSON.parse(record.payloadJson) as {
           basisId: string
           basisDigest: string
+          result?: { passed: boolean; limitations: string[] }
           implementationRoundRef: string
           candidate: { treeOid: string }
           environmentDigest: string
@@ -206,6 +209,14 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
         )
       )
         throw new Error('graph-acceptance-obligation-invalid')
+      if (
+        request.result === 'passed' &&
+        basis.document.obligations.some(
+          (o) =>
+            request.obligationIds.includes(o.id) && !graphExpectationConfirmed(basis.document, o),
+        )
+      )
+        throw new Error('graph-acceptance-expectation-unconfirmed')
       const record = await commands.beginRecord(
         id,
         `acceptance:${request.requestId}`,
@@ -249,8 +260,10 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
       deps.changed?.(basis.document.caseId)
       return evidence
     },
-    async requestVerification(id: string, requestId: string) {
+    async requestVerification(id: string, requestId: string, binding?: GraphVerificationBinding) {
       const document = await commands.document(id)
+      if (document.schemaVersion === 2)
+        return commands.requestBoundVerification(id, requestId, binding)
       const payload = await artifacts.put([
         { path: 'request.json', content: canonicalJson({ requestId, designId: id }) },
       ])

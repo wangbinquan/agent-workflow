@@ -341,6 +341,7 @@ async function launchPreparedChild(
         errorMessage: null,
         ownerUserId: parent.ownerUserId,
         catalogVisibility: parent.catalogVisibility,
+        executionPurpose: parent.executionPurpose ?? 'production',
         parentTaskId: request.parentTaskId,
         parentNodeRunId: request.parentNodeRunId,
         invocationDepth: request.invocationDepth,

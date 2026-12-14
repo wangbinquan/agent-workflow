@@ -1,13 +1,16 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type {
   GraphDesignActionRequest,
+  GraphAcceptanceReview,
+  GraphObligationV2,
   GraphDesignDocument,
   GraphImplementationBasis,
   GraphProposal,
 } from '@agent-workflow/shared'
+import { graphMrNeedsPipeline, unscopedGraphObservations } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { Card } from '@/components/Card'
 import { Dialog } from '@/components/Dialog'
@@ -20,7 +23,10 @@ import { NoticeBanner } from '@/components/NoticeBanner'
 import { Prose } from '@/components/prose/Prose'
 import { saveBlobAs } from '@/lib/download'
 import { GraphModelView } from './GraphModelView'
+import { GraphDraftGuard } from './GraphDecisionReview'
 import { GraphDesignEditDialog } from './GraphDesignEditors'
+import { GraphRequirementReview } from './GraphRequirementReview'
+import { ArrangementSummary } from './GraphArrangements'
 import { GraphDesignEvidence } from './GraphDesignEvidence'
 import { GraphDesignDelivery } from './GraphDesignDelivery'
 import type { GraphDeliveryProgress } from './graphDeliveryModel'
@@ -72,15 +78,26 @@ export function GraphDesignWorkspace({
   const [focusId, setFocusId] = useState<string | null>(initialSelection?.[0] ?? null)
   const [selectedIds, setSelectedIds] = useState<string[]>(initialSelection ?? [])
   const [editing, setEditing] = useState(false)
+  const [editTarget, setEditTarget] = useState<string | null>(null)
   const [action, setAction] = useState<GraphDesignActionRequest['action'] | 'clarification' | null>(
     null,
   )
   const [instruction, setInstruction] = useState('')
+  const [actionRevision, setActionRevision] = useState(0)
+  const [judgmentId, setJudgmentId] = useState<string | undefined>()
+  const [draftInstruction, setDraftInstruction] = useState('')
   const [withdrawReview, setWithdrawReview] = useState(false)
   const [proposalId, setProposalId] = useState<string | null>(null)
   const [limitationReviewOpen, setLimitationReviewOpen] = useState(false)
   const [limitationReason, setLimitationReason] = useState('')
   const [basisId, setBasisId] = useState<string | null>(null)
+  const [scopeRevision, setScopeRevision] = useState(0)
+  const [confirmIds, setConfirmIds] = useState<string[]>([])
+  const [compare, setCompare] = useState('')
+  const [verifyPlan, setVerifyPlan] = useState<GraphAcceptanceReview['verification']>(undefined)
+  const [jump, setJump] = useState(0)
+  const reviewRef = useRef<HTMLDivElement>(null)
+  const designRef = useRef<HTMLDivElement>(null)
   const [scopeOpen, setScopeOpen] = useState(false)
   const [scopeIds, setScopeIds] = useState<string[]>([])
   const [notice, setNotice] = useState('')
@@ -106,7 +123,8 @@ export function GraphDesignWorkspace({
     document && document.revision === data?.currentRevision && revision === 'current',
   )
   const terminal = data?.host.state === 'terminal' || deliveryProgress?.caseState === 'terminal'
-  const canEdit = canOperate && current && !terminal
+  const loadError = identity.error ?? workspace.error
+  const canEdit = canOperate && current && !terminal && !loadError
   const activeView =
     document?.views.find((view) => view.id === viewId) ??
     document?.views.find((view) => view.status !== 'archived')
@@ -126,12 +144,39 @@ export function GraphDesignWorkspace({
         signal,
       ),
   })
-  const evidence = useQuery<GraphEvidenceData>({
+  const byRequirement = current && document?.schemaVersion === 2
+  const review = useQuery<GraphAcceptanceReview & { snapshot: GraphEvidenceData }>({
+    queryKey: [...key, 'acceptance-review', id, document?.revision, compare],
+    enabled: byRequirement,
+    queryFn: ({ signal }) =>
+      api.get(base + '/acceptance-review', compare ? { compareId: compare } : undefined, signal),
+    refetchInterval: byRequirement && !terminal ? 5000 : false,
+  })
+  // Keep one successful snapshot per design while a comparison, a newer
+  // revision or its retry loads. The editor stays mounted on its original
+  // binding. Never submit a decision against a fallback snapshot.
+  const [lastReview, setLastReview] = useState<{
+    id: string
+    snapshot: GraphAcceptanceReview & { snapshot: GraphEvidenceData }
+  } | null>(null)
+  useEffect(() => {
+    if (id && review.data) setLastReview({ id, snapshot: review.data })
+  }, [id, review.data])
+  const shownReview = review.data ?? (id === lastReview?.id ? lastReview?.snapshot : undefined)
+  const readyReview =
+    !loadError &&
+    !review.error &&
+    !!review.data &&
+    review.data.target.revision === document?.revision
+  const legacyEvidence = useQuery<GraphEvidenceData>({
     queryKey: [...key, 'evidence', document?.revision],
-    enabled: Boolean(document),
+    enabled: Boolean(document) && !byRequirement,
     queryFn: ({ signal }) => api.get(`${base}/evidence`, undefined, signal),
     refetchInterval: 5000,
   })
+  const evidence = byRequirement
+    ? { data: shownReview?.snapshot, error: review.error, refetch: review.refetch }
+    : legacyEvidence
   const profiles = useQuery<GraphVerificationProfile[]>({
     queryKey: [...key, 'profiles'],
     enabled: Boolean(id),
@@ -194,15 +239,19 @@ export function GraphDesignWorkspace({
           )),
     )
     if (target) setViewId(target.id)
+    designRef.current?.focus()
   }
-  const openAction = (next: NonNullable<typeof action>) => {
-    setInstruction('')
+  const openAction = (next: NonNullable<typeof action>, initial = '', judgment?: string) => {
+    setJudgmentId(judgment)
+    setActionRevision(document?.revision ?? 0)
+    setDraftInstruction(initial)
+    setInstruction(initial)
     setWithdrawReview(false)
     setAction(next)
     command.reset()
   }
   const busy = command.isPending
-  if (identity.error || workspace.error)
+  if (loadError && !data)
     return (
       <ErrorBanner
         error={identity.error ?? workspace.error}
@@ -246,6 +295,65 @@ export function GraphDesignWorkspace({
         viewport: { x: 0, y: 0, zoom: 1 },
       })
     : null
+  const scoped = (doc: GraphDesignDocument, ids: string[]) =>
+    doc.obligations.filter(
+      (o): o is GraphObligationV2 => !!o.stage && o.elementIds.some((id) => ids.includes(id)),
+    )
+  const checks = scoped(document, scopeIds)
+  const unscoped = unscopedGraphObservations(document, checks, new Set(scopeIds))
+  const missingConnection = checks.some(
+    ({ verification: v }) =>
+      v.kind === 'mr' &&
+      (!data.host.delivery?.mergeRequest ||
+        (!data.host.delivery?.pipeline && graphMrNeedsPipeline(v))),
+  )
+  const emptyCandidates = !checks.some((o) => o.stage === 'candidate')
+  const missingConfirmations = checks.some((o) => !o.confirmation && !confirmIds.includes(o.id))
+  const missingCandidates = document.elements.filter(
+    (e) =>
+      e.kind === 'requirement' &&
+      scopeIds.includes(e.id) &&
+      !checks.some((o) => o.stage === 'candidate' && o.elementIds.includes(e.id)),
+  )
+  const openScope = () => {
+    setScopeIds(
+      selectedElements.length
+        ? selectedElements.map((e) => e.id)
+        : document.elements.map((e) => e.id),
+    )
+    setConfirmIds([])
+    setScopeRevision(document.revision)
+    setScopeOpen(true)
+    command.reset()
+  }
+  const editCheck = (id: string) => {
+    const item = document.obligations.find((o) => o.id === id)
+    setSelectedIds(item?.elementIds ?? [id])
+    setScopeOpen(false)
+    setEditTarget(item?.id ?? null)
+    setEditing(true)
+    command.reset()
+  }
+  const canVerify = readyReview && review.data?.verification?.state === 'ready'
+  const verifyChanged =
+    !canVerify ||
+    !verifyPlan?.binding ||
+    verifyPlan.binding.implementationRoundRef !==
+      review.data?.verification?.binding?.implementationRoundRef ||
+    verifyPlan.binding.basisDigest !== review.data?.verification?.binding?.basisDigest
+  const verify = () =>
+    perform(async () => {
+      await postRequest(
+        base + '/verification-requests',
+        byRequirement ? { binding: verifyPlan?.binding } : {},
+      )
+      setVerifyPlan(undefined)
+      setNotice(
+        zh
+          ? '已提交候选验证，可在执行进度中查看。'
+          : 'Verification requested. Follow execution progress.',
+      )
+    })
   const savePresentation = (next: NonNullable<typeof presentation>) =>
     perform(() =>
       api.put(`${base}/presentation`, {
@@ -253,9 +361,152 @@ export function GraphDesignWorkspace({
         views: { ...data.presentation, [next.viewId]: next },
       }),
     )
+  const evidencePanel = (
+    <>
+      {evidence.error && (
+        <ErrorBanner error={evidence.error} onRetry={() => void evidence.refetch()} />
+      )}
+      {!current && (
+        <NoticeBanner tone="info">
+          {zh
+            ? '以下验证状态始终与当前设计和候选比较。'
+            : 'Evidence freshness is compared with the current design and candidate.'}
+        </NoticeBanner>
+      )}
+      {byRequirement && review.isLoading && !shownReview && <LoadingState />}
+      {byRequirement && shownReview && !readyReview && (
+        <NoticeBanner
+          tone="warning"
+          action={
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={review.isFetching}
+              onClick={() => void client.invalidateQueries({ queryKey: key })}
+            >
+              {zh ? '重新读取' : 'Refresh'}
+            </button>
+          }
+        >
+          {zh
+            ? '当前显示上次读取的复核记录，更新前不能提交。'
+            : 'Showing the last review. Wait for current records before submitting.'}
+        </NoticeBanner>
+      )}
+      {evidence.data && (
+        <GraphDesignEvidence
+          data={evidence.data}
+          document={document}
+          canEdit={canEdit && (!byRequirement || readyReview)}
+          jump={jump}
+          canVerify={!byRequirement || canVerify}
+          busy={busy || !executionAvailable}
+          zh={zh}
+          onLocate={locate}
+          onVerify={() =>
+            byRequirement ? setVerifyPlan(review.data?.verification) : void verify()
+          }
+          {...(byRequirement && shownReview
+            ? {
+                review: (
+                  actions: Parameters<
+                    NonNullable<React.ComponentProps<typeof GraphDesignEvidence>['review']>
+                  >[0],
+                ) => (
+                  <GraphRequirementReview
+                    review={shownReview}
+                    target={shownReview.target}
+                    document={document}
+                    base={base}
+                    zh={zh}
+                    jump={jump}
+                    compare={compare}
+                    onCompare={setCompare}
+                    bases={data.bases}
+                    canEdit={canEdit && readyReview}
+                    canRecord={canOperate && current && readyReview}
+                    error={command.error}
+                    busy={busy}
+                    onLocate={locate}
+                    actions={actions}
+                    onEdit={editCheck}
+                    onRead={() => void review.refetch()}
+                    canVerify={actionEnabled && canVerify}
+                    onVerify={() => setVerifyPlan(review.data?.verification)}
+                    onBasis={(value) => (value ? setBasisId(value) : openScope())}
+                    submit={(path, input, saved) =>
+                      perform(async () => {
+                        const record = await postRequest(base + '/' + path, input)
+                        saved?.(record)
+                      })
+                    }
+                    showProposal={setProposalId}
+                    clarify={(id, text, decision) => {
+                      setSelectedIds([id])
+                      openAction('clarification', text, decision)
+                    }}
+                  />
+                ),
+              }
+            : {})}
+          onAccept={(request) =>
+            perform(async () => {
+              if (evidence.data?.candidate?.basisDigest === request.basisDigest) {
+                await postRequest(base + '/acceptance', {
+                  basisId: evidence.data.candidate.basisId,
+                  candidateTreeOid: request.candidateTreeOid,
+                  obligationIds: [request.obligationId],
+                  result: request.result,
+                  comment: request.comment,
+                })
+                return
+              }
+              const basisRefs = await Promise.all(
+                data.bases.map((row) =>
+                  api.get<{ basis: GraphImplementationBasis }>(
+                    `${base}/bases/${encodeURIComponent(row.id)}`,
+                  ),
+                ),
+              )
+              const frozen = basisRefs.find((row) => row.basis.digest === request.basisDigest)
+              if (!frozen)
+                throw new Error(zh ? '找不到匹配的实现依据' : 'Matching basis is unavailable')
+              await postRequest(`${base}/acceptance`, {
+                basisId: frozen.basis.id,
+                candidateTreeOid: request.candidateTreeOid,
+                obligationIds: [request.obligationId],
+                result: request.result,
+                comment: request.comment,
+              })
+            })
+          }
+        />
+      )}
+    </>
+  )
   return (
     <div className="graph-design" data-testid="graph-design-workspace">
-      {deliveryProgress && <GraphDesignDelivery progress={deliveryProgress} zh={zh} />}
+      {!!loadError && (
+        <ErrorBanner
+          error={loadError}
+          onRetry={() => void client.invalidateQueries({ queryKey: key })}
+        />
+      )}
+      {deliveryProgress && (
+        <GraphDesignDelivery
+          progress={deliveryProgress}
+          zh={zh}
+          {...(byRequirement
+            ? {
+                review: review.data,
+                onReview: () => {
+                  setJump((n) => n + 1)
+                  reviewRef.current?.focus()
+                },
+              }
+            : {})}
+        />
+      )}
       <Card
         title={document.title}
         actions={
@@ -386,7 +637,10 @@ export function GraphDesignWorkspace({
               type="button"
               className="btn"
               disabled={!canEdit || busy}
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                setEditTarget(null)
+                setEditing(true)
+              }}
             >
               {zh ? '编辑设计与验证安排' : 'Edit design and verification'}
             </button>
@@ -395,14 +649,7 @@ export function GraphDesignWorkspace({
                 type="button"
                 className={`btn ${!data.host.workItemRef || data.host.workItemRef === 'design-and-clarify' ? 'btn--primary' : ''}`}
                 disabled={!canEdit || busy || !document.elements.length}
-                onClick={() => {
-                  setScopeIds(
-                    selectedElements.length
-                      ? selectedElements.map((e) => e.id)
-                      : document.elements.map((e) => e.id),
-                  )
-                  setScopeOpen(true)
-                }}
+                onClick={openScope}
               >
                 {zh ? '预览实现依据' : 'Preview implementation basis'}
               </button>
@@ -410,7 +657,12 @@ export function GraphDesignWorkspace({
           </div>
         </div>
       </Card>
-      <div className="graph-design__columns">
+      {byRequirement && (
+        <div tabIndex={-1} ref={reviewRef}>
+          {evidencePanel}
+        </div>
+      )}
+      <div tabIndex={-1} ref={designRef} className="graph-design__columns">
         <div className="graph-design__stack">
           <Card title={zh ? '当前图组合' : 'Current view combination'}>
             <ul className="graph-design__list">
@@ -919,48 +1171,38 @@ export function GraphDesignWorkspace({
           ))}
         </div>
       </Card>
-      {evidence.error && (
-        <ErrorBanner error={evidence.error} onRetry={() => void evidence.refetch()} />
+      {!!data.decisionHistory?.length && (
+        <details>
+          <summary>
+            {zh ? '架构判断历史' : 'Decision history'} · {data.decisionHistory.length}
+          </summary>
+          {data.decisionHistory.map((j) => (
+            <div key={j.requestId} className="graph-design__actions">
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => setRevision(String(j.expectedRevision))}
+              >
+                {zh ? '查看当时设计' : 'View original design'} · v{j.expectedRevision}
+              </button>
+              <span>
+                {graphStateLabel(j.result, zh)} · {j.reason} · {new Date(j.at).toLocaleString()}
+              </span>
+              {j.proposalIds?.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => setProposalId(p)}
+                >
+                  {zh ? '查看新提案' : 'View proposal'} · {p.slice(-7)}
+                </button>
+              ))}
+            </div>
+          ))}
+        </details>
       )}
-      {!current && (
-        <NoticeBanner tone="info">
-          {zh
-            ? '以下验证状态始终与当前设计和候选比较。'
-            : 'Evidence freshness is compared with the current design and candidate.'}
-        </NoticeBanner>
-      )}
-      {evidence.data && (
-        <GraphDesignEvidence
-          data={evidence.data}
-          document={document}
-          canEdit={canEdit}
-          busy={busy || !executionAvailable}
-          zh={zh}
-          onLocate={locate}
-          onVerify={() => void perform(() => postRequest(`${base}/verification-requests`, {}))}
-          onAccept={(request) =>
-            perform(async () => {
-              const basisRefs = await Promise.all(
-                data.bases.map((row) =>
-                  api.get<{ basis: GraphImplementationBasis }>(
-                    `${base}/bases/${encodeURIComponent(row.id)}`,
-                  ),
-                ),
-              )
-              const frozen = basisRefs.find((row) => row.basis.digest === request.basisDigest)
-              if (!frozen)
-                throw new Error(zh ? '找不到匹配的实现依据' : 'Matching basis is unavailable')
-              await postRequest(`${base}/acceptance`, {
-                basisId: frozen.basis.id,
-                candidateTreeOid: request.candidateTreeOid,
-                obligationIds: [request.obligationId],
-                result: request.result,
-                comment: request.comment,
-              })
-            })
-          }
-        />
-      )}
+      {!byRequirement && evidencePanel}
       <Card title={zh ? '代码、测试与执行产物' : 'Code, tests and execution artifacts'}>
         <div className="graph-design__stack">
           {data.executionLinks
@@ -993,6 +1235,7 @@ export function GraphDesignWorkspace({
       </Card>
       {editing && (
         <GraphDesignEditDialog
+          targetId={editTarget}
           document={document}
           selectedIds={selectedIds}
           profiles={profiles.data ?? []}
@@ -1009,129 +1252,243 @@ export function GraphDesignWorkspace({
           }}
         />
       )}
+      {action !== null && (
+        <GraphDraftGuard
+          dirty={instruction !== draftInstruction || withdrawReview}
+          close={() => setAction(null)}
+          zh={zh}
+        >
+          {(requestClose) => (
+            <Dialog
+              open
+              onClose={requestClose}
+              title={
+                action === 'clarification'
+                  ? terminal
+                    ? zh
+                      ? '新建后续工作'
+                      : 'Start follow-on work'
+                    : zh
+                      ? '补充澄清'
+                      : 'Further clarification'
+                  : zh
+                    ? '生成设计提案'
+                    : 'Generate a design proposal'
+              }
+              dismissDisabled={busy}
+              footer={
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={
+                    actionRevision !== document.revision ||
+                    !(action === 'clarification' ? clarificationEnabled : actionEnabled) ||
+                    !instruction.trim()
+                  }
+                  onClick={() =>
+                    void perform(async () => {
+                      const anchor = graphSelectionAnchor(
+                        document,
+                        action === 'replan' || action === 'update-view' ? [] : selectedIds,
+                        action === 'update-view' ? activeView?.id : undefined,
+                      )
+                      if (action === 'clarification') {
+                        const receipt = await postRequest<{ caseId: string; queued?: boolean }>(
+                          `${base}/clarification-requests`,
+                          {
+                            expectedRevision: document.revision,
+                            instruction,
+                            anchor,
+                            ...(judgmentId ? { decisionJudgmentId: judgmentId } : {}),
+                            previousSourceIds: selectedElements
+                              .flatMap((e) => e.sourceIds)
+                              .filter((id) =>
+                                document.sources.some((s) => s.id === id && s.kind === 'clarify'),
+                              ),
+                            withdrawReview,
+                          },
+                        )
+                        if (receipt.caseId !== caseId) setFollowOnCaseId(receipt.caseId)
+                        setNotice(
+                          receipt.caseId !== caseId
+                            ? `${zh ? '已创建后续任务' : 'Follow-on case created'}: ${receipt.caseId}`
+                            : receipt.queued
+                              ? zh
+                                ? '补充澄清已排队，当前工作结束后受理。'
+                                : 'Clarification queued until the current work finishes.'
+                              : zh
+                                ? '补充澄清已受理。'
+                                : 'Clarification accepted.',
+                        )
+                      } else {
+                        await postRequest(`${base}/actions`, {
+                          expectedRevision: document.revision,
+                          action,
+                          instruction,
+                          anchor,
+                        })
+                        setNotice(
+                          zh
+                            ? '调用已开始，完成后可查看和应用差异。'
+                            : 'Call started. Review and apply the resulting changes when ready.',
+                        )
+                      }
+                      setAction(null)
+                    })
+                  }
+                >
+                  {zh ? '提交请求' : 'Submit request'}
+                </button>
+              }
+            >
+              <div className="graph-design__stack" inert={busy} aria-busy={busy}>
+                {actionRevision !== document.revision && (
+                  <NoticeBanner tone="warning">
+                    {zh
+                      ? '设计在编辑期间已变化，请保留输入并重新核对所选范围。'
+                      : 'The design changed during editing. Review the selected scope before continuing.'}
+                    {selectedIds.every(
+                      (id) =>
+                        document.elements.some((e) => e.id === id) ||
+                        document.relations.some((e) => e.id === id),
+                    ) && (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => setActionRevision(document.revision)}
+                      >
+                        {zh ? '确认沿用所选范围和输入' : 'Confirm scope and keep my text'} · v
+                        {document.revision}
+                      </button>
+                    )}
+                  </NoticeBanner>
+                )}
+                <p>
+                  {zh ? '所选范围：' : 'Selected scope: '}
+                  {action === 'update-view'
+                    ? `${zh ? '当前图' : 'Current view'}: ${activeView?.title ?? activeView?.id ?? ''}`
+                    : action === 'replan' || !selectedIds.length
+                      ? zh
+                        ? '整个设计'
+                        : 'Whole design'
+                      : `${selectedIds.join(', ')}${zh ? '（含关联依赖）' : ' (including dependencies)'}`}
+                </p>
+                <Field
+                  label={
+                    zh
+                      ? '想补充什么，或希望解决什么问题？'
+                      : 'What would you like to add or resolve?'
+                  }
+                  required
+                >
+                  <TextArea value={instruction} onChange={setInstruction} rows={5} />
+                </Field>
+                {action === 'clarification' && data.host.workItemRef === 'review-design' && (
+                  <Switch
+                    checked={withdrawReview}
+                    onChange={setWithdrawReview}
+                    label={zh ? '撤回当前审核，再补充澄清' : 'Withdraw this review and clarify'}
+                  />
+                )}
+                {command.error && <ErrorBanner error={command.error} />}
+              </div>
+            </Dialog>
+          )}
+        </GraphDraftGuard>
+      )}
       <Dialog
-        open={action !== null}
-        onClose={() => setAction(null)}
-        title={
-          action === 'clarification'
-            ? terminal
-              ? zh
-                ? '新建后续工作'
-                : 'Start follow-on work'
-              : zh
-                ? '补充澄清'
-                : 'Further clarification'
-            : zh
-              ? '生成设计提案'
-              : 'Generate a design proposal'
-        }
+        open={!!verifyPlan}
+        onClose={() => setVerifyPlan(undefined)}
+        title={zh ? '重新验证整个候选？' : 'Verify the entire candidate?'}
         dismissDisabled={busy}
         footer={
-          <button
-            type="button"
-            className="btn btn--primary"
-            disabled={
-              !(action === 'clarification' ? clarificationEnabled : actionEnabled) ||
-              !instruction.trim()
-            }
-            onClick={() =>
-              void perform(async () => {
-                const anchor = graphSelectionAnchor(
-                  document,
-                  action === 'replan' || action === 'update-view' ? [] : selectedIds,
-                  action === 'update-view' ? activeView?.id : undefined,
-                )
-                if (action === 'clarification') {
-                  const receipt = await postRequest<{ caseId: string; queued?: boolean }>(
-                    `${base}/clarification-requests`,
-                    {
-                      expectedRevision: document.revision,
-                      instruction,
-                      anchor,
-                      previousSourceIds: selectedElements
-                        .flatMap((e) => e.sourceIds)
-                        .filter((id) =>
-                          document.sources.some((s) => s.id === id && s.kind === 'clarify'),
-                        ),
-                      withdrawReview,
-                    },
-                  )
-                  if (receipt.caseId !== caseId) setFollowOnCaseId(receipt.caseId)
-                  setNotice(
-                    receipt.caseId !== caseId
-                      ? `${zh ? '已创建后续任务' : 'Follow-on case created'}: ${receipt.caseId}`
-                      : receipt.queued
-                        ? zh
-                          ? '补充澄清已排队，当前工作结束后受理。'
-                          : 'Clarification queued until the current work finishes.'
-                        : zh
-                          ? '补充澄清已受理。'
-                          : 'Clarification accepted.',
-                  )
-                } else {
-                  await postRequest(`${base}/actions`, {
-                    expectedRevision: document.revision,
-                    action,
-                    instruction,
-                    anchor,
-                  })
-                  setNotice(
-                    zh
-                      ? '调用已开始，完成后可查看和应用差异。'
-                      : 'Call started. Review and apply the resulting changes when ready.',
-                  )
-                }
-                setAction(null)
-              })
-            }
-          >
-            {zh ? '提交请求' : 'Submit request'}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setVerifyPlan(undefined)}
+              disabled={busy}
+            >
+              {zh ? '取消' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={!actionEnabled || verifyChanged}
+              onClick={() => void verify()}
+            >
+              {zh ? '提交验证' : 'Request verification'}
+            </button>
+          </>
         }
       >
-        <div className="graph-design__stack">
+        <div className="graph-design">
           <p>
-            {zh ? '所选范围：' : 'Selected scope: '}
-            {action === 'update-view'
-              ? `${zh ? '当前图' : 'Current view'}: ${activeView?.title ?? activeView?.id ?? ''}`
-              : action === 'replan' || !selectedIds.length
-                ? zh
-                  ? '整个设计'
-                  : 'Whole design'
-                : `${selectedIds.join(', ')}${zh ? '（含关联依赖）' : ' (including dependencies)'}`}
+            {zh
+              ? '会执行本次依据中的全部候选检查。MR 观察单独追踪。'
+              : 'All candidate checks in this basis will be verified. MR observations are tracked separately.'}
           </p>
-          <Field
-            label={
-              zh ? '想补充什么，或希望解决什么问题？' : 'What would you like to add or resolve?'
-            }
-            required
-          >
-            <TextArea value={instruction} onChange={setInstruction} rows={5} />
-          </Field>
-          {action === 'clarification' && data.host.workItemRef === 'review-design' && (
-            <Switch
-              checked={withdrawReview}
-              onChange={setWithdrawReview}
-              label={zh ? '撤回当前审核，再补充澄清' : 'Withdraw this review and clarify'}
-            />
+          {verifyChanged && (
+            <NoticeBanner tone="warning">
+              {zh
+                ? '实现依据已变化，请关闭并重新选择。'
+                : 'The implementation changed. Close and select it again.'}
+            </NoticeBanner>
           )}
+          <span>
+            {zh ? '冻结依据' : 'Frozen basis'} · {verifyPlan?.binding?.basisDigest.slice(0, 12)}
+          </span>
+          <code>{review.data?.target.candidateTreeOid}</code>
+          <ul>
+            {verifyPlan?.checks.map((c) => (
+              <li key={c.id}>{[...c.requirements, c.statement].join(' · ')}</li>
+            ))}
+          </ul>
           {command.error && <ErrorBanner error={command.error} />}
         </div>
       </Dialog>
       <Dialog
+        size={byRequirement ? 'lg' : 'md'}
         open={scopeOpen}
+        dismissDisabled={busy}
         onClose={() => setScopeOpen(false)}
         title={zh ? '选择本次实现范围' : 'Select implementation scope'}
         footer={
           <button
             type="button"
             className="btn btn--primary"
-            disabled={!canEdit || busy || !scopeIds.length}
+            disabled={
+              !canEdit ||
+              busy ||
+              !scopeIds.length ||
+              (byRequirement &&
+                (emptyCandidates ||
+                  missingConfirmations ||
+                  missingConnection ||
+                  !!unscoped.length ||
+                  !!missingCandidates.length ||
+                  scopeRevision !== document.revision))
+            }
             onClick={() =>
               void perform(async () => {
+                let expectedRevision = document.revision
+                const ids = checks
+                  .filter((o) => !o.confirmation && confirmIds.includes(o.id))
+                  .map((o) => o.id)
+                if (byRequirement && ids.length) {
+                  const saved = await postRequest<GraphDesignDocument>(base + '/changes', {
+                    expectedRevision,
+                    document,
+                    confirmIds: ids,
+                  })
+                  expectedRevision = saved.revision
+                  setScopeRevision(expectedRevision)
+                  setConfirmIds([])
+                  await client.invalidateQueries({ queryKey: [...key, 'workspace'] })
+                }
                 const result = await postRequest<{ basis: GraphImplementationBasis }>(
                   `${base}/baseline-previews`,
-                  { expectedRevision: document.revision, includedElementIds: scopeIds },
+                  { expectedRevision, includedElementIds: scopeIds },
                 )
                 setBasisId(result.basis.id)
                 setScopeOpen(false)
@@ -1142,7 +1499,7 @@ export function GraphDesignWorkspace({
           </button>
         }
       >
-        <ul className="graph-design__list">
+        <ul className="graph-design__list" inert={busy} aria-busy={busy}>
           {document.elements.map((element) => (
             <li key={element.id}>
               <Switch
@@ -1157,6 +1514,59 @@ export function GraphDesignWorkspace({
             </li>
           ))}
         </ul>
+        {byRequirement && (
+          <div className="graph-design" inert={busy} aria-busy={busy}>
+            {scopeRevision !== document.revision && (
+              <NoticeBanner tone="warning">
+                {zh
+                  ? '设计已变化，请关闭后重新核对。'
+                  : 'The design changed. Reopen and check the new revision.'}
+              </NoticeBanner>
+            )}
+            {emptyCandidates && !missingCandidates.length && (
+              <NoticeBanner tone="warning">
+                {zh
+                  ? '范围内没有候选检查。请选入带有候选检查的要求，或先补充验证安排。'
+                  : 'No candidate checks in scope. Include a covered requirement or add a candidate check.'}
+              </NoticeBanner>
+            )}
+            {!!missingCandidates.length && (
+              <NoticeBanner tone="warning">
+                {zh ? '缺少候选检查' : 'Missing candidate check'} ·{' '}
+                {missingCandidates.map((e) => e.label).join(' · ')}
+              </NoticeBanner>
+            )}
+            {unscoped.map((item) => (
+              <NoticeBanner key={item.id} tone="warning">
+                {item.statement} ·{' '}
+                {zh
+                  ? '请选入至少一条关联要求，或调整这项观察'
+                  : 'Include a linked requirement or edit this observation'}{' '}
+                ·{' '}
+                {document.elements
+                  .filter((e) => e.kind === 'requirement' && item.elementIds.includes(e.id))
+                  .map((e) => e.label)
+                  .join(' · ')}
+              </NoticeBanner>
+            ))}
+            <ArrangementSummary
+              items={checks}
+              zh={zh}
+              confirmed={confirmIds}
+              onChange={setConfirmIds}
+              onEdit={editCheck}
+              pipeline={!!data.host.delivery?.pipeline}
+              mergeRequest={!!data.host.delivery?.mergeRequest}
+            />
+            {missingConfirmations && (
+              <p className="muted">
+                {zh
+                  ? '逐项确认时点和取证方式后，可保存设计版本并预览。'
+                  : 'Confirm each check to save a revision and preview.'}
+              </p>
+            )}
+          </div>
+        )}
         {command.error && <ErrorBanner error={command.error} />}
       </Dialog>
       <Dialog
@@ -1404,6 +1814,15 @@ export function GraphDesignWorkspace({
               <p>
                 v{basis.data.basis.document.revision} · <code>{basis.data.basis.digest}</code>
               </p>
+              {basis.data.basis.schemaVersion === 2 && (
+                <ArrangementSummary
+                  items={scoped(basis.data.basis.document, basis.data.basis.includedElementIds)}
+                  zh={zh}
+                  confirmed={[]}
+                  pipeline
+                  mergeRequest
+                />
+              )}
               <Prose
                 body={
                   basis.data.basis.files.find((file) => file.path === 'implementation.md')

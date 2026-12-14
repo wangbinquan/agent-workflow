@@ -26,6 +26,7 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
   Link: ({ children }: { children: ReactNode }) => <a href="#fixture">{children}</a>,
 }))
 vi.mock('@/features/development-automation/graph-development/GraphModelView', () => ({
@@ -733,7 +734,7 @@ test.each(['missing', 'initial-pending'] as const)(
     expect(within(pipeline).getByText(/已有工作保持启动时的配置/)).toBeTruthy()
     const configure = within(pipeline).getByRole('link', { name: '配置 CI 看护岗位' })
     expect(configure.getAttribute('href')).toBe(
-      '/digital-employees/graph-development%403?view=jobs&jobTemplateId=platform%3Agraph-development%3Ajob%3Amr-ci-v2&workItem=collect-pipeline',
+      '/digital-employees/graph-development%404?view=jobs&jobTemplateId=platform%3Agraph-development%3Ajob%3Amr-ci-v3&workItem=collect-pipeline',
     )
     expect(configure.closest('details')).toBeNull()
     expect(within(pipeline).queryByText('CI 流水线 · 等待结果')).toBeNull()
@@ -1235,4 +1236,137 @@ test('H5: limitation review has its own evidence label', async () => {
   open()
   expect(await screen.findByRole('heading', { name: '实现限制人工判定' })).toBeTruthy()
   expect(await screen.findByText('人工确认不构成缺口')).toBeTruthy()
+})
+
+// RFC-701: exercise real query changes; rendering the panel on its own cannot
+// detect an unmount while the next acceptance snapshot is being fetched.
+test('v2 decision-only scope cannot submit, comparison and acceptance survive a query change', async () => {
+  data.document.schemaVersion = 2
+  data.bases = [{ id: 'archived', createdAt: 7 }]
+  const requirement = {
+    id: 'schedule',
+    kind: 'requirement' as const,
+    label: '时段不重复',
+    description: '预约',
+    revision: 1,
+    sourceIds: [],
+    obligationIds: ['time'],
+  }
+  const obligation = {
+    id: 'time',
+    stage: 'candidate' as const,
+    revision: 1,
+    elementIds: ['schedule'],
+    concernIds: [],
+    statement: '保留事件记录',
+    expectation: { sourceIds: ['human'], expected: '查看记录', pending: '', inference: '' },
+    verification: { kind: 'manual' as const, when: null, owner: null, instructions: '查看历史' },
+  }
+  data.document.elements.push(requirement)
+  data.document.obligations.push(obligation)
+  const mock = vi.mocked(api.get)
+  const normalGet = mock.getMockImplementation()!
+  let receive: (() => void) | undefined
+  let revision = 3
+  mock.mockImplementation((async (path: string, params?: { compareId?: string }) => {
+    if (!path.endsWith('/acceptance-review')) return normalGet(path, params)
+    if (params?.compareId || revision !== 3)
+      await new Promise<void>((resolve) => {
+        receive = resolve
+      })
+    return {
+      materials: [{ id: 'original', body: '业务的原始需求' }],
+      verification: {
+        state: 'ready',
+        binding: { implementationRoundRef: 'impl', basisId: 'basis', basisDigest: 'basis' },
+        checks: [{ id: 'time', statement: '冻结的检查', requirements: ['时段不重复'] }],
+        outcome: 'blocked',
+      },
+      snapshot: {
+        evidence: [],
+        traces: [],
+        obligations: [],
+        candidate: {
+          basisId: 'basis',
+          basisDigest: 'basis',
+          candidateTreeOid: 'tree' + revision,
+          obligationIds: ['time'],
+        },
+      },
+      target: {
+        revision,
+        basisId: 'basis',
+        basisDigest: 'basis',
+        candidateTreeOid: 'tree' + revision,
+      },
+      requirements: [
+        {
+          requirement,
+          sources: data.document.sources,
+          traces: [],
+          blockers: ['time'],
+          changed: false,
+          requiresAttention: true,
+          items: [
+            {
+              obligation,
+              state: 'pending',
+              binding: null,
+              observed: [],
+              reasons: [],
+              receipts: [],
+              evidence: [],
+            },
+          ],
+        },
+      ],
+      verificationGaps: [],
+      excluded: [],
+      decisionChanges: [],
+      delivery: { mergeRequest: false, pipeline: false },
+      waiting: 0,
+      attention: 1,
+      blockers: 1,
+      comparisonUnavailable: false,
+    }
+  }) as typeof api.get)
+  open()
+  await screen.findByTestId('graph-acceptance-review')
+  fireEvent.click(screen.getByRole('button', { name: '预览实现依据' }))
+  const scope = within(screen.getByRole('dialog'))
+  fireEvent.click(scope.getByLabelText('时段不重复'))
+  expect(scope.getByText(/范围内没有候选检查/)).toBeTruthy()
+  expect(scope.getByRole('button', { name: '生成可审核预览' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: '验证本次候选' }))
+  expect(screen.getByRole('dialog').textContent).toContain('冻结的检查')
+  expect(screen.getByRole('dialog').textContent).not.toContain('保留事件记录')
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }))
+  fireEvent.click(screen.getByRole('combobox', { name: '对照依据' }))
+  fireEvent.mouseDown(await screen.findByRole('option', { name: /rchived/ }))
+  await waitFor(() => expect(receive).toBeDefined())
+  expect(screen.getByTestId('graph-acceptance-review')).toBeTruthy()
+  receive!()
+  await waitFor(() => expect(clients[0]!.isFetching()).toBe(0))
+  expect((screen.getByLabelText('只看变化') as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '显示全部' }))
+  fireEvent.click(screen.getByRole('button', { name: '记录人工验收' }))
+  const note = () => screen.getByRole('textbox', { name: '操作与观察结果' })
+  fireEvent.change(note(), { target: { value: '保留这段手写结果' } })
+  expect(screen.getByRole('button', { name: '保存验收结论' }).hasAttribute('disabled')).toBe(false)
+  receive = undefined
+  revision = 4
+  data = { ...data, currentRevision: revision, document: { ...data.document, revision } }
+  await clients[0]!.invalidateQueries({ queryKey: ['graph-design', 'case', 'workspace'] })
+  await waitFor(() => expect(receive).toBeDefined())
+  expect((note() as HTMLTextAreaElement).value).toBe('保留这段手写结果')
+  expect(screen.getByRole('button', { name: '保存验收结论' }).hasAttribute('disabled')).toBe(true)
+  receive!()
+  await screen.findByText(/候选内容或实现依据已变化/)
+  expect((note() as HTMLTextAreaElement).value).toBe('保留这段手写结果')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(await screen.findByRole('button', { name: '继续编辑' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '继续编辑' }))
+  expect((note() as HTMLTextAreaElement).value).toBe('保留这段手写结果')
 })

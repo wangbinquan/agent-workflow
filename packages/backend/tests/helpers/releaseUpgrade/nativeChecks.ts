@@ -1,5 +1,9 @@
 // RFC-398 §7.4 E1/E2: only applied edges require receipts; values derive from edge seed expectations.
-import { readSeed, SEEDS } from '../../../../../scripts/release-upgrade/lib/seed-ledger'
+import {
+  readSeed,
+  SEEDS,
+  sqliteValue,
+} from '../../../../../scripts/release-upgrade/lib/seed-ledger'
 import { join } from 'node:path'
 import { persistenceHistory } from '@/bootstrap/persistenceHead'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
@@ -79,7 +83,22 @@ export function checkNativeHistory(built: BuiltRelease, target: Snapshot): void 
       expectations && expectations.length > 0,
       `E2 missing edge expectations for ${version.contract.version}`,
     )
-    for (const expectation of expectations) changed.set(expectation.table, expectation.rows)
+    // Use the installation's own home in independently curated path expectations.
+    for (const expectation of expectations) {
+      changed.set(
+        expectation.table,
+        expectation.rows.map((row) =>
+          Object.fromEntries(
+            Object.entries(row).map(([name, value]) => [
+              name,
+              typeof value === 'string' && value.includes('<AW_HOME>')
+                ? sqliteValue(value, built.home)
+                : value,
+            ]),
+          ),
+        ),
+      )
+    }
     if ('tableId' in edge)
       invariant(changed.has(edge.tableId), `E2 edge table omitted: ${edge.tableId}`)
   }

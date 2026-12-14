@@ -1,0 +1,253 @@
+import { afterEach, test, expect, vi } from 'vitest'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import {
+  createRootRoute,
+  createRouter,
+  createMemoryHistory,
+  RouterContextProvider,
+} from '@tanstack/react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { GraphAcceptanceReview, GraphDesignDocument } from '@agent-workflow/shared'
+import { GraphDesignEditDialog } from '@/features/development-automation/graph-development/GraphDesignEditors'
+import { graphExpectationConfirmed } from '@agent-workflow/shared'
+import { GraphRequirementReview } from '@/features/development-automation/graph-development/GraphRequirementReview'
+import {
+  ArrangementSummary,
+  GraphArrangementEditor,
+} from '@/features/development-automation/graph-development/GraphArrangements'
+import {
+  createMrCheck,
+  splitGraphCheck,
+  type CandidateCheck,
+} from '@/features/development-automation/graph-development/graphCheckModel'
+
+afterEach(cleanup)
+function fixture() {
+  const check: CandidateCheck = {
+    id: 'time',
+    stage: 'candidate',
+    revision: 1,
+    elementIds: ['alert'],
+    concernIds: [],
+    statement: '保留事件；首次流水线应失败',
+    expectation: { sourceIds: [], expected: '可以查看记录', pending: '时限待澄清', inference: '' },
+    verification: { kind: 'manual', owner: null, when: 'MR 创建后', instructions: '实际观察' },
+  }
+  const requirement = {
+    kind: 'requirement' as const,
+    id: 'alert',
+    revision: 1,
+    description: '短暂中断',
+    label: '告警可见',
+    sourceIds: [],
+    obligationIds: ['time'],
+  }
+  const document: GraphDesignDocument = {
+    id: 'graph',
+    caseId: 'case',
+    schemaVersion: 2,
+    revision: 3,
+    title: '业务',
+    repositoryId: 'repo',
+    repositoryBaseline: null,
+    goals: [],
+    sources: [],
+    views: [],
+    models: [],
+    relations: [],
+    concerns: [],
+    elements: [requirement],
+    obligations: [check],
+  }
+  const review: GraphAcceptanceReview = {
+    target: {
+      revision: 3,
+      basisDigest: 'digest',
+      basisId: 'basis',
+      candidateTreeOid: 'tree',
+      mergeRequestRef: null,
+      targetSha: null,
+      webUrl: null,
+      status: null,
+      commitSha: null,
+      compareId: 'old',
+    },
+    requirements: [
+      {
+        requirement,
+        sources: [],
+        traces: [],
+        blockers: ['time'],
+        changed: false,
+        requiresAttention: true,
+        items: [
+          {
+            obligation: check,
+            state: 'pending',
+            binding: null,
+            observed: [],
+            reasons: ['expectation-unconfirmed'],
+            receipts: [],
+            evidence: [],
+          },
+        ],
+      },
+    ],
+    excluded: [],
+    decisionChanges: [],
+    delivery: { mergeRequest: true, pipeline: false },
+    verificationGaps: [],
+    comparisonUnavailable: false,
+    attention: 1,
+    blockers: 1,
+    waiting: 0,
+  }
+  return { check, document, review }
+}
+test('split keeps original text and id, stages are distinct, cancel does not touch draft', () => {
+  const { document: doc, check } = fixture()
+  const update = vi.fn()
+  render(<GraphArrangementEditor draft={doc} item={check} zh update={update} />)
+  fireEvent.click(screen.getByRole('button', { name: '拆开检查' }))
+  fireEvent.click(screen.getByRole('button', { name: '取消拆分' }))
+  expect(update).not.toHaveBeenCalled()
+  expect(doc.obligations[0]!.statement).toBe(check.statement)
+  const row = {
+    ...createMrCheck(check, 'first-failure'),
+    id: 'first',
+    statement: '首次流水线应失败',
+  }
+  splitGraphCheck(doc, check, '保留事件', [row])
+  expect(doc.obligations.map((o) => [o.id, o.stage, o.splitFrom?.statement])).toEqual([
+    ['time', 'candidate', check.statement],
+    ['first', 'mergeRequest', check.statement],
+  ])
+  expect(doc.elements[0]).toMatchObject({ obligationIds: ['time', 'first'] })
+  expect(doc.obligations[0]!.verification).toMatchObject({ when: null })
+})
+test.each([true, false])(
+  'requirement gap, unavailable comparison and hidden issue recovery zh=%s',
+  (zh) => {
+    const { document, review } = fixture()
+    const clarify = vi.fn(),
+      onVerify = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <GraphRequirementReview
+          review={review}
+          target={review.target}
+          document={document}
+          bases={[]}
+          jump={0}
+          onCompare={vi.fn()}
+          compare="old"
+          submit={vi.fn()}
+          base="/fixture"
+          zh={zh}
+          error={null}
+          busy={false}
+          canEdit
+          canRecord
+          canVerify
+          onLocate={vi.fn()}
+          onBasis={vi.fn()}
+          onVerify={onVerify}
+          onEdit={vi.fn()}
+          onRead={vi.fn()}
+          clarify={clarify}
+          actions={{ open: vi.fn(), accept: vi.fn(), showHistory: vi.fn() }}
+        />
+      </QueryClientProvider>,
+    )
+    expect(
+      screen.getByText(
+        zh ? '此检查暂无单独的代码引用。' : 'No code reference is linked to this check.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByLabelText(zh ? '只看变化' : 'Changes only'))
+    expect(
+      screen.queryByRole('button', { name: zh ? '记录人工验收' : 'Record acceptance' }),
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh ? '显示全部' : 'Show all' }))
+    fireEvent.click(screen.getByRole('button', { name: zh ? '请求澄清' : 'Request clarification' }))
+    expect(clarify).toHaveBeenCalledWith('alert', expect.stringContaining('时限待澄清'))
+    fireEvent.click(
+      screen.getByRole('button', { name: zh ? '验证本次候选' : 'Verify this candidate' }),
+    )
+    expect(onVerify).toHaveBeenCalledOnce()
+  },
+)
+
+test('add a candidate check to an uncovered requirement, focus it and preserve the gap until expectations are confirmed', () => {
+  const { document: doc } = fixture()
+  doc.obligations = []
+  const requirement = doc.elements.find((e) => e.kind === 'requirement')!
+  if (requirement.kind !== 'requirement') throw new Error('missing requirement')
+  requirement.obligationIds = []
+  const save = vi.fn().mockResolvedValue(false)
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(
+    <RouterContextProvider router={router}>
+      <GraphDesignEditDialog
+        document={doc}
+        targetId="alert"
+        selectedIds={['alert']}
+        profiles={[]}
+        onSave={save}
+        onClose={vi.fn()}
+        busy={false}
+        zh
+        onReload={vi.fn()}
+      />
+    </RouterContextProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: /添加候选检查/ }))
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('短暂中断')
+  const expected = screen.getByRole('textbox', { name: '已确认的预期' })
+  fireEvent.change(expected, { target: { value: '及时' } })
+  expect(expected.closest('details')?.open).toBe(true)
+  fireEvent.change(expected, { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: '预览修改' }))
+  fireEvent.click(screen.getByRole('button', { name: '保存这些修改' }))
+  const draft = save.mock.calls[0]![0] as GraphDesignDocument
+  expect(draft.obligations).toHaveLength(1)
+  const next = draft.obligations[0]!
+  expect(next).toMatchObject({
+    stage: 'candidate',
+    elementIds: ['alert'],
+    verification: { kind: 'unassigned' },
+  })
+  expect(draft.elements[0]).toMatchObject({ obligationIds: [next.id] })
+  expect(graphExpectationConfirmed(draft, next)).toBe(false)
+  expect(doc.obligations).toEqual([])
+})
+test('manual event checks need a tracked run, but manual head checks do not', () => {
+  const { check } = fixture()
+  const items = (['first-failure', 'retained-evidence', 'repair', 'current-pipeline'] as const).map(
+    (fact) => {
+      const item = createMrCheck({ ...check, id: fact }, fact)
+      item.verification.method = 'manual'
+      item.verification.instructions = '核对'
+      item.verification.requiredEvidence = '回执'
+      return item
+    },
+  )
+  render(
+    <ArrangementSummary
+      items={items}
+      pipeline={false}
+      mergeRequest
+      zh
+      confirmed={[]}
+      onChange={() => {}}
+    />,
+  )
+  expect(screen.getAllByText(/需要关联首次流水线运行/)).toHaveLength(3)
+  for (const item of items) {
+    const box = screen.getByRole('checkbox', { name: '确认时点和取证方式 · ' + item.id })
+    expect((box as HTMLInputElement).disabled).toBe(item.id !== 'current-pipeline')
+  }
+})

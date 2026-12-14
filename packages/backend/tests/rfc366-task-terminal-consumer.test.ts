@@ -125,3 +125,40 @@ describe('RFC-366 task-run distill consumer', () => {
     expect(enqueued).toEqual([taskId])
   })
 })
+
+test('RFC-702/703: experiment tasks settle normally but do not start product effects', async () => {
+  const observed: string[] = [],
+    distilled: string[] = [],
+    stats: string[] = [],
+    closed: string[] = []
+  let current = ''
+  const consumers = createTaskLifecycleDurableConsumerDefinitions({
+    isProductionTask: async (id) => id === 'production',
+    events: {
+      async observe() {
+        observed.push(current)
+      },
+    } as never,
+    async closeTerminalGates(id) {
+      closed.push(id)
+    },
+    async notifyChildBudget() {},
+    async notifyExecutionWatch() {},
+    async nudgeWorkspacePrune() {},
+    async enqueueTaskRunDistill(id) {
+      distilled.push(id)
+    },
+    async markStatistics(ids) {
+      stats.push(...ids)
+    },
+  })
+  for (const id of ['check-trial', 'evaluation', 'production']) {
+    current = id
+    const event = transition({ taskId: id, status: 'done' })
+    for (const c of consumers) if (c.eventTypes.includes(event.type)) await c.handle(event)
+  }
+  expect(observed).toEqual(['production'])
+  expect(distilled).toEqual(['production'])
+  expect(stats).toEqual(['production'])
+  expect(closed).toEqual(['check-trial', 'evaluation', 'production'])
+})

@@ -30,6 +30,7 @@ import { EditorPaletteContent, EditorSidebar } from '@/components/canvas/EditorS
 import { usePrivilegedNodes } from '@/hooks/usePrivilegedNodes'
 import { EdgeInspector } from '@/components/canvas/EdgeInspector'
 import { NodeInspector } from '@/components/canvas/NodeInspector'
+import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
 import { nodeTitle } from '@/components/canvas/nodeTitle'
 import type { InspectorChangeMeta } from '@/components/canvas/inspector/historyMeta'
 import { syncInputDefs } from '@/components/canvas/syncInputDefs'
@@ -918,6 +919,10 @@ export function WorkflowEditorLoaded({
   const headerActions = (
     <>
       <IntentProvenanceBadge resourceType="workflow" resourceId={workflowId} />
+      <EvaluationEntry
+        workflowId={workflowId}
+        workflowRevision={controller.state.serverRevision.version}
+      />
       {/* RFC-324 —— 只读授权者需要知道自己为什么拖不动画布；沉默的只读态与
           「界面坏了」在体感上没有区别。另存为副本的入口走 canCreate，不受影响。 */}
       {workflowAccess.isResolved && !workflowAccess.canEdit && (

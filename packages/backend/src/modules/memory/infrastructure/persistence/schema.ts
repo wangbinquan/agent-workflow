@@ -373,6 +373,35 @@ const memoriesDefinition = owner.table({
 
 export const memories = materializeDrizzle(memoriesDefinition).table
 
+// A versioned aggregate. Each command atomically appends its immutable
+// revisions/receipts and advances the current pointers with a compare-and-swap.
+const reviewChecksDefinition = owner.table({
+  id: 'review_checks',
+  schemaSymbol: 'reviewChecks',
+  columns: {
+    id: c.id('id', { primary: true }),
+    repoId: c.id('repo_id'),
+    sourceDigest: c.text('source_digest'),
+    openingRequest: c.text('opening_request'),
+    pending: c.bool('pending', { default: false }),
+    editHead: c.int('edit_head'),
+    activeRevision: c.int('active_revision', { nullable: true }),
+    status: c.enum('status', ['open', 'merged', 'disabled']),
+    version: c.int('version'),
+    snapshotJson: c.jsonText('snapshot_json'),
+    createdAt: c.epochMs('created_at'),
+    updatedAt: c.epochMs('updated_at'),
+  },
+  indexes: [
+    index('review_checks_source', ['source_digest'], { unique: true }),
+    index('review_checks_request', ['opening_request'], { unique: true }),
+    index('review_checks_pending', ['pending', 'updated_at']),
+    index('review_checks_repo_page', ['repo_id', 'status', 'updated_at', 'id']),
+  ],
+  retention: retention.business,
+})
+export const reviewChecks = materializeDrizzle(reviewChecksDefinition).table
+
 export const schemaContribution = {
   owner: 'memory',
   version: 2,
@@ -381,5 +410,6 @@ export const schemaContribution = {
     memoryDistillJobsDefinition,
     memoryScopeMoveEventsDefinition,
     memoriesDefinition,
+    reviewChecksDefinition,
   ],
 } as const

@@ -1,11 +1,11 @@
 # RFC-702 从检视意见到跨任务检查 · 技术设计
 
-> 状态：Draft（2026-12-14 登记）。P0 检视纠偏、反例复用与试用反馈。仅登记设计，尚未批准实施。
+> 状态：In Progress（2026-12-14 获批实施）。P0 检视纠偏、反例复用与试用反馈。
 > [产品提案](./proposal.md) · 技术设计 · [实施计划](./plan.md)
 
 ## 1. 责任与已有合同
 
-以 `d32eacd08` 的 [RFC-294 总纲](../RFC-294-backend-layered-target-architecture/proposal.md)和[分层设计](../RFC-294-backend-layered-target-architecture/design.md)为准。以下名称均为提议。
+以 `d32eacd08` 的 [RFC-294 总纲](../RFC-294-backend-layered-target-architecture/proposal.md)和[分层设计](../RFC-294-backend-layered-target-architecture/design.md)为准。数据合同见 [reviewCheck](../../packages/shared/src/schemas/reviewCheck.ts) 与 [reviewExperiment](../../packages/shared/src/schemas/reviewExperiment.ts)。
 
 - `collaboration` 仍拥有原始意见、原文锚点、文档版本和决定。[ReviewComment](../../packages/shared/src/schemas/review.ts)有 `id` 和 `docVersionId`，[提炼读取合同](../../packages/backend/src/modules/collaboration/application/ports/reviewFeedbackSourceQueries.ts)的评论投影没有评论 ID。拟在已有 `public/queries` 边上增加按文档版本与评论 ID 精确读取已提交来源的窄查询。相同段落的两条意见不能按文字猜配。
 - [决定写入](../../packages/backend/src/modules/collaboration/application/review/reviewDecision.ts)后实时行已删除。沿用[已决定版读取](../../packages/backend/src/modules/collaboration/application/review/reviewQueries.ts)的 `commentsForDocVersion` 与 `parseArchivedComments` 语义，由原模块解析冻结的 `commentsJson`。仅允许已提交版本，按 taskId、docVersionId、commentId 精确匹配唯一归档项。归档缺失、损坏、旧记录无 ID 或匹配不唯一时明确不可提取。不可退回只查实时表的 `listReviewComments`，也不从其他版本补猜。
@@ -15,7 +15,7 @@
 
 ## 2. 记录与状态
 
-拟新增以下逻辑记录，由 memory 的领域函数决定状态，应用命令组织事务，存储适配器负责写入。产物沿用引用和摘要，不复制整份仓库或在文档内保存绝对工作区路径。
+引入以下逻辑记录，由 memory 的领域函数决定状态，应用命令组织事务，存储适配器负责写入。产物沿用引用和摘要，不复制整份仓库或在文档内保存绝对工作区路径。
 
 | 记录 | 身份和内容 |
 | --- | --- |
@@ -30,7 +30,7 @@
 
 ## 3. 命令与执行
 
-拟新增 HTTP 入口，路由只解析与映射。命令均带 requestId，修订命令还需 expectedRevision。相同命令同摘要返回原回执，键相同内容不同或基线已变化时给出冲突和刷新入口。
+新增 HTTP 入口，路由只解析与映射。命令均带 requestId，修订命令还需 expectedRevision。相同命令同摘要返回原回执，键相同内容不同或基线已变化时给出冲突和刷新入口。
 
 | 入口 | 含义 |
 | --- | --- |
@@ -44,6 +44,8 @@
 2. 第一版支持手工按步骤观察并上传证据，或从资源目录选择一个已发布、满足检查输入输出约定的检视 Workflow 精确修订。由 memory 沿已有 resource-catalog 公共查询读取选择项，任务域在本地或托管的独立任务副本执行。输入为只读候选引用、基线、选定样本和环境清单。输出须逐项带样本 ID、实测值、执行状态、产物引用与摘要。缺项或无法解析标为未判。不得直接调用图研发内部的验证配置。仅运行检查和读取产物，禁止在该模式调起交付、发评论、改动目标、正式验收或记忆提炼。不能确定支持的节点、外部副作用或环境时，执行前返回不支持及人工路径。任务域按普通、检查试用、配对评测三种用途区分，派生任务继承，试用开销单列。RFC-703 与本项先落地者一并实现共用用途与生产度量隔离，后落地者复用。
 3. 稳定 trialId 在事务外产生。事务内保存试用及启动意图，提交后由已有后台机制按意图发起，执行侧按 trialId 唯一解析任务。重启先查 taskId 和已保存回执，确认未启动才重发同一请求。无法判定时显示待核实，不新开副本。结果以 taskId、选中运行代次及回执摘要去重。取消走现有任务取消，确认终态前显示取消中。
 4. 独立取证后显示预期、实际、候选、证据和差异。自动比对只提出建议。目标变更后保留原快照结果并标出已过期。改判保留原文并更新统计。所有权、适配器、生命周期与事件投递按 RFC-294 确认，bootstrap 选用实现，事务重放期间不调用模型。
+
+[检查路由](../../packages/backend/src/modules/memory/inbound/http/reviewCheckRoutes.ts)还提供精确来源查询、建议、试用预览、单次试用回读、人工观察与取消。[任务域](../../packages/backend/src/modules/task-execution/inbound/http/reviewRunRoutes.ts)提供同仓目标和方法查询。epoch-2 的 0025、0026、0029 分别保存任务用途、检查记录和重新发起的源任务。重新发起保留新的引擎根，同时沿源任务及父任务查找原始来源族。试用前端按用户与冻结目标保存未确认请求号，服务端对同一发起人的同版同目标在途自动试用复用任务。已结束后可显式再次试用。
 
 ## 4. 统计和界面
 

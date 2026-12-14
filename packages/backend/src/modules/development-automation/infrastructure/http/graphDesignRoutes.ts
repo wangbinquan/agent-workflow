@@ -3,6 +3,9 @@ import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
 import {
   GraphDesignActionRequestSchema,
+  GraphObservationRequestSchema,
+  GraphVerificationBindingSchema,
+  GraphWatchActionSchema,
   GraphDesignDocumentSchema,
   GraphAnchorSchema,
   GraphPresentationSchema,
@@ -36,6 +39,119 @@ export function mountGraphDesignRoutes(
     await access.authorize(requestPrincipalOf<Actor>(context), identity.caseId, edit)
     return identity.id
   }
+  async function authorizeSource(context: Context, sourceId: string) {
+    const source =
+      (await graph.queries.identity(sourceId)) ?? (await graph.queries.byCase(sourceId))
+    if (!source) throw new NotFoundError('graph-design-not-found', sourceId)
+    await access.authorize(requestPrincipalOf<Actor>(context), source.caseId, false)
+    return source.id
+  }
+  registerRoute(
+    app,
+    {
+      method: 'GET',
+      path: '/api/development-designs/:id/checked-files/:traceId',
+      permissions: ['digital-employees:read'],
+      tokenAccess: 'allow',
+      summary: 'Read an immutable file from a verified graph trace',
+    },
+    async (context) =>
+      context.json(
+        await graph.reviews.checkedFile(
+          await authorize(context, false),
+          id.parse(context.req.param('traceId')),
+        ),
+      ),
+  )
+  registerRoute(
+    app,
+    {
+      method: 'GET',
+      path: '/api/development-designs/:id/acceptance-review',
+      permissions: ['digital-employees:read'],
+      tokenAccess: 'allow',
+      summary: 'Review candidate and MR receipts by business requirement',
+    },
+    async (context) =>
+      context.json(
+        await graph.reviews.review(
+          await authorize(context, false),
+          id.optional().parse(context.req.query('compareId')),
+        ),
+      ),
+  )
+  registerRoute(
+    app,
+    {
+      method: 'GET',
+      path: '/api/development-designs/:id/decision-sources',
+      permissions: ['digital-employees:read'],
+      tokenAccess: 'allow',
+      summary: 'Select a historical design decision and checked references',
+    },
+    async (context) =>
+      context.json(
+        await graph.reviews.decisionSource(
+          await authorize(context, false),
+          await authorizeSource(context, id.parse(context.req.query('sourceId'))),
+          z.coerce.number().int().positive().optional().parse(context.req.query('revision')),
+        ),
+      ),
+  )
+  registerRoute(
+    app,
+    {
+      method: 'POST',
+      path: '/api/development-designs/:id/decision-watches',
+      permissions: ['development-missions:interact'],
+      tokenAccess: 'allow',
+      summary: 'Associate or assess a historical design decision',
+    },
+    async (context) => {
+      const key = await authorize(context, true)
+      const action = await body(context, GraphWatchActionSchema)
+      if (action.action === 'link')
+        action.sourceId = await authorizeSource(context, action.sourceId)
+      return context.json(
+        await graph.reviews.watch(key, action, requestPrincipalOf<Actor>(context).user.id),
+      )
+    },
+  )
+  registerRoute(
+    app,
+    {
+      method: 'POST',
+      path: '/api/development-designs/:id/mr-observations',
+      permissions: ['development-missions:interact'],
+      tokenAccess: 'allow',
+      summary: 'Record a separate MR observation against a frozen delivery event',
+    },
+    async (context) =>
+      context.json(
+        await graph.reviews.observe(
+          await authorize(context, true),
+          await body(context, GraphObservationRequestSchema),
+          requestPrincipalOf<Actor>(context).user.id,
+        ),
+      ),
+  )
+  registerRoute(
+    app,
+    {
+      method: 'GET',
+      path: '/api/development-designs/:id/mr-observations/:requestId',
+      permissions: ['digital-employees:read'],
+      tokenAccess: 'allow',
+      summary: 'Read original material attached to an MR observation',
+    },
+    async (context) =>
+      context.json(
+        await graph.reviews.observationMaterial(
+          await authorize(context, false),
+          id.parse(context.req.param('requestId')),
+        ),
+      ),
+  )
   registerRoute(
     app,
     {
@@ -206,12 +322,12 @@ export function mountGraphDesignRoutes(
       summary: 'Export an immutable implementation basis',
     },
     async (context) => {
-      const files = await graph.exportBasis(
+      const { basis } = await graph.basis(
         await authorize(context, false),
         context.req.param('basisId'),
       )
       context.header('Content-Disposition', 'attachment; filename="implementation-basis.json"')
-      return context.json({ schemaVersion: 1, files })
+      return context.json({ schemaVersion: basis.schemaVersion, files: basis.files })
     },
   )
   registerRoute(
@@ -234,9 +350,11 @@ export function mountGraphDesignRoutes(
                 requestId: id,
                 expectedRevision: revision,
                 document: GraphDesignDocumentSchema,
+                confirmIds: z.array(id).optional(),
               })
               .strict(),
           ),
+          requestPrincipalOf<Actor>(context).user.id,
         ),
       ),
   )
@@ -445,6 +563,7 @@ export function mountGraphDesignRoutes(
                 instruction: z.string().min(1).check(utf16MaxLength(20_000)),
                 anchor: GraphAnchorSchema.nullable(),
                 previousSourceIds: z.array(id),
+                decisionJudgmentId: id.optional(),
                 withdrawReview: z.boolean(),
               })
               .strict(),
@@ -495,8 +614,14 @@ export function mountGraphDesignRoutes(
     },
     async (context) => {
       const designId = await authorize(context, true)
-      const request = await body(context, z.object({ requestId: id }).strict())
-      return context.json(await graph.requestVerification(designId, request.requestId), 202)
+      const request = await body(
+        context,
+        z.object({ requestId: id, binding: GraphVerificationBindingSchema.optional() }).strict(),
+      )
+      return context.json(
+        await graph.requestVerification(designId, request.requestId, request.binding),
+        202,
+      )
     },
   )
 }

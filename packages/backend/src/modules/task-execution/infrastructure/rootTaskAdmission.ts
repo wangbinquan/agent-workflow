@@ -224,6 +224,8 @@ export function createRootTaskAdmission(
             errorMessage: preparedWorkspace.earlyError,
             ownerUserId: input.actor.user.id,
             catalogVisibility: input.internal?.catalogVisibility ?? 'public',
+            executionPurpose: input.internal?.executionPurpose ?? 'production',
+            relaunchSourceTaskId: input.task.relaunchFromTaskId ?? input.task.sourceTaskId ?? null,
             workspacePrunedAt:
               failed && isTaskWorkspaceUnbound(preparedWorkspace.worktreePath) ? startedAt : null,
             branchStartedAt: startedAt,

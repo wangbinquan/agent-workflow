@@ -2185,7 +2185,8 @@ function resolvePostgresqlRowBridgeInScope(
 /**
  * RFC-401: epoch-2 history has no epoch-1 upgrade steps; each version records exactly one reviewed edge
  * (`schema/history/edgeDiff.ts`). Rows cross an index-only edge and an owner correction (RFC-656) unchanged, and the
- * additive bridge also folds a whole new KEEP table, which a historical source supplies no rows for. Every other edge kind
+ * additive bridge also folds a whole new KEEP table or a single appended column with a database default.
+ * Other edge kinds
  * rewrites, drops or re-validates rows, so it ends the bridge. Each fold is checked against the next
  * version's own contract rather than trusting the edge label.
  */
@@ -2231,6 +2232,21 @@ function foldEpoch2RowEdge(
       ...contractPayload(contract),
       tables: next.tables.map((table) => byId.get(table.id)!),
     }
+  }
+  if (edge?.kind === 'add-column' && allowNewTables) {
+    // RFC-702: restore inserts the original column prefix. Only the new tail receives
+    // the database default. Validate the exact declared change and both providers.
+    const additions = logicalColumnAdditions(contract, next)
+    const addition = additions[0]
+    requireSequence(
+      additions.length === 1 &&
+        addition !== undefined &&
+        addition.tableId === edge.tableId &&
+        addition.column.name === edge.column &&
+        (addition.column.nullable || addition.column.providerDefault.sqlite !== null),
+      'historical row, codec, key or disposition changed',
+    )
+    folded = appendLogicalColumns(contract, additions)
   }
   if (edge?.kind === 'add-table' && allowNewTables) {
     const position = next.tables.findIndex((table) => table.id === edge.tableId)

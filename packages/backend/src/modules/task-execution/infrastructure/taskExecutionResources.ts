@@ -6,6 +6,7 @@
 // the port types live in `application/ports/taskExecutionResourceSnapshots` (public via `public/commands`) and the
 // binding factory in `infrastructure/taskExecutionResourceSnapshots`.
 
+import { WorkflowDefinitionSchema } from '@agent-workflow/shared'
 import { join } from 'node:path'
 
 import type {
@@ -209,7 +210,10 @@ export function createTaskAgentResourceSession(
     readonly resources: TaskExecutionResourceBinding
   },
   materialReferences: TaskAgentMaterialReferences,
+  frozenReview?: string,
 ) {
+  if (frozenReview !== undefined)
+    return createFrozenReviewAgentSession(frozenReview, materialReferences)
   const injections = new Map<string, Promise<TaskAgentInjectionResolution>>()
   const injection = (agentId: string): Promise<TaskAgentInjectionResolution> => {
     let found = injections.get(agentId)
@@ -220,6 +224,36 @@ export function createTaskAgentResourceSession(
     return found
   }
   return Object.freeze({ injection })
+}
+
+/** The purpose comes only from internal admission. A workflow authored with a
+ * similarly named extension on an ordinary task still uses the live catalog. */
+function createFrozenReviewAgentSession(
+  snapshot: string,
+  materialReferences: TaskAgentMaterialReferences,
+) {
+  const definition = WorkflowDefinitionSchema.parse(JSON.parse(snapshot))
+  return Object.freeze({
+    async injection(agentId: string): Promise<TaskAgentInjectionResolution> {
+      const row = definition.nodes.find(
+        (node) => node.kind === 'agent-single' && node.agentId === agentId,
+      )
+      const agent = row?.reviewFrozenAgent as TaskExecutionAgentSnapshot | undefined
+      if (
+        !agent ||
+        agent.id !== agentId ||
+        agent.permission['*'] !== 'deny' ||
+        Object.values(agent.permission).some((v) => v !== 'deny')
+      ) {
+        return {
+          kind: 'failed',
+          message: 'review-agent-snapshot-missing',
+          summary: 'Required immutable review agent unavailable',
+        }
+      }
+      return resolveSyntheticTaskAgentInjection(agent, materialReferences)
+    },
+  })
 }
 
 /** Synthetic declarations keep their original zero-resource check and failure. */

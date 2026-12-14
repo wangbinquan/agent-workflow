@@ -1,9 +1,11 @@
 import {
   canonicalJson,
+  unscopedGraphObservations,
   type GraphDesignDocument,
   type GraphImplementationBasis,
 } from '@agent-workflow/shared'
 import { graphScopeContentRefs, graphDigest, validateGraphDocument } from './model'
+import { freezeArrangements, type GraphDeliveryOptions } from './arrangements'
 import { renderGraphModel } from './renderViews'
 
 export function createGraphImplementationBasis(input: {
@@ -11,6 +13,7 @@ export function createGraphImplementationBasis(input: {
   readonly document: GraphDesignDocument
   readonly includedElementIds: readonly string[]
   readonly createdAt: number
+  readonly delivery?: GraphDeliveryOptions | undefined
 }): GraphImplementationBasis {
   const { document } = input
   const issues = validateGraphDocument(document)
@@ -31,10 +34,23 @@ export function createGraphImplementationBasis(input: {
   const obligations = document.obligations.filter((item) =>
     item.elementIds.some((id) => included.has(id)),
   )
+  const arrangement = freezeArrangements(
+    document,
+    obligations,
+    input.delivery ?? { mergeRequest: false, pipeline: false },
+  )
+  if (arrangement) {
+    const orphan = unscopedGraphObservations(document, obligations, included)[0]
+    if (orphan) throw new Error('graph-baseline-mr-requirement-required:' + orphan.id)
+  }
   for (const element of document.elements.filter(
     (item) => included.has(item.id) && item.kind === 'requirement',
   )) {
-    if (!obligations.some((item) => item.elementIds.includes(element.id)))
+    if (
+      !obligations.some(
+        (item) => item.stage !== 'mergeRequest' && item.elementIds.includes(element.id),
+      )
+    )
       throw new Error(`graph-baseline-missing-obligation:${element.id}`)
   }
   for (const obligation of obligations)
@@ -45,7 +61,8 @@ export function createGraphImplementationBasis(input: {
     .map((item) => item.id)
     .sort()
   const basisContent = {
-    schemaVersion: 1,
+    schemaVersion: document.schemaVersion,
+    ...arrangement,
     designId: document.id,
     revision: document.revision,
     includedElementIds: [...included].sort(),
@@ -54,7 +71,20 @@ export function createGraphImplementationBasis(input: {
   }
   const contentFiles = [
     { path: 'design.json', mediaType: 'application/json', content: canonicalJson(basisContent) },
-    { path: 'acceptance.json', mediaType: 'application/json', content: canonicalJson(obligations) },
+    {
+      path: 'acceptance.json',
+      mediaType: 'application/json',
+      content: canonicalJson(
+        arrangement
+          ? {
+              schemaVersion: 2,
+              ...arrangement,
+              obligations,
+              decisionWatches: document.decisionWatches ?? [],
+            }
+          : obligations,
+      ),
+    },
     {
       path: 'implementation.md',
       mediaType: 'text/markdown',
@@ -102,8 +132,21 @@ export function createGraphImplementationBasis(input: {
               `- ${source.roundId}/${source.questionId}: ${JSON.stringify(source.originalAnswer)}\n  User notes: ${canonicalJson(source.decision ?? {})}`,
           ),
         '',
-        '## Acceptance obligations',
-        ...obligations.map(
+        ...(arrangement
+          ? [
+              '## Candidate checks (required before delivery)',
+              ...obligations
+                .filter((item) => item.stage === 'candidate')
+                .map((item) => canonicalJson(item)),
+              '## MR observations (tracked after creation)',
+              ...obligations
+                .filter((item) => item.stage === 'mergeRequest')
+                .map((item) => canonicalJson(item)),
+              '## Architecture assumptions and review decisions',
+              canonicalJson(document.decisionWatches ?? []),
+            ]
+          : ['## Acceptance obligations']),
+        ...(arrangement ? [] : obligations).map(
           (item) =>
             `- ${item.id}: ${item.statement}\n  Arrangement: ${canonicalJson(item.verification)}`,
         ),
@@ -123,7 +166,8 @@ export function createGraphImplementationBasis(input: {
   ]
   const files = contentFiles.map((file) => ({ ...file, digest: graphDigest(file.content) }))
   const manifest = canonicalJson({
-    schemaVersion: 1,
+    schemaVersion: document.schemaVersion,
+    ...arrangement,
     designDigest: graphDigest(document),
     files: files.map(({ path, digest, mediaType }) => ({ path, digest, mediaType })),
   })
@@ -134,15 +178,16 @@ export function createGraphImplementationBasis(input: {
     digest: graphDigest(manifest),
   })
   return {
-    schemaVersion: 1,
+    schemaVersion: document.schemaVersion,
+    ...arrangement,
     id: input.id,
     designRef: { id: document.id, revision: document.revision, digest: graphDigest(document) },
     document,
     includedElementIds: [...included].sort(),
     excludedElementIds,
-    obligationIds: obligations.map((item) => item.id),
+    obligationIds: arrangement?.candidateObligationIds ?? obligations.map((item) => item.id),
     readSet: scopeRefs,
-    toolContractVersion: 1,
+    toolContractVersion: document.schemaVersion,
     files,
     digest: graphDigest(files),
     createdAt: input.createdAt,

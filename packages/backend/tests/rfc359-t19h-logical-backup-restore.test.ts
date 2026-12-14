@@ -11,6 +11,12 @@ import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
 import { createSqliteBaseline } from '@/platform/persistence/sqlite/baseline'
 import { bindSqliteClient } from '@/db/client'
+import { drizzle } from 'drizzle-orm/bun-sqlite'
+import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'
+import { registryFromContract } from '@/platform/persistence/schema/contract'
+import { bindDatabaseHandle } from '@/platform/persistence/sessionTables'
+import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
+import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { taskFixture } from './helpers/model/task'
 import { nodeRunFixture } from './helpers/model/nodeRun'
 import type { EpochMetadataSnapshot } from '@/platform/persistence/schema/history/metadataSnapshot'
@@ -113,7 +119,28 @@ async function nativeArtifact(version: 'root' | 'head' = 'root') {
     { generationId: 'dbg_t19h_sqlite_original' },
   )
   try {
-    const db = bindSqliteClient(sqlite)
+    // RFC-702: Drizzle generates the INSERT list from its bound schema. The original
+    // backup must be written using the 0000 table definition, before tasks grew a purpose.
+    const original = () => {
+      const root = persistenceHistory()[0]!
+      const registry = registryFromContract(root.contract.contract)
+      // The generated TS types describe the current binary. Limit this historical
+      // handle to the task + run fixture fields shared by the original registry.
+      const binding = {
+        definitions: registry.tables,
+        nativeTables: materializeTableSets(registry),
+        rowRuleCodes: new Map(),
+        history: { ...persistenceSchemaBinding.history, head: () => root, history: () => [root] },
+      } as unknown as RuntimeSchemaBinding
+      const tables = binding.nativeTables.sqlite
+      return bindDatabaseHandle(
+        drizzle(sqlite, { schema: tables }),
+        tables,
+        createSqliteCapabilities(),
+        binding,
+      )
+    }
+    const db = version === 'root' ? original() : bindSqliteClient(sqlite)
     await taskFixture(db, {
       id: 't19h-restored-task',
       name: 'restored task',
@@ -326,7 +353,12 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     const task = receiver.chunks.find((item) => item.table.id === 'tasks')!
     const oldTask = history.root.contract.tables.find((table) => table.id === 'tasks')!
     const original = fixture.preservedArchive.readChunk(oldTask, 0)
-    expect(task.table).toEqual(history.head.contract.tables.find((table) => table.id === 'tasks')!)
+    const currentTask = history.head.contract.tables.find((table) => table.id === 'tasks')!
+    expect(currentTask.columns.slice(-2).map((c) => c.name)).toEqual([
+      'execution_purpose',
+      'relaunch_source_task_id',
+    ])
+    expect(task.table).toEqual({ ...currentTask, columns: oldTask.columns })
     expect(task.chunk.payload.schemaDigest).toBe(history.head.contract.digest)
     expect(task.chunk.payload.operationId).toBe(restoreOperation)
     expect(task.chunk.payload.rows).toEqual(original.payload.rows)
@@ -711,6 +743,17 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
             (row: Record<string, unknown>) => [row.task_id, row.inputs],
           ),
         ).toEqual([['t19h-restored-task', opaqueInputs]])
+        expect(
+          await pool.unsafe(
+            'SELECT id, execution_purpose, relaunch_source_task_id FROM agent_workflow.tasks',
+          ),
+        ).toEqual([
+          {
+            id: 't19h-restored-task',
+            execution_purpose: 'production',
+            relaunch_source_task_id: null,
+          },
+        ])
         for (const table of added)
           expect(
             await pool.unsafe(`SELECT count(*)::int AS n FROM agent_workflow."${table}"`),

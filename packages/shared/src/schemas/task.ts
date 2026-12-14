@@ -818,6 +818,8 @@ const StartTaskFieldsSchema = z.object({
    * 与 `scratch` / 单仓字段 / `repoGroupId` 互斥。
    */
   sourceTaskId: z.string().min(1).optional(),
+  /** RFC-702 重新发起的原任务。允许更换执行空间，不改变冻结布局的选择。 */
+  relaunchFromTaskId: z.string().min(1).optional(),
   /**
    * RFC-075 — optional working branch name. Applies to every repo in a
    * multi-repo task. When set, the worktree is checked out on this branch
@@ -963,6 +965,7 @@ export interface LaunchSpaceFields {
   /** RFC-248: 用仓库组作为执行空间（取代已退役的 `repos[]`）。 */
   repoGroupId?: string
   sourceTaskId?: string
+  relaunchFromTaskId?: string
 }
 
 export function applySpaceFields<T extends Record<string, unknown>>(
@@ -976,6 +979,9 @@ export function applySpaceFields<T extends Record<string, unknown>>(
     ...(body.cachedRepoId !== undefined ? { cachedRepoId: body.cachedRepoId } : {}),
     ...(body.ref !== undefined ? { ref: body.ref } : {}),
     ...(body.repoGroupId !== undefined ? { repoGroupId: body.repoGroupId } : {}),
+    ...(body.relaunchFromTaskId !== undefined
+      ? { relaunchFromTaskId: body.relaunchFromTaskId }
+      : {}),
     ...(body.sourceTaskId !== undefined ? { sourceTaskId: body.sourceTaskId } : {}),
   }
 }
@@ -1658,6 +1664,8 @@ export const StartAgentTaskSchema = z.object({
   repoGroupId: z.string().min(1).optional(),
   /** RFC-248 H9: 按另一任务的**冻结** task_repos 快照重放布局（重启）。 */
   sourceTaskId: z.string().min(1).optional(),
+  /** RFC-702 重新发起的原任务。允许更换执行空间，不改变冻结布局的选择。 */
+  relaunchFromTaskId: z.string().min(1).optional(),
   collaboratorUserIds: z.array(z.string().min(1)).max(64).optional(),
   gitUserName: ClientOwnedGitIdentityFieldSchema.optional(),
   gitUserEmail: ClientOwnedGitIdentityFieldSchema.optional(),

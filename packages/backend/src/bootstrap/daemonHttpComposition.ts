@@ -27,6 +27,7 @@ import { createDatabaseHealthIdentity } from '@/platform/persistence/databaseHea
 import { composeClarifyFollowupGenerator } from '@/modules/task-execution/composition/clarifyFollowupGenerator'
 import type { PortArtifactOperations } from '@/modules/task-execution/public/types'
 import type { DeploymentSelections } from './deploymentProfile'
+import { composeEvaluationReports } from '@/modules/run-observability/composition/evaluationReports'
 import {
   composeRunObservation,
   type RunObservation,
@@ -76,13 +77,12 @@ import { createOidcProvidersFor } from '@/modules/identity-access/composition'
 import { createOidcProviderProbe } from '@/modules/identity-access/composition/routes'
 import {
   composeTaskDiagnostics,
-  composeTaskWorkspaceQueries,
+  type composeTaskWorkspaceQueries,
   directTaskInitiatorFromActorSource,
 } from '@/modules/task-execution/composition'
 import {
   composeCachedRepositoryOperations,
   composeRepositoryGroups,
-  createWorkspaceContentScope,
   type RepositoryBatchImports,
 } from '@/modules/source-control/composition'
 import type { ResourcePackageApplyActivityQuery } from '@/modules/resource-catalog/public/queries'
@@ -130,6 +130,14 @@ import type {
 
 /** Named production entry points keep provider selection explicit at bootstrap. */
 export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
+  readonly workspaceQueries: ReturnType<typeof composeTaskWorkspaceQueries>
+  readonly workflowEvaluations: ProviderAppCompositionInput<
+    SelectedDaemonProviderCore<P>
+  >['taskExecution']['workflowEvaluations']
+  readonly reviewRuns: ProviderAppCompositionInput<
+    SelectedDaemonProviderCore<P>
+  >['taskExecution']['reviewRuns']
+  readonly reviewChecks: ProviderMemoryRouteComposition['reviewChecks']
   readonly historyRestrictions: HistoryRestrictionPort
   readonly codeHistory: ImportedCodeHistoryReader
   readonly db: PersistenceDb
@@ -327,11 +335,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     commandContexts: taskCommandContexts,
     // RFC-671: the application's lifecycle alert notices (its automatic repair reports through the same object).
     lifecycleAlerts: taskExecutionProvider.lifecycleAlerts,
-    workspaceQueries: composeTaskWorkspaceQueries({
-      load: taskExecutionProvider.routes.tasks.get,
-      contentScope: (workspaceRef) =>
-        createWorkspaceContentScope(workspaceRef, input.selections.workspaceContent),
-    }),
+    workspaceQueries: input.workspaceQueries,
     // RFC-452: the same recovery operations, read models, prompt / archived-event reads and inventory content the
     // route used to take one by one.
     diagnostics: composeTaskDiagnostics({
@@ -604,6 +608,10 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   const platformRoutes: ProviderAppCompositionInput<SelectedDaemonProviderCore<P>>['platform'] =
     Object.freeze({
       observability,
+      evaluationReports: composeEvaluationReports(input.db, {
+        queries: observability.queries,
+        facts: input.workflowEvaluations.facts,
+      }),
       config: Object.freeze({
         configuration: applicationConfiguration.composeCommands({
           runtimeRegistry:
@@ -722,6 +730,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   const taskExecutionRoutes: ProviderAppCompositionInput<
     SelectedDaemonProviderCore<P>
   >['taskExecution'] = Object.freeze({
+    reviewRuns: input.reviewRuns,
+    workflowEvaluations: input.workflowEvaluations,
     tasks: taskRoutes,
     catalog: taskCatalog,
     archive: Object.freeze({
@@ -808,6 +818,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
           >[1],
         ) => memoryCatalog.queries.filterVisible(authority, rows),
       }),
+      reviewChecks: input.reviewChecks,
       memories: Object.freeze({
         catalog: memoryCatalog,
         identityAccess: Object.freeze({

@@ -39,6 +39,7 @@ import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSe
 
 const GRAPH_TWO = { typeId: 'graph-development', revision: 2 } as const
 const GRAPH_THREE = { typeId: 'graph-development', revision: 3 } as const
+const GRAPH_FOUR = { typeId: 'graph-development', revision: 4 } as const
 const GRAPH_TOOL_ITEMS = ['design-and-clarify', 'review-design', 'implement-change'] as const
 
 interface CatalogTool {
@@ -65,9 +66,22 @@ function graphTwoPackage(): EmployeeTypePackageRegistration {
   const current = composeGraphDeliveryLifecycleTypePackage(graphEmployeeTypePackage)
   const descriptor = JSON.parse(current.descriptorJson) as {
     typeRef: { typeId: string; revision: number }
-    authoringManifest: { workItems: Array<{ workItemRef: string; nextWorkItemRefs: string[] }> }
+    workContracts: Array<{ contractId: string }>
+    authoringManifest: {
+      workItems: Array<{
+        workContractRef: { version: number }
+        workItemRef: string
+        nextWorkItemRefs: string[]
+      }>
+    }
   }
   descriptor.typeRef = { ...GRAPH_TWO }
+  const original = JSON.parse(graphEmployeeTypePackage.descriptorJson) as typeof descriptor
+  descriptor.workContracts = descriptor.workContracts.map(
+    (c) => original.workContracts.find((o) => o.contractId === c.contractId) ?? c,
+  )
+  for (const item of descriptor.authoringManifest.workItems)
+    if (item.workItemRef === 'design-and-clarify') item.workContractRef.version = 1
   for (const item of descriptor.authoringManifest.workItems) {
     if (item.workItemRef === 'observe-mr')
       item.nextWorkItemRefs = [
@@ -79,7 +93,11 @@ function graphTwoPackage(): EmployeeTypePackageRegistration {
       ]
     if (item.workItemRef === 'observe-approval') item.nextWorkItemRefs = ['observe-mr']
   }
-  return { ...current, descriptorJson: JSON.stringify(descriptor) }
+  return {
+    ...current,
+    validateContractFixtureJson: graphEmployeeTypePackage.validateContractFixtureJson,
+    descriptorJson: JSON.stringify(descriptor),
+  }
 }
 
 describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade', (harness) => {
@@ -96,7 +114,7 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
   test('J1 the graph catalog lists type-v3 tools, maps type-v2 to them, and the daemon catalog asks it first', async () => {
     const f = employeeAutomationFixture(harness, freshHome())
     await f.employee.platformTools.load()
-    expect(GRAPH_DELIVERY_EMPLOYEE_TYPE).toEqual(GRAPH_THREE)
+    expect(GRAPH_DELIVERY_EMPLOYEE_TYPE).toEqual(GRAPH_FOUR)
     for (const item of GRAPH_TOOL_ITEMS) {
       const three = list(f.employee.platformTools, GRAPH_THREE, item).filter((tool) =>
         tool.id.startsWith('platform:graph-development:'),
@@ -135,6 +153,20 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
       // The successor is an ordinary published revision of the catalog.
       expect(f.employee.platformTools.getRevisionJson(JSON.stringify(successor.ref))).not.toBeNull()
 
+      for (const ref of [sourceRef, successor.ref]) {
+        const latest = JSON.parse(
+          f.employee.platformTools.resolveCompatibleRevisionJson!(
+            JSON.stringify(ref),
+            JSON.stringify(GRAPH_FOUR),
+            item,
+          )!,
+        )
+        expect(latest.content).toMatchObject({ typeRef: GRAPH_FOUR, workItemRef: item })
+        expect(latest.ref.id).toContain(':type-v4:')
+        expect(latest.validationReceipt.contractRef.version).toBe(
+          item === 'design-and-clarify' ? 2 : 1,
+        )
+      }
       // No mapping for another work item, another target revision or a source that is not type-v2.
       const other = GRAPH_TOOL_ITEMS.find((candidate) => candidate !== item)!
       expect(
@@ -159,17 +191,17 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
         ),
       ).toBeNull()
     }
-    // The MR care business tools of @3 come from the shared built-in catalog by descriptor.
+    // The MR care business tools of @4 come from the shared built-in catalog by descriptor.
     for (const item of ['repair-feedback', 'repair-conflict']) {
       expect(
-        list(f.employee.platformTools, GRAPH_THREE, item).some(
+        list(f.employee.platformTools, GRAPH_FOUR, item).some(
           (tool) => tool.selection === 'selectable' && tool.publishedRevision !== null,
         ),
       ).toBe(true)
     }
   }, 60_000)
 
-  test('J2 a graph@2 employee on the old built-in MR job upgrades to @3 at boot without a job-name conflict', async () => {
+  test('J2 a graph@2 employee on the old built-in MR job upgrades to @4 at boot without a job-name conflict', async () => {
     const home = freshHome()
     const db = harness.db
     // The previous build: graph@1 and graph@2 registered (no platform tools needed for that).
@@ -261,13 +293,13 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
     await current.employee.initializeGraph()
     await current.employeeInput.integration.eventCenter.initialize()
 
-    expect(GRAPH_MR_JOB_ID).toBe('platform:graph-development:job:mr-v2')
-    expect(GRAPH_MR_PIPELINE_JOB_ID).toBe('platform:graph-development:job:mr-ci-v2')
+    expect(GRAPH_MR_JOB_ID).toBe('platform:graph-development:job:mr-v3')
+    expect(GRAPH_MR_PIPELINE_JOB_ID).toBe('platform:graph-development:job:mr-ci-v3')
     expect(await module.queries.getEmployee(employee.id)).toMatchObject({
       id: employee.id,
-      typeRef: GRAPH_THREE,
+      typeRef: GRAPH_FOUR,
     })
-    const jobs = await module.queries.listJobTemplates(GRAPH_THREE)
+    const jobs = await module.queries.listJobTemplates(GRAPH_FOUR)
     // The migrated copy of the old built-in job keeps its name for the upgraded employee …
     expect(
       jobs.some(
@@ -279,18 +311,18 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
     ).toBe(true)
     // … next to the new built-in jobs with their new identifiers and names.
     expect(jobs.find((job) => job.id === GRAPH_MR_JOB_ID)).toMatchObject({
-      name: '图驱动研发 · MR 交付与看护（v2）',
+      name: '图驱动研发 · MR 交付与看护（v3）',
     })
     expect(jobs.find((job) => job.id === GRAPH_MR_JOB_ID)?.publishedRevision).not.toBeNull()
     expect(jobs.find((job) => job.id === GRAPH_MR_PIPELINE_JOB_ID)).toMatchObject({
-      name: '图驱动研发 · 完整 MR 看护（v2，配置流水线连接）',
+      name: '图驱动研发 · 完整 MR 看护（v3，配置流水线连接）',
     })
     // The old built-in job stays as @2 history.
     expect(
       (await module.queries.listJobTemplates(GRAPH_TWO)).find((job) => job.id === legacyJobId),
     ).toBeDefined()
 
-    // The upgraded employee can start new work, pinned to @3.
+    // The upgraded employee can start new work, pinned to @4.
     const launched = await module.runtime!.commands.launchWork({
       employeeId: employee.id,
       actorUserId: null,
@@ -311,6 +343,6 @@ describeEachProvider('RFC-628 graph-development@3 built-in catalog and upgrade',
       .select({ typeId: employeeCases.typeId, typeRevision: employeeCases.typeRevision })
       .from(employeeCases)
       .where(eq(employeeCases.id, launched.caseRef.id))
-    expect(row).toEqual({ typeId: 'graph-development', typeRevision: 3 })
+    expect(row).toEqual({ typeId: 'graph-development', typeRevision: 4 })
   }, 90_000)
 })

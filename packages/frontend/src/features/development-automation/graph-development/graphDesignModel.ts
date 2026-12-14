@@ -1,6 +1,7 @@
 import type {
   GraphDesignDocument,
   GraphEvidenceBinding,
+  GraphWatchChange,
   GraphPresentation,
   GraphTraceLink,
   GraphViewSpec,
@@ -9,10 +10,12 @@ import type {
 export interface GraphWorkspaceData {
   document: GraphDesignDocument
   currentRevision: number
+  decisionHistory?: GraphWatchChange['judgments']
   presentationRevision: number
   presentation: Record<string, GraphPresentation>
   host: {
     caseId: string
+    delivery?: { mergeRequest: boolean; pipeline: boolean }
     state: string
     workItemRef: string | null
     executionRef: string | null
@@ -224,6 +227,87 @@ export function rebaseGraphDraft(
 
 export function graphStateLabel(state: string, zh: boolean): string {
   const labels: Record<string, [string, string]> = {
+    conflict: ['记录冲突', 'Conflicting receipts'],
+    changed: ['已有变化', 'Changed'],
+    unchanged: ['无变化', 'Unchanged'],
+    removed: ['已移出', 'Removed'],
+    excluded: ['未纳入', 'Excluded'],
+    maintain: ['维持', 'Maintain'],
+    reconsider: ['重议', 'Reconsider'],
+    'needs-evidence': ['待补证', 'Needs evidence'],
+    waiting: ['待观察', 'Awaiting observation'],
+    inconclusive: ['无法判定', 'Inconclusive'],
+    active: ['进行中', 'Active'],
+    merged: ['已合入', 'Merged'],
+    closed: ['已关闭', 'Closed'],
+    'not-run': ['未运行', 'Not run'],
+    'different-candidate-content': ['候选内容已变化', 'Candidate changed'],
+    'different-implementation-basis': ['实现依据已变化', 'Implementation basis changed'],
+    'different-verification-profile': ['验证配置已变化', 'Verification profile changed'],
+    'different-environment': ['环境已变化', 'Environment changed'],
+    'evidence-artifact-unreadable': ['产物暂不可读', 'Artifact unavailable'],
+    'profile-level-only': [
+      '只有整组执行回执，无法单独证明这一场景已运行。',
+      'Only a profile receipt is available. It cannot prove this scenario ran.',
+    ],
+    'expectation-unconfirmed': ['预期或来源仍待确认', 'Expectation or source unconfirmed'],
+    'needs-observation': ['需补充观察材料', 'Observation required'],
+    'evidence-unavailable': ['缺少可读材料或结论', 'Missing evidence or result'],
+    'mr-not-created': ['创建 MR 后观察', 'Observe after MR creation'],
+    'history-unavailable': ['交付历史暂不可读', 'Delivery history unavailable'],
+    'incomplete-history': ['交付历史不完整', 'Incomplete delivery history'],
+    'awaiting-disposition': ['等待合入或关闭', 'Awaiting merge or closure'],
+    'multiple-mrs': ['发现多个 MR', 'Multiple MRs'],
+    'pipeline-running': ['流水线运行中', 'Pipeline running'],
+    'pipeline-missing': ['没有该提交的流水线', 'No matching pipeline'],
+    'pipeline-unavailable': ['流水线连接不可用', 'Pipeline unavailable'],
+    'different-head-or-target': ['提交或目标基线已变化', 'Head or target changed'],
+    'pipeline-receipt-missing': [
+      '该轮未保存流水线回执',
+      'No pipeline receipt was saved for this round',
+    ],
+    'pipeline-receipt-ambiguous': [
+      '该轮有多份回执，无法确定使用哪一份',
+      'Multiple receipts match this round',
+    ],
+    'graph-pipeline-binding': [
+      '流水线清单与本次提交或目标不一致',
+      'The manifest does not match this commit and target',
+    ],
+    'graph-pipeline-missing': ['缺少可核对的流水线清单', 'No verifiable pipeline manifest'],
+    'pipeline-manifest-unavailable': [
+      '暂时无法读取流水线清单',
+      'The pipeline manifest could not be read',
+    ],
+    'pipeline-unreadable': ['流水线回执或材料不完整', 'Incomplete pipeline receipt or material'],
+    'first-run-unverified': ['首次流水线尚无法核实', 'First run unverified'],
+    'missing-files': ['缺少原始文件', 'Files missing'],
+    'first-run-did-not-fail': ['首次流水线没有失败', 'First run did not fail'],
+    'no-repair-receipt': ['缺少修复及后继提交记录', 'Missing repair and next commit'],
+    'care-conflict': [
+      '人工材料与系统回执冲突，请核对双方记录。',
+      'Manual and system results disagree. Review both.',
+    ],
+    'graph-candidate-reverify': [
+      '候选或环境已变化或暂不可读，请重读或重新验证。',
+      'Candidate changed or unavailable. Reload or verify again.',
+    ],
+    'verification-required': ['待整体验证', 'Verify the full candidate'],
+    'no-basis': ['尚未冻结依据', 'No frozen basis'],
+    'basis-stale': ['依据已过期', 'Stale basis'],
+    'missing-candidate': ['缺少候选检查', 'Missing candidate check'],
+    'missing-trace': ['没有候选代码引用', 'No references to candidate code'],
+    'confirm-stage': ['尚未确认时点', 'Confirm check timing'],
+    'verification-unassigned': ['未分配验证方式', 'Assign a method'],
+    'pipeline-required': ['缺少流水线配置', 'Configure a pipeline'],
+    'mr-required': ['未启用 MR 交付', 'MR delivery disabled'],
+    'tests-required': ['缺少测试引用', 'Missing test references'],
+    'manual-timing-conflict': ['需拆分验证时点', 'Split the check timing'],
+    'graph-basis-content-missing': ['实现依据暂不可读', 'Basis unavailable'],
+    'unbound-observation': ['未绑定当前依据', 'No current binding'],
+    missing: ['依赖已丢失', 'Dependency missing'],
+    'unverified-path': ['无法核对路径', 'Cannot verify path'],
+    'check-path': ['路径内容变化，需人工核对影响', 'Path changed. Check the impact.'],
     required: ['必须覆盖', 'Required'],
     important: ['重要', 'Important'],
     optional: ['可选', 'Optional'],
@@ -255,6 +339,9 @@ export function graphStateLabel(state: string, zh: boolean): string {
     evidence: ['验证证据', 'Verification evidence'],
     needs_review: ['需要复核', 'Needs review'],
   }
+  const split = state.indexOf(':')
+  if (split > 0 && labels[state.slice(0, split)])
+    return labels[state.slice(0, split)]![zh ? 0 : 1] + ' · ' + state.slice(split + 1)
   return labels[state]?.[zh ? 0 : 1] ?? state
 }
 

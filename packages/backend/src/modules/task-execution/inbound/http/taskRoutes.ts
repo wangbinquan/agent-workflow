@@ -334,9 +334,11 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         // 传 X 的 id，让服务端读出 X 冻结的仓库构成并按它物化，而且泄漏形式是
         // 「任务成功启动」，完全不像一次越权。不可见与不存在同形（都 404）。
         {
-          const src = (bodyJson as { sourceTaskId?: unknown }).sourceTaskId
-          if (typeof src === 'string' && src.length > 0) {
-            await operations.assertReplayVisible(requestPrincipalOf<Actor>(c), src)
+          const sources = bodyJson as { sourceTaskId?: unknown; relaunchFromTaskId?: unknown }
+          for (const src of new Set([sources.sourceTaskId, sources.relaunchFromTaskId])) {
+            if (typeof src === 'string' && src.length > 0) {
+              await operations.assertReplayVisible(requestPrincipalOf<Actor>(c), src)
+            }
           }
         }
       }

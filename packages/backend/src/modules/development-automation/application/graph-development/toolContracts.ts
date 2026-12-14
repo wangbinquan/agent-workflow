@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
-import { GraphDesignDocumentSchema, GraphViewProposalSchema } from '@agent-workflow/shared'
+import {
+  GraphDesignDocumentV1Schema,
+  GraphDesignDocumentV2Schema,
+  GraphViewProposalSchema,
+} from '@agent-workflow/shared'
 import type { ExecutionContractRegistration } from '@/modules/execution-contract/public/types'
 import { GRAPH_WORK_CONTRACTS, GRAPH_WORK_ITEMS, graphText as text } from './employeeType'
 
@@ -56,7 +60,7 @@ export const graphResultSchemas = {
   'understand-request': z.object({ designId: id, revision: z.number().int().positive() }).strict(),
   'design-and-clarify': z
     .object({
-      document: GraphDesignDocumentSchema,
+      document: GraphDesignDocumentV1Schema,
       candidates: z.array(GraphViewProposalSchema).max(80),
     })
     .strict(),
@@ -103,11 +107,20 @@ export const graphResultSchemas = {
     .strict(),
 } as const
 export type GraphWorkItem = keyof typeof graphResultSchemas
-export function graphToolResultSchema(workItem: GraphWorkItem) {
+export const graphReviewDesignResult = graphResultSchemas['design-and-clarify'].extend({
+  document: GraphDesignDocumentV2Schema,
+})
+export function graphDesignResult(version: number) {
+  return version === 2 ? graphReviewDesignResult : graphResultSchemas['design-and-clarify']
+}
+export function graphToolResultSchema(workItem: GraphWorkItem, version = 1) {
   return z
     .object({
       summary: z.string().min(1).check(utf16MaxLength(5000)),
-      result: graphResultSchemas[workItem],
+      result:
+        workItem === 'design-and-clarify'
+          ? graphDesignResult(version)
+          : graphResultSchemas[workItem],
     })
     .strict()
 }
@@ -128,84 +141,88 @@ const field = (path: string, valueType: 'object' | 'string') => ({
   example: null,
 })
 
-export const graphExecutionContractRegistrations: readonly ExecutionContractRegistration[] =
-  GRAPH_WORK_CONTRACTS.map((contract) => {
-    const item = GRAPH_WORK_ITEMS.find(
-      (work) => contract.contractId === `graph-development.${work.id}`,
-    )!
-    const instruction = text(
-      '读取完整材料及来源，按声明的业务合同返回 JSON。人的决定与原回答必须逐字保留。',
-      'Read all material and sources; return JSON matching the business contract. Preserve human decisions and original answers exactly.',
-    )
-    const transport = {
-      inputLocation: 'Workflow / Agent input · prompt',
-      outputLocation: 'agent-result',
-      outputPort: 'agent-result',
-      inputInstruction: instruction,
-      outputInstruction: instruction,
-    }
-    const guide = {
-      schemaVersion: 1,
-      inputMode: 'direct-json',
-      outputMode: 'direct-json',
-      contractRef: { contractId: contract.contractId, version: 1 },
+export const graphExecutionContractRegistrations: readonly ExecutionContractRegistration[] = [
+  ...GRAPH_WORK_CONTRACTS,
+  ...GRAPH_WORK_CONTRACTS.filter(
+    (c) => c.contractId === 'graph-development.design-and-clarify',
+  ).map((c) => ({ ...c, version: 2, outputSchemaId: c.outputSchemaId + '.v2' })),
+].map((contract) => {
+  const item = GRAPH_WORK_ITEMS.find(
+    (work) => contract.contractId === `graph-development.${work.id}`,
+  )!
+  const instruction = text(
+    '读取完整材料及来源，按声明的业务合同返回 JSON。人的决定与原回答必须逐字保留。',
+    'Read all material and sources; return JSON matching the business contract. Preserve human decisions and original answers exactly.',
+  )
+  const transport = {
+    inputLocation: 'Workflow / Agent input · prompt',
+    outputLocation: 'agent-result',
+    outputPort: 'agent-result',
+    inputInstruction: instruction,
+    outputInstruction: instruction,
+  }
+  const guide = {
+    schemaVersion: 1,
+    inputMode: 'direct-json',
+    outputMode: 'direct-json',
+    contractRef: { contractId: contract.contractId, version: contract.version },
+    displayName: item.label,
+    description: item.description,
+    input: {
+      schemaId: contract.inputSchemaId,
       displayName: item.label,
       description: item.description,
-      input: {
-        schemaId: contract.inputSchemaId,
-        displayName: item.label,
-        description: item.description,
-        topLevelFields: ['work', 'materials'],
-        primaryFieldPaths: ['materials'],
-        fields: [field('work', 'object'), field('materials', 'object')],
-        exampleJson: JSON.stringify({ work: {}, materials: {} }),
-      },
-      output: {
-        schemaId: contract.outputSchemaId,
-        displayName: item.label,
-        description: item.description,
-        topLevelFields: ['summary', 'result'],
-        primaryFieldPaths: ['summary'],
-        fields: [field('summary', 'string'), field('result', 'object')],
-        exampleJson: JSON.stringify({
-          summary: 'Completed work with explicit limitations',
-          result: {},
-        }),
-      },
-      allowedExecutorKinds: item.executors,
-      transports: {
-        agent: item.executors.includes('agent') ? transport : null,
-        workflow: item.executors.includes('workflow') ? transport : null,
-        program: item.executors.includes('program')
-          ? { ...transport, inputLocation: 'DIGITAL_EMPLOYEE_INPUT_JSON', outputLocation: 'stdout' }
-          : null,
-      },
-    }
-    return {
-      contractRef: guide.contractRef,
-      guideJson: JSON.stringify(guide),
-      workflowHumanGates:
-        item.id === 'design-and-clarify'
-          ? ['clarify', 'clarify-cross-agent']
-          : item.id === 'review-design'
-            ? ['review']
-            : [],
-      projectInputJson(input) {
-        const envelope = z
-          .object({
-            contractInput: z.object({ work: z.record(z.string(), z.unknown()) }).passthrough(),
-          })
-          .passthrough()
-          .parse(JSON.parse(input.inputEnvelopeJson))
-        const projection = z
-          .object({ materials: z.record(z.string(), z.unknown()) })
-          .parse(JSON.parse(input.projectionJson ?? '{"materials":{}}'))
-        return JSON.stringify({
-          work: envelope.contractInput.work,
-          materials: projection.materials,
+      topLevelFields: ['work', 'materials'],
+      primaryFieldPaths: ['materials'],
+      fields: [field('work', 'object'), field('materials', 'object')],
+      exampleJson: JSON.stringify({ work: {}, materials: {} }),
+    },
+    output: {
+      schemaId: contract.outputSchemaId,
+      displayName: item.label,
+      description: item.description,
+      topLevelFields: ['summary', 'result'],
+      primaryFieldPaths: ['summary'],
+      fields: [field('summary', 'string'), field('result', 'object')],
+      exampleJson: JSON.stringify({
+        summary: 'Completed work with explicit limitations',
+        result: {},
+      }),
+    },
+    allowedExecutorKinds: item.executors,
+    transports: {
+      agent: item.executors.includes('agent') ? transport : null,
+      workflow: item.executors.includes('workflow') ? transport : null,
+      program: item.executors.includes('program')
+        ? { ...transport, inputLocation: 'DIGITAL_EMPLOYEE_INPUT_JSON', outputLocation: 'stdout' }
+        : null,
+    },
+  }
+  return {
+    contractRef: guide.contractRef,
+    guideJson: JSON.stringify(guide),
+    workflowHumanGates:
+      item.id === 'design-and-clarify'
+        ? ['clarify', 'clarify-cross-agent']
+        : item.id === 'review-design'
+          ? ['review']
+          : [],
+    projectInputJson(input) {
+      const envelope = z
+        .object({
+          contractInput: z.object({ work: z.record(z.string(), z.unknown()) }).passthrough(),
         })
-      },
-      validateOutputJson: (json) =>
-        JSON.stringify(graphToolResultSchema(item.id).parse(JSON.parse(json))),
-    }
-  })
+        .passthrough()
+        .parse(JSON.parse(input.inputEnvelopeJson))
+      const projection = z
+        .object({ materials: z.record(z.string(), z.unknown()) })
+        .parse(JSON.parse(input.projectionJson ?? '{"materials":{}}'))
+      return JSON.stringify({
+        work: envelope.contractInput.work,
+        materials: projection.materials,
+      })
+    },
+    validateOutputJson: (json) =>
+      JSON.stringify(graphToolResultSchema(item.id, contract.version).parse(JSON.parse(json))),
+  }
+})

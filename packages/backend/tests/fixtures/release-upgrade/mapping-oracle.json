@@ -14697,6 +14697,129 @@
       ],
       "projections": [],
       "rebuildMeaning": "Native schema upgrade preserves every stored value. The keys hold the backfill cursor and coverage, the versions of each scope, the last drain, the age-review progress and the last retention run; a full re-projection may restart the backfill and only ever moves versions forward. Compare key with value_json as stored text."
+    },
+    {
+      "table": "review_checks",
+      "sourcePhase": "current",
+      "source": "rfc702",
+      "references": [
+        "design/RFC-702-review-check-reuse/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "id"
+      ],
+      "destinations": [
+        {
+          "table": "review_checks",
+          "key": {
+            "id": {
+              "sourceColumn": "id"
+            }
+          },
+          "preserveColumns": [
+            "id",
+            "repo_id",
+            "source_digest",
+            "opening_request",
+            "pending",
+            "edit_head",
+            "active_revision",
+            "status",
+            "version",
+            "snapshot_json",
+            "created_at",
+            "updated_at"
+          ],
+          "targetKeyColumns": [
+            "id"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "An existing installation receives an empty check library. A native draft retains the exact decided comment, its first draft text, revision events and request identity, with no active revision or pending execution. Preserve archived JSON as text."
+    },
+    {
+      "table": "workflow_evaluations",
+      "sourcePhase": "current",
+      "source": "rfc703",
+      "references": [
+        "design/RFC-703-workflow-evaluation/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "id"
+      ],
+      "destinations": [
+        {
+          "table": "workflow_evaluations",
+          "key": {
+            "id": {
+              "sourceColumn": "id"
+            }
+          },
+          "preserveColumns": [
+            "id",
+            "owner_user_id",
+            "workflow_id",
+            "reviewer_user_id",
+            "workflow_revision",
+            "request_digest",
+            "summary_json",
+            "series_json",
+            "package_json",
+            "pending",
+            "status",
+            "version",
+            "snapshot_json",
+            "created_at",
+            "updated_at"
+          ],
+          "targetKeyColumns": [
+            "id"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "The upgrade creates no evaluation. A native stopped pair retains the model variants, two unstarted cells, dataset revision and family, file bytes, reviewer, stop event and remaining budget, without an inferred verdict. Keep all four stored documents byte for byte."
+    },
+    {
+      "table": "capability_groups",
+      "sourcePhase": "current",
+      "source": "rfc703",
+      "references": [
+        "design/RFC-703-workflow-evaluation/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "id"
+      ],
+      "destinations": [
+        {
+          "table": "capability_groups",
+          "key": {
+            "id": {
+              "sourceColumn": "id"
+            }
+          },
+          "preserveColumns": [
+            "id",
+            "owner_user_id",
+            "scope_key",
+            "summary_json",
+            "name",
+            "version",
+            "snapshot_json",
+            "created_at",
+            "updated_at"
+          ],
+          "targetKeyColumns": [
+            "id"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "An upgrade starts without capability groups. A native saved group keeps its user scope, explicit membership, fixed interval, missing evidence and incomplete coverage. Preserve the stored revision including unknowns without deriving a perfect score."
     }
   ]
 }

@@ -297,9 +297,89 @@ export const GraphObligationSchema = z
     ]),
   })
   .strict()
-export type GraphObligation = z.infer<typeof GraphObligationSchema>
+// RFC-701. The v1 shapes are also printed into immutable, published prompts.
+export const GraphMrFactSchema = z.enum([
+  'current-pipeline',
+  'first-failure',
+  'repair',
+  'retained-evidence',
+  'single-mr',
+  'merged',
+  'merged-or-closed',
+])
+export type GraphMrFact = z.infer<typeof GraphMrFactSchema>
+export const GraphMrVerificationSchema = z
+  .object({
+    kind: z.literal('mr'),
+    fact: GraphMrFactSchema,
+    method: z.enum(['care', 'manual']),
+    scope: z.enum(['head', 'event', 'delivery']),
+    instructions: text,
+    requiredEvidence: text,
+  })
+  .strict()
+// A person can inspect the current MR head and target independently. An event
+// observation still needs the tracked run or repair that identifies the event.
+export function graphMrNeedsPipeline(v: z.infer<typeof GraphMrVerificationSchema>) {
+  return v.fact === 'current-pipeline'
+    ? v.method === 'care'
+    : ['first-failure', 'retained-evidence', 'repair'].includes(v.fact)
+}
 
-export const GraphDesignDocumentSchema = z
+export const GraphExpectationSchema = z
+  .object({
+    sourceIds: ids,
+    expected: text,
+    pending: text,
+    inference: text,
+  })
+  .strict()
+const arrangement = {
+  expectation: GraphExpectationSchema,
+  splitFrom: z
+    .object({ id, revision, statement: text.min(1) })
+    .strict()
+    .optional(),
+  confirmation: z.object({ actor: id, at: z.number().int(), digest }).strict().optional(),
+}
+export const GraphObligationV2Schema = z.discriminatedUnion('stage', [
+  GraphObligationSchema.extend({ ...arrangement, stage: z.literal('candidate') }),
+  GraphObligationSchema.extend({
+    ...arrangement,
+    stage: z.literal('mergeRequest'),
+    verification: GraphMrVerificationSchema,
+  }),
+])
+export type GraphObligationV2 = z.infer<typeof GraphObligationV2Schema>
+export type GraphObligation =
+  | GraphObligationV2
+  | (z.infer<typeof GraphObligationSchema> & {
+      stage?: never
+      expectation?: never
+      splitFrom?: never
+      confirmation?: never
+    })
+export const GraphDecisionWatchSchema = z
+  .object({
+    id,
+    requirementId: id,
+    source: GraphContentRefSchema,
+    anchor: id,
+    premise: text.min(1),
+    revisitWhen: text.min(1),
+    alternatives: text,
+    dependencyIds: ids,
+    paths: ids,
+    decision: z
+      .object({ label: text, description: text, rationale: text, tradeoff: text })
+      .strict(),
+    fingerprints: z.array(GraphContentRefSchema),
+    blobs: z.array(z.object({ path: id, blobOid: id }).strict()),
+  })
+  .strict()
+export type GraphDecisionWatch = z.infer<typeof GraphDecisionWatchSchema>
+
+export const GraphDesignDocumentV1Schema = z
   .object({
     schemaVersion: z.literal(1),
     id,
@@ -318,7 +398,23 @@ export const GraphDesignDocumentSchema = z
     obligations: z.array(GraphObligationSchema),
   })
   .strict()
-export type GraphDesignDocument = z.infer<typeof GraphDesignDocumentSchema>
+export const GraphDesignDocumentV2Schema = GraphDesignDocumentV1Schema.extend({
+  schemaVersion: z.literal(2),
+  obligations: z.array(GraphObligationV2Schema),
+  decisionWatches: z.array(GraphDecisionWatchSchema).optional(),
+})
+export const GraphDesignDocumentSchema = z.discriminatedUnion('schemaVersion', [
+  GraphDesignDocumentV1Schema,
+  GraphDesignDocumentV2Schema,
+])
+export type GraphDesignDocument = Omit<
+  z.infer<typeof GraphDesignDocumentV1Schema>,
+  'schemaVersion' | 'obligations'
+> & {
+  schemaVersion: 1 | 2
+  obligations: GraphObligation[]
+  decisionWatches?: GraphDecisionWatch[]
+}
 
 export const GraphViewProposalSchema = z
   .object({
@@ -383,14 +479,43 @@ export const GraphProposalSchema = z
     createdAt: z.number().int(),
   })
   .strict()
-export type GraphProposal = z.infer<typeof GraphProposalSchema>
+export type GraphProposal = Omit<z.infer<typeof GraphProposalSchema>, 'document'> & {
+  document: GraphDesignDocument
+}
 
-export const GraphImplementationBasisSchema = z
+/** A human verdict needs an independent, settled expectation in the reviewed design.
+ * Old designs have no structured expectation and retain their published contract. */
+export function graphExpectationConfirmed(document: GraphDesignDocument, item: GraphObligation) {
+  if (document.schemaVersion === 1) return true
+  const e = item.expectation
+  return (
+    !!e?.expected.trim() &&
+    !e.pending.trim() &&
+    e.sourceIds.some((id) => document.sources.some((s) => s.id === id && s.kind !== 'model'))
+  )
+}
+
+export function unscopedGraphObservations(
+  document: GraphDesignDocument,
+  scope: readonly GraphObligation[],
+  included: ReadonlySet<string>,
+) {
+  const requirements = new Set(
+    document.elements
+      .filter((element) => element.kind === 'requirement' && included.has(element.id))
+      .map((element) => element.id),
+  )
+  return scope.filter(
+    (item) => item.stage === 'mergeRequest' && !item.elementIds.some((id) => requirements.has(id)),
+  )
+}
+
+export const GraphImplementationBasisV1Schema = z
   .object({
     schemaVersion: z.literal(1),
     id,
     designRef: GraphContentRefSchema,
-    document: GraphDesignDocumentSchema,
+    document: GraphDesignDocumentV1Schema,
     includedElementIds: ids,
     excludedElementIds: ids,
     obligationIds: ids,
@@ -401,7 +526,44 @@ export const GraphImplementationBasisSchema = z
     createdAt: z.number().int(),
   })
   .strict()
-export type GraphImplementationBasis = z.infer<typeof GraphImplementationBasisSchema>
+export const GraphImplementationBasisV2Schema = GraphImplementationBasisV1Schema.extend({
+  schemaVersion: z.literal(2),
+  toolContractVersion: z.literal(2),
+  document: GraphDesignDocumentV2Schema,
+  candidateObligationIds: ids,
+  mrObservationIds: ids,
+}).superRefine((value, ctx) => {
+  // The old candidate APIs intentionally only see obligationIds.
+  const included = new Set(value.includedElementIds)
+  const scope = value.document.obligations.filter((o) =>
+    o.elementIds.some((id) => included.has(id)),
+  )
+  const candidates = scope.filter((o) => o.stage === 'candidate').map((o) => o.id)
+  const observations = scope.filter((o) => o.stage === 'mergeRequest').map((o) => o.id)
+  if (
+    candidates.length === 0 ||
+    unscopedGraphObservations(value.document, scope, included).length > 0 ||
+    JSON.stringify(candidates) !== JSON.stringify(value.obligationIds) ||
+    JSON.stringify(candidates) !== JSON.stringify(value.candidateObligationIds) ||
+    JSON.stringify(observations) !== JSON.stringify(value.mrObservationIds) ||
+    new Set([...candidates, ...observations]).size !== scope.length
+  )
+    ctx.addIssue({ code: 'custom', message: 'graph-stage-coverage-mismatch' })
+})
+export const GraphImplementationBasisSchema = z.discriminatedUnion('schemaVersion', [
+  GraphImplementationBasisV1Schema,
+  GraphImplementationBasisV2Schema,
+])
+export type GraphImplementationBasis = Omit<
+  z.infer<typeof GraphImplementationBasisV1Schema>,
+  'schemaVersion' | 'document' | 'toolContractVersion'
+> & {
+  schemaVersion: 1 | 2
+  toolContractVersion: 1 | 2
+  document: GraphDesignDocument
+  candidateObligationIds?: string[]
+  mrObservationIds?: string[]
+}
 
 export const GraphTraceLinkSchema = z
   .object({

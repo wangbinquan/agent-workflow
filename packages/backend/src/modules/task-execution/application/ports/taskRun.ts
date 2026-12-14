@@ -71,6 +71,7 @@ export interface TaskRunPorts<Admission> {
   readonly admission: {
     /** The task-execution resource session when the owner's execution authority is available. */
     admit(input: {
+      readonly frozenReview?: string
       readonly ownerUserId: string | null
       readonly taskId: string
     }): Promise<Admission | null>

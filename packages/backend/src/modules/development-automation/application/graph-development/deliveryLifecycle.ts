@@ -50,7 +50,7 @@ const coreDescriptorSchema = z
   .passthrough()
 
 // RFC-628: revision 3 carries the shared MR care that delivers review replies after a preemption.
-export const GRAPH_DELIVERY_EMPLOYEE_TYPE = { typeId: 'graph-development', revision: 3 } as const
+export const GRAPH_DELIVERY_EMPLOYEE_TYPE = { typeId: 'graph-development', revision: 4 } as const
 /** The first revision that delivers through a merge request; graph@2 Cases keep that mode. */
 const GRAPH_MR_DELIVERY_FIRST_REVISION = 2
 
@@ -109,7 +109,23 @@ export function createGraphDeliveryLifecycleTypePackage(
               : option,
         ),
       },
-      workContracts: [...descriptor.workContracts, ...shared.workContracts],
+      workContracts: [
+        ...descriptor.workContracts.map((contract) =>
+          contract.contractId === 'graph-development.design-and-clarify'
+            ? {
+                ...contract,
+                version: 2,
+                outputSchemaId: String(contract.outputSchemaId) + '.v2',
+                semanticValidatorId: 'graph-development.design-and-clarify.v2',
+                fixtureSuiteRef: {
+                  id: 'graph-development.design-and-clarify.fixtures',
+                  revision: 2,
+                },
+              }
+            : contract,
+        ),
+        ...shared.workContracts,
+      ],
       authoringManifest: {
         ...descriptor.authoringManifest,
         lifecycleRegions: [
@@ -118,9 +134,17 @@ export function createGraphDeliveryLifecycleTypePackage(
         ],
         workItems: [
           ...descriptor.authoringManifest.workItems.map((item) =>
-            item.workItemRef === 'deliver-result'
-              ? { ...item, nextWorkItemRefs: ['publish-mr', 'observe-mr'] }
-              : item,
+            item.workItemRef === 'design-and-clarify'
+              ? {
+                  ...item,
+                  workContractRef: {
+                    contractId: 'graph-development.design-and-clarify',
+                    version: 2,
+                  },
+                }
+              : item.workItemRef === 'deliver-result'
+                ? { ...item, nextWorkItemRefs: ['publish-mr', 'observe-mr'] }
+                : item,
           ),
           ...shared.workItems.map((item) =>
             item.regionId === 'delivery'
@@ -146,6 +170,21 @@ export function createGraphDeliveryLifecycleTypePackage(
         .object({ contract: z.object({ contractId: z.string() }).passthrough() })
         .passthrough()
         .parse(JSON.parse(json))
+      if (request.contract.contractId === 'graph-development.design-and-clarify') {
+        const fixture = z.object({ implementation: z.object({ kind: z.string() }) }).parse(request)
+        return JSON.stringify([
+          {
+            code: 'graph-contract-kind',
+            ok: request.contract.version === 2 && fixture.implementation.kind === 'workflow',
+            detail:
+              request.contract.contractId +
+              '@' +
+              String(request.contract.version) +
+              '/' +
+              fixture.implementation.kind,
+          },
+        ])
+      }
       return request.contract.contractId.startsWith('graph-development.')
         ? core.validateContractFixtureJson(json)
         : development.validateContractFixtureJson(json)
@@ -195,7 +234,11 @@ export function createGraphDeliveryLifecycleRuntimeCodec(core: RuntimeCodec): Ru
         launch.primaryContextTypeId,
         JSON.stringify({
           ...context,
-          request: { ...context.request, deliveryMode: 'merge-request' },
+          request: {
+            ...context.request,
+            deliveryMode: 'merge-request',
+            ...(request.employeeTypeRef.revision >= 4 ? { designVersion: 2 } : {}),
+          },
         }),
       ),
     })

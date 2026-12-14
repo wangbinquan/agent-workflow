@@ -1,3 +1,4 @@
+import { graphDecisionHistory } from '../../domain/graph-development/decisionHistory'
 import {
   GraphEvidenceBindingSchema,
   GraphPresentationSchema,
@@ -56,6 +57,9 @@ export function createGraphDesignQueries(
       return {
         document,
         currentRevision: identity.revision,
+        ...(document.schemaVersion === 2
+          ? { decisionHistory: graphDecisionHistory(records, links, document.revision) }
+          : {}),
         presentationRevision: identity.presentationRevision,
         presentation: z
           .record(z.string(), GraphPresentationSchema)

@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0028_rfc703_capability_groups",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-703-workflow-evaluation/design.md"
+    ],
+    "note": "An upgrade starts without capability groups. A native saved group keeps its user scope, explicit membership, fixed interval, missing evidence and incomplete coverage. Preserve the stored revision including unknowns without deriving a perfect score."
+  },
+  "rows": [
+    {
+      "table": "capability_groups",
+      "values": {
+        "id": "ae74011773a95e5148e53bbc0f",
+        "owner_user_id": "01K39800007DFB4CF67742CB06",
+        "scope_key": "own",
+        "summary_json": "{\"id\":\"ae74011773a95e5148e53bbc0f\",\"name\":\"回调检视\",\"version\":1,\"updatedAt\":1778459550000,\"members\":[{\"type\":\"workflow\",\"id\":\"rfc703-workflow\",\"source\":\"manual\"}]}",
+        "name": "回调检视",
+        "version": 1,
+        "snapshot_json": "{\"id\":\"ae74011773a95e5148e53bbc0f\",\"user\":\"01K39800007DFB4CF67742CB06\",\"scope\":\"own\",\"versions\":[{\"name\":\"回调检视\",\"members\":[{\"type\":\"workflow\",\"id\":\"rfc703-workflow\",\"source\":\"manual\",\"name\":\"Callback review\",\"units\":[],\"revisions\":[],\"interventions\":0,\"latest\":null,\"historical\":null,\"status\":\"unknown-version\"}],\"scope\":\"own\",\"window\":{\"from\":1778373150000,\"to\":1778459550000,\"tzOffset\":480},\"units\":0,\"interventions\":0,\"overlaps\":[],\"teamTotal\":0,\"coverage\":{\"complete\":false,\"version\":1,\"coveredFrom\":0,\"backfill\":{\"total\":5,\"done\":3},\"lagMs\":null,\"failedUnits\":0,\"unfinishedProjected\":false},\"digest\":\"edc870c864be0b508a1c07bdd049ac4fb1969da897e8690b26326a412fd82535\",\"id\":\"ae74011773a95e5148e53bbc0f\",\"version\":1,\"savedAt\":1778459550000,\"author\":\"01K39800007DFB4CF67742CB06\"}],\"requests\":{\"ae74011773a95e5148e53bbc0f1a096dc798d4cd46ae4f311a230271cb06acf3\":{\"digest\":\"1aaf95aec17854ed3846222a97a41a1cb851c81471e182e7aa61b8db8615712f\",\"version\":1}}}",
+        "created_at": 1778459550000,
+        "updated_at": 1778459550000
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "capability_groups",
+      "rows": []
+    }
+  ],
+  "content": []
+}

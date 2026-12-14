@@ -621,6 +621,8 @@ export const StartWorkgroupTaskSchema = z.object({
   repoGroupId: z.string().min(1).optional(),
   /** RFC-248 H9: 按另一任务的**冻结** task_repos 快照重放布局（重启）。 */
   sourceTaskId: z.string().min(1).optional(),
+  /** RFC-702 重新发起的原任务。允许更换执行空间，不改变冻结布局的选择。 */
+  relaunchFromTaskId: z.string().min(1).optional(),
   collaboratorUserIds: z.array(z.string().min(1)).max(64).optional(),
   /** RFC-320: task identity comes from the authenticated creator profile. */
   gitUserName: ClientOwnedGitIdentityFieldSchema.optional(),

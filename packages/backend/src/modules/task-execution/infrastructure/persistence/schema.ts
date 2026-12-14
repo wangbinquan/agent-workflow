@@ -1348,6 +1348,10 @@ const tasksDefinition = owner.table({
     invocationDepth: c.int('invocation_depth', { default: 0 }),
     branchStartedAt: c.epochMs('branch_started_at', { default: 0 }),
     workspaceRootRef: c.text('workspace_root_ref', { nullable: true }),
+    executionPurpose: c.enum('execution_purpose', ['production', 'check-trial', 'evaluation'], {
+      default: 'production',
+    }),
+    relaunchSourceTaskId: c.id('relaunch_source_task_id', { nullable: true }),
   },
   retention: {
     class: 'owner-managed-business',
@@ -3108,6 +3112,39 @@ const lifecycleRepairAuditDefinition = owner.table({
 
 export const lifecycleRepairAudit = materializeDrizzle(lifecycleRepairAuditDefinition).table
 
+// A versioned aggregate. Each command atomically appends its immutable
+// revisions/receipts and advances the current pointers with a compare-and-swap.
+const workflowEvaluationsDefinition = owner.table({
+  id: 'workflow_evaluations',
+  schemaSymbol: 'workflowEvaluations',
+  columns: {
+    id: c.id('id', { primary: true }),
+    ownerUserId: c.id('owner_user_id'),
+    workflowId: c.id('workflow_id'),
+    reviewerUserId: c.id('reviewer_user_id'),
+    workflowRevision: c.int('workflow_revision'),
+    requestDigest: c.text('request_digest'),
+    summaryJson: c.jsonText('summary_json'),
+    seriesJson: c.jsonText('series_json'),
+    packageJson: c.jsonText('package_json'),
+    pending: c.bool('pending'),
+    status: c.enum('status', ['queued', 'running', 'stopping', 'completed', 'stopped', 'failed']),
+    version: c.int('version'),
+    snapshotJson: c.jsonText('snapshot_json'),
+    createdAt: c.epochMs('created_at'),
+    updatedAt: c.epochMs('updated_at'),
+  },
+  indexes: [
+    index('workflow_evaluations_page', ['owner_user_id', 'workflow_id', 'updated_at', 'id']),
+    index('workflow_evaluations_pending', ['pending', 'updated_at']),
+    index('workflow_evaluations_request', ['request_digest'], { unique: true }),
+    index('workflow_evaluations_reviewer', ['reviewer_user_id', 'updated_at', 'id']),
+    index('workflow_evaluations_series', ['workflow_id', 'created_at']),
+  ],
+  retention: retention.business,
+})
+export const workflowEvaluations = materializeDrizzle(workflowEvaluationsDefinition).table
+
 export const schemaContribution = {
   owner: 'task-execution',
   version: 2,
@@ -3138,6 +3175,7 @@ export const schemaContribution = {
     workgroupMemberCursorsDefinition,
     workgroupMessagesDefinition,
     tasksDefinition,
+    workflowEvaluationsDefinition,
     taskDefinitionsDefinition,
     taskLaunchContextsDefinition,
     taskWorkspacesDefinition,

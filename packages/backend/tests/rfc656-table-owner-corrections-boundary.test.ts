@@ -299,7 +299,7 @@ const belongs = (statement: HistoryStatement, tableId: string) =>
 const sorted = (head: readonly HistoryStatement[]) => head.map((s) => canonicalSchemaJson(s)).sort()
 
 describe('RFC-656 — epoch-2 history 0021–0024', () => {
-  const history = persistenceHistory()
+  const history = persistenceHistory().slice(0, 25) // The four owner changes end at 0024.
   const base = history[20]!
 
   test('four owner-metadata versions follow 0020, run no statement and keep the physical head', () => {

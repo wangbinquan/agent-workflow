@@ -90,6 +90,7 @@ const GRAPH_MEMBERS = [
   'detailProjection',
   'progress',
   'recover',
+  'reviews',
   'basis',
   'evidence',
   'verificationProfiles',
@@ -119,7 +120,7 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
     `import ${DA}/application/graph-development/employeeType: GRAPH_CONTEXT_TYPE`,
   ],
   [ACCEPTANCE]: [
-    'import @agent-workflow/shared: canonicalJson, GraphEvidenceBindingSchema, repositoryMaterializationCommit, GraphImplementationBasis',
+    'import @agent-workflow/shared: canonicalJson, GraphEvidenceBindingSchema, graphExpectationConfirmed, GraphVerificationBinding, repositoryMaterializationCommit, GraphImplementationBasis',
     'import modules/source-control/public/types: CandidateDeliveryParticipant, ChangeCandidateParticipant',
     `import ${DA}/domain/graph-development/model: staleGraphReads`,
     `import ${DA}/application/ports/configResourceStore: VerificationProfilePersistence`,
@@ -641,6 +642,7 @@ function acceptanceHarness(
     obligationIds: ['o1', 'o2'],
     files: [{ path: 'design.md', digest: 'x' }],
     document: {
+      schemaVersion: 1,
       caseId: 'case-1',
       obligations: [
         { id: 'o1', verification: { kind: 'manual' } },

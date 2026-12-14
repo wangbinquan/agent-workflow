@@ -464,6 +464,12 @@ export interface DevelopmentEmployeePlatformWorkItemsInput {
   readonly pipelineEvidence?: PipelineEvidencePort
   /** Graph care revalidates the exact repaired tree against its approved basis. */
   readonly graphDelivery?: {
+    rememberPipeline?(
+      caseId: string,
+      roundRef: string,
+      mergeRequestRef: string,
+      manifestRef: string,
+    ): Promise<void>
     beforePublish(request: GraphMrBeforePublishInput): Promise<GraphMrPublicationVerdict>
   }
   readonly repoRemote: RepoRemotePort
@@ -935,6 +941,16 @@ export function createDevelopmentEmployeePlatformWorkItems(
           // audit material; materialize only the current immutable bundle and
           // leave unrelated prior files in the platform-owned directory.
           await evidenceStore().materializeBundle(manifest.bundleId, destination)
+          if (
+            plan.employeeTypeRef?.typeId === 'graph-development' &&
+            plan.employeeTypeRef.revision >= 4
+          )
+            await input.graphDelivery?.rememberPipeline?.(
+              plan.caseRef.id,
+              plan.roundRef,
+              mergeRequest.mergeRequestRef,
+              imported.manifestRef,
+            )
           const fileById = new Map(manifest.files.map((file) => [file.fileId, file] as const))
           const checks = required.map((gate) => {
             const status =

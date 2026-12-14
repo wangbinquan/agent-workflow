@@ -54,7 +54,10 @@ export { createCommittedHumanInputQueries } from './infrastructure/committedHuma
 
 export { createClarifyAnswerQueries } from './infrastructure/clarifyAnswerQueries'
 // RFC-657: the review and feedback sources memory distills.
-export { createReviewFeedbackSourceQueries } from './infrastructure/reviewFeedbackSourceQueries'
+export {
+  createArchivedReviewQueries,
+  createReviewFeedbackSourceQueries,
+} from './infrastructure/reviewFeedbackSourceQueries'
 // RFC-657: the task membership probe integration's webhook delivery detail takes (bootstrap binds it).
 export { createTaskMembershipProbe } from './infrastructure/taskMembershipProbe'
 // RFC-676: the membership facts task-execution's read models compose — the member task ids subquery (same statement), the

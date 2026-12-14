@@ -1513,6 +1513,7 @@ function TaskCreationSharedSchemaContract(context: TaskCreationSharedSchemaContr
 
   // --- Submission -------------------------------------------------------------
   const collectAdvanced = () => ({
+    ...(isRelaunch ? { relaunchFromTaskId: search.relaunchFrom } : {}),
     ...(collaborators.length > 0
       ? { collaboratorUserIds: collaborators.map((user) => user.id) }
       : {}),

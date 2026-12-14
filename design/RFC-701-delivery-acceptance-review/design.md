@@ -1,11 +1,11 @@
 # RFC-701 按业务要求复核架构与交付证据 · 技术设计
 
-> 状态：Draft（2026-12-14 登记）。P0 业务验收与架构复核工作台，P1 架构决定持续看护。仅登记设计，尚未批准实施。
+> 状态：In Progress（2026-12-14 获批实施）。P0 业务验收与架构复核工作台，P1 架构决定持续看护。
 > [产品提案](./proposal.md) · 技术设计 · [实施计划](./plan.md)
 
 ## 1. 现有路径与责任
 
-基线 `d32eacd08`。按 [RFC-294 总纲](../RFC-294-backend-layered-target-architecture/proposal.md) 第 3 节与[技术设计](../RFC-294-backend-layered-target-architecture/design.md) 第 3、4.3、10 节 分层。下文带版本的新增形状均为拟议合同。
+基线 `d32eacd08`。按 [RFC-294 总纲](../RFC-294-backend-layered-target-architecture/proposal.md) 第 3 节与[技术设计](../RFC-294-backend-layered-target-architecture/design.md) 第 3、4.3、10 节 分层。新版合同见 [graphDesign](../../packages/shared/src/schemas/graphDesign.ts) 和 [graphReview](../../packages/shared/src/schemas/graphReview.ts)。
 
 - `development-automation` 拥有设计、冻结依据、验证证据和 MR 交付关联。[实现依据生成](../../packages/backend/src/modules/development-automation/domain/graph-development/implementationBasis.ts)按选中元素收集义务，要求每项纳入的需求都有义务。[交付前检查](../../packages/backend/src/modules/development-automation/application/graph-development/platformWorkItems.ts)使用验证结果控制交付。
 - [证据投影](../../packages/backend/src/modules/development-automation/domain/graph-development/evidence.ts)已有 `projectGraphEvidence` 与 `graphObligationCoverage`。[查询层](../../packages/backend/src/modules/development-automation/application/graph-development/designQueries.ts)还会核对产物可读性。复用这条路径，新增要求视角和时点规则，无第二套通过判定。
@@ -14,9 +14,9 @@
 
 ## 2. 分清执行方式、时点和判断依据
 
-在现行严格 schema 旁增加显式版本。建议在新发布的图研发类型、岗位及相应工具修订中启用，历史类型使用原 reader 和原输入输出约定。新设计 v2 以 `requirementId` 和 `obligationId` 关联，单项只允许一种时点。
+在现行严格 schema 旁增加显式版本。在图研发类型 `graph-development@4`、`mr-v3` 和 `mr-ci-v3` 岗位及相应工具修订中启用，历史类型使用原 reader 和原输入输出约定。新设计 v2 以 `requirementId` 和 `obligationId` 关联，单项只允许一种时点。
 
-| 字段 | 拟议约定 |
+| 字段 | 约定 |
 | --- | --- |
 | `stage = candidate` | 验证方式沿用 execution 或 manual。草稿可 unassigned，冻结时必须指派。保留 profile 精确修订、测试引用、有限行为校验和人工观察说明。 |
 | `stage = mergeRequest` | 每项指定一种 MR 事实与取证方式。当前流水线、首次失败、修复、留证、仅一个 MR、合入、合入或关闭分别表达。按单次提交、指定事件或完整交付历史限定范围。无法自动判定时指定人工操作和所需证据。 |
@@ -37,12 +37,14 @@
 
 ## 4. 接口、页面与恢复
 
-- 在[现有设计路由](../../packages/backend/src/modules/development-automation/infrastructure/http/graphDesignRoutes.ts)旁拟加 `GET /api/development-designs/:id/acceptance-review`。返回 `target`、`requirements[]`、`excluded[]`、`decisionChanges[]`。每行有来源、场景、预期、观察、证据 ID、范围、时点、结论与原因。可传同设计既有依据作对照。服务端按当前目标重算，差异隐藏仅影响显示。
-- 对明确安排的后置人工项，拟加 `POST /api/development-designs/:id/mr-observations`。仅在 MR 已出现后追加观察，绑定冻结依据、义务 ID、MR、证据作用范围、事件或提交、操作人、判断与可读取的产物摘要。缺证据或作用范围不符不得判通过。见证外部结果的材料与系统回执冲突时展示冲突待复核。使用设计记录附加独立版本，不复用候选验收、不重开终态 Case。历史补证不触发交付。
+- 在[现有设计路由](../../packages/backend/src/modules/development-automation/infrastructure/http/graphDesignRoutes.ts)新增 `GET /api/development-designs/:id/acceptance-review`。返回 `target`、`requirements[]`、`excluded[]`、`decisionChanges[]`。每行有来源、场景、预期、观察、证据 ID、范围、时点、结论与原因。可传同设计既有依据作对照。服务端按当前目标重算，差异隐藏仅影响显示。
+- 对明确安排的后置人工项，使用 `POST /api/development-designs/:id/mr-observations`。仅在 MR 已出现后追加观察，绑定冻结依据、义务 ID、MR、证据作用范围、事件或提交、操作人、判断与可读取的产物摘要。缺证据或作用范围不符不得判通过。见证外部结果的材料与系统回执冲突时展示冲突待复核。使用设计记录附加独立版本，不复用候选验收、不重开终态 Case。历史补证不触发交付。
 - 拆分、确认和重议沿原 `changes`、`baseline-previews`、`review-requests` 等版本化命令。现有 `acceptance` 继续绑定精确候选，`verification-requests` 继续负责重跑。旧窗口遇到修订或候选变化时保留输入并要求刷新，不向新候选移植验收。
 - 在 [GraphDesignEvidence](../../packages/frontend/src/features/development-automation/graph-development/GraphDesignEvidence.tsx) 与设计编辑器显示“按要求复核”“只看变化”“查看原始结果”。从 [GraphDesignDelivery](../../packages/frontend/src/features/development-automation/graph-development/GraphDesignDelivery.tsx) 回到同一条 MR 事实。沿用 Dialog、Field、Select、既有双语和键盘操作。无依据、未运行、结果过期、产物暂时不可读给出不同动作。
 - 沿用不可变设计版本、摘要和 [GraphDesignStore](../../packages/backend/src/modules/development-automation/application/ports/graphDesignStore.ts) 回执。新增 v2 语义字段参与内容变化判定和读集。按 requestId 和请求摘要幂等，冲突返回原修订信息。事务重放复用稳定标识，提交后才通知。恢复时用同一摘要重读，缺失则未知，读取恢复后重新投影。查询不启动 Agent、不推动 MR、不修改批准状态。
-- 工厂仍由 bootstrap 装配。沿用 SQLite 与 PostgreSQL 以及本地与托管适配器，不增新的跨模块依赖。初步不需要新表。若设计落地需要迁移，同步编写双库迁移、RFC-398 种子与独立预期。回退时停止新建新版类型，已有新版用支持该版本的读写路径完成，拒绝降格解释。
+- 工厂仍由 bootstrap 装配。沿用 SQLite 与 PostgreSQL 以及本地与托管适配器，不增新的跨模块依赖。使用既有设计记录存储观察和决定，未增新表。回退时停止新建新版类型，已有新版用支持该版本的读写路径完成，拒绝降格解释。
+
+实现还提供 `checked-files/:traceId`、`decision-sources` 和 `mr-observations/:requestId` 读取入口，以及追加关联与判断的 `decision-watches` 命令。人工检查当前提交时可依据 MR head 和目标基线取证。首败、修复和留证均需先配置流水线，人工补入的材料也要绑定已结束的具体事件。仅选设计决定而未选中任何对应要求的范围不能携带 MR 观察。关联旧决定后的当前判断优先于自动变化提示。
 
 ## 5. 测试策略
 

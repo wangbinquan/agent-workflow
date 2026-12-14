@@ -94,6 +94,7 @@ describeEachProvider('RFC-396 current workspace evidence projection', (harness) 
       appHome: '/tmp/rfc396-current-evidence',
       cases: f.cases,
       artifacts: {} as Input['artifacts'],
+      pipelineArtifacts: {} as Input['pipelineArtifacts'],
       rounds: {} as Input['rounds'],
       humanInputs: {} as Input['humanInputs'],
       executions: {} as Input['executions'],

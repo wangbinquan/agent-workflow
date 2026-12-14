@@ -609,9 +609,9 @@ export function composeMemoryCatalogOperations(input: {
   }
 
   const commands: MemoryCatalogCommands = {
-    async createManual(command) {
+    async createManual(command, reservedId) {
       const memory = MemorySchema.parse({
-        id: ulid(),
+        id: reservedId ?? ulid(),
         scopeType: command.scopeType,
         scopeId: command.scopeId,
         title: command.title,

@@ -125,7 +125,21 @@ import { reconcileRepositoryTransportConnectionProjections } from '@/modules/sou
 import type { composePostgresqlMemoryOperations } from '@/modules/memory/composition'
 import type { ResourcePackageApplyActivityQuery } from '@/modules/resource-catalog/public/queries'
 import { type SelectedTaskExecutionProviderRuntime } from '@/modules/task-execution/composition/providerRuntime'
-import { readCommittedReviewArtifactBody } from '@/modules/collaboration/public/queries'
+import { ulid } from 'ulid'
+import { composeReviewRuns } from '@/modules/task-execution/composition/reviewRuns'
+import { composeWorkflowEvaluations } from '@/modules/task-execution/composition/workflowEvaluations'
+import {
+  composeReviewUsage,
+  composeReviewPricing,
+} from '@/modules/run-observability/composition/reviewUsage'
+import { composeReviewChecks } from '@/modules/memory/composition/reviewChecks'
+import { createArchivedReviewQueries } from '@/modules/collaboration/composition'
+import { composeTaskWorkspaceQueries } from '@/modules/task-execution/composition'
+import { createWorkspaceContentScope } from '@/modules/source-control/composition'
+import {
+  readCommittedReviewArtifactBody,
+  resolveCollaborationTaskAccess,
+} from '@/modules/collaboration/public/queries'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition'
 import { composeResourceLimitOperations } from './resourceLimits'
 import {
@@ -281,6 +295,10 @@ export interface DaemonApplication<P extends DatabaseProvider = DatabaseProvider
  * builders and cannot accidentally re-compose a second provider graph.
  */
 export interface DaemonApplicationRuntime<P extends DatabaseProvider = DatabaseProvider> {
+  readonly workspaceQueries: ReturnType<typeof composeTaskWorkspaceQueries>
+  readonly workflowEvaluations: ReturnType<typeof composeWorkflowEvaluations>
+  readonly reviewRuns: ReturnType<typeof composeReviewRuns>
+  readonly reviewChecks: ReturnType<typeof composeReviewChecks>
   readonly taskExecutionModules: DaemonTaskExecutionModules<P>
   readonly taskExecution: SelectedTaskExecutionProviderRuntime
   /**
@@ -630,6 +648,75 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const taskExecutionResources = taskExecutionModules.resources
   const taskExecutionPersistence = taskExecutionModules.persistence
   const boundCollaborationContext = taskExecutionModules.collaboration
+  const workspaceQueries = composeTaskWorkspaceQueries({
+    load: taskExecutionProvider.routes.tasks.get,
+    contentScope: (workspaceRef) =>
+      createWorkspaceContentScope(workspaceRef, input.workspaceContent),
+  })
+  const reviewRuns = composeReviewRuns({
+    db: input.db,
+    outcome: taskExecutionProvider.readModels.executionOutcome,
+    kernel: taskExecutionModules.hostTasks.launch,
+    authority: taskExecutionModules.hostTasks.resourceAuthorityFor,
+    delegated: async (ownerUserId, taskId) => {
+      const delegated = await identityAccess.delegatedRequests.forTaskExecution({
+        ownerUserId,
+        taskId,
+      })
+      return delegated ? { ...delegated, resources: taskExecutionResources } : null
+    },
+    available: (actor) =>
+      resourceCatalogModules.workflowCatalog.queries.list(
+        identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
+      ),
+    runtime: (name) => core.runtimeRegistry.resolveAgentRuntime(name, undefined),
+    visible: async (actor, taskId) =>
+      (await resolveCollaborationTaskAccess(boundCollaborationContext, { actor, taskId })).visible,
+    read: (taskId, path) => workspaceQueries.readDisplay(taskId, path),
+    diff: (ref, from) => workspaceReads.gitDiffSnapshot(ref, from),
+    cancel: (taskId) => taskExecutionModules.hostTasks.cancelTask(taskId),
+    usage: composeReviewUsage(input.db),
+  })
+  const reviewChecks = composeReviewChecks({
+    db: input.db,
+    archives: createArchivedReviewQueries(input.db),
+    catalog: memoryCatalog,
+    readBody: (path) => readCommittedReviewArtifactBody(boundCollaborationContext, path),
+    authority: (actor) => ({
+      actor,
+      authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
+    }),
+    system: memorySystemAgentBinding,
+    runtime: {
+      resolve: async (request) =>
+        core.runtimeRegistry.resolveInternalAgentRuntime({
+          ...request,
+          defaultRuntime: (await configuration.read()).defaultRuntime,
+        }),
+    },
+    visible: reviewRuns.visible,
+    reconcile: reviewRuns.reconcile,
+    target: async (actor, ref) => (await reviewRuns.target(actor, ref)).target,
+    method: async (actor, ref) => (await reviewRuns.method(actor, ref)).method,
+    prepare: async (actor, request, ref, example, trialId) =>
+      reviewRuns.plan({
+        taskId: ulid(),
+        purpose: 'check-trial',
+        sampleId: trialId,
+        input: example,
+        budget: request.budget,
+        snapshot: await reviewRuns.target(actor, request.target),
+        selected: await reviewRuns.method(actor, ref),
+      }),
+  })
+  const workflowEvaluations = composeWorkflowEvaluations({
+    db: input.db,
+    runs: reviewRuns,
+    price: composeReviewPricing(input.db),
+    check: reviewChecks.confirmed,
+    activeReviewer: async (id) =>
+      (await core.accountReads(input.db).activeUserIds([id])).includes(id),
+  })
   const workspaceMaintenance = composeWorkspaceMaintenanceCommand({
     ...composeSourceControlTaskPorts(input.db),
     filesystem: input.workspaceMaintenanceFilesystem,
@@ -790,6 +877,10 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     realtime: realtimeTopics.intentSessions,
   })
   const http = composeProviderAppComposition({
+    workspaceQueries,
+    reviewRuns,
+    reviewChecks,
+    workflowEvaluations,
     historyRestrictions: gateHistoryRestrictions,
     codeHistory,
     repositoryBatchImports,
@@ -1068,6 +1159,10 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const runtime: DaemonApplicationRuntime<P> = Object.freeze({
     taskExecution: taskExecutionProvider,
     taskExecutionModules,
+    workspaceQueries,
+    reviewRuns,
+    reviewChecks,
+    workflowEvaluations,
     collaborationContext: boundCollaborationContext,
     repositoryBatchImports,
     scheduledTasks: scheduledTaskRuntime,

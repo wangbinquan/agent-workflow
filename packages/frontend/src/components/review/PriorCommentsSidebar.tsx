@@ -13,6 +13,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReviewComment } from '@agent-workflow/shared'
+import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
 import { AttributionChip } from '@/components/AttributionChip'
 import { EmptyState } from '@/components/EmptyState'
 import { useCommentBubbles, type ElementRefLike } from '@/hooks/useCommentBubbles'
@@ -26,6 +27,8 @@ import type { DiffGranularity } from './DiffView'
 const MARK_SELECTOR = `mark.${PRIOR_ANCHOR_MARK_CLASS}`
 
 export interface PriorCommentsSidebarProps {
+  taskId?: string
+  docVersionId?: string
   comments: ReviewComment[]
   /** 上一版文档正文——行号标签由 offset 对它计算,缺它无法复用
    *  computeLineRange(设计门一轮 P1)。 */
@@ -42,6 +45,8 @@ export interface PriorCommentsSidebarProps {
 }
 
 export function PriorCommentsSidebar({
+  taskId,
+  docVersionId,
   comments,
   body,
   versionIndex,
@@ -152,6 +157,9 @@ export function PriorCommentsSidebar({
             user={authors.get(c.author)}
           />
         </footer>
+        {taskId && docVersionId && docVersionId === c.docVersionId && (
+          <ReviewCheckEntry taskId={taskId} docVersionId={docVersionId} commentId={c.id} />
+        )}
       </article>
     )
   }

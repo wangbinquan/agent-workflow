@@ -59,6 +59,9 @@ export async function runTask<Admission>(ports: TaskRunPorts<Admission>): Promis
   // The binding admits the owner's execution authority and opens the task resource session.
   const admission = await ports.admission.admit({
     ownerUserId: task.ownerUserId,
+    ...(task.executionPurpose === 'evaluation' || task.executionPurpose === 'check-trial'
+      ? { frozenReview: task.workflowSnapshot }
+      : {}),
     taskId,
   })
   if (admission === null) {

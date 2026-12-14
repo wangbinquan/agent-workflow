@@ -140,6 +140,7 @@ export function memoryGraphArtifacts(): GraphDesignArtifacts {
 export async function graphFixture(
   db: PersistenceDb,
   baseline = bookingDesign().repositoryBaseline,
+  version: 1 | 2 = 1,
 ) {
   const store = createGraphDesignStore(db),
     artifacts = memoryGraphArtifacts()
@@ -150,6 +151,7 @@ export async function graphFixture(
     workItemRef: null,
     executionRef: null,
     editableClarify: null,
+    ...(version === 2 ? { delivery: { mergeRequest: true, pipeline: false } } : {}),
   }
   const requests: Parameters<GraphDesignCasePort['requestWork']>[0][] = []
   const humanSources: GraphDesignDocument['sources'] = []
@@ -190,7 +192,48 @@ export async function graphFixture(
   const deps = { store, artifacts, cases, execution }
   const commands = createGraphDesignCommands(deps),
     queries = createGraphDesignQueries({ ...deps, commands })
-  const seed = { ...bookingDesign(), repositoryBaseline: baseline }
+  const seed: GraphDesignDocument = { ...bookingDesign(), repositoryBaseline: baseline }
+  if (version === 2) {
+    seed.schemaVersion = 2
+    const identity = { revision: 1, elementIds: ['booking'], concernIds: ['availability'] }
+    const expectation = {
+      sourceIds: ['request'],
+      expected: '并发只有一笔成功',
+      pending: '',
+      inference: '',
+    }
+    seed.obligations = [
+      {
+        ...identity,
+        stage: 'candidate',
+        expectation,
+        id: 'unique',
+        statement: '并发只有一笔成功',
+        verification: {
+          kind: 'manual',
+          instructions: '发起两笔预约并检查',
+          owner: null,
+          when: null,
+        },
+      },
+      {
+        ...identity,
+        stage: 'mergeRequest',
+        expectation: { ...expectation, expected: '仅有一个 MR' },
+        id: 'one-mr',
+        statement: '仅有一个 MR',
+        verification: {
+          kind: 'mr',
+          fact: 'single-mr',
+          scope: 'delivery',
+          method: 'care',
+          instructions: '',
+          requiredEvidence: '',
+        },
+      },
+    ]
+    seed.elements.find((e) => e.kind === 'requirement')!.obligationIds.push('one-mr')
+  }
   await commands.ensure({
     id: seed.id,
     caseId: seed.caseId,
@@ -198,8 +241,18 @@ export async function graphFixture(
     title: seed.title,
     body: seed.goals[0]!,
     materialSources: seed.sources,
+    ...(version === 2 ? { designVersion: 2 as const } : {}),
   })
-  await commands.change(seed.id, { requestId: 'seed', expectedRevision: 1, document: seed })
+  await commands.change(
+    seed.id,
+    {
+      requestId: 'seed',
+      expectedRevision: 1,
+      document: seed,
+      ...(version === 2 ? { confirmIds: ['unique', 'one-mr'] } : {}),
+    },
+    'owner',
+  )
   return {
     ...deps,
     commands,

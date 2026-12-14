@@ -100,6 +100,7 @@ export function createTaskLaunchSession(
           ownerUserId: tasks.ownerUserId,
           launchOrigin: taskReadColumns(tx).launchOrigin,
           catalogVisibility: tasks.catalogVisibility,
+          executionPurpose: tasks.executionPurpose,
           rootTaskId: tasks.rootTaskId,
           executionLineageId: taskReadColumns(tx).executionLineageId,
           lineageSlotPathJson: taskReadColumns(tx).lineageSlotPathJson,

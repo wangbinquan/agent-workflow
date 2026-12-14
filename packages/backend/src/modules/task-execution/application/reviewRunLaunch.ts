@@ -1,0 +1,106 @@
+import { TaskStartOptionsSchema } from '@agent-workflow/shared'
+import { ValidationError } from '@/platform/errors/domainErrors'
+import type { Actor } from './ports/actor'
+import type { RootTaskLaunchKernel } from './launch/rootTaskLaunch'
+import type { TaskExecutionResourceAuthority } from './ports/taskExecutionResourceSnapshots'
+import type { ReviewRunDependencies } from './ports/reviewRuns'
+import { canonicalJson } from '../domain/executionIntent'
+import {
+  freezeReviewMethod,
+  reviewRuntimeFacts,
+  type ReviewAgentResolution,
+  type ReviewRuntimeProfile,
+} from '../domain/reviewExperiment'
+
+export type ReviewLaunchInput = Pick<
+  ReviewRunDependencies,
+  'visible' | 'read' | 'diff' | 'available' | 'usage' | 'cancel'
+> & {
+  kernel: RootTaskLaunchKernel
+  authority(actor: Actor): TaskExecutionResourceAuthority
+  delegated(ownerUserId: string, taskId: string): Promise<TaskExecutionResourceAuthority | null>
+  runtime(
+    name: string | undefined,
+  ): Promise<
+    ReviewRuntimeProfile & { protocol: string; configDir: unknown; observationIdentity?: unknown }
+  >
+}
+
+export function createReviewLaunch(
+  input: ReviewLaunchInput,
+): Pick<ReviewRunDependencies, 'method' | 'launch'> {
+  return {
+    async method(actor, id) {
+      const pair = input.authority(actor)
+      const request = { kind: 'workflow-launch' as const, workflowId: id }
+      const [found] = await pair.resources.loadAuthorized(pair, [request])
+      if (found?.kind !== 'workflow-launch')
+        throw new ValidationError('review-workflow-unavailable', 'Workflow unavailable')
+      const ids = [
+        ...new Set(
+          found.workflow.definition.nodes.flatMap((n) =>
+            n.kind === 'agent-single' && n.agentId ? [n.agentId] : [],
+          ),
+        ),
+      ]
+      const [current, ...injections] = await pair.resources.loadAuthorized(pair, [
+        request,
+        ...ids.map((agentId) => ({ kind: 'agent-injection' as const, agentId })),
+      ])
+      if (
+        current?.kind !== 'workflow-launch' ||
+        current.workflow.version !== found.workflow.version
+      )
+        throw new ValidationError('review-method-changed', 'Preview the current workflow revision')
+      const agents = new Map<string, ReviewAgentResolution>()
+      const unavailable: string[] = []
+      for (const injection of injections) {
+        if (injection.kind !== 'agent-injection') continue
+        const { root } = injection
+        const runtime = await input.runtime(root.runtime).catch(() => null)
+        if (!runtime) {
+          unavailable.push('runtime-unavailable:' + root.id)
+          continue
+        }
+        agents.set(root.id, {
+          agent: root,
+          runtime: reviewRuntimeFacts(
+            runtime.protocol,
+            runtime,
+            runtime.configDir,
+            runtime.observationIdentity,
+          ),
+          registered: !!runtime.observationIdentity,
+        })
+      }
+      return freezeReviewMethod(current.workflow, agents, unavailable)
+    },
+    async launch(owner, plan, workflow, sample) {
+      const pair = await input.delegated(owner, plan.taskId)
+      if (!pair) throw new ValidationError('review-owner-unavailable', 'Task owner unavailable')
+      await input.kernel.launch({
+        actor: pair.actor,
+        resourceAuthority: pair,
+        invoker: { type: 'user', launchKind: 'direct-json' },
+        task: TaskStartOptionsSchema.parse({
+          name: plan.purpose + ' ' + plan.taskId,
+          scratch: true,
+          inputs: { reviewSample: canonicalJson(sample) },
+          ...plan.budget,
+        }),
+        subject: {
+          subject: { kind: 'workflow', sourceId: workflow.id },
+          workflowName: workflow.name,
+          workflowVersion: workflow.version,
+          workflowSnapshot: workflow.definition,
+          builtin: false,
+        },
+        internal: {
+          catalogVisibility: 'internal',
+          preallocatedTaskId: plan.taskId,
+          executionPurpose: plan.purpose,
+        },
+      })
+    },
+  }
+}

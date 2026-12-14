@@ -1,11 +1,11 @@
 # RFC-703 工作流对照评测与持续改进 · 技术设计
 
-> 状态：Draft（2026-12-14 登记）。P1 工作流评测与模型升级精简，P2 团队能力视图。仅登记设计，尚未批准实施。
+> 状态：In Progress（2026-12-14 获批实施）。P1 工作流评测与模型升级精简，P2 团队能力视图。
 > [产品提案](./proposal.md) · 技术设计 · [实施计划](./plan.md)
 
 ## 1. 归属与数据流
 
-基线 `d32eacd08`，遵循 [RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) 和[技术设计](../RFC-294-backend-layered-target-architecture/design.md) 的目标依赖方向、提交后投递和恢复语义。下列接口及字段均为拟议。
+基线 `d32eacd08`，遵循 [RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) 和[技术设计](../RFC-294-backend-layered-target-architecture/design.md) 的目标依赖方向、提交后投递和恢复语义。落地合同见 [workflowEvaluation](../../packages/shared/src/schemas/workflowEvaluation.ts)。
 
 1. 前端由 [ThemesCard](../../packages/frontend/src/components/observability/ThemesCard.tsx) 或工作流页带入主体与样本引用，用户在预览中明确选题。已有[按版本分段](../../packages/backend/src/modules/run-observability/domain/process/compare.ts)不依赖试验功能。
 2. `task-execution` 拥有评测批次、结果判断和运行计划。`domain` 定义配对、可比性、样本分组和状态转换。`application` 从任务快照和 resource-catalog 精确修订组装输入，沿 [rootTaskLaunch](../../packages/backend/src/modules/task-execution/application/launch/rootTaskLaunch.ts) 和现有启动准入实现专用评测用途。沿用 TaskEngine → WrapperRuntime → NodeExecutor → ExecutionKernel，复用源代码物化与任务恢复，不建第二套执行器。
@@ -40,6 +40,8 @@
 **准入。** 两边只暴露相同的冻结输入，各自使用隔离的任务副本。只支持能确定读取快照并在副本内产出检视结论的节点和方法，嵌套调用也须展开核对。向外发布、真实 webhook、交付动作及无法判断副作用的调用不执行，报告具体不支持项。外部依赖有冻结回执时双方一致回放。必要人工门使用明确记录的同一历史输入，若分支或问题改变则转待判，不能代替用户决定。对话本身是待测对象时单列人工盲评。任务域将用途传给所有派生任务。试用与评测都不触发记忆提炼、业务通知或正式发布，不改变真实任务的决定。
 
 **状态和恢复。** `queued → running → completed / stopped / failed`，停止请求处于 `stopping` 直到在途任务结算。事务中绑定唯一格、启动意图和预算预留，提交后再派发。恢复先按格和尝试查已绑定任务，已执行则取回执，未执行才以相同意图重投，未知则不盲重试。禁止在事务回调中调用模型。交替安排基线与候选的先后顺序，按计划分配重复次数。预算不足停止新增派发，保留缺格。续跑只补未启动格，原快照不变。额外重试留明细，不能选最好的一次顶替首轮。
+
+[批次路由](../../packages/backend/src/modules/task-execution/inbound/http/workflowEvaluationRoutes.ts)还提供列表、匿名复核队列、按题取材、单格重试、终结、解盲、修订判据和候选差异。[观测路由](../../packages/backend/src/modules/run-observability/inbound/http/evaluationRoutes.ts)提供版本化报告与分组预览、保存和回读。epoch-2 的 0027、0028 保存批次与能力组，任务用途继承 RFC-702 的 0025。首版执行器接受明确连接的输入、固定版本的单 Agent 节点与输出，按 `reviewSample` 和 `reviewResult` 约定校验。嵌套调用、需要真实外部操作或无法确定环境的流程在预览列出不支持原因。需要人工判断时由复核人独立裁决，流程不会代人选择。
 
 ## 4. 比较口径与发布决定
 

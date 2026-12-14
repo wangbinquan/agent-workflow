@@ -58,6 +58,7 @@ export function defaultWizardSpace(kind: 'remote' | 'scratch' = 'remote'): Wizar
 
 /** Optional fields shared by all three kinds' advanced fold. */
 export interface WizardAdvancedFields {
+  relaunchFromTaskId?: string
   collaboratorUserIds?: string[]
   /** Remote-space only; the builder strips them under scratch (schema rejects). */
   workingBranch?: string
@@ -106,7 +107,8 @@ function buildSpaceBody(space: WizardSpace, common: LaunchCommonPayload): Record
   return body
 }
 
-function stampLimits(out: Record<string, unknown>, common: WizardAdvancedFields): void {
+function stampAdvancedFields(out: Record<string, unknown>, common: WizardAdvancedFields): void {
+  if (common.relaunchFromTaskId) out.relaunchFromTaskId = common.relaunchFromTaskId
   if (common.maxDurationMs !== undefined) out.maxDurationMs = common.maxDurationMs
   if (common.maxTotalTokens !== undefined) out.maxTotalTokens = common.maxTotalTokens
 }
@@ -120,7 +122,7 @@ export function buildWorkflowStartBody(
   common: WorkflowWizardCommon,
 ): Record<string, unknown> {
   const body = buildSpaceBody(space, common)
-  stampLimits(body, common)
+  stampAdvancedFields(body, common)
   return body
 }
 
@@ -177,7 +179,7 @@ export function buildWorkflowStartFormData(
    * RFC-175 impl-gate F4: immediate-submit OCC guards (e.g. `expectedWorkflowVersion`)
    * merged into the payload JSON AFTER `buildWorkflowStartBody`'s field whitelist —
    * exactly like the JSON POST path spreads `immediateGuards()` after
-   * `buildImmediateBody()`. `buildWorkflowStartBody` (buildSpaceBody + stampLimits)
+   * `buildImmediateBody()`. `buildWorkflowStartBody` (buildSpaceBody + stampAdvancedFields)
    * drops unknown keys, so a guard spread into `common` would silently vanish; the
    * merge must happen here. Kept OUT of the shared builder so the scheduled-task
    * envelope (which reuses it) never persists a point-in-time guard.
@@ -242,7 +244,7 @@ export function buildAgentStartBody(
   if (common.description !== undefined) body.description = common.description
   if (common.inputs !== undefined) body.inputs = common.inputs
   if (common.allowClarify === false) body.allowClarify = false
-  stampLimits(body, common)
+  stampAdvancedFields(body, common)
   return body
 }
 
@@ -293,7 +295,7 @@ export function buildWorkgroupStartBody(
   delete body.workflowId
   delete body.inputs
   body.goal = common.goal
-  stampLimits(body, common)
+  stampAdvancedFields(body, common)
   return body
 }
 

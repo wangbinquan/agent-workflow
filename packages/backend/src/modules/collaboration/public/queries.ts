@@ -25,5 +25,8 @@ export function resolveCollaborationTaskAccess(
 
 export type { ClarifyAnswerQueries } from '../application/ports/clarifyAnswerQueries'
 // RFC-657: the review and feedback sources memory distills (the implementation is handed by bootstrap).
-export type { ReviewFeedbackSourceQueries } from '../application/ports/reviewFeedbackSourceQueries'
+export type {
+  ArchivedReviewQueries,
+  ReviewFeedbackSourceQueries,
+} from '../application/ports/reviewFeedbackSourceQueries'
 export { clarifyAnswerContentForPrompt } from '../domain/clarifyAnswerContent'

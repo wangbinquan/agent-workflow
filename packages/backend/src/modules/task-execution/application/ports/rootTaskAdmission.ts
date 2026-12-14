@@ -73,6 +73,7 @@ export interface RootTaskAdmissionRequest {
   readonly context?: TaskCommandContext
   readonly internal?: Readonly<{
     readonly catalogVisibility?: TaskCatalogVisibility
+    readonly executionPurpose?: 'production' | 'check-trial' | 'evaluation'
     readonly digitalEmployeeLaunch?: Readonly<{
       readonly actionRunId: string
       readonly caseId?: string

@@ -52,8 +52,13 @@ function translate(value: unknown, from: string, to: string): unknown {
   return value
 }
 describeEachProvider('RFC-396 selected workspace material and recovery', (harness) => {
-  for (const deployment of ['standalone', 'hosted'] as const)
-    test(`${deployment}: actual frozen material is readable and fresh-scene retry restores the original basis`, async () => {
+  for (const [deployment, version] of [
+    ['standalone', 1],
+    ['hosted', 1],
+    ['standalone', 2],
+    ['hosted', 2],
+  ] as const)
+    test(`${deployment} v${version}: actual frozen material is readable and fresh-scene retry restores the original basis`, async () => {
       const root = mkdtempSync(join(tmpdir(), 'rfc396-workspace-'))
       roots.push(root)
       const repository = join(root, 'repo')
@@ -124,7 +129,7 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
         sourceBranch: null,
         allowUnborn: true,
       })
-      const f = await graphFixture(harness.db, resolved.contentBaseline!)
+      const f = await graphFixture(harness.db, resolved.contentBaseline!, version)
       const initial = JSON.parse(
         graphEmployeeRuntimeCodec.buildInitialCaseJson(
           JSON.stringify({
@@ -164,13 +169,20 @@ describeEachProvider('RFC-396 selected workspace material and recovery', (harnes
           includedElementIds: ['booking'],
         })
       ).basis
+      if (version === 2) {
+        expect(basis.candidateObligationIds).toEqual(['unique'])
+        expect(basis.mrObservationIds).toEqual(['one-mr'])
+        const text = basis.files.find((file) => file.path === 'implementation.md')!.content
+        expect(text).toContain('仅有一个 MR')
+        expect(text).toContain('并发只有一笔成功')
+      } else expect(basis).not.toHaveProperty('mrObservationIds')
       await f.commands.requestReview(document.id, { requestId: 'review', basisId: basis.id })
       const request = f.requests[0]!
       const plan = {
         roundRef: 'round',
         executionNonce: 'nonce',
         caseRef: { id: 'case-a' },
-        employeeTypeRef: { typeId: 'graph-development', revision: 1 },
+        employeeTypeRef: { typeId: 'graph-development', revision: version === 2 ? 4 : 1 },
         workItemRef: 'review-design',
         inputEnvelopeJson: JSON.stringify({
           contextsJson: JSON.stringify([

@@ -108,6 +108,7 @@ export const DAEMON_BACKGROUND_JOBS = [
   { id: 'scheduled-backup', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'submodule-refresh', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'batch-import-gc', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
+  { id: 'review-experiments', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
   { id: 'process-insight', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   // RFC-633 §5.2 / §6 / §7.1 / §9: the run statistics projection's writers that need execution
   // authority — the drain loop, the backfill marker, the daily retention and the statistic jobs.

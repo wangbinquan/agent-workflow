@@ -3,11 +3,11 @@ import { z } from 'zod'
 import type { DigitalEmployeePlatformToolCatalogParticipant } from '@/modules/digital-employee/public/types'
 import { GRAPH_DELIVERY_EMPLOYEE_TYPE } from './deliveryLifecycle'
 
-// RFC-628: built-in jobs are seeded by id and content, and their content follows the current
-// type revision (graph@3), so each revision needs its own ids. The graph@2 rows (mr-v1,
-// mr-ci-v1) stay as history; jobs still referenced by employees migrate under their own names.
-export const GRAPH_MR_JOB_ID = 'platform:graph-development:job:mr-v2'
-export const GRAPH_MR_PIPELINE_JOB_ID = 'platform:graph-development:job:mr-ci-v2'
+// Built-in jobs are seeded by id and content, so graph@4 needs distinct ids.
+// The graph@2 and graph@3 rows remain historical. Referenced jobs migrate
+// under their own names when their employee is upgraded.
+export const GRAPH_MR_JOB_ID = 'platform:graph-development:job:mr-v3'
+export const GRAPH_MR_PIPELINE_JOB_ID = 'platform:graph-development:job:mr-ci-v3'
 const exactRef = z.object({ id: z.string().min(1), revision: z.number().int().positive() }).strict()
 const routeSchema = z
   .object({
@@ -137,7 +137,7 @@ export function buildGraphDeliveryJobs(input: {
       id: GRAPH_MR_JOB_ID,
       // RFC-628: names are unique per owner, type and type revision. A graph@2 built-in job that
       // employees still use migrates to graph@3 under its original name before this is seeded.
-      name: '图驱动研发 · MR 交付与看护（v2）',
+      name: '图驱动研发 · MR 交付与看护（v3）',
       content: {
         ...base,
         description:
@@ -146,7 +146,7 @@ export function buildGraphDeliveryJobs(input: {
     },
     pipelineJobDraft: {
       id: GRAPH_MR_PIPELINE_JOB_ID,
-      name: '图驱动研发 · 完整 MR 看护（v2，配置流水线连接）',
+      name: '图驱动研发 · 完整 MR 看护（v3，配置流水线连接）',
       content: {
         ...base,
         description: pipelineAdapterRef

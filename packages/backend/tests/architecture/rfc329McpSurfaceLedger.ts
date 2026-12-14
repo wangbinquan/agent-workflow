@@ -34,6 +34,179 @@ export interface ExemptLeaf {
 
 /** 每条叶子一个元素——见文件头。只许缩。 */
 export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
+  // RFC-701/702/703: human review surfaces, outside the MCP tool scope.
+  {
+    leaf: 'GET /api/development-designs/:id/checked-files/:id',
+    group: '/api/development-designs',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/development-designs/:id/acceptance-review',
+    group: '/api/development-designs',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/development-designs/:id/decision-sources',
+    group: '/api/development-designs',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/development-designs/:id/decision-watches',
+    group: '/api/development-designs',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/development-designs/:id/mr-observations',
+    group: '/api/development-designs',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/development-designs/:id/mr-observations/:id',
+    group: '/api/development-designs',
+    category: 'not-in-scope',
+  },
+  { leaf: 'GET /api/review-runs/targets', group: '/api/review-checks', category: 'not-in-scope' },
+  { leaf: 'GET /api/review-runs/methods', group: '/api/review-checks', category: 'not-in-scope' },
+  { leaf: 'GET /api/review-checks/source', group: '/api/review-checks', category: 'not-in-scope' },
+  { leaf: 'GET /api/review-checks', group: '/api/review-checks', category: 'not-in-scope' },
+  { leaf: 'POST /api/review-checks', group: '/api/review-checks', category: 'not-in-scope' },
+  { leaf: 'GET /api/review-checks/:id', group: '/api/review-checks', category: 'not-in-scope' },
+  {
+    leaf: 'POST /api/review-checks/:id/revisions',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/review-checks/:id/actions',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/review-checks/:id/suggestions',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/review-checks/:id/trials/preview',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/review-checks/:id/trials',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  { leaf: 'GET /api/check-trials/:id', group: '/api/review-checks', category: 'not-in-scope' },
+  {
+    leaf: 'POST /api/check-trials/:id/observations',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/check-trials/:id/judgments',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/check-trials/:id/cancel',
+    group: '/api/review-checks',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/workflow-evaluations',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/preview',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/workflow-evaluations/:id',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/workflow-evaluations/:id/reviews',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/workflow-evaluations/:id/reviews/:id/material',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/stop',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/resume',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/finish',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/reveal',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/cells/:id/retries',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/verdicts',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/oracle',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/workflow-evaluations/:id/candidate',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/observability/evaluations/:id/report',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/observability/capability-groups',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/observability/capability-groups/:id',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/observability/capability-groups/preview',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'POST /api/observability/capability-groups',
+    group: '/api/workflow-evaluations',
+    category: 'not-in-scope',
+  },
   // RFC-396: explicit UI/Case scope, matching the existing employee Case surface.
   {
     leaf: 'GET /api/content-links/:id',
@@ -1326,6 +1499,10 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
 
 /** 每组一条理由。守卫要求：每个用到的 group 都在这里有非空理由。 */
 export const EXEMPT_REASONS: Readonly<Record<string, string>> = {
+  '/api/review-checks':
+    'RFC-702 同仓检查和独立试用由检视人从归档原文选取、确认方法和判断实际结果，本期交付网页交互与 HTTP 接口。',
+  '/api/workflow-evaluations':
+    'RFC-703 题集、预算、盲审、采纳及能力分组由用户在界面确认。本期没有让被评测的模型操作评测或读取判据的工具。',
   '(code-host callback)':
     'RFC-390: this existing webhook transport receives code-host delivery envelopes; it is not an agent operation. The production-shaped test lane now includes it in the route census.',
   '/api/observability':

@@ -5,6 +5,7 @@ import {
   GraphProposalSchema,
   GraphEvidenceBindingSchema,
   type GraphDesignDocument,
+  type GraphVerificationBinding,
   type GraphImplementationBasis,
   type GraphProposal,
 } from '@agent-workflow/shared'
@@ -17,6 +18,11 @@ import {
   staleGraphReads,
   validateGraphDocument,
 } from '../../domain/graph-development/model'
+import {
+  implementationBinding,
+  verificationPlan,
+} from '../../domain/graph-development/verificationPlan'
+import { reconcileGraphConfirmations } from '../../domain/graph-development/arrangements'
 import { createGraphImplementationBasis } from '../../domain/graph-development/implementationBasis'
 import type {
   GraphDesignStore,
@@ -165,12 +171,13 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
       readonly repositoryId: string
       readonly title: string
       readonly body: string
+      readonly designVersion?: 1 | 2
       readonly materialSources: GraphDesignDocument['sources']
     }) {
       const existing = await deps.store.findByCase(input.caseId)
       if (existing) return await document(existing.id)
       const value: GraphDesignDocument = {
-        schemaVersion: 1,
+        schemaVersion: input.designVersion ?? 1,
         id: input.id,
         caseId: input.caseId,
         revision: 1,
@@ -210,9 +217,11 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
         readonly expectedRevision: number
         readonly requestId: string
         readonly document: GraphDesignDocument
+        readonly confirmIds?: string[] | undefined
       },
+      actorUserId?: string,
     ) {
-      const digest = graphDigest(input)
+      const digest = graphDigest(input.confirmIds?.length ? { ...input, actorUserId } : input)
       const replay = await deps.store.record(id, `change:${input.requestId}`)
       if (replay) {
         if (replay.requestDigest !== digest)
@@ -228,14 +237,19 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
           'graph-design-revision-conflict',
           `当前版本为 ${current.revision}；已保留你的输入，请比较后再提交`,
         )
-      const proposed = GraphDesignDocumentSchema.parse(input.document)
+      const proposed: GraphDesignDocument = GraphDesignDocumentSchema.parse(input.document)
       if (
+        proposed.schemaVersion !== current.schemaVersion ||
         proposed.id !== id ||
         proposed.caseId !== current.caseId ||
         graphDigest(proposed.repositoryBaseline) !== graphDigest(current.repositoryBaseline) ||
         proposed.repositoryId !== current.repositoryId
       )
         throw new ValidationError('graph-change-identity-invalid', '仓库基线由平台管理')
+      if (
+        graphDigest(proposed.decisionWatches ?? []) !== graphDigest(current.decisionWatches ?? [])
+      )
+        throw new ValidationError('graph-change-identity-invalid', '请通过关联决定选择原始记录')
       // Human answers are edited through their original collaboration commands only.
       if (graphDigest(proposed.sources) !== graphDigest(current.sources))
         throw new ValidationError('graph-change-sources-immutable', '请通过原澄清问题补充回答')
@@ -259,7 +273,44 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
             : 1
         }
       }
+      reconcileGraphConfirmations(
+        current,
+        next,
+        input.confirmIds?.length && actorUserId
+          ? { ids: input.confirmIds, actor: actorUserId, at: now() }
+          : undefined,
+      )
+      for (const item of next.obligations) {
+        const before = refs.get(item.id)
+        if (before && item.revision === before.revision && graphDigest(item) !== before.digest)
+          item.revision++
+      }
       invalidateGraphViews(current, next)
+      return await save(next, current.revision, input.requestId, digest)
+    },
+    async changeWatches(
+      id: string,
+      input: { requestId: string; expectedRevision: number },
+      action: unknown,
+      update: (
+        value: GraphDesignDocument,
+      ) => Promise<NonNullable<GraphDesignDocument['decisionWatches']>>,
+    ) {
+      const digest = graphDigest({ action, input })
+      const replay = await deps.store.record(id, 'change:' + input.requestId)
+      if (replay) {
+        if (replay.requestDigest !== digest)
+          throw new ConflictError('graph-request-reused-with-different-input', input.requestId)
+        return await readRevision(JSON.parse(replay.payloadJson))
+      }
+      const current = await document(id)
+      if (current.schemaVersion !== 2 || current.revision !== input.expectedRevision)
+        throw new ConflictError('graph-design-revision-conflict', String(current.revision))
+      const next = {
+        ...current,
+        revision: current.revision + 1,
+        decisionWatches: await update(current),
+      }
       return await save(next, current.revision, input.requestId, digest)
     },
     async storeProposal(input: GraphProposal) {
@@ -321,6 +372,7 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
           )
         return result
       }
+      reconcileGraphConfirmations(current, result.document)
       const saved = await save(result.document, current.revision, applyId, requestDigest)
       // The accepted change receipt is authoritative if a crash separates these two writes.
       await deps.store.updateRecord(
@@ -369,6 +421,9 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
         value = createGraphImplementationBasis({
           id: `basis:${input.requestId}`,
           document: current,
+          ...(current.schemaVersion === 2
+            ? { delivery: (await deps.cases.inspect(current.caseId)).delivery }
+            : {}),
           includedElementIds: input.includedElementIds,
           createdAt: record.createdAt,
         })
@@ -530,6 +585,52 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
           throw error
       }
       deps.changed?.(current.caseId)
+    },
+    async requestBoundVerification(
+      id: string,
+      requestId: string,
+      expected: GraphVerificationBinding | undefined,
+    ) {
+      const current = await document(id)
+      if (!expected)
+        throw new ConflictError('graph-implementation-changed', '请重新读取可验证的实现依据')
+      const record = await beginRecord(id, 'verify-request:' + requestId, 'verification-request', {
+        requestId,
+        expected,
+      })
+      if (record.status === 'accepted') {
+        const { eventId, caseId, queued } = JSON.parse(record.payloadJson) as {
+          eventId: string
+          caseId: string
+          queued: boolean
+        }
+        return { eventId, caseId, queued }
+      }
+      const request = {
+        caseId: current.caseId,
+        requestId,
+        kind: 'verification' as const,
+        withdrawReview: false,
+      }
+      if (record.status === 'prepared')
+        return dispatch(record, request, JSON.parse(record.payloadJson).payload)
+      const active = implementationBinding(await deps.store.links(id))?.binding
+      const frozen = active && (await basis(id, active.basisId)).basis
+      if (
+        !active ||
+        !frozen ||
+        graphDigest(active) !== graphDigest(expected) ||
+        verificationPlan(current, active, frozen).state !== 'ready'
+      ) {
+        throw new ConflictError(
+          'graph-implementation-changed',
+          '实现依据已变化，请复核最新设计与实现',
+        )
+      }
+      const payload = await deps.artifacts.put([
+        { path: 'request.json', content: canonicalJson({ requestId, designId: id, ...active }) },
+      ])
+      return dispatch(record, request, payload)
     },
     async requestImplementation(
       id: string,

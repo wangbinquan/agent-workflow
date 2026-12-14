@@ -2,9 +2,13 @@
 // (`memoryDistillReadStore.ts` and `memoryDistillWorkStore.ts` at 624ed4885), content decoding included.
 import { contentRefOf, databaseContentText } from '@/platform/content/infrastructure/contentStore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { asc, inArray } from 'drizzle-orm'
+import { committedReviewComment } from '../domain/archivedReview'
+import { and, eq, asc, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { ReviewFeedbackSourceQueries } from '../application/ports/reviewFeedbackSourceQueries'
+import type {
+  ArchivedReviewQueries,
+  ReviewFeedbackSourceQueries,
+} from '../application/ports/reviewFeedbackSourceQueries'
 
 export function createReviewFeedbackSourceQueries(db: PersistenceDb): ReviewFeedbackSourceQueries {
   return Object.freeze({
@@ -104,4 +108,42 @@ export function createReviewFeedbackSourceQueries(db: PersistenceDb): ReviewFeed
         .where(inArray(taskFeedback.id, [...ids]))
     },
   })
+}
+
+export function createArchivedReviewQueries(db: PersistenceDb): ArchivedReviewQueries {
+  return {
+    async committedComment(key) {
+      const { docVersions: v } = tablesOf(db)
+      const [row] = await db
+        .select({
+          id: v.id,
+          taskId: v.taskId,
+          decision: v.decision,
+          commentsJson: v.commentsJson,
+          versionIndex: v.versionIndex,
+          nodeId: v.reviewNodeId,
+          contentRefJson: v.contentRefJson,
+          contentInlineBytes: v.contentInlineBytes,
+        })
+        .from(v)
+        .where(and(eq(v.id, key.docVersionId), eq(v.taskId, key.taskId)))
+        .limit(1)
+      const comment = committedReviewComment(row, key)
+      if (!comment || !row) return null
+      const ref = contentRefOf(row)
+      const bodyPath =
+        ref.kind === 'local-file' &&
+        ['review-body', 'review-body-path'].includes(ref.location.codec) &&
+        typeof ref.location.value === 'string'
+          ? ref.location.value
+          : 'doc-content:' + row.id
+      return {
+        comment,
+        bodyPath,
+        versionIndex: row.versionIndex,
+        nodeId: row.nodeId,
+        decision: row.decision,
+      }
+    },
+  }
 }

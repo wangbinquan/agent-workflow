@@ -16,6 +16,9 @@ const projectionSchema = z
       })
       .passthrough(),
     contexts: z.array(z.object({ typeId: z.string(), stateJson: z.string() }).passthrough()),
+    capabilityActivation: z
+      .object({ exactAdapterBindings: z.array(z.object({ laneId: z.string() }).passthrough()) })
+      .optional(),
     activeRound: z
       .object({ executionRef: z.string().nullable(), workItemRef: z.string() })
       .passthrough()
@@ -41,6 +44,10 @@ export function createGraphCaseIntake(input: {
   return {
     async inspect(caseId) {
       const value = await projection(caseId)
+      const context = value.contexts.find((c) => c.typeId === GRAPH_CONTEXT_TYPE)
+      const work = context
+        ? GraphEmployeeContextSchema.safeParse(JSON.parse(context.stateJson))
+        : null
       const taskId = value.activeRound?.executionRef ?? null
       const rounds = taskId ? await input.humanInputs.clarificationRounds(taskId) : []
       const open = rounds.find((round) => round.status === 'awaiting_human')
@@ -50,6 +57,17 @@ export function createGraphCaseIntake(input: {
         state: value.case.state,
         workItemRef: value.activeRound?.workItemRef ?? value.case.currentWorkItemRef,
         executionRef: taskId,
+        ...(work?.success && work.data.request.designVersion === 2
+          ? {
+              delivery: {
+                mergeRequest: work.data.request.deliveryMode === 'merge-request',
+                pipeline:
+                  value.capabilityActivation?.exactAdapterBindings.some(
+                    (b) => b.laneId === 'care-pipeline',
+                  ) ?? false,
+              },
+            }
+          : {}),
         editableClarify: open ? { taskId: open.taskId, roundId: open.id } : null,
       }
     },

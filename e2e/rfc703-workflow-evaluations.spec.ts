@@ -1,0 +1,590 @@
+import { test, expect, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startDaemon, type DaemonHandle } from './harness'
+import {
+  experimentApi,
+  reviewLogin,
+  setReviewLanguage,
+  nativeReview,
+  secondReviewer,
+  reviewMethod,
+} from './helpers/reviewExperiments'
+import {
+  defaultEvaluationPolicy,
+  type EvaluationDetail,
+  type EvaluationBlindQueue,
+  type EvaluationPreview,
+  type EvaluationReport,
+  type EvaluationSpec,
+  type CapabilityGroups,
+} from '../packages/shared/src/schemas/workflowEvaluation'
+import type { ReviewMethod } from '../packages/shared/src/schemas/reviewExperiment'
+import type { ObservationScopes } from '../packages/shared/src/schemas/observability'
+
+test.setTimeout(360000)
+const entry = '/api/workflow-evaluations'
+const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
+const ref = ({ id, revision, digest }: ReviewMethod) => ({ id, revision, digest })
+async function openHistory(
+  page: Page,
+  daemon: DaemonHandle,
+  token = daemon.token,
+  lang: 'zh-CN' | 'en-US' = 'en-US',
+) {
+  await reviewLogin(page, daemon, lang, token)
+  await page.goto(daemon.baseUrl + '/workflows')
+  await page.getByTestId('evaluation-entry').press('Enter')
+}
+async function choose(page: Page, name: string, choice: RegExp) {
+  await page.getByRole('combobox', { name, exact: true }).press('Enter')
+  await page.getByRole('option', { name: choice }).first().click()
+}
+async function selectReviewer(page: Page, tag: string, keyboard: boolean) {
+  const name = 'review-' + tag
+  const field = page.getByTestId('evaluation-reviewer-input')
+  // The initial list is unfiltered. Wait for the search for this reviewer,
+  // not just a matching row in the list that the debounced query replaces.
+  const searched = page.waitForResponse((r) => {
+    const url = new URL(r.url())
+    return url.pathname === '/api/users/search' && url.searchParams.get('q') === name
+  })
+  await field.fill(name)
+  expect((await searched).ok()).toBe(true)
+  const option = page.getByTestId('evaluation-reviewer-option-' + name)
+  await expect(option).toHaveAttribute('aria-selected', 'true')
+  if (keyboard) await field.press('Enter')
+  else await option.click()
+  await expect(page.getByTestId('evaluation-reviewer-remove-' + name)).toBeVisible()
+  await expect(page.getByTestId('evaluation-preview')).toBeEnabled()
+}
+async function fits(page: Page) {
+  const modal = page.getByRole('dialog').last()
+  await expect(modal).toBeVisible()
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+}
+
+test('RFC-703 manual dataset, review both approvals blind, fixed report, candidate and overlapping groups @nightly', async ({
+  page,
+  browser,
+}) => {
+  const tag = randomUUID().slice(0, 8),
+    daemon = await startDaemon({
+      extraEnv: { STUB_OPENCODE_USAGE: '1' },
+      configOverrides: { memoryDistillerEnabled: false },
+    })
+  const other = await browser.newPage({ viewport: { width: 410, height: 900 } })
+  const world = await nativeReview(daemon, tag)
+  try {
+    const api = experimentApi(daemon)
+    const source = await world.launch('paired-input')
+    const person = await secondReviewer(daemon, tag)
+    const method = await reviewMethod(daemon, tag, 'fixture/review-202612')
+    await api('/api/observability/pricing/' + method.agents[0]!.runtimeId, {
+      model: method.agents[0]!.model,
+      expectedLatestId: null,
+      effectiveFrom: 0,
+      rates: { input: '24', cacheRead: '20', cacheWrite: '12', output: '25' },
+      note: 'paired test',
+    })
+    await openHistory(page, daemon)
+    await page.getByTestId('evaluation-create').press('Enter')
+    const fill = async (name: RegExp, value: string) =>
+      page.getByRole('textbox', { name }).fill(value)
+    await fill(/Evaluation name/, 'Check delivery ' + tag)
+    await choose(page, 'A · Review workflow', new RegExp(method.name))
+    await fill(/Append instructions/, 'Examine independent delivery in detail.')
+    await page.getByTestId('stepper-next').press('Enter')
+    await fill(/Case name/, 'A normal delivery')
+    await fill(/^Scenario/, 'delivery')
+    await fill(/^Source family/, 'unique-' + tag)
+    await choose(page, 'Relationship', /New task/)
+    await page.getByRole('radio', { name: 'Holdout' }).press('Enter')
+    await choose(page, 'Source task', /paired-input/)
+    await fill(/Candidate files/, 'notify.ts')
+    await fill(/Execution input/, 'Check delivery count.')
+    await page.getByText('I verified these are the pre-fix materials').click()
+    await fill(/^Applicability/, 'valid input')
+    await fill(/Independent reference/, 'ORACLE-ONLY-MARKER')
+    await page.getByText('Normal case with no expected findings').click()
+    await page.getByTestId('stepper-next').press('Enter')
+    await selectReviewer(page, tag, true)
+    await page.getByTestId('evaluation-preview').press('Enter')
+    await page.getByTestId('evaluation-ack').press('Space')
+    await expect(page.getByTestId('evaluation-run')).toBeEnabled()
+    await page.screenshot({ path: test.info().outputPath('paired-preview.png') })
+    await page.getByTestId('stepper-back').press('Enter')
+    await fill(/Execution input/, 'Check delivery count again.')
+    await page.getByTestId('stepper-next').press('Enter')
+    await expect(page.getByTestId('evaluation-run')).toHaveCount(0)
+    await page.getByTestId('evaluation-preview').press('Enter')
+    await page.getByTestId('evaluation-ack').press('Space')
+    const created = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith(entry),
+    )
+    await page.getByTestId('evaluation-run').press('Enter')
+    const response = await created
+    expect(response.ok()).toBeTruthy()
+    const batch = (await response.json()) as EvaluationDetail
+    const path = entry + '/' + batch.id
+    await expect
+      .poll(async () => (await api<EvaluationDetail>(path)).status, { timeout: 120000 })
+      .toBe('completed')
+    await page.reload()
+    await expect(page.getByText('Settled 2 / 2')).toBeVisible()
+    await openHistory(other, daemon, person.token, 'zh-CN')
+    await other.getByRole('button', { name: /待复核 · 2/ }).press('Enter')
+    await expect(other.getByText(/未提出问题/)).toBeVisible()
+    await expect(other.getByRole('dialog').getByText(method.name)).toHaveCount(0)
+    await fits(other)
+    await other.screenshot({ path: test.info().outputPath('blind-review-mobile.png') })
+    for (let i = 0; i < 2; i++) {
+      await other.getByText('核对原始材料', { exact: false }).first().click()
+      await expect(other.getByText(/export const notify/)).toBeVisible()
+      await other.getByRole('textbox', { name: /复核依据/ }).fill('读过独立材料 ' + i)
+      await other.getByRole('spinbutton', { name: /本次人工复核秒数/ }).fill('12')
+      if (i === 0) {
+        // Another tab completes the currently selected item. It is moved to the end
+        // of the queue, but this page must retain the original receipt and notes.
+        const reviewerApi = experimentApi(daemon, person.token)
+        const original = (await reviewerApi<EvaluationBlindQueue>(path + '/reviews')).items[0]!
+        await reviewerApi(path + '/verdicts', {
+          requestId: randomUUID(),
+          reviewId: original.reviewId,
+          expectedSequence: 0,
+          oracleVersion: 1,
+          matches: [],
+          falsePositives: [],
+          unresolved: [],
+          abstain: false,
+          basis: '另一页已保存',
+          reason: '',
+          humanMs: 4000,
+        })
+        await other.getByTestId('evaluation-verdict').press('Enter')
+        await expect(other.getByText('另一页已保存')).toBeVisible()
+        await expect(other.getByRole('textbox', { name: /复核依据/ })).toHaveValue('读过独立材料 0')
+        await expect(other.getByTestId('evaluation-verdict')).toBeDisabled()
+        await button(other, '保留依据，重新匹配').press('Enter')
+        await other.getByRole('textbox', { name: /改判原因/ }).fill('补充材料')
+      }
+      await other.getByTestId('evaluation-verdict').press('Enter')
+      await expect(other.getByText('已复核 ' + (i + 1) + ' / 2')).toBeVisible()
+    }
+    await button(other, '解盲并查看报告').press('Enter')
+    await other
+      .getByRole('dialog')
+      .last()
+      .getByRole('button', { name: '解盲并查看报告' })
+      .press('Enter')
+    await expect(other.getByText(/完整配对 · 1 \/ 1/)).toBeVisible()
+    await fits(other)
+    await other.screenshot({ path: test.info().outputPath('paired-report-zh-mobile.png') })
+    await other.getByRole('button', { name: /B · 正常题误报/ }).press('Enter')
+    await expect(other.getByText(/Q1 · B/).first()).toBeVisible()
+    await other.getByRole('button', { name: '返回报告', exact: true }).press('Enter')
+    await expect(other.getByRole('button', { name: /B · 正常题误报/ })).toBeFocused()
+    await setReviewLanguage(daemon, 'en-US')
+    await page
+      .getByRole('dialog')
+      .first()
+      .getByRole('button', { name: 'Refresh', exact: true })
+      .click()
+    await page.getByRole('tab', { name: 'Report', exact: true }).press('Enter')
+    await expect(page.getByText('Complete pairs · 1 / 1')).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath('paired-report.png') })
+    await button(page, 'B · Normal with FP 0/1').press('Enter')
+    await expect(page.getByText(/Q1 · B/).first()).toBeVisible()
+    await button(page, 'Back to report').press('Enter')
+    await page.getByRole('radio', { name: 'Complete pairs' }).press('Enter')
+    await button(page, 'Save as candidate').press('Enter')
+    await expect(page.getByText(/Confirm to create a separate copy/)).toBeVisible()
+    const before = await api<{ version: number; definition: unknown }>(
+      '/api/workflows/' + method.id,
+    )
+    const copyName = 'delivery-review-' + tag
+    await fill(/New workflow name/, copyName)
+    const creating = page.waitForResponse(
+      (r) => r.url().endsWith('/api/workflows') && r.request().method() === 'POST',
+    )
+    await button(page, 'Confirm new workflow').press('Enter')
+    const copyResponse = await creating
+    expect(copyResponse.ok()).toBe(true)
+    const savedWorkflow = (await copyResponse.json()) as { id: string; name: string }
+    expect(savedWorkflow.id).not.toBe(method.id)
+    expect(savedWorkflow.name).toBe(copyName)
+    await expect(page.getByRole('link', { name: 'Open workflow editor' })).toHaveAttribute(
+      'href',
+      '/workflows/' + savedWorkflow.id,
+    )
+    const copy = await api<{ definition: unknown }>('/api/workflows/' + savedWorkflow.id)
+    expect(JSON.stringify(copy.definition)).toContain('Examine independent delivery in detail.')
+    expect(JSON.stringify(copy.definition)).not.toContain('reviewFrozenAgent')
+    const after = await api<{ version: number; definition: unknown }>('/api/workflows/' + method.id)
+    expect(after.version).toBe(before.version)
+    expect(after.definition).toEqual(before.definition)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    const evidence = await api<EvaluationReport>(
+      '/api/observability/evaluations/' + batch.id + '/report',
+    )
+    expect(evidence.metrics[0]?.firstQualified).toBe(1)
+    expect(evidence.metrics.map((m) => m.humanMs).sort()).toEqual([12000, 16000])
+    expect(evidence.metrics[1]?.totalCost).toBeGreaterThan(0)
+    const window = { from: Date.now() - 3600000, to: Date.now() + 1000, tzOffset: 0 }
+    const scopePath =
+      '/api/observability/scopes?from=' + window.from + '&to=' + window.to + '&tzOffset=0'
+    await expect
+      .poll(
+        async () =>
+          (await api<ObservationScopes>(scopePath)).types.find((t) => t.type === 'workflow')?.units,
+        { timeout: 90000 },
+      )
+      .toBe(1)
+    await page.goto(daemon.baseUrl + '/observability')
+    await page.getByTestId('capability-entry').press('Enter')
+    for (const name of ['Delivery', 'Escalation']) {
+      await page.getByTestId('capability-new').press('Enter')
+      await fill(/^Group name/, name)
+      await page.getByRole('combobox', { name: 'Select resources' }).click()
+      await page.getByRole('option', { name: new RegExp('source-' + tag) }).click()
+      await page.getByRole('textbox', { name: /Group name/ }).focus()
+      await page.getByTestId('capability-preview').press('Enter')
+      await page.getByRole('button', { name: /Save revision/ }).press('Enter')
+      await expect(page.getByRole('tab', { name })).toBeVisible()
+    }
+    const groups = await api<CapabilityGroups>(scopePath.replace('/scopes?', '/capability-groups?'))
+    expect(groups.teamTotal).toBe(1)
+    await page.screenshot({ path: test.info().outputPath('capability-groups.png') })
+    expect(groups.overlaps.map((u) => u.taskId)).toEqual([source.taskId])
+    await page.getByRole('button', { name: /Open runs/ }).press('Enter')
+    await expect(page.getByRole('link', { name: /paired-input/ })).toBeVisible()
+    await button(page, 'Back to group').press('Enter')
+    await expect(page.getByText(/Saved snapshot v1/)).toBeVisible()
+    const prior = await api<EvaluationDetail>(path)
+    const sample = prior.preview.samples[0]!
+    const corrected = await api<EvaluationDetail>(path + '/oracle', {
+      requestId: randomUUID(),
+      expectedVersion: prior.version,
+      caseKey: sample.key,
+      oracle: { ...sample.oracle, version: 2, basis: 'A revised independent rule' },
+      reason: 'Corrected reference',
+    })
+    expect(corrected.pendingReviews).toBe(2)
+    const fixed = await api<EvaluationReport>(
+      '/api/observability/evaluations/' + batch.id + '/report?revision=' + evidence.report.revision,
+    )
+    expect(fixed.metrics).toEqual(evidence.metrics)
+    await openHistory(page, daemon)
+    await choose(page, 'Status', /Completed/)
+    await button(page, 'View report').first().press('Enter')
+    await choose(page, 'Report revision', new RegExp('^v' + fixed.report.revision + ' '))
+    await page.getByRole('radio', { name: 'Complete pairs', exact: true }).press('Enter')
+    await page.getByRole('tab', { name: 'Manifest', exact: true }).press('Enter')
+    await page.getByRole('tab', { name: 'Report', exact: true }).press('Enter')
+    await expect(page.getByRole('combobox', { name: 'Report revision' })).toContainText(
+      'v' + fixed.report.revision + ' ',
+    )
+    await expect(page.getByRole('radio', { name: 'Complete pairs', exact: true })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await expect(page.getByText('Complete pairs · 1 / 1')).toBeVisible()
+    await button(page, 'All evaluations').press('Enter')
+    await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toContainText(
+      'Completed',
+    )
+    const duplicate = await fetch(daemon.baseUrl + path + '/finish', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + daemon.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: corrected.version, requestId: randomUUID() }),
+    })
+    expect(duplicate.status).toBe(409)
+    expect(await duplicate.json()).toMatchObject({ code: 'evaluation-not-finished' })
+  } finally {
+    await other.close()
+    await daemon.stop()
+    rmSync(world.repoDir, { recursive: true, force: true })
+  }
+})
+
+test('RFC-703 real time limit, stop, resume, manual retry and two attempts with one planned denominator @nightly', async ({
+  page,
+}) => {
+  const tag = randomUUID().slice(0, 8)
+  const markers = mkdtempSync(join(tmpdir(), 'aw-evaluation-'))
+  const daemon = await startDaemon({
+    extraEnv: { STUB_OPENCODE_USAGE: '1', STUB_OPENCODE_REVIEW_DELAY_ONCE_DIR: markers },
+    configOverrides: { memoryDistillerEnabled: false },
+  })
+  const world = await nativeReview(daemon, tag)
+  try {
+    const api = experimentApi(daemon),
+      task = await world.launch('timeout-source'),
+      who = await secondReviewer(daemon, tag)
+    const method = await reviewMethod(daemon, tag, 'fixture/review-202612')
+    const value: EvaluationSpec = {
+      name: 'Timeout ' + tag,
+      datasetId: 'time',
+      datasetRevision: 1,
+      reviewerId: who.id,
+      template: 'change',
+      declared: ['prompt'],
+      variants: [
+        { key: 'A', method: ref(method), add: '', remove: '' },
+        { key: 'B', method: ref(method), add: 'RFC703-WAIT-ONCE', remove: '' },
+      ],
+      cases: [
+        {
+          key: 'Q4',
+          title: 'Timeout',
+          input: 'Inspect the normal case',
+          scenario: 'delivery',
+          partition: 'holdout',
+          family: 'delivery',
+          relation: 'new',
+          usedForTuning: false,
+          preFixVerified: true,
+          target: { taskId: task.taskId, repoId: task.repoId, paths: ['notify.ts'] },
+          oracle: {
+            normal: true,
+            issues: [],
+            version: 1,
+            applies: 'normal',
+            basis: 'ORACLE-ONLY-MARKER',
+            owner: 'author',
+            requiredChecks: [],
+          },
+        },
+      ],
+      policy: {
+        ...defaultEvaluationPolicy(),
+        retries: 1,
+        budget: { maxDurationMs: 12000, maxTotalTokens: 90000 },
+        totalTokens: 500000,
+      },
+    }
+    const preview = await api<EvaluationPreview>(entry + '/preview', value)
+    expect(preview.blockers).toEqual([])
+    const created = await api<EvaluationDetail>(entry, {
+      requestId: randomUUID(),
+      spec: value,
+      previewDigest: preview.digest,
+      budgetConfirmed: true,
+    })
+    const path = entry + '/' + created.id
+    await api(path + '/stop', { expectedVersion: created.version, requestId: randomUUID() })
+    await openHistory(page, daemon, daemon.token, 'zh-CN')
+    await button(page, '查看批次').press('Enter')
+    await page.getByTestId('evaluation-resume').press('Enter')
+    await page
+      .getByRole('dialog')
+      .last()
+      .getByRole('button', { name: '续跑未开始项' })
+      .press('Enter')
+    const read = () => api<EvaluationDetail>(path)
+    await expect
+      .poll(async () => (await read()).cells[1]?.attempts[0]?.receipt.state, { timeout: 110000 })
+      .toBe('timeout')
+    await page.getByTestId('evaluation-retry').press('Enter')
+    await page.getByRole('dialog').last().getByRole('button', { name: '重试此项' }).press('Enter')
+    await expect.poll(async () => (await read()).status, { timeout: 90000 }).toBe('completed')
+    const final = await read()
+    expect(final.planned).toBe(2)
+    expect(final.cells[1]?.attempts.map((a) => a.receipt.state)).toEqual(['timeout', 'completed'])
+    expect(new Set(final.cells.flatMap((c) => c.attempts.map((a) => a.receipt.taskId))).size).toBe(
+      3,
+    )
+    await page.getByRole('tab', { name: '对照报告' }).press('Enter')
+    await page.getByRole('radio', { name: '最终' }).press('Enter')
+    await expect(page.getByText(/全体尝试/).first()).toBeVisible()
+  } finally {
+    await daemon.stop()
+    rmSync(world.repoDir, { recursive: true, force: true })
+    rmSync(markers, { recursive: true, force: true })
+  }
+})
+
+test('RFC-703 theme to four replayable variants, blocked origin and late baseline drift @nightly', async ({
+  page,
+}) => {
+  const tag = randomUUID().slice(0, 8)
+  const daemon = await startDaemon({
+    extraEnv: { STUB_OPENCODE_USAGE: '1' },
+    configOverrides: { memoryDistillerEnabled: false },
+  })
+  const world = await nativeReview(daemon, tag)
+  try {
+    const api = experimentApi(daemon)
+    const themeA = await world.launch('theme-a')
+    const themeB = await world.launch('theme-b')
+    const person = await secondReviewer(daemon, tag)
+    const reviewerApi = experimentApi(daemon, person.token)
+    const passage = 'Check the delivery key twice.'
+    const oldModel = await reviewMethod(daemon, tag + 'a', 'fixture/review-202611', passage)
+    const newModel = await reviewMethod(daemon, tag + 'b', 'fixture/review-202612', passage)
+    await reviewLogin(page, daemon, 'en-US')
+    await page.goto(
+      daemon.baseUrl +
+        '/observability?aspect=human&type=workflow&cap=' +
+        world.workflowId +
+        '&range=7d&gate=review',
+    )
+    const themes = page.getByTestId('observation-themes')
+    await themes.getByRole('button', { name: 'Analyze', exact: true }).press('Enter')
+    await expect(themes.getByText('Duplicate delivery keys', { exact: true })).toBeVisible({
+      timeout: 90000,
+    })
+    const independent = await world.launch('independent-example')
+    await themes.getByRole('button', { name: 'Try a change' }).press('Enter')
+    const modal = page.getByRole('dialog').last()
+    await expect(modal.getByText('From a process theme')).toBeVisible()
+    for (const task of [themeA, themeB]) {
+      await expect(modal.getByRole('link', { name: task.taskId })).toHaveAttribute(
+        'href',
+        '/tasks/' + task.taskId,
+      )
+    }
+    const fill = async (name: RegExp, value: string) =>
+      modal.getByRole('textbox', { name }).fill(value)
+    await fill(/Evaluation name/, 'Upgrade and simplify ' + tag)
+    await modal.getByRole('radio', { name: 'Model upgrade and simplification' }).press('Enter')
+    await choose(page, 'A · Review workflow', new RegExp(oldModel.name))
+    await choose(page, 'B · Review workflow', new RegExp(newModel.name))
+    await expect(modal.getByRole('combobox', { name: 'C · Review workflow' })).toContainText(
+      newModel.name,
+    )
+    await fill(/Remove exact passage/, passage)
+    await modal.getByText('Include D to compare simplification on both models').click()
+    await expect(modal.getByRole('combobox', { name: 'D · Review workflow' })).toContainText(
+      oldModel.name,
+    )
+    await expect(modal.getByRole('textbox', { name: /Remove exact passage/ }).last()).toHaveValue(
+      passage,
+    )
+    await page.getByTestId('stepper-next').press('Enter')
+    await fill(/Case name/, 'Independent delivery')
+    await fill(/^Scenario/, 'delivery')
+    await fill(/^Source family/, 'new-family-' + tag)
+    await choose(page, 'Source task', /Theme · theme-a/)
+    await expect(modal.getByRole('radio', { name: 'Development', exact: true })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await choose(page, 'Relationship', /New task/)
+    await modal.getByRole('radio', { name: 'Holdout' }).press('Enter')
+    await fill(/Candidate files/, 'notify.ts')
+    await fill(/Execution input/, 'Review the deliveries')
+    await modal.getByText('I verified these are the pre-fix materials').click()
+    await fill(/^Applicability/, 'valid input')
+    await fill(/Independent reference/, 'ORACLE-ONLY-MARKER')
+    await modal.getByText('Normal case with no expected findings').click()
+    await page.getByTestId('stepper-next').press('Enter')
+    await selectReviewer(page, tag, false)
+    await page.getByTestId('evaluation-preview').press('Enter')
+    await expect(modal.getByText(/Mark the theme example/)).toBeVisible()
+    await expect(page.getByTestId('evaluation-ack')).toHaveCount(0)
+    await button(page, 'Q1 · Edit').first().press('Enter')
+    await choose(page, 'Source task', /independent-example/)
+    await modal.getByText('I verified these are the pre-fix materials').click()
+    await page.getByTestId('stepper-next').press('Enter')
+    const resolve = page.waitForResponse((r) => r.url().endsWith(entry + '/preview'))
+    await page.getByTestId('evaluation-preview').press('Enter')
+    const preview = (await (await resolve).json()) as EvaluationPreview
+    expect(preview.blockers).toEqual([])
+    expect(preview.variants.map((v) => v.changes)).toEqual([
+      [],
+      ['model'],
+      ['model', 'prompt'],
+      ['prompt'],
+    ])
+    expect(preview.samples[0]?.target.taskId).toBe(independent.taskId)
+    await page.getByTestId('evaluation-ack').press('Space')
+    const frozen = page.waitForResponse(
+      (r) => r.url().endsWith(entry) && r.request().method() === 'POST',
+    )
+    await page.getByTestId('evaluation-run').press('Enter')
+    const batch = (await (await frozen).json()) as EvaluationDetail
+    expect(batch.spec.origin?.unitIds.slice().sort()).toEqual([themeA.taskId, themeB.taskId].sort())
+    expect(batch.planned).toBe(4)
+    const path = entry + '/' + batch.id
+    await expect
+      .poll(async () => (await api<EvaluationDetail>(path)).status, { timeout: 130000 })
+      .toBe('completed')
+    const queue = await reviewerApi<EvaluationBlindQueue>(path + '/reviews')
+    expect(queue.remaining).toBe(4)
+    for (const item of queue.items) {
+      expect(item.blind).toBe(true)
+      expect(item.findings).toHaveLength(0)
+      await reviewerApi(path + '/verdicts', {
+        requestId: randomUUID(),
+        reviewId: item.reviewId,
+        expectedSequence: 0,
+        oracleVersion: 1,
+        matches: [],
+        falsePositives: [],
+        unresolved: [],
+        abstain: false,
+        basis: 'Verified both recipients',
+        reason: '',
+        humanMs: 5000,
+      })
+    }
+    await page.reload()
+    await page.getByRole('tab', { name: 'Report', exact: true }).press('Enter')
+    await expect(modal.getByText('Complete pairs · 1 / 1')).toBeVisible()
+    for (const pair of ['A / B', 'B / C', 'A / D', 'D / C']) {
+      await modal.getByRole('radio', { name: pair, exact: true }).press('Enter')
+      await expect(modal.getByText(new RegExp(pair[4] + ' vs ' + pair[0] + ' ·'))).toBeVisible()
+    }
+    await modal.getByRole('radio', { name: 'B / C', exact: true }).press('Enter')
+    await expect(modal.getByText('Q1 · #1 · 0', { exact: true })).toBeVisible()
+    await expect(modal.getByText('B → C · Prompt', { exact: true })).toBeVisible()
+    await expect(modal.getByText(/baseline A → C · Model · Prompt/)).toBeVisible()
+    await modal.getByText('Does simplification depend on the model?').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: test.info().outputPath('four-way-comparison.png') })
+    await button(page, 'Save as candidate').press('Enter')
+    await expect(modal.getByText(/Confirm to create a separate copy/)).toBeVisible()
+    await fill(/New workflow name/, 'copy-' + tag)
+    const url = daemon.baseUrl + '/api/workflows/' + oldModel.id
+    const current = await api<{ name: string; version: number; definition: unknown }>(
+      '/api/workflows/' + oldModel.id,
+    )
+    const updated = await fetch(url, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + daemon.token, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        expectedVersion: current.version,
+        clientMutationId: '01JM0000000000000000000001',
+        snapshot: {
+          name: current.name,
+          definition: current.definition,
+          description: 'Changed while the dialog was open',
+        },
+      }),
+    })
+    expect(updated.ok, await updated.text()).toBe(true)
+    const drift = page.waitForResponse((r) => r.url().endsWith(path + '/candidate'))
+    await button(page, 'Confirm new workflow').press('Enter')
+    expect((await drift).status()).toBe(409)
+    await expect(modal.getByText(/Workflow or agent changed/)).toBeVisible()
+    await expect(modal.getByText(/A · Frozen v1 .*Current v2/)).toBeVisible()
+    await expect(modal.getByRole('link', { name: /Open the current workflow/ })).toHaveAttribute(
+      'href',
+      '/workflows/' + oldModel.id,
+    )
+    await expect(button(page, 'Confirm new workflow')).toBeDisabled()
+    await expect(modal.getByRole('textbox', { name: /New workflow name/ })).toHaveValue(
+      'copy-' + tag,
+    )
+    await page.screenshot({ path: test.info().outputPath('candidate-drift.png') })
+    await expect(modal.getByRole('link', { name: 'Open workflow editor' })).toHaveCount(0)
+    const methods = await api<{ items: ReviewMethod[] }>('/api/review-runs/methods')
+    expect(methods.items.some((row) => row.name === 'copy-' + tag)).toBe(false)
+  } finally {
+    await daemon.stop()
+    rmSync(world.repoDir, { recursive: true, force: true })
+  }
+})

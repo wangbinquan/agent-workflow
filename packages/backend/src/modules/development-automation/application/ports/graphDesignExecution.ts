@@ -12,6 +12,7 @@ export interface GraphCaseSnapshot {
   readonly state: 'active' | 'waiting' | 'blocked' | 'terminal'
   readonly workItemRef: string | null
   readonly executionRef: string | null
+  readonly delivery?: { mergeRequest: boolean; pipeline: boolean }
   readonly editableClarify: { readonly taskId: string; readonly roundId: string } | null
 }
 /** Case remains the only business work owner. Requests use its existing event intake. */
@@ -87,5 +88,6 @@ export interface GraphClarificationRequest {
   readonly instruction: string
   readonly anchor: GraphAnchor | null
   readonly previousSourceIds: readonly string[]
+  readonly decisionJudgmentId?: string | undefined
   readonly withdrawReview: boolean
 }

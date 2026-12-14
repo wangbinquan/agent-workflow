@@ -13,7 +13,7 @@ import {
   selectGraphViews,
   materializeGraphViewPlan,
 } from '../../domain/graph-development/selectViews'
-import { graphToolResultSchema, graphResultSchemas } from './toolContracts'
+import { graphToolResultSchema, graphResultSchemas, graphDesignResult } from './toolContracts'
 import type { GraphDesignStore } from '../ports/graphDesignStore'
 import type { GraphDesignArtifacts } from '../ports/graphDesignArtifacts'
 import type { GraphDesignCommands } from './designCommands'
@@ -134,8 +134,10 @@ export function createGraphExecutionConsumption(deps: {
   }) {
     const plan = GraphReactionPlanSchema.parse(JSON.parse(input.planJson)),
       work = graphWork(plan)
-    const output = graphResultSchemas['design-and-clarify'].parse(
-      graphToolResultSchema('design-and-clarify').parse(JSON.parse(input.content)).result,
+    const output = graphDesignResult(work.request.designVersion ?? 1).parse(
+      graphToolResultSchema('design-and-clarify', work.request.designVersion).parse(
+        JSON.parse(input.content),
+      ).result,
     )
     const links = await deps.store.links(work.designId)
     const records = await deps.store.records(work.designId)
@@ -158,6 +160,11 @@ export function createGraphExecutionConsumption(deps: {
           link.roundRef === plan.roundRef && link.status === 'accepted' && link.appliedRevision,
       )
       .sort((a, b) => b.appliedRevision! - a.appliedRevision!)
+    const decisionJudgmentId = (
+      JSON.parse(scenes[0].payloadJson) as {
+        projection?: { materials?: { request?: { decisionJudgmentId?: string } } }
+      }
+    ).projection?.materials?.request?.decisionJudgmentId
     const frozen = previousImports[0]?.appliedRevision
       ? await deps.commands.document(work.designId, previousImports[0].appliedRevision)
       : (
@@ -264,6 +271,7 @@ export function createGraphExecutionConsumption(deps: {
         roundRef: plan.roundRef,
         appliedRevision: 'document' in applied ? applied.document.revision : null,
         proposalId: proposal.id,
+        ...(decisionJudgmentId ? { decisionJudgmentId } : {}),
         taskId: input.taskId ?? null,
         nodeRunId: input.nodeRunId ?? null,
         digest: graphDigest(output),
@@ -340,7 +348,10 @@ export function createGraphExecutionConsumption(deps: {
     async consume(input: { planJson: string; outputJson: string }) {
       const plan = GraphReactionPlanSchema.parse(JSON.parse(input.planJson)),
         work = graphWork(plan)
-      const output = graphToolResultSchema(plan.workItemRef).parse(JSON.parse(input.outputJson))
+      const output = graphToolResultSchema(
+        plan.workItemRef,
+        graphWork(plan).request.designVersion,
+      ).parse(JSON.parse(input.outputJson))
       if (plan.workItemRef === 'design-and-clarify') {
         const host = await deps.cases.inspect(work.caseId)
         const task = host.executionRef

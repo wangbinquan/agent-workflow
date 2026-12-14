@@ -12,13 +12,20 @@ export function taskLifecycle(
   target: TargetRegistryView,
   rootRef: string | null,
 ): TargetRow {
+  const columns = Object.values(target.table('tasks').columns).map((column) => column.name)
   return {
     ...pick(
       task,
-      Object.values(target.table('tasks').columns)
-        .map((column) => column.name)
-        .filter((column) => column !== 'workspace_root_ref'),
+      columns.filter(
+        (column) =>
+          column !== 'workspace_root_ref' &&
+          column !== 'execution_purpose' &&
+          column !== 'relaunch_source_task_id',
+      ),
     ),
+    // Epoch 1 only ran production tasks. Older target contracts predate the purpose column.
+    ...(columns.includes('relaunch_source_task_id') ? { relaunch_source_task_id: null } : {}),
+    ...(columns.includes('execution_purpose') ? { execution_purpose: 'production' } : {}),
     name: taskName(
       text(task, 'id'),
       typeof task.values.name === 'string' ? task.values.name : null,

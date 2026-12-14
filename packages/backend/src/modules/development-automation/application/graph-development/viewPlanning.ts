@@ -5,6 +5,8 @@ import {
   canonicalJson,
   GraphDesignActionRequestSchema,
   GraphDesignDocumentSchema,
+  GraphDesignDocumentV1Schema,
+  GraphDesignDocumentV2Schema,
   GraphViewProposalSchema,
   type GraphDesignActionRequest,
   type GraphProposal,
@@ -50,7 +52,14 @@ export function graphDesignAssistPrompt(request: Parameters<GraphDesignAssistPor
     catalog: JSON.parse(request.capabilityCatalogJson),
     planningBudget: request.planningBudget,
     authoringRules: GRAPH_DESIGN_AUTHORING_RULES,
-    outputSchema: toInputJsonSchema(GraphAssistOutputSchema),
+    outputSchema: toInputJsonSchema(
+      GraphAssistOutputSchema.extend({
+        document:
+          request.document.schemaVersion === 2
+            ? GraphDesignDocumentV2Schema
+            : GraphDesignDocumentV1Schema,
+      }),
+    ),
     instructions:
       'Generate alternatives according to the request; preserve pinned views and original human source records. Return a proposal only. An anchored local action receives only its dependency-closed scope. Do not invent unseen existing identities or change the global title/goals in a local action. For update-view, return a refreshed candidate with the exact target view ID; a valid candidate may refresh that stale pinned view while keeping it pinned. For other selected-element or selected-path actions, an anchor view ID is only a locator and does not expand the supplied scope.',
   })

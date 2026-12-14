@@ -6,7 +6,12 @@ import type {
   EmployeeTypeCollaborationCodec,
 } from '@/modules/digital-employee/public/types'
 import { GRAPH_CONTEXT_TYPE, GRAPH_EMPLOYEE_TYPE, GraphEmployeeScopeSchema } from './employeeType'
-import { graphResultSchemas, graphToolResultSchema, type GraphWorkItem } from './toolContracts'
+import {
+  graphResultSchemas,
+  graphDesignResult,
+  graphToolResultSchema,
+  type GraphWorkItem,
+} from './toolContracts'
 
 const id = z.string().min(1).check(utf16MaxLength(200))
 export const GraphEmployeeContextSchema = z
@@ -20,6 +25,7 @@ export const GraphEmployeeContextSchema = z
         kind: z.enum(['body', 'files', 'body-and-files']),
         targetBranch: z.string().nullable(),
         publicationBranch: z.string().nullable().optional(),
+        designVersion: z.literal(2).optional(),
         deliveryMode: z.enum(['internal-candidate', 'merge-request']).optional(),
         uploads: z.array(
           z
@@ -260,8 +266,8 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
       .parse(JSON.parse(request.outputJson))
     if (raw.roundRef !== envelope.roundRef || raw.executionNonce !== envelope.executionNonce)
       throw new Error('graph-output-invocation-mismatch')
-    const result = graphToolResultSchema(item).parse(raw.directResult)
     const { record, value } = graphContext(envelope.contextsJson)
+    const result = graphToolResultSchema(item, value.request.designVersion).parse(raw.directResult)
     let state: GraphEmployeeContext = value
     let status: 'ok' | 'needs-input' | 'blocked' = 'ok'
     let artifactRefs = record.artifactRefs
@@ -274,7 +280,7 @@ export const graphEmployeeRuntimeCodec: EmployeeTypeContextCodec &
         break
       }
       case 'design-and-clarify': {
-        const data = graphResultSchemas[item].parse(result.result)
+        const data = graphDesignResult(value.request.designVersion ?? 1).parse(result.result)
         if (data.document.id !== value.designId || data.document.caseId !== value.caseId)
           throw new Error('graph-output-design-mismatch')
         state = { ...value, consumedRevision: data.document.revision, result: 'awaiting-request' }

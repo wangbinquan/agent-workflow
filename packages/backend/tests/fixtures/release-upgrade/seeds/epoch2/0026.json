@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0026_rfc702_review_checks",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-702-review-check-reuse/design.md"
+    ],
+    "note": "An existing installation receives an empty check library. A native draft retains the exact decided comment, its first draft text, revision events and request identity, with no active revision or pending execution. Preserve archived JSON as text."
+  },
+  "rows": [
+    {
+      "table": "review_checks",
+      "values": {
+        "id": "rfc702-duplicate-notification",
+        "repo_id": "rfc702-repo",
+        "source_digest": "2af5c8f4c35961fb26c037bdc7ba1b42fad22753a0f786bf4c4b1a10340b5ab4",
+        "opening_request": "7f68d60b5e03ae083dbc51b26950075ba289c8952a4d5affcdfdf6fab761fc5f",
+        "pending": 0,
+        "edit_head": 1,
+        "active_revision": null,
+        "status": "open",
+        "version": 1,
+        "snapshot_json": "{\"id\":\"rfc702-duplicate-notification\",\"repoId\":\"rfc702-repo\",\"owner\":\"01K39800007DFB4CF67742CB06\",\"status\":\"open\",\"version\":1,\"editHead\":1,\"activeRevision\":null,\"destination\":null,\"createdAt\":1778459550000,\"updatedAt\":1778459550000,\"sources\":[{\"repoId\":\"rfc702-repo\",\"taskId\":\"01K3980000085154084C742759\",\"docVersionId\":\"rfc702-version-1\",\"commentId\":\"rfc702-comment-1\",\"decision\":\"rejected\",\"versionIndex\":1,\"nodeId\":\"review\",\"excerpt\":\"duplicate notification\",\"comment\":{\"id\":\"rfc702-comment-1\",\"docVersionId\":\"rfc702-version-1\",\"author\":\"01K39800007DFB4CF67742CB06\",\"createdAt\":1778459549700,\"commentText\":\"同一请求重放\",\"anchor\":{\"paragraphIdx\":0,\"offsetStart\":0,\"offsetEnd\":22,\"selectedText\":\"duplicate notification\",\"contextBefore\":\"\",\"contextAfter\":\"\",\"sectionPath\":\"Notifications\",\"occurrenceIndex\":1}},\"bodyDigest\":\"ae17e7fabca698b67fbd1bd36c49ac71bcef8b938debf5053930b1e5790c924d\",\"target\":{\"taskId\":\"01K3980000085154084C742759\",\"repoId\":\"rfc702-repo\",\"baseline\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"candidate\":\"046b0f1ff590b65afcbd898c04a2ba7c1cf88a500a1c0c7dcbb3ca425dccae60\",\"files\":[],\"paths\":[],\"inputDigest\":\"ab46f94ee7b820cd0f1e1b17384644017a1f03c3cc8fcb110e27704b30d8117e\",\"family\":\"d8050ddc67fef1ed8fd20b638706e4fe0f18cab7f64d1e888ee64ced1f0f8603\",\"ancestry\":[\"01K3980000085154084C742759\"],\"sourceRef\":null,\"digest\":\"d351f231576847ae4b349cdb6f8f0fb6e0084f483bd8c17ffa97817297ba018e\",\"name\":\"通知任务 0\",\"limitations\":[]}}],\"revisions\":[{\"revision\":1,\"parent\":null,\"content\":{\"name\":\"同一请求重放\",\"constraint\":\"\",\"counterexample\":\"\",\"expected\":\"\",\"expectationSource\":\"\",\"observed\":\"\",\"repair\":\"\",\"applies\":\"\",\"exceptions\":\"\",\"references\":[\"rfc702-version-1#rfc702-comment-1\"],\"method\":{\"kind\":\"unassigned\"}},\"digest\":\"68ebfd4d92cf8cb296a391e73ae893fb7e31781f6b7c2f1a74206e07a3e086e5\",\"createdAt\":1778459550000,\"author\":\"01K39800007DFB4CF67742CB06\",\"events\":[{\"state\":\"draft\",\"actor\":\"01K39800007DFB4CF67742CB06\",\"reason\":\"\",\"at\":1778459550000}]}],\"trials\":[],\"encounters\":[],\"suggestions\":[],\"handoffs\":[],\"requests\":{},\"intents\":{},\"pending\":false,\"sourceAliases\":[]}",
+        "created_at": 1778459550000,
+        "updated_at": 1778459550000
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "review_checks",
+      "rows": []
+    }
+  ],
+  "content": []
+}

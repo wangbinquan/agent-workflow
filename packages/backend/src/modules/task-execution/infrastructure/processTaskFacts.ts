@@ -385,7 +385,13 @@ export function createProcessTaskFacts(
             eq(nodeRuns.taskId, tasks.parentTaskId),
           ),
         )
-        .where(and(inArray(tasks.parentTaskId, chunk), isNull(tasks.deletedAt)))
+        .where(
+          and(
+            inArray(tasks.parentTaskId, chunk),
+            eq(tasks.executionPurpose, 'production'),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.startedAt), asc(tasks.id))
     })
     // A child whose launch context names no run of the parent is still bound
@@ -460,6 +466,7 @@ export function createProcessTaskFacts(
         and(
           inArray(tasks.status, [...statuses]),
           after === null ? undefined : gt(tasks.id, after),
+          eq(tasks.executionPurpose, 'production'),
           isNull(tasks.deletedAt),
         ),
       )
@@ -486,6 +493,7 @@ export function createProcessTaskFacts(
             subjectFilter(query.subjectId),
             gte(tasks.startedAt, query.from),
             lt(tasks.startedAt, query.to),
+            eq(tasks.executionPurpose, 'production'),
             isNull(tasks.deletedAt),
             visible(viewer),
           ),
@@ -512,6 +520,7 @@ export function createProcessTaskFacts(
             inArray(tasks.status, [...ACTIVE_STATUSES[query.phase]]),
             inArray(taskDefinitions.subjectKind, kinds),
             subjectFilter(query.subjectId),
+            eq(tasks.executionPurpose, 'production'),
             isNull(tasks.deletedAt),
             visible(viewer),
           ),
@@ -532,6 +541,7 @@ export function createProcessTaskFacts(
           and(
             eq(tasks.id, taskId),
             inArray(taskDefinitions.subjectKind, [...UNIT_KINDS, EMPLOYEE_HOST_KIND]),
+            eq(tasks.executionPurpose, 'production'),
             isNull(tasks.deletedAt),
             visible(viewer),
           ),
@@ -646,7 +656,13 @@ export function createProcessTaskFacts(
           return db
             .select({ taskId: tasks.id, parentTaskId: tasks.parentTaskId })
             .from(tasks)
-            .where(and(inArray(tasks.parentTaskId, chunk), isNull(tasks.deletedAt)))
+            .where(
+              and(
+                inArray(tasks.parentTaskId, chunk),
+                eq(tasks.executionPurpose, 'production'),
+                isNull(tasks.deletedAt),
+              ),
+            )
             .orderBy(asc(tasks.startedAt), asc(tasks.id))
         })
         // Below the first level a task belongs to the call node its top-level ancestor hangs under.
@@ -839,7 +855,11 @@ export function createProcessTaskFacts(
         // A host task without a definition row is still a host task of its round.
         .leftJoin(taskDefinitions, eq(taskDefinitions.taskId, tasks.id))
         .where(
-          and(inArray(taskLaunchContexts.digitalEmployeeRoundId, ids), isNull(tasks.deletedAt)),
+          and(
+            inArray(taskLaunchContexts.digitalEmployeeRoundId, ids),
+            eq(tasks.executionPurpose, 'production'),
+            isNull(tasks.deletedAt),
+          ),
         )
         .orderBy(
           // The filter above leaves no NULL round; the explicit form keeps both providers' order equal.
@@ -870,7 +890,13 @@ export function createProcessTaskFacts(
         .from(tasks)
         .leftJoin(taskDefinitions, eq(taskDefinitions.taskId, tasks.id))
         .leftJoin(taskLaunchContexts, eq(taskLaunchContexts.taskId, tasks.id))
-        .where(and(inArray(tasks.id, ids), isNull(tasks.deletedAt)))
+        .where(
+          and(
+            inArray(tasks.id, ids),
+            eq(tasks.executionPurpose, 'production'),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.id))
       // The rows of the unit kinds become the very rows `units` lists.
       const sources = rows.flatMap((row) => {
@@ -972,6 +998,7 @@ export function createProcessTaskFacts(
             query.before === null
               ? undefined
               : sql`(${tasks.startedAt}, ${tasks.id}) < (${query.before.startedAt}, ${query.before.taskId})`,
+            eq(tasks.executionPurpose, 'production'),
             isNull(tasks.deletedAt),
           ),
         )
@@ -990,7 +1017,13 @@ export function createProcessTaskFacts(
       const [row] = await db
         .select({ startedAt: tasks.startedAt })
         .from(tasks)
-        .where(and(gte(tasks.startedAt, notBefore), isNull(tasks.deletedAt)))
+        .where(
+          and(
+            gte(tasks.startedAt, notBefore),
+            eq(tasks.executionPurpose, 'production'),
+            isNull(tasks.deletedAt),
+          ),
+        )
         .orderBy(asc(tasks.startedAt), asc(tasks.id))
         .limit(1)
       return row === undefined ? null : Number(row.startedAt)
@@ -1031,6 +1064,7 @@ export function createProcessTaskFacts(
             query.after === null
               ? undefined
               : sql`(${tasks.finishedAt}, ${tasks.id}) > (${query.after.at}, ${query.after.taskId})`,
+            eq(tasks.executionPurpose, 'production'),
             isNull(tasks.deletedAt),
           ),
         )

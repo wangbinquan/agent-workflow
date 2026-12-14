@@ -27,6 +27,7 @@ import {
 } from '../../../domain/envelopeRetryPolicy'
 import type { NodeStepOutcome, NodeStepRequest } from '../../../domain/nodeExecution'
 import { nodeRunAttemptIndex } from '../../../domain/nodeRunAttempt'
+import { reviewDigest, reviewRuntimeFacts } from '../../../domain/reviewExperiment'
 import { pickString } from '../../../domain/nodeFields'
 import { runAssembly } from '../../kernel/assembly'
 
@@ -832,6 +833,20 @@ export async function runAgentSingleNode(
         opts.defaultRuntime,
         inheritedRuntime,
       )
+      const expectedRuntime = pickString(node, 'reviewRuntimeDigest')
+      if (
+        expectedRuntime &&
+        reviewDigest(
+          reviewRuntimeFacts(
+            frozenRuntime.protocol,
+            frozenRuntime.params,
+            frozenRuntime.configDir,
+            frozenRuntime.observationIdentity,
+          ),
+        ) !== expectedRuntime
+      ) {
+        throw new Error('review-runtime-revision-changed')
+      }
       lastResult = await ports.runtime.runAgent(
         {
           taskId,

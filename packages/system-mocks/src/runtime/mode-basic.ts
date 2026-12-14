@@ -3,6 +3,8 @@
 // Behaviour is byte-for-byte the shell script's, including the deliberately
 // non-semver version string (a telemetry-normalisation case depends on it).
 
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   emitPromptForContractTest,
   emitTextEvent,
@@ -70,7 +72,68 @@ export function run(argv: readonly string[]): void {
     process.exit(0)
   }
   emitPromptForContractTest(call.prompt)
+  // Two real, archived review comments seed a process theme. Return only
+  // the analysis format; observation resolves their original unit IDs.
+  if (
+    call.prompt.includes('## source: review') &&
+    call.prompt.includes('[r1] RFC702-NOTIFICATION') &&
+    call.prompt.includes('[r2] RFC702-NOTIFICATION')
+  ) {
+    reply(
+      call.prompt,
+      JSON.stringify({
+        groups: [
+          {
+            source: 'review',
+            themes: [
+              {
+                name: 'Duplicate delivery keys',
+                itemIds: ['r1', 'r2'],
+                advice: 'Compare delivery count',
+              },
+            ],
+          },
+        ],
+      }),
+    )
+  }
+  if (call.prompt.includes('RFC702-NOTIFICATION') && call.prompt.includes('"excerpt"')) {
+    reply(
+      call.prompt,
+      JSON.stringify({ expected: 'Agent draft only', counterexample: 'collision case' }),
+    )
+  }
   const open = requireOutputOpen(call.prompt, NAME)
+  if (
+    call.prompt.includes('name="reviewResult"') &&
+    call.prompt.includes('RFC703-REVIEW-FIXTURE')
+  ) {
+    const sampleId = Array.from(call.prompt.matchAll(/"sampleId"\s*:\s*"([^"]+)"/gu)).at(-1)?.[1]
+    if (!sampleId || call.prompt.includes('ORACLE-ONLY-MARKER'))
+      throw new Error('invalid isolated review input')
+    // The isolated evaluation fixture asks the real task duration enforcer
+    // to cancel a single model call. A retry reuses the paired sample id.
+    const delay = process.env.STUB_OPENCODE_REVIEW_DELAY_ONCE_DIR
+    if (delay && call.prompt.includes('RFC703-WAIT-ONCE') && /^[a-f0-9]{64}$/u.test(sampleId)) {
+      const marker = join(delay, sampleId)
+      if (!existsSync(marker)) {
+        writeFileSync(marker, 'waiting')
+        Bun.sleepSync(90000)
+      }
+    }
+    const bad =
+      call.prompt.includes('notifications-missing') || call.prompt.includes('RFC703-EXTRA')
+    const observed = {
+      schemaVersion: 1,
+      sampleId,
+      status: 'completed',
+      actual: bad ? 'sent one' : 'sent both',
+      findings: bad ? [{ id: 'collision', text: 'Second subscriber never notified' }] : [],
+      checks: [{ id: 'delivery', passed: !bad, observation: bad ? '1 delivery' : '2 deliveries' }],
+      artifacts: [],
+    }
+    reply(call.prompt, envelope(open, [['reviewResult', JSON.stringify(observed)]]))
+  }
 
   // RFC-187 T11 (audit TRAP-3) — be WORKGROUP-AWARE.
   //

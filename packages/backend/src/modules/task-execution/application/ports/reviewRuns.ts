@@ -1,0 +1,62 @@
+import type {
+  ReviewRunPlan,
+  ReviewRunReceipt,
+  ReviewSample,
+  ReviewTaskOption,
+  ReviewTargetSearch,
+  ReviewTarget,
+} from '@agent-workflow/shared'
+import type { Actor } from './actor'
+import type { FrozenReviewMethod, ReviewWorkflow } from '../../domain/reviewExperiment'
+
+export interface ReviewTaskSource {
+  taskId: string
+  name: string
+  input: unknown
+  repoId: string
+  baseline: string | null
+  ancestry: string[]
+  sourceRef: string | null
+  root: string | null
+  workspace: string | null
+  mount: string
+}
+export interface ReviewRunFacts {
+  choices(search: ReviewTargetSearch): Promise<ReviewTaskOption[]>
+  production(taskId: string): Promise<boolean>
+  source(taskId: string, repoId: string): Promise<ReviewTaskSource | null>
+  existing(taskId: string): Promise<{
+    purpose: string
+    owner: string | null
+    startedAt: number
+    finishedAt: number | null
+    generation: number | null
+    status: string
+    error: string | null
+    raw: string | null
+  } | null>
+}
+export interface ReviewFileSnapshot {
+  target: ReviewTarget
+  files: ReviewSample['files']
+}
+export type ReviewUsage = Pick<
+  ReviewRunReceipt,
+  'models' | 'inputTokens' | 'outputTokens' | 'modelCost' | 'toolCost' | 'priceRevision'
+>
+export interface ReviewRunDependencies {
+  facts: ReviewRunFacts
+  visible(actor: Actor, taskId: string): Promise<boolean>
+  read(taskId: string, path: string): Promise<{ content: string; oversized: boolean; size: number }>
+  diff(workspace: string, from: string): Promise<string>
+  available(actor: Actor): Promise<readonly ReviewWorkflow[]>
+  method(actor: Actor, id: string): Promise<FrozenReviewMethod>
+  launch(
+    userId: string,
+    plan: ReviewRunPlan,
+    workflow: ReviewWorkflow,
+    sample: ReviewSample,
+  ): Promise<void>
+  cancel(taskId: string): Promise<unknown>
+  usage(taskId: string): Promise<ReviewUsage>
+}

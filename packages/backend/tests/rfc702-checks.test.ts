@@ -1,0 +1,761 @@
+import { test, expect, describe } from 'bun:test'
+import {
+  pendingReviewReceipt,
+  type ReviewRunIntent,
+  type ReviewRunReceipt,
+  type ReviewJudgmentInput,
+  type ReviewTrialRequest,
+  type ReviewCheckSourceRef,
+} from '@agent-workflow/shared'
+import { createReviewChecks } from '@/modules/memory/application/reviewChecks'
+import { createReviewCheckStore } from '@/modules/memory/infrastructure/reviewCheckStore'
+import { checkDigest, trialRelationship } from '@/modules/memory/domain/reviewCheck'
+import { committedReviewComment } from '@/modules/collaboration/domain/archivedReview'
+import { createReviewRuns } from '@/modules/task-execution/application/reviewRuns'
+import { observationFromReceipt } from '@/modules/task-execution/domain/reviewExperiment'
+import {
+  author,
+  reviewer,
+  source,
+  manual,
+  taskTarget,
+  method,
+  prepared,
+  settled,
+  budget,
+} from './helpers/reviewExperiment'
+import { describeEachProvider } from './helpers/eachProvider'
+
+const ref: ReviewCheckSourceRef = {
+  repoId: 'repo',
+  taskId: 'origin',
+  docVersionId: 'v1',
+  commentId: 'c1',
+}
+const opening = { ...ref, requestId: 'create' }
+const target = { taskId: 'next', repoId: 'repo', paths: ['notification.ts'] }
+const input = { target, budget, revision: 2 }
+const judgment: ReviewJudgmentInput = {
+  requestId: 'judge',
+  expectedSequence: 0,
+  classification: 'new-finding',
+  explanation: 'two valid keys',
+  observedFailure: 'delivery log shows 1 sent',
+  independentExpectation: '2 per contract 5',
+  originalCheckEvidence: 'all previous cases passed',
+  originalCandidate: taskTarget('next').candidate,
+  evidenceRefs: ['original.log'],
+  replacementReason: '',
+  confirmed: true,
+}
+
+describe('RFC-702 exact submitted archive', () => {
+  test('two identical comments remain distinct when live rows have been removed', () => {
+    const comments = [source.comment, { ...source.comment, id: 'c2' }]
+    for (const decision of ['approved', 'rejected', 'iterated']) {
+      const row = { id: 'v1', taskId: 'origin', commentsJson: JSON.stringify(comments), decision }
+      expect(committedReviewComment(row, { ...ref, commentId: 'c2' })).toEqual(comments[1]!)
+      for (const bad of [
+        '{',
+        '[]',
+        JSON.stringify([{}, source.comment]),
+        JSON.stringify([source.comment, source.comment]),
+        JSON.stringify([{ ...source.comment, id: undefined }]),
+        JSON.stringify([{ ...source.comment, docVersionId: 'v2' }]),
+      ]) {
+        expect(committedReviewComment({ ...row, commentsJson: bad }, ref)).toBeNull()
+      }
+      expect(committedReviewComment({ ...row, decision: 'pending' }, ref)).toBeNull()
+      expect(committedReviewComment({ ...row, decision: 'superseded' }, ref)).toBeNull()
+      expect(committedReviewComment(row, { ...ref, taskId: 'other' })).toBeNull()
+    }
+  })
+  test('lineage, copies and unknown inputs never become independent by changing the task id', () => {
+    const next = taskTarget('new')
+    expect(trialRelationship([source], source.target).relation).toBe('original')
+    for (const v of [
+      { ...next, ancestry: ['origin', 'new'] },
+      { ...next, inputDigest: source.target.inputDigest },
+      { ...next, family: source.target.family },
+    ])
+      expect(trialRelationship([source], v).relation).toBe('regression')
+    expect(trialRelationship([source], { ...next, family: null }).relation).toBe('unknown')
+    expect(trialRelationship([source], next).relation).toBe('independent')
+    const empty = { family: null, inputDigest: checkDigest({}) }
+    expect(
+      trialRelationship([{ ...source, target: { ...source.target, ...empty } }], {
+        ...next,
+        ...empty,
+      }).relation,
+    ).toBe('unknown')
+  })
+  test('output must match sample identity and the complete review contract', () => {
+    expect(observationFromReceipt('{"actual":"yes"}', 's').output).toBeNull()
+    const plan = prepared('one', 's', taskTarget('next'))
+    const raw = JSON.stringify(settled(plan).output)
+    expect(observationFromReceipt(raw, 'different').error).toBe('sample-id-mismatch')
+    expect(observationFromReceipt(raw, 's').output?.actual).toBe('1 delivery')
+  })
+})
+describeEachProvider('RFC-702 durable check revisions, observations and effects', (h) => {
+  function fixture() {
+    const store = createReviewCheckStore(h.db)
+    const state = {
+      readable: true,
+      stamp: 'before',
+      candidate: false,
+      invocations: 0,
+      finish: true,
+      unavailable: '',
+      unverified: '',
+      handoffs: [] as Array<{ candidateId: string; title: string }>,
+      reads: 0,
+    }
+    const open = () =>
+      createReviewChecks({
+        store,
+        visible: async () => true,
+        source: async (_actor, key) =>
+          state.readable
+            ? {
+                ...source,
+                taskId: key.taskId,
+                target: taskTarget(key.taskId),
+                commentId: key.commentId,
+                comment: { ...source.comment, id: key.commentId },
+              }
+            : null,
+        target: async (_actor, ref) => {
+          state.reads++
+          return taskTarget(ref.taskId, ref.paths, state.stamp)
+        },
+        method: async () => method().method,
+        prepare: async (_actor, request, _ref, _input, id) =>
+          prepared(
+            'run-' + id,
+            id,
+            taskTarget(request.target.taskId, request.target.paths, state.stamp),
+          ),
+        async reconcile(intent) {
+          state.invocations++
+          if (intent.plan.sampleId === state.unavailable) throw new Error('receipt-offline')
+          if (intent.plan.sampleId === state.unverified)
+            return { ...intent.receipt, state: 'unverified' }
+          return state.finish ? settled(intent.plan) : { ...intent.receipt, state: 'running' }
+        },
+        async suggest() {
+          return { expected: 'suggestion only' }
+        },
+        async handoff(_actor, options) {
+          state.handoffs.push(options)
+          if (!state.candidate) throw new Error('link unavailable')
+          return 'memory-id'
+        },
+        memoryStatus: async () => 'candidate',
+      })
+    async function ready(automatic = false) {
+      const commands = open()
+      const created = await commands.create(author, opening)
+      const methodChoice = method().method
+      const content = automatic
+        ? {
+            ...manual,
+            method: {
+              kind: 'workflow' as const,
+              workflow: {
+                id: methodChoice.id,
+                revision: methodChoice.revision,
+                digest: methodChoice.digest,
+              },
+            },
+          }
+        : manual
+      const draft = await commands.revise(author, created.id, {
+        requestId: 'save',
+        expectedVersion: 1,
+        expectedRevision: 1,
+        content,
+      })
+      return commands.action(author, draft.id, {
+        requestId: 'confirm',
+        action: 'confirm',
+        expectedRevision: 2,
+        expectedVersion: 2,
+        activeRevision: null,
+      })
+    }
+    async function request(id: string, key = 'trial'): Promise<ReviewTrialRequest> {
+      const plan = await open().preview(reviewer, id, input)
+      return {
+        ...input,
+        expectedVersion: 3,
+        requestId: key,
+        targetDigest: plan.target.digest,
+        methodDigest: plan.methodDigest,
+      }
+    }
+    return { open, state, ready, store, request }
+  }
+  test('stable source, draft and suggestions, failure then a linked candidate, never active by implication', async () => {
+    const f = fixture(),
+      cmd = f.open()
+    const row = await cmd.create(author, opening)
+    expect((await f.open().create(author, { ...opening, requestId: 'again' })).id).toBe(row.id)
+    await expect(cmd.create(author, { ...opening, commentId: 'c2' })).rejects.toThrow()
+    const other = await cmd.create(author, { ...opening, requestId: 'other', commentId: 'c2' })
+    expect(other.id).not.toBe(row.id)
+    await expect(
+      cmd.action(author, row.id, {
+        action: 'confirm',
+        activeRevision: null,
+        expectedVersion: 1,
+        expectedRevision: 1,
+        requestId: 'bad',
+      }),
+    ).rejects.toThrow()
+    await cmd.suggest(author, row.id, {
+      action: 'suggest',
+      expectedRevision: 1,
+      expectedVersion: 1,
+      requestId: 'suggest',
+    })
+    const save = { content: manual, expectedRevision: 1, expectedVersion: 1, requestId: 'saved' }
+    const saved = await cmd.revise(author, row.id, save)
+    expect(saved.suggestions[0]?.fields.expected).toBe('suggestion only')
+    expect(saved.revisions[1]?.content.expected).toBe('2 deliveries')
+    expect((await cmd.revise(author, row.id, save)).editHead).toBe(2)
+    await expect(
+      cmd.revise(author, row.id, { ...save, content: { ...manual, name: 'other' } }),
+    ).rejects.toThrow()
+    const action = {
+      action: 'handoff' as const,
+      kind: 'memory' as const,
+      revision: 2,
+      body: 'remember contract',
+      reference: '',
+      requestId: 'link',
+      expectedVersion: 2,
+    }
+    expect((await cmd.action(author, row.id, action)).handoffs[0]?.state).toBe('failed')
+    f.state.candidate = true
+    const linked = await cmd.action(author, row.id, action)
+    expect(linked.handoffs).toHaveLength(1)
+    expect(linked.handoffs[0]?.candidateStatus).toBe('candidate')
+    expect(linked.activeRevision).toBeNull()
+    f.state.readable = false
+    expect((await cmd.detail(author, row.id)).sourceAvailable).toBe(false)
+    await expect(
+      cmd.action(author, row.id, {
+        action: 'confirm',
+        expectedRevision: 2,
+        expectedVersion: 3,
+        requestId: 'approve',
+        activeRevision: null,
+      }),
+    ).rejects.toThrow()
+  })
+  test('no stale previews, incomplete proof remains unverified, grouped attempts and superseding judgments', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const request = await f.request(row.id)
+    f.state.stamp = 'after'
+    await expect(cmd.start(reviewer, row.id, request)).rejects.toThrow()
+    f.state.stamp = 'before'
+    const { trialId, check } = await cmd.start(reviewer, row.id, request)
+    expect(check.trials[0]?.receipt.state).toBe('awaiting-observation')
+    expect((await f.open().start(reviewer, row.id, request)).trialId).toBe(trialId)
+    const evidence = [
+      { name: 'delivery log', content: 'sent 1' },
+      { name: 'original checks', content: 'green at same head' },
+    ]
+    const observation = {
+      requestId: 'observe',
+      expectedSequence: 0,
+      result: 'failed' as const,
+      actual: '1 sent',
+      evidence,
+    }
+    await expect(
+      cmd.trialCommand(reviewer, trialId, { ...observation, evidence: evidence.slice(1) }),
+    ).rejects.toThrow()
+    await cmd.trialCommand(reviewer, trialId, observation)
+    const partial = await cmd.trialCommand(reviewer, trialId, {
+      ...judgment,
+      originalCandidate: '',
+    })
+    expect(partial.trials[0]?.judgments[0]?.missing).toContain('same-candidate')
+    expect(partial.stats.newFindings).toBe(0)
+    const valid = await cmd.trialCommand(reviewer, trialId, {
+      ...judgment,
+      requestId: 'supplement',
+      replacementReason: 'same tree verified',
+      expectedSequence: 1,
+    })
+    expect(valid.stats.newFindings).toBe(1)
+    expect(valid.stats.automatic).toBe(0)
+    const second = await cmd.start(reviewer, row.id, { ...request, requestId: 'another-trial' })
+    expect(second.check.stats.independent).toBe(1)
+    expect(second.check.stats.attempts).toBe(2)
+    const replaced = await cmd.trialCommand(reviewer, trialId, {
+      ...judgment,
+      requestId: 'correct',
+      replacementReason: 'old check found it too',
+      classification: 'already-covered',
+      expectedSequence: 2,
+    })
+    expect(replaced.stats.newFindings).toBe(0)
+    expect(replaced.stats.groups[0]?.first).toBe('new-finding')
+    expect(replaced.trials[0]?.judgments).toHaveLength(3)
+    await cmd.tick()
+    expect(f.state.invocations).toBe(0)
+  })
+
+  test('a rejected edit leaves the active method unchanged, replacement and disable keep in-flight receipts', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready(true)
+    const request = await f.request(row.id)
+    const started = await cmd.start(reviewer, row.id, request)
+    await cmd.revise(author, row.id, {
+      expectedRevision: 2,
+      expectedVersion: 3,
+      content: manual,
+      requestId: 'edit',
+    })
+    const rejected = await cmd.action(author, row.id, {
+      action: 'reject',
+      reason: 'keep workflow',
+      expectedVersion: 4,
+      expectedRevision: 3,
+      requestId: 'reject',
+    })
+    expect(rejected.activeRevision).toBe(2)
+    await cmd.revise(author, row.id, {
+      expectedRevision: 3,
+      expectedVersion: 5,
+      content: manual,
+      requestId: 'edit-again',
+    })
+    const activated = await cmd.action(author, row.id, {
+      action: 'confirm',
+      expectedVersion: 6,
+      expectedRevision: 4,
+      activeRevision: 2,
+      requestId: 'activate',
+    })
+    expect(activated.activeRevision).toBe(4)
+    await expect(cmd.start(reviewer, row.id, { ...request, requestId: 'stale' })).rejects.toThrow()
+    await cmd.action(author, row.id, {
+      action: 'disable',
+      expectedRevision: 4,
+      expectedVersion: 7,
+      reason: 'retire',
+      requestId: 'retire',
+    })
+    await f.open().tick()
+    await cmd.tick()
+    const done = await cmd.detail(reviewer, row.id)
+    expect(done.activeRevision).toBeNull()
+    expect(done.trials[0]?.revision).toBe(2)
+    expect(done.trials[0]?.id).toBe(started.trialId)
+    expect(done.trials[0]?.receipt.state).toBe('completed')
+    expect(f.state.invocations).toBe(1)
+    f.state.stamp = 'changed'
+    expect((await cmd.detail(reviewer, row.id)).trials[0]?.stale).toBe(true)
+  })
+  test('four notification examples preserve observations, corrections and distinct denominators', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      ready = await f.ready()
+    const cases = [
+      ['collision', 'failed', 'new-finding', 'one sent on shared key'],
+      ['pair-encoded', 'passed', 'no-issue', 'two distinct deliveries'],
+      ['reject-colons', 'inconclusive', 'not-applicable', 'all public inputs reject the separator'],
+      ['origin', 'passed', 'no-issue', 'the booking fix passes the original pair'],
+    ] as const
+    for (const [taskId, result, classification, actual] of cases) {
+      const selected = { ...input, target: { ...target, taskId } }
+      const sample = await cmd.preview(reviewer, ready.id, selected)
+      const started = await cmd.start(reviewer, ready.id, {
+        ...selected,
+        requestId: 'try-' + taskId,
+        expectedVersion: 3,
+        targetDigest: sample.target.digest,
+        methodDigest: sample.methodDigest,
+      })
+      const trialId = started.trialId
+      await cmd.trialCommand(reviewer, trialId, {
+        requestId: 'see-' + taskId,
+        expectedSequence: 0,
+        result,
+        actual,
+        evidence: [
+          { name: 'delivery log', content: actual },
+          { name: 'original checks', content: 'passed' },
+        ],
+      })
+      const after = await cmd.trialCommand(reviewer, trialId, {
+        ...judgment,
+        requestId: 'judge-' + taskId,
+        classification,
+        explanation: actual,
+        originalCandidate: sample.target.candidate,
+      })
+      expect(after.trials.at(-1)?.observation?.actual).toBe(actual)
+      expect(after.trials.at(-1)?.judgments[0]?.effective).toBe(classification)
+    }
+    const row = await f.open().detail(author, ready.id)
+    expect(row.stats).toMatchObject({
+      manual: 4,
+      automatic: 0,
+      independent: 3,
+      verified: 2,
+      newFindings: 1,
+      originals: 1,
+      regressions: 0,
+    })
+    expect(row.stats.groups.flatMap((g) => g.trialIds)).toHaveLength(4)
+    expect(f.state.invocations).toBe(0)
+  })
+  test('manual cancellation, pending selection, recorded-only and evidence requests retain their reasons', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      ready = await f.ready()
+    for (const action of ['shown', 'selected'] as const) {
+      const event = { action, requestId: action, revision: 2, targetTaskId: target.taskId }
+      await cmd.action(reviewer, ready.id, event)
+      await cmd.action(reviewer, ready.id, event)
+    }
+    const started = await cmd.start(reviewer, ready.id, await f.request(ready.id))
+    expect(
+      (await cmd.trialCommand(reviewer, started.trialId, { requestId: 'cancel' })).trials[0]
+        ?.receipt.state,
+    ).toBe('canceled')
+    await cmd.revise(author, ready.id, {
+      requestId: 'new',
+      expectedRevision: 2,
+      expectedVersion: 3,
+      content: manual,
+    })
+    await cmd.action(author, ready.id, {
+      action: 'needs-evidence',
+      requestId: 'more',
+      expectedVersion: 4,
+      expectedRevision: 3,
+      reason: 'show the original logs',
+    })
+    const closed = await cmd.action(author, ready.id, {
+      action: 'file',
+      requestId: 'file',
+      expectedVersion: 5,
+      expectedRevision: 3,
+      reason: 'one-time input',
+    })
+    expect(closed.activeRevision).toBe(2)
+    expect(
+      closed.revisions
+        .at(-1)
+        ?.events.map((e) => e.reason)
+        .slice(-2),
+    ).toEqual(['show the original logs', 'one-time input'])
+    expect(closed.stats).toMatchObject({ shown: 1, selected: 1, unavailable: 1, newFindings: 0 })
+  })
+  test('recording a list impression does not load target workspaces, move a page or promote a filed draft', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const started = await cmd.start(reviewer, row.id, await f.request(row.id))
+    const reads = f.state.reads
+    await cmd.encounter(reviewer, row.id, {
+      action: 'shown',
+      requestId: 'page2',
+      targetTaskId: target.taskId,
+      revision: 2,
+    })
+    expect(f.state.reads).toBe(reads)
+    const list = { repoId: row.repoId, page: 1, size: 10, filter: 'active' as const }
+    expect((await cmd.list(author, list)).items[0]?.updatedAt).toBe(started.check.updatedAt)
+    await cmd.revise(author, row.id, {
+      requestId: 'edit',
+      expectedRevision: 2,
+      expectedVersion: 3,
+      content: { ...manual, name: 'The replacement' },
+    })
+    expect(
+      (await cmd.list(author, { ...list, filter: 'draft', q: 'replacement' })).items[0]?.name,
+    ).toBe('The replacement')
+    expect((await cmd.list(author, list)).items[0]?.name).toBe(manual.name)
+    await cmd.action(author, row.id, {
+      action: 'file',
+      expectedRevision: 3,
+      expectedVersion: 4,
+      reason: 'private note',
+      requestId: 'file',
+    })
+    expect((await cmd.list(author, { ...list, filter: 'draft' })).total).toBe(0)
+  })
+  test('a candidate reservation survives a new revision, an unknown handoff reply and resume from history', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const draft = await cmd.action(author, row.id, {
+      action: 'handoff',
+      kind: 'memory',
+      revision: 2,
+      body: 'save this rule',
+      reference: '',
+      requestId: 'memory',
+      expectedVersion: 3,
+    })
+    const reserved = draft.handoffs[0]!
+    await cmd.revise(author, row.id, {
+      requestId: 'rewrite',
+      expectedRevision: 2,
+      expectedVersion: 4,
+      content: { ...manual, name: 'replacement' },
+    })
+    f.state.candidate = true
+    const retry = { action: 'resume-handoff' as const, handoffId: reserved.id, requestId: 'retry' }
+    await f.open().action(author, row.id, retry)
+    const linked = await f.open().action(author, row.id, { ...retry, requestId: 'retry-again' })
+    expect(linked.handoffs).toHaveLength(1)
+    expect(linked.handoffs[0]).toMatchObject({ revision: 2, reference: 'memory-id' })
+    expect(f.state.handoffs.map((h) => [h.title, h.candidateId])).toEqual([
+      [manual.name, reserved.id],
+      [manual.name, reserved.id],
+    ])
+  })
+  test('resuming an external handoff binds the previous revision exactly once', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const saved = await cmd.action(author, row.id, {
+      action: 'handoff',
+      kind: 'rule',
+      revision: 2,
+      body: 'same deliveries',
+      reference: '',
+      requestId: 'rule',
+      expectedVersion: 3,
+    })
+    await cmd.revise(author, row.id, {
+      requestId: 'new-edit',
+      expectedVersion: 4,
+      expectedRevision: 2,
+      content: { ...manual, name: 'other' },
+    })
+    const input = {
+      action: 'resume-handoff' as const,
+      requestId: 'link',
+      handoffId: saved.handoffs[0]!.id,
+      reference: 'rule-17',
+    }
+    await f.open().action(author, row.id, input)
+    const linked = await f.open().action(author, row.id, input)
+    expect(linked.handoffs).toHaveLength(1)
+    expect(linked.handoffs[0]).toMatchObject({
+      revision: 2,
+      reference: 'rule-17',
+      state: 'linked',
+      body: 'same deliveries',
+    })
+    await expect(
+      f.open().action(author, row.id, { ...input, requestId: 'another', reference: 'rule-18' }),
+    ).rejects.toThrow('already linked')
+  })
+  test('source aliases and merges resolve to the exact destination and exclude all origins from holdout', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const extra = { ...opening, taskId: 'another-source', commentId: 'second' }
+    await cmd.action(author, row.id, {
+      action: 'link-source',
+      expectedVersion: 3,
+      requestId: 'attach',
+      source: extra,
+    })
+    expect((await f.open().source(author, extra)).existing?.id).toBe(row.id)
+    expect((await f.open().create(author, { ...extra, requestId: 'another-open' })).id).toBe(row.id)
+    const origin = await cmd.create(author, {
+      ...opening,
+      taskId: 'third-task',
+      commentId: 'third',
+      requestId: 'third',
+    })
+    await cmd.action(author, origin.id, {
+      action: 'merge',
+      destination: row.id,
+      expectedVersion: 1,
+      requestId: 'merge',
+      reason: 'same scenario',
+    })
+    expect((await f.open().confirmed(reviewer, row.id, 2)).sources.map((s) => s.taskId)).toEqual([
+      'origin',
+      'another-source',
+      'third-task',
+    ])
+    expect(
+      (
+        await f
+          .open()
+          .preview(reviewer, row.id, { ...input, target: { ...target, taskId: 'third-task' } })
+      ).relation,
+    ).toBe('original')
+    expect(
+      (await cmd.source(author, { ...opening, taskId: 'third-task', commentId: 'third' })).existing
+        ?.id,
+    ).toBe(row.id)
+  })
+  test('an automatic trial survives a lost POST response, fresh IDs and a reopened workspace', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready(true)
+    f.state.finish = false
+    const intent = await f.request(row.id, 'initial')
+    const { trialId } = await cmd.start(reviewer, row.id, intent)
+    for (const id of ['second-tab', 'after-refresh']) {
+      const result = await f.open().start(reviewer, row.id, { ...intent, requestId: id })
+      expect(result.trialId).toBe(trialId)
+      expect(result.check.trials).toHaveLength(1)
+      await cmd.tick()
+    }
+    await expect(
+      cmd.start(reviewer, row.id, {
+        ...intent,
+        requestId: 'different',
+        budget: { ...budget, maxTotalTokens: 4000 },
+      }),
+    ).rejects.toMatchObject({ code: 'review-trial-reconcile' })
+    f.state.finish = true
+    await cmd.tick()
+    const replay = await f.open().start(reviewer, row.id, { ...intent, requestId: 'after-refresh' })
+    expect(replay.trialId).toBe(trialId)
+    const fresh = await f.open().start(reviewer, row.id, { ...intent, requestId: 'next-attempt' })
+    expect(fresh.trialId).not.toBe(trialId)
+    expect(fresh.check.trials).toHaveLength(2)
+  })
+  test('one lost receipt cannot starve another trial or allow a duplicate run on the same candidate', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready(true)
+    const first = await cmd.start(reviewer, row.id, await f.request(row.id))
+    const changed = { ...input, target: { ...target, taskId: 'further' } }
+    const preview = await cmd.preview(reviewer, row.id, changed)
+    await cmd.start(reviewer, row.id, {
+      ...changed,
+      expectedVersion: 3,
+      requestId: 'more',
+      targetDigest: preview.target.digest,
+      methodDigest: preview.methodDigest,
+    })
+    f.state.unavailable = first.trialId
+    await expect(cmd.tick()).rejects.toThrow('receipt-offline')
+    expect((await f.open().detail(author, row.id)).trials[1]?.receipt.state).toBe('completed')
+    f.state.unavailable = ''
+    f.state.unverified = first.trialId
+    await cmd.tick()
+    await expect(f.open().preview(reviewer, row.id, input)).rejects.toMatchObject({
+      code: 'review-trial-reconcile',
+    })
+    f.state.unverified = ''
+    await cmd.tick()
+    expect((await f.open().detail(author, row.id)).trials[0]?.receipt.state).toBe('completed')
+    const req = await f.request(row.id, 'reclassify')
+    const next = await cmd.start(reviewer, row.id, { ...req, declareRelated: true })
+    expect(next.check.stats.regressions).toBe(1)
+    expect(next.check.stats.independent).toBe(1)
+  })
+  test('a closed merge destination cannot create a cycle', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      first = await f.ready()
+    const next = await cmd.create(author, { ...opening, requestId: 'c2', commentId: 'c2' })
+    const merge = {
+      action: 'merge' as const,
+      reason: 'same check',
+      destination: next.id,
+      requestId: 'join',
+      expectedVersion: 3,
+    }
+    await expect(
+      cmd.action(author, first.id, { ...merge, destination: first.id }),
+    ).rejects.toThrow()
+    const merged = await cmd.action(author, first.id, merge)
+    expect(merged.activeRevision).toBeNull()
+    await expect(
+      cmd.action(author, next.id, { ...merge, destination: first.id, expectedVersion: 1 }),
+    ).rejects.toThrow()
+  })
+})
+test('RFC-702 an existing generation is reconciled before launch, absence after an unknown receipt never replays', async () => {
+  const plan = prepared('trial-execution', 's', taskTarget('next'))
+  const intent: ReviewRunIntent = {
+    plan,
+    receipt: pendingReviewReceipt(plan.taskId),
+    requestedAt: 0,
+    requestedBy: 'author',
+    cancelRequested: false,
+  }
+  let count = 0,
+    cancel = 0,
+    exists = false,
+    status = 'running'
+  const rows = () =>
+    createReviewRuns({
+      facts: {
+        production: async () => false,
+        choices: async () => [],
+        source: async () => null,
+        existing: async () =>
+          exists
+            ? {
+                purpose: 'check-trial',
+                owner: 'author',
+                generation: 4,
+                status,
+                startedAt: 12,
+                finishedAt: status === 'done' ? 14 : null,
+                raw: JSON.stringify(settled(plan).output),
+                error: null,
+              }
+            : null,
+      },
+      visible: async () => true,
+      available: async () => [],
+      method: async () => method(),
+      read: async () => {
+        throw new Error()
+      },
+      diff: async () => '',
+      launch: async () => {
+        count++
+        exists = true
+        throw new Error('lost response')
+      },
+      cancel: async () => {
+        cancel++
+      },
+      usage: async () => ({
+        models: ['r'],
+        inputTokens: 10,
+        outputTokens: 20,
+        modelCost: null,
+        toolCost: 0,
+        priceRevision: null,
+      }),
+    })
+  expect((await rows().reconcile(intent)).state).toBe('running')
+  expect((await rows().reconcile({ ...intent, cancelRequested: true })).state).toBe('canceling')
+  expect(cancel).toBe(1)
+  status = 'done'
+  const received: ReviewRunReceipt = await rows().reconcile(intent)
+  expect(received.generation).toBe(4)
+  expect(received.output?.actual).toBe('1 delivery')
+  exists = false
+  expect(
+    (await rows().reconcile({ ...intent, receipt: { ...received, state: 'unverified' } })).state,
+  ).toBe('unverified')
+  expect((await rows().reconcile({ ...intent, receipt: received })).digest).toBe(received.digest)
+  expect(count).toBe(1)
+})

@@ -18,6 +18,7 @@ import {
   GRAPH_MR_JOB_ID,
 } from './graph-development-type-ref'
 import { clarifyAnswerBasis, clarifyQuestionSetKey } from '../packages/shared/src/clarifyMindmap'
+import type { GraphAcceptanceReview } from '../packages/shared/src/schemas/graphReview'
 import type { ClarifyQuestion } from '../packages/shared/src/schemas/clarify'
 import type {
   GraphDesignDocument,
@@ -504,7 +505,64 @@ test('RFC-396 graph care hydrates approved material, repairs a real Task and re-
     profileRef: { id: profileRef.id, revision: profileRef.revision, digest: profileRef.digest },
     testRefs: [testRef],
   }
+  expect(document.schemaVersion).toBe(2)
+  const requirement = document.elements.find((e) => e.kind === 'requirement')!
+  const facts = [
+    'current-pipeline',
+    'first-failure',
+    'repair',
+    'retained-evidence',
+    'single-mr',
+    'merged-or-closed',
+    'merged',
+  ] as const
+  for (const fact of facts) {
+    const id = 'observation-' + fact
+    requirement.obligationIds.push(id)
+    document.obligations.push({
+      id,
+      revision: 1,
+      stage: 'mergeRequest',
+      statement: fact,
+      concernIds: obligation.concernIds,
+      elementIds: [requirement.id],
+      expectation: { expected: fact, sourceIds: requirement.sourceIds, pending: '', inference: '' },
+      verification: {
+        kind: 'mr',
+        method: 'care',
+        fact,
+        scope: fact === 'current-pipeline' ? 'head' : fact === 'single-mr' ? 'delivery' : 'event',
+        instructions: '',
+        requiredEvidence: '',
+      },
+    })
+  }
+  const manualId = 'manual-closure'
+  requirement.obligationIds.push(manualId)
+  document.obligations.push({
+    id: manualId,
+    revision: 1,
+    stage: 'mergeRequest',
+    statement: 'Read the recorded closure event',
+    concernIds: obligation.concernIds,
+    elementIds: [requirement.id],
+    expectation: {
+      expected: 'closed',
+      sourceIds: requirement.sourceIds,
+      pending: '',
+      inference: '',
+    },
+    verification: {
+      kind: 'mr',
+      fact: 'merged-or-closed',
+      method: 'manual',
+      scope: 'event',
+      instructions: 'Look up closure',
+      requiredEvidence: 'Original MR state',
+    },
+  })
   await api(`${base}/changes`, {
+    confirmIds: document.obligations.map((item) => item.id),
     requestId: `${tag}:automatic-profile`,
     expectedRevision: document.revision,
     document,
@@ -804,6 +862,101 @@ test('RFC-396 graph care hydrates approved material, repairs a real Task and re-
       { timeout: 180_000, intervals: [200, 500, 1_000] },
     )
     .toEqual({ state: 'terminal', status: 'closed' })
+  const finalReview = await api<GraphAcceptanceReview>(base + '/acceptance-review')
+  expect(finalReview.target).toMatchObject({
+    status: 'closed',
+    commitSha: mr.headSha,
+    basisId: frozen.basis.id,
+  })
+  expect(frozen.basis.candidateObligationIds).toEqual(['acceptance'])
+  expect(frozen.basis.mrObservationIds).toEqual([
+    ...facts.map((fact) => 'observation-' + fact),
+    manualId,
+  ])
+  const manual = finalReview.requirements[0]!.items.find((i) => i.obligation.id === manualId)!
+  expect(manual.state).toBe('pending')
+  await api('/api/config', { language: 'zh-CN' }, 'PUT')
+  await page.goto(`${daemon!.baseUrl}/tasks/employee-cases/${caseId}?tab=design`)
+  const panel = page.getByTestId('graph-acceptance-review')
+  const key = (name: string) => page.getByRole('button', { name, exact: true }).press('Enter')
+  // Entering from delivery must leave the evidence-only view and focus the
+  // failed MR condition instead of the first, already satisfied observation.
+  await key('全部证据')
+  await key('复核 MR 观察')
+  const merge = panel.getByRole('button', { name: /^MR · merged / })
+  await expect(merge).toHaveAttribute('aria-pressed', 'true')
+  await expect(merge).toContainText('失败')
+  await panel.getByRole('button', { name: /MR · repair/ }).press('Enter')
+  await expect(panel).toContainText(initial.headSha)
+  await expect(panel).toContainText(mr.headSha)
+  const closure = panel.getByRole('button', { name: /Read the recorded closure event/ })
+  await closure.press('Enter')
+  await key('补充 MR 观察')
+  const form = page.getByRole('dialog', { name: '提交 MR 观察材料' })
+  await expect(form.getByRole('button', { name: '保存观察' })).toBeDisabled()
+  await form.getByRole('combobox', { name: '结论' }).press('Enter')
+  const results = page.getByRole('listbox', { name: '结论' })
+  await expect(results).toBeFocused()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await expect(results.getByRole('option', { name: '通过', exact: true })).toHaveClass(
+    /select__option--active/,
+  )
+  await page.keyboard.press('Enter')
+  await expect(form.getByRole('combobox', { name: '结论' })).toContainText('通过')
+  const expected = {
+    expectedRevision: finalReview.target.revision,
+    basisId: frozen.basis.id,
+    basisDigest: frozen.basis.digest,
+    obligationId: manualId,
+    mergeRequestRef: finalReview.target.mergeRequestRef,
+    binding: manual.binding,
+    result: 'passed',
+    summary: 'Closure recorded',
+    material: JSON.stringify((await caseProjection()).detail.delivery),
+  }
+  const observation = base + '/mr-observations'
+  await form.getByRole('textbox', { name: 'Original MR state' }).fill(expected.material)
+  await form.getByRole('textbox', { name: '观察摘要' }).fill(expected.summary)
+  const posting = page.waitForResponse(
+    (r) => r.url().endsWith(observation) && r.request().method() === 'POST',
+  )
+  await key('保存观察')
+  const response = await posting
+  expect(response.ok()).toBe(true)
+  const command = response.request().postDataJSON() as typeof expected & { requestId: string }
+  expect(command).toMatchObject(expected)
+  const submitted = (await response.json()) as { digest: string }
+  await expect(closure).toContainText('通过')
+  await key('查看材料')
+  await expect(page.getByRole('dialog', { name: '原始观察材料' })).toContainText(mr.headSha)
+  await page.keyboard.press('Escape')
+  await expect(closure).toHaveAttribute('aria-pressed', 'true')
+  await closure.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('mr-closure-zh.png') })
+  expect((await api<{ digest: string }>(observation, command)).digest).toBe(submitted.digest)
+  expect((await api<{ material: string }>(observation + '/' + command.requestId)).material).toBe(
+    command.material,
+  )
+  const revised = await api<GraphAcceptanceReview>(base + '/acceptance-review')
+  const saved = revised.requirements[0]!.items.find((i) => i.obligation.id === manualId)!
+  expect(saved.receipts).toHaveLength(1)
+  expect(saved.state).toBe('passed')
+  expect((await caseProjection()).case.state).toBe('terminal')
+  for (const fact of facts) {
+    const projected = finalReview.requirements[0]!.items.find(
+      (i) => i.obligation.id === 'observation-' + fact,
+    )!
+    expect(projected.state, JSON.stringify(projected)).toBe(fact === 'merged' ? 'failed' : 'passed')
+    if (fact === 'first-failure' || fact === 'repair')
+      expect(projected.observed).toContain(initial.headSha)
+    if (fact === 'repair' || fact === 'current-pipeline')
+      expect(projected.observed).toContain(mr.headSha)
+  }
+  await test.info().attach('graph-requirement-receipts', {
+    body: JSON.stringify(finalReview.requirements),
+    contentType: 'application/json',
+  })
   const closedProject = (await mocks.snapshot()).codeHosts.find(
     (item) => item.projectPath === projectPath,
   )!

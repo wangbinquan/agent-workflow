@@ -54,6 +54,18 @@ function proposed(input: ObjectValue, additional: boolean) {
         sourceIds,
         obligationIds: ['acceptance'],
       },
+      ...(source.schemaVersion === 2 && goal.includes('Booking:')
+        ? [
+            {
+              id: 'reservation-decision',
+              kind: 'decision',
+              revision: 1,
+              label: 'Reservation decision',
+              description: 'Treat a reservation as one atomic write',
+              sourceIds,
+            },
+          ]
+        : []),
       ...(additional
         ? [
             {
@@ -132,6 +144,12 @@ function proposed(input: ObjectValue, additional: boolean) {
     obligations: [
       {
         id: 'acceptance',
+        ...(source.schemaVersion === 2
+          ? {
+              stage: 'candidate',
+              expectation: { sourceIds, expected: goal, pending: '', inference: '' },
+            }
+          : {}),
         revision: 1,
         statement: 'Observe the requested behavior on the exact candidate',
         elementIds: ['requirement'],

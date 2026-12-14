@@ -222,6 +222,27 @@ export const observationInsightAnalyses = materializeDrizzle(
   observationInsightAnalysesDefinition,
 ).table
 
+// A versioned aggregate. Each command atomically appends its immutable
+// revisions/receipts and advances the current pointers with a compare-and-swap.
+const capabilityGroupsDefinition = owner.table({
+  id: 'capability_groups',
+  schemaSymbol: 'capabilityGroups',
+  columns: {
+    id: c.id('id', { primary: true }),
+    ownerUserId: c.id('owner_user_id'),
+    scopeKey: c.text('scope_key'),
+    summaryJson: c.jsonText('summary_json'),
+    name: c.text('name'),
+    version: c.int('version'),
+    snapshotJson: c.jsonText('snapshot_json'),
+    createdAt: c.epochMs('created_at'),
+    updatedAt: c.epochMs('updated_at'),
+  },
+  indexes: [index('capability_groups_owner', ['owner_user_id', 'scope_key', 'updated_at'])],
+  retention: retention.business,
+})
+export const capabilityGroups = materializeDrizzle(capabilityGroupsDefinition).table
+
 export const schemaContribution = {
   owner: 'run-observability',
   version: 1,
@@ -231,6 +252,7 @@ export const schemaContribution = {
     observationPricesDefinition,
     observationOperationsDefinition,
     observationInsightAnalysesDefinition,
+    capabilityGroupsDefinition,
     // RFC-633: the statistics projection (epoch-2 history 0015–0020).
     ...projectionTableDefinitions,
   ],

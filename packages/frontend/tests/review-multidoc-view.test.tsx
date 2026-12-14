@@ -372,6 +372,16 @@ describe('MultiDocReviewView', () => {
     const current = (title: string): string | null =>
       screen.getByText(title).closest('button')?.getAttribute('aria-current') ?? null
     expect(current('Case A')).toBe('true') // first doc active by default
+    // A check editor and a listbox portalled next to it own their key events.
+    const modal = render(
+      <>
+        <div role="dialog" aria-modal="true" />
+        <div role="listbox" data-testid="portalled" />
+      </>,
+    )
+    fireEvent.keyDown(screen.getByTestId('portalled'), { key: 'ArrowDown' })
+    expect(current('Case A')).toBe('true')
+    modal.unmount()
     fireEvent.keyDown(window, { key: 'ArrowDown' })
     await waitFor(() => expect(current('Case B')).toBe('true'))
     fireEvent.keyDown(window, { key: 'ArrowDown' })

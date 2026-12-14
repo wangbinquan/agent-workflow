@@ -39,6 +39,7 @@ const OWN_TABLES = new Set([
   'observationDefinitions',
   'observationStatisticJobs',
   'observationProjectionState',
+  'capabilityGroups', // RFC-703: versioned memberships and evidence belong to run observation.
 ])
 
 /** The seven fact implementations and the contract each one implements. */
@@ -241,7 +242,7 @@ describe('RFC-616 process metrics boundaries', () => {
     ])
   })
 
-  test('RFC-630: one assembly, and the three route files of the page', () => {
+  test('RFC-630/703: observation, review usage and evaluation reports keep distinct entry points', () => {
     const files = (folder: string) =>
       units
         .filter((unit) => unit.path.startsWith(MODULE + folder))
@@ -249,14 +250,58 @@ describe('RFC-616 process metrics boundaries', () => {
         .sort()
     // processMetrics.ts merged into runObservation.ts; observationRoutes.ts and processRoutes.ts replaced.
     expect(files('composition/')).toEqual([
+      'composition/evaluationReports.ts',
+      'composition/reviewUsage.ts',
       'composition/runObservation.ts',
       'composition/schema.ts',
     ])
     expect(files('inbound/http/')).toEqual([
+      'inbound/http/evaluationRoutes.ts',
       'inbound/http/insightRoutes.ts',
       'inbound/http/observabilityRoutes.ts',
       'inbound/http/pricingRoutes.ts',
     ])
+  })
+
+  test('RFC-703 reports require the task-owned snapshots through bootstrap; HTTP handlers have no storage access', () => {
+    const producer = unitAt(SRC + 'modules/task-execution/application/workflowEvaluations.ts')!
+    const consumer = unitAt(MODULE + 'application/evaluationReports.ts')!
+    const port = unitAt(MODULE + 'application/ports/evaluationFacts.ts')!
+    const bootstrap = unitAt(SRC + 'bootstrap/daemonHttpComposition.ts')!
+    expect(producer.text).toContain('return evaluationFacts(row, revision)')
+    expect(bootstrap.text).toMatch(/facts:\s*input\.workflowEvaluations\.facts\b/u)
+    expect(consumer.text).toMatch(/facts:\s*EvaluationFacts\b/u)
+    expect(consumer.text).toContain('facts.snapshot(actor, id, query.revision)')
+    expect(port.text).toMatch(
+      /snapshot\(actor: Actor, id: string, revision\?: number\): Promise<EvaluationFactsSnapshot>/u,
+    )
+    expect(port.text).toContain('list(actor: Actor, query: EvaluationList)')
+    const bypass = (unit: SourceUnit) =>
+      importEdges(unit)
+        .map((e) => e.specifier)
+        .filter((p) =>
+          /persistence|infrastructure|drizzle|modules\/(?:task-execution|run-observability)/u.test(
+            p,
+          ),
+        )
+    for (const unit of [
+      producer,
+      consumer,
+      port,
+      unitAt(MODULE + 'inbound/http/evaluationRoutes.ts')!,
+      unitAt(SRC + 'modules/task-execution/inbound/http/workflowEvaluationRoutes.ts')!,
+    ]) {
+      expect(bypass(unit)).toEqual([])
+      expect(tablesRead(unit)).toEqual([])
+    }
+    expect(
+      bypass(
+        sourceUnit(
+          MODULE + 'application/fake.ts',
+          "import { read } from '@/modules/task-execution/infrastructure/workflowEvaluationStore'",
+        ),
+      ),
+    ).toHaveLength(1)
   })
 
   test('the metric engine is pure: no clock, no randomness, no I/O in domain/process', () => {

@@ -167,6 +167,7 @@ export const DAEMON_CADENCE = {
    * 每拍最多取一条排队中的分析；队列为空时一拍只是一条索引查询。每周定时的检查由它自己按小时节流。
    */
   processInsight: 2_000,
+  reviewExperiments: 2_000,
   /** RFC-633 §5.2 —— 统计投影排空循环空闲时的唤醒闩上限（1 秒接住备用实例/维护 Worker 的标记）。 */
   observationProjectionIdle: 1_000,
   /** RFC-633 §5.3 —— 运行中任务与进行中交办的兜底 sweep 周期。 */

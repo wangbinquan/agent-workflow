@@ -140,6 +140,31 @@ export function createGraphMrCare(deps: {
     return resolved.contentBaseline
   }
   return {
+    // The bounded round output is a summary. Retain the original manifest so
+    // a subsequent green run cannot erase a failed attempt or its file list.
+    async rememberPipeline(
+      caseId: string,
+      roundRef: string,
+      mergeRequestRef: string,
+      manifestRef: string,
+    ) {
+      const design = await deps.store.findByCase(caseId)
+      if (!design) return
+      const payload = { roundRef, mergeRequestRef, manifestRef }
+      const digest = graphDigest(payload)
+      const at = Date.now()
+      await deps.store.insertRecord({
+        designId: design.id,
+        id: 'pipeline:' + digest,
+        kind: 'pipeline',
+        requestDigest: digest,
+        status: 'completed',
+        version: 1,
+        payloadJson: canonicalJson(payload),
+        createdAt: at,
+        updatedAt: at,
+      })
+    },
     async continuationWorkspace(designId: string) {
       const handoff = await latestGraphMrHandoff(deps.store, designId)
       if (!handoff) return null

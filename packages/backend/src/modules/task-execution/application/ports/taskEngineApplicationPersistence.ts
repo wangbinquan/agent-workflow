@@ -11,6 +11,7 @@ export interface TaskEngineTaskSnapshot {
   readonly subject: TaskSubject
   readonly workflowId: string
   readonly name: string
+  readonly executionPurpose?: 'production' | 'check-trial' | 'evaluation'
   readonly workflowSnapshot: string
   readonly workflowVersion: number | null
   readonly repoPath: string

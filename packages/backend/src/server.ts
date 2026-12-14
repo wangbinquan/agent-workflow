@@ -1,4 +1,8 @@
 // Provider-neutral route mounts and HTTP request pipeline.
+import { mountReviewCheckRoutes } from '@/modules/memory/composition/reviewChecks'
+import { mountWorkflowEvaluationRoutes } from '@/modules/task-execution/composition/workflowEvaluations'
+import { mountReviewRunRoutes } from '@/modules/task-execution/composition/reviewRuns'
+import { mountEvaluationReports } from '@/modules/run-observability/composition/evaluationReports'
 import { type RunObservation } from '@/modules/run-observability/composition/runObservation'
 import type {
   DirectAuthorityAdmission,
@@ -268,6 +272,7 @@ export interface ProviderPublicRouteComposition {
 }
 
 export interface ProviderPlatformRouteComposition {
+  readonly evaluationReports: Parameters<typeof mountEvaluationReports>[1]
   readonly observability: RunObservation
   readonly config: Parameters<typeof mountConfigRoutes>[1]
   readonly maintenance: Parameters<typeof mountMaintenanceRoutes>[1]
@@ -310,6 +315,8 @@ export interface ProviderResourceCatalogRouteComposition {
 }
 
 export interface ProviderTaskExecutionRouteComposition {
+  readonly workflowEvaluations: Parameters<typeof mountWorkflowEvaluationRoutes>[1]
+  readonly reviewRuns: Parameters<typeof mountReviewRunRoutes>[1]
   // RFC-588: one dependency object for the task routes and workspace-insight's task endpoints (each takes its fields).
   readonly tasks: Parameters<typeof mountTaskRoutes>[1] &
     Parameters<typeof mountTaskWorkspaceInsightRoutes>[1]
@@ -371,6 +378,7 @@ export interface ProviderCollaborationRouteComposition {
 }
 
 export interface ProviderMemoryRouteComposition {
+  readonly reviewChecks: Parameters<typeof mountReviewCheckRoutes>[1]
   readonly fusion: Parameters<typeof mountFusionRoutes>[1]
   /** RFC-353 T9：技能来源追溯。归 knowledge-evolution，取数横跨 resource-catalog 与 memory。 */
   readonly skillProvenance: Parameters<typeof mountSkillProvenanceRoutes>[1]
@@ -498,7 +506,10 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
 
   const apiRoutes = Object.freeze({
     config: (app: Hono) => mountConfigRoutes(app, input.platform.config),
-    observability: (app: Hono) => input.platform.observability.mount(app),
+    observability: (app: Hono) => {
+      input.platform.observability.mount(app)
+      mountEvaluationReports(app, input.platform.evaluationReports)
+    },
     maintenance: (app: Hono) => mountMaintenanceRoutes(app, input.platform.maintenance),
     daemon: (app: Hono) => mountDaemonRoutes(app, input.platform.daemon),
     plantuml: (app: Hono) => mountPlantumlRoutes(app, input.platform.plantuml),
@@ -542,6 +553,8 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
     tasks: (app: Hono) => {
       // RFC-588: the task routes register the `/api/tasks/:id/*` visibility middleware; workspace-insight's task
       // endpoints must be registered after it (Hono chains handlers in registration order).
+      mountReviewRunRoutes(app, input.taskExecution.reviewRuns)
+      mountWorkflowEvaluationRoutes(app, input.taskExecution.workflowEvaluations)
       mountTaskRoutes(app, input.taskExecution.tasks)
       mountTaskWorkspaceInsightRoutes(app, input.taskExecution.tasks)
     },
@@ -616,8 +629,10 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
       mountTaskClarifyDirectiveRoutes(app, input.taskExecution.clarifyDirective),
     fusion: (app: Hono) => mountFusionRoutes(app, input.memory.fusion),
     intentSessions: (app: Hono) => mountIntentSessionRoutes(app, input.intent),
-    memories: (app: Hono) =>
-      mountMemoryRoutes(app, input.memory.memories.catalog, input.memory.memories.identityAccess),
+    memories: (app: Hono) => {
+      mountReviewCheckRoutes(app, input.memory.reviewChecks)
+      mountMemoryRoutes(app, input.memory.memories.catalog, input.memory.memories.identityAccess)
+    },
     memoryDistillJobs: (app: Hono) => mountMemoryDistillJobRoutes(app, input.memory.distillJobs),
     taskFeedback: (app: Hono) => mountTaskFeedbackRoutes(app, input.taskExecution.feedback),
     auth: (app: Hono) =>

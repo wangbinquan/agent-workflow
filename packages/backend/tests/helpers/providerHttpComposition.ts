@@ -76,6 +76,10 @@ export async function createProviderHttpCompositionFixture(
       const modules = { ...application.modules, ...overrides }
       const standalone = standaloneSelections({ appHome: application.appHome })
       const http = composeProviderAppComposition({
+        workspaceQueries: application.runtime.workspaceQueries,
+        reviewRuns: application.runtime.reviewRuns,
+        reviewChecks: application.runtime.reviewChecks,
+        workflowEvaluations: application.runtime.workflowEvaluations,
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
         codeHistory,
         repositoryBatchImports: createRepositoryBatchImports(),

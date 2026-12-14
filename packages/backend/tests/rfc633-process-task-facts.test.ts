@@ -18,6 +18,9 @@
 //     cursor;
 //   - the id batch rule, and that a list read with no room reads nothing.
 import { describe, expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
+import { createTaskKnowledgeQueries } from '@/modules/task-execution/infrastructure/taskKnowledgeQueries'
+import { repositoryExistsExpression } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
@@ -143,6 +146,37 @@ const groupConfig = (): string =>
   })
 
 describeEachProvider('RFC-633 process task facts for the statistics projection', (harness) => {
+  test('RFC-702/703: only production reaches backfill, live statistics, injection and distillation', async () => {
+    const db = harness.db
+    await seedBase(db)
+    const { tasks } = tablesOf(db)
+    const ids = ['production', 'check-trial', 'evaluation'] as const
+    for (const purpose of ids) {
+      await seedTask(db, purpose, { ownerUserId: 'u-owner', finishedAt: T0 + 2 * HOUR })
+      if (purpose !== 'production')
+        await db.update(tasks).set({ executionPurpose: purpose }).where(eq(tasks.id, purpose))
+    }
+    const facts = factsOf(db)
+    const memory = createTaskKnowledgeQueries(db, repositoryExistsExpression)
+    const all = await db.select({ purpose: tasks.executionPurpose }).from(tasks)
+    expect(all.map((row) => row.purpose).sort()).toEqual([...ids].sort())
+    expect(
+      (await facts.page({ before: null, notBefore: T0, limit: 100 })).map((r) => r.taskId),
+    ).toEqual(['production'])
+    expect((await facts.projectionLookup([...ids])).map((r) => r.taskId)).toEqual(['production'])
+    expect(
+      (await facts.terminalBetween({ from: T0, to: NOW, after: null, limit: 100 })).map(
+        (r) => r.taskId,
+      ),
+    ).toEqual(['production'])
+    expect((await memory.distillationSources(ids)).map((r) => r.id)).toEqual(['production'])
+    expect(await memory.injectionContext('production')).not.toBeNull()
+    for (const id of ids.slice(1)) {
+      expect(await facts.unit(ALL, id)).toBeNull()
+      expect(await memory.injectionContext(id)).toBeNull()
+      expect(await memory.distillationScope(id)).toBeNull()
+    }
+  })
   describe('projection lookup', () => {
     test('a unit row of any status, the case of a host task, the basics of any other kind; nothing for a missing or deleted task', async () => {
       const db = harness.db

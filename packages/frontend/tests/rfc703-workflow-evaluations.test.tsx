@@ -1,0 +1,265 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type {
+  EvaluationDetail,
+  EvaluationReport,
+  EvaluationMetrics,
+  ReviewMethodRef,
+} from '@agent-workflow/shared'
+import {
+  applyTemplate,
+  initialPlan,
+  invalidCases,
+  updateVariant,
+  validPlan,
+} from '@/features/review-experiments/evaluationModel'
+import { ReportView, reportHeadline } from '@/features/review-experiments/EvaluationReport'
+import { api } from '@/api/client'
+import { ImportCheck, OracleFields } from '@/features/review-experiments/EvaluationCases'
+import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
+import { FrozenSummary } from '@/features/review-experiments/EvaluationWizard'
+import '@/i18n'
+
+afterEach(cleanup)
+const base: ReviewMethodRef = { id: 'first', revision: 1, digest: 'a'.repeat(64) }
+test('RFC-703 upgrading B keeps C aligned, copies simplification to D and retains the original baseline', () => {
+  const initial = initialPlan('owner', base)
+  expect(validPlan(initial)).toBe(false)
+  expect(invalidCases(initial).map((c) => c.key)).toEqual(['Q1'])
+  const v = applyTemplate(initial, 'upgrade', true)
+  expect(v.variants.map((r) => r.key)).toEqual(['A', 'B', 'C', 'D'])
+  const upgraded = updateVariant(v, {
+    ...v.variants[1]!,
+    method: { id: 'second', revision: 1, digest: 'b'.repeat(64) },
+  })
+  expect(upgraded.variants.map((r) => r.method.id)).toEqual(['first', 'second', 'second', 'first'])
+  const result = updateVariant(upgraded, { ...upgraded.variants[2]!, remove: 'unneeded review' })
+  expect(result.variants.map((r) => r.remove)).toEqual([
+    '',
+    '',
+    'unneeded review',
+    'unneeded review',
+  ])
+  expect(applyTemplate(result, 'combined').variants.map((r) => r.key)).toEqual(['A', 'C'])
+})
+test('RFC-703 a missing result is separate from the arithmetic difference, Chinese and English', () => {
+  const data = {
+    metrics: [{ key: 'A' }, { key: 'B', timeouts: 1 }] as EvaluationMetrics[],
+    differences: { criticalMisses: -1, additionalFalsePositives: 1 },
+  } as EvaluationReport
+  expect(reportHeadline(true, data)).toContain('少漏 1 个关键问题，新增 1 次误报，1 题超时')
+  expect(reportHeadline(false, data)).toContain(
+    '1 fewer critical miss, 1 additional false positive, 1 timed out',
+  )
+})
+test('RFC-703 normal oracle removes issue slots and never creates a synthetic finding', () => {
+  const change = vi.fn()
+  render(<OracleFields zh value={initialPlan('owner').cases[0]!.oracle} change={change} />)
+  fireEvent.click(screen.getByRole('checkbox', { name: /正常题/ }))
+  expect(change).toHaveBeenCalledWith(expect.objectContaining({ normal: true, issues: [] }))
+})
+test('RFC-703 blockers link back to the affected case, absent prices remain unknown', () => {
+  const jump = vi.fn()
+  const preview = {
+    samples: [],
+    variants: [],
+    blockers: [{ code: 'family-split', field: 'Q1' }],
+    warnings: [{ code: 'price-unknown', field: 'B' }],
+    datasetDigest: 'a',
+    digest: 'b',
+    oracleDigest: 'c',
+    reservationTokens: 100,
+    reservationMs: 500,
+    maxCost: null,
+    cells: 2,
+    maxAttempts: 2,
+    holdoutFamilies: 0,
+    seedControl: 'unsupported' as const,
+  }
+  render(<FrozenSummary zh preview={preview} jump={jump} />)
+  fireEvent.click(screen.getByRole('button', { name: /Q1/ }))
+  expect(jump).toHaveBeenCalledWith('Q1')
+  expect(screen.getByText(/缺少完整单价/)).toBeTruthy()
+  expect(screen.getByText(/最高单价/).textContent).toContain('—')
+})
+test('RFC-703 a theme has no read or execution effect before the user enters it', () => {
+  const client = new QueryClient()
+  render(
+    <QueryClientProvider client={client}>
+      <EvaluationEntry
+        origin={{
+          type: 'workflow',
+          subjectId: 'A',
+          theme: 'Opinion',
+          unitIds: ['Q1'],
+          from: 2,
+          to: 10,
+        }}
+      />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByTestId('evaluation-entry')).toBeTruthy()
+  expect(client.isFetching()).toBe(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('RFC-703 find a check past the first fifty records, clear the selection and recover an empty search', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const get = vi.spyOn(api, 'get').mockImplementation((async (
+    _path: string,
+    params?: { page?: number; q?: string },
+  ) => ({
+    total: params?.q ? 0 : 57,
+    items: params?.q ? [] : [{ id: 'check', name: 'record ' + params?.page, activeRevision: 2 }],
+  })) as typeof api.get)
+  try {
+    const value = initialPlan('owner').cases[0]!
+    value.target.repoId = 'repo'
+    render(
+      <QueryClientProvider client={client}>
+        <ImportCheck zh={false} value={value} change={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByText('Import a repository check'))
+    const jump = await screen.findByRole('spinbutton')
+    fireEvent.change(jump, { target: { value: '6' } })
+    fireEvent.submit(jump.closest('form')!)
+    await screen.findByRole('combobox', { name: 'Confirmed check' })
+    expect(get.mock.calls.some((call) => (call[1] as { page?: number })?.page === 6)).toBe(true)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'none' } })
+    expect(await screen.findByText('No matching confirmed checks')).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
+    expect((await screen.findByRole('spinbutton')) as HTMLInputElement).toHaveProperty('value', '1')
+  } finally {
+    get.mockRestore()
+  }
+})
+
+test('RFC-703 a known false positive with another finding pending remains a failure outside critical counts', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  })
+  const query = { attempt: 'first', scope: 'all', sample: 'all', revision: 1 } as const
+  const evidence: EvaluationReport = {
+    id: 'batch',
+    report: {
+      revision: 1,
+      oracleDigest: '1234',
+      createdAt: 1,
+      reason: 'completed',
+      provisional: false,
+    },
+    pair: 'AB',
+    pairs: ['AB'],
+    complete: 0,
+    planned: 1,
+    reasons: ['unresolved'],
+    query,
+    decision: 'insufficient',
+    differences: {
+      criticalMisses: null,
+      additionalFalsePositives: null,
+      firstQualified: null,
+      falsePositives: null,
+      knownCost: null,
+      additionalCriticalMisses: null,
+    },
+    interaction: [],
+    rows: [
+      {
+        variant: 'A',
+        cellId: 'c1',
+        first: 'failed',
+        final: 'failed',
+        normal: false,
+        taskId: null,
+        attempts: 1,
+        priceIds: [],
+        verdict: 1,
+        caseKey: 'Q1',
+        scenario: 'Delivery',
+        repeat: 1,
+        quality: 'failed',
+        execution: 'completed',
+        confirmed: true,
+        critical: ['miss'],
+        partition: 'holdout',
+        relation: 'new',
+        family: 'f',
+        paired: false,
+        pendingFindings: true,
+        reason: 'false-positive',
+        falsePositives: ['fp'],
+        detected: [],
+        missed: [],
+        evidence: [],
+      },
+    ],
+    metrics: (['A', 'B'] as const).map((key) => ({
+      planned: 1,
+      inScope: 1,
+      allFirstQualified: 0,
+      allFinalQualified: 0,
+      ran: 1,
+      judged: 1,
+      unjudged: 0,
+      notStarted: 0,
+      failed: 0,
+      timeouts: 0,
+      canceled: 0,
+      normalFalsePositives: 0,
+      normalTotal: 0,
+      firstQualified: 0,
+      firstUnknown: 0,
+      finalQualified: 0,
+      finalUnknown: 0,
+      costGaps: 0,
+      tokens: 0,
+      key,
+      criticalFound: 0,
+      criticalTotal: 0,
+      criticalMisses: 0,
+      falsePositives: key === 'A' ? 1 : 0,
+      byCase: [],
+      humanMs: 0,
+      waitMs: 0,
+      modelCost: 0,
+      toolCost: 0,
+      totalCost: 0,
+      firstUnitCost: null,
+      finalUnitCost: null,
+      pairedCost: null,
+      runtimeMs: 0,
+    })),
+  }
+  client.setQueryData(['evaluation-report', 'batch', 'reviewer', query], evidence)
+  const row = {
+    id: 'batch',
+    version: 1,
+    reports: [evidence.report],
+    owner: 'author',
+  } as unknown as EvaluationDetail
+  render(
+    <QueryClientProvider client={client}>
+      <ReportView
+        zh
+        user="reviewer"
+        row={row}
+        remember={vi.fn()}
+        setFilters={vi.fn()}
+        refresh={vi.fn()}
+      />
+    </QueryClientProvider>,
+  )
+  const result = screen.getByRole('row', { name: /Q1/ })
+  const columns = within(result).getAllByRole('cell')
+  expect(columns[3]?.textContent).toContain('仍有待裁决项')
+  expect(columns[5]?.textContent).toBe('—')
+  expect(columns[6]?.textContent).toBe('1')
+  fireEvent.click(screen.getByRole('button', { name: /A · 关键问题发现/ }))
+  const detail = within(await screen.findByRole('dialog'))
+  expect(detail.getByText('该口径暂无样本')).toBeTruthy()
+  expect(detail.getByText('未计入及原因')).toBeTruthy()
+  expect(detail.getByText(/仍有待裁决项/)).toBeTruthy()
+})

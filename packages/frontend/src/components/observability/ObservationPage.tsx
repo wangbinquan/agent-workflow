@@ -38,6 +38,7 @@ import { ApiError } from '@/api/client'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
+import { CapabilityEntry } from '@/features/review-experiments/CapabilityEntry'
 import { PageHeader } from '@/components/PageHeader'
 import { TabBar, tabDomIds } from '@/components/TabBar'
 import { useLastResolvedPermissions } from '@/hooks/useActor'
@@ -293,6 +294,7 @@ export function ObservationPage(props: {
           }
           actions={
             <>
+              {level !== 'unit' && !outside && <CapabilityEntry window={args.window} />}
               {fetching ? (
                 <span className="muted" role="status" aria-live="polite">
                   {t('observation.page.refreshing')}

@@ -1,6 +1,7 @@
 import {
   canonicalJson,
   GraphEvidenceBindingSchema,
+  graphExpectationConfirmed,
   GraphTraceLinkSchema,
   repositoryMaterializationCommit,
   type GraphEvidenceBinding,
@@ -12,6 +13,7 @@ import type {
 } from '@/modules/source-control/public/types'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import { sha1Hex, sha256Hex } from '@/platform/contracts/hash'
+import { implementationBinding } from '../../domain/graph-development/verificationPlan'
 import { graphDigest, validateGraphDocument } from '../../domain/graph-development/model'
 import { projectGraphEvidence } from '../../domain/graph-development/evidence'
 import { graphResultSchemas } from './toolContracts'
@@ -53,20 +55,15 @@ export function createGraphVerification(deps: {
       expectedBasisDigest?: string
       expectedCandidateTreeOid?: string
     }) {
-      const implementations = (await deps.store.links(input.designId))
-        .filter((link) =>
-          input.implementationRoundRef
-            ? link.id === `implementation:${input.implementationRoundRef}`
-            : link.id.startsWith('implementation:'),
-        )
-        .sort((a, b) => b.createdAt - a.createdAt)
-      const link = implementations[0]
-      if (!link) throw new Error('graph-verification-implementation-missing')
-      const implementation = JSON.parse(link.payloadJson) as {
-        basisId: string
-        basisDigest: string
-        roundRef: string
-        result: unknown
+      const selected = implementationBinding(
+        await deps.store.links(input.designId),
+        input.implementationRoundRef,
+      )
+      if (!selected) throw new Error('graph-verification-implementation-missing')
+      const implementation = {
+        ...selected.binding,
+        roundRef: selected.binding.implementationRoundRef,
+        result: selected.result,
       }
       const basis = (await deps.commands.basis(input.designId, implementation.basisId)).basis
       if (basis.digest !== implementation.basisDigest)
@@ -381,6 +378,27 @@ export function createGraphVerification(deps: {
             payloadJson: canonicalJson(verified),
             createdAt: record.createdAt,
           })
+          if (basis.schemaVersion === 2) {
+            // Keep a content-addressed snapshot of exactly the bytes the checker
+            // located. The workspace can disappear after MR delivery.
+            const key = 'trace-file:' + blobOid
+            if (!(await deps.store.record(input.designId, key))) {
+              const fileRef = await deps.artifacts.put([
+                { path: 'reference.txt', content: file.content },
+              ])
+              await deps.store.insertRecord({
+                designId: input.designId,
+                id: key,
+                kind: 'trace-file',
+                version: 1,
+                status: 'completed',
+                requestDigest: graphDigest(blobOid),
+                createdAt: record.createdAt,
+                updatedAt: record.createdAt,
+                payloadJson: canonicalJson(fileRef),
+              })
+            }
+          }
           checkedElements.add(trace.elementId)
           if (trace.testRef) {
             checkedTests.add(trace.testRef)
@@ -606,7 +624,9 @@ export function createGraphVerification(deps: {
         )) {
           const acceptance = await latestAcceptance(obligation.id)
           const accepted =
-            acceptance?.result === 'passed' && (await hasReadableArtifact(acceptance))
+            graphExpectationConfirmed(basis.document, obligation) &&
+            acceptance?.result === 'passed' &&
+            (await hasReadableArtifact(acceptance))
           if (!accepted) {
             passed = false
             limitations.push(`待人工验收：${obligation.id}`)

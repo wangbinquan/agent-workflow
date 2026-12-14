@@ -63,6 +63,8 @@ function readCollapsedInit(): boolean {
   }
 }
 
+import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
+
 export interface ReviewDocPaneProps {
   nodeRunId: string
   /** For draft-store keys (per task/node/doc/anchor). */
@@ -441,6 +443,8 @@ export function ReviewDocPane(props: ReviewDocPaneProps) {
   // Pane-local keyboard: J/K jump + Esc closes popover. Host owns A/R/I etc.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Modal controls may render their listbox in a portal outside the dialog.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
       if (mode === 'historical') return
       if (popover !== null) {
         if (e.key === 'Escape') setPopover(null)
@@ -723,6 +727,16 @@ export function ReviewDocPane(props: ReviewDocPaneProps) {
                         user={authors.get(c.author)}
                       />
                     </footer>
+                    {!isEditing &&
+                      capabilities.scope === 'task' &&
+                      c.docVersionId === docVersionId && (
+                        <ReviewCheckEntry
+                          taskId={taskId}
+                          docVersionId={docVersionId}
+                          commentId={c.id}
+                          pending={mode === 'awaiting'}
+                        />
+                      )}
                   </article>
                 )
               })

@@ -230,7 +230,7 @@ describe('RFC-349 PostgreSQL provider backup', () => {
       // RFC-602 adds 10 derived history index tables to the previous 234;
       // RFC-616 adds the two process-metrics tables of run observation;
       // RFC-633 adds the six tables of its statistics projection.
-      activeTableCount: 252,
+      activeTableCount: 255,
       archiveOnlyTableCount: 0,
     })
     const nativeSource = openSqliteLogicalSource({

@@ -41,7 +41,6 @@ const HTTP_OWNERS = [
   'composePostgresqlResourcePackageProvider',
   'composePostgresqlResourcePackageCatalog',
   'createResourcePackageAtomicApplyOperations',
-  'composeTaskWorkspaceQueries',
   'createCollaborationTaskAccessPort',
   'composeCollaborationRouteOperations',
   'composeWorkgroupTaskRoom',
@@ -227,6 +226,15 @@ describe('RFC-390 neutral HTTP binding', () => {
       'directTaskInitiator',
     ])
   })
+  test('RFC-702: one session workspace reader feeds HTTP and review samples', () => {
+    const app = units.find((u) => u.path === PREFIX + 'bootstrap/daemonApplication.ts')!
+    const http = units.find((u) => u.path === PREFIX + 'bootstrap/daemonHttpComposition.ts')!
+    expect(calls(app.source, 'composeTaskWorkspaceQueries')).toHaveLength(1)
+    expect(calls(http.source, 'composeTaskWorkspaceQueries')).toHaveLength(0)
+    expect(app.text).toContain('workspaceQueries.readDisplay(taskId, path)')
+    expect(http.text).toContain('workspaceQueries: input.workspaceQueries')
+  })
+
   test('RFC-630: the HTTP owner binds the alert facts once and no longer the retired task facts port', () => {
     const http = units.find((unit) => unit.path === PREFIX + 'bootstrap/daemonHttpComposition.ts')!
     expect(calls(http.source, 'composeProcessAlertFacts')).toHaveLength(1)

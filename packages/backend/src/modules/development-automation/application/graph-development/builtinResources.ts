@@ -241,3 +241,65 @@ export const GRAPH_BUILTIN_WORKFLOWS: readonly {
     },
   },
 ]
+
+// RFC-701. Never mutate an installed agent or its printed JSON schema. The new workflow
+// pins new agent identities and leaves the v1 prompt digests intact for active Cases.
+export const GRAPH_REVIEW_IDS = {
+  designer: '00000000000000GRAPHDESIGN2',
+  clarifier: '00000000000000GRAPHCLRFY2',
+  implementer: '00000000000000GRAPHBUILD3',
+  designWorkflow: '00000000000000GRAPHWFDS2',
+} as const
+const reviewAgent = (role: 'designer' | 'clarifier' | 'implementer') => {
+  const original = GRAPH_BUILTIN_AGENTS.find((a) => a.id === GRAPH_BUILTIN_IDS[role])!.definition
+  const item = role === 'implementer' ? 'implement-change' : 'design-and-clarify'
+  const instructions =
+    role === 'implementer'
+      ? '仅追溯 candidateObligationIds。mrObservationIds 是后置跟踪项，不得伪造候选执行或将其作为未完成实现。'
+      : '设计必须为 schemaVersion 2。每项业务要求至少有一条 candidate 检查。将 MR 出现后才能观察的事实逐项拆为 mergeRequest，关联同一 requirement 的 elementIds 和 obligationIds。当前流水线用 head，单一 MR 用 delivery，其余用 event。每项 expectation 保留来源 ID、预期、待澄清点和单列推断。不得生成 confirmation、代为判断架构决定或改动 decisionWatches。'
+  return {
+    id: GRAPH_REVIEW_IDS[role],
+    definition: CreateAgentSchema.parse({
+      ...original,
+      name: original.name.replace(/-v\d+$/, role === 'implementer' ? '-v3' : '-v2'),
+      ...(role === 'designer'
+        ? {
+            frontmatterExtra: {
+              executionContracts: [
+                { contractId: 'graph-development.design-and-clarify', version: 2 },
+              ],
+            },
+          }
+        : {}),
+      bodyMd: original.bodyMd.replace(
+        graphOutputInstructions(item),
+        instructions +
+          '\nBusiness output JSON schema:\n' +
+          JSON.stringify(toInputJsonSchema(graphToolResultSchema(item, 2))),
+      ),
+    }),
+  }
+}
+export const GRAPH_REVIEW_AGENTS = [
+  reviewAgent('designer'),
+  reviewAgent('clarifier'),
+  reviewAgent('implementer'),
+]
+const designWorkflow = GRAPH_BUILTIN_WORKFLOWS.find(
+  (workflow) => workflow.item === 'design-and-clarify',
+)!.definition
+export const GRAPH_REVIEW_WORKFLOW: CreateWorkflow = {
+  ...designWorkflow,
+  name: 'graph-development-design-and-clarify-v2',
+  definition: WorkflowDefinitionSchema.parse({
+    ...designWorkflow.definition,
+    nodes: designWorkflow.definition.nodes.map((node) => {
+      const agent = GRAPH_REVIEW_AGENTS.find(
+        (a) =>
+          (a.id === GRAPH_REVIEW_IDS.designer && node.id === 'designer') ||
+          (a.id === GRAPH_REVIEW_IDS.clarifier && node.id === 'clarifier'),
+      )
+      return agent ? { ...node, agentId: agent.id, agentName: agent.definition.name } : node
+    }),
+  }),
+}

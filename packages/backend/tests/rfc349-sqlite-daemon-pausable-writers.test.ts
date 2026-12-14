@@ -44,6 +44,8 @@ const PAUSABLE_WRITERS = [
   { id: 'after-commit-event-pump', factory: 'afterCommitPumpFactory' },
   // RFC-616：过程度量的文本主题分析队列每拍认领并写回一行分析记录，同样是周期写手。
   { id: 'process-insight', factory: 'processInsightRuntimeFactory' },
+  // RFC-702/703: dispatch and reconciliation pause with the owning session.
+  { id: 'review-experiments', factory: 'reviewExperimentRuntimeFactory' },
   // RFC-633：运行统计投影的四个要执行权的写手——排空循环（写投影行与清标记）、回填（置标记）、
   // 每日保留期清理（删行）、后台统计任务（写任务行）。漏掉任何一个，它都会写穿迁移的冻结窗口。
   { id: 'observation-projection', factory: 'observationProjectionRuntimeFactory' },

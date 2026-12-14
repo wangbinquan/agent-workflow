@@ -63,9 +63,9 @@ function withVersion(
 }
 
 describe('RFC-401 epoch-2 history row bridge', () => {
-  test('each incremental version records its reviewed edge; today they add whole tables or correct an owner', () => {
+  test('each incremental version records its reviewed edge; today they add tables, append the task purpose or correct an owner', () => {
     expect(history.versions[0]!.schemaEdge).toBeNull()
-    // The additive bridge below folds only add-table / add-index / owner-metadata. A later version
+    // The additive bridge folds add-table / add-index / owner-metadata and defaulted tail columns. A later version
     // with another edge kind fails this line on purpose: restoring older backups and resuming
     // migrations across that edge needs its own row bridge, decided by the RFC that adds the edge.
     // RFC-656 added the owner-metadata fold with its four owner corrections (0021–0024).
@@ -79,6 +79,8 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       { kind: 'owner-metadata', tableId: 'user_repository_transport_credentials' },
       { kind: 'owner-metadata', tableId: 'lifecycle_alerts' },
       { kind: 'owner-metadata', tableId: 'lifecycle_repair_audit' },
+      { kind: 'add-column', tableId: 'tasks', column: 'execution_purpose' },
+      { kind: 'add-column', tableId: 'tasks', column: 'relaunch_source_task_id' },
     ])
     expect(history.versions.length).toBeGreaterThan(1)
   })
@@ -217,6 +219,42 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       expect(() =>
         resolvePostgresqlAdditiveRowBridge(historyOf([root, changed]), between(root, changed)),
       ).toThrow(ROW_CHANGED)
+    }
+  })
+
+  test('RFC-702: the old backup supplies the exact row prefix and the database supplies the purpose', () => {
+    const before = history.versions[24]!
+    const after = history.versions[25]!
+    const task = (v: PostgresqlMigrationVersion) => v.contract.tables.find((t) => t.id === 'tasks')!
+    expect(task(after).columns.slice(0, -1)).toEqual([...task(before).columns])
+    expect(task(after).columns.at(-1)).toMatchObject({
+      name: 'execution_purpose',
+      nullable: false,
+      defaultKind: 'literal',
+      providerDefault: { postgresql: "'production'", sqlite: "'production'" },
+    })
+    expect(() => resolvePostgresqlIndexOnlyRowBridge(history, between(before, after))).toThrow(
+      ROW_CHANGED,
+    )
+    for (const contract of [
+      withTable(after.contract, 'tasks', (t) => ({ ...t, columns: t.columns.slice().reverse() })),
+      withTable(after.contract, 'tasks', (t) => ({
+        ...t,
+        columns: t.columns.map((c) =>
+          c.name === 'execution_purpose'
+            ? {
+                ...c,
+                defaultKind: 'none' as const,
+                providerDefault: { sqlite: null, postgresql: null },
+              }
+            : c,
+        ),
+      })),
+    ]) {
+      const changed = { ...after, contract }
+      expect(() =>
+        resolvePostgresqlAdditiveRowBridge(historyOf([before, changed]), between(before, changed)),
+      ).toThrow()
     }
   })
 

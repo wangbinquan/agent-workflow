@@ -1,3 +1,4 @@
+import type { GraphAcceptanceReview } from '@agent-workflow/shared'
 import { Card } from '@/components/Card'
 import { FormSection } from '@/components/FormSection'
 import { NoticeBanner } from '@/components/NoticeBanner'
@@ -11,9 +12,13 @@ import {
 
 export function GraphDesignDelivery({
   progress,
+  review,
+  onReview,
   zh,
 }: {
   progress: GraphDeliveryProgress
+  review?: GraphAcceptanceReview | undefined
+  onReview?: () => void
   zh: boolean
 }) {
   const { delivery, care } = progress
@@ -46,7 +51,7 @@ export function GraphDesignDelivery({
       {zh
         ? '仅凭空记录无法判断是否配置或启动了 CI。需要 CI 看护时，请核对岗位的企业流水线连接。配置后用该岗位新建工作；已有工作保持启动时的配置。'
         : 'An empty record does not establish whether CI is configured or has started. For CI care, check the job’s pipeline connection and start new work with the configured job. Existing work retains the configuration it started with.'}{' '}
-      <a href="/digital-employees/graph-development%403?view=jobs&jobTemplateId=platform%3Agraph-development%3Ajob%3Amr-ci-v2&workItem=collect-pipeline">
+      <a href="/digital-employees/graph-development%404?view=jobs&jobTemplateId=platform%3Agraph-development%3Ajob%3Amr-ci-v3&workItem=collect-pipeline">
         {ended
           ? zh
             ? '为后续工作配置 CI 看护岗位'
@@ -86,6 +91,19 @@ export function GraphDesignDelivery({
       }
     >
       <div className="graph-design__stack">
+        {review && onReview && (
+          <div className="graph-design__actions">
+            <strong>
+              {zh ? '需处理的业务要求' : 'Requirements needing attention'} · {review.attention}
+            </strong>
+            <span>
+              {zh ? '待观察' : 'Awaiting observation'} · {review.waiting}
+            </span>
+            <button type="button" className="btn btn--sm" onClick={onReview}>
+              {zh ? '复核 MR 观察' : 'Review MR observations'}
+            </button>
+          </div>
+        )}
         <NoticeBanner
           tone={next.tone}
           title={next.title}

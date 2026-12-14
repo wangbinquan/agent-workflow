@@ -3,6 +3,9 @@ import type { DigitalEmployeeAgentTemplateCatalogParticipant } from '@/modules/d
 import type { DigitalEmployeePlatformToolCatalogParticipant } from '@/modules/digital-employee/public/types'
 import {
   GRAPH_BUILTIN_AGENTS,
+  GRAPH_REVIEW_AGENTS,
+  GRAPH_REVIEW_IDS,
+  GRAPH_REVIEW_WORKFLOW,
   GRAPH_BUILTIN_IDS,
   GRAPH_BUILTIN_WORKFLOWS,
 } from './builtinResources'
@@ -36,7 +39,10 @@ export function createGraphBuiltinCatalog(input: GraphBuiltinCatalogInput) {
     return records
   }
   function record(value: NonNullable<typeof records>[number]) {
-    const contractRef = { contractId: `graph-development.${value.item}`, version: 1 }
+    const contractRef = {
+      contractId: `graph-development.${value.item}`,
+      version: value.typeRevision === 4 && value.item === 'design-and-clarify' ? 2 : 1,
+    }
     const content = {
       schemaVersion: 1,
       typeRef: { ...GRAPH_EMPLOYEE_TYPE, revision: value.typeRevision ?? 1 },
@@ -91,7 +97,7 @@ export function createGraphBuiltinCatalog(input: GraphBuiltinCatalogInput) {
   const catalog: DigitalEmployeePlatformToolCatalogParticipant & { load(): Promise<void> } = {
     load() {
       return (loading ??= (async () => {
-        for (const resource of GRAPH_BUILTIN_AGENTS) {
+        for (const resource of [...GRAPH_BUILTIN_AGENTS, ...GRAPH_REVIEW_AGENTS]) {
           const existing = await input.agents.get(resource.id)
           if (!existing) await input.agents.createBuiltin(resource.id, resource.definition)
           else if (
@@ -159,13 +165,35 @@ export function createGraphBuiltinCatalog(input: GraphBuiltinCatalogInput) {
         // Each MR-delivery type revision binds its own exact tool registrations over the same
         // implementations (RFC-628 added graph@3); the older registrations stay resolvable for
         // the employees and jobs frozen on them.
+        const workflowV2 = await input.workflows.ensure(
+          GRAPH_REVIEW_IDS.designWorkflow,
+          GRAPH_REVIEW_WORKFLOW,
+        )
+        const implementerV3 = await input.agents.get(GRAPH_REVIEW_IDS.implementer)
+        if (!implementerV3) throw new Error('graph-builtin-implementer-missing')
         const advertised = records.filter((value) => !value.historical)
         records.push(
-          ...[2, 3].flatMap((typeRevision) =>
+          ...[2, 3, 4].flatMap((typeRevision) =>
             advertised.map((value) => ({
               ...value,
               id: value.id.replace(prefix, `${prefix}type-v${typeRevision}:`),
               typeRevision,
+              ...(typeRevision !== 4
+                ? {}
+                : value.item === 'design-and-clarify'
+                  ? {
+                      revision: workflowV2.revision,
+                      implementation: { kind: 'workflow', workflowRef: workflowV2 },
+                    }
+                  : value.item === 'implement-change'
+                    ? {
+                        revision: implementerV3.updatedAt,
+                        implementation: {
+                          kind: 'agent',
+                          agentRef: { id: implementerV3.id, revision: implementerV3.updatedAt },
+                        },
+                      }
+                    : {}),
             })),
           ),
         )
@@ -174,7 +202,7 @@ export function createGraphBuiltinCatalog(input: GraphBuiltinCatalogInput) {
     listJson(refJson, item) {
       const ref = JSON.parse(refJson) as { typeId: string; revision: number }
       return canonicalJson(
-        ref.typeId === GRAPH_EMPLOYEE_TYPE.typeId && [1, 2, 3].includes(ref.revision)
+        ref.typeId === GRAPH_EMPLOYEE_TYPE.typeId && [1, 2, 3, 4].includes(ref.revision)
           ? current()
               .filter(
                 (value) =>
@@ -197,24 +225,28 @@ export function createGraphBuiltinCatalog(input: GraphBuiltinCatalogInput) {
     isPlatformTool: (id) => id.startsWith(prefix),
     resolveCompatibleRevisionJson(sourceRefJson, targetTypeRefJson, workItemRef) {
       // RFC-628: graph@2 employees and jobs bind `type-v2:` tools. Automatic upgrade to graph@3
-      // needs their graph@3 registration of the same tool and work item, or they would stay on
-      // graph@2 and could not start new work. Only that one step is mapped.
+      // RFC-701 also allows both MR revisions to move to the corresponding graph@4 tools.
       const source = JSON.parse(sourceRefJson) as { id: string; revision: number }
       const target = JSON.parse(targetTypeRefJson) as { typeId: string; revision: number }
-      const sourcePrefix = `${prefix}type-v2:`
+      const sourcePrefix = source.id.startsWith(`${prefix}type-v3:`)
+        ? `${prefix}type-v3:`
+        : `${prefix}type-v2:`
       if (
         target.typeId !== GRAPH_EMPLOYEE_TYPE.typeId ||
-        target.revision !== 3 ||
+        !(
+          target.revision === 4 ||
+          (target.revision === 3 && sourcePrefix === `${prefix}type-v2:`)
+        ) ||
         !source.id.startsWith(sourcePrefix)
       )
         return null
-      const successorId = `${prefix}type-v3:${source.id.slice(sourcePrefix.length)}`
+      const successorId = `${prefix}type-v${target.revision}:${source.id.slice(sourcePrefix.length)}`
       const value = current().find(
         (value) =>
           value.id === successorId &&
           value.item === workItemRef &&
           !value.historical &&
-          value.typeRevision === 3,
+          value.typeRevision === target.revision,
       )
       return value ? revisionJson({ id: value.id, revision: value.revision }, value) : null
     },

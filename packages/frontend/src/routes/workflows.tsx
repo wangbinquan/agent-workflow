@@ -5,6 +5,7 @@
 // editing happens on the editor page), mirroring the RFC-164 pattern.
 // Delete / export live in the EDITOR header (RFC-191: no list-level delete).
 
+import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
 import { ResourcePackageImportDialog } from '@/components/ResourcePackageImportDialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createRoute, redirect, useNavigate } from '@tanstack/react-router'
@@ -68,7 +69,6 @@ function WorkflowsPage() {
   const actor = useActor()
   const authoritySettled = actor.status === 'success' && actor.fetchStatus === 'idle'
   const canCreate = usePermission('workflows:create')
-  const canWriteIntent = usePermission('intent:write')
   // RFC-151 PR-3 — shared list shell: query + owner lookup. The delete
   // mutation is unused here since RFC-191 (delete lives in the editor header).
   const { data, isLoading, error, owners } = useResourceList<WorkflowListItem>({
@@ -202,18 +202,24 @@ function WorkflowsPage() {
     <ResourceGalleryPage
       title={t('workflows.title')}
       headerActions={
-        canCreate || canWriteIntent ? (
+        <>
+          <EvaluationEntry />
+          <IntentEntryButton
+            variant="create"
+            hint="workflow"
+            data-testid="workflows-intent-entry"
+          />
+          {canCreate && createAction}
+        </>
+      }
+      emptyAction={
+        canCreate ? (
           <>
-            <IntentEntryButton
-              variant="create"
-              hint="workflow"
-              data-testid="workflows-intent-entry"
-            />
-            {canCreate && createAction}
+            <EvaluationEntry />
+            {createAction}
           </>
         ) : undefined
       }
-      emptyAction={canCreate ? createAction : undefined}
       emptyIcon={WORKFLOW_ICON}
       items={items}
       isLoading={isLoading}

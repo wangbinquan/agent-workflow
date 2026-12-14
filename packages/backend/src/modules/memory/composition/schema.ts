@@ -5,4 +5,5 @@ export {
   memoryDistillJobs,
   memoryScopeMoveEvents,
   memories,
+  reviewChecks,
 } from '../infrastructure/persistence/schema'

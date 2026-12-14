@@ -38,6 +38,7 @@ export interface TaskLaunchParentRow {
   readonly ownerUserId: string | null
   readonly launchOrigin: TaskLaunchOrigin
   readonly catalogVisibility: TaskCatalogVisibility
+  readonly executionPurpose?: 'production' | 'check-trial' | 'evaluation'
   readonly rootTaskId: string | null
   readonly executionLineageId: string | null
   readonly lineageSlotPathJson: string | null
