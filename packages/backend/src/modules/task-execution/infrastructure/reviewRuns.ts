@@ -1,8 +1,4 @@
 import { and, asc, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
-import {
-  isKnownRuntimeKind,
-  runtimeDriverCapabilities,
-} from '@/modules/runtime-management/public/queries'
 import type { ReviewTaskOption } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -13,10 +9,6 @@ import { taskReadColumns } from './taskRepositorySql'
 import { taskMountWorktreePath } from '../domain/taskMountPath'
 import { getExecutionOutcome } from './executionOutcome'
 import { reviewDigest } from '../domain/reviewExperiment'
-
-export function supportsToolFreeReview(protocol: string): boolean {
-  return isKnownRuntimeKind(protocol) && runtimeDriverCapabilities(protocol).toolFreeReview === true
-}
 
 interface RepoIdentity {
   cachedRepoId: string | null

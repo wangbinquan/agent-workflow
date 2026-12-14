@@ -10,10 +10,10 @@ import type {
 import {
   applyTemplate,
   initialPlan,
-  invalidCases,
+  initialCase,
   updateVariant,
-  validPlan,
 } from '@/features/review-experiments/evaluationModel'
+import { evaluationGaps, sampleGap } from '@/features/review-experiments/evaluationGuidance'
 import { ReportView, reportHeadline } from '@/features/review-experiments/EvaluationReport'
 import { api } from '@/api/client'
 import { ImportCheck, OracleFields } from '@/features/review-experiments/EvaluationCases'
@@ -25,8 +25,8 @@ afterEach(cleanup)
 const base: ReviewMethodRef = { id: 'first', revision: 1, digest: 'a'.repeat(64) }
 test('RFC-703 upgrading B keeps C aligned, copies simplification to D and retains the original baseline', () => {
   const initial = initialPlan('owner', base)
-  expect(validPlan(initial)).toBe(false)
-  expect(invalidCases(initial).map((c) => c.key)).toEqual(['Q1'])
+  expect(evaluationGaps(initial, 0, 'owner', false).map((g) => g.field)).toEqual(['name'])
+  expect(evaluationGaps(initial, 1, 'owner', false).map((g) => g.sample)).toEqual(['Q1'])
   const v = applyTemplate(initial, 'upgrade', true)
   expect(v.variants.map((r) => r.key)).toEqual(['A', 'B', 'C', 'D'])
   const upgraded = updateVariant(v, {
@@ -42,6 +42,77 @@ test('RFC-703 upgrading B keeps C aligned, copies simplification to D and retain
     'unneeded review',
   ])
   expect(applyTemplate(result, 'combined').variants.map((r) => r.key)).toEqual(['A', 'C'])
+})
+test('RFC-703 the next field follows each sample and the exact missing reviewer-only finding', () => {
+  const spec = initialPlan('owner')
+  const first = spec.cases[0]!
+  const second = initialCase('owner', 2)
+  spec.cases.push(second)
+  second.title = 'Delivery'
+  expect(evaluationGaps(spec, 1, 'owner', true)).toEqual([
+    { field: 'title', sample: 'Q1', label: 'Q1 · 题目名称' },
+    { field: 'scenario', sample: 'Q2', label: 'Q2 · 场景' },
+  ])
+  Object.assign(first, {
+    title: 'A',
+    scenario: 'Counterexample',
+    input: 'Send a notice',
+    target: { taskId: 'task', repoId: 'repo', paths: [] },
+  })
+  first.oracle.applies = 'Subscribed'
+  first.oracle.basis = 'contract'
+  first.oracle.issues[0]!.description = 'First finding'
+  first.oracle.issues.push({ id: 'second', severity: 'required', description: '' })
+  expect(sampleGap(first, false)?.label).toBe('Q1 · Candidate files')
+  first.target.paths = ['notify.ts']
+  expect(sampleGap(first, true)?.field).toBe('preFixVerified')
+  first.preFixVerified = true
+  expect(sampleGap(first, false)?.field).toBe('oracle.issues.1')
+  first.oracle.issues[1]!.description = 'Second finding'
+  expect(sampleGap(first, true)).toBeUndefined()
+  first.oracle.normal = true
+  first.oracle.issues = []
+  expect(sampleGap(first, true)).toBeUndefined()
+  first.target.paths = ['a'.repeat(1001)]
+  expect(sampleGap(first, true)?.field).toBe('target.paths')
+})
+
+test('RFC-703 missing controls are named on the step where they can be corrected', () => {
+  const v = initialPlan('owner')
+  v.name = 'Improvement'
+  v.declared = []
+  v.policy.requiredSteps = ['x'.repeat(201)]
+  expect(evaluationGaps(v, 0, 'owner', false).map((g) => g.field)).toEqual([
+    'A',
+    'B',
+    'declared',
+    'requiredSteps',
+  ])
+  v.datasetRevision = 0
+  expect(evaluationGaps(v, 1, 'owner', true)[0]?.label).toBe('题集版本')
+  const plan = initialPlan('owner', base)
+  plan.name = 'Ready'
+  plan.reviewerId = 'owner'
+  const item = plan.cases[0]!
+  Object.assign(item, {
+    title: 'First',
+    scenario: 'Notification',
+    input: 'Send',
+    target: { taskId: 'test', repoId: 'repo', paths: ['n.ts'] },
+    preFixVerified: true,
+  })
+  Object.assign(item.oracle, { normal: true, issues: [], applies: 'Active', basis: 'Acceptance' })
+  plan.policy.totalTokens = 1000000001
+  plan.policy.totalDurationMs = 2147483648
+  expect(evaluationGaps(plan, 2, 'owner', true).map((g) => g.label)).toEqual([
+    '另选一名复核人',
+    '总 Token 上限',
+    '总时长上限',
+  ])
+  plan.policy.totalTokens = 1000000000
+  plan.policy.totalDurationMs = 2147483647
+  plan.reviewerId = 'reviewer'
+  expect(evaluationGaps(plan, 2, 'owner', false)).toHaveLength(0)
 })
 test('RFC-703 a missing result is separate from the arithmetic difference, Chinese and English', () => {
   const data = {

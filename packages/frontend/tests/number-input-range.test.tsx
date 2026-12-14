@@ -167,12 +167,12 @@ describe('RFC-290 NumberInput range hint', () => {
     // RFC-323 retires the four bounded fields from the hidden generic Adapter
     // editor; RFC-349 adds four bounded migration controls. Every remaining
     // authoring field keeps its hint.
-    // RFC-703 adds five bounded evaluation and budget controls with visible hints.
+    // RFC-703 includes per-attempt and total limits, plus repeat, retry and stop counts.
     expect(
       bounded.filter(({ file }) => file.startsWith('features/review-experiments/')),
-    ).toHaveLength(5)
-    expect(bounded).toHaveLength(40)
-    expect(bounded.length - optedOut.length).toBe(39)
+    ).toHaveLength(7)
+    expect(bounded).toHaveLength(42)
+    expect(bounded.length - optedOut.length).toBe(41)
     expect(optedOut.map(({ file }) => file)).toEqual(['components/Pagination.tsx'])
   })
 })

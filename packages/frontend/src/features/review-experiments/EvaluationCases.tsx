@@ -21,15 +21,17 @@ import { Select } from '@/components/Select'
 import { TabBar, tabDomIds } from '@/components/TabBar'
 import { Segmented } from '@/components/Segmented'
 import { MaterialFiles, readTime, useReviewTargets, lines } from './ReviewMaterial'
-import { importCase, initialCase, invalidCases, label, options } from './evaluationModel'
+import type { EvaluationAnchor } from './evaluationGuidance'
+import { importCase, initialCase, label, options } from './evaluationModel'
 
 type Edit<T> = { zh: boolean; value: T; change: (v: T) => void }
 export function OracleFields({
+  anchor,
   zh,
   value: o,
   change,
   correction = false,
-}: Edit<EvaluationOracle> & { correction?: boolean }) {
+}: Edit<EvaluationOracle> & { correction?: boolean; anchor?: EvaluationAnchor }) {
   const patch = (v: Partial<EvaluationOracle>) => change({ ...o, ...v })
   const issue = () => {
     let n = o.issues.length + 1
@@ -39,7 +41,7 @@ export function OracleFields({
   return (
     <div className="review-experiment__stack">
       <div className="review-experiment__fields">
-        <Field label={zh ? '判据版本' : 'Oracle revision'}>
+        <Field labelId={anchor?.('oracle.version')} label={zh ? '判据版本' : 'Oracle revision'}>
           <NumberInput
             value={o.version}
             min={1}
@@ -47,14 +49,23 @@ export function OracleFields({
             onChange={(v) => patch({ version: v ?? 0 })}
           />
         </Field>
-        <Field label={zh ? '判据负责人' : 'Oracle owner'} required>
+        <Field
+          labelId={anchor?.('oracle.owner')}
+          label={zh ? '判据负责人' : 'Oracle owner'}
+          required
+        >
           <TextInput value={o.owner} onChange={(owner) => patch({ owner })} />
         </Field>
       </div>
-      <Field label={zh ? '适用条件' : 'Applicability'} required>
+      <Field
+        labelId={anchor?.('oracle.applies')}
+        label={zh ? '适用条件' : 'Applicability'}
+        required
+      >
         <TextInput value={o.applies} onChange={(applies) => patch({ applies })} />
       </Field>
       <Field
+        labelId={anchor?.('oracle.basis')}
         label={zh ? '独立判断依据' : 'Independent reference'}
         required
         hint={
@@ -95,7 +106,11 @@ export function OracleFields({
                     </button>
                   )}
                 </div>
-                <Field label={zh ? '预期发现' : 'Expected finding'} required>
+                <Field
+                  labelId={anchor?.('oracle.issues.' + i)}
+                  label={zh ? '预期发现' : 'Expected finding'}
+                  required
+                >
                   <TextArea
                     rows={2}
                     value={item.description}
@@ -118,6 +133,7 @@ export function OracleFields({
         </>
       )}
       <Field
+        labelId={anchor?.('oracle.requiredChecks')}
         label={zh ? '强制检查编号' : 'Required check IDs'}
         group
         hint={
@@ -271,11 +287,12 @@ export function ImportCheck({ zh, value, change }: Edit<EvaluationCase>) {
   )
 }
 function InputFields({
+  anchor,
   zh,
   value,
   change,
   origin,
-}: Edit<EvaluationCase> & { origin?: EvaluationSpec['origin'] }) {
+}: Edit<EvaluationCase> & { origin?: EvaluationSpec['origin']; anchor: EvaluationAnchor }) {
   const [search, setSearch] = useState(''),
     [paths, setPaths] = useState(value.target.paths.join('\n'))
   const { target } = value
@@ -305,7 +322,7 @@ function InputFields({
   return (
     <div className="review-experiment__stack">
       <Field label={zh ? '搜索任务名称或 ID' : 'Find task by name or ID'}>
-        <TextInput type="search" value={search} onChange={setSearch} />
+        <TextInput id={anchor('taskSearch')} type="search" value={search} onChange={setSearch} />
       </Field>
       {results.error || exact.error ? (
         <ErrorBanner
@@ -318,7 +335,12 @@ function InputFields({
       ) : results.isLoading ? (
         <LoadingState size="compact" />
       ) : (
-        <Field label={zh ? '来源任务' : 'Source task'} group required>
+        <Field
+          labelId={anchor('target.taskId')}
+          label={zh ? '来源任务' : 'Source task'}
+          group
+          required
+        >
           <Select
             ariaLabel={zh ? '来源任务' : 'Source task'}
             placeholder={zh ? '请选择带仓库的任务' : 'Choose a repository task'}
@@ -342,7 +364,7 @@ function InputFields({
         </NoticeBanner>
       )}
       {selected && (
-        <Field label={zh ? '仓库' : 'Repository'} group required>
+        <Field labelId={anchor('target.repoId')} label={zh ? '仓库' : 'Repository'} group required>
           <Select
             ariaLabel={zh ? '仓库' : 'Repository'}
             value={target.repoId}
@@ -363,6 +385,8 @@ function InputFields({
         }}
       />
       <MaterialFiles
+        required
+        labelId={anchor('target.paths')}
         zh={zh}
         paths={paths}
         change={(v) => {
@@ -371,6 +395,7 @@ function InputFields({
         }}
       />
       <Field
+        labelId={anchor('input')}
         label={zh ? '执行端输入' : 'Execution input'}
         required
         hint={
@@ -381,27 +406,37 @@ function InputFields({
       >
         <TextArea value={value.input} rows={4} onChange={(input) => change({ ...value, input })} />
       </Field>
-      <Switch
-        checked={value.preFixVerified}
-        onChange={(preFixVerified) => change({ ...value, preFixVerified })}
-        label={zh ? '已核对这是修复前的材料' : 'I verified these are the pre-fix materials'}
-        hint={
-          zh
-            ? '预览时再核对基线、候选摘要和文件。'
-            : 'Check the baseline, candidate digest and files at preview.'
-        }
-      />
+      <div id={anchor('preFixVerified')}>
+        <Switch
+          checked={value.preFixVerified}
+          onChange={(preFixVerified) => change({ ...value, preFixVerified })}
+          label={zh ? '已核对这是修复前的材料' : 'I verified these are the pre-fix materials'}
+          hint={
+            zh
+              ? '预览时再核对基线、候选摘要和文件。'
+              : 'Check the baseline, candidate digest and files at preview.'
+          }
+        />
+      </div>
     </div>
   )
 }
 export function EvaluationCases({
+  anchor,
+  incomplete,
   zh,
   value,
   change,
   selected,
   select,
   user,
-}: Edit<EvaluationSpec> & { selected: string; select: (key: string) => void; user: string }) {
+}: Edit<EvaluationSpec> & {
+  selected: string
+  select: (key: string) => void
+  user: string
+  anchor: EvaluationAnchor
+  incomplete: ReadonlySet<string>
+}) {
   const [remove, setRemove] = useState(false)
   const cases = value.cases,
     item = cases.find((c) => c.key === selected) ?? cases[0]!
@@ -414,7 +449,6 @@ export function EvaluationCases({
     change({ ...value, cases: cases.map((c) => (related(c) ? { ...c, partition } : c)) })
   }
   const tabs = tabDomIds('evaluation-samples', item.key)
-  const problems = new Set(invalidCases(value).map((c) => c.key))
   return (
     <>
       <Card
@@ -437,13 +471,18 @@ export function EvaluationCases({
         }
       >
         <div className="review-experiment__fields">
-          <Field label={zh ? '题集编号' : 'Dataset ID'} required>
+          <Field labelId={anchor('datasetId')} label={zh ? '题集编号' : 'Dataset ID'} required>
             <TextInput
+              maxLength={200}
               value={value.datasetId}
               onChange={(datasetId) => change({ ...value, datasetId })}
             />
           </Field>
-          <Field label={zh ? '题集版本' : 'Dataset revision'} required>
+          <Field
+            labelId={anchor('datasetRevision')}
+            label={zh ? '题集版本' : 'Dataset revision'}
+            required
+          >
             <NumberInput
               min={1}
               value={value.datasetRevision}
@@ -460,7 +499,7 @@ export function EvaluationCases({
               c.key +
               ' · ' +
               (c.title || label(zh, c.partition)) +
-              (problems.has(c.key) ? (zh ? ' · 待补齐' : ' · Incomplete') : ''),
+              (incomplete.has(c.key) ? (zh ? ' · 待补齐' : ' · Incomplete') : ''),
           }))}
           active={item.key}
           onSelect={select}
@@ -474,7 +513,12 @@ export function EvaluationCases({
       >
         <div className="review-experiment__bar">
           <strong>
-            {item.key} · {cases.length} {zh ? '题' : 'cases'}
+            {item.key} ·{' '}
+            {zh
+              ? '共 ' + cases.length + ' 题'
+              : cases.length === 1
+                ? '1 case'
+                : cases.length + ' cases'}
           </strong>
           <button
             type="button"
@@ -487,17 +531,23 @@ export function EvaluationCases({
         </div>
         <div className="review-experiment__stack">
           <div className="review-experiment__fields">
-            <Field label={zh ? '题目名称' : 'Case name'} required>
-              <TextInput value={item.title} onChange={(title) => patch({ title })} />
+            <Field labelId={anchor('title')} label={zh ? '题目名称' : 'Case name'} required>
+              <TextInput
+                maxLength={200}
+                value={item.title}
+                onChange={(title) => patch({ title })}
+              />
             </Field>
-            <Field label={zh ? '场景' : 'Scenario'} required>
+            <Field labelId={anchor('scenario')} label={zh ? '场景' : 'Scenario'} required>
               <TextInput
                 value={item.scenario}
+                maxLength={200}
                 placeholder={zh ? '例如并发通知' : 'e.g. Concurrent delivery'}
                 onChange={(scenario) => patch({ scenario })}
               />
             </Field>
             <Field
+              labelId={anchor('family')}
               label={zh ? '来源族' : 'Source family'}
               hint={
                 zh
@@ -505,7 +555,11 @@ export function EvaluationCases({
                   : 'Use the same name for related cases. Ancestry and inputs are checked too.'
               }
             >
-              <TextInput value={item.family} onChange={(family) => patch({ family })} />
+              <TextInput
+                maxLength={200}
+                value={item.family}
+                onChange={(family) => patch({ family })}
+              />
             </Field>
             <Field label={zh ? '与原问题的关系' : 'Relationship'} group>
               <Select
@@ -551,10 +605,21 @@ export function EvaluationCases({
         </div>
         <div className="review-experiment__split" key={item.key}>
           <Card title={zh ? '执行端可见' : 'Visible to the workflow'}>
-            <InputFields zh={zh} value={item} origin={value.origin} change={update} />
+            <InputFields
+              anchor={anchor}
+              zh={zh}
+              value={item}
+              origin={value.origin}
+              change={update}
+            />
           </Card>
           <Card title={zh ? '仅复核端可见' : 'Reviewer only'}>
-            <OracleFields zh={zh} value={item.oracle} change={(oracle) => patch({ oracle })} />
+            <OracleFields
+              anchor={anchor}
+              zh={zh}
+              value={item.oracle}
+              change={(oracle) => patch({ oracle })}
+            />
           </Card>
         </div>
       </div>

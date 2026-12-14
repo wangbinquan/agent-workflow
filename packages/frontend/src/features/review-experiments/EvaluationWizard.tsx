@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   EvaluationDimensionSchema,
@@ -31,25 +31,25 @@ import {
 } from './ReviewMaterial'
 import type { EvaluationActions } from './EvaluationWorkspace'
 import { EvaluationCases } from './EvaluationCases'
+import { evaluationGaps, type EvaluationAnchor, type EvaluationGap } from './evaluationGuidance'
 import {
   evaluationBase,
   applyTemplate,
   updateVariant,
-  invalidCases,
   methodRef,
   options,
   label,
   duration,
   money,
-  validPlan,
 } from './evaluationModel'
 
 interface Editor {
+  anchor: EvaluationAnchor
   zh: boolean
   value: EvaluationSpec
   change: (s: EvaluationSpec) => void
 }
-function Variants({ zh, value: v, change }: Editor) {
+function Variants({ anchor, zh, value: v, change }: Editor) {
   const methods = useReviewMethods()
   const checks = v.cases.filter((c) => c.checkRef && c.partition === 'development')
   const hasD = v.variants.some((row) => row.key === 'D')
@@ -99,7 +99,7 @@ function Variants({ zh, value: v, change }: Editor) {
         </Card>
       )}
       <div className="review-experiment__fields">
-        <Field label={zh ? '批次名称' : 'Evaluation name'} required>
+        <Field labelId={anchor('name')} label={zh ? '批次名称' : 'Evaluation name'} required>
           <TextInput
             value={v.name}
             maxLength={200}
@@ -172,7 +172,7 @@ function Variants({ zh, value: v, change }: Editor) {
                 )
               }
             >
-              <div className="review-experiment__stack">
+              <div className="review-experiment__stack" id={anchor(row.key)}>
                 <MethodPicker
                   label={row.key + ' · ' + (zh ? '检视工作流' : 'Review workflow')}
                   zh={zh}
@@ -189,6 +189,7 @@ function Variants({ zh, value: v, change }: Editor) {
                 {canEdit && (
                   <>
                     <Field
+                      labelId={anchor(row.key + '.add')}
                       label={zh ? '追加提示' : 'Append instructions'}
                       hint={
                         zh
@@ -198,13 +199,18 @@ function Variants({ zh, value: v, change }: Editor) {
                     >
                       <TextArea
                         rows={3}
+                        maxLength={20000}
                         value={row.add}
                         onChange={(add) => change(updateVariant(v, { ...row, add }))}
                       />
                     </Field>
-                    <Field label={zh ? '移除一段原文' : 'Remove exact passage'}>
+                    <Field
+                      labelId={anchor(row.key + '.remove')}
+                      label={zh ? '移除一段原文' : 'Remove exact passage'}
+                    >
                       <TextArea
                         rows={2}
+                        maxLength={20000}
                         value={row.remove}
                         onChange={(remove) => change(updateVariant(v, { ...row, remove }))}
                       />
@@ -247,7 +253,7 @@ function Variants({ zh, value: v, change }: Editor) {
       </div>
       <Card title={zh ? '允许变化的内容' : 'Declared variables'}>
         <div className="review-experiment__stack">
-          <div className="review-experiment__actions">
+          <div className="review-experiment__actions" id={anchor('declared')}>
             {EvaluationDimensionSchema.options.map((key) => (
               <Switch
                 key={key}
@@ -263,6 +269,7 @@ function Variants({ zh, value: v, change }: Editor) {
             ))}
           </div>
           <Field
+            labelId={anchor('requiredSteps')}
             label={zh ? '必须保留的步骤或断言' : 'Required step IDs or exact assertions'}
             group
             hint={
@@ -283,6 +290,7 @@ function Variants({ zh, value: v, change }: Editor) {
   )
 }
 function PlanBudget({
+  anchor,
   zh,
   value: v,
   change,
@@ -296,6 +304,17 @@ function PlanBudget({
     change({ ...v, policy: { ...policy, ...fields } })
   const cells = v.variants.length * v.cases.length * policy.repeats
   const attempts = cells * (1 + policy.retries)
+  const all = {
+    totalDurationMs: attempts * policy.budget.maxDurationMs,
+    totalTokens: attempts * policy.budget.maxTotalTokens,
+  }
+  const rules = EvaluationSpecSchema.shape.policy.shape
+  const canCover =
+    rules.totalDurationMs.safeParse(all.totalDurationMs).success &&
+    rules.totalTokens.safeParse(all.totalTokens).success &&
+    rules.budget.safeParse(policy.budget).success &&
+    rules.repeats.safeParse(policy.repeats).success &&
+    rules.retries.safeParse(policy.retries).success
   return (
     <>
       <Card title={zh ? '运行与费用' : 'Runs and budget'}>
@@ -306,7 +325,7 @@ function PlanBudget({
             {attempts} {zh ? '次' : 'runs'}
           </strong>
           <div className="review-experiment__fields">
-            <Field label={zh ? '每题重复次数' : 'Repeats per case'}>
+            <Field labelId={anchor('repeats')} label={zh ? '每题重复次数' : 'Repeats per case'}>
               <NumberInput
                 min={1}
                 max={10}
@@ -314,7 +333,10 @@ function PlanBudget({
                 onChange={(n) => patch({ repeats: n ?? 0 })}
               />
             </Field>
-            <Field label={zh ? '每格额外重试上限' : 'Extra retries per cell'}>
+            <Field
+              labelId={anchor('retries')}
+              label={zh ? '每格额外重试上限' : 'Extra retries per cell'}
+            >
               <NumberInput
                 min={0}
                 max={3}
@@ -323,6 +345,7 @@ function PlanBudget({
               />
             </Field>
             <Field
+              labelId={anchor('stopAfterFailures')}
               label={zh ? '失败多少次后停止' : 'Stop after failures'}
               hint={zh ? '0 表示不提前停止。' : '0 disables early stopping.'}
             >
@@ -356,18 +379,35 @@ function PlanBudget({
               </div>
             </Field>
           )}
-          <RunBudget zh={zh} budget={policy.budget} onChange={(budget) => patch({ budget })} />
+          <RunBudget
+            anchor={anchor}
+            zh={zh}
+            budget={policy.budget}
+            onChange={(budget) => patch({ budget })}
+          />
           <div className="review-experiment__fields">
-            <Field label={zh ? '总时长上限（秒）' : 'Total seconds'}>
+            <Field
+              labelId={anchor('totalDurationMs')}
+              label={zh ? '总时长上限（秒）' : 'Total seconds'}
+            >
               <NumberInput
                 min={1}
+                max={
+                  rules.totalDurationMs.maxValue
+                    ? Math.floor(rules.totalDurationMs.maxValue / 1000)
+                    : undefined
+                }
                 value={policy.totalDurationMs / 1000}
                 onChange={(n) => patch({ totalDurationMs: (n ?? 0) * 1000 })}
               />
             </Field>
-            <Field label={zh ? '总 Token 上限' : 'Total token limit'}>
+            <Field
+              labelId={anchor('totalTokens')}
+              label={zh ? '总 Token 上限' : 'Total token limit'}
+            >
               <NumberInput
                 min={1}
+                max={rules.totalTokens.maxValue ?? undefined}
                 value={policy.totalTokens}
                 onChange={(n) => patch({ totalTokens: n ?? 0 })}
               />
@@ -377,19 +417,19 @@ function PlanBudget({
             <button
               className="btn btn--sm"
               type="button"
-              onClick={() =>
-                patch({
-                  totalDurationMs: attempts * policy.budget.maxDurationMs,
-                  totalTokens: attempts * policy.budget.maxTotalTokens,
-                })
-              }
+              disabled={!canCover}
+              onClick={() => patch(all)}
             >
               {zh ? '按所有尝试计算预算' : 'Cover all attempts'}
             </button>
             <span className="review-experiment__meta">
-              {zh
-                ? '按每次上限预留，剩余额度不够时停止派发。'
-                : 'Each attempt reserves its limit. Dispatch stops when the balance is too low.'}
+              {!canCover
+                ? zh
+                  ? '无法覆盖所有尝试。请检查重复和重试次数、每次预算，或在上面的范围内手动填写总预算。'
+                  : 'Check repeats, retries and per-run limits, or enter a total within the ranges above.'
+                : zh
+                  ? '按每次上限预留，剩余额度不够时停止派发。'
+                  : 'Each attempt reserves its limit. Dispatch stops when the balance is too low.'}
             </span>
           </div>
         </div>
@@ -408,7 +448,7 @@ function PlanBudget({
                 ['maxAdditionalFalsePositives', zh ? '新增误报上限' : 'Additional false positives'],
               ] as const
             ).map(([k, title]) => (
-              <Field label={title} key={k}>
+              <Field labelId={anchor(k)} label={title} key={k}>
                 <NumberInput
                   min={k === 'minPairs' ? 1 : 0}
                   value={policy[k]}
@@ -418,6 +458,7 @@ function PlanBudget({
             ))}
           </div>
           <Field
+            labelId={anchor('reviewerId')}
             label={zh ? '独立复核人' : 'Independent reviewer'}
             required
             group
@@ -587,48 +628,42 @@ export function EvaluationWizard({
     summary = useRef<HTMLDivElement>(null)
   const command = useReviewCommand(),
     execution = useExecutionAvailability('task')
-  const invalid = invalidCases(value)
   const steps = [
     { key: 'change', title: zh ? '选改法' : 'Select change' },
     { key: 'samples', title: zh ? '选样本' : 'Choose samples' },
     { key: 'run', title: zh ? '确认运行' : 'Review and run' },
   ]
-  const missing0 = !value.name.trim()
-    ? zh
-      ? '请填写批次名称'
-      : 'Name the evaluation'
-    : value.variants.some((v) => !v.method.digest)
-      ? zh
-        ? '请为每个变体选择检视工作流'
-        : 'Select a review workflow for each variant'
-      : !value.declared.length
-        ? zh
-          ? '请选择允许变化的内容'
-          : 'Declare at least one variable'
-        : ''
-  const missing1 =
-    !value.datasetId.trim() || value.datasetRevision < 1
-      ? zh
-        ? '请填写题集编号与版本'
-        : 'Enter dataset ID and revision'
-      : invalid.length
-        ? zh
-          ? '补齐样本、判据与修复前确认'
-          : 'Complete the input, oracle and pre-fix confirmation'
-        : ''
-  const missing = [
-    missing0,
-    missing1,
-    !value.reviewerId || value.reviewerId === user
-      ? zh
-        ? '请另选一名复核人'
-        : 'Select a different reviewer'
-      : validPlan(value)
-        ? ''
-        : (zh ? '检查字段取值和范围' : 'Check these fields and limits') +
-          ' · ' +
-          EvaluationSpecSchema.safeParse(value).error?.issues[0]?.path.join(' / '),
-  ][step]
+  const scope = useId()
+  const anchor: EvaluationAnchor = (field) => scope + '-' + field
+  const gaps = evaluationGaps(value, step, user, zh)
+  const missing = gaps.length > 0
+  const incomplete = new Set(gaps.flatMap((gap) => (gap.sample ? [gap.sample] : [])))
+  const currentGap = gaps.find((g) => g.sample === selected)
+  const shown = gaps.slice(0, 5)
+  if (currentGap && !shown.includes(currentGap)) shown[4] = currentGap
+  function focusField(field: string) {
+    // Field labels carry a scoped ID. Selects and switches expose their focusable
+    // controls through the same field, including those in a nested check dialog.
+    const marker = document.getElementById(anchor(field))
+    const group = marker?.closest('.form-field') ?? marker
+    const input =
+      group?.querySelector<HTMLElement>(
+        'input:not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)',
+      ) ?? group?.querySelector<HTMLElement>('button:not(:disabled), summary')
+    const target =
+      input ?? (field.startsWith('target.') ? document.getElementById(anchor('taskSearch')) : null)
+    if (target && heading.current?.contains(target)) {
+      target.focus({ preventScroll: true })
+      target.scrollIntoView({ block: 'center', inline: 'nearest' })
+    } else {
+      heading.current?.focus()
+    }
+  }
+  function follow(gap: EvaluationGap) {
+    if (gap.field === 'previous') return jump(1)
+    if (gap.sample) select(gap.sample)
+    requestAnimationFrame(() => focusField(gap.field))
+  }
   function change(next: EvaluationSpec) {
     setValue(next)
     setDirty(true)
@@ -640,7 +675,7 @@ export function EvaluationWizard({
     setStep(n)
     requestAnimationFrame(() => {
       heading.current?.focus()
-      heading.current?.scrollIntoView({ block: 'start' })
+      heading.current?.closest('.stepper')?.scrollIntoView({ block: 'start' })
     })
   }
   function locate(field: string) {
@@ -685,7 +720,7 @@ export function EvaluationWizard({
         className="btn"
         type="button"
         data-testid="evaluation-preview"
-        disabled={!!missing || command.busy}
+        disabled={missing || command.busy}
         onClick={() => void resolve()}
       >
         {preview
@@ -731,27 +766,40 @@ export function EvaluationWizard({
       finalActions={actions}
       rootTestid="evaluation-wizard"
     >
-      <div ref={heading} tabIndex={-1} className="review-experiment" key={step}>
-        {!!missing && (
+      <div
+        ref={heading}
+        role="group"
+        aria-label={steps[step]?.title}
+        tabIndex={-1}
+        className="review-experiment"
+        key={step}
+      >
+        {missing && (
           <NoticeBanner tone="info">
-            {missing}
-            {step === 1 &&
-              invalid.map((c) => (
+            <div className="review-experiment__actions">
+              <span>{zh ? '请核对以下内容' : 'Check these fields'}</span>
+              {shown.map((gap) => (
                 <button
-                  key={c.key}
+                  key={gap.sample ?? gap.field}
                   type="button"
-                  className="btn btn--xs"
-                  onClick={() => select(c.key)}
+                  className="btn btn--sm"
+                  onClick={() => follow(gap)}
                 >
-                  {c.key}
+                  {gap.label}
                 </button>
               ))}
+              {gaps.length > 5 && (
+                <span>{zh ? '另有 ' + (gaps.length - 5) + ' 项' : gaps.length - 5 + ' more'}</span>
+              )}
+            </div>
           </NoticeBanner>
         )}
         {step === 0 ? (
-          <Variants zh={zh} value={value} change={change} />
+          <Variants anchor={anchor} zh={zh} value={value} change={change} />
         ) : step === 1 ? (
           <EvaluationCases
+            anchor={anchor}
+            incomplete={incomplete}
             zh={zh}
             value={value}
             change={change}
@@ -763,6 +811,7 @@ export function EvaluationWizard({
           <>
             <Card as="fieldset" disabled={command.busy}>
               <PlanBudget
+                anchor={anchor}
                 zh={zh}
                 value={value}
                 change={change}

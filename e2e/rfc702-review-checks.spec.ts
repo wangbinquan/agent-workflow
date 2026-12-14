@@ -271,6 +271,8 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await page.getByRole('button', { name: /View check/ }).press('Enter')
     await expect(page.getByText('Active and selected revisions')).toBeVisible()
     await expect(page.getByRole('button', { name: /Try active revision v2/ })).toBeVisible()
+    // Drafts are not evidence for a comparison. Only the confirmed revision may be reused.
+    await expect(page.getByRole('button', { name: 'Try a change' })).toHaveCount(0)
     const live = await api<ReviewCheckDetail>(path + '/actions', {
       requestId: randomUUID(),
       action: 'confirm',
@@ -302,10 +304,62 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     const result = await read()
     expect(result.receipt.output?.actual).toBe('sent one')
     expect(result.receipt.taskId).not.toBe(target.taskId)
-    expect((await api<ReviewCheckDetail>(path)).stats.automatic).toBe(1)
+    const beforeComparison = await api<ReviewCheckDetail>(path)
+    expect(beforeComparison.stats.automatic).toBe(1)
+    // Open a comparison from the confirmed repository check. Preserve the
+    // independent oracle on the reviewer side and never promote the original
+    // example to the holdout set. Leaving this draft must return to the check.
+    await page.reload()
+    const compare = page.getByRole('button', { name: 'Try a change', exact: true })
+    await compare.press('Enter')
+    const wizard = page.getByRole('dialog', { name: 'New comparison' })
+    await expect(wizard.getByRole('textbox', { name: /Evaluation name/ })).toHaveValue(live.name)
+    await wizard.getByRole('combobox', { name: 'A · Review workflow' }).press('Enter')
+    await page
+      .getByRole('option', { name: new RegExp('workflow-' + tag) })
+      .first()
+      .click()
+    await wizard.getByRole('textbox', { name: /Append instructions/ }).fill('Compare deliveries')
+    await wizard.getByTestId('stepper-next').press('Enter')
+    await expect(
+      wizard.getByText('Linked check · v' + live.activeRevision + ' · ' + live.id),
+    ).toBeVisible()
+    await expect(wizard.getByRole('combobox', { name: 'Relationship' })).toContainText('Original')
+    await expect(wizard.getByRole('radio', { name: 'Development' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    const executionInput = wizard.getByRole('textbox', { name: /Execution input/ })
+    await expect(executionInput).toHaveValue('notifications-missing')
+    await expect(wizard.getByRole('textbox', { name: /Independent reference/ })).toHaveValue(
+      'ORACLE-ONLY-MARKER',
+    )
+    await expect(wizard.getByRole('textbox', { name: /Expected finding/ })).toHaveValue(
+      'Two deliveries',
+    )
+    await wizard.getByRole('button', { name: 'Q1 · Candidate files' }).press('Enter')
+    const paths = wizard.getByRole('textbox', { name: /Candidate files/ })
+    await expect(paths).toBeFocused()
+    await paths.fill('notify.ts')
+    await wizard.getByRole('button', { name: 'Q1 · Confirm pre-fix materials' }).press('Enter')
+    await expect(
+      wizard.getByRole('checkbox', { name: /I verified these are the pre-fix materials/ }),
+    ).toBeFocused()
+    await wizard.screenshot({ path: test.info().outputPath('confirmed-check-comparison.png') })
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Keep editing' }).press('Enter')
+    await expect(executionInput).toHaveValue('notifications-missing')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Discard', exact: true }).press('Enter')
+    await expect(wizard).toHaveCount(0)
+    await expect(compare).toBeFocused()
+    await expect(page.getByRole('button', { name: /Try active revision v3/ })).toBeVisible()
+    const afterComparison = await api<ReviewCheckDetail>(path)
+    expect(afterComparison.version).toBe(beforeComparison.version)
+    expect(afterComparison.stats).toEqual(beforeComparison.stats)
+
     // Disable while a manual receipt from a previous revision is still in
     // the history. Read back both the workflow and the independent finding.
-    await page.reload()
     await page.getByRole('combobox', { name: 'Action', exact: true }).press('Enter')
     await page.getByRole('option', { name: 'Disable', exact: true }).click()
     await page.getByRole('textbox', { name: /^Reason/ }).fill('Retire after verification')

@@ -1,7 +1,5 @@
 import {
   defaultEvaluationPolicy,
-  EvaluationCaseSchema,
-  EvaluationSpecSchema,
   type EvaluationCase,
   type EvaluationOracle,
   type EvaluationCheckRef,
@@ -294,15 +292,6 @@ export function updateVariant(spec: EvaluationSpec, next: EvaluationVariant) {
     }),
   }
 }
-export function invalidCases(spec: EvaluationSpec) {
-  return spec.cases.filter(
-    (item) =>
-      !item.preFixVerified ||
-      !item.target.paths.length ||
-      !EvaluationCaseSchema.safeParse(item).success,
-  )
-}
-export const validPlan = (spec: EvaluationSpec) => EvaluationSpecSchema.safeParse(spec).success
 export const activeStatus = (status: string) => ['queued', 'running', 'stopping'].includes(status)
 export const money = (amount: number | null) =>
   amount === null

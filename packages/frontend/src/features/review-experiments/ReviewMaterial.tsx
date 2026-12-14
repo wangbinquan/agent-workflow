@@ -267,17 +267,19 @@ export function term(zh: boolean, key: string) {
   return [name, ...rest].join(' · ')
 }
 export function RunBudget({
+  anchor,
   budget,
   onChange,
   zh,
 }: {
+  anchor?: (field: string) => string
   budget: ReviewBudget
   onChange: (budget: ReviewBudget) => void
   zh: boolean
 }) {
   return (
     <div className="review-experiment__fields">
-      <Field label={zh ? '每次限时（秒）' : 'Seconds per run'}>
+      <Field labelId={anchor?.('maxDurationMs')} label={zh ? '每次限时（秒）' : 'Seconds per run'}>
         <NumberInput
           min={1}
           max={86400}
@@ -285,7 +287,7 @@ export function RunBudget({
           onChange={(n) => onChange({ ...budget, maxDurationMs: (n ?? 0) * 1000 })}
         />
       </Field>
-      <Field label={zh ? '每次 Token 上限' : 'Tokens per run'}>
+      <Field labelId={anchor?.('maxTotalTokens')} label={zh ? '每次 Token 上限' : 'Tokens per run'}>
         <NumberInput
           min={1}
           max={10000000}
@@ -392,16 +394,22 @@ export function MethodPicker({
   )
 }
 export function MaterialFiles({
+  labelId,
+  required,
   zh,
   paths,
   change,
 }: {
   zh: boolean
+  labelId?: string
+  required?: boolean
   paths: string
   change: (v: string) => void
 }) {
   return (
     <Field
+      labelId={labelId}
+      required={required}
       label={zh ? '候选文件' : 'Candidate files'}
       hint={
         zh
