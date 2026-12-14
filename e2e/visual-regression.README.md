@@ -74,6 +74,13 @@ identity and personal push credential cards at the same full-width rhythm, the p
 and masked hint, and the phone action layout. The semantic E2E separately keeps the canonical
 390×844 scroll/no-overflow journey, keyboard focus, and axe assertions.
 
+RFC-703 refreshes the desktop and 390px Workflow gallery baselines. Compare workflows
+sits beside Build via intent, with New workflow on its own row at 390px. The genuine
+empty gallery keeps a single primary creation action and exposes previous evaluations
+below it. In the editor, More opens the comparison with the saved revision selected.
+The [workflow evaluation journey](rfc703-workflow-evaluations.spec.ts) verifies that
+closing it by keyboard restores focus to More.
+
 Every scene owns an isolated daemon plus an explicit light/dark and clean/seeded
 fixture. This keeps a single `--grep` run equivalent to the full suite and
 prevents resource or theme state leaking between screenshots.
