@@ -1,5 +1,9 @@
 # RFC-294 技术设计：后台最终层次架构
 
+> **2026-12-13 运行时合同**。变更业务规则先看 §3、§4.2，涉及事务或外部动作看 [§4.3](#43-事务)，
+> 持有状态看 [§10](#10-装配根与生命周期)，验收看 §13～14 与 [plan §7](./plan.md#7-验证栈)。
+> 按日期标注的偏差描述当日快照。历史进展见 plan §1.2，当前开放范围见 plan §8。
+
 > **2026-10-16 刷新版。** 本文只保留目标合同：原则、物理结构、层次规则、context 依赖、各 context 的边界要点、
 > 执行结构、身份模型、部署与存储维度、装配与生命周期、治理模型和终局不变量。精确接口以代码
 > （各模块 `public/*.ts`、`application/ports/*.ts`）与后继 RFC 的 design 为准（proposal D13）。
@@ -13,7 +17,7 @@
 >
 > 机器解析约定：`tests/architecture/rfc294-design-parity.test.ts` 读取本文 §3.1 的第一个
 > `flowchart LR` mermaid（context DAG）、以 `| IA \`public/types\` type-only`开头的矩阵行，以及 §3.4 表的首列，
-与`rfc294Target.ts`的`TARGET_CONTEXT_EDGES`/`TARGET_PUBLIC_CONTEXTS` 对拍。三处内容的增删必须与目标常量同批修改；
+> 与 `rfc294Target.ts` 的 `TARGET_CONTEXT_EDGES` / `TARGET_PUBLIC_CONTEXTS` 对拍。三处内容的增删必须与目标常量同批修改；
 > 本次刷新未改动目标边集与 context 集。
 
 ## 1. 设计原则
@@ -22,7 +26,8 @@
 
 若继续把所有 transport 放 `routes/`、所有业务放 `services/`、所有持久化放 `db/`，一个功能变化必然横穿多个全局目录，
 模块 owner 无法从路径判断。目标态先按 bounded context 聚合，再在模块内部区分 domain、application、engine、ports、
-infrastructure 与装配入口。
+infrastructure 与装配入口。分层约束有相应职责的代码。简单查询可直接由 application 定义投影端口并由 adapter 实现，
+不要求建立空目录、占位接口或没有业务决定的中转层。
 
 ### 1.2 统一机制，不抹平领域差异
 
@@ -47,13 +52,13 @@ infrastructure 与装配入口。
 
 ### 1.5 提交与外部效果分相
 
-事务回调只做持久状态、audit 与持久事件。事务成功后再执行：
+事务内写业务事实、audit、持久事件与必要意图。提交后按消费者的投递合同处理。
 
 - `critical`：必须最终发生，持久 outbox + 幂等 consumer；
 - `rebuildable`：可从事实表重建，reconcile + 可选即时消费；
 - `ephemeral`：WS invalidate / telemetry，提交后 best-effort。
 
-事件类别必须由事件注册表穷尽声明。
+事件类别必须由事件注册表穷尽声明。同一事件可有不同等级的消费者。§4.3 的动作处理方式与投递等级分别选择。
 
 ### 1.6 文档定方向，代码定接口
 
@@ -129,7 +134,8 @@ packages/backend/src/
    路由与操作描述的注册不属于此类；platform 里允许的 reset 钩子只有登记的注册表与已入账例外上的测试接缝
    （`architecture/module-singleton-exceptions.json`，RFC-673；2026-12-09 对账 R29 补句，与 plan S18 的退出门对齐）；
 6. 事务回调内不广播 WebSocket、不发布已提交事件、不发事实信号、不起进程、不访问网络、不写文件、不跑 git（门：RFC-653 的
-   `tests/architecture/transactionEffects.ts`，全仓扫描在 `rfc629-shared-program-guards`，例外清单为空）；
+   `tests/architecture/transactionEffects.ts`，全仓扫描在 `rfc629-shared-program-guards`，例外清单为空）。回调不得向外层累加未提交结果
+   （RFC-653 §9 的 `outerAccumulations` 覆盖已识别的累加形态，重放行为另验，见 §4.3）；
 7. `platform/**` 禁 import `modules/**`；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
 9. 入站 / 传输 → `src/db` 与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}`、`server.ts`）
@@ -274,6 +280,8 @@ RFC-400 进一步把 collaboration → task-execution 的 17 个内部文件对�
 其余 type-only 越 DAG offered 边与跨 context 内部文件对仍作为 S5/S6 待清偿债；本表与生成器常量是唯一的目标边集。
 2026-11-09：S5 / S6 已关闭，余下 43 个内部文件对与 55 对 type-only 越 DAG 边重新指定 owner——task-execution → runtime-management
 的 18 对随运行时驱动一族（plan §4.7），指向 source-control 的 5 对随 W5，其余与全部越 DAG 边归 plan S9。
+2026-12-13 补注：W5 仍须处理 `source-control/application/ports/workspaceMaintenance.ts` 对 task-execution 终态维护类型的依赖。
+值依赖无环与类型合同归位分别核验。
 
 ### 3.2 受控 public entrypoints
 
@@ -376,12 +384,68 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
   2026-08-26 硬规则处理（路由层单门、复用既有 ACL kernel，不在命令内叠加二次重验；2026-11-09 修订，review R12）。
 - query 返回 actor-filtered projection，分页、过滤与排序下推到查询端口。
 
+**复杂用例按决策划分**。以 `collaboration/application/review/reviewDecision.ts` 的评审决定为例，application 读快照、协调幂等重放与提交，
+domain 根据输入和事实推导允许的迁移、重跑与选择策略。事务内读取或按版本复核影响决定的事实，由各 owner 的参与者完成写入与事件记录。
+版本冲突时按原用例拒绝或重新计算，不能提交旧计划。只有提交结果能驱动后续动作。纯规则可单独用输入输出对拍，事务仍保持原子。
+
+**边界按业务目的划分**。例如 W5 中 task-execution 决定任务能否回收，拥有认领和最终戳。source-control 根据不透明工作区引用执行物理清理，
+返回可重复核对的回执。consumer 只表达所需能力，不能要求对方理解本域的整套终态协议。物理路径和 Git 参数在执行方解析。
+不通过复制同形 DTO、改成 type-only 或把业务枚举移进 platform 来消除依赖。共享值须满足 §1.2。
+
 ### 4.3 事务
 
-- 事务语义只有一份：`platform/persistence/databaseTransaction.ts` 的 `DatabaseSession`（SQLite 写者 lease + BEGIN IMMEDIATE，
-  PostgreSQL 同一事务体）。DB 操作必须 await；Git / FS / 网络 / 安装 effect 在事务外，经 journal 做 record-before-act。
-- 跨 aggregate 用例定义用途专属的 tx-bound participant，在同一 live transaction 中构造；不得先调一个模块的事务再调另一个，
-  也不得为原子性 import 对方 table。participant 不得逃逸出回调。
+#### 4.3.1 一次命令可以有多次事务尝试
+
+统一入口为 [DatabaseSession](../../packages/backend/src/platform/persistence/databaseTransaction.ts)。下表描述最外层调用在
+`9fb52188b` 的行为。重试策略由 provider 运行器负责。业务代码遵守共同的可重放规则，不判断数据库种类。
+
+| 入口 | SQLite | PostgreSQL |
+| --- | --- | --- |
+| `transaction` | 写者租约与 `BEGIN IMMEDIATE`，特定写者争用可整笔重试 | 普通事务，会话层无自动重放循环 |
+| `serializable` | 复用上述实现 | 可串行化事务，序列化失败或死锁（`40001` / `40P01`）可整笔重试 |
+| `snapshotRead` | 同一实现，调用方保持只读 | 只读、可重复读，会话层无自动重放循环 |
+
+1. **命令级**。请求身份、operationId、业务幂等键和具有业务含义的命令时间跨尝试稳定。不能因事务重试创建第二个业务请求。
+2. **尝试级**。每次重建临时集合、计数、待发布引用和回调队列，使用本次事务提供的句柄，重读版本并重新判断当前状态。
+   与过期、租约有关的当前时间按协议重新采样。内部生成的行 id 只有随成功尝试提交后才能对外引用。
+3. **原子边界**。DB 操作必须 await。跨 aggregate 用例只通过同一真实事务内构造的用途专属参与者读写，禁止导入对方表或串联独立提交。
+   同一异步上下文、同一客户端身份下重入 `DatabaseSession` 复用外层帧，既不独立提交也不升级隔离级别。所需隔离级别由最外层选择。
+   句柄和参与者不得逃逸，内层返回值在外层提交前均为暂定结果。
+4. **提交边界**。回滚或被重放的尝试不贡献计数、列表、通知或回执。只消费最终成功尝试的返回值。重试耗尽须返回失败。
+   提交结果不明时先按幂等键核对持久结果，禁止假定回滚并盲目重做。
+
+例如，[终态人工门清扫的回放用例](../../packages/backend/tests/transaction-replay-accumulation.test.ts) 模拟一至三次尝试，
+每次都经过事件追加。最终结果始终只有四个取消运行，提交后只发布最后一次尝试的事件。
+
+#### 4.3.2 按丢失后果选择提交后机制
+
+| 需要保证的行为 | 持久依据和触发方式 | 失败时由谁收尾 |
+| --- | --- | --- |
+| 本地提示允许丢失，例如缓存失效、唤醒扫描 | `queueAfterCommit` 或临时投影。后续读取或定期扫描能自行恢复 | 实例 owner 负责重读或重建。提示失败不改变已提交结果 |
+| 业务投递不能静默丢失，例如推进意图的通知 | 业务事务内写事件和持久投递依据。按事件与消费者身份去重，按 §1.5 的持久等级消费 | dispatcher 按下述条件认领。消费者按约定确认接受或已记录持久效果，重复投递不能重复改变业务结果 |
+| 外部世界变更，例如 Git、工作区、安装与进程操作 | 先持久记录目标、动作键、预期代次与意图，再在事务外执行，记录结果和结算 | 动作 owner 依据 journal、外部事实与有效所有权恢复。资源应用复用 §7，任务执行复用 §5.3 |
+
+`queueAfterCommit` 在匹配的外层事务成功提交后同步运行，SQLite 还须先释放写者租约。没有匹配事务帧时立即运行。
+该机制没有持久投递保证，回调异常只记日志。需要可靠性的工作可以借它加速唤醒，但重启后必须能仅凭持久事实发现未完成工作。
+同一链路可先投递再执行外部动作。接受投递、持久记录意图、完成外部动作是三个不同的事实。
+
+按 [投递存储协议](../../packages/backend/src/platform/events/committed/deliveryPersistence.ts)，只有当前代次可派发、已到期的
+`pending` 或已过租的 `claimed` 才可进入自动认领。失败耗尽进入 `dead-letter`，保留错误与次数，重启不自动解锁。
+同一生产方、事件族、代次、聚合与消费者的后续投递须等前序接受。显式重试以观察到的租约代次和更新时间做 CAS，
+只有一个请求可把该条投递重新置为 `pending`，原业务去重依据仍然有效。
+
+#### 4.3.3 外部动作的恢复分支
+
+| 中断点 | 重新取得执行权后的处理 |
+| --- | --- |
+| 意图未提交 | 不发起动作，不产生成功回执 |
+| 意图已提交，确认未执行 | 按稳定动作键核查目标、版本和实际结果，前置条件仍有效才发起 |
+| 动作已生效，结果尚未写回 | 核对匹配事实后补记结果并结算 |
+| 无法确认是否已生效 | 只允许在协议保证幂等且前置条件仍成立时按原动作键重试，否则保留待核查状态并报告，交由既定恢复流程处理 |
+| 结果已写回，后续通知或结算中断 | 从持久结果继续未完成阶段，不能重复执行已确认的物理动作 |
+| 执行权转移 | 旧代不得提交新结果，新 owner 核对在途动作。补偿也遵循相同的记录和去重规则 |
+
+各领域定义可核查事实、重试上限、补偿条件和人工处理出口。不能承诺对任意外部系统恰好执行一次。
 
 ### 4.4 错误
 
@@ -461,6 +525,8 @@ assembly 只拥有装配顺序与双模式窗口（每次尝试 / 跨尝试）�
 `services/task.ts` 的旧启动路径只剩一个生产调用方（fusion），在其改走根启动内核后退役；它不在热路径上，排在上述步骤之后。
 
 ### 5.6 现状与余项（2026-11-09）
+
+> 以下为当时的迁移清单。路由用例、公开操作、装配分别按 plan S15、S9、S12 的后续记录核对。RFC-530 已将执行模块改为按会话构造。
 
 S6 关闭后，§5.2 的四层在 `engine/` 内成立，`composition/` 只装配并有收口锁（[review-2026-11-09](./review-2026-11-09.md) §4）。
 与本节目标仍有距离的地方：
@@ -614,26 +680,50 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 
 ### 10.2 唯一模块工厂图
 
-- bootstrap 持有每个模块的工厂与它们之间的依赖；每个模块在一个进程内**只构造一次**，HTTP、MCP、CLI 与 worker 共用同一实例；
+- bootstrap 持有一份工厂图。对同一个组件、生命周期实例和共享键只构造一次，同范围的 HTTP、MCP、CLI 与 worker 消费同一份依赖。
+  独立命令、不同宿主或不同代应用可以用同一工厂图构造各自的实例。跨进程通过持久事实与协议协作；
 - SQLite / PostgreSQL 与 standalone / crewstation 都是图内的适配器选择；不存在“SQLite 根”“PostgreSQL 根”“HTTP 根”三份装配；
 - 现有 `server.ts` 的 provider 无关挂载表是可复用的起点，`composeSqliteApplicationDeps` 一类 provider 专属装配与
   `deps.x ?? composeX(...)` 形态的测试回退构造退役；
 - 测试通过工厂图注入实例 port，不在生产装配里保留测试回退。
 
-**现状偏差（2026-11-09）**：daemon 会话的应用图与会话图唯一、provider 中立（plan S2）。CLI 命令根
-（`bootstrap/commandBootstraps.ts`）与 daemon 的 HTTP 装配各自手写资源包 provider / catalog 的构造；task-execution 模块在 import 期
-构造（§5.6）。二者由 plan S12 清偿。`bootstrap/daemonApplication.ts` 的 `testSeams` 是“通过工厂图注入实例 port”的落实形态，
-不属于测试回退。
+2026-12-13 修订（R35）：将“每模块每进程构造一次”改为“按生命周期实例和共享键唯一构造”。S2 的会话图与 S12 退役导入期构造的结论保留。
+`bootstrap/daemonApplication.ts` 的 `testSeams` 是经工厂图注入实例 port 的方式。
 
 ### 10.3 唯一生命周期程序
 
 - 启动恢复步骤、runtime 工厂、后台作业工厂与 close participant 由**一份** provider-neutral 程序给出，两种 provider 与两种
   profile 共同消费；两种 provider 产生的有序作业 id 清单必须相同（测试锁定）；
-- 建在已接线的 provider runtime session 上（`cli/daemonProviderRuntimeSession.ts` 的有序启动、逆序停止与排空），补齐阶段
+- 建在已接线的 provider runtime session 上（`bootstrap/daemonProviderRuntimeSession.ts` 的有序启动、逆序停止与排空），补齐阶段
   （boot-recovery / pre-listen / pre-ready / post-ready）、依赖、就绪、健康与停止回执；
 - 周期作业只声明 cadence / overlap / run，常驻 worker 只声明 start / stop，不得在内部私设 timer；
 - 执行局部的 timer（如节点运行中的心跳）归其 aggregate 生命周期，不进入 daemon 注册表，但必须有 owner 与 stop；
 - 托管 profile 下，后台作业集在实例首次成为 active 时启动，失去执行权即退出进程（RFC-370 的崩溃即退出语义）。
+
+### 10.4 状态归属与切换
+
+先确定状态需要跨哪些边界存活、哪些调用必须相互排斥，再选能满足要求的最小共享范围。业务事实归所属模块，生命周期 owner 负责创建和释放相应句柄。
+
+| 范围 | 唯一性与例子 | 结束或切换时 |
+| --- | --- | --- |
+| 进程 | 只保留 §14 清单认可的进程资源，例如 OS 句柄登记 | 应用关闭不能误清其他实例仍在用的资源 |
+| 宿主 / daemon | 按宿主实例共享。RFC-698 设计的 OIDC 待完成登录在同一宿主切库期间连续 | 同宿主的源与候选复用。回调取用即消费，后续授权码交换失败也不恢复条目。过期失效，宿主结束释放 |
+| 应用 / provider 会话 | 按装配代次隔离。RFC-697 澄清追问在途表、RFC-699 设计的 intent 并发额度、中止表和应用锁 | 同应用各入口共享。旧应用退役时按约定排空、取消或交接，不得误清新应用的同名键 |
+| 任务执行 | task 身份和当前执行代次，绑定驱动、心跳和本地句柄 | 失权停止推进，写入仍受持久 epoch / fence 约束 |
+| 节点运行 | 具体 NodeRun 与尝试，持有进程、隔离区与取消信号 | 结算、取消、失败时释放或移交恢复，不能清理新一轮资源 |
+| 事务尝试 | 当前事务帧内的结果和通知队列，命令、作业、任务均可发起 | 重放时重建，嵌套复用和提交见 §4.3 |
+
+**共享资源另判**。工作区物化租约、脚本依赖目录或资源包写锁按实际资源身份与并发访问者确定互斥范围。
+两个应用若指向同一物理目标，独立的内存锁无法保证互斥。共享范围涉及多进程或接管时，按 §9.4 使用持久认领并校验代次。
+不同目标即使业务 id 相同也不得串用状态。共享键要能区分资源所在的命名空间。
+
+**生命周期交接**。非共享资源由创建者登记停止动作，借用方只释放自己的引用。启动中断时逆序清理已成功建立的部分。
+按 [会话交接协议](../../packages/backend/src/bootstrap/daemonProviderSession.ts)，切换前冻结源实例，保留会话不赋予它恢复写入的权利。
+SQLite → PostgreSQL 的回源决定归 [迁移运行器](../../packages/backend/src/modules/system-operations/application/databaseMigrationRunner.ts)。
+切换前失败可尝试恢复源。进入 `switched`、`health-checked` 或 `accepting-writes` 后失败，只有原子确认目标代次无实际写入并将其退役后才可回源。
+若目标已有实际写入，即使就绪检查未通过也保留目标，回源须反向迁移（`reverse-migration-required`）。无法确认时保留失败记录，等待恢复流程核对。
+目标成功接管后，旧代即使关闭失败也保持冻结，留待关停时重试，不能因此恢复旧写者。停止可重复调用，超时和未移交工作必须可观察。
+进程崩溃时以持久状态恢复，不能依赖停止钩子一定执行。具体处理以各后继的能力影响与验收为准。
 
 ## 11. 存储 provider
 
@@ -647,14 +737,19 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 - **配置**：bootstrap 解析全量配置后按 consumer 注入窄投影（boot 快照 / 操作快照 / 热读三种模式）；模块不取得全局配置或任意
   key reader；迁移保持原热生效时机。
 - **后台**：见 §10.3。
-- **观测与审计**：`operationId / correlationId / causationId / taskId / nodeRunId` 贯穿结构化日志、指标与审计；HTTP requestId 只在
+- **观测与审计**：`operationId / correlationId / causationId / taskId / nodeRunId` 关联结构化日志与审计，指标按低基数维度聚合。HTTP requestId 只在
   入站适配器映射；机器恢复不读日志文案。已提交事件的三个引用按 §4.1 的约定填（RFC-663 起任务入站命令遵守）。
 - **测试边界**：模块可有 `testing/` 工厂与 fake，但不从 public 导出、不进入生产装配；跨模块集成测试只走双方 public 合同或
   工厂图的测试装配。
 - **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join。需要联合投影时，消费方读模型拥有这条语句，
   owner 经 composition 交出无状态的同语句片段（SQL 表达式或子查询，类型由消费方声明）、由 bootstrap 作为入参交入，读模型文件不点名他域的表（不设登记，RFC-676）；
   迁移编号、schema admission 与连接 / 事务由 `platform/persistence` 统一。
-- **单向**：platform 不依赖任何模块；领域状态机（例如任务生命周期写入序列）归其模块的 infrastructure。
+- **单向**：platform 不依赖任何模块。业务状态迁移的合法性归领域 owner 决定，持久化写入协议（例如任务生命周期写入序列）归该模块的 infrastructure。
+  新增资源种类时由 owner 贡献策略、受众与原因，platform 只执行通用协议、CAS、投递、计时等机制。
+  若新增业务类型必须修改平台分支，先检查决策归属。S21 的字面量检查只覆盖已列出的泄漏形态。
+- **因果追踪**。按 §4.1 从请求或作业找到命令、任务、NodeRun、动作、事件及消费者投递。跨异步边界保留直接原因和根关联，
+  区分业务重试、事务尝试、执行代次与投递次数。故障证据能关联实际宿主或应用代次、provider、业务版本、失败阶段与恢复结果。
+  仅记录适用的标识，使用结构化日志或持久关联查询，避免把高基数 id 当作指标标签。日志缺失时仍能依据持久记录判断未完成工作。
 
 ## 13. 架构治理模型
 
@@ -693,15 +788,14 @@ RFC-376 阶段 B 将治理切换为硬结构门、文件内双向精确例外与
 普通生产改动不再需要 census、provenance pin、增长许可或投影伴随提交。报告命令为
 `bun run architecture:report --source-ref HEAD`，默认输出到忽略的 `.architecture-report/`；加 `--gates` 可重算清单与计数。
 `architecture:write` 暂留为非零退出墓碑；旧库存与生成器已删除，保留的主题清单仅在主题变化时手维护。
-生命周期清单一致门 G12 留给 S2a；C7 零 consumer public 符号只进报告（2026-11-09：proposal D15 改为进入减速带并清零，由 plan S11 /
-S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 中列明、经用户确认，
+生命周期清单一致门 G12 由 S2a 落实，C7 零 consumer public 符号按 proposal D15 进入减速带并清零（plan S11 / S9）。
+新增例外须在后继 RFC 中列明、经用户确认，
 同一提交提高对应 max 并写含 `max=<N>` 的 reason；下降自动通过，无历史比较。
 
 ### 13.4 覆盖范围与减速带（2026-11-09 增补）
 
 - 每条结构锁都有明确的覆盖范围（全仓或指定模块）。后继用锁证明退出门时写明范围；§14 的全仓判据只能由覆盖全仓的门或减速带
-  证明（proposal C12、D16）。现状：`composition/` 只装配的收口锁（RFC-414 / RFC-423）只覆盖 task-execution，推广到全部模块是
-  plan S10 的退出门。
+  证明（proposal C12、D16）。`composition/` 只装配的收口锁从 task-execution（RFC-414 / RFC-423）推广到全部模块，见 plan S10。
 - 减速带的 `max` 等于实测值：后继收口时收紧所触及的计数，dated review 统一核对（proposal C13）。没有精确清单兜底的计数
   （legacy 横向文件、`services/` 业务实现、legacy 薄 facade、未消费 public 符号）尤其如此。减速带仍按“实测不高于上限即过”
   执行，不改成逐次相等——并发 session 各自下降同一计数时，相等判据会互相打红。（沿革：RFC-479 曾把 `checkCounts` 改成相等判据，
@@ -729,6 +823,17 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 - 实施者本人不能执行时，可以派生只读 subagent：给它源码与问题，不给作者的结论；主会话逐条复核其结论后落档。
 - 后继收口时在 plan §1.2 追加一行，写明锁与覆盖范围（plan §0 第 11 条）。
 
+### 13.6 守卫的保留与退役
+
+| 类型 | 判断依据 | 后继收口时的处理 |
+| --- | --- | --- |
+| 长期不变量 | 违反会破坏模块边界、业务一致性或恢复语义 | 保留结构门及其负对照。运行时语义用行为、故障注入与重启测试证明 |
+| 风险信号 | 修改一条规则牵动的模块、一个用例协调的状态机与外部阶段、公开合同宽度、守卫耗时 | 在独立对账中选真实变更分析成本。规模只用于排查，不按行数或目录数阻断 |
+| 临时迁移约束 | 保护旧入口、兼容桥、切换顺序或特定源文件形态 | 在后继写明责任方、保护对象、退出条件和永久替代证据。旧消费者归零、兼容承诺兑现且长期约束有证据后，按原审批流程退役 |
+
+例如，改一项评审规则应能单独验证决定与回执，无需修改 SQL 方言或 Git 机制。新增节点应主要触及执行器及注册合同。
+若真实改动跨越多层，记录必须共同变化的业务原因。对重复守卫先比对覆盖范围与负对照，不能仅凭运行慢或迁移结束删除回归保护。
+
 ## 14. 架构不变量与终局判据
 
 当前值见最近一次 dated review（最近为 [2026-12-09](./review-2026-12-09.md) §3）或按需报告（命令见 [status.md](./status.md)）；本表只保留“不变量 → 终局”。
@@ -743,7 +848,7 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 | `platform/` → `modules/`                                             | 0                                               |
 | composition 内实现（除装配）                                         | 0（全部模块，由覆盖全部模块的锁证明）           |
 | 业务层部署模式分支                                                   | 0                                               |
-| 装配                                                                 | 唯一模块工厂图；每模块每进程构造一次            |
+| 装配                                                                 | 唯一模块工厂图，同组件按生命周期实例与共享键唯一构造（§10.2、§10.4） |
 | 后台作业                                                             | 全部经唯一生命周期程序，均有 stop；直接定时器只出现在平台定时原语与有 owner / stop 的执行局部计时 |
 | 模块级可变单例（生产态，bootstrap 外，不计登记的进程级例外：`architecture/module-singleton-exceptions.json`，2026-11-26 RFC-546；2026-12-09 RFC-673 起含 const 持有、在运行期被写的实例与被别的文件写的导出实例） | 0 |
 | NodeRun 先后判据                                                     | 只用 `seq`；生产路径无 id 顺序比较              |
@@ -758,6 +863,9 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 | 未消费 public 符号（2026-11-09 增）                                  | 0                                               |
 | 模块 composition 的适配器回退（2026-11-09 增）                       | 0（单机默认值只在 standalone profile）          |
 | 减速带上限（2026-11-09 增）                                          | 每项等于实测值                                  |
+
+2026-12-13（R35～R38）保留上表 23 行，修订装配行的唯一性范围。历史对账按当时口径保留。新口径须同时核对工厂图和实际实例行为。
+表外按 [plan §7](./plan.md#7-验证栈) 分别验 AC-15～AC-17，AC-18 按 plan §8 核销。报告中的零违规不能证明重试、切换与恢复正确。
 
 “用例入口与规则判定在 application / domain”（§3 常驻规则 10）是目标而不是本表的清零判据：存量按 proposal D14 分路归位，
 dated review 用“规则拒绝所在层”的分布跟踪，不设全仓门。

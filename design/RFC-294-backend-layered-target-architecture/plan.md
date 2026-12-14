@@ -1,6 +1,13 @@
 # RFC-294 实施路径：从散点 services 到分层 bounded contexts
 
-> **当前入口（2026-10-16 刷新）**：本 RFC 按用户要求作为长期架构重构总纲维护，整体迁移仍为 In Progress。
+> **2026-12-13 当前入口 · In Progress**。本次修订 D11，新增 D21～D24、C14～C16、AC-15～AC-18。
+> 继续 S20，按 [§5](#5-依赖顺序) 排期，按 [§7](#7-验证栈) 取证，按 [§8](#8-全计划完成判据) 关闭。
+> 已关闭后继及其证据保留在 §1.2。本次只修订目标，不重置 §0 第 10 条的对账周期。
+
+<details>
+<summary>历次修订与对账（截至 2026-12-09）</summary>
+
+> **2026-10-16 刷新**：本 RFC 按用户要求作为长期架构重构总纲维护，整体迁移仍为 In Progress。
 > 本次全面审视见 [review-2026-10-16](./review-2026-10-16.md)；下一批后继见 §3。刷新前的完整实施记录（N1～N25 执行队列、
 > 各波任务清单、历次 SHA 与 hosted 证据、账本重分桶记录）见 `archive-20261016-plan.md`。当前指标见 dated review 或按需报告；命令见 [status.md](./status.md)。
 > **2026-10-30 进度对账**：S1、S2a、S2b、S2c 前两步与 RFC-395 关闭后的剩余范围见 [review-2026-10-30](./review-2026-10-30.md)；§1.1、§1.2、§3、§4、§8 已按其更新。
@@ -29,7 +36,9 @@
 > 表访问 61 → 6；design §14 的 23 行 21 行达标，未达的是跨 context 表访问与模块级可变单例（RFC-673 扩大口径后待迁 32，归 S20）。新增 S17 第十三批（W4-E8 名下的 4 条）、
 > S21（platform 去业务词汇第二轮）与 W9-C2；§0 新增第 12 条（退出门改写就地登记）；§1.1、§1.2、§1.3、§3、§4.1、§4.6、§5、§6、§8 相应更新。
 
-- 目标架构状态：Approved（D1～D8 沿用；D9 修订、D10～D13 新增；2026-11-09 新增 D14～D17；2026-12-04 修订 D17、新增 D18～D20，见 proposal §9）。本文刷新不授权任何未立项的后继。
+</details>
+
+- 目标架构状态：Approved（沿革见 proposal §5，当前决策见 §9）。本文刷新不授权任何未立项的后继。
 - 迁移状态：In Progress（长期推进）。P0、W2、W3、W4-A/C/E0/E2/E3/E4a/E4b/E6/E7 已关闭；后继 S1（RFC-374）、S2a（RFC-379）、S2b（RFC-380～392）、S2c（RFC-393 / 394 与余项 RFC-425～433）、S3（RFC-375）、S4（RFC-376）、S8（RFC-377）已关闭（S2 于 2026-11-03 Done）；RFC-395 承接 S1b、S5 两步、S7 状态机合一与 W7 身份模型；W7 余项 2026-10-31 核销；S5 由 RFC-399 / RFC-400 两步完成（2026-10-31 Done）；S6 由 RFC-402～424 完成（2026-11-02 Done）；S7 由 RFC-401 完成（2026-11-02 Done）。实质阶段：S11（2026-11-10，RFC-479 / 484 等）、S13（2026-11-13，RFC-493）、S10（2026-11-19，RFC-515～519 等）关闭；S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭（S9 的一条越 DAG offered 边转 W5）。S14、S16（2026-12-05）、S19（2026-12-06）、S18（2026-12-09）、S17（2026-12-10，RFC-683）完成；W9-C 于 2026-12-09 对账记 Done（余项 W9-C2）；S15 进行中。其余见 §1.1 与 §1.3（2026-12-09 对账）。
 - 规划单位：已关闭波次（保留结论）+ 立即整改后继 S1～S8（已全部关闭）+ 实质阶段后继 S9～S13（2026-11-09 新增，已全部关闭）
   + S14～S17（2026-12-04 新增；S14、S16 已于 2026-12-05 完成）+ S18、S19（2026-12-06 新增，已完成）+ S20（2026-12-09，RFC-673 新立）、S21 与 W9-C2（2026-12-09 对账新增）
@@ -43,9 +52,9 @@
 4. 同一冲突面同时只允许一个在制高冲突批（装配根、`nodeRunMint` / freshness、迁移目录、架构生成器）；共享 `main` 上按路径精确
    暂存与提交，不建分支、不用 stash / worktree。
 5. 目录迁移逐域进行：旧路径只留一跳无状态 facade，consumer 归零后删除。
-6. proposal §6 的立即生效约束 C1～C13 对所有新代码生效（C10～C13 自 2026-11-09 起）；在制 RFC 收口前对账，偏离项逐条呈用户确认。
+6. proposal §6 的立即生效约束 C1～C16 对所有新代码生效（C10～C13 自 2026-11-09 起，C14～C16 自 2026-12-13 起按触及范围执行）；在制 RFC 收口前对账，偏离项逐条呈用户确认。
 7. 开发、测试与验证纪律服从 CLAUDE.md 文首硬规则：先完成后继的全部实现与用例，再集中验证；CI 以 GitHub Actions 为准。集中验证与 CI 对齐
-   （`docs/dev-gotchas.md`：后端全量、`--randomize`；按 `git ls-files` 取语料的用例在已提交的临时副本里跑）；门检视之后补的用例或修复，至少复跑
+   （后端全量、`--randomize`；按 `git ls-files` 取语料的用例在共享 main 标明实际覆盖范围，确切提交以托管 CI 为准，不建临时副本）；门检视之后补的用例或修复，至少复跑
    `tests/architecture/` 与扫测试树的守卫（review-2026-12-09 R30）。
 8. （2026-11-09）搬迁类余项按 owner 族成批立 RFC，一个 RFC 可以含多步；不再一文件一 RFC（proposal D17，§4.7）。进度以结构规则
    与 design §14 的不变量报告，不以文件数或 `R1` 条数为主口径。
@@ -68,8 +77,8 @@
 跨 context 边或 worker / lifecycle owner 发生变化时按需审视架构报告；普通提交不要求运行生成器。纯测试 / e2e / fixture、文档、
 视觉原语和边角功能只更新质量与行为证据，不给任何波次计 credit。
 
-**退出门的口径（D9 修订后）**：后继的退出门写成“某条结构规则成立”（例如“context 值级依赖无环”“`platform` 不 import
-`modules`”“每模块每进程构造一次”），而不是“某份账本的 exact id 计数降到某个数”。RFC-376 阶段 B 后由硬门与文件内精确清单执行；
+**退出门的口径（D9、D24）**：结构规则检查值级依赖无环、platform 单向和工厂图唯一等事实。
+运行时合同按 §7 验证实例共享范围、回滚隔离、投递与恢复。两类证据分别记录。RFC-376 阶段 B 后结构规则由硬门与文件内精确清单执行；
 `counts.json` 允许 measured <= max，抬高 max 须同一提交写明原因，不设增长许可与下一笔退役。
 
 ### 1.1 逐波判定（2026-10-16；2026-10-30 对账更新）
@@ -305,7 +314,7 @@
 | 结构阶段 | 依赖方向、装配根、执行链、NodeRun 身份、apply 生命周期（P0、W2、W3、S1～S8）                                                 | 2026-11-03 完成 | 各后继的结构规则退出门                                                     |
 | 实质阶段 | public 合同、`composition/` 全模块只装配、治理补洞、装配余项、纯逻辑归位（S9～S13，已关闭）；认证 / 凭据 / 能力一族、存量用例归位、事务内外发事件的门、跨 context 表访问清偿（S14～S17，2026-12-04 新增）；platform 去业务词汇、治理补洞第二轮（S18、S19，2026-12-06 新增，已完成）；模块级服务状态（S20）、platform 去业务词汇第二轮（S21）、W9-C2（2026-12-09）；W4-E5 / E8、W5、W9-D / W9-E 余项 | 进行中          | design §14 的不变量与各后继退出门；搬迁计数只是 W9-D 的退出门之一          |
 
-design §14 的当前值：原有 17 条判据中 9 条达标、3 条接近、4 条未达、1 条没有可靠度量；2026-11-09 新增的 5 条均未达
+design §14 的历史对账值（不折算为整体进度）：原有 17 条判据中 9 条达标、3 条接近、4 条未达、1 条没有可靠度量；2026-11-09 新增的 5 条均未达
 （review §3 的两张表）。**2026-12-04**（[review-2026-12-04](./review-2026-12-04.md) §3）：22 条中 16 条达标、5 条未达、1 条仍无可靠度量（另新增“跨 context 表访问”一行，当前 116 + 11 条，未达）；
 未达的 5 条（跨 context 内部 import、模块级可变单例、`services/` 业务实现、public 类型污染、`public/operations` 的导出）全部属 S14，
 无度量的一条（事务内外发事件）由 S16 给出精确门；新增的一行（跨 context 表访问）由 S17 清偿。**2026-12-09**（[review-2026-12-09](./review-2026-12-09.md) §3）：23 条中 21 条达标；
@@ -357,12 +366,12 @@ Facade 只许 re-export 或参数形状适配；不得含 DB 查询、状态、�
 
 > 后继：S2a → [RFC-379](../RFC-379-daemon-lifecycle-program/proposal.md)（Done，2026-10-20，`1faae97cd` + `24b91ba6e`；G12 由程序与 `rfc379-daemon-lifecycle-guard` 落实）。四路只读研究确认：两个 provider 的作业 id 集合相同而后台顺序不同；PostgreSQL 现行启动顺序有四个功能缺陷（MR 终止对账先于孤儿收割、内置工具目录先于模板、托管升级结算早于执行权、运行时注册表与定向续跑竞争）；关停 30 秒宽限从未生效。S2b 拆为七个 RFC 依次推进：[RFC-380](../RFC-380-daemon-module-bundles/proposal.md)（同构模块组每会话构造一次，Done，`99944c201`）→ [RFC-381](../RFC-381-daemon-integration-bundles/proposal.md)（集成、定时任务、融合，Done，`682018fd4`）→ [RFC-382](../RFC-382-daemon-task-execution-bundle/proposal.md)（任务执行组，每会话唯一的任务驱动协调器与实时运行配置，Done，`fddf8bf74`）→ [RFC-383](../RFC-383-daemon-employee-automation-bundles/proposal.md)（数字员工、开发自动化，Done，`e9fcfc58a`）→ [RFC-384](../RFC-384-daemon-intent-bundle/proposal.md)（意图，Done，`1f60faa5d`）→ [RFC-385](../RFC-385-daemon-execution-generation/proposal.md)（执行世代按进程划分，修单机 PostgreSQL 重启后的执行恢复，Done，`f495e8e76`）→ [RFC-386](../RFC-386-task-drive-coordinator-factory/proposal.md)（每次调用的协调器改经工厂：子任务启动与续跑、按意图类型重建工作区排除配置、统一按认领世代的失败上报、子任务沿用会话运行配置，Done，`3450e6872`）→ [RFC-387](../RFC-387-task-continuation-semantics/proposal.md)（门控唤醒、房间续跑、仓库准备重试、融合适配器语义统一，驱动释放收尾，`createTaskDriveCoordinator` 删除，Done，`684972dbb`）→ [RFC-388](../RFC-388-task-execution-runtime-merge/proposal.md)（两个 provider 运行时函数合一，纯重构，Done，`8186c9852`）→ [RFC-389](../RFC-389-maintenance-worker-root-bootstrap/proposal.md)（维护 Worker 根迁入 bootstrap，线程内一张中立图，Done，`2b2919cee`）→ [RFC-390](../RFC-390-neutral-http-binding/proposal.md)（中立 HTTP 绑定：SQLite 改走 `composeProviderAppDeps`，Done，`02dae8e7f`）→ [RFC-391](../RFC-391-neutral-daemon-graph/proposal.md)（中立应用图：`bootstrap/` 下一张应用图 + 一张会话图 + 适配表，Done，`b1799e6bc`）→ [RFC-392](../RFC-392-unified-test-entry/proposal.md)（统一测试入口：删除 `server.ts` 的 SQLite 测试路径与回退，HTTP 组合迁入 `bootstrap/`，Done，`64dd81e8d`）。S2b 完成；S2c 进展见下方「S2c 部署 profile」条。
 
-- **目标**：止住装配根的复制与同进程重复构造（review F2、F4），并为托管 profile 提供唯一落点。
+- **目标**：消除装配根复制与同一生命周期内的重复构造（review F2、F4），并为托管 profile 提供唯一落点。
 - **建议拆分**：
   - **S2a 生命周期程序**：一份 provider-neutral 程序给出启动恢复步骤、runtime / 后台作业工厂与 close participant，两种
     provider 共同消费；测试锁定两者的有序作业 id 清单相同；补阶段、依赖、就绪、健康与停止回执字段；同批删除无生产调用方的
     8 个 timer 启动函数。
-  - **S2b 工厂图**：每个模块在一个进程内只构造一次，HTTP / MCP / CLI / worker 共用；SQLite 与 PostgreSQL 的应用装配合并为
+  - **S2b 工厂图**：同范围各入口共享按生命周期实例和共享键唯一构造的模块；SQLite 与 PostgreSQL 的应用装配合并为
     一张 provider-neutral 图（以 `server.ts` 现有的 provider 无关挂载表为起点）；`DefaultTaskDriveCoordinator` 只在 bootstrap
     构造；移除 `deps.x ?? composeX(...)` 形态的测试回退；Worker 根迁出 `platform/`。
   - **S2c 部署 profile**（后继：[RFC-393](../RFC-393-cli-bootstrap-separation/proposal.md) `cli/` 与 `bootstrap/` 分离，Done，`a1a37759e` + `d31298011`；[RFC-394](../RFC-394-typed-deployment-profile/proposal.md) 类型化部署 profile，Done，`b84ff545e`；
@@ -389,8 +398,10 @@ Facade 只许 re-export 或参数形状适配；不得含 DB 查询、状态、�
     （Done，`b4b24cff1`）把需要会话图的 10 项改为两侧都给的工厂（单机给本地构造函数、托管给闭包），合同变为 49 必填 + 6 必填可空 + 7 可选。
     第四步 [RFC-433](../RFC-433-explicit-presence-selections/proposal.md)（Done，`7dfa6454d`）把按有无区分部署的 7 项改为显式：执行权威单机给本地权威，
     `secretBox` 改为启动锁之后调用的工厂，5 项托管独有能力单机 `null`；合同 62 项 = 51 必填 + 11 必填可空、无可选。S2c 至此完成。
-- **退出门**：每模块每进程构造一次；不存在 provider 专属或部署专属的装配函数；入口根只做参数解析与 profile 选择；
+- **退出门**：同一组件按生命周期实例与共享键唯一构造；不存在 provider 专属或部署专属的装配函数；入口根只做参数解析与 profile 选择；
   后台作业全部经唯一生命周期程序且都有 stop；两种 provider 的作业清单一致。
+  2026-12-13 就地修订（RFC-294 R35）：“每模块每进程构造一次” → “同一组件按生命周期实例与共享键唯一构造”。
+  原因是会话切换需要重建应用，宿主状态又需连续。下列 S2 和 §1.2 的原文保留作历史证据，新增行为要求由 S20 与 AC-15 验证。
 - **前置 / 冲突**：`server.ts`、`cli/start.ts`、`cli/postgresqlDaemonApplication.ts` 正在被 RFC-370 改动，S2 须在其当前在制品
   落地后串行开工；RFC-370 后续的托管装配直接落在工厂图上。
 - **能力影响**：无；以启动 / 关停 / 恢复行为对拍。
@@ -1107,7 +1118,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 来由：[RFC-673](../RFC-673-singleton-census-const-instances/proposal.md)（S18 第四步）放宽单例普查后，`architecture/module-singleton-exceptions.json`
 > 的 `pending` 有 32 条一个应用的活服务状态（7 族）；S14 退出门的“`pending` 为空”按 RFC-546 的判据成立，放宽后新认出的归本后继。
 
-- **目标**：一个应用的活服务状态由组合根构造、随应用启停，不再是模块级实例。
+- **目标**：组合根按 design §10.4 确定 owner 和生存期。同范围共享，独立实例隔离，物理资源按真实共享范围互斥。
 - **范围**（按族，每族一个 RFC）：
   - identity-access：OIDC 登录流程表（`oidc/flow.ts` 的 `pending` 与 4 个改写函数）；
   - intent：轮次并发信号量与中止表（`application/turnEngine.ts`）、会话级应用锁（`infrastructure/intentApplyEngine.ts`）；
@@ -1118,10 +1129,15 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
     脚本依赖环境的在途构建（`infrastructure/local/scriptDepsEnv.ts`，按内容哈希合并、目录在应用 home 下）；
   - workspace-insight：调用图的类索引缓存（`application/callGraph/callTargets.ts`，与 RFC-547 迁走的 SCIP 缓存同类）；
   - platform/workspace：物化租约（`materializingSpaces.ts`，source-control 与 task-execution 写、维护扫描读）。
-- **退出门**：账本 `pending` 为空，`rfc546` 的 `OPEN_SUCCESSORS` 删去 `RFC-294 S20`；每族迁移后两个应用不串（对拍）。
+- **退出门**：账本 `pending` 为空，`rfc546` 的 `OPEN_SUCCESSORS` 删去 `RFC-294 S20`。每族声明共享键、创建与释放方，按 §7 AC-15 对拍正反场景。
+  2026-12-13 就地修订（RFC-294 R35，RFC-698 / 699）：“随应用启停、两个应用不串” → “同一 owner 范围共享、不同范围隔离，切换与释放可验证”。
+  原因是同宿主切库要保留登录流程，独立应用的同名会话要隔离，共用物理目录仍须互斥。保留原清零要求。
 - **前置 / 冲突**：S18 之后；与 S15 共享 collaboration / task-execution 的 infrastructure 文件，逐文件避让。能力影响：无。
 
 > 第一族 [RFC-697](../RFC-697-clarify-followup-activity-instance/proposal.md)（Done，2026-12-12，`db1fdafb`）——collaboration 的澄清追问在途表归应用实例（`pending` 32 → 30）。第二族 [RFC-698](../RFC-698-oidc-login-flows-host-instance/proposal.md)（identity-access 的 OIDC 登录流程表，宿主级实例）进行中。
+> 第三族 [RFC-699](../RFC-699-intent-turn-activity-instance/proposal.md)（Draft）计划按应用隔离 intent 并发、取消与应用锁。退役时主动中止源上在途轮次仍是该设计的余项，不在本次刷新中改变行为。
+> 剩余四族先核对共享对象。resource-catalog 区分应用内协调与持久 claim，task-execution 区分驱动代次、改写队列和依赖目录，
+> workspace-insight 按索引数据源判缓存范围，platform/workspace 按物化目标判互斥范围。确切键和恢复协议在各族后继中确定。
 
 ### S21 platform 去业务词汇第二轮（2026-12-09 新增）
 
@@ -1315,6 +1331,10 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
   `repoPath` / `worktreePath` / `workspacePath` 交出绝对路径；`WorkspaceRef` 还不是一个类型，只在两处注释里出现；
 - prune 的 claim 与 final stamp 的归属，本轮未核；`modules/source-control/application/ports/workspaceMaintenance.ts` 仍取 task-execution 的
   终态维护认领类型（越 DAG offered 边，归本波：认领与终态戳归 task，source-control 只收回收指令、回执幂等）。
+
+2026-12-13 就地补明（RFC-294 R38）：“内部 import = 0，绝对路径不穿 public 合同” → 保留两项并核验上列终态维护的越 DAG 类型依赖消失。
+由 task-execution 认领和落最终戳，source-control 以不透明引用执行并返回幂等回执。以重复清理、旧认领迟到与失败后恢复对拍归属，
+避免复制同形类型使静态计数下降但仍由两个模块决定任务终态。
 
 ### 4.4 W8（可选）
 
@@ -1558,6 +1578,18 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 
 ## 5. 依赖顺序
 
+**当前顺序（2026-12-13）**。下表为剩余工作，图保留完整依赖。优先级决定排期，不能跳过原有前置或独立批准。
+
+| 优先级 | 责任与范围 | 交付次序 |
+| --- | --- | --- |
+| P1 | S20 生命周期、S15 恢复与维护定段 | 继续 RFC-698、699 与余下四族。S15 已迁完原清单和补项，下一次独立对账裁定恢复与维护一族，避免与 S20 同文件并改 |
+| P1 | 事务重放、投递与外部动作恢复 | 先按 §7 复用 S16 / RFC-653、W3、S7 与任务执行已有证据，缺口由相应 owner 的后继补齐。W9-E 优先设计，生产切换避开发版窗口，托管部分与 RFC-370 对齐 |
+| P2 | W9-C2、S21、W5、W4-E5 / E8 | W9-C2 与 S21 避开共同入站文件。W5 与 E5 一起切换快照合同，E8 收编兼容岛。复杂用例随对应后继评估，不按文件另起搬迁波次 |
+| 收口 | W9-D | 前置全部通过再核销，含顶层目录去向、计数、兼容入口、code map、测试边界裁决和守卫退役证据 |
+
+<details>
+<summary>完整依赖图与历次排期依据</summary>
+
 ```mermaid
 flowchart TB
   S1["S1 NodeRun seq"] --> W7R["W7 余项"]
@@ -1644,6 +1676,8 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - 理由：S15 在 S17 关闭与 W9-D 的关键路径上，清单内的文件还在被别的后继加长（F45）；S17 第十三批的文件面（integration ↔ development-automation）与 S15 不交；S20 与 S15 同模块；
   W9-C2 动入站与命令，与 S15 的任务路由批协调。
 
+</details>
+
 ## 6. 并发与冲突矩阵
 
 | 高冲突面                                                                                             | 必须串行的后继                                 | 备注                                           |
@@ -1686,19 +1720,59 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 
 文档-only 批次不跑产品测试，但核对链接、RFC 索引、机器解析块（design §3.1 / §3.4）与暂存范围。
 
+### 7.1 运行时验收场景（2026-12-13）
+
+以下是整体验收所需的行为证据。按场景指向后继的测试、基线提交、provider / profile、故障注入点、实际断言与 CI 结果。
+已有证据覆盖同一合同且适用内容未变时复用，缺失或仅有结构锁的项标待验。后继只补自己触及的缺口。
+
+| 场景与责任方 | 对照或注入点 | 必须观察到的结果 |
+| --- | --- | --- |
+| 同范围共享与隔离（AC-15，S20） | 同一应用两入口、同宿主两应用、独立宿主使用相同业务 id | 应共享的调用命中同一状态。应用间追问、并发额度与取消互不影响。切库前发起的有效登录在同宿主能进入授权码交换，交换失败后再回调也已失效。其他宿主不能消费 |
+| 交接与停止（AC-15，S20 / S2） | 部分启动失败、切换前失败、接管后旧代关闭失败、重复停止 | 已创建资源按归属释放。切换前可尝试恢复源，接管后旧代关闭失败只重试清理，不能出现第二个写者。排空或继续至结束的工作可追踪 |
+| 切库后失败（AC-15，system-operations / RFC-349） | 在 `switched` 之后模拟目标就绪或开放写入失败，分别覆盖目标未写、已写与无法判明 | 仅原子退役未写入的目标代次后可恢复源指针和写入。已写时保留目标并标记须反向迁移，未知时不得擅自回源 |
+| 物理资源（AC-15，S20 / W5） | 两实例指向同一目标与两个独立目标，模拟租约接管 | 同一目标的冲突动作不能同时获准，独立目标不串状态，过期持有者不能落最终戳 |
+| 回滚与重放（AC-16，S16 / S15） | 人工门清扫或评审决定写入后回滚再成功、持续失败至耗尽、嵌套成功后外层回滚 | 对照一次成功，行、计数、列表、事件和回执一致。全失败无已提交结果、无排队通知。内层不能提前公布。重放时依赖的版本变化须重判 |
+| 提交结果未知（AC-16，S15 评审决定） | 提交成功但响应丢失，使用同一幂等键和相同决定重试。另模拟暂时查不到提交结果 | 从已提交记录恢复原决定回执，只有一份决定和业务效果。仍无法判明时不宣称成功或已回滚，不盲目重写 |
+| 提交后中断（AC-17，W3 / S7） | 提交后唤醒前退出，消费生效后确认前退出，重启再投递 | 临时提示可丢但状态可重读，到期且符合条件的持久投递可重领。按消费者去重，核对实际业务结果与投递结算各自一致 |
+| 死信与恢复（AC-17，W3） | 消费失败耗尽、重启、并发显式重试同一死信 | 失败可见，重启不自动恢复，后续同序列投递不越过死信。重试只有一个请求成功，前序接受后才继续，不重复业务效果 |
+| 外部动作（AC-17，S7 / W5） | 资源应用或工作区清理在意图提交前后、动作生效后、结果写回后中断，包含结果不可判定与失权 | 对拍 design §4.3.3 各分支。能补记的动作不重复执行，未知且非幂等的动作保留恢复依据并报告，不误报成功 |
+| 物理恢复与诊断（AC-17，W9-E / W9-C2） | checkpoint、stage、replace、verify 分别中断，覆盖成功、失败、重启与接管 | 按 provider 能力核对恢复代次、可用数据与失败回退。未验证完成不能报恢复成功。由命令或作业追至失败阶段、实例、代次、动作和投递，区分重试与重复投递 |
+
+共用业务用例在真实 SQLite 和 PostgreSQL 上比较最终可观察结果。针对可重试入口分别制造写争用或可重试事务冲突，
+保留 PostgreSQL 普通事务在会话层不自动重试的对照。共用行为另用可控回放验证首次尝试已执行到目标写点，不能仅证明开始事务前发生过等待。
+涉及部署差异时按实际支持的 profile 验证，不适用项附能力依据。日志与测试桩均不能单独证明持久恢复。
+
+现有测试入口包括 [澄清双应用](../../packages/backend/tests/rfc697-clarify-followup-two-applications.test.ts)、
+[切库回源判定](../../packages/backend/tests/rfc349-database-migration-runner.test.ts)、
+[终态人工门重放](../../packages/backend/tests/transaction-replay-accumulation.test.ts)、
+[提交后队列](../../packages/backend/tests/rfc633-after-commit-queue.test.ts)、
+[双库投递状态](../../packages/backend/tests/rfc359-w7-committed-events-conformance.test.ts) 和
+[死信重试](../../packages/backend/tests/rfc341-committed-event-store.test.ts)。这些用例分别提供局部证据，不代表上表已验收。
+
 ## 8. 全计划完成判据
 
-- [ ] proposal AC-1～AC-11 与 AC-13、AC-14 全部兑现；
+2026-12-13 就地修订（RFC-294 R35～R38）：“AC-1～AC-11 与 AC-13、AC-14” → “AC-1～AC-11 与 AC-13～AC-18”。
+原有结构门不减，补上结构报告无法证明的运行时行为和收口核对。AC-12 单独适用于文档刷新。以下为本轮固定范围。
+
+- [ ] proposal AC-1～AC-11 与 AC-13～AC-14 全部兑现；
 - [x] 所有 P0 后继 Done；RFC-287 Done；RFC-288/289 保持 CLOSED；W2、W3 Done；
 - [x] S1～S8 Done（2026-11-03：全部 Done——S6 由 RFC-402～424 落地，退出门核对见 §3 S6；S7 由 RFC-401 落地；S2 由 S2a / S2b / S2c 落地，
       S2c 余项为 RFC-425～433，退出门核对见 §3 S2）；
 - [x] S9～S13 Done（2026-11-09 新增，见 §3；S11（11-10）、S13（11-13）、S10（11-19）关闭，S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭）；
-- [ ] S14～S17 Done（2026-12-04 新增，见 §3；S14、S16 已于 2026-12-05 完成；S15 进行中（16 批，原清单与 2026-12-11 补入的余项都已迁完〔RFC-692～695 Done〕；恢复与维护一族待 2026-12-23 的对账定段）；S17 Done（2026-12-10，RFC-683 清偿最后一条，模块与横向两份账本皆空；第十三批由 RFC-680 清偿））；S18、S19 Done（2026-12-06 新增；
-      S19 于 2026-12-06、S18 于 2026-12-09 完成）；S20、S21 Done（2026-12-09 新增；S20 进行中：第一族 RFC-697 Done〔2026-12-12〕，第二族 RFC-698 进行中）；
-- [ ] W4 余项（E5、E8；E9、E10 于 2026-12-04 核销）、W5 余项、W7 余项（2026-10-31 核销）、W9-C（2026-12-09 对账记 Done）、W9-C2、W9-E、W9-D Done；W8 仅在新能力 RFC 获批时要求；
+- [x] S14、S16（12-05）、S19（12-06）、S18（12-09）、S17（12-10，RFC-680 清偿第十三批、RFC-683 清偿最后一条，两份表归属账本皆空）；
+- [x] W7 余项（10-31）、W4-E9 / E10（12-04）、W9-C（12-09）按原范围核销；
+- [ ] S15 完成。16 批已迁完原清单和 12-11 补项，恢复与维护一族须在下一次独立对账定段（不晚于 2026-12-23，先满 20 个后继则提前）；
+- [ ] S20 七族分别满足 §3 退出门（RFC-697 Done，RFC-698 In Progress，RFC-699 Draft），S21 业务规则归位；
+- [ ] W4-E5 / E8、W5、W9-C2、W9-E 余项完成，再完成 W9-D 最终收口。W8 仍为另行批准的可选能力；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
+- [ ] AC-15～AC-17 的 §7.1 场景逐项有证据，未覆盖的失败分支明确留作缺口；
 - [ ] 在途 task、历史行、API / MCP / WS 兼容与完整 E2E 有证据；
+- [ ] AC-18 由 W9-D 收口复核。各必选项有对应后继、实际覆盖范围、提交与验收结果。临时约束核对保护对象、退役条件与替代证据，长期守卫保留；
 - [ ] `STATE.md`、RFC 索引、code map 与终态源码一致。
+
+**发现新问题时**，先指明违反哪一项既定合同。证据缺失或违反既定合同时，相应项保持开放或重开，由该项 owner 补齐。
+一般复杂度趋势、额外抽象和新能力进入日常改进或独立 RFC，不自动追加必选波次。确需改变范围时按 §0 第 12 条就地记录原文、新文、理由与批准依据。
+整体验收时列明未关闭项与责任方，必选项全部满足才能置 Done。之后长期规则继续随变更执行。
 
 ## 附录 A. 旧版章节去向
 

@@ -1,3 +1,8 @@
+## 2026-12-13 RFC-294 运行时合同与关闭条件刷新（In Progress）
+
+- 按用户要求刷新 [总纲](design/RFC-294-backend-layered-target-architecture/proposal.md)。保留目标 DAG、18 个目标业务上下文和执行职责。D11 改为按生命周期实例与共享键唯一构造，D21～D24 补事务重放、副作用恢复、变更影响与治理边界。
+- [计划 §7～8](design/RFC-294-backend-layered-target-architecture/plan.md#7-验证栈) 分列结构与运行时证据。S17 已关闭，S15 恢复与维护待下次独立对账定段，S20 继续（RFC-697 Done、698 进行中、699 Draft）。本次仅文档，不计迁移完成或独立对账，不改变后继批准状态。
+
 ## 2026-12-13 RFC-700 后 RFC-696 CI 三波零防护降级调度均衡、Nightly 加速与深度用例合并（Done；`f10db9cd3` / `3471faa7d` / `5094ea742` / `9fb52188b`；`design/RFC-700-ci-wave3-scheduling-nightly-and-consolidation/`）
 
 - **CI**：exact SHA `9fb52188b` 的托管 Full CI [run 49198819463](https://github.com/wangbinquan/agent-workflow/actions/runs/49198819463) 全绿（**28/28 适用作业通过**，3 个按档跳过），[windows-platform run 49198831089](https://github.com/wangbinquan/agent-workflow/actions/runs/49198831089) 全绿（`2m34s` / `4m53s`），[ci-timings run 49200091860](https://github.com/wangbinquan/agent-workflow/actions/runs/49200091860) 全绿（`24s`）。较 RFC-696 基线 `48956060402` 实测：Backend Core Shard 2/4 `5m52s → 4m03s`（**-31.0%**）、Core max/4 `5m52s → 5m22s`（裸工作量 `4,057s → 3,939s`）、Lint/Typecheck/Mocks `2m21s → 2m02s`（**-13.5%**）、Windows E2E 极差 `59s → 1s`（`3m37s / 3m38s`）、Frontend `1m54s / 2m14s`、PG Gate `2m15s`、Migration 已均衡 7 分片 `5m28s–8m08s`（中位 `6m34s`；Shard 8/8 在刷新 timings 前承载 14 份未测文件且晚启动 1m03s 为 `9m44s`）。随收口回填四套官方复核 timings 基线（`backend-core` 2,977 文件 `0` 缺失、`backend-test` 3,346 文件 Migration `14 → 0` 缺失、`frontend` 915 文件、`e2e` 跨 OS 刷新）。独立只读功能设计门 v2 与功能实现门 r2 均 PASS（0 P0/P1/P2），[acceptance.md](design/RFC-700-ci-wave3-scheduling-nightly-and-consolidation/acceptance.md) 已落档。
@@ -7301,7 +7306,7 @@ timed out`，子进程 `JSON Parse error`，184 秒；同文件另两条接管�
   DAG lane 与 host lane 都经同一组 task-execution 自有端口执行，`legacyHostPort` 删除；workgroup 引擎钩子并入 `nodeExecution.ts`，`SchedulerState`、
   `OneNodeResult` 别名退役；`nodeMechanics.ts` 删除。纯结构重构。
 - **做法**：设计门免；实现门由本会话按路径限定自审（只审功能），PASS。
-- **进度**：T1～T5 完成，随实现提交入库；AC-6 以后继证据关闭（`57103c231` 主 CI 69 个 job 全部 success），Done。RFC-294 S6 退出门「`nodeMechanics.ts` 删除」成立，design §5.5 第 3 步全部落地。
+- **进度**：T1～T5 完成，随实现提交入库；AC-6 以后继证据关闭（`57103c231` 主 CI 69 个 job 全部 success），Done。RFC-294 S6 退出门「`nodeMechanics.ts` 删除」成立。design §5.5 第 3 步全部落地。
   顺带补上 RFC-405 漏掉的守卫覆盖：四份按显式文件清单做「不得出现」扫描的守卫在 agent 主体迁出后没扫到它（判据仍绿），现改为扫描 agent 执行器
   的全部文件。集中验证 416 + 18 个文件：本 RFC 引入的两处测试写法问题已修，其余只有负载超时、复跑通过；P0 变异 lane 通过（34 个阶段、源文件指纹不变）。详见 plan「集中验证（T5）」。
 - **后继**：design §5.5 第 4 步（`wrapperMechanics.ts` 的 fanout 装配线、`taskEngineApplication.ts` 的引擎编排）。

@@ -19,4 +19,5 @@ bun run architecture:report --source-ref <rev> --out .architecture-report/ --sta
 新增例外仍须在对应 RFC 中列明并经用户确认。
 
 `architecture:write` 已退役并以非零状态提示新命令；`architecture:status` 和旧 census / status 生成器已删除。
-C7 零 consumer public 符号只进报告；G12 生命周期程序清单一致仍由 S2a 后继负责。
+C7 未消费 public 符号数已按 D15 纳入减速带，G12 生命周期程序清单一致由 S2a 落实。
+报告不能证明跨实例隔离、事务重放与故障恢复。运行时证据按 [plan §7](./plan.md#7-验证栈) 单列。
