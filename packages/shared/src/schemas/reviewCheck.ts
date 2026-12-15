@@ -166,7 +166,10 @@ export interface ReviewTrial {
   cancelRequested: boolean
   methodDigest: string
   budget: z.infer<typeof ReviewBudgetSchema>
+  /** Relationship declared when this trial started, retained for audit. */
   relation: 'original' | 'regression' | 'independent' | 'unknown'
+  /** Populated on read using all known sources, including later links and merges. */
+  currentRelation?: ReviewTrial['relation']
   requestedBy: string
   requestedAt: number
   receipt: ReviewRunReceipt

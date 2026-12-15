@@ -564,6 +564,147 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
       f.open().action(author, row.id, { ...input, requestId: 'another', reference: 'rule-18' }),
     ).rejects.toThrow('already linked')
   })
+  for (const link of ['link-source', 'merge'] as const) {
+    test('late ' + link + ' excludes an origin without rewriting the trial', async () => {
+      const f = fixture(),
+        cmd = f.open(),
+        row = await f.ready()
+      const { trialId } = await cmd.start(reviewer, row.id, await f.request(row.id))
+      await cmd.trialCommand(reviewer, trialId, {
+        requestId: 'observe',
+        expectedSequence: 0,
+        result: 'failed',
+        actual: 'sent 1',
+        evidence: [
+          { name: 'delivery log', content: 'one' },
+          { name: 'original checks', content: 'green' },
+        ],
+      })
+      const late = { ...ref, taskId: target.taskId, commentId: 'earlier' }
+      if (link === 'link-source') {
+        await cmd.action(author, row.id, {
+          action: link,
+          expectedVersion: row.version,
+          requestId: 'link',
+          source: late,
+        })
+        const judged = await cmd.trialCommand(reviewer, trialId, judgment)
+        expect(judged.trials[0]?.judgments[0]).toMatchObject({
+          effective: 'unverified',
+          missing: ['independent-target'],
+        })
+      } else {
+        const prior = await cmd.trialCommand(reviewer, trialId, judgment)
+        expect(prior.stats.newFindings).toBe(1)
+        const from = await cmd.create(author, { ...late, requestId: 'other' })
+        await cmd.action(author, from.id, {
+          action: link,
+          expectedVersion: from.version,
+          requestId: 'merge',
+          reason: 'identified original task',
+          destination: row.id,
+        })
+      }
+      expect((await cmd.preview(reviewer, row.id, input)).relation).toBe('original')
+      const latest = await f.open().detail(reviewer, row.id)
+      expect(latest.trials[0]).toMatchObject({
+        relation: 'independent',
+        currentRelation: 'original',
+        judgments: [{ effective: link === 'merge' ? 'new-finding' : 'unverified' }],
+      })
+      expect(latest.stats).toMatchObject({
+        attempts: 1,
+        originals: 1,
+        independent: 0,
+        verified: 0,
+        newFindings: 0,
+        groups: [{ relation: 'original', classification: 'unverified' }],
+      })
+    })
+  }
+  test('a historical trial follows subsequent merges and late sources on the final check', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const { trialId } = await cmd.start(reviewer, row.id, await f.request(row.id))
+    await cmd.trialCommand(reviewer, trialId, {
+      requestId: 'observe',
+      expectedSequence: 0,
+      result: 'failed',
+      actual: 'sent 1',
+      evidence: [
+        { name: 'delivery log', content: 'one' },
+        { name: 'original checks', content: 'green' },
+      ],
+    })
+    const prior = await cmd.trialCommand(reviewer, trialId, judgment)
+    expect(prior.stats.newFindings).toBe(1)
+    let current = row
+    for (const taskId of ['bridge', 'final']) {
+      const next = await cmd.create(author, {
+        ...ref,
+        taskId,
+        commentId: taskId,
+        requestId: taskId,
+      })
+      await cmd.action(author, current.id, {
+        action: 'merge',
+        expectedVersion: current.version,
+        requestId: 'merge-' + taskId,
+        reason: 'same failure',
+        destination: next.id,
+      })
+      current = await cmd.detail(author, next.id)
+    }
+    expect((await cmd.detail(reviewer, row.id)).stats.newFindings).toBe(1)
+    await cmd.action(author, current.id, {
+      action: 'link-source',
+      expectedVersion: current.version,
+      requestId: 'link',
+      source: { ...ref, taskId: target.taskId, commentId: 'earlier' },
+    })
+    const latest = await f.open().detail(reviewer, row.id)
+    expect(latest.sources).toEqual(prior.sources)
+    expect(latest.trials[0]).toMatchObject({
+      relation: 'independent',
+      currentRelation: 'original',
+      judgments: [{ effective: 'new-finding' }],
+    })
+    expect(latest.stats).toMatchObject({
+      originals: 1,
+      independent: 0,
+      newFindings: 0,
+      unjudged: 1,
+      groups: [{ first: 'new-finding', latest: 'new-finding', classification: 'unverified' }],
+    })
+    const pending = await cmd.list(reviewer, {
+      repoId: 'repo',
+      filter: 'pending',
+      page: 1,
+      size: 10,
+    })
+    expect(pending.items.map((item) => item.id)).toContain(row.id)
+    const again = await cmd.trialCommand(reviewer, trialId, {
+      ...judgment,
+      requestId: 'retry',
+      expectedSequence: 1,
+      replacementReason: 'check again',
+    })
+    expect(again.trials[0]?.judgments[1]).toMatchObject({
+      effective: 'unverified',
+      missing: ['independent-target'],
+    })
+  })
+  test('re-reading sources never upgrades a trial explicitly declared related', async () => {
+    const f = fixture(),
+      row = await f.ready()
+    const { check } = await f.open().start(reviewer, row.id, {
+      ...(await f.request(row.id)),
+      declareRelated: true,
+    })
+    expect(check.trials[0]?.currentRelation).toBe('regression')
+    expect(check.stats.independent).toBe(0)
+  })
   test('source aliases and merges resolve to the exact destination and exclude all origins from holdout', async () => {
     const f = fixture(),
       cmd = f.open(),

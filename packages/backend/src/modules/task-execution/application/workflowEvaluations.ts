@@ -133,11 +133,15 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
       } catch (error) {
         problem(error, item.key)
       }
-    const workflowId = spec.variants[0]!.method.id
-    const history = await store.series(workflowId)
+    const scope = {
+      workflowId: spec.variants[0]!.method.id,
+      owner: actor.user.id,
+      datasetId: spec.datasetId,
+    }
+    const history = await store.series(scope)
     return {
       ...buildEvaluationPreview(spec, inputs, history, problems),
-      workflowId,
+      scope,
       history: historyDigest(history),
     }
   }
@@ -172,7 +176,7 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
       Date.now(),
     )
     row.requests[key] = digest
-    const recorded = await store.open(frozen.workflowId, key, (history) => {
+    const recorded = await store.open(frozen.scope, key, (history) => {
       if (historyDigest(history) !== frozen.history)
         throw new ConflictError(
           'evaluation-history-changed',

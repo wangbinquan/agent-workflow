@@ -50,7 +50,28 @@ export interface EvaluationSeries {
 }
 type Problem = (code: string, field: string, detail?: string) => void
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/gu, '')
-const nontrivial = (s: string) => normalize(s).length >= 6
+// Short Chinese diagnoses are often a complete answer. For short Latin
+// tokens, match whole words so "no" does not flag "notification".
+function answerMatcher(values: string[]) {
+  const phrases = new Set<string>()
+  const words = new Set<string>()
+  for (const value of values) {
+    const s = normalize(value)
+    if (!s) continue
+    if (s.length < 6 && /^[a-z0-9]+$/iu.test(value.normalize('NFKC').trim())) words.add(s)
+    else phrases.add(s)
+  }
+  return (visible: string) => {
+    const text = normalize(visible)
+    for (const term of phrases) if (text.includes(term)) return true
+    if (!words.size) return false
+    return visible
+      .normalize('NFKC')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/u)
+      .some((w) => words.has(w))
+  }
+}
 
 export function differentDimensions(left: EvaluationFrozenVariant, right: EvaluationFrozenVariant) {
   return EvaluationDimensionSchema.options.filter(
@@ -251,16 +272,13 @@ function answers(oracle: EvaluationOracle, check?: EvaluationMaterial) {
         ]
       : []),
   ]
-    .filter(nontrivial)
-    .map(normalize)
 }
 export function leakedOracle(
   visible: string,
   oracle: EvaluationOracle,
   check?: EvaluationMaterial,
 ) {
-  const haystack = normalize(visible)
-  return answers(oracle, check).some((needle) => haystack.includes(needle))
+  return answerMatcher(answers(oracle, check))(visible)
 }
 export function buildEvaluationPreview(
   spec: EvaluationSpec,
@@ -288,10 +306,10 @@ export function buildEvaluationPreview(
   )
   const unique = new Set<string>()
   const sampleData: EvaluationPackage['samples'] = []
-  const judge = inputs.cases.flatMap((c) => answers(c.item.oracle, c.check))
-  const shown = variants.map((v) => normalize(v.steps.map((s) => s.prompt).join('\n')))
-  for (const [i, prompt] of shown.entries())
-    if (judge.some((a) => prompt.includes(a))) fail('answer-in-method', variants[i]!.key)
+  const containsAnswer = answerMatcher(inputs.cases.flatMap((c) => answers(c.item.oracle, c.check)))
+  for (const variant of variants)
+    if (containsAnswer(variant.steps.map((s) => s.prompt).join('\n')))
+      fail('answer-in-method', variant.key)
   const samples = inputs.cases.map(({ item, target, files, check }, i): EvaluationSample => {
     const field = item.key,
       g = groups[i]!
@@ -328,8 +346,10 @@ export function buildEvaluationPreview(
       if (item.partition !== 'development' && g.all.some((k) => keys.includes(k)))
         fail('experience-contamination', field, source.variant.key)
     }
-    const visible = normalize([item.input, ...files.map((f) => f.content)].join('\n'))
-    if (judge.some((a) => visible.includes(a))) fail('answer-in-input', field)
+    // File names travel with their contents in the frozen reviewSample.
+    const visible = [item.input, ...files.map((f) => f.content)].join('\n')
+    if (containsAnswer(visible) || files.some((f) => containsAnswer(f.path)))
+      fail('answer-in-input', field)
     sampleData.push({ key: field, files })
     const materialsDigest = reviewDigest([target.digest, files.map((f) => [f.path, f.digest])])
     return {

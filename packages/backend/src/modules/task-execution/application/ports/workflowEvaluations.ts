@@ -8,13 +8,18 @@ import type { EvaluationRecord } from '../../domain/workflowEvaluation'
 import type { createReviewRuns } from '../reviewRuns'
 import type { Actor } from './actor'
 
+export interface EvaluationHistoryScope {
+  workflowId: string
+  owner: string
+  datasetId: string
+}
 export interface EvaluationStore {
   get(id: string): Promise<EvaluationRecord | null>
   existing(request: string): Promise<EvaluationRecord | null>
   packages(id: string): Promise<EvaluationPackage>
-  series(workflowId: string): Promise<EvaluationSeries[]>
+  series(scope: EvaluationHistoryScope): Promise<EvaluationSeries[]>
   open(
-    workflowId: string,
+    scope: EvaluationHistoryScope,
     request: string,
     create: (history: EvaluationSeries[]) => { row: EvaluationRecord; packages: EvaluationPackage },
   ): Promise<EvaluationRecord>

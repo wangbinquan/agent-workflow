@@ -380,9 +380,22 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
             : term(zh, trial.cancelRequested && !settled ? 'canceling' : receipt.state)}
         </StatusChip>
         <StatusChip kind={last && last.effective !== 'unverified' ? 'info' : 'warn'}>
+          {last &&
+            trial.currentRelation &&
+            trial.currentRelation !== trial.relation &&
+            (zh ? '当时判定 · ' : 'Recorded judgment · ')}
           {term(zh, last?.effective ?? 'unjudged')}
         </StatusChip>
-        <span>{term(zh, trial.relation)}</span>
+        <span>{term(zh, trial.currentRelation ?? trial.relation)}</span>
+        {trial.currentRelation && trial.currentRelation !== trial.relation && (
+          <span className="muted">
+            {zh ? '发起时' : 'At launch'} · {term(zh, trial.relation)}
+            {' · '}
+            {zh
+              ? '按最新来源统计，不计独立收益'
+              : 'Current sources exclude this trial from independent benefit'}
+          </span>
+        )}
       </div>
       <div className="review-experiment__meta">
         {readTime(trial.requestedAt)} · {zh ? '发起人' : 'Requested by'}{' '}
@@ -754,6 +767,7 @@ function JudgmentForm({
     setDirty(true)
   }
   const classification = form.classification
+  const relation = trial.currentRelation ?? trial.relation
   const keys = [
     'new-finding',
     'already-covered',
@@ -840,7 +854,7 @@ function JudgmentForm({
           </div>
           {classification === 'new-finding' && (
             <>
-              <NoticeBanner tone={trial.relation === 'independent' && failure ? 'info' : 'warning'}>
+              <NoticeBanner tone={relation === 'independent' && failure ? 'info' : 'warning'}>
                 {zh
                   ? '只看到同键还不足以确认漏发。核对实发、应发和同一候选的原检查。缺项会记为待核实。'
                   : 'A key collision alone does not show missed delivery. Verify the observed result, independent expectation and original checks on this candidate. Missing evidence keeps it unverified.'}
@@ -850,10 +864,9 @@ function JudgmentForm({
                     {zh ? '此次没有失败观察' : 'No failed check recorded'}
                   </p>
                 )}
-                {trial.relation !== 'independent' && (
+                {relation !== 'independent' && (
                   <p>
-                    {term(zh, trial.relation)} ·{' '}
-                    {zh ? '不计跨任务新增' : 'Excluded from new findings'}
+                    {term(zh, relation)} · {zh ? '不计跨任务新增' : 'Excluded from new findings'}
                   </p>
                 )}
               </NoticeBanner>
@@ -1066,7 +1079,7 @@ export function CheckEffects({ view }: { view: CheckView }) {
                 <div className="review-experiment__stack">
                   <span>
                     {zh ? '首次有效' : 'First verified'} · {term(zh, g.first ?? 'unjudged')} →{' '}
-                    {zh ? '当前' : 'Current'} · {term(zh, g.latest ?? 'unjudged')}
+                    {zh ? '当前' : 'Current'} · {term(zh, g.classification)}
                   </span>
                   {members.map((t) => (
                     <button

@@ -407,8 +407,42 @@ describe('RFC-701 review boundaries', () => {
       expect(gaps.attention).toBe(1)
       expect(gaps.requirements[0]?.requiresAttention).toBe(true)
       expect(gaps.blockers).toBe(0)
+      // New functional evidence alone cannot resolve a prior human concern.
+      const candidate = {
+        ...input,
+        tree: next,
+        traces: input.traces.map((t) => ({ ...t, candidateTreeOid: next })),
+        evidence: input.evidence.map((e) => ({
+          ...e,
+          evidence: { ...e.evidence, id: 'new-acceptance', candidateTreeOid: next },
+        })),
+      }
+      const recheck = projectGraphReview({ ...candidate, judgments: [current] })
+      expect(recheck).toMatchObject({ attention: 1, blockers: 0 })
+      expect(recheck.requirements[0]?.changed).toBe(true)
+      const change = recheck.decisionChanges[0]!
+      expect(change).toMatchObject({
+        state: 'unchanged',
+        needsFollowUp: true,
+        judgments: [current],
+      })
+      const closed = {
+        ...judgment,
+        at: 6,
+        result: 'maintain' as const,
+        tree: next,
+        requestId: 'resolve',
+        dependencyDigest: change.dependencyDigest,
+      }
+      expect(projectGraphReview({ ...candidate, judgments: [closed, current] }).attention).toBe(0)
+      // Returning to the earlier tree must not resurrect the closed question.
+      expect(projectGraphReview({ ...input, judgments: [closed, current] }).attention).toBe(0)
+      const reopened = { ...current, requestId: 'again', at: 7 }
       expect(
-        projectGraphReview({ ...input, judgments: [{ ...current, dependencyDigest: 'old' }] })
+        projectGraphReview({ ...candidate, judgments: [reopened, closed, current] }).attention,
+      ).toBe(1)
+      expect(
+        projectGraphReview({ ...input, judgments: [{ ...closed, dependencyDigest: 'old' }] })
           .attention,
       ).toBe(0)
       expect(

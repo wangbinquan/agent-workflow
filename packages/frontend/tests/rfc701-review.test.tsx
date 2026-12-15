@@ -129,6 +129,29 @@ test.each([true, false])(
   'requirement gap, unavailable comparison and hidden issue recovery zh=%s',
   (zh) => {
     const { document, review } = fixture()
+    review.decisionChanges = [
+      {
+        watch: {
+          id: 'watch',
+          requirementId: 'alert',
+          anchor: 'retain',
+          premise: 'retain events',
+          source: { id: 'old', revision: 1, digest: '0'.repeat(64) },
+          decision: { label: 'Keep', description: 'events', rationale: '', tradeoff: '' },
+          revisitWhen: 'event loss',
+          alternatives: 'other store',
+          dependencyIds: ['alert'],
+          paths: [],
+          fingerprints: [],
+          blobs: [],
+        },
+        state: 'unchanged',
+        reasons: [],
+        needsFollowUp: true,
+        dependencyDigest: 'next',
+        judgments: [],
+      },
+    ]
     const clarify = vi.fn(),
       onVerify = vi.fn()
     render(
@@ -163,6 +186,9 @@ test.each([true, false])(
       screen.getByText(
         zh ? '此检查暂无单独的代码引用。' : 'No code reference is linked to this check.',
       ),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(zh ? /上次提出的架构问题/ : /architecture question is still open/),
     ).toBeTruthy()
     fireEvent.click(screen.getByLabelText(zh ? '只看变化' : 'Changes only'))
     expect(

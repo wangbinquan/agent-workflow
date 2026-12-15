@@ -458,6 +458,13 @@ export function GraphDecisionReview({
                   ))}
                 </section>
               </div>
+              {change.needsFollowUp && (
+                <NoticeBanner tone="warning">
+                  {zh
+                    ? '上次提出的架构问题仍未解决，请按当前依据复核。'
+                    : 'An earlier architecture question is still open. Review it against the current evidence.'}
+                </NoticeBanner>
+              )}
               {change.judgments.map((j) => (
                 <p key={j.requestId}>
                   {display(j.result, zh)} · {j.reason} ·{' '}

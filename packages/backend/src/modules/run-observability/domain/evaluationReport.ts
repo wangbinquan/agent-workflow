@@ -1,6 +1,7 @@
 import type {
   EvaluationAttempt,
   EvaluationCell,
+  EvaluationEffect,
   EvaluationFactsSnapshot,
   EvaluationMetrics,
   EvaluationPair,
@@ -16,6 +17,8 @@ type Facts = EvaluationFactsSnapshot
 type Sample = Facts['samples'][number]
 type Variant = Facts['variants'][number]
 interface Judgment {
+  failedChecks: string[]
+  missingChecks: string[]
   quality: EvaluationQuality
   reason: string | null
   detected: string[]
@@ -32,6 +35,8 @@ function assess(
   const unknown = (reason: string): Judgment => ({
     reason,
     quality: 'unknown',
+    failedChecks: [],
+    missingChecks: [],
     detected: [],
     missed: [],
     falsePositives: [],
@@ -59,19 +64,25 @@ function assess(
     : oracle.issues
         .filter((i) => i.severity !== 'advisory' && !detected.includes(i.id))
         .map((i) => i.id)
-  const checks = oracle.requiredChecks.map((id) => r.output!.checks.find((c) => c.id === id))
+  // The primary reason is a display choice. Keep the check facts orthogonal
+  // to misses and false positives for the adoption policy and evidence view.
+  const checks = new Map(r.output.checks.map((c) => [c.id, c.passed]))
+  const failedChecks = oracle.requiredChecks.filter((id) => checks.get(id) === false)
+  const missingChecks = oracle.requiredChecks.filter((id) => !checks.has(id))
   const reason = missed.length
     ? 'missed-required'
-    : verdict.falsePositives.length
-      ? 'false-positive'
-      : checks.some((c) => c?.passed === false)
-        ? 'check-failed'
+    : failedChecks.length
+      ? 'check-failed'
+      : verdict.falsePositives.length
+        ? 'false-positive'
         : null
   // Pending findings cannot erase a confirmed false positive or failed check.
   // They also cannot establish that an unmatched issue was missed.
-  if (!reason && pending) return unknown('unresolved')
-  if (!reason && checks.some((c) => !c)) return unknown('missing-check')
+  if (!reason && (pending || missingChecks.length))
+    return { ...unknown(pending ? 'unresolved' : 'missing-check'), missingChecks }
   return {
+    failedChecks,
+    missingChecks,
     quality: reason ? 'failed' : 'qualified',
     reason,
     detected,
@@ -289,7 +300,8 @@ function comparePairs(
   return { complete, missed, fp, interaction }
 }
 
-function decision(
+function assessComparison(
+  group: 'all' | 'development' | 'holdout',
   facts: Facts,
   rows: EvaluationScore[],
   a: EvaluationVariantKey,
@@ -316,8 +328,11 @@ function decision(
   const holdout = new Set(
     complete.flatMap(([s]) => (s!.partition === 'holdout' ? [s!.family] : [])),
   )
-  if (holdout.size < Math.max(policy.minHoldout, 1)) reasons.add('holdout-short')
-  if (complete.length < policy.minPairs || complete.length !== l.planned) reasons.add('pairs-short')
+  if (group !== 'development' && holdout.size < Math.max(policy.minHoldout, 1))
+    reasons.add('holdout-short')
+  // minPairs is the batch floor. Do not apply it a second time to each partition.
+  if (complete.length < (group === 'all' ? policy.minPairs : 1) || complete.length !== l.planned)
+    reasons.add('pairs-short')
   if (!r.allFirstQualified) reasons.add('zero-qualified')
   if (l.costGaps || r.costGaps) reasons.add('cost-missing')
   if (l.humanMs === null || r.humanMs === null) reasons.add('time-missing')
@@ -325,6 +340,8 @@ function decision(
     if (s.variant !== a && s.variant !== b) continue
     if (!s.confirmed && s.reason) reasons.add(s.reason)
     if (s.pendingFindings) reasons.add('unresolved')
+    if (s.missingChecks.length) reasons.add('missing-check')
+    if (s.variant === b && s.failedChecks.length) reasons.add('check-failed')
     const variant = facts.variants.find((v) => v.key === s.variant)!
     if (s.priceIds.some((id) => !variant.prices.some((p) => p.priceId === id)))
       reasons.add('price-drift')
@@ -340,7 +357,10 @@ function decision(
   if (
     complete.some(
       ([x, y]) =>
-        x!.quality === 'qualified' && y!.quality === 'failed' && y!.reason !== 'false-positive',
+        y!.missed.some((id) => x!.detected.includes(id)) ||
+        y!.failedChecks.some(
+          (id) => !x!.failedChecks.includes(id) && !x!.missingChecks.includes(id),
+        ),
     )
   )
     regressions.add('required-regression')
@@ -359,7 +379,53 @@ function decision(
       : reasons.size
         ? 'insufficient'
         : 'consider'
-  return { decision: result, reasons: [...regressions, ...reasons] }
+  const effect: EvaluationEffect = {
+    outcome:
+      result === 'consider'
+        ? 'gain'
+        : result === 'do-not-adopt'
+          ? 'regression'
+          : reasons.size === 1 && reasons.has('no-gain')
+            ? 'no-gain'
+            : 'insufficient',
+    complete: complete.length,
+    planned: l.planned,
+    families: new Set(complete.map(([s]) => s!.family)).size,
+    reasons: [...regressions, ...reasons],
+  }
+  return { decision: result, effect }
+}
+
+function decision(
+  facts: Facts,
+  rows: EvaluationScore[],
+  a: EvaluationVariantKey,
+  b: EvaluationVariantKey,
+  cells: Map<string, EvaluationCell>,
+): Pick<EvaluationReport, 'decision' | 'effects' | 'reasons'> {
+  const all = assessComparison('all', facts, rows, a, b, cells)
+  const partition = (key: 'development' | 'holdout') =>
+    assessComparison(
+      key,
+      facts,
+      rows.filter((r) => r.partition === key),
+      a,
+      b,
+      cells,
+    ).effect
+  const effects = { development: partition('development'), holdout: partition('holdout') }
+  const reasons = new Set(all.effect.reasons)
+  let recommendation = all.decision
+  // A gain on development or exploratory material cannot establish transfer.
+  // Filtering the report or retrying cannot lift a first-attempt veto.
+  if (effects.holdout.outcome === 'regression') {
+    recommendation = 'do-not-adopt'
+    for (const reason of effects.holdout.reasons) reasons.add(reason)
+  } else if (effects.holdout.outcome !== 'gain' && recommendation === 'consider') {
+    recommendation = 'insufficient'
+    reasons.add(effects.holdout.outcome === 'no-gain' ? 'no-holdout-gain' : 'holdout-inconclusive')
+  }
+  return { decision: recommendation, effects, reasons: [...reasons] }
 }
 
 export function projectEvaluation(facts: Facts, query: EvaluationReportQuery): EvaluationReport {

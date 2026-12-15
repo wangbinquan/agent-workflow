@@ -70,6 +70,84 @@ describe('RFC-703 paired MR fixture · independent arithmetic in plan §3', () =
     })
     expect(paired.decision).toBe(r.decision)
   })
+  test('a tolerated false positive cannot cancel a required failure or a missing result', () => {
+    const s = spec(3)
+    s.policy.maxAdditionalFalsePositives = 1
+    s.cases[2]!.oracle.requiredChecks = ['must-notify']
+    const data = handCalculation(false, s)
+    const arm = (key: 'A' | 'B') =>
+      data.cells.find((c) => c.caseKey === 'Q3' && c.variant === key)!.attempts[0]!
+    const pass = { id: 'must-notify', passed: true, observation: 'sent' }
+    arm('A').receipt.output!.checks.push(pass)
+    const candidate = arm('B').receipt.output!
+    const row = () => report(data).rows.find((r) => r.variant === 'B' && r.caseKey === 'Q3')
+    expect(row()).toMatchObject({
+      quality: 'failed',
+      missingChecks: ['must-notify'],
+      falsePositives: ['f'],
+    })
+    expect(report(data).reasons).toContain('missing-check')
+    expect(report(data).decision).toBe('insufficient')
+    candidate.checks.push({ ...pass, passed: false, observation: 'not sent' })
+    expect(row()).toMatchObject({ failedChecks: ['must-notify'], falsePositives: ['f'] })
+    expect(report(data).reasons).toContain('required-regression')
+    expect(report(data).decision).toBe('do-not-adopt')
+    data.policy.maxAdditionalFalsePositives = 0
+    expect(report(data).reasons).toEqual(
+      expect.arrayContaining(['required-regression', 'false-positive-regression']),
+    )
+    data.policy.maxAdditionalFalsePositives = 1
+    candidate.checks = [pass]
+    expect(report(data).decision).toBe('consider')
+  })
+  test('dropping a required issue is a regression even when the baseline also raised a false alarm', () => {
+    const s = spec(2)
+    s.cases[0]!.oracle.issues[0]!.severity = 'required'
+    const data = handCalculation(false, s)
+    const arm = (key: 'A' | 'B') =>
+      data.cells.find((c) => c.caseKey === 'Q1' && c.variant === key)!.attempts[0]!
+    const a = arm('A'),
+      b = arm('B')
+    a.receipt.output!.findings = [
+      { id: 'f', text: 'delivery missing' },
+      { id: 'fp', text: 'duplicate' },
+    ]
+    a.verdicts[0]!.matches = [{ findingId: 'f', issueId: 'critical-Q1' }]
+    a.verdicts[0]!.falsePositives = ['fp']
+    b.receipt.output!.findings = []
+    b.verdicts[0]!.matches = []
+    const r = report(data)
+    expect(r.reasons).toContain('required-regression')
+    expect(r.effects.holdout.outcome).toBe('regression')
+    expect(r.decision).toBe('do-not-adopt')
+  })
+  test('only independent first-attempt gains can support adoption, even when drilling down', () => {
+    const s = spec(2)
+    s.policy.minPairs = 2
+    Object.assign(s.cases[0]!, {
+      partition: 'development',
+      relation: 'original',
+      usedForTuning: true,
+    })
+    const data = handCalculation(false, s)
+    const r = report(data)
+    expect(r.effects.development).toMatchObject({ outcome: 'gain', complete: 1 })
+    expect(r.effects.holdout).toMatchObject({ outcome: 'no-gain', complete: 1, families: 1 })
+    expect(r.reasons).toContain('no-holdout-gain')
+    expect(r.decision).toBe('insufficient')
+    const held = report(data, { sample: 'holdout', attempt: 'final', scope: 'paired' })
+    expect(held.differences.firstQualified).toBe(0)
+    expect(held.effects).toEqual(r.effects)
+    expect(held.decision).toBe(r.decision)
+    const b = data.cells.find((c) => c.caseKey === 'Q2' && c.variant === 'B')!.attempts[0]!
+    b.receipt.modelCost = 2
+    expect(report(data).effects.holdout.outcome).toBe('gain')
+    expect(report(data).decision).toBe('consider')
+    b.receipt.modelCost = 3
+    data.samples[0]!.partition = 'exploratory'
+    expect(report(data).effects.development.outcome).toBe('insufficient')
+    expect(report(data).decision).toBe('insufficient')
+  })
   test('retry increases cost and final qualifications without rewriting the first attempt', () => {
     const v = spec()
     v.policy.retries = 1
@@ -253,6 +331,38 @@ describe('RFC-703 fixed inputs, source families and declared differences', () =>
         i.cases[0]!.item.relation = 'unknown'
       }),
     ).toContain('unknown-origin')
+  })
+  test('short answers are checked in prompts and frozen files without matching Latin substrings', () => {
+    expect(
+      reasons((i) => {
+        i.cases[0]!.item.oracle.issues[0]!.description = '重复扣款'
+        i.methods[1]!.variant.add = '核实重复 扣款'
+      }),
+    ).toContain('answer-in-method')
+    expect(
+      reasons((i) => {
+        i.cases[0]!.item.oracle.basis = '重复扣款'
+        i.cases[1]!.files[0]!.content = '// 重复扣款'
+      }),
+    ).toContain('answer-in-input')
+    expect(
+      reasons((i) => {
+        i.cases[0]!.item.oracle.basis = 'no op'
+        i.methods[1]!.variant.add = 'Check for no op'
+      }),
+    ).toContain('answer-in-method')
+    expect(
+      reasons((i) => {
+        i.cases[0]!.item.oracle.basis = 'no op'
+        i.cases[1]!.files[0]!.path = 'case/no op.ts'
+      }),
+    ).toContain('answer-in-input')
+    expect(
+      reasons((i) => {
+        i.cases[0]!.item.oracle.basis = 'no'
+        i.cases[0]!.item.input = 'Inspect the notification'
+      }),
+    ).not.toContain('answer-in-input')
   })
   test('topic originals, descendants, merged check sources and linked text stay out of the holdout', () => {
     const v = spec(2)

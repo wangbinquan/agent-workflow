@@ -67,12 +67,19 @@ export function graphWatchState(
     } else if (now.blobOid !== blob.blobOid) reasons.push('check-path:' + blob.path)
   }
   const dependencyDigest = graphDigest({ watch, refs, tree, reasons })
+  // History is newest first. A different candidate invalidates an approval,
+  // but cannot resolve a question or revive an older approval on a reverted tree.
+  const history = judgments.filter((j) => j.watchId === watch.id)
+  const latest = history[0]
+  const needsFollowUp =
+    !!latest && latest.result !== 'maintain' && latest.dependencyDigest !== dependencyDigest
   return {
     watch,
     dependencyDigest,
     state: missing ? 'unknown' : reasons.length ? 'changed' : 'unchanged',
     reasons,
-    judgments: judgments.filter((j) => j.watchId === watch.id),
+    judgments: history,
+    needsFollowUp,
   }
 }
 
@@ -362,7 +369,7 @@ export function projectGraphReview(input: {
             (e) => e.evidence.basisDigest === compare.digest && e.freshness !== 'current',
           ),
       ) ||
-      watches.some((w) => w.state !== 'unchanged')
+      watches.some((w) => w.state !== 'unchanged' || w.needsFollowUp)
     if (tree && !traces.length) blockers.push('missing-trace')
     if (
       input.verification?.state === 'ready' &&
@@ -386,8 +393,10 @@ export function projectGraphReview(input: {
           !['passed', 'waiting'].includes(i.state) || i.reasons.includes('expectation-unconfirmed'),
       ) ||
       watches.some((w) => {
-        const current = w.judgments.find((j) => j.dependencyDigest === w.dependencyDigest)
-        return current ? current.result !== 'maintain' : w.state !== 'unchanged'
+        const latest = w.judgments[0]
+        if (latest?.result === 'maintain' && latest.dependencyDigest === w.dependencyDigest)
+          return false
+        return (!!latest && latest.result !== 'maintain') || w.state !== 'unchanged'
       })
     rows.push({
       requirement,

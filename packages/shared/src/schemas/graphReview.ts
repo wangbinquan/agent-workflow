@@ -70,6 +70,8 @@ export interface GraphObservationReceipt extends Omit<GraphObservationRequest, '
 }
 export interface GraphWatchChange {
   watch: GraphDecisionWatch
+  /** A prior unresolved judgment must be reviewed on the new dependencies. */
+  needsFollowUp?: boolean
   state: 'changed' | 'unknown' | 'unchanged'
   reasons: string[]
   dependencyDigest: string

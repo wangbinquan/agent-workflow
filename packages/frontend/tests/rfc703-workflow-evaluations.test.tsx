@@ -248,6 +248,10 @@ test('RFC-703 a known false positive with another finding pending remains a fail
     reasons: ['unresolved'],
     query,
     decision: 'insufficient',
+    effects: {
+      development: { outcome: 'gain', planned: 1, complete: 1, families: 1, reasons: [] },
+      holdout: { outcome: 'no-gain', planned: 1, complete: 1, families: 1, reasons: ['no-gain'] },
+    },
     differences: {
       criticalMisses: null,
       additionalFalsePositives: null,
@@ -282,6 +286,8 @@ test('RFC-703 a known false positive with another finding pending remains a fail
         pendingFindings: true,
         reason: 'false-positive',
         falsePositives: ['fp'],
+        failedChecks: ['must-notify'],
+        missingChecks: ['must-retain'],
         detected: [],
         missed: [],
         evidence: [],
@@ -343,7 +349,11 @@ test('RFC-703 a known false positive with another finding pending remains a fail
       />
     </QueryClientProvider>,
   )
+  expect(screen.getByText('开发集回归 · 有改善')).toBeTruthy()
+  expect(screen.getByText('独立新题 · 没有明确改善')).toBeTruthy()
   const result = screen.getByRole('row', { name: /Q1/ })
+  expect(result.textContent).toContain('must-notify')
+  expect(result.textContent).toContain('must-retain')
   const columns = within(result).getAllByRole('cell')
   expect(columns[3]?.textContent).toContain('仍有待裁决项')
   expect(columns[5]?.textContent).toBe('—')

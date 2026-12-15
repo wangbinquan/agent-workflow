@@ -379,6 +379,8 @@ export interface EvaluationScore {
   quality: EvaluationQuality
   execution: string
   reason: string | null
+  failedChecks: string[]
+  missingChecks: string[]
   critical: string[]
   detected: string[]
   missed: string[]
@@ -439,6 +441,13 @@ export interface EvaluationMetrics {
   tokens: number | null
   byCase: { caseKey: string; planned: number; passed: number; quality: EvaluationQuality }[]
 }
+export interface EvaluationEffect {
+  outcome: 'gain' | 'no-gain' | 'regression' | 'insufficient'
+  planned: number
+  complete: number
+  families: number
+  reasons: string[]
+}
 export interface EvaluationReport {
   id: string
   report: EvaluationReportRef
@@ -451,6 +460,8 @@ export interface EvaluationReport {
   planned: number
   reasons: string[]
   decision: EvaluationDecision
+  /** Fixed first attempts for the selected pair, independent of drill-down filters. */
+  effects: Record<'development' | 'holdout', EvaluationEffect>
   differences: {
     criticalMisses: number | null
     falsePositives: number | null

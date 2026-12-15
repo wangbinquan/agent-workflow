@@ -196,6 +196,14 @@ export function trialRelationship(
     return { relation: 'unknown', reasons: ['unknown-origin'] }
   return { relation: 'independent', reasons: ['distinct-lineage', 'distinct-input'] }
 }
+const relationOrder = ['original', 'regression', 'unknown', 'independent'] as const
+
+/** Later disclosures may disqualify a target, never clear a manual declaration. */
+export function currentTrialRelation(sources: ReviewCheckSource[] | null, trial: ReviewTrial) {
+  const known = sources ? trialRelationship(sources, trial.target).relation : 'unknown'
+  return relationOrder.find((r) => r === known || r === trial.relation)!
+}
+
 export function observeManually(
   trial: ReviewTrial,
   content: ReviewCheckContent,
@@ -234,6 +242,7 @@ export function observeManually(
   }
 }
 export function judgeTrial(
+  sources: ReviewCheckSource[],
   trial: ReviewTrial,
   input: ReviewJudgmentInput,
   actor: string,
@@ -262,7 +271,7 @@ export function judgeTrial(
     missing.push('observation')
   if (!input.confirmed && classification !== 'unverified') missing.push('confirmation')
   if (classification === 'new-finding') {
-    if (trial.relation !== 'independent') missing.push('independent-target')
+    if (currentTrialRelation(sources, trial) !== 'independent') missing.push('independent-target')
     const failure = trial.observation
       ? trial.observation.result === 'failed'
       : trial.receipt.output?.checks.some((c) => !c.passed)
@@ -301,17 +310,19 @@ export function checkStats(record: Pick<CheckRecord, 'trials' | 'encounters'>): 
     const judgments = trials.flatMap((t) => t.judgments).sort((a, b) => a.at - b.at)
     const first = judgments.find((j) => j.effective !== 'unverified')
     const latest = judgments.at(-1)
+    const relation = relationOrder.find((r) =>
+      trials.some((t) => (t.currentRelation ?? t.relation) === r),
+    )!
     return {
       id,
-      // Keep per-attempt declarations. A later disclosure of shared origin
-      // disqualifies the whole target from independent benefit.
-      relation: (['original', 'regression', 'unknown', 'independent'] as const).find((relation) =>
-        trials.some((t) => t.relation === relation),
-      )!,
+      relation,
       trialIds: trials.map((t) => t.id),
       first: first?.effective ?? null,
       latest: latest?.effective ?? null,
-      classification: latest?.effective ?? 'unjudged',
+      classification:
+        latest?.effective === 'new-finding' && relation !== 'independent'
+          ? 'unverified'
+          : (latest?.effective ?? 'unjudged'),
     }
   })
   const independent = groups.filter((g) => g.relation === 'independent')

@@ -29,6 +29,7 @@ import {
   checkState,
   checkStats,
   checkSummary,
+  currentTrialRelation,
   judgeTrial,
   newCheck,
   observeManually,
@@ -98,6 +99,22 @@ export function createReviewChecks(deps: CheckDependencies) {
       throw new NotFoundError('review-check-not-found', 'Check unavailable')
     return row
   }
+  // Merge copies the sources into the destination, but keeps trials on their
+  // original check. Follow immutable links for classification only. Never
+  // project another check's source documents onto this check's detail.
+  async function trialOrigin(row: CheckRecord, rows?: Map<string, CheckRecord>) {
+    const seen = new Set([row.id])
+    let current = row
+    while (current.destination) {
+      const id = current.destination
+      if (seen.has(id)) return null
+      seen.add(id)
+      const next = rows ? rows.get(id) : await deps.store.byId(id)
+      if (!next || next.repoId !== row.repoId) return null
+      current = next
+    }
+    return current
+  }
   async function exact(actor: Actor, row: CheckRecord) {
     const source = row.sources[0]!
     const current = await deps.source(actor, source)
@@ -110,6 +127,7 @@ export function createReviewChecks(deps: CheckDependencies) {
   async function detail(actor: Actor, id: string): Promise<ReviewCheckDetail> {
     const row = await get(actor, id)
     const trials: ReviewTrial[] = []
+    const origin = row.trials.length ? await trialOrigin(row) : row
     const digests = new Map<string, string | null>()
     for (const trial of row.trials) {
       if (!(await deps.visible(actor, trial.target.taskId))) continue
@@ -122,7 +140,11 @@ export function createReviewChecks(deps: CheckDependencies) {
             .then((t) => t.digest)
             .catch(() => null),
         )
-      trials.push({ ...trial, stale: trial.target.digest !== digests.get(key) })
+      trials.push({
+        ...trial,
+        currentRelation: currentTrialRelation(origin?.sources ?? null, trial),
+        stale: trial.target.digest !== digests.get(key),
+      })
     }
     const sources = []
     for (const source of row.sources)
@@ -153,7 +175,9 @@ export function createReviewChecks(deps: CheckDependencies) {
   }
   async function list(actor: Actor, input: ReviewCheckList) {
     const filtered: ReviewCheckSummary[] = []
-    for (const row of await deps.store.list(input.repoId)) {
+    const rows = await deps.store.list(input.repoId)
+    const byId = input.filter === 'pending' ? new Map(rows.map((r) => [r.id, r])) : undefined
+    for (const row of rows) {
       const summary = checkSummary(row)
       const head = revisionOf(row, row.editHead)
       if (input.filter === 'draft') summary.name = head.content.name
@@ -175,16 +199,24 @@ export function createReviewChecks(deps: CheckDependencies) {
         (row.status !== 'open' || !['draft', 'needs-evidence'].includes(checkState(head)))
       )
         continue
-      if (
-        input.filter === 'pending' &&
-        !row.trials.some(
-          (t) => !t.judgments.length || t.judgments.at(-1)?.effective === 'unverified',
-        )
-      )
-        continue
       if ((input.filter === 'disabled' || input.filter === 'merged') && row.status !== input.filter)
         continue
-      if (await deps.visible(actor, summary.source.taskId)) filtered.push(summary)
+      if (!(await deps.visible(actor, summary.source.taskId))) continue
+      if (input.filter === 'pending') {
+        if (!row.trials.length) continue
+        const origin = await trialOrigin(row, byId)
+        const trials: ReviewTrial[] = []
+        for (const t of row.trials) {
+          if (await deps.visible(actor, t.target.taskId))
+            trials.push({ ...t, currentRelation: currentTrialRelation(origin?.sources ?? null, t) })
+        }
+        if (
+          !checkStats({ trials, encounters: [] }).unjudged &&
+          !trials.some((t) => !t.judgments.length || t.judgments.at(-1)?.effective === 'unverified')
+        )
+          continue
+      }
+      filtered.push(summary)
     }
     const offset = (input.page - 1) * input.size
     return {
@@ -586,28 +618,46 @@ export function createReviewChecks(deps: CheckDependencies) {
       !(await deps.visible(actor, trial.target.taskId))
     )
       throw new ForbiddenError()
-    await change(actor, id, trialId, input, (record, _other, at) => {
-      const active = trialOf(record, trialId)
-      if ('classification' in input) {
-        judgeTrial(active, input, actor.user.id, at)
-        return
-      }
-      if ('actual' in input) {
-        observeManually(
-          active,
-          revisionOf(record, active.revision).content,
-          input,
-          actor.user.id,
-          at,
-        )
-        return
-      }
-      if (reviewReceiptSettled(active.receipt.state)) return
-      const intent = record.intents[trialId]
-      active.cancelRequested = true
-      if (intent) intent.cancelRequested = true
-      else active.receipt = { ...active.receipt, state: 'canceled', finishedAt: at }
-    })
+    // Both the historical check and the final destination are locked by
+    // update. If either was merged again while resolving the chain, retry.
+    const destination = 'classification' in input && row.destination ? await trialOrigin(row) : null
+    await change(
+      actor,
+      id,
+      trialId,
+      input,
+      (record, other, at) => {
+        const active = trialOf(record, trialId)
+        if ('classification' in input) {
+          if (
+            record.destination !== row.destination ||
+            (record.destination && (!other || other.destination || other.repoId !== record.repoId))
+          )
+            throw new ConflictError(
+              'review-check-changed',
+              'Refresh the merged check before judging',
+            )
+          judgeTrial((other ?? record).sources, active, input, actor.user.id, at)
+          return
+        }
+        if ('actual' in input) {
+          observeManually(
+            active,
+            revisionOf(record, active.revision).content,
+            input,
+            actor.user.id,
+            at,
+          )
+          return
+        }
+        if (reviewReceiptSettled(active.receipt.state)) return
+        const intent = record.intents[trialId]
+        active.cancelRequested = true
+        if (intent) intent.cancelRequested = true
+        else active.receipt = { ...active.receipt, state: 'canceled', finishedAt: at }
+      },
+      destination?.id,
+    )
     return detail(actor, id)
   }
   let ticking = false

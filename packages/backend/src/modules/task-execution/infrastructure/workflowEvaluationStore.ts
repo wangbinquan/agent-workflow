@@ -4,7 +4,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
-import type { EvaluationStore } from '../application/ports/workflowEvaluations'
+import type {
+  EvaluationHistoryScope,
+  EvaluationStore,
+} from '../application/ports/workflowEvaluations'
 import type { EvaluationPackage, EvaluationSeries } from '../domain/evaluationPreview'
 import {
   evaluationPending,
@@ -30,8 +33,19 @@ export function createWorkflowEvaluationStore(db: PersistenceDb): EvaluationStor
   const { workflowEvaluations: t } = tablesOf(db)
   const session = databaseSessionFor(db)
   const fields = { snapshotJson: t.snapshotJson }
-  const history = (rows: { seriesJson: string }[]) =>
-    rows.map((r) => JSON.parse(r.seriesJson) as EvaluationSeries)
+  // Keep the original workflow lineage, plus the author's dataset across
+  // baseline changes. Dataset names alone are not globally unique.
+  const seriesFields = { workflowId: t.workflowId, seriesJson: t.seriesJson }
+  const scopeFilter = (scope: EvaluationHistoryScope) =>
+    or(eq(t.workflowId, scope.workflowId), eq(t.ownerUserId, scope.owner))
+  const history = (
+    scope: EvaluationHistoryScope,
+    rows: { workflowId: string; seriesJson: string }[],
+  ) =>
+    rows.flatMap(({ workflowId, seriesJson }) => {
+      const series = JSON.parse(seriesJson) as EvaluationSeries
+      return workflowId === scope.workflowId || series.datasetId === scope.datasetId ? [series] : []
+    })
   return {
     async get(id) {
       return decode((await db.select(fields).from(t).where(eq(t.id, id)).limit(1))[0])
@@ -48,23 +62,24 @@ export function createWorkflowEvaluationStore(db: PersistenceDb): EvaluationStor
       if (!row) throw missing()
       return JSON.parse(row.packageJson) as EvaluationPackage
     },
-    async series(id) {
-      return history(
-        await db.select({ seriesJson: t.seriesJson }).from(t).where(eq(t.workflowId, id)),
-      )
+    async series(scope) {
+      return history(scope, await db.select(seriesFields).from(t).where(scopeFilter(scope)))
     },
-    async open(workflowId, request, create) {
+    async open(scope, request, create) {
+      const { workflowId, owner, datasetId } = scope
       return session.transaction(async (tx) => {
-        // First insertion also has to serialize with a different request for this
-        // dataset. A per-series lock protects the history predicate on PostgreSQL.
+        // The first batch has no row to lock. Serialize both predicates in a
+        // fixed order and re-read the same history used for the preview.
         await engineOf(tx).advisoryLock(tx, 'evaluation/series/' + workflowId)
+        await engineOf(tx).advisoryLock(
+          tx,
+          'evaluation/dataset/' + JSON.stringify([owner, datasetId]),
+        )
         const current = decode(
           (await tx.select(fields).from(t).where(eq(t.requestDigest, request)).limit(1))[0],
         )
         if (current) return current
-        const old = history(
-          await tx.select({ seriesJson: t.seriesJson }).from(t).where(eq(t.workflowId, workflowId)),
-        )
+        const old = history(scope, await tx.select(seriesFields).from(t).where(scopeFilter(scope)))
         const { row, packages } = create(old)
         await tx
           .insert(t)

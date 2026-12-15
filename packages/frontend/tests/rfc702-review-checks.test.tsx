@@ -105,6 +105,36 @@ test('a late suggestion keeps newer check state, never shortens the history or c
   expect(withSuggestions(current, { ...late, id: 'another' })).toBe(current)
 })
 
+test.each([true, false])('show the current and initial trial relation zh=%s', (zh) => {
+  const { view, trial } = fixture(zh)
+  trial.currentRelation = 'original'
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CheckTrialPanel view={view} trialId={trial.id} go={vi.fn()} />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByText(zh ? /按最新来源统计/ : /Current sources exclude/).textContent).toContain(
+    term(zh, 'independent'),
+  )
+  expect(screen.getByText(term(zh, 'original'))).toBeTruthy()
+})
+test.each([true, false])(
+  'the pending group distinguishes history from its current classification zh=%s',
+  (zh) => {
+    const { view } = fixture(zh)
+    view.check.stats.unjudged = 1
+    Object.assign(view.check.stats.groups[0]!, {
+      first: 'new-finding',
+      latest: 'new-finding',
+      relation: 'original',
+    })
+    render(<CheckEffects view={view} />)
+    fireEvent.click(screen.getByRole('button', { name: zh ? /待判目标/ : /Unjudged/ }))
+    const group = screen.getByText(zh ? /首次有效/ : /First verified/)
+    expect(group.textContent).toContain(term(zh, 'new-finding') + ' → ')
+    expect(group.textContent).toContain((zh ? '当前' : 'Current') + ' · ' + term(zh, 'unverified'))
+  },
+)
 test('manual evidence is counted by distinct required name, not by keystrokes', () => {
   expect(checkEvidenceNames('log\n log \n\nrecord')).toEqual(['log', 'record'])
   expect(

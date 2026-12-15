@@ -493,6 +493,68 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
       'oracle-changed',
     )
   })
+  test('changing the baseline preserves dataset history and invalidates an earlier holdout preview', async () => {
+    const { open, start } = fixture()
+    const tuned = spec(2)
+    Object.assign(tuned.cases[0]!, {
+      partition: 'development',
+      relation: 'original',
+      usedForTuning: true,
+    })
+    const second = spec(2)
+    second.datasetRevision = 2
+    const [a, b] = second.variants
+    second.variants = [
+      { ...a!, method: b!.method },
+      { ...b!, method: a!.method },
+    ]
+    const clean = await open().preview(author, second)
+    expect(clean.blockers).toEqual([])
+    await start(tuned)
+    const app = open()
+    const current = await app.preview(author, second)
+    expect(current.blockers).toContainEqual({ code: 'used-for-tuning', field: 'Q1' })
+    for (const previewDigest of [clean.digest, current.digest])
+      await expect(
+        app.freeze(author, {
+          spec: second,
+          requestId: 'swap',
+          budgetConfirmed: true,
+          previewDigest,
+        }),
+      ).rejects.toThrow()
+    const other = await app.preview(author, { ...second, datasetId: 'unrelated-series' })
+    expect(other.blockers).toEqual([])
+    const otherAuthor = { ...author, user: { ...author.user, id: 'different-author' } }
+    expect((await app.preview(otherAuthor, second)).blockers).toEqual([])
+    const patched = { ...second, cases: tuned.cases }
+    await start(patched, 'corrected')
+  })
+  test('answers in short Chinese text or a selected path cannot enter a frozen task', async () => {
+    const { open, tasks } = fixture()
+    for (const [field, answer] of [
+      ['input', '重复扣款'],
+      ['path', '用户重复扣款'],
+    ] as const) {
+      const s = spec(1)
+      const item = s.cases[0]!
+      item.oracle.issues[0]!.description = answer
+      if (field === 'path') item.target.paths = ['修复' + answer + '.ts']
+      else item.input = '历史复核结论为' + answer
+      const p = await open().preview(author, s)
+      expect(p.blockers).toContainEqual({ code: 'answer-in-input', field: 'Q1' })
+      await expect(
+        open().freeze(author, {
+          spec: s,
+          requestId: field,
+          budgetConfirmed: true,
+          previewDigest: p.digest,
+        }),
+      ).rejects.toThrow()
+    }
+    await open().tick()
+    expect(tasks.size).toBe(0)
+  })
   test('tuned families remain development-only in future batches and dataset revisions cannot be reused for different inputs', async () => {
     const { open, start } = fixture()
     const s = spec(1)

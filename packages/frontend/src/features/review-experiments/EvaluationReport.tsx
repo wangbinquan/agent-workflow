@@ -79,6 +79,23 @@ function pendingNotice(zh: boolean) {
     ? '仍有待裁决项，暂不计算关键问题发现率和漏检。'
     : 'Findings pending. Excluded from critical detection and miss counts.'
 }
+function CheckEvidence({ zh, row }: { zh: boolean; row: EvaluationScore }) {
+  return (
+    <>
+      {row.failedChecks.length > 0 && (
+        <p>
+          {zh ? '未通过的检查' : 'Failed checks'} · {row.failedChecks.join(', ')}
+        </p>
+      )}
+      {row.missingChecks.length > 0 && (
+        <p>
+          {zh ? '缺回执的检查' : 'Missing checks'} · {row.missingChecks.join(', ')}
+        </p>
+      )}
+    </>
+  )
+}
+
 function Evidence({ zh, rows }: { zh: boolean; rows: EvaluationScore[] }) {
   if (!rows.length)
     return (
@@ -112,6 +129,7 @@ function Evidence({ zh, rows }: { zh: boolean; rows: EvaluationScore[] }) {
                 {r.falsePositives.join(', ') || '—'}
               </div>
             )}
+            <CheckEvidence zh={zh} row={r} />
             {r.evidence.map((a) => (
               <div className="review-experiment__row" key={a.number}>
                 <div className="review-experiment__actions">
@@ -329,11 +347,37 @@ export function ReportView({
               : 'Differences use complete pairs for each case and repeat'}{' '}
             · {data.complete} / {data.planned}
           </span>
+          {(['development', 'holdout'] as const).map((key) => {
+            const effect = data.effects[key]
+            const title =
+              key === 'development'
+                ? zh
+                  ? '开发集回归'
+                  : 'Development cases'
+                : zh
+                  ? '独立新题'
+                  : 'Independent holdout'
+            return (
+              <span key={key}>
+                <strong>
+                  {title} ·{' '}
+                  {effect.planned ? label(zh, effect.outcome) : zh ? '无样本' : 'No cases'}
+                </strong>
+                {effect.planned > 0 && (
+                  <>
+                    {' '}
+                    · {zh ? '首轮完整配对' : 'Complete first pairs'} {effect.complete}/
+                    {effect.planned} · {zh ? '已配对题族' : 'Paired families'} {effect.families}
+                  </>
+                )}
+              </span>
+            )
+          })}
           <span>{data.reasons.map((reason) => label(zh, reason)).join(' · ')}</span>
           <span>
             {zh
-              ? '建议按本报告、当前比较组和全体首轮结果给出，不随下钻筛选改变。'
-              : 'Recommendation uses the full first attempts for this report and pair. Drill-downs do not change it.'}
+              ? '采用建议同时核对全体首轮和独立新题的收益，不随下钻筛选改变。'
+              : 'Adoption requires gains on both the full first attempts and the independent holdout. Filters do not change the recommendation.'}
           </span>
         </div>
       </NoticeBanner>
@@ -457,6 +501,7 @@ export function ReportView({
                         {quality(zh, r.quality)}
                         <br />
                         {r.reason && r.reason !== 'unresolved' && label(zh, r.reason)}
+                        <CheckEvidence zh={zh} row={r} />
                         {r.pendingFindings && <p>{pendingNotice(zh)}</p>}
                       </td>
                       <td>
