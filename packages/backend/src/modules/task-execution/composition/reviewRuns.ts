@@ -13,7 +13,11 @@ function supportsToolFreeReview(protocol: string): boolean {
 }
 
 export function composeReviewRuns(
-  input: ReviewLaunchInput & { db: PersistenceDb; outcome: TaskExecutionOutcomeReadModel },
+  input: ReviewLaunchInput & {
+    caseRepository?(caseId: string): Promise<string | null>
+    db: PersistenceDb
+    outcome: TaskExecutionOutcomeReadModel
+  },
 ) {
   return createReviewRuns({
     ...input,

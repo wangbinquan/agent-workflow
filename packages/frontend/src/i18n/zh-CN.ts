@@ -3268,6 +3268,7 @@ export interface Resources {
   }
   workflows: {
     title: string
+    sourceReport: string
     evaluationHistory: string
     cardKind: string
     newButton: string
@@ -4498,6 +4499,7 @@ export interface Resources {
   editor: {
     compare: string
     compareHint: string
+    sourceReportHint: string
     comparePending: string
     newTitle: string
     fieldName: string
@@ -10763,6 +10765,7 @@ export const zhCN: Resources = {
   },
   workflows: {
     title: '工作流',
+    sourceReport: '来自评测 {{variant}} · v{{report}}',
     evaluationHistory: '查看历史评测与待复核批次',
     cardKind: '工作流',
     newButton: '+ 新建工作流',
@@ -12298,6 +12301,7 @@ export const zhCN: Resources = {
   editor: {
     compare: '对照评测',
     compareHint: '从当前已保存版本开始对照评测，或查看历史批次与报告。',
+    sourceReportHint: '查看另存时 {{variant}} 与基线的差异、结论和限制。此副本的评测历史单独记录。',
     comparePending: '请先保存当前草稿或处理版本冲突，再对照评测。',
     newTitle: '新建工作流',
     fieldName: '名称',

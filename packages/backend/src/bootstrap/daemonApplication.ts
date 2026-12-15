@@ -101,7 +101,10 @@ import {
 } from '@/modules/system-operations/composition'
 import type { DaemonRuntimeQueries } from '@/modules/system-operations/public/queries'
 import type { CollaborationRouteContext } from '@/modules/collaboration/public/types'
-import type { DigitalEmployeeModuleWithRuntime } from '@/modules/digital-employee/composition'
+import {
+  employeeCaseRouteAccess,
+  type DigitalEmployeeModuleWithRuntime,
+} from '@/modules/digital-employee/composition'
 import {
   createDaemonRecoveryAuthorityProof,
   recoverInterruptedTaskDeletes,
@@ -654,6 +657,11 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       createWorkspaceContentScope(workspaceRef, input.workspaceContent),
   })
   const reviewRuns = composeReviewRuns({
+    caseRepository: async (caseId): Promise<string | null> => {
+      const graph = digitalEmployeeModules.graph
+      const design = await graph.queries.byCase(caseId)
+      return design ? (await graph.commands.document(design.id)).repositoryId : null
+    },
     db: input.db,
     outcome: taskExecutionProvider.readModels.executionOutcome,
     kernel: taskExecutionModules.hostTasks.launch,
@@ -678,6 +686,47 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     usage: composeReviewUsage(input.db),
   })
   const reviewChecks = composeReviewChecks({
+    designTargets: async (actor, repoId, term) => {
+      if (
+        !actor.permissions.has('digital-employees:read') ||
+        !actor.permissions.has('development-missions:interact')
+      )
+        return []
+      const access = employeeCaseRouteAccess(digitalEmployeeModules.module.runtime)
+      return digitalEmployeeModules.graph.queries.repositoryDesigns(repoId, term, (caseId) =>
+        access.authorize(actor, caseId, true).then(
+          () => true,
+          () => false,
+        ),
+      )
+    },
+    watchDestination: async (actor, repoId, ref, marker) => {
+      const graph = digitalEmployeeModules.graph
+      const row = await graph.queries.identity(ref.designId)
+      if (!row || !actor.permissions.has('digital-employees:read')) return null
+      await employeeCaseRouteAccess(digitalEmployeeModules.module.runtime).authorize(
+        actor,
+        row.caseId,
+        false,
+      )
+      const doc = await graph.commands.document(ref.designId, ref.revision)
+      const watch = doc.decisionWatches?.find(
+        (w) => w.id === ref.watchId && w.alternatives.endsWith(marker),
+      )
+      return doc.repositoryId === repoId && watch
+        ? {
+            ...ref,
+            caseId: doc.caseId,
+            requirementId: watch.requirementId,
+            sourceRevision: watch.source.revision,
+            anchor: watch.anchor,
+          }
+        : null
+    },
+    commentOrigin: async (actor, taskId, repoId) =>
+      (await reviewRuns.choices(actor, { source: 'comment', taskId, repoId })).find(
+        (t) => t.sourceCaseId,
+      ),
     db: input.db,
     archives: createArchivedReviewQueries(input.db),
     catalog: memoryCatalog,

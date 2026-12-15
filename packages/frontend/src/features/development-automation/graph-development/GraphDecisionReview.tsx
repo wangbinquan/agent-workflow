@@ -9,6 +9,7 @@ import type {
   GraphWatchChange,
   GraphDesignDocument,
 } from '@agent-workflow/shared'
+import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
 import { api } from '@/api/client'
 import { Dialog } from '@/components/Dialog'
 import { NoticeBanner } from '@/components/NoticeBanner'
@@ -83,12 +84,14 @@ const display = (value: string, zh: boolean) => graphStateLabel(value, zh)
 type EditWatch =
   | { action: 'link'; revision: number; requirementId: string }
   | { action: 'unlink' | 'judge'; revision: number; change: GraphWatchChange }
-function EditDecision({
+export function EditDecision({
+  suggestion,
   form,
   controls,
   changes,
   close,
 }: {
+  suggestion?: { premise: string; body: string; condition: string; marker: string }
   form: EditWatch
   controls: ReviewControls
   changes: GraphWatchChange[]
@@ -110,9 +113,9 @@ function EditDecision({
       ),
   })
   const [anchor, setAnchor] = useState('')
-  const [premise, setPremise] = useState('')
-  const [alternatives, setAlternatives] = useState('')
-  const [revisitWhen, setRevisitWhen] = useState('')
+  const [premise, setPremise] = useState(suggestion?.premise ?? '')
+  const [alternatives, setAlternatives] = useState(suggestion?.body ?? '')
+  const [revisitWhen, setRevisitWhen] = useState(suggestion?.condition ?? '')
   const [dependencyIds, setDependencies] = useState<string[]>(
     form.action === 'link' ? [form.requirementId] : [],
   )
@@ -144,7 +147,7 @@ function EditDecision({
     setSearch({ id, ...(revision ? { revision } : {}) })
     setAnchor('')
     setPaths([])
-    setRevisitWhen('')
+    if (!suggestion) setRevisitWhen('')
   }
   async function save() {
     const command = { action: form.action, expectedRevision: form.revision }
@@ -158,7 +161,9 @@ function EditDecision({
             requirementId: form.requirementId,
             premise,
             revisitWhen,
-            alternatives,
+            alternatives: suggestion
+              ? alternatives.trimEnd() + '\n' + suggestion.marker
+              : alternatives,
             dependencyIds,
             paths,
           }
@@ -255,6 +260,14 @@ function EditDecision({
         >
           <div className="graph-design graph-design__stack" inert={busy} aria-busy={busy}>
             {error != null && <ErrorBanner error={error} />}
+            {suggestion && (
+              <NoticeBanner tone="info">
+                {suggestion.marker} ·{' '}
+                {zh
+                  ? '确认后在新设计版本记录关联，原验收判断保留。'
+                  : 'Confirm to link in a new design revision. Earlier acceptance judgments remain intact.'}
+              </NoticeBanner>
+            )}
             {changed && (
               <NoticeBanner tone="warning">
                 {zh
@@ -347,9 +360,11 @@ function EditDecision({
                           value={anchor}
                           onChange={(key) => {
                             setAnchor(key)
-                            setRevisitWhen(
-                              data.decisions.find((d) => d.id === key)?.decision?.revisitWhen ?? '',
-                            )
+                            if (!suggestion)
+                              setRevisitWhen(
+                                data.decisions.find((d) => d.id === key)?.decision?.revisitWhen ??
+                                  '',
+                              )
                           }}
                           options={[
                             { value: '', label: zh ? '选择决定' : 'Choose a decision' },
@@ -473,6 +488,16 @@ function EditDecision({
   )
 }
 
+export function WatchSource({ value, repository }: { value: string; repository: string }) {
+  const match = /\[review-check\/([^/]+)\/(\d+)\/[^/\]]+\]$/.exec(value)
+  return match ? (
+    <ReviewCheckEntry
+      taskId=""
+      pinned={{ repoId: repository, id: match[1]!, revision: Number(match[2]), trialId: '' }}
+    />
+  ) : null
+}
+
 export function GraphDecisionReview({
   controls,
   changes,
@@ -539,6 +564,7 @@ export function GraphDecisionReview({
                   )}
                   <p>{w.premise}</p>
                   <p>{w.alternatives}</p>
+                  <WatchSource value={w.alternatives} repository={controls.document.repositoryId} />
                 </section>
                 <section>
                   <strong>

@@ -6,9 +6,11 @@ import type {
   EvaluationReport,
   EvaluationMetrics,
   ReviewMethodRef,
+  ReviewCheckDetail,
 } from '@agent-workflow/shared'
 import {
   comparableRevisions,
+  importCase,
   applyTemplate,
   initialPlan,
   initialCase,
@@ -31,6 +33,62 @@ import '@/i18n'
 
 afterEach(cleanup)
 const base: ReviewMethodRef = { id: 'first', revision: 1, digest: 'a'.repeat(64) }
+test('selecting a v2 trial never substitutes the original Case or an unjudged active v3', () => {
+  const ref = { id: 'check', revision: 2, trial: { id: 'old', sequence: 1, digest: 'bytes' } }
+  const origin = { taskId: 'private', sourceCaseId: 'case' }
+  const row = {
+    id: 'check',
+    repoId: 'repo',
+    activeRevision: 3,
+    sources: [origin, { taskId: 'another' }],
+    revisions: [2, 3].map((revision) => ({
+      revision,
+      content: {
+        name: 'name' + revision,
+        counterexample: 'sample' + revision,
+        expected: 'expected',
+        expectationSource: 'basis',
+        applies: 'all',
+      },
+    })),
+    trials: [
+      {
+        id: 'old',
+        revision: 2,
+        target: { taskId: 'production', paths: ['notice.ts'], digest: 'bytes' },
+        judgments: [
+          { independentExpectation: 'ledger', confirmed: true, effective: 'new-finding' },
+        ],
+      },
+      { id: 'latest', revision: 3, judgments: [] },
+    ],
+  } as unknown as ReviewCheckDetail
+  const blank = initialCase('author', 1)
+  expect(importCase(blank, row, ref)).toMatchObject({
+    title: 'name2',
+    input: 'sample2',
+    target: { taskId: 'production', paths: ['notice.ts'] },
+    oracle: { basis: 'ledger' },
+    partition: 'development',
+    usedForTuning: false,
+    preFixVerified: false,
+  })
+  for (const effective of [
+    'no-issue',
+    'false-positive',
+    'not-applicable',
+    'design-change',
+  ] as const) {
+    row.trials[0]!.judgments[0]!.effective = effective
+    expect(importCase(blank, row, ref).oracle).toMatchObject({
+      normal: effective === 'no-issue' || effective === 'false-positive',
+      issues: [],
+    })
+  }
+  expect(importCase(blank, row, { ...ref, revision: 3 })).toBe(blank)
+  expect(importCase(blank, row, { id: 'check', revision: 3 }).target.taskId).toBe('')
+  expect(importCase(blank, row, { ...ref, trial: { ...ref.trial, digest: 'changed' } })).toBe(blank)
+})
 test('RFC-703 capability entry only selects an observed replayable workflow revision', () => {
   const methods = [
     { ...base, limitations: [] },
@@ -68,6 +126,21 @@ test('RFC-703 a first template only offers enabled, pinned OpenCode runtimes wit
   expect(canUseTemplateRuntime({ ...pinned, enabled: false })).toBe(false)
   expect(canUseTemplateRuntime({ ...pinned, protocol: 'claude-code' })).toBe(false)
   expect(canUseTemplateRuntime({ ...pinned, extraArgs: ['extra'] })).toBe(false)
+})
+
+test('RFC-703 the experience selector declares the chosen change and reports missing permissions on step one', () => {
+  const v = initialPlan('owner')
+  const updated = updateVariant(v, { ...v.variants[1]!, experience: { id: 'check', revision: 2 } })
+  expect(updated.declared).toEqual(['memory'])
+  expect(evaluationGaps({ ...updated, declared: ['prompt'] }, 0, 'owner', false)).toContainEqual(
+    expect.objectContaining({ field: 'declared', label: expect.stringContaining('experience') }),
+  )
+  const both = updateVariant(updated, { ...updated.variants[1]!, add: 'Look for delayed alerts' })
+  expect(both.declared).toContain('prompt')
+  expect(both.declared).toContain('memory')
+  expect(updateVariant(both, { ...both.variants[1]!, experience: undefined }).declared).toEqual([
+    'prompt',
+  ])
 })
 
 test('RFC-703 upgrading B keeps C aligned, copies simplification to D and retains the original baseline', () => {

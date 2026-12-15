@@ -16,6 +16,7 @@ import {
   type ReviewTarget,
   type ReviewObservation,
 } from './reviewExperiment'
+import type { ReviewJudgment } from './reviewCheck'
 import type { WorkflowDefinition } from './workflow'
 import {
   ObservationScopesQuerySchema,
@@ -36,7 +37,10 @@ export const EvaluationDimensionSchema = z.enum([
 export type EvaluationDimension = z.infer<typeof EvaluationDimensionSchema>
 export const EvaluationPartitionSchema = z.enum(['development', 'holdout', 'exploratory'])
 export type EvaluationPartition = z.infer<typeof EvaluationPartitionSchema>
-export const EvaluationCheckRefSchema = z.object({ id, revision: rev }).strict()
+const checkRevision = z.object({ id, revision: rev }).strict()
+export const EvaluationCheckRefSchema = checkRevision.extend({
+  trial: z.object({ id, digest, sequence: rev }).strict().optional(),
+})
 export type EvaluationCheckRef = z.infer<typeof EvaluationCheckRefSchema>
 export const EvaluationOracleSchema = z
   .object({
@@ -89,7 +93,7 @@ export const EvaluationVariantSchema = z
     // Explicit edits are applied to the frozen workflow prompt, not to a live agent.
     add: text(),
     remove: text(),
-    experience: EvaluationCheckRefSchema.optional(),
+    experience: checkRevision.optional(),
   })
   .strict()
 export type EvaluationVariant = z.infer<typeof EvaluationVariantSchema>
@@ -131,6 +135,9 @@ export const defaultEvaluationPolicy = (): EvaluationPolicy => ({
 })
 export const EvaluationOriginSchema = z
   .object({
+    groupId: id.optional(),
+    groupRevision: rev.optional(),
+    templateOnly: z.boolean().optional(),
     type: id,
     subjectId: id.nullable(),
     theme: text(),
@@ -166,6 +173,10 @@ export const EvaluationFreezeSchema = z
 export type EvaluationFreeze = z.infer<typeof EvaluationFreezeSchema>
 export const EvaluationListSchema = z
   .object({
+    originId: id.optional(),
+    originType: id.optional(),
+    groupId: id.optional(),
+    checkId: id.optional(),
     workflowId: id.optional(),
     revision: z.coerce.number().int().positive().optional(),
     status: z.enum(['queued', 'running', 'stopping', 'stopped', 'completed', 'failed']).optional(),
@@ -235,6 +246,7 @@ export interface EvaluationPrice {
   maxRate: number | null
 }
 export interface EvaluationFrozenVariant {
+  experience?: { id: string; revision: number }
   key: EvaluationVariantKey
   method: ReviewMethod
   changes: EvaluationDimension[]
@@ -242,7 +254,18 @@ export interface EvaluationFrozenVariant {
   prices: EvaluationPrice[]
   maxCost: number | null
 }
+export interface EvaluationTrialEvidence {
+  classification: ReviewJudgment['effective']
+  id: string
+  digest: string
+  sequence: number
+  independentExpectation: string
+  observedFailure: string
+  explanation: string
+  evidenceRefs: string[]
+}
 export interface EvaluationSample extends EvaluationCase {
+  trialEvidence?: EvaluationTrialEvidence
   snapshot: ReviewTarget
   familyKey: string
   materialsDigest: string
@@ -290,6 +313,7 @@ export interface EvaluationReportRef {
   provisional: boolean
 }
 export interface EvaluationSummary {
+  origin?: EvaluationOrigin
   id: string
   name: string
   workflowId: string

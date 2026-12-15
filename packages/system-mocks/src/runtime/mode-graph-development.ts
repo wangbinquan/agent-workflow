@@ -1,5 +1,6 @@
 // Deterministic protocol fixture, not model-quality evidence. All product state remains real.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { run as runBasic } from './mode-basic'
 import { readScenarioAnswers } from './mindmapDesignScenario'
 import {
   parseInvocation,
@@ -211,6 +212,12 @@ export function run(argv: readonly string[]) {
     process.stdout.write('1.0.0\n')
     return
   }
+  // A graph review can supply a comment to an independent review task in the same daemon.
+  if (
+    call.prompt.includes('RFC702-SOURCE-FIXTURE') ||
+    call.prompt.includes('RFC703-REVIEW-FIXTURE')
+  )
+    return runBasic(argv)
   const prompt = call.prompt.includes('Read graph-design-request.json in the current workspace.')
     ? readFileSync('graph-design-request.json', 'utf8')
     : call.prompt

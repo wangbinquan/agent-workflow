@@ -245,6 +245,43 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
     expect(await open().detail(actor, id)).toMatchObject({ status: 'completed', pendingReviews: 2 })
     expect(await open().facts.snapshot(actor, id, 2)).toEqual(previous)
   })
+  test('scenario history is pinned to the originating group and independent from the template history and blinded queue', async () => {
+    const { open, start } = fixture()
+    const origin = {
+      type: 'workflow',
+      subjectId: 'original',
+      groupId: 'delivery',
+      groupRevision: 2,
+      theme: 'Delivery v2',
+      templateOnly: true,
+      from: 1,
+      to: 100,
+      unitIds: [],
+    }
+    const { created } = await start({ ...spec(1), origin })
+    const query = {
+      page: 1,
+      size: 5,
+      groupId: 'delivery',
+      originId: 'original',
+      originType: 'workflow',
+    }
+    expect((await open().list(author, query)).items[0]).toMatchObject({
+      id: created.id,
+      origin,
+      workflowId: 'A',
+    })
+    expect((await open().list(author, { ...query, groupId: 'other' })).total).toBe(0)
+    expect((await open().list(author, { page: 1, size: 5, workflowId: 'original' })).total).toBe(0)
+    expect((await open().list(reviewer, query)).total).toBe(0)
+    expect((await open().list(reviewer, { page: 1, size: 5 })).items[0]?.origin).toBeUndefined()
+    await expect(open().detail(reviewer, created.id, undefined, true)).rejects.toThrow()
+    expect((await open().detail(author, created.id)).preview.materials).toBeUndefined()
+    expect(
+      (await open().detail(author, created.id, undefined, true)).preview.materials?.[0]?.files[0]
+        ?.content,
+    ).toBe('originalQ1')
+  })
   test('freeze compares candidate bytes, method revision and reviewer. Duplicate requests do not launch twice', async () => {
     const { open, state, tasks } = fixture()
     const s = spec(1)

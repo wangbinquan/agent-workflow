@@ -23,6 +23,8 @@ export const ReviewCheckSourceRefSchema = z
 export type ReviewCheckSourceRef = z.infer<typeof ReviewCheckSourceRefSchema>
 export const ReviewCheckCreateSchema = ReviewCheckSourceRefSchema.extend(experimentRequest)
 export interface ReviewCheckSource extends ReviewCheckSourceRef {
+  sourceCaseId?: string
+  nodeRunId?: string
   decision: string
   versionIndex: number
   nodeId: string
@@ -54,6 +56,15 @@ export type ReviewCheckContent = z.infer<typeof ReviewCheckContentSchema>
 export const ReviewCheckRevisionRequestSchema = z
   .object({ ...experimentChange, expectedRevision: revision, content: ReviewCheckContentSchema })
   .strict()
+const watchRef = z.object({ designId: id, revision, watchId: id }).strict()
+export interface ReviewWatchDestination extends z.infer<typeof watchRef> {
+  caseId: string
+  requirementId: string
+  anchor: string
+  sourceRevision: number
+}
+export const reviewHandoffRef = (checkId: string, version: number, handoffId: string) =>
+  '[review-check/' + checkId + '/' + version + '/' + handoffId + ']'
 export const ReviewCheckActionSchema = z.discriminatedUnion('action', [
   z
     .object({
@@ -100,6 +111,8 @@ export const ReviewCheckActionSchema = z.discriminatedUnion('action', [
     .object({
       ...experimentRequest,
       action: z.literal('resume-handoff'),
+      watch: watchRef.optional(),
+      decline: note.optional(),
       handoffId: id,
       reference: text(1000).optional(),
     })
@@ -288,7 +301,9 @@ export interface ReviewCheckDetail extends ReviewCheckSummary {
     revision: number
     candidateStatus?: string
     reference: string | null
-    state: 'draft' | 'linked' | 'failed'
+    state: 'draft' | 'linked' | 'failed' | 'declined'
+    design?: ReviewWatchDestination
+    declinedReason?: string
     at: number
     error: string | null
   }>

@@ -1,5 +1,6 @@
 import type {
   ReviewCheckContent,
+  ReviewWatchDestination,
   ReviewCheckSource,
   ReviewCheckSourceRef,
   ReviewMethod,
@@ -29,6 +30,17 @@ export interface CheckStore {
 }
 export interface CheckDependencies {
   store: CheckStore
+  designTargets?(
+    actor: Actor,
+    repoId: string,
+    term: string,
+  ): Promise<Array<{ id: string; title: string; revision: number }>>
+  watchDestination?(
+    actor: Actor,
+    repoId: string,
+    ref: Pick<ReviewWatchDestination, 'designId' | 'revision' | 'watchId'>,
+    marker: string,
+  ): Promise<ReviewWatchDestination | null>
   source(actor: Actor, ref: ReviewCheckSourceRef): Promise<ReviewCheckSource | null>
   visible(actor: Actor, taskId: string): Promise<boolean>
   snapshot?(

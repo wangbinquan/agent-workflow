@@ -141,7 +141,7 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
         inputs.cases.push({
           item,
           ...snapshot,
-          ...(ref ? { check: await deps.check(actor, ref.id, ref.revision) } : {}),
+          ...(ref ? { check: await deps.check(actor, ref.id, ref.revision, ref.trial?.id) } : {}),
         })
       } catch (error) {
         problem(error, item.key)
@@ -201,10 +201,12 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     prior(recorded, key, digest)
     return detailOf(recorded)
   }
-  async function detail(actor: Actor, id: string, revision?: number) {
+  async function detail(actor: Actor, id: string, revision?: number, materials = false) {
     const row = await get(id)
     readable(row, actor)
-    return detailOf(row, revision)
+    const value = await detailOf(row, revision)
+    if (materials) value.preview.materials = (await store.packages(id)).samples
+    return value
   }
   async function queue(actor: Actor, id: string) {
     const row = await get(id)

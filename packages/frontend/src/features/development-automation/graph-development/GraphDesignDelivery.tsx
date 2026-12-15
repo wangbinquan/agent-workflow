@@ -99,9 +99,17 @@ export function GraphDesignDelivery({
             <span>
               {zh ? '待观察' : 'Awaiting observation'} · {review.waiting}
             </span>
-            <button type="button" className="btn btn--sm" onClick={onReview}>
-              {zh ? '复核 MR 观察' : 'Review MR observations'}
-            </button>
+            {review.requirements.some((r) =>
+              r.items.some((i) => i.obligation.stage === 'mergeRequest'),
+            ) ? (
+              <button type="button" className="btn btn--sm" onClick={onReview}>
+                {zh ? '复核 MR 观察' : 'Review MR observations'}
+              </button>
+            ) : (
+              <span className="muted">
+                {zh ? '本次未安排 MR 观察' : 'No MR observations planned'}
+              </span>
+            )}
           </div>
         )}
         <NoticeBanner

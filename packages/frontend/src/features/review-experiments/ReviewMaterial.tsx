@@ -47,15 +47,20 @@ export function useReviewMethods(enabled = true) {
   })
 }
 export function useReviewTargets(
-  { taskId, repoId, q }: { taskId?: string; repoId?: string; q?: string },
+  {
+    taskId,
+    repoId,
+    q,
+    source,
+  }: { taskId?: string; repoId?: string; q?: string; source?: 'comment' },
   enabled = true,
 ) {
   return useQuery({
-    queryKey: ['review-runs', 'targets', taskId, repoId, q],
+    queryKey: ['review-runs', 'targets', taskId, repoId, q, source],
     queryFn: ({ signal }) =>
       api.get<{ items: ReviewTaskOption[] }>(
         taskReviewBase + '/targets',
-        { taskId, repoId, q },
+        { taskId, repoId, q, source },
         signal,
       ),
     enabled,
@@ -320,7 +325,7 @@ export function FrozenMethod({ method, zh }: { method: ReviewMethod; zh: boolean
         </div>
       ))}
       <span>
-        {zh ? '隔离环境 · 空记忆' : 'Isolated environment · Empty memory'} ·{' '}
+        {zh ? '隔离环境 · 不读取生产记忆' : 'Isolated environment · No production memory'} ·{' '}
         {shortDigest(method.dimensions.environment)}
       </span>
     </div>

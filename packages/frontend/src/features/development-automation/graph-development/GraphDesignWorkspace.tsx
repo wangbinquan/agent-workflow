@@ -23,7 +23,7 @@ import { NoticeBanner } from '@/components/NoticeBanner'
 import { Prose } from '@/components/prose/Prose'
 import { saveBlobAs } from '@/lib/download'
 import { GraphModelView } from './GraphModelView'
-import { GraphDraftGuard } from './GraphDecisionReview'
+import { GraphDraftGuard, WatchSource } from './GraphDecisionReview'
 import { GraphDesignEditDialog } from './GraphDesignEditors'
 import { GraphRequirementReview } from './GraphRequirementReview'
 import { ArrangementSummary } from './GraphArrangements'
@@ -1174,6 +1174,21 @@ export function GraphDesignWorkspace({
           ))}
         </div>
       </Card>
+      {revision !== 'current' && !!document.decisionWatches?.length && (
+        <Card title={zh ? '该版关联的决定' : 'Decisions linked in this revision'}>
+          {document.decisionWatches.map((w) => (
+            <div key={w.id} className="graph-design__stack">
+              <strong>
+                {w.decision.label} · {w.anchor} v{w.source.revision} · {w.requirementId}
+              </strong>
+              <p>{w.premise}</p>
+              <p>{w.alternatives}</p>
+              <p>{w.revisitWhen}</p>
+              <WatchSource value={w.alternatives} repository={document.repositoryId} />
+            </div>
+          ))}
+        </Card>
+      )}
       {!!data.decisionHistory?.length && (
         <details>
           <summary>

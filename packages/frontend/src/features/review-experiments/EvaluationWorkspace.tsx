@@ -23,6 +23,7 @@ import {
   evaluationBase,
   initialPlan,
   importCase,
+  updateVariant,
   label,
   options,
   activeStatus,
@@ -212,10 +213,34 @@ function Prepare({
           m.id === (entry.workflowId ?? entry.origin?.subjectId) &&
           (entry.workflowRevision === undefined || entry.workflowRevision === m.revision),
       )
-  const value = copy ?? initialPlan(user, selected, entry.origin)
+  const method = check.data?.revisions.find((r) => r.revision === ref?.revision)?.content.method
+  const baseline =
+    entry.useExperience && method?.kind === 'workflow'
+      ? methods.data?.items.find(
+          (m) =>
+            m.id === method.workflow.id &&
+            m.revision === method.workflow.revision &&
+            m.digest === method.workflow.digest &&
+            !m.limitations.length,
+        )
+      : undefined
+  let value = copy ?? initialPlan(user, baseline ?? selected, entry.origin)
   if (!copy && ref && check.data) {
     value.cases[0] = importCase(value.cases[0]!, check.data, ref)
-    value.name = check.data.name
+    if (!value.cases[0].checkRef)
+      return (
+        <NoticeBanner tone="warning">
+          {zh
+            ? '原修订或试用已变化。请返回检查，重新核对。'
+            : 'The revision or trial changed. Return to the check and verify it again.'}
+        </NoticeBanner>
+      )
+    value.name = value.cases[0].title
+    if (entry.useExperience)
+      value = updateVariant(value, {
+        ...value.variants[1]!,
+        experience: { id: ref.id, revision: ref.revision },
+      })
   }
   return (
     <>
@@ -255,6 +280,10 @@ function History({
   const query = {
     page,
     size: 12,
+    checkId: entry.checkId,
+    groupId: entry.scenario?.groupId,
+    originId: entry.scenario?.subjectId,
+    originType: entry.scenario?.type,
     ...(subject ? { workflowId: subject } : {}),
     revision,
     status: status === 'all' ? undefined : status,
@@ -281,11 +310,17 @@ function History({
   return (
     <>
       <div className="review-experiment__bar">
-        <strong>{zh ? '我的批次与待复核结果' : 'My evaluations and assigned reviews'}</strong>
+        <strong>
+          {entry.scenario || entry.checkId
+            ? entry.title
+            : zh
+              ? '我的批次与待复核结果'
+              : 'My evaluations and assigned reviews'}
+        </strong>
         <button className="btn btn--sm" type="button" onClick={refresh}>
           {zh ? '刷新' : 'Refresh'}
         </button>
-        {canRun && (
+        {canRun && !entry.scenario && !entry.checkId && (
           <>
             <ReviewTemplate zh={zh} />
             <button
@@ -435,6 +470,25 @@ function History({
                   {readTime(item.createdAt)} · {label(zh, item.status)}{' '}
                   {!item.reviewOnly && ' · v' + item.workflowRevision}
                 </div>
+                {item.origin && (
+                  <div>
+                    <strong>
+                      {item.origin.templateOnly || item.origin.subjectId !== item.workflowId
+                        ? zh
+                          ? '替代模板评测'
+                          : 'Template evaluation'
+                        : zh
+                          ? '原版直接评测'
+                          : 'Direct evaluation'}
+                    </strong>{' '}
+                    · {item.workflowId} v{item.workflowRevision}
+                    <p>
+                      {item.origin.theme}{' '}
+                      {item.origin.groupRevision ? ' · v' + item.origin.groupRevision : ''}
+                    </p>
+                    {readTime(item.origin.from)} – {readTime(item.origin.to)}
+                  </div>
+                )}
                 {item.reviewOnly ? (
                   activeStatus(item.status) ? (
                     zh ? (

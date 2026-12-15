@@ -207,6 +207,13 @@ test.each([true, false])(
       confirmed: true,
     })
     trial.receipt.state = 'completed'
+    view.check.sourceAvailable = true
+    rerender(panel())
+    expect(screen.getByText(zh ? /试用缺少可回放/ : /No replayable candidate files/)).toBeTruthy()
+    trial.target.files = [{ path: 'notice.ts', bytes: 5, digest: 'receipt' }]
+    trial.target.paths = ['notice.ts']
+    rerender(panel())
+    expect(screen.getByRole('button', { name: zh ? '选入评测' : 'Add to evaluation' })).toBeTruthy()
     trial.currentRelation = 'regression'
     trial.relationHistory.push({
       actor: 'author',

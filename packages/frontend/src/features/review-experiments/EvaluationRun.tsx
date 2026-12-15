@@ -283,6 +283,13 @@ export function EvaluationRun({
     enabled: pinned && !!latest,
     queryFn: ({ signal }) => api.get<EvaluationDetail>(path, { revision: loc.revision }, signal),
   })
+  const frozen = useQuery({
+    queryKey: [...key, 'materials', loc.revision],
+    enabled: tab === 'manifest' && !!latest,
+    queryFn: ({ signal }) =>
+      api.get<EvaluationDetail>(path, { revision: loc.revision, materials: '1' }, signal),
+    retry: false,
+  })
   const row = pinned ? snapshot.data : latest,
     refresh = () => void result.refetch()
   if (pinned && snapshot.error)
@@ -295,7 +302,19 @@ export function EvaluationRun({
       </>
     )
   if (!row || !latest)
-    return result.error ? <ErrorBanner error={result.error} onRetry={refresh} /> : <LoadingState />
+    return result.error ? (
+      <ErrorBanner
+        message={
+          zh
+            ? '批次已不可用，或当前账号无权查看这份报告。'
+            : 'This evaluation is unavailable or your account cannot read this report.'
+        }
+        error={result.error}
+        onRetry={refresh}
+      />
+    ) : (
+      <LoadingState />
+    )
   const owner = canRun && row.owner === user && !pinned,
     active = activeStatus(row.status)
   const names = {
@@ -452,7 +471,23 @@ export function EvaluationRun({
           />
         ) : tab === 'manifest' ? (
           <>
-            <FrozenSummary preview={row.preview} zh={zh} />
+            {frozen.error ? (
+              <ErrorBanner
+                message={
+                  zh
+                    ? '无法读取冻结文件。请确认批次访问权限和材料是否仍可用。'
+                    : 'Frozen files unavailable. Check batch access and material availability.'
+                }
+                error={frozen.error}
+                onRetry={() => void frozen.refetch()}
+              />
+            ) : frozen.isLoading ? (
+              <LoadingState />
+            ) : null}
+            <FrozenSummary
+              preview={{ ...row.preview, materials: frozen.data?.preview.materials }}
+              zh={zh}
+            />
             <Card title={zh ? '变更记录' : 'Change history'}>
               {row.changes.map((v, i) => (
                 <p key={i}>

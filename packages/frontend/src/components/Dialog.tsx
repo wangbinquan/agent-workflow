@@ -221,6 +221,9 @@ export function Dialog(props: DialogProps): ReactElement | null {
         // Nested dialogs: only the topmost layer answers ESC — sibling
         // window listeners all see the event regardless of stopPropagation.
         if (!isTopDialog()) return
+        // Closing can synchronously pop this dialog before a later window
+        // listener runs. Mark this same Escape consumed across the stack.
+        e.preventDefault()
         e.stopPropagation()
         onClose()
       }

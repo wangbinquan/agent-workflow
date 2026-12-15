@@ -1,3 +1,4 @@
+import { reviewHandoffRef } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import {
   pendingReviewReceipt,
@@ -413,6 +414,11 @@ export function createReviewChecks(deps: CheckDependencies) {
     }
     return detail(actor, id)
   }
+  async function designTargets(actor: Actor, id: string, term: string) {
+    const row = await get(actor, id)
+    requireManager(actor, row)
+    return (await deps.designTargets?.(actor, row.repoId, term)) ?? []
+  }
   async function action(actor: Actor, id: string, input: ReviewCheckAction) {
     if (input.action === 'shown' || input.action === 'selected') {
       await encounter(actor, id, input)
@@ -454,6 +460,42 @@ export function createReviewChecks(deps: CheckDependencies) {
     if (input.action === 'resume-handoff') {
       const draft = row.handoffs.find((h) => h.id === input.handoffId)
       if (!draft) throw new NotFoundError('review-handoff-missing', 'Handoff unavailable')
+      if (input.decline || input.watch) {
+        if (draft.kind !== 'reconsider' || input.reference || (input.decline && input.watch))
+          throw new ValidationError(
+            'review-handoff-invalid',
+            'Select one disposition for a reconsideration',
+          )
+        const design =
+          input.watch &&
+          (await deps.watchDestination?.(
+            actor,
+            row.repoId,
+            input.watch,
+            reviewHandoffRef(id, draft.revision, draft.id),
+          ))
+        if (input.watch && !design)
+          throw new ValidationError(
+            'review-watch-unavailable',
+            'The saved design watch could not be verified',
+          )
+        await change(actor, id, 'action', input, (record) => {
+          const item = record.handoffs.find((h) => h.id === draft.id)!
+          if (item.state === 'linked' || item.state === 'declined')
+            throw new ConflictError('review-handoff-closed', 'Refresh the handoff')
+          if (design) {
+            item.design = design
+            item.reference = design.designId + '@' + design.revision + '/' + design.watchId
+            item.state = 'linked'
+          } else if (input.decline) {
+            item.declinedReason = input.decline
+            item.state = 'declined'
+          }
+        })
+        return detail(actor, id)
+      }
+      if (draft.state === 'declined')
+        throw new ConflictError('review-handoff-closed', 'Refresh the handoff')
       if (draft.kind === 'memory') {
         if (input.reference)
           throw new ValidationError(
@@ -843,17 +885,48 @@ export function createReviewChecks(deps: CheckDependencies) {
       ticking = false
     }
   }
-  async function confirmed(actor: Actor, id: string, revision: number) {
+  async function confirmed(actor: Actor, id: string, revision: number, trialId?: string) {
     const row = await get(actor, id)
     const rev = revisionOf(row, revision)
+    let trial
+    if (trialId) {
+      const selected = trialOf(row, trialId)
+      const latest = selected.judgments.at(-1)
+      const origin = await trialOrigin(row)
+      if (
+        selected.revision !== revision ||
+        !rev.events.some((e) => e.state === 'trial-ready') ||
+        !latest?.confirmed ||
+        latest.effective === 'unverified' ||
+        selected.receipt.state !== 'completed' ||
+        !(await deps.visible(actor, selected.target.taskId)) ||
+        (latest.effective === 'new-finding' &&
+          (!origin ||
+            trialRelations(row, origin.sources)(selected).currentRelation !== 'independent'))
+      )
+        throw new ValidationError(
+          'review-trial-unavailable',
+          'Select a completed trial with a confirmed judgment',
+        )
+      trial = {
+        id: selected.id,
+        digest: selected.target.digest,
+        sequence: selected.judgments.length,
+        classification: latest.effective,
+        independentExpectation: latest.independentExpectation,
+        observedFailure: latest.observedFailure,
+        explanation: latest.explanation,
+        evidenceRefs: latest.evidenceRefs,
+      }
+    }
     if (
-      checkState(rev) !== 'trial-ready' ||
-      row.activeRevision !== revision ||
+      (!trial && (checkState(rev) !== 'trial-ready' || row.activeRevision !== revision)) ||
       !(await exact(actor, row))
     )
       throw new ValidationError('review-check-not-active', 'Select a confirmed check')
     return {
       content: rev.content,
+      ...(trial ? { trial } : {}),
       source: row.sources[0]!,
       sources: row.sources,
       digest: rev.digest,
@@ -862,6 +935,7 @@ export function createReviewChecks(deps: CheckDependencies) {
   return Object.freeze({
     source,
     encounter,
+    designTargets,
     list,
     create,
     detail,

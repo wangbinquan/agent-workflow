@@ -1,5 +1,5 @@
 import type { Hono, Context } from 'hono'
-import type { z } from 'zod'
+import { z } from 'zod'
 import {
   EvaluationSpecSchema,
   EvaluationListSchema,
@@ -72,14 +72,15 @@ export function mountWorkflowEvaluationRoutes(app: Hono, service: WorkflowEvalua
       tokenAccess: 'allow',
       summary: 'Read a settled or running evaluation',
     },
-    async (c) =>
-      c.json(
-        await service.detail(
-          actor(c),
-          c.req.param('id'),
-          parse(EvaluationReportQuerySchema, c.req.query()).revision,
-        ),
-      ),
+    async (c) => {
+      const query = parse(
+        EvaluationReportQuerySchema.extend({ materials: z.literal('1').optional() }),
+        c.req.query(),
+      )
+      return c.json(
+        await service.detail(actor(c), c.req.param('id'), query.revision, !!query.materials),
+      )
+    },
   )
   registerRoute(
     app,

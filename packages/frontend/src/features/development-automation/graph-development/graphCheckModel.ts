@@ -39,7 +39,11 @@ export function createMrCheck(item: GraphObligationV2, fact: GraphMrFact): MrChe
 export function sourceName(source: GraphSource, zh: boolean) {
   switch (source.kind) {
     case 'material':
-      return source.label
+      return !zh &&
+        source.id === 'request-material' &&
+        source.label === '完整原始需求与参考材料清单'
+        ? 'Original requirement and reference materials'
+        : source.label
     case 'code':
       return source.path + ' · ' + source.commitSha.slice(0, 9)
     case 'clarify':

@@ -12,6 +12,8 @@ import { GraphDesignEditDialog } from '@/features/development-automation/graph-d
 import { graphExpectationConfirmed } from '@agent-workflow/shared'
 import {
   GraphDecisionReview,
+  EditDecision,
+  WatchSource,
   type ReviewControls,
 } from '@/features/development-automation/graph-development/GraphDecisionReview'
 import { GraphRequirementReview } from '@/features/development-automation/graph-development/GraphRequirementReview'
@@ -188,6 +190,84 @@ test('split keeps original text and id, stages are distinct, cancel does not tou
   expect(doc.elements[0]).toMatchObject({ obligationIds: ['time', 'first'] })
   expect(doc.obligations[0]!.verification).toMatchObject({ when: null })
 })
+test('a reconsideration retains its condition through anchor selection and links the confirmed revision back to the check', async () => {
+  const { document, review } = fixture()
+  const marker = '[review-check/one/2/proposal]'
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  client.setQueryData(['graph-decision-source', 'graph', { id: 'graph', revision: 2 }], {
+    id: 'graph',
+    revision: 2,
+    revisions: [1, 2],
+    title: 'Earlier design',
+    paths: [],
+    decisions: [
+      {
+        id: 'retain',
+        label: 'Retain',
+        description: 'retain receipts',
+        decision: { revisitWhen: 'old condition' },
+      },
+    ],
+  })
+  const submit = vi.fn<ReviewControls['submit']>(async () => true)
+  const router = createRouter({
+    routeTree: createRootRoute(),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  const { unmount } = render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={client}>
+        <EditDecision
+          controls={{
+            base: '/design',
+            document,
+            target: review.target,
+            zh: false,
+            canEdit: true,
+            canRecord: true,
+            busy: false,
+            error: null,
+            clarify: vi.fn(),
+            submit,
+          }}
+          suggestion={{
+            body: 'Use separate keys',
+            premise: 'one key per user',
+            condition: 'delivery repeated',
+            marker,
+          }}
+          form={{ action: 'link', revision: 3, requirementId: 'alert' }}
+          changes={[]}
+          close={vi.fn()}
+        />
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Use earlier revision' }))
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Decision anchor' }))
+  fireEvent.mouseDown(await screen.findByRole('option', { name: 'Retain' }))
+  expect(screen.getByRole('textbox', { name: 'When to reconsider' })).toHaveProperty(
+    'value',
+    'delivery repeated',
+  )
+  expect(submit).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Save link' }))
+  expect(submit).toHaveBeenCalledWith(
+    'decision-watches',
+    expect.objectContaining({
+      expectedRevision: 3,
+      sourceRevision: 2,
+      anchor: 'retain',
+      revisitWhen: 'delivery repeated',
+      alternatives: 'Use separate keys\n' + marker,
+    }),
+    expect.any(Function),
+  )
+  unmount()
+  render(<WatchSource repository="repo" value={'Use separate keys\n' + marker} />)
+  expect(screen.getByRole('button', { name: /v2/ })).toBeTruthy()
+})
+
 function watched() {
   const { document, review } = fixture()
   review.decisionChanges = [

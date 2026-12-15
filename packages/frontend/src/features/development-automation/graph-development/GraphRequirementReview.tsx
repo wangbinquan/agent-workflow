@@ -218,14 +218,18 @@ export function GraphRequirementReview(props: Props) {
       observations[0]
     const r = selected?.r,
       first = selected?.item
+    if (!r || !first) return
     setOnlyChanged(false)
     setGaps(false)
-    if (r && first)
-      setSelection({
-        id: r.requirement.id,
-        item: first.obligation.id,
-        label: first.obligation.statement,
-      })
+    setSelection({
+      id: r.requirement.id,
+      item: first.obligation.id,
+      label: first.obligation.statement,
+    })
+    requestAnimationFrame(() => {
+      checkHeading.current?.focus({ preventScroll: true })
+      checkHeading.current?.scrollIntoView?.({ block: 'nearest' })
+    })
   }, [props.jump, review.requirements])
   const rows = review.requirements.filter(
     (r) =>
@@ -784,7 +788,16 @@ export function GraphRequirementReview(props: Props) {
                         <div className="graph-design__stack">
                           <span>{r.summary}</span>
                           <span className="muted">
-                            {reasons.map(label).join(' · ')} {r.limitations.join(' ')}
+                            {reasons.map(label).join(' · ')}{' '}
+                            {r.limitations
+                              .map((v) =>
+                                !zh &&
+                                r.kind === 'acceptance' &&
+                                v === '仅记录指定候选和范围的人工作出的验收判断。'
+                                  ? 'Human assessment applies only to this candidate and scope.'
+                                  : v,
+                              )
+                              .join(' ')}
                           </span>
                           {!!r.artifactRef && (
                             <button

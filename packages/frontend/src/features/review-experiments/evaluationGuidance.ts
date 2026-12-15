@@ -100,7 +100,14 @@ export function evaluationGaps(value: EvaluationSpec, step: number, user: string
         add(row.key + '.' + field, key + '提示长度', key + 'Instruction length')
       else add(row.key, key + '检视工作流', key + 'Review workflow')
     }
-    if (!value.declared.length) add('declared', '允许变化的内容', 'Declared variables')
+    if (value.variants.some((r) => r.experience) && !value.declared.includes('memory'))
+      add('declared', '请声明已确认经验', 'Declare confirmed experience')
+    else if (
+      value.variants.some((r) => r.add.trim() || r.remove) &&
+      !value.declared.includes('prompt')
+    )
+      add('declared', '请声明提示词改动', 'Declare prompt edits')
+    else if (!value.declared.length) add('declared', '允许变化的内容', 'Declared variables')
     if (issues.some((i) => i.path[1] === 'requiredSteps'))
       add('requiredSteps', '必须保留的步骤或断言', 'Required steps or assertions')
     return gaps

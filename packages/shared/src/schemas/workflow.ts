@@ -357,6 +357,15 @@ export type WorkflowOutputBinding = z.infer<typeof WorkflowOutputBindingSchema>
 // --- the definition object stored as JSON in workflows.definition ---
 
 export const WorkflowDefinitionSchema = z.object({
+  /** Provenance of a saved candidate, independent of the editable description. */
+  evaluationSource: z
+    .object({
+      id: z.string().min(1).check(utf16MaxLength(200)),
+      report: z.number().int().positive(),
+      variant: z.enum(['B', 'C', 'D']),
+    })
+    .strict()
+    .optional(),
   /**
    * v1 (pre-RFC-005), v2 (RFC-005+), and v3 (RFC-023+) are all accepted on
    * read. New writes always set the latest version — the GET path transparently
@@ -440,7 +449,10 @@ export type Workflow = z.infer<typeof WorkflowSchema>
  * 不再随列表下发（每个工作流整份画布 JSON × 全量列表曾是该端点的传输大头，
  * 列表 UI 只消费节点数）。需要定义的场景一律走既有详情端点。
  */
-export type WorkflowListItem = Omit<Workflow, 'definition'> & { nodeCount: number }
+export type WorkflowListItem = Omit<Workflow, 'definition'> & {
+  nodeCount: number
+  evaluationSource?: WorkflowDefinition['evaluationSource']
+}
 
 // --- request payloads ---
 

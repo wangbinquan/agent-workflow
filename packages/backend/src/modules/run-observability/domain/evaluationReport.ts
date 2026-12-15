@@ -333,8 +333,7 @@ function assessComparison(
   const changes = (Object.keys(left) as Array<keyof typeof left>).filter(
     (d) => left[d] !== right[d],
   )
-  if ((facts.template === 'change' && new Set(facts.declared).size > 1) || changes.length > 1)
-    reasons.add('multiple-changes')
+  if (changes.length > 1) reasons.add('multiple-changes')
   if (changes.includes('environment')) reasons.add('environment-change')
   const holdout = new Set(
     complete.flatMap(([s]) => (s!.partition === 'holdout' ? [s!.family] : [])),

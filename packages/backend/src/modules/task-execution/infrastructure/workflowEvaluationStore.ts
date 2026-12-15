@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gte, lt, or } from 'drizzle-orm'
-import type { EvaluationSummary } from '@agent-workflow/shared'
+import type { EvaluationSummary, EvaluationSpec } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -25,7 +25,7 @@ function projection(row: EvaluationRecord) {
     status: row.status,
     updatedAt: row.updatedAt,
     pending: evaluationPending(row),
-    summaryJson: JSON.stringify(evaluationSummary(row)),
+    summaryJson: JSON.stringify({ ...evaluationSummary(row), origin: row.spec.origin }),
     snapshotJson: JSON.stringify(row),
   }
 }
@@ -123,8 +123,14 @@ export function createWorkflowEvaluationStore(db: PersistenceDb): EvaluationStor
       })
     },
     async list(user, query) {
+      const scoped = query.groupId || query.originId || query.originType || query.checkId
+      const path = (...keys: string[]) =>
+        engineOf(db).jsonPathText(t.snapshotJson, ['spec', ...keys])
       const filter = and(
-        query.workflowId || query.revision
+        query.groupId ? eq(path('origin', 'groupId'), query.groupId) : undefined,
+        query.originId ? eq(path('origin', 'subjectId'), query.originId) : undefined,
+        query.originType ? eq(path('origin', 'type'), query.originType) : undefined,
+        scoped || query.workflowId || query.revision
           ? eq(t.ownerUserId, user)
           : or(eq(t.ownerUserId, user), eq(t.reviewerUserId, user)),
         query.workflowId ? eq(t.workflowId, query.workflowId) : undefined,
@@ -134,6 +140,33 @@ export function createWorkflowEvaluationStore(db: PersistenceDb): EvaluationStor
         query.to !== undefined ? lt(t.createdAt, query.to) : undefined,
       )
       return session.snapshotRead(async (tx) => {
+        if (query.checkId) {
+          // Check references can occur on any case, including a historical trial.
+          // Scan compact batches before pagination. Never read run receipts or packages.
+          const items: EvaluationSummary[] = []
+          let total = 0
+          for (let offset = 0; ; offset += 40) {
+            const page = await tx
+              .select({
+                summary: t.summaryJson,
+                cases: engineOf(db).jsonPathArray(t.snapshotJson, ['spec', 'cases']),
+              })
+              .from(t)
+              .where(filter)
+              .orderBy(desc(t.updatedAt), asc(t.id))
+              .offset(offset)
+              .limit(40)
+            for (const r of page) {
+              const cases = JSON.parse(String(r.cases)) as EvaluationSpec['cases']
+              if (!cases.some((c) => c.checkRef?.id === query.checkId)) continue
+              if (Math.floor(total / query.size) === query.page - 1)
+                items.push(JSON.parse(r.summary) as EvaluationSummary)
+              total++
+            }
+            if (page.length < 40) break
+          }
+          return { items, total }
+        }
         const [n] = await tx.select({ n: count() }).from(t).where(filter)
         const rows = await tx
           .select({ summary: t.summaryJson })

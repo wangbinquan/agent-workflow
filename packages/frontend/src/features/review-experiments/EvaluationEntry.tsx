@@ -13,7 +13,11 @@ export interface EvaluationEntryProps {
   workflowRevision?: number
   origin?: EvaluationOrigin
   checkRef?: EvaluationCheckRef
+  useExperience?: boolean
+  checkId?: string
+  scenario?: { groupId?: string; subjectId?: string; type?: string }
   evaluationId?: string
+  candidateId?: string
   report?: number
   title?: string
   size?: 'md' | 'sm'
@@ -51,15 +55,23 @@ function entryKey(props: EvaluationEntryProps) {
     props.workflowRevision,
     props.checkRef?.id,
     props.checkRef?.revision,
+    props.checkRef?.trial?.id,
+    props.useExperience,
+    props.checkId,
+    props.scenario?.groupId,
+    props.scenario?.subjectId,
+    props.scenario?.type,
+    props.origin?.groupId,
     props.origin?.subjectId,
     props.origin?.theme,
     props.evaluationId,
+    props.candidateId,
     props.report,
   ].join('/')
 }
 
 export function hasSavedEvaluation(entry: EvaluationEntryProps) {
-  return !!restore(entryKey(entry))
+  return !entry.candidateId && !!restore(entryKey(entry))
 }
 
 export function EvaluationDialog({
@@ -74,6 +86,7 @@ export function EvaluationDialog({
   const key = entryKey(entry)
   function keep(loc: EvaluationLocation | null) {
     try {
+      if (entry.candidateId) return
       if (loc) window.sessionStorage.setItem(key, JSON.stringify(loc))
       else window.sessionStorage.removeItem(key)
     } catch {
@@ -85,7 +98,7 @@ export function EvaluationDialog({
       <Workspace
         entry={entry}
         trigger={trigger}
-        initial={restore(key)}
+        initial={entry.candidateId ? null : restore(key)}
         keep={keep}
         close={() => {
           keep(null)
@@ -110,7 +123,7 @@ export function useEvaluationEntry(props: EvaluationEntryProps) {
         type="button"
         className={props.size === 'md' ? 'btn' : 'btn btn--sm'}
         onClick={() => setOpen(true)}
-        data-testid="evaluation-entry"
+        data-testid={props.candidateId ? 'evaluation-source' : 'evaluation-entry'}
       >
         {props.title ??
           (props.origin || props.checkRef

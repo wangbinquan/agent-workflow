@@ -5,7 +5,7 @@
 // editing happens on the editor page), mirroring the RFC-164 pattern.
 // Delete / export live in the EDITOR header (RFC-191: no list-level delete).
 
-import { useEvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
+import { EvaluationEntry, useEvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
 import { ResourcePackageImportDialog } from '@/components/ResourcePackageImportDialog'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createRoute, redirect, useNavigate } from '@tanstack/react-router'
@@ -178,6 +178,17 @@ function WorkflowsPage() {
               to: '/workflows/$id' as const,
               params: { id: w.id },
               launch: { kind: 'workflow' as const, workflow: w.id },
+              secondaryAction: w.evaluationSource && (
+                <EvaluationEntry
+                  candidateId={w.id}
+                  evaluationId={w.evaluationSource.id}
+                  report={w.evaluationSource.report}
+                  title={t('workflows.sourceReport', {
+                    variant: w.evaluationSource.variant,
+                    report: w.evaluationSource.report,
+                  })}
+                />
+              ),
               testid: `workflow-card-${w.name}`,
             })),
     [data, owners, t],

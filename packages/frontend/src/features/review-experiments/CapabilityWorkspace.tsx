@@ -84,7 +84,17 @@ function Units({ zh, items }: { zh: boolean; items: CapabilityUnit[] }) {
     </TableViewport>
   )
 }
-function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
+function Projection({
+  zh,
+  view,
+  groupId,
+  groupRevision,
+}: {
+  zh: boolean
+  view: CapabilityProjection
+  groupId?: string
+  groupRevision?: number
+}) {
   const methods = useReviewMethods(
     view.members.some((m) => m.type === 'workflow' && m.status !== 'unavailable'),
   )
@@ -121,6 +131,8 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
         const evidence = m.latest ?? m.historical
         const supported = comparableRevisions(m.id, m.revisions, methods.data?.items ?? [])
         const origin = {
+          groupId,
+          groupRevision,
           type: m.type,
           subjectId: m.id,
           theme: [view.name, m.name, m.source, m.proposal].filter(Boolean).join(' · '),
@@ -159,7 +171,9 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
             <div className="review-experiment__stack">
               <div>
                 {zh ? '实际使用版本' : 'Observed revisions'} ·{' '}
-                {m.revisions.map((r) => version(r, zh)).join(', ') || '—'} · {label(zh, m.status)}
+                {m.revisions.map((r) => version(r, zh)).join(', ') || '—'} ·{' '}
+                {m.type === 'workflow' && (zh ? '本版直接评测 · ' : 'Direct comparison · ')}
+                {label(zh, m.status)}
               </div>
               <span className="review-experiment__meta">
                 {m.id} · {m.source}
@@ -202,6 +216,10 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
                 {m.type === 'workflow' && m.status !== 'unavailable' && (
                   <>
                     <EvaluationEntry
+                      scenario={{ groupId, subjectId: m.id, type: m.type }}
+                      title={zh ? '场景评测历史' : 'Scenario history'}
+                    />
+                    <EvaluationEntry
                       workflowId={m.id}
                       title={zh ? '评测历史' : 'Comparison history'}
                     />
@@ -234,7 +252,7 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
                             </span>
                             <EvaluationEntry
                               workflowId={m.id}
-                              origin={origin}
+                              origin={{ ...origin, templateOnly: true }}
                               templateOnly
                               title={zh ? '选择检视模板' : 'Choose review template'}
                             />
@@ -596,6 +614,10 @@ export default function CapabilityWorkspace({ zh, range, trigger, close }: Works
                     />
                   </Field>
                   <div className="review-experiment__actions">
+                    <EvaluationEntry
+                      scenario={{ groupId: current!.id }}
+                      title={zh ? '本组发起的评测' : 'Evaluations from this group'}
+                    />
                     <button type="button" className="btn" onClick={() => edit(current)}>
                       {zh ? '编辑当前分组' : 'Edit current group'} · v{current!.version}
                     </button>
@@ -604,7 +626,12 @@ export default function CapabilityWorkspace({ zh, range, trigger, close }: Works
                 {revision && history.error ? (
                   <ErrorBanner error={history.error} onRetry={() => void history.refetch()} />
                 ) : projection ? (
-                  <Projection zh={zh} view={projection} />
+                  <Projection
+                    zh={zh}
+                    view={projection}
+                    groupId={current!.id}
+                    groupRevision={revision ?? current!.version}
+                  />
                 ) : (
                   <LoadingState />
                 )}

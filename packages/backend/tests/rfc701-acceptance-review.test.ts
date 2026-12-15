@@ -116,6 +116,14 @@ describe('RFC-701 review boundaries', () => {
     for (const doc of [automatic, hosted]) {
       const basis = freeze(confirm(doc))
       expect(basis).toEqual(GraphImplementationBasisSchema.parse(basis))
+      // The reviewer must be able to approve a scenario without deciphering the frozen JSON.
+      const body = basis.files.find((f) => f.path === 'implementation.md')!.content
+      expect(body).toContain('预期 / Expected')
+      expect(body).toContain('核验方式 / How to verify')
+      expect(body.indexOf('## Candidate checks')).toBeLessThan(
+        body.indexOf('## Complete frozen semantics'),
+      )
+      for (const item of doc.obligations) expect(body).toContain(item.statement)
       expect(basis.candidateObligationIds).toEqual(['unique'])
       expect(basis.obligationIds).toEqual(['unique'])
       expect(basis.mrObservationIds).toEqual(doc.obligations.slice(1).map((o) => o.id))

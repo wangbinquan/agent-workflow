@@ -47,6 +47,24 @@ export function createReviewRunFacts(
         .limit(1)
       return !row || row.purpose === 'production'
     },
+    async reviewCase(taskId) {
+      const [row] = await db
+        .select({
+          name: tasks.name,
+          startedAt: tasks.startedAt,
+          caseId: fields.digitalEmployeeCaseId,
+        })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.id, taskId),
+            eq(tasks.catalogVisibility, 'internal'),
+            isNull(tasks.deletedAt),
+          ),
+        )
+        .limit(1)
+      return row?.caseId ? { ...row, caseId: row.caseId } : null
+    },
     async choices(search) {
       const engine = engineOf(db)
       const term = search.q ? engine.likeEscape(search.q) : undefined
@@ -130,6 +148,7 @@ export function createReviewRunFacts(
           .where(
             and(
               eq(tasks.id, taskId),
+              eq(tasks.catalogVisibility, 'public'),
               eq(tasks.executionPurpose, 'production'),
               isNull(tasks.deletedAt),
             ),

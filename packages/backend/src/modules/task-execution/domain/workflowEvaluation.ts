@@ -271,6 +271,7 @@ export function summaryFor(summary: EvaluationSummary, user: string): Evaluation
   // are disclosed while the assigned user is working through the blind set.
   return {
     ...summary,
+    origin: undefined,
     name: summary.id,
     workflowId: '',
     workflowRevision: 0,

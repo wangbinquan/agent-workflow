@@ -4182,6 +4182,7 @@ export const enUS: Resources = {
   },
   workflows: {
     title: 'Workflows',
+    sourceReport: 'From {{variant}} · Report v{{report}}',
     evaluationHistory: 'Past evaluations and assigned reviews',
     cardKind: 'Workflow',
     newButton: '+ New workflow',
@@ -5834,6 +5835,8 @@ export const enUS: Resources = {
   editor: {
     compare: 'Compare workflows',
     compareHint: 'Compare the saved revision or inspect previous evaluations and reports.',
+    sourceReportHint:
+      'Compare {{variant}} with the baseline and review the original decision and limitations. This copy has its own history.',
     comparePending: 'Save this draft or resolve the conflict before comparing workflows.',
     newTitle: 'New workflow',
     fieldName: 'Name',

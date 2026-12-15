@@ -40,6 +40,7 @@ interface GalleryCardItemBase {
   updatedAt: number
   /** Compact launch-readiness explanation or advisory. */
   actionHint?: string
+  secondaryAction?: ReactNode
   testid?: string
 }
 
@@ -90,8 +91,9 @@ export function GalleryCard({ item }: { item: GalleryCardItem }): ReactElement {
             <RelativeTime ts={item.updatedAt} />
           </span>
           <span
-            className={`gallery-card__ops${item.launch === undefined || !canExecuteTasks ? ' gallery-card__ops--passive' : ''}`}
+            className={`gallery-card__ops${!item.secondaryAction && (item.launch === undefined || !canExecuteTasks) ? ' gallery-card__ops--passive' : ''}`}
           >
+            {item.secondaryAction}
             {item.actionHint !== undefined && (
               <span className="gallery-card__action-hint">
                 <span className="gallery-card__action-dot" aria-hidden="true" />

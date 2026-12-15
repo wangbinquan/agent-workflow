@@ -74,7 +74,10 @@ describe('nested Dialog — open-dialog stack (RFC-099 freeze regression)', () =
     fireEvent.click(screen.getByTestId('open-inner'))
     await screen.findByTestId('inner-input')
 
-    fireEvent.keyDown(window, { key: 'Escape' })
+    // A portal may unmount synchronously while a later window listener is still pending.
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true })
+    fireEvent(window, event)
+    expect(event.defaultPrevented).toBe(true)
     await waitFor(() => expect(screen.queryByTestId('inner-input')).toBeNull())
     // Outer dialog survived the first Escape.
     expect(screen.queryByTestId('open-inner')).toBeTruthy()

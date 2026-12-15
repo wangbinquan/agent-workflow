@@ -92,6 +92,12 @@ describe('Zod 4 API and schema contracts', () => {
     )
     expect(actual).toEqual({
       ...zod3SchemaDigests,
+      // RFC-703 adds the optional pinned source to the editable workflow definition.
+      // Legacy definitions still round-trip without this field.
+      'resource/workflows/create':
+        'e02bdac270848fa59121c0f5582e9a43852ec0d244de9874b6513625204805ed',
+      'resource/workflows/update':
+        '3f2bf4d9f2feded6308cf96dc4421f9c7c470a9b0d9190d78e6fbca5b1f818a2',
       // RFC-396 H5 adds this tool after the Zod migration; all 75 historical digests stay intact.
       'tool/review_graph_limitations':
         '29772ea84af016441b4347043d9e816b4bbb4215e6e11516800e46cedfb38026',

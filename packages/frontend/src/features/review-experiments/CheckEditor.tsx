@@ -12,6 +12,8 @@ import {
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { Card } from '@/components/Card'
+import { Link } from '@tanstack/react-router'
+import { Reconsideration } from './Reconsideration'
 import { EvaluationEntry } from './EvaluationEntry'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Field, TextArea, TextInput } from '@/components/Form'
@@ -111,7 +113,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   const { zh, check, path, send, busy, setDirty, pick, revision } = view
   // A saved draft can acquire a newer head during a refetch. Keep the mounted
   // editor and its base until the author explicitly reconciles the two.
-  const [followHead] = useState(() => revision === check.editHead)
+  const [followHead] = useState(() => !view.pinned && revision === check.editHead)
   const selected =
     check.revisions.find((r) => r.revision === (followHead ? check.editHead : revision)) ??
     check.revisions.at(-1)!
@@ -249,6 +251,22 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
                 />
                 {s.comment.anchor.sectionPath && <> · {s.comment.anchor.sectionPath}</>}
               </span>
+              <div className="review-experiment__bar">
+                <Link target="_blank" to="/tasks/$id" params={{ id: s.taskId }}>
+                  {zh ? '原任务' : 'Source task'}
+                </Link>
+                {s.nodeRunId && (
+                  <Link
+                    target="_blank"
+                    to="/reviews/$nodeRunId"
+                    params={{ nodeRunId: s.nodeRunId }}
+                    search={{ version: s.docVersionId }}
+                  >
+                    {zh ? '原评语所在文档 v' : 'Review document v'}
+                    {s.versionIndex}
+                  </Link>
+                )}
+              </div>
               <details className="review-experiment__meta">
                 <summary>{zh ? '查看来源编号' : 'Source references'}</summary>
                 <p>
@@ -286,6 +304,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
               {zh ? '试用生效版' : 'Try active revision'} v{active.revision}
             </button>
           )}
+          <EvaluationEntry checkId={check.id} title={zh ? '关联评测' : 'Related evaluations'} />
           {active && selected.revision === active.revision && (
             <ReviewEvaluationImport view={{ ...view, revision: selected.revision }} />
           )}
@@ -552,7 +571,22 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   )
 }
 function ReviewEvaluationImport({ view }: { view: CheckView }) {
-  return <EvaluationEntry checkRef={{ id: view.check.id, revision: view.revision }} />
+  const ref = { id: view.check.id, revision: view.revision }
+  return (
+    <>
+      <EvaluationEntry checkRef={ref} />
+      <EvaluationEntry
+        checkRef={ref}
+        useExperience
+        title={view.zh ? '验证这条经验' : 'Test this experience'}
+      />
+      <span className="review-experiment__meta">
+        {view.zh
+          ? '试一个改法仅复用开发题。验证经验还会将检查加入 B。'
+          : 'Try a change reuses the development case. Test this experience also adds the check to B.'}
+      </span>
+    </>
+  )
 }
 function Disposition({
   go,
@@ -676,13 +710,32 @@ function Disposition({
           <details key={h.id}>
             <summary>
               v{h.revision} · {kinds[h.kind]} ·{' '}
-              {h.state === 'linked' ? (zh ? '已关联' : 'Linked') : term(zh, h.state)}{' '}
+              {h.state === 'declined'
+                ? zh
+                  ? '未采纳'
+                  : 'Declined'
+                : h.state === 'linked'
+                  ? h.kind !== 'memory' && !h.design
+                    ? zh
+                      ? '已登记引用'
+                      : 'Reference recorded'
+                    : zh
+                      ? '已关联'
+                      : 'Linked'
+                  : term(zh, h.state)}{' '}
               {h.candidateStatus && ' · ' + term(zh, h.candidateStatus)}
             </summary>
             <pre>{h.body}</pre>
             <code>{h.reference}</code>
             {h.error && <NoticeBanner tone="warning">{term(zh, h.error)}</NoticeBanner>}
-            {h.state !== 'linked' && editable && (
+            {h.kind === 'reconsider' && (
+              <Reconsideration
+                view={view}
+                handoff={h}
+                editable={editable && !continuing && !action}
+              />
+            )}
+            {h.state !== 'linked' && h.state !== 'declined' && editable && (
               <div className="review-experiment__stack">
                 {continuing === h.id && (
                   <Field label={zh ? '已确认的外部引用' : 'Confirmed external reference'} required>

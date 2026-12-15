@@ -114,6 +114,7 @@ type EditorModalSurface =
   | 'starter'
   | 'actions'
   | 'evaluation'
+  | 'source-report'
   | 'rename'
   | 'acl'
   | 'delete'
@@ -329,6 +330,7 @@ export function WorkflowEditorLoaded({
   const workspaceMode = useWorkflowEditorWorkspaceMode()
   const hasPaletteRail = workspaceHasPaletteRail(workspaceMode)
   const hasInspectorRail = workspaceHasInspectorRail(workspaceMode)
+  const provenance = initial.definition.evaluationSource
   const [modalSurface, setModalSurface] = useState<EditorModalSurface>(() =>
     hasSavedEvaluation({ workflowId, workflowRevision: initial.version }) ? 'evaluation' : 'none',
   )
@@ -1222,6 +1224,17 @@ export function WorkflowEditorLoaded({
           </Dialog>
         )}
 
+        {modalSurface === 'source-report' && provenance && (
+          <EvaluationDialog
+            trigger={moreTriggerRef}
+            entry={{
+              candidateId: workflowId,
+              evaluationId: provenance.id,
+              report: provenance.report,
+            }}
+            close={() => setModalSurface('none')}
+          />
+        )}
         {modalSurface === 'evaluation' && (
           <EvaluationDialog
             trigger={moreTriggerRef}
@@ -1268,6 +1281,17 @@ export function WorkflowEditorLoaded({
               disabled={unsafe || exactActionRef.current !== null}
               disabledReason={t('resourcePackage.saveBeforeExport')}
             />
+            {provenance && (
+              <ResourceActionItem
+                label={t('workflows.sourceReport', {
+                  variant: provenance.variant,
+                  report: provenance.report,
+                })}
+                description={t('editor.sourceReportHint', { variant: provenance.variant })}
+                onClick={() => setModalSurface('source-report')}
+                data-testid="evaluation-source"
+              />
+            )}
             <ResourceActionItem
               label={t('editor.compare')}
               description={unsafe ? t('editor.comparePending') : t('editor.compareHint')}

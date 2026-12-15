@@ -1,4 +1,8 @@
-import { MemoryCreateRequestSchema, ReviewCheckDraftFieldsSchema } from '@agent-workflow/shared'
+import {
+  type ReviewTaskOption,
+  MemoryCreateRequestSchema,
+  ReviewCheckDraftFieldsSchema,
+} from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import type { ArchivedReviewQueries } from '@/modules/collaboration/public/queries'
@@ -16,6 +20,11 @@ import { distillRuntimeProfile } from './distill/distillRuntimeProfile'
 
 export type CheckSourcesInput = Pick<CheckDependencies, 'target' | 'visible'> & {
   archives: ArchivedReviewQueries
+  commentOrigin?(
+    actor: Actor,
+    taskId: string,
+    repoId: string,
+  ): Promise<ReviewTaskOption | undefined>
   readBody(path: string): Promise<string>
   authority(actor: Actor): MemoryScopeAuthority
   catalog: MemoryCatalogOperations
@@ -38,7 +47,11 @@ export function createCheckSources(
       if (!body) return null
       const { selectedText, contextBefore, contextAfter } = row.comment.anchor
       const target = await input.target(actor, { repoId, taskId, paths: [] }).catch(() => null)
-      if (!target) return null
+      const origin = !target ? await input.commentOrigin?.(actor, taskId, repoId) : undefined
+      const caseId = origin?.sourceCaseId
+      if (!target && (!caseId || !origin?.repos.some((r) => r.id === repoId))) return null
+      const bodyDigest = sha256Hex(body)
+      const sourceRef = caseId ? sha256Hex(JSON.stringify(caseId)) : null
       return {
         taskId,
         repoId,
@@ -49,8 +62,24 @@ export function createCheckSources(
         nodeId: row.nodeId,
         comment: row.comment,
         excerpt: (contextBefore + selectedText + contextAfter).slice(0, 5000),
-        bodyDigest: sha256Hex(body),
-        target,
+        ...(row.nodeRunId ? { nodeRunId: row.nodeRunId } : {}),
+        ...(caseId ? { sourceCaseId: caseId } : {}),
+        bodyDigest,
+        target: target ?? {
+          taskId,
+          repoId,
+          name: origin!.name,
+          paths: [],
+          baseline: '',
+          candidate: '',
+          digest: sha256Hex(JSON.stringify([taskId, repoId, docVersionId, bodyDigest])),
+          inputDigest: bodyDigest,
+          sourceRef,
+          family: sha256Hex(JSON.stringify([repoId, sourceRef])),
+          ancestry: [taskId],
+          files: [],
+          limitations: ['source-only'],
+        },
       }
     },
     async suggest(source, revision, requestId) {

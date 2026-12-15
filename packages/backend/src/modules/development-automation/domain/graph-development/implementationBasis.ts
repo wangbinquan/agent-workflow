@@ -2,11 +2,78 @@ import {
   canonicalJson,
   unscopedGraphObservations,
   type GraphDesignDocument,
+  type GraphObligation,
   type GraphImplementationBasis,
 } from '@agent-workflow/shared'
 import { graphScopeContentRefs, graphDigest, validateGraphDocument } from './model'
 import { freezeArrangements, type GraphDeliveryOptions } from './arrangements'
 import { renderGraphModel } from './renderViews'
+
+// Only new staged bases use this presentation. The exact machine contract stays in
+// design.json and in the frozen appendix so archived reviews never need rewriting.
+function reviewChecklist(doc: GraphDesignDocument, items: GraphObligation[]) {
+  const group = (stage: 'candidate' | 'mergeRequest') => {
+    const rows = items.filter((i) => i.stage === stage)
+    if (!rows.length) return ['本次未安排 / None planned', '']
+    return rows.flatMap((i, n) => {
+      const v = i.verification
+      const how =
+        v.kind === 'manual'
+          ? [v.instructions, v.owner, v.when]
+          : v.kind === 'execution'
+            ? [v.profileRef.id + ' v' + v.profileRef.revision, ...v.testRefs]
+            : v.kind === 'mr'
+              ? [v.fact, v.method, v.scope, v.instructions, v.requiredEvidence]
+              : [v.reason]
+      const sources =
+        i.expectation?.sourceIds.map((id) => {
+          const s = doc.sources.find((s) => s.id === id)
+          return s?.kind === 'material'
+            ? s.label
+            : s?.kind === 'clarify'
+              ? s.originalAnswer
+              : s?.kind === 'code'
+                ? s.path
+                : id
+        }) ?? []
+      return [
+        '### ' + (n + 1) + '. ' + i.statement,
+        '',
+        '- **预期 / Expected**　' + (i.expectation?.expected || '待确认 / Unconfirmed'),
+        '- **核验方式 / How to verify**　' + how.filter(Boolean).join(' · '),
+        '- **依据 / Sources**　' + (sources.join(' · ') || '未提供 / Not supplied'),
+        ...(i.expectation?.pending ? ['- **待澄清 / Open**　' + i.expectation.pending] : []),
+        ...(i.expectation?.inference ? ['- **推断 / Inference**　' + i.expectation.inference] : []),
+        '',
+      ]
+    })
+  }
+  const decisions = doc.decisionWatches ?? []
+  return [
+    '## Candidate checks (required before delivery)',
+    '候选必查项，交付前须通过。',
+    '',
+    ...group('candidate'),
+    '## MR observations (tracked after creation)',
+    '创建 MR 后跟踪，不阻塞候选交付。',
+    '',
+    ...group('mergeRequest'),
+    '## Architecture assumptions and review decisions',
+    '',
+    ...(decisions.length
+      ? decisions.flatMap((w) => [
+          '### ' + w.decision.label,
+          '',
+          w.premise,
+          '',
+          w.decision.tradeoff,
+          '',
+          '重议条件 / Reconsider when　' + w.revisitWhen,
+          '',
+        ])
+      : ['本次未关联架构决定 / No decisions linked', '']),
+  ]
+}
 
 export function createGraphImplementationBasis(input: {
   readonly id: string
@@ -105,6 +172,7 @@ export function createGraphImplementationBasis(input: {
               `- ${item.id}: ${item.label}\n  ${item.description}${item.kind === 'assumption' ? `\n  Conditional on: ${item.condition}\n  Unknown: ${item.unknowns}` : ''}`,
           ),
         '',
+        ...(arrangement ? reviewChecklist(document, obligations) : []),
         '## Complete frozen semantics',
         'The following exact values are part of this review. Dependencies outside Included are context only and must not expand implementation scope.',
         '```json',
@@ -134,16 +202,10 @@ export function createGraphImplementationBasis(input: {
         '',
         ...(arrangement
           ? [
-              '## Candidate checks (required before delivery)',
-              ...obligations
-                .filter((item) => item.stage === 'candidate')
-                .map((item) => canonicalJson(item)),
-              '## MR observations (tracked after creation)',
-              ...obligations
-                .filter((item) => item.stage === 'mergeRequest')
-                .map((item) => canonicalJson(item)),
-              '## Architecture assumptions and review decisions',
-              canonicalJson(document.decisionWatches ?? []),
+              '## 核验原始记录 / Exact check records',
+              '```json',
+              canonicalJson({ obligations, decisions: document.decisionWatches ?? [] }),
+              '```',
             ]
           : ['## Acceptance obligations']),
         ...(arrangement ? [] : obligations).map(

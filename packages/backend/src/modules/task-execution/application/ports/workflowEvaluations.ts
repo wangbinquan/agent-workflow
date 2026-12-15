@@ -31,6 +31,6 @@ export interface EvaluationDependencies {
   store: EvaluationStore
   runs: Pick<ReturnType<typeof createReviewRuns>, 'plan' | 'target' | 'method' | 'reconcile'>
   price(runtime: string, model: string, at: number): Promise<EvaluationPrice>
-  check(actor: Actor, id: string, revision: number): Promise<EvaluationMaterial>
+  check(actor: Actor, id: string, revision: number, trialId?: string): Promise<EvaluationMaterial>
   activeReviewer(id: string): Promise<boolean>
 }

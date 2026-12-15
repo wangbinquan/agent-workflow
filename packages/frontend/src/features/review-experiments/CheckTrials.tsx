@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { EvaluationEntry } from './EvaluationEntry'
 import { AttributionChip } from '@/components/AttributionChip'
 import { useActor } from '@/hooks/useActor'
 import { useUserLookup } from '@/hooks/useUserLookup'
@@ -45,6 +46,51 @@ import {
 } from './ReviewMaterial'
 import type { CheckView } from './ReviewCheckWorkspace'
 
+function EvaluateTrial({
+  t,
+  check,
+  zh,
+}: {
+  t: ReviewTrial
+  check: ReviewCheckDetail
+  zh: boolean
+}) {
+  if (
+    t.receipt.state !== 'completed' ||
+    !t.judgments.at(-1)?.confirmed ||
+    currentJudgment(t) === 'unverified'
+  )
+    return null
+  if (
+    !t.target.files.length ||
+    !t.target.candidate ||
+    !t.target.baseline ||
+    t.target.limitations.length
+  )
+    return (
+      <span>
+        {zh
+          ? '试用缺少可回放的候选文件，请选择文件重新试用。'
+          : 'No replayable candidate files. Run another trial with files.'}
+      </span>
+    )
+  if (t.stale || !check.sourceAvailable)
+    return (
+      <span>
+        {zh ? '材料已变化或不可读，无法重放' : 'Materials changed or unavailable for replay'}
+      </span>
+    )
+  return (
+    <EvaluationEntry
+      title={zh ? '选入评测' : 'Add to evaluation'}
+      checkRef={{
+        id: check.id,
+        revision: t.revision,
+        trial: { id: t.id, digest: t.target.digest, sequence: t.judgments.length },
+      }}
+    />
+  )
+}
 function currentJudgment(t: ReviewTrial) {
   const saved = t.judgments.at(-1)?.effective ?? 'unjudged'
   return saved === 'new-finding' && (t.currentRelation ?? t.relation) !== 'independent'
@@ -124,7 +170,9 @@ function NewTrial({
   const { check, zh, path, pick, setDirty } = view
   const client = useQueryClient()
   const actorId = useActor().data?.user.id
-  const [target, setTarget] = useState(view.taskId)
+  const [target, setTarget] = useState(
+    check.sources.some((s) => s.sourceCaseId && s.taskId === view.taskId) ? '' : view.taskId,
+  )
   const [search, setSearch] = useState('')
   const choices = useReviewTargets({ repoId: check.repoId, q: search })
   const [paths, setPaths] = useState('')
@@ -194,7 +242,7 @@ function NewTrial({
     label: t.name,
     description: t.id,
   }))
-  if (!options.some((o) => o.value === target))
+  if (target && !options.some((o) => o.value === target))
     options.push({ value: target, label: target, description: '' })
   return (
     <div className="review-experiment__split">
@@ -241,6 +289,16 @@ function NewTrial({
             <LoadingState size="compact" />
           ) : (
             <Field label={zh ? '目标任务' : 'Target task'} group>
+              {!options.length && (
+                <p>
+                  {zh
+                    ? '暂无符合条件的同仓任务。原评语已保留。'
+                    : 'No matching repository tasks. The comment remains saved.'}{' '}
+                  <Link to="/tasks" target="_blank">
+                    {zh ? '查看任务' : 'Browse tasks'}
+                  </Link>
+                </p>
+              )}
               <Select
                 value={target}
                 options={options}
@@ -763,6 +821,7 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
               </div>
             </Card>
           ))}
+          <EvaluateTrial t={trial} check={check} zh={zh} />
           {check.canTrial && !pendingObservation && (
             <JudgmentForm view={view} trial={trial} path={base} />
           )}
@@ -1399,16 +1458,19 @@ export function CheckEffects({ view }: { view: CheckView }) {
                     {zh ? '当前' : 'Current'} · {term(zh, g.classification)}
                   </span>
                   {members.map((t) => (
-                    <button
-                      className="btn"
-                      key={t.id}
-                      type="button"
-                      onClick={() => view.pick(check.id, 'trial', t.id)}
-                    >
-                      {readTime(t.requestedAt)} ·{' '}
-                      {term(zh, t.receipt.taskId ? 'workflow' : 'manual')} ·{' '}
-                      {term(zh, t.receipt.state)} · {term(zh, currentJudgment(t))}
-                    </button>
+                    <div className="review-experiment__bar" key={t.id}>
+                      <button
+                        className="btn"
+                        key={t.id}
+                        type="button"
+                        onClick={() => view.pick(check.id, 'trial', t.id)}
+                      >
+                        {readTime(t.requestedAt)} ·{' '}
+                        {term(zh, t.receipt.taskId ? 'workflow' : 'manual')} ·{' '}
+                        {term(zh, t.receipt.state)} · {term(zh, currentJudgment(t))}
+                      </button>
+                      <EvaluateTrial t={t} zh={zh} check={check} />
+                    </div>
                   ))}
                 </div>
               </Card>

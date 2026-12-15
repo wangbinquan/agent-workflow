@@ -575,7 +575,14 @@ function SaveCandidate({
     if (busy || stale) return
     setChecking(true)
     try {
-      if ((await check()) && (await create(name, reference, draft))) exit.setDirty(false)
+      if (value.variant === 'A') return
+      const evaluationSource: WorkflowDefinition['evaluationSource'] = {
+        id: value.id,
+        report: value.report,
+        variant: value.variant,
+      }
+      if ((await check()) && (await create(name, reference, { ...draft, evaluationSource })))
+        exit.setDirty(false)
     } finally {
       setChecking(false)
     }

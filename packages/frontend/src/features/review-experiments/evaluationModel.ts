@@ -29,6 +29,14 @@ const dictionary: Record<string, [string, string]> = {
   development: ['开发集', 'Development'],
   holdout: ['留出集', 'Holdout'],
   exploratory: ['仅探索', 'Exploratory'],
+  'trial-changed': [
+    '试用快照、输入或复核已变化，请重选试用',
+    'Trial snapshot, input or judgment changed. Select the trial again.',
+  ],
+  'review-trial-unavailable': [
+    '试用不可读或尚未确认，请重选',
+    'Trial unavailable or unconfirmed. Select again.',
+  ],
   original: ['原题', 'Original'],
   related: ['同源题', 'Related'],
   new: ['新任务', 'New task'],
@@ -206,24 +214,54 @@ export function initialCase(owner: string, n: number): EvaluationCase {
 export function importCase(item: EvaluationCase, row: ReviewCheckDetail, ref: EvaluationCheckRef) {
   const source = row.sources[0],
     content = row.revisions.find((v) => v.revision === ref.revision)?.content
-  if (!content || !source) return item
+  const trial = ref.trial
+    ? row.trials.find(
+        (t) =>
+          t.id === ref.trial!.id &&
+          t.revision === ref.revision &&
+          t.target.digest === ref.trial!.digest &&
+          t.judgments.length === ref.trial!.sequence &&
+          t.judgments.at(-1)?.confirmed &&
+          t.judgments.at(-1)?.effective !== 'unverified' &&
+          !t.stale,
+      )
+    : undefined
+  if (!content || !source || (ref.trial && !trial)) return item
+  const last = trial?.judgments.at(-1)
+  const normal = last?.effective === 'no-issue' || last?.effective === 'false-positive'
+  const noOracle = last?.effective === 'not-applicable' || last?.effective === 'design-change'
+  const original = !trial || row.sources.some((s) => s.taskId === trial.target.taskId)
   return {
     ...item,
     checkRef: ref,
     title: content.name,
     scenario: content.name,
     partition: 'development' as const,
-    relation: 'original' as const,
-    target: { repoId: row.repoId, taskId: source.taskId, paths: [] },
+    relation: original ? ('original' as const) : ('related' as const),
+    usedForTuning: item.usedForTuning,
+    target: {
+      repoId: row.repoId,
+      taskId: trial?.target.taskId ?? (source.sourceCaseId ? '' : source.taskId),
+      paths: trial?.target.paths ?? [],
+    },
     preFixVerified: false,
     family: item.family || row.id,
     input: content.counterexample,
     oracle: {
       ...item.oracle,
-      normal: false,
+      normal,
       applies: content.applies,
-      basis: content.expectationSource,
-      issues: [{ id: 'issue-1', severity: 'critical' as const, description: content.expected }],
+      basis: noOracle ? '' : last?.independentExpectation || content.expectationSource,
+      issues:
+        normal || noOracle
+          ? []
+          : [
+              {
+                id: 'issue-1',
+                severity: 'critical' as const,
+                description: last?.observedFailure || content.expected,
+              },
+            ],
     },
   }
 }
@@ -291,8 +329,32 @@ export function applyTemplate(
 }
 export function updateVariant(spec: EvaluationSpec, next: EvaluationVariant) {
   const before = spec.variants.find((v) => v.key === next.key)!
+  // Track explicit editor actions, not mere permissions carried over from a copied plan.
+  const declared = new Set(spec.declared)
+  if (spec.template === 'change' && next.key === 'B') {
+    if (!before.experience && next.experience) {
+      if (
+        !next.add.trim() &&
+        !next.remove &&
+        next.method.digest === spec.variants[0]?.method.digest &&
+        declared.size === 1
+      )
+        declared.delete('prompt')
+      declared.add('memory')
+    }
+    if (before.experience && !next.experience) {
+      declared.delete('memory')
+      if (!declared.size) declared.add('prompt')
+    }
+    if (
+      (next.add !== before.add || next.remove !== before.remove) &&
+      (next.add.trim() || next.remove)
+    )
+      declared.add('prompt')
+  }
   return {
     ...spec,
+    declared: [...declared],
     variants: spec.variants.map((v) => {
       if (v.key === next.key) return next
       if (next.key === 'A' && (!v.method.id || v.method.digest === before.method.digest))

@@ -10,6 +10,7 @@ import {
   setReviewLanguage,
   nativeReview,
   secondReviewer,
+  selectReviewer,
   reviewMethod,
 } from './helpers/reviewExperiments'
 import {
@@ -41,24 +42,6 @@ async function openHistory(
 async function choose(page: Page, name: string, choice: RegExp) {
   await page.getByRole('combobox', { name, exact: true }).press('Enter')
   await page.getByRole('option', { name: choice }).first().click()
-}
-async function selectReviewer(page: Page, tag: string, keyboard: boolean) {
-  const name = 'review-' + tag
-  const field = page.getByTestId('evaluation-reviewer-input')
-  // The initial list is unfiltered. Wait for the search for this reviewer,
-  // not just a matching row in the list that the debounced query replaces.
-  const searched = page.waitForResponse((r) => {
-    const url = new URL(r.url())
-    return url.pathname === '/api/users/search' && url.searchParams.get('q') === name
-  })
-  await field.fill(name)
-  expect((await searched).ok()).toBe(true)
-  const option = page.getByTestId('evaluation-reviewer-option-' + name)
-  await expect(option).toHaveAttribute('aria-selected', 'true')
-  if (keyboard) await field.press('Enter')
-  else await option.click()
-  await expect(page.getByTestId('evaluation-reviewer-remove-' + name)).toBeVisible()
-  await expect(page.getByTestId('evaluation-preview')).toBeEnabled()
 }
 async function fits(page: Page) {
   const modal = page.getByRole('dialog').last()
@@ -385,7 +368,23 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
       'href',
       '/workflows/' + savedWorkflow.id,
     )
-    const copy = await api<{ definition: unknown }>('/api/workflows/' + savedWorkflow.id)
+    const copy = await api<{ definition: unknown; version: number }>(
+      '/api/workflows/' + savedWorkflow.id,
+    )
+    const renamed = await fetch(daemon.baseUrl + '/api/workflows/' + savedWorkflow.id, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + daemon.token, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        expectedVersion: copy.version,
+        clientMutationId: '0' + randomUUID().replaceAll('-', '').toUpperCase().slice(0, 25),
+        snapshot: {
+          definition: copy.definition,
+          name: copyName + '-renamed',
+          description: 'Edited by the new owner',
+        },
+      }),
+    })
+    expect(renamed.ok, await renamed.text()).toBe(true)
     expect(JSON.stringify(copy.definition)).toContain('Examine independent delivery in detail.')
     expect(JSON.stringify(copy.definition)).not.toContain('reviewFrozenAgent')
     const after = await api<{ version: number; definition: unknown }>('/api/workflows/' + method.id)
@@ -475,6 +474,9 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     await page.getByRole('radio', { name: 'Complete pairs', exact: true }).press('Enter')
     await page.getByRole('tab', { name: 'Manifest', exact: true }).press('Enter')
     await expect(conflict).toBeHidden()
+    await page.locator('summary').filter({ hasText: 'Q1 · A normal delivery' }).click()
+    await page.locator('summary').filter({ hasText: 'Frozen materials' }).click()
+    await expect(page.getByText(/export const notify =/)).toBeVisible()
     await expect(page.getByText(/Oracle v1 · Latest oracle v2/)).toBeVisible()
     await page.getByRole('tab', { name: 'Runs and evidence' }).press('Enter')
     await expect(page.getByRole('button', { name: /Revise oracle/ })).toHaveCount(0)
@@ -502,6 +504,76 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     })
     expect(duplicate.status).toBe(409)
     expect(await duplicate.json()).toMatchObject({ code: 'evaluation-not-finished' })
+    await page.keyboard.press('Escape')
+    await page.goto(daemon.baseUrl + '/workflows/' + savedWorkflow.id)
+    await page.getByTestId('workflow-more-actions').press('Enter')
+    await page.getByTestId('evaluation-source').press('Enter')
+    await expect(page.getByRole('combobox', { name: 'Report revision' })).toContainText(
+      'v' + fixed.report.revision + ' ',
+    )
+    await page.keyboard.press('Escape')
+    await page.goto(daemon.baseUrl + '/workflows')
+    await button(page, 'From B · Report v' + fixed.report.revision).click()
+    await expect(page.getByRole('combobox', { name: 'Report revision' })).toContainText(
+      'v' + fixed.report.revision + ' ',
+    )
+    await page.keyboard.press('Escape')
+    await page.goto(daemon.baseUrl + '/observability')
+    await page.getByTestId('capability-entry').press('Enter')
+    await page.getByRole('tab', { name: 'Escalation' }).click()
+    await button(page, 'Choose review template').press('Enter')
+    await expect(page.getByRole('combobox', { name: 'A · Review workflow' })).toBeVisible()
+    const scopedName = 'Verify downstream delivery ' + tag
+    await fill(/Evaluation name/, scopedName)
+    await choose(page, 'A · Review workflow', new RegExp(method.name))
+    await fill(/Append instructions/, 'Check number of subscribers.')
+    await page.getByTestId('stepper-next').press('Enter')
+    await fill(/Case name/, 'Delivery of both alerts')
+    await fill(/^Scenario/, 'one to many')
+    await fill(/^Source family/, 'delivery-' + tag)
+    await choose(page, 'Relationship', /Original/)
+    await choose(page, 'Source task', /paired-input/)
+    await fill(/Candidate files/, 'notify.ts')
+    await fill(/Execution input/, 'Check delivery to all subscribers.')
+    await page.getByText('I verified these are the pre-fix materials').click()
+    await fill(/^Applicability/, 'valid input')
+    await fill(/Independent reference/, 'ORACLE-ONLY-MARKER')
+    await page.getByText('Normal case with no expected findings').click()
+    await page.getByTestId('stepper-next').press('Enter')
+    await selectReviewer(page, tag, true)
+    const pr = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/preview'),
+    )
+    await page.getByTestId('evaluation-preview').press('Enter')
+    expect(((await (await pr).json()) as EvaluationPreview).blockers).toEqual([])
+    await page.getByTestId('evaluation-ack').press('Space')
+    const post = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith(entry),
+    )
+    await page.getByTestId('evaluation-run').press('Enter')
+    const rb = (await (await post).json()) as EvaluationDetail
+    const ep = entry + '/' + rb.id
+
+    await expect
+      .poll(async () => (await api<EvaluationDetail>(ep)).status, { timeout: 90000 })
+      .toBe('completed')
+    const groupId = groups.items.find((g) => g.name === 'Escalation')!.id
+    expect(rb.spec.origin).toMatchObject({
+      groupId,
+      subjectId: world.workflowId,
+      templateOnly: true,
+    })
+    await page.keyboard.press('Escape')
+    await button(page, 'Scenario history').press('Enter')
+    await expect(page.getByText(scopedName, { exact: true })).toBeVisible()
+    await expect(page.getByText('Template evaluation', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('tab', { name: 'Delivery' }).click()
+    await button(page, 'Scenario history').press('Enter')
+    await expect(page.getByText(scopedName, { exact: true })).toHaveCount(0)
+    expect(
+      (await api<CapabilityGroups>(scopePath.replace('/scopes?', '/capability-groups?'))).teamTotal,
+    ).toBe(1)
   } finally {
     await other.close()
     await daemon.stop()

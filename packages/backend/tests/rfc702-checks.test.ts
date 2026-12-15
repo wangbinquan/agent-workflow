@@ -115,6 +115,16 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
       createReviewChecks({
         store,
         visible: async () => true,
+        watchDestination: async (_actor, repoId, ref, marker) =>
+          repoId === 'repo' && ref.revision === 5 && marker.includes('/2/')
+            ? {
+                ...ref,
+                caseId: 'case',
+                sourceRevision: 3,
+                anchor: 'decision',
+                requirementId: 'requirement',
+              }
+            : null,
         source: async (_actor, key) =>
           state.readable
             ? {
@@ -310,6 +320,9 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
     })
     expect(partial.trials[0]?.judgments[0]?.missing).toContain('same-candidate')
     expect(partial.stats.newFindings).toBe(0)
+    await expect(cmd.confirmed(reviewer, row.id, 2, trialId)).rejects.toMatchObject({
+      code: 'review-trial-unavailable',
+    })
     const valid = await cmd.trialCommand(reviewer, trialId, {
       ...judgment,
       requestId: 'supplement',
@@ -318,6 +331,13 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
     })
     expect(valid.stats.newFindings).toBe(1)
     expect(valid.stats.automatic).toBe(0)
+    expect((await cmd.confirmed(reviewer, row.id, 2, trialId)).trial).toMatchObject({
+      id: trialId,
+      sequence: 2,
+      digest: taskTarget('next', target.paths).digest,
+      independentExpectation: judgment.independentExpectation,
+    })
+    await expect(cmd.confirmed(reviewer, row.id, 1, trialId)).rejects.toThrow()
     const second = await cmd.start(reviewer, row.id, { ...request, requestId: 'another-trial' })
     expect(second.check.stats.independent).toBe(1)
     expect(second.check.stats.attempts).toBe(2)
@@ -519,6 +539,65 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
     })
     expect((await cmd.list(author, { ...list, filter: 'draft' })).total).toBe(0)
   })
+  test('a reconsideration stays pending until a saved same-repository decision is verified, external text is only a reference', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      row = await f.ready()
+    const action = {
+      action: 'handoff' as const,
+      kind: 'reconsider' as const,
+      revision: 2,
+      expectedVersion: row.version,
+      body: 'Review duplicate subscriptions',
+      reference: '',
+      requestId: 'propose',
+    }
+    const draft = await cmd.action(author, row.id, action)
+    const handoffId = draft.handoffs[0]!.id
+    const link = {
+      action: 'resume-handoff' as const,
+      handoffId,
+      requestId: 'link',
+      watch: { designId: 'destination', revision: 4, watchId: 'watch' },
+    }
+    await expect(cmd.action(author, row.id, link)).rejects.toMatchObject({
+      code: 'review-watch-unavailable',
+    })
+    expect((await cmd.detail(author, row.id)).handoffs[0]?.state).toBe('draft')
+    const linked = await cmd.action(author, row.id, {
+      ...link,
+      watch: { ...link.watch, revision: 5 },
+    })
+    expect(linked.handoffs[0]?.design).toMatchObject({
+      caseId: 'case',
+      anchor: 'decision',
+      sourceRevision: 3,
+      revision: 5,
+    })
+    const external = await cmd.action(author, row.id, {
+      ...action,
+      expectedVersion: linked.version,
+      reference: 'doc:external',
+      requestId: 'external',
+    })
+    expect(external.handoffs[1]?.design).toBeUndefined()
+    const again = await cmd.action(author, row.id, {
+      ...action,
+      expectedVersion: external.version,
+      requestId: 'second',
+    })
+    const declined = await cmd.action(author, row.id, {
+      action: 'resume-handoff',
+      handoffId: again.handoffs[2]!.id,
+      decline: 'Out of scope',
+      requestId: 'decline',
+    })
+    expect(declined.handoffs[2]).toMatchObject({
+      state: 'declined',
+      declinedReason: 'Out of scope',
+    })
+  })
+
   test('a candidate reservation survives a new revision, an unknown handoff reply and resume from history', async () => {
     const f = fixture(),
       cmd = f.open(),

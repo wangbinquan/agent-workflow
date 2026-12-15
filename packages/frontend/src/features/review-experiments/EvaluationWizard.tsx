@@ -28,9 +28,11 @@ import {
   shortDigest,
   useReviewCommand,
   useReviewMethods,
+  term,
 } from './ReviewMaterial'
 import type { EvaluationActions } from './EvaluationWorkspace'
 import { MethodPicker } from './MethodPicker'
+import { ReviewCheckEntry } from './ReviewCheckEntry'
 import { EvaluationCases } from './EvaluationCases'
 import { evaluationGaps, type EvaluationAnchor, type EvaluationGap } from './evaluationGuidance'
 import {
@@ -52,7 +54,9 @@ interface Editor {
 }
 function Variants({ anchor, zh, value: v, change }: Editor) {
   const methods = useReviewMethods()
-  const checks = v.cases.filter((c) => c.checkRef && c.partition === 'development')
+  const checks = v.cases.filter(
+    (c) => c.checkRef && !c.checkRef.trial && c.partition === 'development',
+  )
   const hasD = v.variants.some((row) => row.key === 'D')
   const titles = {
     A: zh ? '已发布基线' : 'Published baseline',
@@ -550,6 +554,12 @@ export function FrozenSummary({
                   {v.changes.map((k) => label(zh, k)).join(' / ') || 'A'} · {money(v.maxCost)}
                 </summary>
                 <FrozenMethod method={v.method} zh={zh} />
+                {v.experience && (
+                  <p>
+                    {zh ? '显式加入检查' : 'Explicit check'} · {v.experience.id} v
+                    {v.experience.revision}
+                  </p>
+                )}
                 {v.steps.map((s, i) => (
                   <div className="review-experiment__row" key={s.id}>
                     <strong>
@@ -581,6 +591,49 @@ export function FrozenSummary({
           <summary>
             {item.key} · {item.title} · {label(zh, item.partition)} · {shortDigest(item.familyKey)}
           </summary>
+          <div className="review-experiment__bar">
+            <Link to="/tasks/$id" params={{ id: item.target.taskId }} target="_blank">
+              {zh ? '原任务' : 'Source task'} · {item.snapshot.name}
+            </Link>
+            {item.checkRef && (
+              <>
+                <code>
+                  {item.checkRef.id} · {shortDigest(item.checkDigest ?? '')}
+                </code>
+                <ReviewCheckEntry
+                  taskId={item.target.taskId}
+                  pinned={{
+                    repoId: item.target.repoId,
+                    id: item.checkRef.id,
+                    revision: item.checkRef.revision,
+                    trialId: '',
+                  }}
+                />
+              </>
+            )}
+          </div>
+          {item.trialEvidence && item.checkRef && (
+            <details>
+              <summary>
+                {zh ? '所选试用与复核依据' : 'Selected trial and judgment'} ·{' '}
+                {item.trialEvidence.id} · #{item.trialEvidence.sequence}
+              </summary>
+              <strong>{term(zh, item.trialEvidence.classification)}</strong>
+              <p>{item.trialEvidence.independentExpectation}</p>
+              <p>{item.trialEvidence.observedFailure}</p>
+              <p>{item.trialEvidence.explanation}</p>
+              <p>{item.trialEvidence.evidenceRefs.join(' · ')}</p>
+              <ReviewCheckEntry
+                taskId={item.target.taskId}
+                pinned={{
+                  repoId: item.target.repoId,
+                  id: item.checkRef.id,
+                  revision: item.checkRef.revision,
+                  trialId: item.trialEvidence.id,
+                }}
+              />
+            </details>
+          )}
           <div className="review-experiment__split">
             <div>
               <strong>{zh ? '执行端可见' : 'Execution only'}</strong>

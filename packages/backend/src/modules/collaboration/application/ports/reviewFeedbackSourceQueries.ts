@@ -50,6 +50,7 @@ export interface ArchivedReviewQueries {
   committedComment(key: { taskId: string; docVersionId: string; commentId: string }): Promise<{
     comment: ReviewComment
     bodyPath: string
+    nodeRunId?: string
     versionIndex: number
     decision: string
     nodeId: string

@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SYSTEM_MOCK_CODE_HOST_TOKEN, SystemMockClient } from '@agent-workflow/system-mocks'
 import { join } from 'node:path'
+import { compareDesignComment } from './reviewExperiments'
 import { startDaemon, type DaemonHandle } from '../harness'
 import {
   GRAPH_DEVELOPMENT_TYPE,
@@ -834,8 +835,29 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
         { timeout: 90_000 },
       )
       .toBe(true)
+    let commentId = ''
+    if (notification) {
+      const review = await api<{ currentBody: string }>('/api/reviews/' + reviewId)
+      const quote = review.currentBody.includes('Visible when the alert occurs')
+        ? 'Visible when the alert occurs'
+        : review.currentBody.trim().slice(0, 55)
+      commentId = (
+        await api<{ id: string }>('/api/reviews/' + reviewId + '/comments', {
+          quote,
+          occurrence: 1,
+          commentText: 'Confirm both subscribers are notified after recovery.',
+        })
+      ).id
+    }
     await page.goto(`${daemon.baseUrl}/reviews/${reviewId}`)
+    if (notification)
+      await expect(page.getByText(/Reuse submitted repository comments/).first()).toBeVisible()
     await page.getByRole('button', { name: 'Approve', exact: true }).click()
+    if (notification)
+      await page
+        .getByTestId('review-decision-dialog')
+        .getByRole('button', { name: 'Confirm' })
+        .click()
     await expect
       .poll(
         async () =>
@@ -843,6 +865,23 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
         { timeout: 60_000 },
       )
       .toBe(true)
+    if (notification) {
+      const reuse = await page.context().newPage()
+      await primeAuth(reuse)
+      try {
+        await compareDesignComment(
+          reuse,
+          daemon,
+          repositoryUrl,
+          repositoryId,
+          caseId,
+          reviewId,
+          commentId,
+        )
+      } finally {
+        await reuse.close()
+      }
+    }
     await open(page, caseId)
     await page
       .getByRole('button', { name: /View basis/ })
@@ -1157,6 +1196,17 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     await expect(page.getByTestId('graph-delivery-care')).toContainText(
       finalMrState === 'merged' ? 'Merge request merged' : 'Merge request closed without merging',
     )
+    if (notification) {
+      const carePanel = page.getByTestId('graph-delivery-care')
+      await expect(carePanel.getByRole('button', { name: 'Review MR observations' })).toHaveCount(0)
+      await expect(carePanel).toContainText('No MR observations planned')
+      const panel = page.getByTestId('graph-acceptance-review')
+      await panel.getByRole('button', { name: /Visible when the alert occurs/ }).press('Enter')
+      await expect(panel).toContainText(
+        'Human assessment applies only to this candidate and scope.',
+      )
+      await expect(panel).toContainText('Original requirement and reference materials')
+    }
     await test.info().attach(`graph-mr-${finalMrState}`, {
       body: await page.screenshot({ fullPage: true }),
       contentType: 'image/png',

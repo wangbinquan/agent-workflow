@@ -323,10 +323,22 @@ describe('RFC-703 paired MR fixture · independent arithmetic in plan §3', () =
   test('a single contrast with multiple changes or a changed environment cannot recommend adoption', () => {
     const data = handCalculation(false, spec(2))
     expect(report(data).decision).toBe('consider')
+    // Permitting an unused edit must not overturn the result of an unchanged pair.
+    const original = report(data)
     data.declared.push('steps')
+    expect(report(data)).toEqual(original)
+    const request = spec(2)
+    request.declared.push('prompt')
+    const warnings = buildEvaluationPreview(request, setup(request), []).preview.warnings.map(
+      (w) => w.code,
+    )
+    expect(warnings).toContain('unused-dimension')
+    expect(warnings).not.toContain('multiple-changes')
+    data.variants[1]!.method.dimensions.steps = 'shorter'
     expect(report(data).reasons).toContain('multiple-changes')
     expect(report(data).decision).toBe('insufficient')
     data.declared = ['model']
+    data.variants[1]!.method.dimensions.steps = data.variants[0]!.method.dimensions.steps
     const alt = data.variants[1]!
     alt.method.dimensions.environment = 'another-environment'
     for (const cell of data.cells.filter((c) => c.variant === 'B'))
@@ -549,6 +561,43 @@ describe('RFC-703 fixed inputs, source families and declared differences', () =>
         (b) => b.code === 'required-step-removed' && b.field === 'C',
       ),
     ).toBe(true)
+  })
+  test('a confirmed trial pins the check revision, latest judgment, original input and candidate, but not the reviewer evidence in execution', () => {
+    const v = spec(1),
+      input = setup(v),
+      c = input.cases[0]!
+    const trial = { id: 'trial', digest: c.target.digest, sequence: 2 }
+    Object.assign(c.item, {
+      input: manual.counterexample,
+      partition: 'development',
+      relation: 'related',
+      checkRef: { id: 'check', revision: 2, trial },
+    })
+    c.check = {
+      content: manual,
+      source,
+      sources: [source],
+      digest: 'check-v2',
+      trial: {
+        ...trial,
+        classification: 'new-finding',
+        independentExpectation: 'Unique oracle',
+        observedFailure: 'Receipt missing',
+        explanation: 'Confirmed by observation',
+        evidenceRefs: ['link'],
+      },
+    }
+    const build = () => buildEvaluationPreview(v, input, [])
+    expect(build().preview.blockers).toEqual([])
+    expect(build().preview.samples[0]?.trialEvidence).toEqual(c.check.trial)
+    expect(JSON.stringify(build().packages)).not.toContain('Receipt missing')
+    for (const patch of [{ digest: 'changed' }, { sequence: 3 }, { id: 'wrong-trial' }]) {
+      c.check.trial = { ...c.check.trial!, ...trial, ...patch }
+      expect(build().preview.blockers.map((b) => b.code)).toContain('trial-changed')
+    }
+    c.check.trial = { ...c.check.trial!, ...trial }
+    c.item.partition = 'holdout'
+    expect(build().preview.blockers.map((b) => b.code)).toContain('used-for-tuning')
   })
   test('a confirmed check is an explicit development variable and neither patch nor reference enters the workflow', () => {
     const v = spec(2),

@@ -102,7 +102,13 @@ export function mountWorkflowRoutes(
           const nodeCount = serialized.definition.nodes.length
           if (withDefinition) return { ...serialized, nodeCount }
           const { definition: _definition, ...rest } = serialized
-          return { ...rest, nodeCount }
+          return {
+            ...rest,
+            nodeCount,
+            ...(_definition.evaluationSource
+              ? { evaluationSource: _definition.evaluationSource }
+              : {}),
+          }
         }),
       )
     },

@@ -261,6 +261,23 @@ export function createReviewRuns(deps: ReviewRunDependencies) {
     const results = []
     for (const row of await deps.facts.choices(search))
       if (await deps.visible(actor, row.id)) results.push(row)
+    if (
+      search.source === 'comment' &&
+      search.taskId &&
+      !results.length &&
+      (await deps.visible(actor, search.taskId))
+    ) {
+      const row = await deps.facts.reviewCase?.(search.taskId)
+      const repo = row && (await deps.caseRepository?.(row.caseId))
+      if (row && repo && (!search.repoId || search.repoId === repo))
+        results.push({
+          id: search.taskId,
+          name: row.name,
+          startedAt: row.startedAt,
+          sourceCaseId: row.caseId,
+          repos: [{ id: repo, name: repo }],
+        })
+    }
     return results
   }
   return Object.freeze({

@@ -75,7 +75,11 @@ export function mountReviewCheckRoutes(app: Hono, checks: ReviewChecks) {
       summary: 'Read all check revisions and visible trials',
     },
     async (c) =>
-      c.json(await checks.detail(actor(c), c.req.param('id'), c.req.query('originalFor'))),
+      c.json(
+        c.req.query('lookup') === 'designs'
+          ? await checks.designTargets(actor(c), c.req.param('id'), c.req.query('designName') ?? '')
+          : await checks.detail(actor(c), c.req.param('id'), c.req.query('originalFor')),
+      ),
   )
   registerRoute(
     app,

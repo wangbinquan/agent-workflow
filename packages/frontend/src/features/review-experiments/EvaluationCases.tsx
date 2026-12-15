@@ -176,18 +176,57 @@ export function ImportCheck({ zh, value, change }: Edit<EvaluationCase>) {
   }, [pageCount, choices.data, page])
   const available = choices.data?.items.filter((c) => !!c.activeRevision) ?? []
   const selected = available.find((c) => c.id === id)
+  const linked = value.checkRef?.id ?? id
   const detail = useQuery({
-    queryKey: ['review-check', id],
-    enabled: !!selected && !value.checkRef,
+    queryKey: ['review-check', linked],
+    enabled: !!value.checkRef?.trial || (!!selected && !value.checkRef),
     queryFn: ({ signal }) =>
-      api.get<ReviewCheckDetail>('/api/review-checks/' + id, undefined, signal),
+      api.get<ReviewCheckDetail>('/api/review-checks/' + linked, undefined, signal),
   })
+  const trial = detail.data?.trials?.find((t) => t.id === value.checkRef?.trial?.id)
   if (value.checkRef)
     return (
       <div className="review-experiment__bar">
         <strong>
           {zh ? '已导入检查' : 'Linked check'} · v{value.checkRef.revision} · {value.checkRef.id}
         </strong>
+        {value.checkRef.trial && (
+          <span>
+            {zh ? '试用仅用作开发题' : 'Trial for development only'} · {value.checkRef.trial.id} · #
+            {value.checkRef.trial.sequence}
+          </span>
+        )}
+        {value.checkRef.trial &&
+          (trial && !trial.stale && trial.judgments.length === value.checkRef.trial.sequence ? (
+            <div className="review-experiment__split">
+              <div>
+                <strong>{zh ? '原评语' : 'Original comments'}</strong>
+                {detail.data?.sources.map((s) => (
+                  <p key={s.commentId}>
+                    {s.comment.commentText} · v{s.versionIndex}
+                  </p>
+                ))}
+              </div>
+              <div>
+                <strong>{trial.target.name}</strong>
+                <p>{trial.target.candidate}</p>
+                {trial.target.files.map((f) => (
+                  <p key={f.path}>
+                    {f.path} · <code>{f.digest}</code>
+                  </p>
+                ))}
+                <p>{trial.judgments.at(-1)?.explanation}</p>
+              </div>
+            </div>
+          ) : detail.isLoading ? (
+            <LoadingState />
+          ) : (
+            <NoticeBanner tone="warning">
+              {zh
+                ? '材料不可用或复核有变化，请返回重选。'
+                : 'Materials unavailable or judgment changed. Select the trial again.'}
+            </NoticeBanner>
+          ))}
         <button
           type="button"
           className="btn btn--xs"
@@ -296,7 +335,8 @@ function InputFields({
   const [search, setSearch] = useState(''),
     [paths, setPaths] = useState(value.target.paths.join('\n'))
   const { target } = value
-  const results = useReviewTargets({ q: search })
+  const linkedRepo = value.checkRef ? target.repoId : undefined
+  const results = useReviewTargets({ q: search, repoId: linkedRepo })
   const exact = useReviewTargets({ taskId: target.taskId }, !!target.taskId)
   const items = results.data?.items ?? []
   const selected =
@@ -313,7 +353,7 @@ function InputFields({
         : {}),
       target: {
         taskId,
-        repoId: task?.repos.length === 1 ? task.repos[0]!.id : '',
+        repoId: linkedRepo ?? (task?.repos.length === 1 ? task.repos[0]!.id : ''),
         paths: target.paths,
       },
       preFixVerified: false,
@@ -342,6 +382,7 @@ function InputFields({
           required
         >
           <Select
+            disabled={!!value.checkRef?.trial}
             ariaLabel={zh ? '来源任务' : 'Source task'}
             placeholder={zh ? '请选择带仓库的任务' : 'Choose a repository task'}
             value={target.taskId}
@@ -368,6 +409,7 @@ function InputFields({
           <Select
             ariaLabel={zh ? '仓库' : 'Repository'}
             value={target.repoId}
+            disabled={!!value.checkRef}
             options={selected.repos.map((r) => ({ value: r.id, label: r.name, description: r.id }))}
             onChange={(repoId) =>
               change({ ...value, target: { ...target, repoId }, preFixVerified: false })
@@ -384,28 +426,34 @@ function InputFields({
           change(v)
         }}
       />
-      <MaterialFiles
-        required
-        labelId={anchor('target.paths')}
-        zh={zh}
-        paths={paths}
-        change={(v) => {
-          setPaths(v)
-          change({ ...value, target: { ...target, paths: lines(v) }, preFixVerified: false })
-        }}
-      />
-      <Field
-        labelId={anchor('input')}
-        label={zh ? '执行端输入' : 'Execution input'}
-        required
-        hint={
-          zh
-            ? '只写检视任务，不要写复核答案或后续补丁。'
-            : 'Give the task without disclosing answers or subsequent fixes.'
-        }
-      >
-        <TextArea value={value.input} rows={4} onChange={(input) => change({ ...value, input })} />
-      </Field>
+      <fieldset disabled={!!value.checkRef?.trial}>
+        <MaterialFiles
+          required
+          labelId={anchor('target.paths')}
+          zh={zh}
+          paths={paths}
+          change={(v) => {
+            setPaths(v)
+            change({ ...value, target: { ...target, paths: lines(v) }, preFixVerified: false })
+          }}
+        />
+        <Field
+          labelId={anchor('input')}
+          label={zh ? '执行端输入' : 'Execution input'}
+          required
+          hint={
+            zh
+              ? '只写检视任务，不要写复核答案或后续补丁。'
+              : 'Give the task without disclosing answers or subsequent fixes.'
+          }
+        >
+          <TextArea
+            value={value.input}
+            rows={4}
+            onChange={(input) => change({ ...value, input })}
+          />
+        </Field>
+      </fieldset>
       <div id={anchor('preFixVerified')}>
         <Switch
           checked={value.preFixVerified}
@@ -583,6 +631,10 @@ export function EvaluationCases({
           <div className="review-experiment__actions">
             <Segmented
               ariaLabel={zh ? '整族分组' : 'Family partition'}
+              disabled={
+                !!item.checkRef?.trial ||
+                cases.some((c) => c.checkRef?.trial && c.family === item.family)
+              }
               value={item.partition}
               onChange={group}
               options={options(zh, ['development', 'holdout', 'exploratory'] as const)}

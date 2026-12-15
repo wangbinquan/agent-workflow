@@ -1,6 +1,7 @@
 import {
   EvaluationDimensionSchema,
   type EvaluationBlocker,
+  type EvaluationTrialEvidence,
   type EvaluationCase,
   type EvaluationDimension,
   type EvaluationFrozenVariant,
@@ -20,6 +21,7 @@ import {
 import { reviewDigest, type FrozenReviewMethod, type ReviewAgentFacts } from './reviewExperiment'
 
 export interface EvaluationMaterial {
+  trial?: EvaluationTrialEvidence
   content: ReviewCheckContent
   source: ReviewCheckSource
   sources: ReviewCheckSource[]
@@ -109,8 +111,7 @@ function validateDesign(
   for (const dimension of spec.declared)
     if (!changed.has(dimension)) warn('unused-dimension', 'declared', dimension)
   if (spec.template === 'combined') warn('combined-only', 'variants')
-  if (spec.template === 'change' && (changed.size > 1 || new Set(spec.declared).size > 1))
-    warn('multiple-changes', 'variants')
+  if (spec.template === 'change' && changed.size > 1) warn('multiple-changes', 'variants')
   if (changed.has('environment')) warn('environment-change', 'variants')
   if (spec.template !== 'upgrade' || !c) return
   const bc = differentDimensions(b, c)
@@ -203,7 +204,15 @@ function editVariant(
   const maxCost = priced
     ? Math.max(...prices.map((p) => p.maxRate!)) * spec.policy.budget.maxTotalTokens
     : null
-  const view: EvaluationFrozenVariant = { key, method, prices, maxCost, steps, changes: [] }
+  const view: EvaluationFrozenVariant = {
+    key,
+    method,
+    prices,
+    maxCost,
+    steps,
+    changes: [],
+    ...(variant.experience ? { experience: variant.experience } : {}),
+  }
   return { view, selected }
 }
 
@@ -266,6 +275,13 @@ function answers(oracle: EvaluationOracle, check?: EvaluationMaterial) {
     ...oracle.issues.map((i) => i.description),
     ...(check
       ? [
+          ...(check.trial
+            ? [
+                check.trial.observedFailure,
+                check.trial.independentExpectation,
+                check.trial.explanation,
+              ]
+            : []),
           check.content.repair,
           check.content.observed,
           check.content.expected,
@@ -368,6 +384,19 @@ export function buildEvaluationPreview(
       (item.partition === 'holdout' || item.relation === 'new')
     )
       fail('theme-related', field)
+    const ref = item.checkRef?.trial
+    if (ref) {
+      if (
+        !check?.trial ||
+        ref.id !== check.trial.id ||
+        ref.sequence !== check.trial.sequence ||
+        ref.digest !== check.trial.digest ||
+        target.digest !== ref.digest ||
+        item.input !== check.content.counterexample
+      )
+        fail('trial-changed', field)
+      if (item.partition !== 'development') fail('used-for-tuning', field)
+    }
     if (check) {
       for (const source of check.sources) {
         const same = source.taskId === item.target.taskId
@@ -396,6 +425,7 @@ export function buildEvaluationPreview(
       inputDigest: reviewDigest([item.input, materialsDigest]),
       oracleDigest: reviewDigest(item.oracle),
       ...(check ? { checkDigest: check.digest } : {}),
+      ...(ref && check?.trial ? { trialEvidence: check.trial } : {}),
     }
   })
   for (const { experience, variant } of inputs.methods)

@@ -183,6 +183,8 @@ export function pendingReviewReceipt(taskId: string | null): ReviewRunReceipt {
 }
 
 export interface ReviewTaskOption {
+  /** Archive provenance only. Never a runnable snapshot. */
+  sourceCaseId?: string
   id: string
   name: string
   repos: Array<{ id: string; name: string }>
@@ -190,6 +192,7 @@ export interface ReviewTaskOption {
 }
 export const ReviewTargetSearchSchema = z
   .object({
+    source: z.literal('comment').optional(),
     taskId: experimentId.optional(),
     repoId: experimentId.optional(),
     q: experimentText(200).optional(),

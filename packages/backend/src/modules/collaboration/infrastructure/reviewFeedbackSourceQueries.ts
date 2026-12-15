@@ -122,6 +122,7 @@ export function createArchivedReviewQueries(db: PersistenceDb): ArchivedReviewQu
           commentsJson: v.commentsJson,
           versionIndex: v.versionIndex,
           nodeId: v.reviewNodeId,
+          nodeRunId: v.reviewNodeRunId,
           contentRefJson: v.contentRefJson,
           contentInlineBytes: v.contentInlineBytes,
         })
@@ -142,6 +143,7 @@ export function createArchivedReviewQueries(db: PersistenceDb): ArchivedReviewQu
         bodyPath,
         versionIndex: row.versionIndex,
         nodeId: row.nodeId,
+        nodeRunId: row.nodeRunId,
         decision: row.decision,
       }
     },

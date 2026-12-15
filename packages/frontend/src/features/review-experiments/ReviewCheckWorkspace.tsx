@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Pagination, pageCountOf } from '@/components/Pagination'
 import { Segmented } from '@/components/Segmented'
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -38,6 +39,7 @@ export interface CheckView {
   check: ReviewCheckDetail
   taskId: string
   revision: number
+  pinned?: boolean
   path: string
   busy: boolean
   command: ReturnType<typeof useReviewCommand>
@@ -79,8 +81,32 @@ export default function ReviewCheckWorkspace({
 }) {
   const zh = useReviewLanguage()
   const { taskId, commentId, docVersionId } = entry
-  const tasks = useReviewTargets({ taskId })
-  const repos = tasks.data?.items[0]?.repos ?? []
+  const tasks = useReviewTargets({ taskId, source: 'comment' }, !entry.pinned)
+  const [copied, setCopied] = useState(false)
+  const citation = [taskId, docVersionId, commentId].filter(Boolean).join(' · ')
+  const copyRef = (
+    <div className="review-experiment__bar">
+      <code>{citation}</code>
+      <button
+        type="button"
+        className="btn"
+        onClick={() =>
+          void navigator.clipboard
+            ?.writeText(citation)
+            .then(() => setCopied(true))
+            .catch(() => setCopied(false))
+        }
+      >
+        {copied ? (zh ? '已复制' : 'Copied') : zh ? '复制出处' : 'Copy reference'}
+      </button>
+      <Link to="/tasks" target="_blank">
+        {zh ? '查找同仓任务' : 'Find repository tasks'}
+      </Link>
+    </div>
+  )
+  const repos = entry.pinned
+    ? [{ id: entry.pinned.repoId, name: entry.pinned.repoId }]
+    : (tasks.data?.items[0]?.repos ?? [])
   const [repo, setRepo] = useState(initial?.repoId ?? '')
   const repoId = repo || (repos.length === 1 ? repos[0]!.id : '')
   const [id, setId] = useState(initial?.id ?? '')
@@ -174,6 +200,7 @@ export default function ReviewCheckWorkspace({
         check,
         path,
         taskId,
+        pinned: !!entry.pinned,
         revision: revision ?? check.editHead,
         send,
         busy: command.busy,
@@ -210,7 +237,7 @@ export default function ReviewCheckWorkspace({
         }
         footer={
           <>
-            {!!id && (
+            {!!id && !entry.pinned && (
               <button type="button" className="btn" onClick={home} disabled={command.busy}>
                 {commentId
                   ? zh
@@ -239,16 +266,29 @@ export default function ReviewCheckWorkspace({
           ) : tasks.isLoading ? (
             <LoadingState />
           ) : !repos.length ? (
-            <EmptyState
-              title={zh ? '此任务没有可用的仓库快照' : 'No repository snapshot for this task'}
-              description={
-                zh
-                  ? '选择具有仓库基线的任务，原评审仍可照常进行。'
-                  : 'Choose a task with a repository baseline. Review remains available.'
-              }
-            />
+            <>
+              <EmptyState
+                title={zh ? '此任务没有可用的仓库快照' : 'No repository snapshot for this task'}
+                description={
+                  zh
+                    ? '选择具有仓库基线的任务，原评审仍可照常进行。'
+                    : 'Choose a task with a repository baseline. Review remains available.'
+                }
+              />
+              {copyRef}
+            </>
           ) : (
             <>
+              {tasks.data?.items[0]?.sourceCaseId && (
+                <>
+                  <NoticeBanner tone="info">
+                    {zh
+                      ? '设计评语仅作出处。保存检查后，请选择同仓公开任务的快照试用。'
+                      : 'This design comment is a source only. Save it, then choose a public task snapshot from the same repository.'}
+                  </NoticeBanner>
+                  {copyRef}
+                </>
+              )}
               <div className="review-experiment__bar">
                 <strong>{tasks.data?.items[0]?.name}</strong>
                 {repos.length > 1 && !id ? (
@@ -500,10 +540,28 @@ export default function ReviewCheckWorkspace({
                 </>
               )}
               {id &&
-                (record.error && !check ? (
-                  <ErrorBanner error={record.error} onRetry={refresh} />
+                (record.error && (!check || entry.pinned) ? (
+                  <ErrorBanner
+                    message={
+                      zh
+                        ? '检查不可用或无权查看，请确认原任务的访问权限。'
+                        : 'Check unavailable. Verify access to the source task.'
+                    }
+                    error={record.error}
+                    onRetry={refresh}
+                  />
                 ) : !view || !check ? (
                   <LoadingState />
+                ) : entry.pinned &&
+                  (check.repoId !== entry.pinned.repoId ||
+                    !check.revisions.some((r) => r.revision === entry.pinned!.revision) ||
+                    (entry.pinned.trialId &&
+                      !check.trials.some((t) => t.id === entry.pinned!.trialId))) ? (
+                  <NoticeBanner tone="warning">
+                    {zh
+                      ? '无法读取指定修订或试用，仍可核对冻结清单。'
+                      : 'The pinned revision or trial is unavailable. The manifest is retained.'}
+                  </NoticeBanner>
                 ) : (
                   <>
                     <div className="review-experiment__actions">
