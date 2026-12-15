@@ -1,6 +1,6 @@
 # RFC-704 Proposal: 后 RFC-700 CI 第四波零防护降级冷启消除、全通道调度与深度用例合并
 
-- **Status**: In Progress (Design Gate v2)
+- **Status**: Done (2026-12-15; `6730ff03a` / `17d7e5bc1` / `11edb5186` / `9660e868e` / `df7f83ee0`; Full CI `49434206920`, `ci-timings` `49435824391`, `windows-platform` `49421432224`, `visual-regression-nightly` `49426576196`, `maintenance-soak-nightly` `49426730489`)
 - **Date**: 2026-12-14
 - **Predecessors**: [RFC-690](../RFC-690-ci-zero-loss-consolidation-and-throughput/proposal.md), [RFC-691](../RFC-691-ci-deep-consolidation-and-isolation-recovery/proposal.md), [RFC-696](../RFC-696-ci-wave2-scheduling-consolidation-and-harness-pooling/proposal.md), [RFC-700](../RFC-700-ci-wave3-scheduling-nightly-and-consolidation/proposal.md)
 

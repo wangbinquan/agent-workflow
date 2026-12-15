@@ -1,6 +1,6 @@
 # RFC-704 Plan: 后 RFC-700 CI 第四波零防护降级冷启消除、全通道调度与深度用例合并
 
-- **Status**: In Progress (Design Gate v2)
+- **Status**: Done (2026-12-15; 详见 [acceptance.md](./acceptance.md))
 - **Date**: 2026-12-14
 - **Execution Discipline**: 严格遵守 `AGENTS.md` 硬规则 —— 独立只读功能设计门 v2 通过后，一次性完成全部 Wave 1 + Wave 2 + Wave 3 生产/测试/配置实现与完整契约用例编写，再集中进行本地功能验证、独立只读功能实现门复核与主线 CI 闭环（绝不边写边跑验证循环）。
 

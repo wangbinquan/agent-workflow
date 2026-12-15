@@ -1,6 +1,6 @@
 # RFC-704 Design: 后 RFC-700 CI 第四波零防护降级冷启消除、全通道调度与深度用例合并
 
-- **Status**: In Progress (Design Gate v2 — 已吸收设计门 r1 全部 8 项 P0、10 项 P1、4 项 P2 修订)
+- **Status**: Done (2026-12-15; 设计门 v2 & 实现门 v4 PASS; 详见 [acceptance.md](./acceptance.md))
 - **Date**: 2026-12-14
 - **RFC-294 Architecture Alignment**:
   - `packages/backend/src/bootstrap/persistenceHead.ts`（bootstrap 组合根只读叶）：新增私有进程级只读记忆化 + 惰性 PG loader（零 FS 写、零 mutator 导出、零 `module-singleton-exceptions.json` 变动）。
