@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,11 +34,11 @@ import { seedRequiredRows } from './helpers/rfc395V2/integrationFixtures'
 import { seedFrozenPostgresqlSource } from './helpers/rfc395V3/sourceSeeds'
 
 // These entry journeys compile all frozen catalogs, convert, restart and verify on real PG.
-// RFC-704 T3a: run the 5 independent scratch-DB journeys concurrently with bounded concurrency 3
-// while keeping every test title, assertion, and isolated source/target/scratch DB unchanged.
-setDefaultTimeout(120_000)
+// RFC-704 T3a: overlap 2 independent scratch-DB journeys at a time (1 active + 1 lookahead)
+// while keeping every test title, assertion, per-test timeout budget, and isolated DB unchanged.
+setDefaultTimeout(180_000)
 
-const PRODUCTION_MANIFEST_CONCURRENCY = 3
+const PRODUCTION_MANIFEST_CONCURRENCY = 2
 
 interface ProductionCaseHarness {
   readonly sourceProvider: DatabaseProvider
@@ -426,88 +426,135 @@ if (runPg) {
     'hosted-pre-seq',
     ...(runCross ? (['cross-restore'] as const) : []),
   ]
-  const outcomes = new Map<CaseId, PromiseSettledResult<void>>()
-  let batchRun: Promise<void> | undefined
+  const pending: CaseId[] = [...scheduledCases]
+  const waiting = new Set<CaseId>()
+  const startedWaiters = new Map<CaseId, () => void>()
+  const started = new Map<CaseId, Promise<PromiseSettledResult<void>>>()
+  const manifests = new Map<DatabaseProvider, Promise<SupportedSourceManifest>>()
+  let running = 0
+  let cachedBaseUrl: string | undefined
 
-  const ensureBatchExecuted = () => {
-    if (batchRun) return batchRun
-    batchRun = (async () => {
-      const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
-      const baseUrl = urlEnv ? process.env[urlEnv] : undefined
-      if (!baseUrl) {
-        throw new Error(
-          'PostgreSQL test URL environment variable is required for production manifest tests',
-        )
-      }
-      const manifests = new Map<DatabaseProvider, Promise<SupportedSourceManifest>>()
-      const getManifest = (provider: DatabaseProvider) => {
-        let pending = manifests.get(provider)
-        if (!pending) {
-          pending = (async () => {
-            if (provider === 'sqlite') {
-              return prepareRfc395SourceManifest({ provider: 'sqlite' })
-            }
-            const refDb = await createRfc395FixtureDatabase(baseUrl)
-            const refRuntime = createRfc395FixtureRuntime({
-              generationId: 'dbg_rfc395_prod_manifest_ref',
-              config: {
-                provider: 'postgresql',
-                urlEnv: 'PROD_MANIFEST_REF_URL',
-                poolMax: 1,
-                connectTimeoutMs: 10_000,
-                statementTimeoutMs: 30_000,
-                idleTimeoutMs: 30_000,
-              },
-              env: { PROD_MANIFEST_REF_URL: refDb.url },
-            })
-            try {
-              return await prepareRfc395SourceManifest({
-                provider: 'postgresql',
-                referencePool: refRuntime.providerPool('migration'),
-                identityUrl: baseUrl,
-              })
-            } finally {
-              await refRuntime.close().catch(() => {})
-              await refDb.drop().catch(() => {})
-            }
-          })()
-          manifests.set(provider, pending)
-        }
-        return pending
-      }
-      // Run cases with bounded concurrency 3 so independent scratch PG compiles overlap cleanly.
-      let cursor = 0
-      const workers = Array.from(
-        { length: Math.min(PRODUCTION_MANIFEST_CONCURRENCY, scheduledCases.length) },
-        async () => {
-          while (cursor < scheduledCases.length) {
-            const id = scheduledCases[cursor++]!
-            try {
-              await runCase(id, baseUrl, getManifest)
-              outcomes.set(id, { status: 'fulfilled', value: undefined })
-            } catch (reason) {
-              outcomes.set(id, { status: 'rejected', reason })
-            }
-          }
-        },
+  const getBaseUrl = (): string => {
+    if (cachedBaseUrl) return cachedBaseUrl
+    const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
+    const baseUrl = urlEnv ? process.env[urlEnv] : undefined
+    if (!baseUrl) {
+      throw new Error(
+        'PostgreSQL test URL environment variable is required for production manifest tests',
       )
-      await Promise.all(workers)
-    })()
-    return batchRun
+    }
+    cachedBaseUrl = baseUrl
+    return baseUrl
+  }
+
+  const getManifest = (provider: DatabaseProvider) => {
+    let pendingManifest = manifests.get(provider)
+    if (!pendingManifest) {
+      const baseUrl = getBaseUrl()
+      pendingManifest = (async () => {
+        if (provider === 'sqlite') {
+          return prepareRfc395SourceManifest({ provider: 'sqlite' })
+        }
+        const refDb = await createRfc395FixtureDatabase(baseUrl)
+        const refRuntime = createRfc395FixtureRuntime({
+          generationId: 'dbg_rfc395_prod_manifest_ref',
+          config: {
+            provider: 'postgresql',
+            urlEnv: 'PROD_MANIFEST_REF_URL',
+            poolMax: 1,
+            connectTimeoutMs: 10_000,
+            statementTimeoutMs: 30_000,
+            idleTimeoutMs: 30_000,
+          },
+          env: { PROD_MANIFEST_REF_URL: refDb.url },
+        })
+        try {
+          return await prepareRfc395SourceManifest({
+            provider: 'postgresql',
+            referencePool: refRuntime.providerPool('migration'),
+            identityUrl: baseUrl,
+          })
+        } finally {
+          await refRuntime.close().catch(() => {})
+          await refDb.drop().catch(() => {})
+        }
+      })()
+      manifests.set(provider, pendingManifest)
+    }
+    return pendingManifest
+  }
+
+  const launchCase = (id: CaseId): Promise<PromiseSettledResult<void>> => {
+    const existing = started.get(id)
+    if (existing) return existing
+    const idx = pending.indexOf(id)
+    if (idx >= 0) pending.splice(idx, 1)
+    running += 1
+    const baseUrl = getBaseUrl()
+    const promise: Promise<PromiseSettledResult<void>> = runCase(id, baseUrl, getManifest)
+      .then(
+        (): PromiseSettledResult<void> => ({ status: 'fulfilled', value: undefined }),
+        (reason: unknown): PromiseSettledResult<void> => ({ status: 'rejected', reason }),
+      )
+      .finally(() => {
+        running -= 1
+        pump(false)
+      })
+    started.set(id, promise)
+    const notify = startedWaiters.get(id)
+    if (notify) {
+      startedWaiters.delete(id)
+      notify()
+    }
+    return promise
+  }
+
+  const pump = (allowLookahead: boolean): void => {
+    while (running < PRODUCTION_MANIFEST_CONCURRENCY) {
+      let nextId: CaseId | undefined
+      for (const candidate of waiting) {
+        if (!started.has(candidate)) {
+          nextId = candidate
+          break
+        }
+      }
+      if (!nextId && allowLookahead) {
+        nextId = pending.find((candidate) => !started.has(candidate))
+      }
+      if (!nextId) break
+      launchCase(nextId)
+    }
   }
 
   const assertCasePassed = async (id: CaseId) => {
-    await ensureBatchExecuted()
-    const outcome = outcomes.get(id)
-    if (!outcome) throw new Error(`Missing execution outcome for case: ${id}`)
-    if (outcome.status === 'rejected') throw outcome.reason
+    waiting.add(id)
+    try {
+      // Ensure requested case starts first (immune to --randomize), plus at most 1 lookahead.
+      if (!started.has(id)) {
+        const idx = pending.indexOf(id)
+        if (idx > 0) {
+          pending.splice(idx, 1)
+          pending.unshift(id)
+        }
+      }
+      pump(true)
+      if (!started.has(id)) {
+        await new Promise<void>((resolve) => {
+          startedWaiters.set(id, resolve)
+        })
+      }
+      const outcome = await started.get(id)!
+      if (outcome.status === 'rejected') throw outcome.reason
+    } finally {
+      waiting.delete(id)
+    }
   }
 
-  describe('production epoch-1 PostgreSQL source manifest [postgresql]', () => {
-    beforeAll(async () => {
-      await ensureBatchExecuted()
-    }, 180_000)
+  afterAll(async () => {
+    await Promise.allSettled([...started.values()])
+  }, 180_000)
 
+  describe('production epoch-1 PostgreSQL source manifest [postgresql]', () => {
     test('default local composition identifies, freezes, converts and verifies the real source', async () => {
       await assertCasePassed('local-default')
     })
