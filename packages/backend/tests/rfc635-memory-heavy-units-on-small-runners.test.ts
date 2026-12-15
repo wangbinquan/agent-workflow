@@ -25,6 +25,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DEFAULT_MIGRATION_FILE_MS } from '../../../scripts/ci/backend-shards'
 import { SHARED_BATCH_POOL_FILES } from '../../../scripts/ci/backend-shared-pool'
 import {
   LOW_MEMORY_RUNNER_BYTES,
@@ -169,7 +170,7 @@ describe('RFC-635 memory-heavy files on a small runner — the split', () => {
     expect(core).toHaveLength(1)
     expect(core[0]).toMatchObject({ files: [HEAVY], weightMs: 1_000, exclusive: true })
     const migration = splitMemoryHeavyUnits([unit({ files: [HEAVY] })], {}, 'migration')
-    expect(migration[0]!.weightMs).toBe(10_000)
+    expect(migration[0]!.weightMs).toBe(DEFAULT_MIGRATION_FILE_MS)
   })
 
   test('units without a heavy file are returned unchanged; the remaining weight never goes below zero', () => {
