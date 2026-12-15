@@ -122,16 +122,13 @@ export function createWorkflowApplication(deps: WorkflowApplicationDependencies)
     async create(authority: WorkflowOperationContext, input: CreateWorkflowCatalogInput) {
       const body = jsonOrEmpty(input.submission.body)
       const parsed = CreateWorkflowSchema.safeParse(body)
-      if (!parsed.success) {
-        throw new ValidationError('workflow-invalid', 'invalid workflow payload', {
-          issues: parsed.error.issues,
-        })
-      }
       const metadata = candidateMetadata.safeParse(body)
-      if (!metadata.success) {
-        throw new ValidationError('workflow-invalid', 'invalid candidate report reference', {
-          issues: metadata.error.issues,
-        })
+      if (!parsed.success || !metadata.success) {
+        throw new ValidationError(
+          'workflow-invalid',
+          parsed.success ? 'invalid candidate report reference' : 'invalid workflow payload',
+          { issues: parsed.error?.issues ?? metadata.error?.issues },
+        )
       }
       assertInitialResourceOwner(authority, authority.user.id)
       const { evaluationSource } = metadata.data.definition

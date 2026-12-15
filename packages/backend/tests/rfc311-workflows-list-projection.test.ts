@@ -76,12 +76,12 @@ describeEachProvider('RFC-311 C2 — /api/workflows list projection', (harness) 
     }
 
     test('RFC-703 checks the candidate reference separately before adding a workflow to the gallery', async () => {
-      const post = (report: number) =>
+      const post = (report: number, name = 'Candidate') =>
         app.request('/api/workflows', {
           method: 'POST',
           headers: { Authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
           body: JSON.stringify({
-            name: 'Candidate',
+            name,
             definition: {
               $schema_version: 7,
               nodes: [],
@@ -91,6 +91,12 @@ describeEachProvider('RFC-311 C2 — /api/workflows list projection', (harness) 
             },
           }),
         })
+      const invalidWorkflow = await post(0, '')
+      expect(invalidWorkflow.status).toBe(422)
+      expect(await invalidWorkflow.json()).toMatchObject({
+        code: 'workflow-invalid',
+        message: 'invalid workflow payload',
+      })
       const bad = await post(0)
       expect(bad.status).toBe(422)
       expect(await bad.json()).toMatchObject({
