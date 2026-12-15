@@ -299,6 +299,7 @@ const OVERLAY_CALLSITES = {
     count: 2,
   },
   'features/review-experiments/CheckEditor.tsx': { family: 'review-checks', count: 2 },
+  'features/review-experiments/CheckTrials.tsx': { family: 'review-checks', count: 1 },
   'features/review-experiments/EvaluationCandidate.tsx': {
     family: 'workflow-evaluations',
     count: 2,

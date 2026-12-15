@@ -321,13 +321,16 @@ export function createReviewChecks(deps: CheckDependencies) {
     }
     return detail(actor, id)
   }
+  async function requireVisibleTarget(actor: Actor, taskId: string) {
+    if (!(await deps.visible(actor, taskId))) throw new ForbiddenError()
+  }
   async function encounter(
     actor: Actor,
     id: string,
     input: Extract<ReviewCheckAction, { action: 'shown' | 'selected' }>,
   ) {
     await get(actor, id)
-    if (!(await deps.visible(actor, input.targetTaskId))) throw new ForbiddenError()
+    await requireVisibleTarget(actor, input.targetTaskId)
     await change(actor, id, 'encounter', input, (row, _other, at) => {
       if (row.activeRevision !== input.revision)
         throw new ConflictError('review-revision-changed', 'Select the active revision')
@@ -373,7 +376,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     requireManager(actor, row)
     if (input.action === 'correct-relation') {
       const trial = trialOf(row, input.trialId)
-      if (!(await deps.visible(actor, trial.target.taskId))) throw new ForbiddenError()
+      await requireVisibleTarget(actor, trial.target.taskId)
       if (!input.reason.trim())
         throw new ValidationError('review-replacement-reason', 'Explain the change in relationship')
       const destination = row.destination ? await trialOrigin(row) : null
