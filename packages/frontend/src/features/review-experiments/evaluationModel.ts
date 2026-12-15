@@ -111,6 +111,16 @@ const dictionary: Record<string, [string, string]> = {
     '请确认修复前版本并选择可读文件',
     'Verify the pre-fix version and select readable files',
   ],
+  'answer-in-path': ['文件路径含判据', 'Oracle content found in a file path'],
+  'material-unavailable': [
+    '原始材料不完整，无法核对',
+    'Frozen materials unavailable for comparison',
+  ],
+  'oracle-material-conflict': [
+    '修订判据与原执行材料无法独立核验',
+    'Revised oracle cannot be evaluated independently of the original run',
+  ],
+  'qualification-regression': ['首轮合格数净减少', 'Net loss of first-attempt qualifications'],
   'answer-in-input': ['执行材料含判据或修复内容', 'Oracle or fix detected in execution input'],
   'answer-in-method': ['提示包含判定端材料', 'Oracle content found in prompts'],
   'snapshot-unavailable': ['无法重建快照', 'Snapshot unavailable'],

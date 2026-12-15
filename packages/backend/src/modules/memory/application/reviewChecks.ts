@@ -29,7 +29,9 @@ import {
   checkState,
   checkStats,
   checkSummary,
-  currentTrialRelation,
+  trialRelations,
+  targetKey,
+  recordTrialRelation,
   judgeTrial,
   newCheck,
   observeManually,
@@ -37,7 +39,6 @@ import {
   revisionOf,
   sourceKey,
   transition,
-  trialRelationship,
   type CheckRecord,
 } from '../domain/reviewCheck'
 
@@ -128,6 +129,7 @@ export function createReviewChecks(deps: CheckDependencies) {
     const row = await get(actor, id)
     const trials: ReviewTrial[] = []
     const origin = row.trials.length ? await trialOrigin(row) : row
+    const relationOf = trialRelations(row, origin?.sources ?? null)
     const digests = new Map<string, string | null>()
     for (const trial of row.trials) {
       if (!(await deps.visible(actor, trial.target.taskId))) continue
@@ -140,9 +142,12 @@ export function createReviewChecks(deps: CheckDependencies) {
             .then((t) => t.digest)
             .catch(() => null),
         )
+      const { currentRelation, automaticRelation, relationHistory } = relationOf(trial)
       trials.push({
         ...trial,
-        currentRelation: currentTrialRelation(origin?.sources ?? null, trial),
+        currentRelation,
+        automaticRelation,
+        relationHistory,
         stale: trial.target.digest !== digests.get(key),
       })
     }
@@ -205,10 +210,11 @@ export function createReviewChecks(deps: CheckDependencies) {
       if (input.filter === 'pending') {
         if (!row.trials.length) continue
         const origin = await trialOrigin(row, byId)
+        const relationOf = trialRelations(row, origin?.sources ?? null)
         const trials: ReviewTrial[] = []
         for (const t of row.trials) {
           if (await deps.visible(actor, t.target.taskId))
-            trials.push({ ...t, currentRelation: currentTrialRelation(origin?.sources ?? null, t) })
+            trials.push({ ...t, currentRelation: relationOf(t).currentRelation })
         }
         if (
           !checkStats({ trials, encounters: [] }).unjudged &&
@@ -365,6 +371,37 @@ export function createReviewChecks(deps: CheckDependencies) {
     }
     const row = await get(actor, id)
     requireManager(actor, row)
+    if (input.action === 'correct-relation') {
+      const trial = trialOf(row, input.trialId)
+      if (!(await deps.visible(actor, trial.target.taskId))) throw new ForbiddenError()
+      if (!input.reason.trim())
+        throw new ValidationError('review-replacement-reason', 'Explain the change in relationship')
+      const destination = row.destination ? await trialOrigin(row) : null
+      await change(
+        actor,
+        id,
+        'action',
+        input,
+        (record, other, at) => {
+          if (
+            record.destination !== row.destination ||
+            (record.destination && (!other || other.destination || other.repoId !== record.repoId))
+          )
+            throw new ConflictError(
+              'review-check-changed',
+              'Refresh the merged check before correcting',
+            )
+          recordTrialRelation(record, (other ?? record).sources, trialOf(record, input.trialId), {
+            actor: actor.user.id,
+            at,
+            related: input.related,
+            reason: input.reason.trim(),
+          })
+        },
+        destination?.id,
+      )
+      return detail(actor, id)
+    }
     if (input.action === 'resume-handoff') {
       const draft = row.handoffs.find((h) => h.id === input.handoffId)
       if (!draft) throw new NotFoundError('review-handoff-missing', 'Handoff unavailable')
@@ -513,10 +550,27 @@ export function createReviewChecks(deps: CheckDependencies) {
     }
     if (method.kind === 'unassigned') limitations.push('method-required')
     if (!(await exact(actor, row))) limitations.push('source-unavailable')
+    const {
+      currentRelation: relation,
+      reasons,
+      relationHistory,
+    } = trialRelations(row, row.sources)({ revision: input.revision, target })
+    let prior: ReviewTrial | undefined
+    if (relationHistory.length) {
+      const key = targetKey({ revision: input.revision, target })
+      for (const trial of [...row.trials].reverse()) {
+        if (targetKey(trial) === key && (await deps.visible(actor, trial.target.taskId))) {
+          prior = trial
+          break
+        }
+      }
+    }
     return {
       target,
+      ...(prior ? { priorTrialId: prior.id } : {}),
       methodDigest: method.kind === 'workflow' ? method.workflow.digest : checkDigest(method),
-      ...trialRelationship(row.sources, target),
+      relation,
+      reasons,
       limitations,
       revision: input.revision,
       input: content.counterexample,
@@ -548,8 +602,17 @@ export function createReviewChecks(deps: CheckDependencies) {
       current(record, input)
       const receipt = pendingReviewReceipt(run?.taskId ?? null)
       const requestedBy = actor.user.id
-      const relation =
-        input.declareRelated && plan.relation === 'independent' ? 'regression' : plan.relation
+      const effective = trialRelations(record, record.sources)(plan).currentRelation
+      if (
+        effective !== plan.relation ||
+        (input.expectedRelation && input.expectedRelation !== effective)
+      )
+        throw new ConflictError(
+          'review-relation-changed',
+          'Preview the current relationship before starting',
+        )
+      const declare = input.declareRelated && effective === 'independent'
+      const relation = declare ? 'regression' : effective
       // A lost HTTP response or a second tab can produce a fresh request ID.
       // Reuse a matching, live logical execution until it has actually settled.
       if (run) {
@@ -564,7 +627,7 @@ export function createReviewChecks(deps: CheckDependencies) {
         if (live) {
           if (
             live.receipt.state === 'unverified' ||
-            live.relation !== relation ||
+            effective !== relation ||
             live.budget.maxTotalTokens !== input.budget.maxTotalTokens ||
             live.budget.maxDurationMs !== input.budget.maxDurationMs
           )
@@ -576,6 +639,13 @@ export function createReviewChecks(deps: CheckDependencies) {
           return live.id
         }
       }
+      if (declare)
+        recordTrialRelation(record, record.sources, plan, {
+          actor: requestedBy,
+          at,
+          related: true,
+          reason: '',
+        })
       record.trials.push({
         id: trialId,
         revision: input.revision,
@@ -637,7 +707,13 @@ export function createReviewChecks(deps: CheckDependencies) {
               'review-check-changed',
               'Refresh the merged check before judging',
             )
-          judgeTrial((other ?? record).sources, active, input, actor.user.id, at)
+          judgeTrial(
+            trialRelations(record, (other ?? record).sources)(active).currentRelation,
+            active,
+            input,
+            actor.user.id,
+            at,
+          )
           return
         }
         if ('actual' in input) {

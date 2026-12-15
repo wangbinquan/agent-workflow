@@ -425,6 +425,7 @@ export function GraphDesignWorkspace({
                     bases={data.bases}
                     canEdit={canEdit && readyReview}
                     canRecord={canOperate && current && readyReview}
+                    canClarify={clarificationEnabled}
                     error={command.error}
                     busy={busy}
                     onLocate={locate}
@@ -1337,7 +1338,13 @@ export function GraphDesignWorkspace({
                     })
                   }
                 >
-                  {zh ? '提交请求' : 'Submit request'}
+                  {action === 'clarification' && terminal
+                    ? zh
+                      ? '启动后续工作'
+                      : 'Start follow-on work'
+                    : zh
+                      ? '提交请求'
+                      : 'Submit request'}
                 </button>
               }
             >

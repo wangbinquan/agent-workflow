@@ -95,6 +95,14 @@ export function useReviewExit(zh: boolean) {
     go: (next: () => void) => (dirty ? setLeave(() => next) : next()),
   }
 }
+export function hasPendingTrial(key: string | undefined) {
+  try {
+    return !!key && !!sessionStorage.getItem(key)
+  } catch {
+    return false
+  }
+}
+
 export function useReviewCommand() {
   const requests = useRef(new Map<string, string>())
   const locked = useRef(false)
@@ -216,6 +224,10 @@ const words: Record<string, [string, string]> = {
   unknown: ['来源待核实', 'Unknown origin'],
   'original-task': ['原任务', 'Original task'],
   'shared-ancestor': ['共享父任务', 'Shared ancestor'],
+  'declared-related': [
+    '该目标已有同源声明，重复试用仍按复验统计',
+    'Previously declared related. Repeated trials count as regression.',
+  ],
   'shared-source': ['相同来源', 'Same source'],
   'same-family': ['同一来源族', 'Same family'],
   'same-input': ['相同输入', 'Identical input'],

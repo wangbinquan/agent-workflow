@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import {
   ReviewCheckContentSchema,
   ReviewCommentSchema,
@@ -422,6 +423,106 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
     await open().verdict(reviewer, row.id, verdict(item.reviewId, 1, false))
     const current = await open().detail(reviewer, visible.id)
     expect(current.cells[0]!.attempts[0]?.verdicts[0]?.blind).toBe(false)
+  })
+  test('corrected answers are checked against the original package even after both arms are rejudged', async () => {
+    const { open, start, state, store } = fixture()
+    const plan = spec(2)
+    plan.cases[0]!.input = '检查提交记录，历史结论为重复 扣款'
+    const { created, input } = await start(plan)
+    const id = created.id
+    for (let i = 0; i < 4; i++) await open().tick()
+    const query = { scope: 'all', attempt: 'first', sample: 'all' } as const
+    const review = async (version: number) => {
+      const queue = await open().queue(reviewer, id)
+      for (const item of queue.items.filter((i) => i.oracle.version === version)) {
+        const n = Number(item.oracle.issues[0]!.id.slice(-1))
+        await open().verdict(reviewer, id, {
+          ...verdict(item.reviewId, n, !!item.findings.length, version),
+          requestId: 'judge-' + version + '-' + item.reviewId,
+          expectedSequence: version - 1,
+        })
+      }
+      return open().facts.snapshot(author, id)
+    }
+    const initial = await review(1)
+    expect(projectEvaluation(initial, query).decision).toBe('consider')
+    const original = await open().detail(author, id)
+    const receipts = original.cells.map((c) => c.attempts[0]!.receipt)
+    state.content = 'changed since freeze'
+    async function correct(version: number, description: string) {
+      const current = await open().detail(author, id)
+      const oracle = structuredClone(current.preview.samples[0]!.oracle)
+      oracle.version = version
+      oracle.issues[0]!.description = description
+      return open().correct(author, id, {
+        caseKey: 'Q1',
+        oracle,
+        expectedVersion: current.version,
+        requestId: 'revision-' + version,
+        reason: '核对问题定义',
+      })
+    }
+    const corrected = await correct(2, '重复扣款')
+    expect(corrected.answerConflicts).toEqual([
+      { code: 'answer-in-input', caseKey: 'Q1', field: 'Q1' },
+    ])
+    expect((await open().preview(author, corrected.spec)).blockers.map((b) => b.code)).toContain(
+      'answer-in-input',
+    )
+    const conflicted = await review(2)
+    const result = projectEvaluation(conflicted, {
+      ...query,
+      sample: 'holdout',
+      attempt: 'final',
+      scope: 'paired',
+    })
+    expect(result.decision).toBe('insufficient')
+    expect(result.complete).toBe(1)
+    expect(result.reasons).toContain('oracle-material-conflict')
+    expect(
+      result.rows.filter((r) => r.caseKey === 'Q1').map((r) => [r.first, r.final, r.paired]),
+    ).toEqual([
+      ['unknown', 'unknown', false],
+      ['unknown', 'unknown', false],
+    ])
+    expect(JSON.stringify(conflicted)).not.toContain('重复扣款')
+    expect((await correct(3, 'originalQ2')).answerConflicts).toEqual([
+      { caseKey: 'Q1', field: 'Q2', code: 'answer-in-input' },
+    ])
+    const cross = await review(3)
+    expect(projectEvaluation(cross, query).complete).toBe(0)
+    const historical = (await store.get(id))!
+    for (const c of historical.corrections) delete c.conflicts
+    const { workflowEvaluations: table } = tablesOf(h.db)
+    await h.db
+      .update(table)
+      .set({ snapshotJson: JSON.stringify(historical) })
+      .where(eq(table.id, id))
+    expect((await store.get(id))!.corrections[1]).not.toHaveProperty('conflicts')
+    expect(await open().facts.snapshot(author, id)).toEqual(cross)
+    expect((await open().freeze(author, input)).answerConflicts).toEqual(cross.answerConflicts)
+    expect((await open().detail(author, id)).answerConflicts).toEqual(cross.answerConflicts)
+    expect((await correct(4, 'main.ts')).answerConflicts).toContainEqual({
+      caseKey: 'Q1',
+      field: 'Q2',
+      code: 'answer-in-path',
+    })
+    await review(4)
+    const prompt = original.preview.variants[0]!.steps[0]!.prompt.trim()
+    expect((await correct(5, prompt)).answerConflicts).toContainEqual({
+      caseKey: 'Q1',
+      field: 'A',
+      code: 'answer-in-method',
+    })
+    await review(5)
+    expect((await correct(6, '独立账单核验结果')).answerConflicts).toEqual([])
+    const clean = await review(6)
+    expect(projectEvaluation(clean, query).decision).toBe('consider')
+    expect(await open().facts.snapshot(author, id, initial.report.revision)).toEqual(initial)
+    expect(await open().facts.snapshot(author, id, conflicted.report.revision)).toEqual(conflicted)
+    expect((await open().detail(author, id)).cells.map((c) => c.attempts[0]!.receipt)).toEqual(
+      receipts,
+    )
   })
   test('blind both approvals and discoveries, exact match, replace a judgment and revise both arms without rewriting a report', async () => {
     const { open, start } = fixture()

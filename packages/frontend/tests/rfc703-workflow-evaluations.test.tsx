@@ -14,7 +14,11 @@ import {
   updateVariant,
 } from '@/features/review-experiments/evaluationModel'
 import { evaluationGaps, sampleGap } from '@/features/review-experiments/evaluationGuidance'
-import { ReportView, reportHeadline } from '@/features/review-experiments/EvaluationReport'
+import {
+  AnswerConflictNotice,
+  ReportView,
+  reportHeadline,
+} from '@/features/review-experiments/EvaluationReport'
 import { api } from '@/api/client'
 import { ImportCheck, OracleFields } from '@/features/review-experiments/EvaluationCases'
 import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
@@ -227,6 +231,27 @@ test('RFC-703 find a check past the first fifty records, clear the selection and
   }
 })
 
+test.each([true, false])(
+  'show conflict locations and recovery only for the selected oracle revision zh=%s',
+  (zh) => {
+    const { rerender } = render(
+      <AnswerConflictNotice
+        zh={zh}
+        conflicts={[
+          { caseKey: 'Q1', field: 'Q2', code: 'answer-in-input' },
+          { caseKey: 'Q1', field: 'B', code: 'answer-in-method' },
+          { caseKey: 'Q1', field: 'Q3', code: 'answer-in-path' },
+        ]}
+      />,
+    )
+    expect(screen.getByText(zh ? /复制为新方案/ : /Copy as new plan/)).toBeTruthy()
+    expect(screen.getByText(zh ? /题目 Q2/ : /Case Q2/)).toBeTruthy()
+    expect(screen.getByText(zh ? /变体 B/ : /Variant B/)).toBeTruthy()
+    expect(screen.getByText(zh ? /文件路径/ : /file path/)).toBeTruthy()
+    rerender(<AnswerConflictNotice zh={zh} conflicts={[]} />)
+    expect(screen.queryByText(zh ? /复制为新方案/ : /Copy as new plan/)).toBeNull()
+  },
+)
 test('RFC-703 a known false positive with another finding pending remains a failure outside critical counts', async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
@@ -249,8 +274,24 @@ test('RFC-703 a known false positive with another finding pending remains a fail
     query,
     decision: 'insufficient',
     effects: {
-      development: { outcome: 'gain', planned: 1, complete: 1, families: 1, reasons: [] },
-      holdout: { outcome: 'no-gain', planned: 1, complete: 1, families: 1, reasons: ['no-gain'] },
+      development: {
+        improved: 1,
+        regressed: 0,
+        outcome: 'gain',
+        planned: 1,
+        complete: 1,
+        families: 1,
+        reasons: [],
+      },
+      holdout: {
+        improved: 1,
+        regressed: 1,
+        outcome: 'no-gain',
+        planned: 2,
+        complete: 2,
+        families: 1,
+        reasons: ['no-gain'],
+      },
     },
     differences: {
       criticalMisses: null,
@@ -351,6 +392,9 @@ test('RFC-703 a known false positive with another finding pending remains a fail
   )
   expect(screen.getByText('开发集回归 · 有改善')).toBeTruthy()
   expect(screen.getByText('独立新题 · 没有明确改善')).toBeTruthy()
+  expect(screen.getByText('独立新题 · 没有明确改善').parentElement?.textContent).toContain(
+    '转合格 1 · 转不合格 1',
+  )
   const result = screen.getByRole('row', { name: /Q1/ })
   expect(result.textContent).toContain('must-notify')
   expect(result.textContent).toContain('must-retain')

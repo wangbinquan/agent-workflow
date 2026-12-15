@@ -152,7 +152,7 @@ export function createGraphAcceptanceReview(
           }
         }),
     )
-    const judgments = graphDecisionHistory(records, links, document.revision)
+    const judgments = graphDecisionHistory(allRecords, links, document.revision)
     const history = delivery.mergeRequest
       ? await deps
           .readCase(document.caseId)
@@ -276,7 +276,12 @@ export function createGraphAcceptanceReview(
         value.target.revision !== action.expectedRevision
       )
         throw new ConflictError('graph-decision-dependencies-changed', '请重读变化及候选后再判断')
-      const judgment = { ...action, actor, at: now(), tree: value.target.candidateTreeOid }
+      const judgment = {
+        ...action,
+        actor,
+        at: Math.max(now(), (watch.judgments[0]?.at ?? -1) + 1),
+        tree: value.target.candidateTreeOid,
+      }
       await commands.finishRecord(record, 'completed', judgment)
       deps.changed?.(current.caseId)
       return judgment

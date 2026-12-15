@@ -721,8 +721,9 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
     expect((await f.commands.document(id)).revision).toBe(saved.revision)
     expect((await reader().review(id, 'missing')).comparisonUnavailable).toBe(true)
   })
-  test('link, dependency change, judgment and unlink leave both original decisions and old bases intact', async () => {
-    const { commands, reader, id, basis, saved, queries } = await setup()
+  async function setupWatch() {
+    const fixture = await setup()
+    const { commands, reader, id, saved } = fixture
     const before = await commands.document('design-a')
     before.elements.push({
       kind: 'decision',
@@ -759,6 +760,84 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
     const linked = await commands.document(id)
     const initial = (await reader().review(id)).decisionChanges[0]!
     expect(initial.state).toBe('unchanged')
+    return { ...fixture, initial, linked, source, before }
+  }
+  test('terminal assessments and confirmed follow-on cases survive refresh without changing the frozen design', async () => {
+    const { commands, reader, id, queries, linked, initial, host, basis, requests } =
+      await setupWatch()
+    Object.assign(host, { state: 'terminal' })
+    const judgment = {
+      requestId: 'review-terminal',
+      action: 'judge' as const,
+      result: 'reconsider' as const,
+      watchId: initial.watch.id,
+      dependencyDigest: initial.dependencyDigest,
+      expectedRevision: linked.revision,
+      reason: '数据来源改变，需重新核对',
+    }
+    const saved = await reader().watch(id, judgment, 'owner')
+    expect(await reader().watch(id, judgment, 'owner')).toEqual(saved)
+    const read = async () => (await reader().review(id)).decisionChanges[0]!
+    expect((await read()).judgments).toMatchObject([
+      { requestId: judgment.requestId, followOnCaseIds: [] },
+    ])
+    expect(requests).toHaveLength(0)
+    const request = {
+      expectedRevision: linked.revision,
+      requestId: 'follow-up',
+      anchor: null,
+      decisionJudgmentId: judgment.requestId,
+      instruction: judgment.reason,
+      withdrawReview: false,
+      previousSourceIds: [],
+    }
+    for (let i = 0; i < 2; i++)
+      expect(await commands.requestClarification(id, request)).toMatchObject({
+        caseId: 'follow-on',
+      })
+    expect((await read()).judgments).toMatchObject([
+      { requestId: judgment.requestId, followOnCaseIds: ['follow-on'] },
+    ])
+    await expect(
+      commands.requestClarification(id, { ...request, requestId: 'other-tab' }),
+    ).rejects.toMatchObject({ code: 'graph-reconsideration-changed' })
+    expect((await queries.workspace(id)).decisionHistory).toMatchObject([
+      { requestId: judgment.requestId, followOnCaseIds: ['follow-on'] },
+    ])
+    await expect(
+      reader().watch(
+        id,
+        {
+          action: 'unlink',
+          expectedRevision: linked.revision,
+          requestId: 'unlink-terminal',
+          watchId: initial.watch.id,
+        },
+        'owner',
+      ),
+    ).rejects.toMatchObject({ code: 'graph-design-closed' })
+    await reader().watch(id, { ...judgment, requestId: 'second-reconsideration' }, 'owner')
+    await reader().watch(
+      id,
+      { ...judgment, requestId: 'resolved', result: 'maintain', reason: '复核已归档原始记录' },
+      'owner',
+    )
+    expect((await read()).needsFollowUp).toBeFalsy()
+    expect((await read()).judgments).toHaveLength(3)
+    await expect(
+      commands.requestClarification(id, {
+        ...request,
+        requestId: 'stale-draft',
+        decisionJudgmentId: 'second-reconsideration',
+      }),
+    ).rejects.toMatchObject({ code: 'graph-reconsideration-changed' })
+    expect(await commands.document(id)).toEqual(linked)
+    expect((await commands.basis(id, basis.id)).basis).toEqual(basis)
+    expect(requests).toHaveLength(0)
+  })
+  test('link, dependency change, judgment and unlink leave both original decisions and old bases intact', async () => {
+    const { commands, reader, id, basis, saved, queries, linked, initial, source, before } =
+      await setupWatch()
     expect(staleGraphReads(linked, basis.readSet).length).toBeGreaterThan(0)
     await queries.savePresentation(id, {
       expectedRevision: 1,

@@ -494,6 +494,20 @@ test('RFC-396 graph care hydrates approved material, repairs a real Task and re-
 
   // Bind an actual published profile before freezing and reviewing the basis. The design
   // fixture's manual obligation must never act as a green receipt for the repaired tree.
+  const earlier = structuredClone((await workspace()).document)
+  earlier.elements.push({
+    kind: 'decision',
+    id: 'retain-pipeline',
+    revision: 1,
+    label: '保留首次流水线',
+    description: '保留修复前的失败记录',
+    sourceIds: earlier.elements.find((e) => e.kind === 'requirement')!.sourceIds,
+  })
+  await api(base + '/changes', {
+    requestId: tag + ':decision',
+    expectedRevision: earlier.revision,
+    document: earlier,
+  })
   const document = structuredClone((await workspace()).document)
   const profileRef = (
     await api<(ExactRef & { digest: string })[]>(`${base}/verification-profiles`)
@@ -566,6 +580,20 @@ test('RFC-396 graph care hydrates approved material, repairs a real Task and re-
     requestId: `${tag}:automatic-profile`,
     expectedRevision: document.revision,
     document,
+  })
+  await api(base + '/decision-watches', {
+    action: 'link',
+    requestId: tag + ':link',
+    expectedRevision: (await workspace()).document.revision,
+    sourceId: document.id,
+    sourceRevision: document.revision,
+    anchor: 'retain-pipeline',
+    requirementId: requirement.id,
+    dependencyIds: [requirement.id],
+    paths: [],
+    premise: '可追溯首次失败',
+    revisitWhen: '流水线历史发生变化',
+    alternatives: '导出原始日志',
   })
   const frozen = await api<{ basis: GraphImplementationBasis }>(`${base}/baseline-previews`, {
     requestId: `${tag}:basis`,
@@ -962,6 +990,32 @@ test('RFC-396 graph care hydrates approved material, repairs a real Task and re-
     if (fact === 'repair' || fact === 'current-pipeline')
       expect(projected.observed).toContain(mr.headSha)
   }
+  // A closed case accepts an assessment, but keeps its original design frozen.
+  await expect(panel.getByRole('button', { name: '解除关联', exact: true })).toHaveCount(0)
+  await panel.getByRole('button', { name: '记录判断', exact: true }).press('Enter')
+  const assessment = page.getByRole('dialog', { name: '保留首次流水线' })
+  await assessment.getByRole('combobox', { name: '复核判断' }).press('Enter')
+  await page.getByRole('option', { name: '重议', exact: true }).click()
+  await assessment.getByRole('textbox', { name: '理由和依据' }).fill('复核失败记录的保留期限')
+  await assessment.getByRole('button', { name: '记录并起草后续工作' }).press('Enter')
+  const follow = page.getByRole('dialog', { name: '新建后续工作' })
+  await expect(follow.getByRole('textbox')).toHaveValue(/复核失败记录的保留期限/)
+  await page.keyboard.press('Escape')
+  await expect(follow).toBeHidden()
+  await expect(panel.getByRole('button', { name: '起草后续工作' })).toBeVisible()
+  expect((await caseProjection()).case.state).toBe('terminal')
+  expect((await workspace()).document.revision).toBe(finalReview.target.revision)
+  await panel.getByRole('button', { name: '记录判断', exact: true }).press('Enter')
+  await assessment.getByRole('combobox', { name: '复核判断' }).press('Enter')
+  await page.getByRole('option', { name: '维持', exact: true }).click()
+  await assessment.getByRole('textbox', { name: '理由和依据' }).fill('已查验归档日志')
+  await assessment.getByRole('button', { name: '保存判断' }).press('Enter')
+  await expect(panel.getByText(/已查验归档日志/)).toBeVisible()
+  const after = await api<GraphAcceptanceReview>(base + '/acceptance-review')
+  expect(after.decisionChanges[0]!.judgments).toHaveLength(2)
+  expect(after.decisionChanges[0]!.needsFollowUp).toBeFalsy()
+  await expect(panel.getByRole('button', { name: '起草后续工作' })).toHaveCount(0)
+  expect(after.target.revision).toBe(finalReview.target.revision)
   await test.info().attach('graph-requirement-receipts', {
     body: JSON.stringify(finalReview.requirements),
     contentType: 'application/json',

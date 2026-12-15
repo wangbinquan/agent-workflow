@@ -14,6 +14,7 @@ import {
   type ReviewTrialObservation,
   type ReviewCheckContent,
 } from '@agent-workflow/shared'
+import { Dialog } from '@/components/Dialog'
 import { Card } from '@/components/Card'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingState } from '@/components/LoadingState'
@@ -35,9 +36,17 @@ import {
   readTime,
   term,
   useReviewTargets,
+  hasPendingTrial,
+  useReviewExit,
 } from './ReviewMaterial'
 import type { CheckView } from './ReviewCheckWorkspace'
 
+function currentJudgment(t: ReviewTrial) {
+  const saved = t.judgments.at(-1)?.effective ?? 'unjudged'
+  return saved === 'new-finding' && (t.currentRelation ?? t.relation) !== 'independent'
+    ? 'unverified'
+    : saved
+}
 export function CheckTrialPanel({
   view,
   trialId,
@@ -62,10 +71,7 @@ export function CheckTrialPanel({
             options={[...check.trials].reverse().map((t) => ({
               value: t.id,
               label: 'v' + t.revision + ' · ' + t.target.name + ' · ' + term(zh, t.receipt.state),
-              description:
-                readTime(t.requestedAt) +
-                ' · ' +
-                term(zh, t.judgments.at(-1)?.effective ?? 'unjudged'),
+              description: readTime(t.requestedAt) + ' · ' + term(zh, currentJudgment(t)),
             }))}
             onChange={(v) => go(() => pick(check.id, 'trial', v))}
           />
@@ -86,7 +92,7 @@ export function CheckTrialPanel({
       ) : trialId ? (
         <EmptyState title={zh ? '未找到此试用' : 'Trial unavailable'} />
       ) : active ? (
-        <NewTrial view={view} content={active.content} revision={active.revision} />
+        <NewTrial view={view} go={go} content={active.content} revision={active.revision} />
       ) : (
         <EmptyState
           title={zh ? '当前没有生效版' : 'No active revision'}
@@ -104,7 +110,9 @@ function NewTrial({
   view,
   content,
   revision,
+  go,
 }: {
+  go: (next: () => void) => void
   view: CheckView
   content: ReviewCheckContent
   revision: number
@@ -124,6 +132,7 @@ function NewTrial({
   const command = view.command
   const [bound, setBound] = useState('')
   const invalidate = () => {
+    setSame(false)
     setAck(false)
     setPreview(null)
     setDirty(true)
@@ -138,17 +147,9 @@ function NewTrial({
   const stale = preview && (preview.revision !== revision || bound !== snapshot)
   const start = async () => {
     if (!preview || !ack || stale || command.busy) return
-    const result = await command.send<{ trialId: string; check: ReviewCheckDetail }>(
-      path + '/trials',
-      {
-        ...request,
-        budget: preview.budget,
-        expectedVersion: check.version,
-        targetDigest: preview.target.digest,
-        methodDigest: preview.methodDigest,
-        ...(same ? { declareRelated: true } : {}),
-      },
-      false,
+    // The preview changes after a declaration is accepted, even when its
+    // response was lost. Recover the same nonce AND the original command.
+    const key = (declared: boolean) =>
       actorId
         ? JSON.stringify([
             'review-trial',
@@ -159,9 +160,25 @@ function NewTrial({
             preview.target.digest,
             preview.methodDigest,
             preview.budget,
-            same,
+            declared,
           ])
-        : undefined,
+        : undefined
+    const declared =
+      (same && preview.relation === 'independent') ||
+      (preview.reasons.includes('declared-related') && hasPendingTrial(key(true)))
+    const result = await command.send<{ trialId: string; check: ReviewCheckDetail }>(
+      path + '/trials',
+      {
+        ...request,
+        budget: preview.budget,
+        expectedVersion: check.version,
+        targetDigest: preview.target.digest,
+        methodDigest: preview.methodDigest,
+        expectedRelation: declared ? 'independent' : preview.relation,
+        ...(declared ? { declareRelated: true } : {}),
+      },
+      false,
+      key(declared),
     )
     if (result) {
       client.setQueryData(['review-check', check.id], result.check)
@@ -225,7 +242,6 @@ function NewTrial({
                 onChange={(v) => {
                   invalidate()
                   setTarget(v)
-                  setSame(false)
                 }}
               />
             </Field>
@@ -274,6 +290,16 @@ function NewTrial({
               )}
               <strong>{term(zh, preview.relation)}</strong>
               <div>{preview.reasons.map((k) => term(zh, k)).join(' · ')}</div>
+              {preview.priorTrialId && (
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={command.busy}
+                  onClick={() => go(() => pick(check.id, 'trial', preview.priorTrialId))}
+                >
+                  {zh ? '查看同源声明与更正记录' : 'Review declaration and corrections'}
+                </button>
+              )}
               {preview.relation === 'independent' && (
                 <Checkbox
                   checked={same}
@@ -353,6 +379,147 @@ function NewTrial({
   )
 }
 
+function RelationHistory({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
+  const { check, zh, path, send, busy } = view
+  const history = trial.relationHistory ?? []
+  const people = useUserLookup(history.map((h) => h.actor))
+  const [draft, setDraft] = useState<{ reason: string; version: number; related: boolean } | null>(
+    null,
+  )
+  const exit = useReviewExit(zh)
+  const allowed = check.canManage && trial.automaticRelation === 'independent'
+  const related = history.at(-1)?.related ?? false
+  if (!history.length && !allowed && !draft) return null
+  const title = (flag: boolean) =>
+    flag ? (zh ? '声明同源' : 'Declare related') : zh ? '更正同源声明' : 'Correct declaration'
+  const close = () => {
+    setDraft(null)
+    exit.setDirty(false)
+  }
+  const changed =
+    draft && (draft.version !== check.version || draft.related === related || !allowed)
+  return (
+    <>
+      <div className="review-experiment__bar">
+        {history.length > 0 && (
+          <details>
+            <summary>
+              {zh ? '同源声明与更正记录' : 'Declaration history'} · {history.length}
+            </summary>
+            {history.map((h, index) => (
+              <p key={index}>
+                {h.related
+                  ? zh
+                    ? '已声明同源'
+                    : 'Declared related'
+                  : zh
+                    ? '已撤销同源声明'
+                    : 'Declaration withdrawn'}{' '}
+                · {readTime(h.at)} · <AttributionChip userId={h.actor} user={people.get(h.actor)} />{' '}
+                {h.reason}
+              </p>
+            ))}
+          </details>
+        )}
+        {allowed && (
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={busy}
+            onClick={() => {
+              view.command.clear()
+              setDraft({ reason: '', version: check.version, related: !related })
+            }}
+          >
+            {title(!related)}
+          </button>
+        )}
+      </div>
+      {draft && (
+        <Dialog
+          open
+          title={title(draft.related)}
+          dismissDisabled={busy}
+          onClose={() => exit.go(close)}
+          footer={
+            <>
+              <button type="button" className="btn" disabled={busy} onClick={() => exit.go(close)}>
+                {zh ? '取消' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={busy || !!changed || !draft.reason.trim()}
+                onClick={async () => {
+                  if (
+                    await send(path + '/actions', {
+                      action: 'correct-relation',
+                      trialId: trial.id,
+                      expectedVersion: draft.version,
+                      related: draft.related,
+                      reason: draft.reason.trim(),
+                    })
+                  )
+                    close()
+                }}
+              >
+                {zh ? '保存声明变更' : 'Save declaration change'}
+              </button>
+            </>
+          }
+        >
+          <div className="review-experiment__stack" inert={busy} aria-busy={busy}>
+            {view.command.banner(view.refresh)}
+            <p>
+              {trial.target.name} · v{trial.revision} · {trial.target.candidate.slice(0, 12)}
+            </p>
+            <p>
+              {zh
+                ? '变更适用于这一版本、题族、候选和输入下的全部试用。历史判断予以保留，待核实的发现仍需重新判断。'
+                : 'Applies to all trials for this revision, family, candidate and input. Earlier judgments stay on record. Unverified findings require reassessment.'}
+            </p>
+            {changed && (
+              <NoticeBanner tone="warning">
+                {allowed && draft.related !== related ? (
+                  <>
+                    {zh
+                      ? '已读取新版本，请核对当前来源后确认。'
+                      : 'Review the latest lineage before continuing.'}
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => {
+                        view.command.clear()
+                        setDraft({ ...draft, version: check.version })
+                      }}
+                    >
+                      {zh ? '保留理由，按最新版本更正' : 'Keep reason and use current version'}
+                    </button>
+                  </>
+                ) : zh ? (
+                  '来源或声明已变化，请关闭后重新核对。'
+                ) : (
+                  'Lineage or declaration changed. Close and review again.'
+                )}
+              </NoticeBanner>
+            )}
+            <Field required label={zh ? '变更理由和依据' : 'Reason and evidence'}>
+              <TextArea
+                value={draft.reason}
+                onChange={(reason) => {
+                  setDraft({ ...draft, reason })
+                  exit.setDirty(!!reason)
+                }}
+              />
+            </Field>
+          </div>
+        </Dialog>
+      )}
+      {exit.guard}
+    </>
+  )
+}
+
 function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
   const { check, zh, busy, send, refresh } = view
   const { receipt, observation, target, judgments } = trial
@@ -363,7 +530,7 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
     observation?.actor,
     ...judgments.map((j) => j.actor),
   ])
-  const last = judgments.at(-1)
+  const classification = currentJudgment(trial)
   const settled = reviewReceiptSettled(receipt.state)
   const base = '/api/check-trials/' + trial.id
   return (
@@ -379,21 +546,21 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
               : 'Manual observation complete'
             : term(zh, trial.cancelRequested && !settled ? 'canceling' : receipt.state)}
         </StatusChip>
-        <StatusChip kind={last && last.effective !== 'unverified' ? 'info' : 'warn'}>
-          {last &&
-            trial.currentRelation &&
-            trial.currentRelation !== trial.relation &&
-            (zh ? '当时判定 · ' : 'Recorded judgment · ')}
-          {term(zh, last?.effective ?? 'unjudged')}
+        <StatusChip kind={['unverified', 'unjudged'].includes(classification) ? 'warn' : 'info'}>
+          {term(zh, classification)}
         </StatusChip>
         <span>{term(zh, trial.currentRelation ?? trial.relation)}</span>
         {trial.currentRelation && trial.currentRelation !== trial.relation && (
           <span className="muted">
             {zh ? '发起时' : 'At launch'} · {term(zh, trial.relation)}
             {' · '}
-            {zh
-              ? '按最新来源统计，不计独立收益'
-              : 'Current sources exclude this trial from independent benefit'}
+            {trial.currentRelation === 'independent'
+              ? zh
+                ? '按更正后的关系统计'
+                : 'Counted using the corrected relationship'
+              : zh
+                ? '按最新来源统计，不计独立收益'
+                : 'Current sources exclude this trial from independent benefit'}
           </span>
         )}
       </div>
@@ -405,6 +572,7 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
           <code>{trial.id}</code>
         </details>
       </div>
+      <RelationHistory view={view} trial={trial} />
       {(trial.stale || trial.revision !== check.activeRevision) && (
         <NoticeBanner tone="warning">
           {trial.stale
@@ -966,7 +1134,7 @@ function JudgmentForm({
           </button>
         </div>
       ) : (
-        <span>{term(zh, last?.effective ?? 'unjudged')}</span>
+        <span>{term(zh, currentJudgment(trial))}</span>
       )}
     </Card>
   )
@@ -1090,8 +1258,7 @@ export function CheckEffects({ view }: { view: CheckView }) {
                     >
                       {readTime(t.requestedAt)} ·{' '}
                       {term(zh, t.receipt.taskId ? 'workflow' : 'manual')} ·{' '}
-                      {term(zh, t.receipt.state)} ·{' '}
-                      {term(zh, t.judgments.at(-1)?.effective ?? 'unjudged')}
+                      {term(zh, t.receipt.state)} · {term(zh, currentJudgment(t))}
                     </button>
                   ))}
                 </div>

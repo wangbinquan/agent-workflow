@@ -79,6 +79,7 @@ export interface GraphWatchChange {
     Extract<GraphWatchAction, { action: 'judge' }> & {
       actor: string
       proposalIds?: string[]
+      followOnCaseIds?: string[]
       at: number
       tree: string | null
     }

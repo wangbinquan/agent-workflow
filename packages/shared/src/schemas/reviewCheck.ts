@@ -56,6 +56,15 @@ export const ReviewCheckActionSchema = z.discriminatedUnion('action', [
   z
     .object({
       ...experimentChange,
+      action: z.literal('correct-relation'),
+      trialId: id,
+      related: z.boolean(),
+      reason: note,
+    })
+    .strict(),
+  z
+    .object({
+      ...experimentChange,
       action: z.literal('confirm'),
       expectedRevision: revision,
       activeRevision: revision.nullable(),
@@ -113,6 +122,7 @@ export const ReviewTrialPreviewSchema = z
   .object({ revision, target: ReviewTargetRefSchema, budget: ReviewBudgetSchema })
   .strict()
 export const ReviewTrialRequestSchema = ReviewTrialPreviewSchema.extend({
+  expectedRelation: z.enum(['original', 'regression', 'unknown', 'independent']).optional(),
   ...experimentChange,
   targetDigest: digest,
   methodDigest: digest,
@@ -159,6 +169,12 @@ export type ReviewJudgment = z.infer<typeof ReviewJudgmentSchema> & {
   effective: z.infer<typeof ReviewJudgmentSchema>['classification']
   missing: string[]
 }
+export interface ReviewRelationChange {
+  actor: string
+  at: number
+  related: boolean
+  reason: string
+}
 export interface ReviewTrial {
   id: string
   revision: number
@@ -170,6 +186,8 @@ export interface ReviewTrial {
   relation: 'original' | 'regression' | 'independent' | 'unknown'
   /** Populated on read using all known sources, including later links and merges. */
   currentRelation?: ReviewTrial['relation']
+  automaticRelation?: ReviewTrial['relation']
+  relationHistory?: ReviewRelationChange[]
   requestedBy: string
   requestedAt: number
   receipt: ReviewRunReceipt
@@ -283,6 +301,7 @@ export type ReviewTrialRequest = z.infer<typeof ReviewTrialRequestSchema>
 export type ReviewTrialObservation = z.infer<typeof ReviewTrialObservationSchema>
 export type ReviewJudgmentInput = z.infer<typeof ReviewJudgmentSchema>
 export interface ReviewTrialPreview {
+  priorTrialId?: string
   target: ReviewTarget
   methodDigest: string
   relation: ReviewTrial['relation']

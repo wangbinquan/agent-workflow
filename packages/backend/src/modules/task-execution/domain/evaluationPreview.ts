@@ -6,6 +6,7 @@ import {
   type EvaluationFrozenVariant,
   type EvaluationOracle,
   type EvaluationPreview,
+  type EvaluationAnswerConflict,
   type EvaluationPrice,
   type EvaluationSample,
   type EvaluationSpec,
@@ -273,12 +274,49 @@ function answers(oracle: EvaluationOracle, check?: EvaluationMaterial) {
       : []),
   ]
 }
-export function leakedOracle(
-  visible: string,
-  oracle: EvaluationOracle,
-  check?: EvaluationMaterial,
+function inMethod(matches: (text: string) => boolean, variant: EvaluationFrozenVariant) {
+  return matches(variant.steps.map((s) => s.prompt).join('\n'))
+}
+function inputConflicts(
+  matches: (text: string) => boolean,
+  input: string,
+  files: ReviewSample['files'],
+  paths: { path: string }[],
 ) {
-  return answerMatcher(answers(oracle, check))(visible)
+  const codes: EvaluationAnswerConflict['code'][] = []
+  if (matches([input, ...files.map((f) => f.content)].join('\n'))) codes.push('answer-in-input')
+  if (paths.some((f) => matches(f.path))) codes.push('answer-in-path')
+  return codes
+}
+
+// Corrections apply to an already executed batch. Preserve its evidence and
+// return coordinates only, never answer text or reviewer material.
+export function correctedAnswerConflicts(
+  caseKey: string,
+  oracle: EvaluationOracle,
+  preview: EvaluationPreview,
+  pkg?: EvaluationPackage,
+) {
+  const matches = answerMatcher(answers(oracle))
+  const conflicts: EvaluationAnswerConflict[] = []
+  for (const variant of preview.variants)
+    if (inMethod(matches, variant))
+      conflicts.push({ caseKey, field: variant.key, code: 'answer-in-method' })
+  const materials = new Map(pkg?.samples.map((s) => [s.key, s.files]))
+  for (const sample of preview.samples) {
+    const files = materials.get(sample.key)
+    const field = sample.key
+    for (const code of inputConflicts(
+      matches,
+      sample.input,
+      files ?? [],
+      files ?? sample.snapshot.files,
+    ))
+      conflicts.push({ caseKey, field, code })
+    if (!files && sample.snapshot.files.length)
+      conflicts.push({ caseKey, field, code: 'material-unavailable' })
+  }
+  return conflicts
 }
 export function buildEvaluationPreview(
   spec: EvaluationSpec,
@@ -308,8 +346,7 @@ export function buildEvaluationPreview(
   const sampleData: EvaluationPackage['samples'] = []
   const containsAnswer = answerMatcher(inputs.cases.flatMap((c) => answers(c.item.oracle, c.check)))
   for (const variant of variants)
-    if (containsAnswer(variant.steps.map((s) => s.prompt).join('\n')))
-      fail('answer-in-method', variant.key)
+    if (inMethod(containsAnswer, variant)) fail('answer-in-method', variant.key)
   const samples = inputs.cases.map(({ item, target, files, check }, i): EvaluationSample => {
     const field = item.key,
       g = groups[i]!
@@ -347,8 +384,7 @@ export function buildEvaluationPreview(
         fail('experience-contamination', field, source.variant.key)
     }
     // File names travel with their contents in the frozen reviewSample.
-    const visible = [item.input, ...files.map((f) => f.content)].join('\n')
-    if (containsAnswer(visible) || files.some((f) => containsAnswer(f.path)))
+    if (inputConflicts(containsAnswer, item.input, files, files).length)
       fail('answer-in-input', field)
     sampleData.push({ key: field, files })
     const materialsDigest = reviewDigest([target.digest, files.map((f) => [f.path, f.digest])])

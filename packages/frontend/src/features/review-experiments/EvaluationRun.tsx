@@ -26,7 +26,7 @@ import type { EvaluationActions } from './EvaluationWorkspace'
 import type { EvaluationLocation } from './EvaluationEntry'
 import { OracleFields } from './EvaluationCases'
 import { FrozenSummary } from './EvaluationWizard'
-import { ReportView } from './EvaluationReport'
+import { AnswerConflictNotice, ReportView } from './EvaluationReport'
 import {
   ReviewAttribution,
   readTime,
@@ -82,8 +82,8 @@ function Correction({
         <div className="review-experiment" inert={busy} aria-busy={busy}>
           <NoticeBanner tone="warning">
             {zh
-              ? '同题所有变体都要按新版重判，旧报告仍可查阅。已解盲后无法补记为盲评。'
-              : 'Rejudge every variant of this case. Prior reports remain available. Unblinded reviews cannot become blind.'}
+              ? '同题所有变体都要按新版重判，旧报告仍可查阅。若新判据出现在原输入、文件或提示中，需调整材料后重跑。已解盲后无法补记为盲评。'
+              : 'Rejudge every variant of this case. Prior reports remain available. Answers present in the original input, files or prompts require a new run with revised materials. Unblinded reviews cannot become blind.'}
           </NoticeBanner>
           <OracleFields
             correction
@@ -345,6 +345,7 @@ export function EvaluationRun({
         id={tabs.panelId}
         aria-labelledby={tabs.tabId}
       >
+        {tab !== 'report' && <AnswerConflictNotice zh={zh} conflicts={row.answerConflicts} />}
         {tab === 'report' ? (
           <ReportView
             zh={zh}

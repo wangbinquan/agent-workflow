@@ -121,6 +121,54 @@ describe('RFC-703 paired MR fixture · independent arithmetic in plan §3', () =
     expect(r.effects.holdout.outcome).toBe('regression')
     expect(r.decision).toBe('do-not-adopt')
   })
+  test('qualifications gained and lost on different normal cases must net out before adoption', () => {
+    const data = handCalculation(false, spec(3))
+    for (const sample of data.samples) {
+      sample.oracle.normal = true
+      sample.oracle.issues = []
+    }
+    function setAlarms(left: string[], right: string[], allowed: number) {
+      data.policy.maxAdditionalFalsePositives = allowed
+      for (const c of data.cells) {
+        const a = c.attempts[0]!
+        const hit = (c.variant === 'A' ? left : right).includes(c.caseKey)
+        a.receipt.output!.findings = hit ? [{ id: 'f', text: 'false alarm' }] : []
+        a.verdicts[0]!.matches = []
+        a.verdicts[0]!.falsePositives = hit ? ['f'] : []
+      }
+      return report(data)
+    }
+    const tied = setAlarms(['Q1'], ['Q2'], 1)
+    expect(tied.metrics.map((m) => [m.firstQualified, m.firstUnitCost, m.humanMs])).toEqual([
+      [2, 4.5, 3600],
+      [2, 4.5, 3600],
+    ])
+    expect(tied.effects.holdout).toMatchObject({
+      complete: 3,
+      improved: 1,
+      regressed: 1,
+      outcome: 'no-gain',
+    })
+    expect(tied.decision).toBe('insufficient')
+    expect(tied.reasons).toContain('no-gain')
+    const loss = setAlarms(['Q1'], ['Q2', 'Q3'], 2)
+    expect(loss.effects.holdout).toMatchObject({
+      improved: 1,
+      regressed: 2,
+      outcome: 'insufficient',
+    })
+    expect(loss.reasons).toContain('qualification-regression')
+    expect(loss.decision).toBe('insufficient')
+    for (const cell of data.cells.filter((c) => c.variant === 'B'))
+      cell.attempts[0]!.receipt.modelCost = 0.01
+    expect(report(data, { scope: 'paired', attempt: 'final' }).decision).toBe('insufficient')
+    expect(setAlarms(['Q1'], ['Q2', 'Q3'], 0).decision).toBe('do-not-adopt')
+    for (const cell of data.cells) cell.attempts[0]!.receipt.modelCost = 3
+    expect(setAlarms(['Q1', 'Q2'], ['Q3'], 1)).toMatchObject({
+      decision: 'consider',
+      effects: { holdout: { improved: 2, regressed: 1, outcome: 'gain' } },
+    })
+  })
   test('only independent first-attempt gains can support adoption, even when drilling down', () => {
     const s = spec(2)
     s.policy.minPairs = 2

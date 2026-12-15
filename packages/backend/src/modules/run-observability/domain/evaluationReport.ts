@@ -30,6 +30,7 @@ function assess(
   attempt: EvaluationAttempt | undefined,
   oracle: Sample['oracle'],
   variant: Variant,
+  excluded: boolean,
 ): Judgment {
   const verdict = attempt?.verdicts.at(-1)
   const unknown = (reason: string): Judgment => ({
@@ -42,6 +43,7 @@ function assess(
     falsePositives: [],
     verdict: verdict?.sequence ?? null,
   })
+  if (excluded) return unknown('oracle-material-conflict')
   if (!attempt) return unknown('not-started')
   const { receipt: r } = attempt
   if (r.state !== 'completed') return unknown(r.state)
@@ -96,9 +98,10 @@ function score(
   s: Sample,
   v: Variant,
   which: 'first' | 'final',
+  excluded: boolean,
 ): EvaluationScore {
-  const first = assess(c.attempts[0], s.oracle, v),
-    last = assess(c.attempts.at(-1), s.oracle, v)
+  const first = assess(c.attempts[0], s.oracle, v, excluded),
+    last = assess(c.attempts.at(-1), s.oracle, v, excluded)
   const chosen = which === 'first' ? first : last,
     attempt = which === 'first' ? c.attempts[0] : c.attempts.at(-1)
   const verdict = attempt?.verdicts.at(-1)
@@ -268,7 +271,7 @@ function comparePairs(
     }
     group.set(row.variant, row)
   }
-  const complete: EvaluationScore[][] = []
+  const complete: [EvaluationScore, EvaluationScore][] = []
   const interaction: EvaluationReport['interaction'] = []
   let missed = 0,
     fp = 0
@@ -364,14 +367,24 @@ function assessComparison(
     )
   )
     regressions.add('required-regression')
+  const improved = complete.filter(
+    ([x, y]) => x.quality === 'failed' && y.quality === 'qualified',
+  ).length
+  const regressed = complete.filter(
+    ([x, y]) => x.quality === 'qualified' && y.quality === 'failed',
+  ).length
+  // A tolerance is not an improvement. Keep per-case vetoes above even
+  // when another case compensates for the loss in the aggregate.
+  if (regressed > improved) reasons.add('qualification-regression')
   const qualityGain =
-    complete.some(([x, y]) => x!.quality === 'failed' && y!.quality === 'qualified') ||
+    improved > regressed ||
     pairedLeft.criticalMisses > pairedRight.criticalMisses ||
     pairedLeft.falsePositives > pairedRight.falsePositives
   const costGain =
     l.firstUnitCost !== null && r.firstUnitCost !== null && r.firstUnitCost < l.firstUnitCost
   const timeGain = l.humanMs !== null && r.humanMs !== null && r.humanMs < l.humanMs
-  if (!qualityGain && !costGain && !timeGain && !regressions.size) reasons.add('no-gain')
+  if (!qualityGain && !costGain && !timeGain && !regressions.size && !reasons.size)
+    reasons.add('no-gain')
   const result: EvaluationReport['decision'] = facts.report.provisional
     ? 'insufficient'
     : regressions.size
@@ -380,6 +393,8 @@ function assessComparison(
         ? 'insufficient'
         : 'consider'
   const effect: EvaluationEffect = {
+    improved,
+    regressed,
     outcome:
       result === 'consider'
         ? 'gain'
@@ -444,8 +459,17 @@ export function projectEvaluation(facts: Facts, query: EvaluationReportQuery): E
   if (!pairs.includes(pair))
     throw new ValidationError('evaluation-invalid-pair', 'Select a planned comparison')
   const [a, b] = pair.split('') as [EvaluationVariantKey, EvaluationVariantKey]
+  // A corrected answer can occur in another case's material. Neither case
+  // can contribute a complete pair, even after a new review or a retry.
+  const excluded = new Set<string>()
+  for (const { caseKey, code, field } of facts.answerConflicts ?? []) {
+    excluded.add(caseKey)
+    if (code !== 'answer-in-method') excluded.add(field)
+  }
   const scored = (attempt: 'first' | 'final') =>
-    facts.cells.map((c) => score(c, samples.get(c.caseKey)!, variants.get(c.variant)!, attempt))
+    facts.cells.map((c) =>
+      score(c, samples.get(c.caseKey)!, variants.get(c.variant)!, attempt, excluded.has(c.caseKey)),
+    )
   const selected = scored(query.attempt).filter(
     (s) => query.sample === 'all' || query.sample === s.partition || query.sample === s.relation,
   )
@@ -461,6 +485,7 @@ export function projectEvaluation(facts: Facts, query: EvaluationReportQuery): E
   return {
     id: facts.id,
     report: facts.report,
+    answerConflicts: facts.answerConflicts ?? [],
     query: { ...query, pair, revision: facts.report.revision },
     pair,
     pairs,

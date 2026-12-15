@@ -594,7 +594,8 @@ test('terminal designs remain read-only while clarification creates an explicitl
   fireEvent.change(within(dialog).getByRole('textbox'), {
     target: { value: '在已合入设计上补充取消规则' },
   })
-  fireEvent.click(within(dialog).getByRole('button', { name: '提交请求' }))
+  expect(api.post).not.toHaveBeenCalled()
+  fireEvent.click(within(dialog).getByRole('button', { name: '启动后续工作' }))
   expect(await screen.findByRole('link', { name: '打开后续工作' })).toBeTruthy()
   expect(vi.mocked(api.post).mock.calls[0]).toEqual([
     '/api/development-designs/design/clarification-requests',

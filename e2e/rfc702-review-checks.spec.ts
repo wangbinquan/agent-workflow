@@ -138,6 +138,7 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await expect(begin).toHaveCount(0)
     await other.getByRole('button', { name: '预览试用' }).press('Enter')
     await expect(begin).toBeDisabled()
+    await other.getByText('我确认这是复制或派生的同源任务，按复验计算').click()
     await other.getByText('已核对目标、来源关系和方法').click()
     // The backend accepts the request but the page never gets its reply.
     // Re-enter the same frozen preview after a real reload and recover that attempt.
@@ -160,6 +161,7 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await other.reload()
     await other.getByRole('textbox', { name: /候选文件/ }).fill('notify.ts')
     await other.getByRole('button', { name: '预览试用' }).press('Enter')
+    await expect(other.getByText(/该目标已有同源声明/)).toBeVisible()
     await other.getByText('已核对目标、来源关系和方法').click()
     await begin.press('Enter')
     const save = other.getByRole('button', { name: '提交人工观察' })
@@ -209,7 +211,23 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     )
     expect(list.items).toHaveLength(1)
     const path = '/api/review-checks/' + list.items[0]!.id
-    const record = await api<ReviewCheckDetail>(path)
+    const recovered = await api<ReviewCheckDetail>(path)
+    expect(recovered.trials).toHaveLength(1)
+    expect(recovered.trials[0]).toMatchObject({
+      id: submitted,
+      relation: 'regression',
+      currentRelation: 'regression',
+    })
+    const record = await api<ReviewCheckDetail>(path + '/actions', {
+      action: 'correct-relation',
+      trialId: submitted,
+      related: false,
+      expectedVersion: recovered.version,
+      requestId: randomUUID(),
+      reason: 'Separate ticket and input confirmed',
+    })
+    await other.reload()
+    await expect(other.getByText(/按更正后的关系统计/)).toBeVisible()
     expect(record.trials).toHaveLength(1)
     expect(record.trials[0]?.id).toBe(submitted)
     expect(record.trials[0]?.requestedBy).toBe(actor.id)
@@ -271,6 +289,7 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     expect(next.target.inputDigest).toBe(again.target.inputDigest)
     expect(next.target.candidate).toBe(again.target.candidate)
     expect(next.relation).toBe('independent')
+    expect(next.priorTrialId).toBe(submitted)
     const second = await checkApi<{ trialId: string }>(path + '/trials', {
       ...repeatedInput,
       requestId: randomUUID(),
@@ -407,6 +426,33 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await page.getByRole('combobox', { name: 'Choose trial' }).press('Enter')
     await page.getByRole('option', { name: /v2 .*Awaiting observation/ }).click()
     await expect(page.getByRole('button', { name: 'Submit manual observation' })).toBeVisible()
+    // All v2 attempts on this frozen family, including the relaunched task,
+    // share one declaration even after the active revision changes.
+    for (const related of [true, false]) {
+      await page
+        .getByRole('button', {
+          name: related ? 'Declare related' : 'Correct declaration',
+          exact: true,
+        })
+        .press('Enter')
+      const edit = page.getByRole('dialog', {
+        name: related ? 'Declare related' : 'Correct declaration',
+      })
+      const save = edit.getByRole('button', { name: 'Save declaration change' })
+      await expect(save).toBeDisabled()
+      await edit
+        .getByRole('textbox', { name: /Reason and evidence/ })
+        .fill(related ? 'Found a possible shared source' : 'Confirmed independent tickets')
+      await save.press('Enter')
+      await expect(edit).toBeHidden()
+      const snapshot = await api<ReviewCheckDetail>(path)
+      expect(
+        snapshot.trials.filter((t) => t.revision === a.revision).map((t) => t.currentRelation),
+      ).toEqual(Array(3).fill(related ? 'regression' : 'independent'))
+      expect(snapshot.stats.newFindings).toBe(related ? 0 : 1)
+    }
+    await page.getByText(/Declaration history/).click()
+    await expect(page.getByText(/Confirmed independent tickets/)).toBeVisible()
     await checkApi('/api/check-trials/' + encodeURIComponent(awaiting.trialId) + '/cancel', {
       requestId: randomUUID(),
     })

@@ -12,6 +12,7 @@ import {
   type ReviewCheckStats,
   type ReviewRevisionState,
   type ReviewTrial,
+  type ReviewRelationChange,
   type ReviewTarget,
   type ReviewRunIntent,
   type ReviewJudgmentInput,
@@ -42,6 +43,7 @@ export type CheckRecord = Pick<
   owner: string
   requests: Record<string, { digest: string; trialId?: string }>
   intents: Record<string, ReviewRunIntent>
+  relationChanges?: Record<string, ReviewRelationChange[]>
   pending: boolean
 }
 export function checkDigest(value: unknown): string {
@@ -198,10 +200,78 @@ export function trialRelationship(
 }
 const relationOrder = ['original', 'regression', 'unknown', 'independent'] as const
 
-/** Later disclosures may disqualify a target, never clear a manual declaration. */
-export function currentTrialRelation(sources: ReviewCheckSource[] | null, trial: ReviewTrial) {
-  const known = sources ? trialRelationship(sources, trial.target).relation : 'unknown'
-  return relationOrder.find((r) => r === known || r === trial.relation)!
+type Target = Pick<ReviewTrial, 'revision' | 'target'>
+export function targetKey({ revision, target }: Target) {
+  return checkDigest([
+    revision,
+    target.family ?? target.taskId,
+    target.candidate,
+    target.inputDigest,
+  ])
+}
+
+// Preview, launch, readback and judgment share the statistical unit, including
+// attempts on another task in the same family. Never override actual lineage.
+export function trialRelations(record: CheckRecord, sources: ReviewCheckSource[] | null) {
+  type Relation = ReviewTrial['relation']
+  const groups = new Map<string, { automatic: Relation; reasons: string[]; legacy?: ReviewTrial }>()
+  const inspect = (item: Target) =>
+    sources
+      ? trialRelationship(sources, item.target)
+      : { relation: 'unknown' as const, reasons: ['unknown-origin'] }
+  const strongest = (a: Relation, b: Relation) => relationOrder.find((r) => r === a || r === b)!
+  for (const trial of record.trials) {
+    const key = targetKey(trial)
+    const known = inspect(trial)
+    const group = groups.get(key) ?? { automatic: known.relation, reasons: known.reasons }
+    if (strongest(group.automatic, known.relation) !== group.automatic) {
+      group.automatic = known.relation
+      group.reasons = known.reasons
+    }
+    // Previously only the launch relationship was stored. Sources are additive,
+    // so a regression with independent lineage is an earlier manual declaration.
+    if (trial.relation === 'regression' && known.relation === 'independent') group.legacy ??= trial
+    groups.set(key, group)
+  }
+  return (item: Target) => {
+    const key = targetKey(item)
+    const group = groups.get(key)
+    const observed = inspect(item)
+    const automaticRelation = strongest(group?.automatic ?? 'independent', observed.relation)
+    const legacy = group?.legacy
+    const relationHistory =
+      record.relationChanges?.[key] ??
+      (legacy
+        ? [{ actor: legacy.requestedBy, at: legacy.requestedAt, related: true, reason: '' }]
+        : [])
+    const declared = relationHistory.at(-1)?.related
+    const currentRelation = declared
+      ? strongest(automaticRelation, 'regression')
+      : automaticRelation
+    const reasons =
+      automaticRelation === 'independent' && declared
+        ? ['declared-related']
+        : group && group.automatic === automaticRelation
+          ? group.reasons
+          : observed.reasons
+    return { currentRelation, automaticRelation, relationHistory, reasons }
+  }
+}
+
+export function recordTrialRelation(
+  record: CheckRecord,
+  sources: ReviewCheckSource[],
+  item: Target,
+  change: ReviewRelationChange,
+) {
+  const { automaticRelation, relationHistory } = trialRelations(record, sources)(item)
+  if (
+    automaticRelation !== 'independent' ||
+    (relationHistory.at(-1)?.related ?? false) === change.related
+  )
+    throw new ConflictError('review-relation-changed', 'Review the current lineage and declaration')
+  const changes = (record.relationChanges ??= {})
+  changes[targetKey(item)] = [...relationHistory, change]
 }
 
 export function observeManually(
@@ -242,7 +312,7 @@ export function observeManually(
   }
 }
 export function judgeTrial(
-  sources: ReviewCheckSource[],
+  relation: ReviewTrial['relation'],
   trial: ReviewTrial,
   input: ReviewJudgmentInput,
   actor: string,
@@ -271,7 +341,7 @@ export function judgeTrial(
     missing.push('observation')
   if (!input.confirmed && classification !== 'unverified') missing.push('confirmation')
   if (classification === 'new-finding') {
-    if (currentTrialRelation(sources, trial) !== 'independent') missing.push('independent-target')
+    if (relation !== 'independent') missing.push('independent-target')
     const failure = trial.observation
       ? trial.observation.result === 'failed'
       : trial.receipt.output?.checks.some((c) => !c.passed)
@@ -296,12 +366,7 @@ export function judgeTrial(
 export function checkStats(record: Pick<CheckRecord, 'trials' | 'encounters'>): ReviewCheckStats {
   const grouped = new Map<string, ReviewTrial[]>()
   for (const t of record.trials) {
-    const key = checkDigest([
-      t.revision,
-      t.target.family ?? t.target.taskId,
-      t.target.candidate,
-      t.target.inputDigest,
-    ])
+    const key = targetKey(t)
     const members = grouped.get(key) ?? []
     members.push(t)
     grouped.set(key, members)

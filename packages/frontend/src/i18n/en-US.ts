@@ -8010,6 +8010,7 @@ export const enUS: Resources = {
       'Workflow or agent changed. Compare the current revision and preview again.',
     'review-active-changed': 'The active revision changed. Reload and check the new revision.',
     'review-candidate-changed': 'The candidate changed during the read. Preview again.',
+    'review-relation-changed': 'Target lineage or declaration changed. Refresh and check again.',
     'review-check-changed': 'This check has a newer revision. Compare it with your draft.',
     'review-check-incomplete':
       'Complete the required fields and select a method before activation.',
@@ -8094,6 +8095,9 @@ export const enUS: Resources = {
     'graph-watch-already-exists': 'This decision is already linked. Open the existing record.',
     'graph-implementation-changed':
       'The implementation changed. Reload the candidate and verification scope.',
+    'graph-reconsideration-changed':
+      'This decision changed or already has follow-on work. Refresh the assessment history.',
+    'graph-design-closed': 'Design closed. You can still record assessments, but links are frozen.',
     'graph-design-revision-conflict':
       'A newer design revision is available. Check it before continuing.',
     'graph-basis-stale': 'The basis is out of date. Preview it again and request a new review.',

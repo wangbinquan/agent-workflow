@@ -311,7 +311,13 @@ export interface EvaluationSummary {
   revealed: boolean
   reports: EvaluationReportRef[]
 }
+export type EvaluationAnswerConflict = {
+  caseKey: string
+  field: string
+  code: 'answer-in-input' | 'answer-in-path' | 'answer-in-method' | 'material-unavailable'
+}
 export interface EvaluationDetail extends EvaluationSummary {
+  answerConflicts?: EvaluationAnswerConflict[]
   spec: EvaluationSpec
   preview: EvaluationPreview
   cells: EvaluationCell[]
@@ -442,6 +448,8 @@ export interface EvaluationMetrics {
   byCase: { caseKey: string; planned: number; passed: number; quality: EvaluationQuality }[]
 }
 export interface EvaluationEffect {
+  improved: number
+  regressed: number
   outcome: 'gain' | 'no-gain' | 'regression' | 'insufficient'
   planned: number
   complete: number
@@ -449,6 +457,7 @@ export interface EvaluationEffect {
   reasons: string[]
 }
 export interface EvaluationReport {
+  answerConflicts?: EvaluationAnswerConflict[]
   id: string
   report: EvaluationReportRef
   query: EvaluationReportQuery
@@ -474,6 +483,7 @@ export interface EvaluationReport {
 }
 /** Point-in-time facts for the observation owner, without execution packages, user prompts or arm-to-reviewer keys. */
 export interface EvaluationFactsSnapshot {
+  answerConflicts?: EvaluationAnswerConflict[]
   id: string
   report: EvaluationReportRef
   policy: EvaluationPolicy

@@ -449,10 +449,15 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
       requestId: randomUUID(),
       expectedVersion: prior.version,
       caseKey: sample.key,
-      oracle: { ...sample.oracle, version: 2, basis: 'A revised independent rule' },
+      oracle: { ...sample.oracle, version: 2, basis: sample.input },
       reason: 'Corrected reference',
     })
     expect(corrected.pendingReviews).toBe(2)
+    expect(corrected.answerConflicts).toContainEqual({
+      caseKey: sample.key,
+      field: sample.key,
+      code: 'answer-in-input',
+    })
     const fixed = await api<EvaluationReport>(
       '/api/observability/evaluations/' + batch.id + '/report?revision=' + evidence.report.revision,
     )
@@ -460,7 +465,10 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     await openHistory(page, daemon)
     await choose(page, 'Status', /Completed/)
     await button(page, 'View report').first().press('Enter')
+    const conflict = page.getByText('Revised oracle requires a fresh run')
+    await expect(conflict).toBeVisible()
     await choose(page, 'Report revision', new RegExp('^v' + fixed.report.revision + ' '))
+    await expect(conflict).toBeHidden()
     await page.getByRole('radio', { name: 'Complete pairs', exact: true }).press('Enter')
     await page.getByRole('tab', { name: 'Manifest', exact: true }).press('Enter')
     await page.getByRole('tab', { name: 'Report', exact: true }).press('Enter')

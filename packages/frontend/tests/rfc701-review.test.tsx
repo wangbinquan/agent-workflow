@@ -1,5 +1,5 @@
 import { afterEach, test, expect, vi } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import {
   createRootRoute,
   createRouter,
@@ -10,6 +10,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { GraphAcceptanceReview, GraphDesignDocument } from '@agent-workflow/shared'
 import { GraphDesignEditDialog } from '@/features/development-automation/graph-development/GraphDesignEditors'
 import { graphExpectationConfirmed } from '@agent-workflow/shared'
+import {
+  GraphDecisionReview,
+  type ReviewControls,
+} from '@/features/development-automation/graph-development/GraphDecisionReview'
 import { GraphRequirementReview } from '@/features/development-automation/graph-development/GraphRequirementReview'
 import {
   ArrangementSummary,
@@ -125,33 +129,123 @@ test('split keeps original text and id, stages are distinct, cancel does not tou
   expect(doc.elements[0]).toMatchObject({ obligationIds: ['time', 'first'] })
   expect(doc.obligations[0]!.verification).toMatchObject({ when: null })
 })
+function watched() {
+  const { document, review } = fixture()
+  review.decisionChanges = [
+    {
+      watch: {
+        id: 'watch',
+        requirementId: 'alert',
+        anchor: 'retain',
+        premise: 'retain events',
+        source: { id: 'old', revision: 1, digest: '0'.repeat(64) },
+        decision: { label: 'Keep', description: 'events', rationale: '', tradeoff: '' },
+        revisitWhen: 'event loss',
+        alternatives: 'other store',
+        dependencyIds: ['alert'],
+        paths: [],
+        fingerprints: [],
+        blobs: [],
+      },
+      state: 'unchanged',
+      reasons: [],
+      needsFollowUp: true,
+      dependencyDigest: 'next',
+      judgments: [],
+    },
+  ]
+  return { document, review }
+}
+test.each([true, false])(
+  'terminal assessment without edits or automatic follow-on zh=%s',
+  async (zh) => {
+    const { document, review } = watched()
+    const clarify = vi.fn()
+    const submit = vi.fn<ReviewControls['submit']>(async (_path, _input, saved) => {
+      saved?.({ requestId: 'saved-judgment' })
+      return true
+    })
+    const controls: ReviewControls = {
+      base: '/design',
+      canEdit: false,
+      canRecord: true,
+      zh,
+      busy: false,
+      error: null,
+      document,
+      target: review.target,
+      submit,
+      clarify,
+    }
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+    const client = new QueryClient()
+    const panel = () => (
+      <RouterContextProvider router={router}>
+        <QueryClientProvider client={client}>
+          <GraphDecisionReview
+            controls={controls}
+            changes={review.decisionChanges}
+            requirementId="alert"
+          />
+        </QueryClientProvider>
+      </RouterContextProvider>
+    )
+    const { rerender } = render(panel())
+    const assess = { name: zh ? '记录判断' : 'Assess' }
+    expect(screen.queryByRole('button', { name: zh ? '解除关联' : 'Unlink' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', assess))
+    expect(
+      screen.getByRole('button', { name: zh ? '保存判断' : 'Save assessment' }),
+    ).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('combobox', { name: zh ? '复核判断' : 'Assessment' }))
+    fireEvent.mouseDown(await screen.findByRole('option', { name: zh ? '重议' : 'Reconsider' }))
+    fireEvent.change(
+      screen.getByRole('textbox', { name: zh ? '理由和依据' : 'Rationale and evidence' }),
+      { target: { value: 'review new evidence' } },
+    )
+    const save = screen.getByRole('button', {
+      name: zh ? '记录并起草后续工作' : 'Record and draft follow-on work',
+    })
+    controls.busy = true
+    rerender(panel())
+    expect(save).toHaveProperty('disabled', true)
+    controls.busy = false
+    rerender(panel())
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(clarify).toHaveBeenCalledWith(
+        'alert',
+        expect.stringContaining('review new evidence'),
+        'saved-judgment',
+      ),
+    )
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      'decision-watches',
+      {
+        action: 'judge',
+        expectedRevision: 3,
+        dependencyDigest: 'next',
+        watchId: 'watch',
+        result: 'reconsider',
+        reason: 'review new evidence',
+      },
+      expect.any(Function),
+    )
+    controls.canRecord = false
+    rerender(panel())
+    expect(screen.queryByRole('button', assess)).toBeNull()
+    expect(
+      screen.getByText(zh ? /架构问题待负责人复核/ : /Pending assessment by the owner/),
+    ).toBeTruthy()
+  },
+)
 test.each([true, false])(
   'requirement gap, unavailable comparison and hidden issue recovery zh=%s',
   (zh) => {
-    const { document, review } = fixture()
-    review.decisionChanges = [
-      {
-        watch: {
-          id: 'watch',
-          requirementId: 'alert',
-          anchor: 'retain',
-          premise: 'retain events',
-          source: { id: 'old', revision: 1, digest: '0'.repeat(64) },
-          decision: { label: 'Keep', description: 'events', rationale: '', tradeoff: '' },
-          revisitWhen: 'event loss',
-          alternatives: 'other store',
-          dependencyIds: ['alert'],
-          paths: [],
-          fingerprints: [],
-          blobs: [],
-        },
-        state: 'unchanged',
-        reasons: [],
-        needsFollowUp: true,
-        dependencyDigest: 'next',
-        judgments: [],
-      },
-    ]
+    const { document, review } = watched()
     const clarify = vi.fn(),
       onVerify = vi.fn()
     render(

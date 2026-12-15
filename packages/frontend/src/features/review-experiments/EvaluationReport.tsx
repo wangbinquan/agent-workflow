@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import type {
   EvaluationDetail,
+  EvaluationAnswerConflict,
   EvaluationReport,
   EvaluationMetrics,
   EvaluationReportQuery,
@@ -283,6 +284,35 @@ function Metrics({
     </Card>
   )
 }
+export function AnswerConflictNotice({
+  zh,
+  conflicts,
+}: {
+  zh: boolean
+  conflicts: EvaluationAnswerConflict[] | undefined
+}) {
+  if (!conflicts?.length) return null
+  return (
+    <NoticeBanner
+      tone="warning"
+      title={zh ? '修订后的判据无法独立验证' : 'Revised oracle requires a fresh run'}
+    >
+      <p>
+        {zh
+          ? '相关题目保留原始结果和复核历史，不计入独立收益。重判无法消除材料冲突。请由评测负责人复制为新方案，调整材料后重新运行。'
+          : 'Affected cases retain their original results and review history but cannot count toward independent gains. Rejudging cannot resolve a material conflict. The evaluation owner can use “Copy as new plan”, revise the materials and rerun.'}
+      </p>
+      <ul>
+        {conflicts.map(({ caseKey, code, field }) => (
+          <li key={JSON.stringify([caseKey, code, field])}>
+            {caseKey} · {label(zh, code)} ·{' '}
+            {code === 'answer-in-method' ? (zh ? '变体' : 'Variant') : zh ? '题目' : 'Case'} {field}
+          </li>
+        ))}
+      </ul>
+    </NoticeBanner>
+  )
+}
 export function ReportView({
   zh,
   user,
@@ -329,6 +359,7 @@ export function ReportView({
   if (!versions.some((r) => r.revision === data.report.revision)) versions.push(data.report)
   return (
     <>
+      <AnswerConflictNotice zh={zh} conflicts={data.answerConflicts} />
       <NoticeBanner
         tone={
           data.decision === 'consider'
@@ -368,6 +399,9 @@ export function ReportView({
                     {' '}
                     · {zh ? '首轮完整配对' : 'Complete first pairs'} {effect.complete}/
                     {effect.planned} · {zh ? '已配对题族' : 'Paired families'} {effect.families}
+                    {' · '}
+                    {zh ? '转合格' : 'Improved'} {effect.improved} · {zh ? '转不合格' : 'Regressed'}{' '}
+                    {effect.regressed}
                   </>
                 )}
               </span>

@@ -302,8 +302,8 @@ export function GraphRequirementReview(props: Props) {
         <p className="muted">
           {canRecord
             ? zh
-              ? '设计已结束，可查阅记录和补充已安排的 MR 观察。'
-              : 'Design closed. You can inspect records and add planned MR observations.'
+              ? '设计已结束，可补记架构复核判断和已安排的 MR 观察。需要改动时请启动后续工作。'
+              : 'Design closed. Record decision assessments and planned MR observations here. Start follow-on work for changes.'
             : zh
               ? '只读，可查阅来源和原始结果。'
               : 'Read only. Inspect sources and original results.'}

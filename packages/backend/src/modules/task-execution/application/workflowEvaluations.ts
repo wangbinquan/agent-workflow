@@ -23,6 +23,7 @@ import type { EvaluationDependencies } from './ports/workflowEvaluations'
 import { reviewDigest } from '../domain/reviewExperiment'
 import {
   buildEvaluationPreview,
+  correctedAnswerConflicts,
   type EvaluationInputs,
   type EvaluationSeries,
 } from '../domain/evaluationPreview'
@@ -85,6 +86,18 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     const row = await store.get(id)
     if (!row) throw new NotFoundError('evaluation-unavailable', 'Evaluation unavailable')
     return row
+  }
+  // Historical corrections predate the conflict ledger. Hydrate every read,
+  // including idempotent replies, from the immutable execution package.
+  async function restoreConflicts(row: EvaluationRecord) {
+    if (!row.corrections.some((c) => !c.conflicts)) return
+    const pkg = await store.packages(row.id)
+    for (const c of row.corrections)
+      c.conflicts ??= correctedAnswerConflicts(c.key, c.oracle, row.preview, pkg)
+  }
+  async function detailOf(value: EvaluationRecord) {
+    await restoreConflicts(value)
+    return evaluationDetail(value)
   }
   async function list(actor: Actor, query: EvaluationList) {
     const { items, total } = await store.list(actor.user.id, query)
@@ -154,7 +167,7 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     const existing = await store.existing(key)
     if (existing) {
       prior(existing, key, digest)
-      return evaluationDetail(existing)
+      return detailOf(existing)
     }
     const frozen = await resolve(actor, input.spec)
     if (input.previewDigest !== frozen.preview.digest)
@@ -185,12 +198,12 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
       return { row, packages: frozen.packages }
     })
     prior(recorded, key, digest)
-    return evaluationDetail(recorded)
+    return detailOf(recorded)
   }
   async function detail(actor: Actor, id: string) {
     const row = await get(id)
     readable(row, actor)
-    return evaluationDetail(row)
+    return detailOf(row)
   }
   async function queue(actor: Actor, id: string) {
     const row = await get(id)
@@ -235,14 +248,14 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     const row = await mutate(actor, id, action, input, (r, at) =>
       control(r, action, actor.user.id, at),
     )
-    return evaluationDetail(row)
+    return detailOf(row)
   }
   async function retry(actor: Actor, id: string, cellId: string, input: EvaluationRetry) {
     const allocation = allocate()
     const row = await mutate(actor, id, 'retry/' + cellId, input, (r) =>
       retryEvaluation(r, cellId, input.expectedAttempt, actor.user.id, allocation),
     )
-    return evaluationDetail(row)
+    return detailOf(row)
   }
   async function verdict(actor: Actor, id: string, input: EvaluationVerdictInput) {
     const row = await mutate(actor, id, 'verdict', input, (r, at) =>
@@ -251,10 +264,12 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     return blindQueue(row)
   }
   async function correct(actor: Actor, id: string, input: EvaluationCorrection) {
-    const row = await mutate(actor, id, 'oracle', input, (r, at) =>
-      correctOracle(r, input.caseKey, input.oracle, actor.user.id, at, input.reason),
-    )
-    return evaluationDetail(row)
+    owner(await get(id), actor)
+    const pkg = await store.packages(id)
+    const row = await mutate(actor, id, 'oracle', input, (r, at) => {
+      correctOracle(r, input.caseKey, input.oracle, actor.user.id, at, input.reason, pkg)
+    })
+    return detailOf(row)
   }
   async function candidate(
     actor: Actor,
@@ -363,6 +378,7 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     async snapshot(actor: Actor, id: string, revision?: number) {
       const row = await get(id)
       readable(row, actor)
+      await restoreConflicts(row)
       return evaluationFacts(row, revision)
     },
     list,

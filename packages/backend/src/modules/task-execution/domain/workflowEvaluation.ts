@@ -2,6 +2,7 @@ import {
   pendingReviewReceipt,
   reviewReceiptSettled,
   type EvaluationAttempt,
+  type EvaluationAnswerConflict,
   type EvaluationBlindQueue,
   type EvaluationCell,
   type EvaluationDetail,
@@ -18,7 +19,11 @@ import {
 } from '@agent-workflow/shared'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { reviewDigest } from './reviewExperiment'
-import type { EvaluationSeries } from './evaluationPreview'
+import {
+  correctedAnswerConflicts,
+  type EvaluationPackage,
+  type EvaluationSeries,
+} from './evaluationPreview'
 
 interface RecordAttempt extends EvaluationAttempt {
   opened: number
@@ -44,7 +49,12 @@ export interface EvaluationRecord {
   changes: EvaluationDetail['changes']
   revealed: boolean
   requests: Record<string, string>
-  corrections: { key: string; from: number; oracle: EvaluationOracle }[]
+  corrections: {
+    key: string
+    from: number
+    oracle: EvaluationOracle
+    conflicts?: EvaluationAnswerConflict[]
+  }[]
   failureReset: number
 }
 export interface Allocation {
@@ -277,6 +287,12 @@ export function summaryFor(summary: EvaluationSummary, user: string): Evaluation
     updatedAt: summary.createdAt,
   }
 }
+function answerConflictsAt(row: EvaluationRecord, revision: number) {
+  const active = new Map(row.corrections.filter((c) => c.from <= revision).map((c) => [c.key, c]))
+  return [...active.values()].flatMap(
+    (c) => c.conflicts ?? correctedAnswerConflicts(c.key, c.oracle, row.preview),
+  )
+}
 export function evaluationDetail(row: EvaluationRecord): EvaluationDetail {
   const samples = row.preview.samples.map((s) => {
     const oracle = oracleAt(row, s, row.version)
@@ -284,6 +300,7 @@ export function evaluationDetail(row: EvaluationRecord): EvaluationDetail {
   })
   return {
     ...evaluationSummary(row),
+    answerConflicts: answerConflictsAt(row, row.version),
     spec: {
       ...row.spec,
       cases: row.spec.cases.map((c, i) => ({ ...c, oracle: samples[i]!.oracle })),
@@ -304,6 +321,7 @@ export function evaluationFacts(
     id: row.id,
     report,
     policy: row.spec.policy,
+    answerConflicts: answerConflictsAt(row, revision),
     template: row.spec.template,
     declared: row.spec.declared,
     warnings: row.preview.warnings.map((w) => w.code),
@@ -557,10 +575,12 @@ export function correctOracle(
   actor: string,
   now: number,
   reason: string,
+  pkg?: EvaluationPackage,
 ) {
   const sample = row.preview.samples.find((s) => s.key === key)
   if (!sample || !closed(row) || oracle.version !== oracleAt(row, sample, row.version).version + 1)
     throw new ConflictError('evaluation-oracle-changed', 'Use the next oracle revision')
-  row.corrections.push({ key, from: row.version + 1, oracle })
+  const conflicts = correctedAnswerConflicts(key, oracle, row.preview, pkg)
+  row.corrections.push({ key, from: row.version + 1, oracle, conflicts })
   revise(row, now, 'oracle', actor, reason)
 }

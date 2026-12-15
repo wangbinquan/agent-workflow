@@ -1,5 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  createRootRoute,
+  createMemoryHistory,
+  createRouter,
+  RouterContextProvider,
+} from '@tanstack/react-router'
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import {
   checkEvidenceNames,
@@ -105,6 +111,119 @@ test('a late suggestion keeps newer check state, never shortens the history or c
   expect(withSuggestions(current, { ...late, id: 'another' })).toBe(current)
 })
 
+test.each([true, false])(
+  'correct a declaration only with a reason and keep the original judgment zh=%s',
+  async (zh) => {
+    const { view, trial } = fixture(zh)
+    view.check.canManage = true
+    view.check.version = 7
+    trial.relation = 'regression'
+    trial.currentRelation = 'regression'
+    trial.automaticRelation = 'independent'
+    trial.relationHistory = [{ actor: 'reviewer', at: 10, reason: '', related: true }]
+    const client = new QueryClient()
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+    const panel = () => (
+      <RouterContextProvider router={router}>
+        <QueryClientProvider client={client}>
+          <CheckTrialPanel view={view} trialId={trial.id} go={vi.fn()} />
+        </QueryClientProvider>
+      </RouterContextProvider>
+    )
+    const { rerender } = render(panel())
+    const action = { name: zh ? '更正同源声明' : 'Correct declaration' }
+    fireEvent.click(screen.getByRole('button', action))
+    const confirm = screen.getByRole('button', {
+      name: zh ? '保存声明变更' : 'Save declaration change',
+    })
+    expect(confirm).toHaveProperty('disabled', true)
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), {
+      target: { value: '  Different tickets  ' },
+    })
+    view.busy = true
+    rerender(panel())
+    expect(confirm).toHaveProperty('disabled', true)
+    expect(within(screen.getByRole('dialog')).getByRole('textbox').closest('[inert]')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    view.busy = false
+    rerender(panel())
+    fireEvent.click(confirm)
+    view.command.banner = (refresh) => (
+      <button type="button" onClick={refresh}>
+        409 · Refresh
+      </button>
+    )
+    rerender(panel())
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('409 · Refresh'))
+    expect(view.refresh).toHaveBeenCalledOnce()
+    view.check.version = 8
+    rerender(panel())
+    expect(confirm).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: zh ? /保留理由/ : /Keep reason/ }))
+    vi.mocked(view.send).mockResolvedValueOnce(view.check)
+    fireEvent.click(confirm)
+    expect(view.send).toHaveBeenLastCalledWith(view.path + '/actions', {
+      action: 'correct-relation',
+      expectedVersion: 8,
+      trialId: trial.id,
+      related: false,
+      reason: 'Different tickets',
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    trial.currentRelation = 'independent'
+    trial.relationHistory.push({
+      actor: 'author',
+      at: 20,
+      reason: 'Different tickets',
+      related: false,
+    })
+    rerender(panel())
+    expect(
+      screen.getByText(zh ? /按更正后的关系统计/ : /Counted using the corrected relationship/),
+    ).toBeTruthy()
+    expect(screen.queryByText(zh ? /不计独立收益/ : /exclude this trial/)).toBeNull()
+    fireEvent.click(screen.getByText(zh ? /同源声明与更正记录/ : /Declaration history/))
+    expect(screen.getByText(/Different tickets/)).toBeTruthy()
+    trial.judgments.push({
+      actor: 'reviewer',
+      at: 24,
+      requestId: 'j',
+      expectedSequence: 0,
+      classification: 'new-finding',
+      effective: 'new-finding',
+      missing: [],
+      explanation: 'confirmed',
+      observedFailure: 'failed',
+      independentExpectation: 'expected',
+      originalCheckEvidence: 'passed',
+      originalCandidate: 'candidate',
+      evidenceRefs: ['before'],
+      replacementReason: '',
+      confirmed: true,
+    })
+    trial.receipt.state = 'completed'
+    trial.currentRelation = 'regression'
+    trial.relationHistory.push({
+      actor: 'author',
+      at: 30,
+      reason: 'shared after all',
+      related: true,
+    })
+    rerender(panel())
+    expect(screen.getAllByText(term(zh, 'unverified')).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('#1 · ' + term(zh, 'new-finding'))).toBeTruthy()
+    expect(screen.queryByText(term(zh, 'new-finding'))).toBeNull()
+    trial.automaticRelation = 'original'
+    trial.currentRelation = 'original'
+    rerender(panel())
+    expect(screen.queryByRole('button', { name: zh ? '声明同源' : 'Declare related' })).toBeNull()
+    expect(screen.queryByRole('button', action)).toBeNull()
+  },
+)
 test.each([true, false])('show the current and initial trial relation zh=%s', (zh) => {
   const { view, trial } = fixture(zh)
   trial.currentRelation = 'original'

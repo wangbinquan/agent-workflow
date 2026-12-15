@@ -695,6 +695,140 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
       missing: ['independent-target'],
     })
   })
+  test('one declaration governs every attempt, a reasoned correction preserves history and never overrides a linked origin', async () => {
+    const f = fixture(),
+      row = await f.ready()
+    const first = await f
+      .open()
+      .start(reviewer, row.id, { ...(await f.request(row.id, 'first')), declareRelated: true })
+    const preview = () => f.open().preview(reviewer, row.id, input)
+    expect(await preview()).toMatchObject({
+      relation: 'regression',
+      reasons: ['declared-related'],
+      priorTrialId: first.trialId,
+    })
+    await expect(
+      f.open().start(reviewer, row.id, {
+        ...(await f.request(row.id, 'stale')),
+        expectedRelation: 'independent',
+      }),
+    ).rejects.toMatchObject({ code: 'review-relation-changed' })
+    const second = await f
+      .open()
+      .start(reviewer, row.id, { ...(await f.request(row.id, 'second')), declareRelated: false })
+    expect(second.check.trials.map((t) => [t.relation, t.currentRelation])).toEqual([
+      ['regression', 'regression'],
+      ['regression', 'regression'],
+    ])
+    for (const id of [first.trialId, second.trialId]) {
+      await f.open().trialCommand(reviewer, id, {
+        requestId: 'observe-' + id,
+        expectedSequence: 0,
+        result: 'failed',
+        actual: 'sent 1',
+        evidence: [
+          { name: 'delivery log', content: 'one' },
+          { name: 'original checks', content: 'green' },
+        ],
+      })
+      const judged = await f
+        .open()
+        .trialCommand(reviewer, id, { ...judgment, requestId: 'judge-' + id })
+      expect(judged.trials.find((t) => t.id === id)?.judgments[0]).toMatchObject({
+        effective: 'unverified',
+        missing: ['independent-target'],
+      })
+      expect(judged.stats).toMatchObject({
+        attempts: 2,
+        independent: 0,
+        regressions: 1,
+        unjudged: 1,
+        newFindings: 0,
+      })
+    }
+    const pending = async () =>
+      (
+        await f.open().list(reviewer, { repoId: 'repo', filter: 'pending', page: 1, size: 10 })
+      ).items.map((t) => t.id)
+    expect(await pending()).toContain(row.id)
+    const correction = {
+      action: 'correct-relation' as const,
+      trialId: second.trialId,
+      related: false,
+      requestId: 'correct',
+      expectedVersion: row.version,
+      reason: '核对两份独立工单',
+    }
+    await expect(f.open().action(reviewer, row.id, correction)).rejects.toThrow()
+    await expect(f.open().action(author, row.id, { ...correction, reason: '  ' })).rejects.toThrow()
+    const corrected = await f.open().action(author, row.id, correction)
+    expect((await f.open().action(author, row.id, correction)).version).toBe(corrected.version)
+    expect(corrected.stats).toMatchObject({ independent: 1, newFindings: 0, unjudged: 1 })
+    for (const trial of corrected.trials) {
+      expect(trial).toMatchObject({
+        relation: 'regression',
+        currentRelation: 'independent',
+        relationHistory: [
+          { actor: 'reviewer', related: true },
+          { actor: 'author', related: false, reason: correction.reason },
+        ],
+      })
+      expect(trial.judgments[0]!.effective).toBe('unverified')
+      await f.open().trialCommand(reviewer, trial.id, {
+        ...judgment,
+        requestId: 'recheck-' + trial.id,
+        expectedSequence: 1,
+        replacementReason: '重新核实来源',
+      })
+    }
+    expect((await preview()).relation).toBe('independent')
+    expect((await f.open().detail(author, row.id)).stats.newFindings).toBe(1)
+    expect(await pending()).not.toContain(row.id)
+    const declared = await f.open().action(author, row.id, {
+      ...correction,
+      related: true,
+      requestId: 'related',
+      expectedVersion: corrected.version,
+      reason: '补充历史工单',
+    })
+    expect(declared.stats.newFindings).toBe(0)
+    expect(await pending()).toContain(row.id)
+    f.state.stamp = 'new candidate'
+    expect((await preview()).relation).toBe('independent')
+    f.state.stamp = 'before'
+    const linked = await f.open().action(author, row.id, {
+      action: 'link-source',
+      requestId: 'link',
+      expectedVersion: declared.version,
+      source: { ...ref, taskId: target.taskId, commentId: 'earlier' },
+    })
+    expect(linked.trials[0]?.currentRelation).toBe('original')
+    await expect(
+      f.open().action(author, row.id, {
+        ...correction,
+        requestId: 'override',
+        expectedVersion: linked.version,
+      }),
+    ).rejects.toMatchObject({ code: 'review-relation-changed' })
+  })
+  test('legacy declarations bind earlier and later attempts of the same target', async () => {
+    const f = fixture(),
+      row = await f.ready()
+    await f.open().start(reviewer, row.id, await f.request(row.id, 'earlier'))
+    await f
+      .open()
+      .start(reviewer, row.id, { ...(await f.request(row.id, 'declare')), declareRelated: true })
+    await f.store.update(row.id, (record) => {
+      delete record.relationChanges
+    })
+    const next = await f.open().start(reviewer, row.id, await f.request(row.id, 'again'))
+    expect(next.check.trials.map((t) => t.currentRelation)).toEqual([
+      'regression',
+      'regression',
+      'regression',
+    ])
+    expect(next.check.stats).toMatchObject({ attempts: 3, independent: 0, regressions: 1 })
+  })
   test('re-reading sources never upgrades a trial explicitly declared related', async () => {
     const f = fixture(),
       row = await f.ready()

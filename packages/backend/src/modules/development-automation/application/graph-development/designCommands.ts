@@ -22,6 +22,7 @@ import {
   implementationBinding,
   verificationPlan,
 } from '../../domain/graph-development/verificationPlan'
+import { graphDecisionHistory } from '../../domain/graph-development/decisionHistory'
 import { reconcileGraphConfirmations } from '../../domain/graph-development/arrangements'
 import { createGraphImplementationBasis } from '../../domain/graph-development/implementationBasis'
 import type {
@@ -306,6 +307,8 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
       const current = await document(id)
       if (current.schemaVersion !== 2 || current.revision !== input.expectedRevision)
         throw new ConflictError('graph-design-revision-conflict', String(current.revision))
+      if ((await deps.cases.inspect(current.caseId)).state === 'terminal')
+        throw new ConflictError('graph-design-closed', '设计已结束，只能补记复核判断')
       const next = {
         ...current,
         revision: current.revision + 1,
@@ -739,6 +742,21 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
         if (!current.sources.some((s) => s.id === sourceId && s.kind === 'clarify'))
           throw new ValidationError('graph-clarification-source-missing', sourceId)
       const state = await deps.cases.inspect(current.caseId)
+      if (state.state === 'terminal' && input.decisionJudgmentId) {
+        const history = graphDecisionHistory(await deps.store.records(id), [], current.revision)
+        const judgment = history.find((j) => j.requestId === input.decisionJudgmentId)
+        if (
+          !judgment ||
+          judgment.result !== 'reconsider' ||
+          judgment.followOnCaseIds.length ||
+          !current.decisionWatches?.some((w) => w.id === judgment.watchId) ||
+          history.find((j) => j.watchId === judgment.watchId) !== judgment
+        )
+          throw new ConflictError(
+            'graph-reconsideration-changed',
+            '判断已更新或已有后续工作，请重新读取复核记录',
+          )
+      }
       if (state.editableClarify)
         throw new ConflictError(
           'graph-clarification-round-open',
@@ -773,11 +791,23 @@ export function createGraphDesignCommands(deps: GraphDesignDependencies) {
         )
       const receipt = await deps.cases.followOn({
         caseId: current.caseId,
-        requestId: input.requestId,
+        // Two open drafts for one assessment share the same launch identity.
+        requestId: input.decisionJudgmentId
+          ? 'decision-' + graphDigest(input.decisionJudgmentId)
+          : input.requestId,
         body: input.instruction,
         artifactRef: payload,
       })
-      await finishRecord(record, 'accepted', { ...receipt, payload })
+      await finishRecord(record, 'accepted', {
+        ...receipt,
+        payload,
+        ...(input.decisionJudgmentId
+          ? {
+              decisionJudgmentId: input.decisionJudgmentId,
+              expectedRevision: input.expectedRevision,
+            }
+          : {}),
+      })
       deps.changed?.(current.caseId)
       return receipt
     },

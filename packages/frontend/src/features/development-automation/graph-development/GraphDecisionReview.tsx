@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { Link } from '@tanstack/react-router'
 import { AttributionChip } from '@/components/AttributionChip'
 import { useUserLookup } from '@/hooks/useUserLookup'
 import { useQuery } from '@tanstack/react-query'
@@ -62,6 +63,7 @@ export interface ReviewControls {
   busy: boolean
   canEdit: boolean
   canRecord: boolean
+  canClarify?: boolean
   error: unknown
   base: string
   document: GraphDesignDocument
@@ -162,7 +164,7 @@ function EditDecision({
       })
     ) {
       close()
-      if (form.action === 'judge' && result === 'reconsider')
+      if (form.action === 'judge' && result === 'reconsider' && controls.canClarify !== false)
         controls.clarify(
           form.change.watch.requirementId,
           [form.change.watch.decision.label, form.change.watch.revisitWhen, reason].join('\n'),
@@ -206,7 +208,12 @@ function EditDecision({
               <button
                 type="button"
                 className="btn btn--primary"
-                disabled={!controls.canEdit || busy || invalid || changed}
+                disabled={
+                  !(form.action === 'judge' ? controls.canRecord : controls.canEdit) ||
+                  busy ||
+                  invalid ||
+                  changed
+                }
                 onClick={() => void save()}
               >
                 {form.action === 'unlink'
@@ -217,10 +224,14 @@ function EditDecision({
                     ? zh
                       ? '保存关联'
                       : 'Save link'
-                    : result === 'reconsider'
-                      ? zh
-                        ? '记录并起草澄清'
-                        : 'Record and draft clarification'
+                    : result === 'reconsider' && controls.canClarify !== false
+                      ? !controls.canEdit
+                        ? zh
+                          ? '记录并起草后续工作'
+                          : 'Record and draft follow-on work'
+                        : zh
+                          ? '记录并起草澄清'
+                          : 'Record and draft clarification'
                       : zh
                         ? '保存判断'
                         : 'Save assessment'}
@@ -378,6 +389,13 @@ function EditDecision({
                   {form.change.watch.premise} · {form.change.watch.revisitWhen}
                 </p>
                 <p>{form.change.reasons.map((r) => display(r, zh)).join(' · ')}</p>
+                {!controls.canEdit && (
+                  <NoticeBanner tone="info">
+                    {zh
+                      ? '判断将追加到复核记录中，原设计保持冻结。选择重议后，需另行确认才能启动后续工作。'
+                      : 'The assessment is added to the frozen design’s history. Starting follow-on work requires a separate confirmation.'}
+                  </NoticeBanner>
+                )}
                 <Field group label={zh ? '复核判断' : 'Assessment'}>
                   <Select
                     ariaLabel={zh ? '复核判断' : 'Assessment'}
@@ -407,7 +425,7 @@ export function GraphDecisionReview({
   changes: GraphWatchChange[]
   requirementId: string
 }) {
-  const { zh, busy, canEdit, target } = controls
+  const { zh, busy, canEdit, canRecord, target } = controls
   const [form, setForm] = useState<EditWatch | null>(null)
   const authors = useUserLookup(changes.flatMap((c) => c.judgments.map((j) => j.actor)))
   return (
@@ -460,9 +478,13 @@ export function GraphDecisionReview({
               </div>
               {change.needsFollowUp && (
                 <NoticeBanner tone="warning">
-                  {zh
-                    ? '上次提出的架构问题仍未解决，请按当前依据复核。'
-                    : 'An earlier architecture question is still open. Review it against the current evidence.'}
+                  {!canRecord
+                    ? zh
+                      ? '架构问题待负责人复核。'
+                      : 'Pending assessment by the owner.'
+                    : zh
+                      ? '上次提出的架构问题仍未解决，请按当前依据复核。'
+                      : 'An earlier architecture question is still open. Review it against the current evidence.'}
                 </NoticeBanner>
               )}
               {change.judgments.map((j) => (
@@ -482,43 +504,74 @@ export function GraphDecisionReview({
                       {zh ? '打开重议提案' : 'Open change proposal'} · {id.slice(-7)}
                     </button>
                   ))}
-                  {canEdit && j.result === 'reconsider' && !j.proposalIds?.length && (
+                  {j.followOnCaseIds?.map((caseId) => (
+                    <Link
+                      key={caseId}
+                      to="/tasks/employee-cases/$caseId"
+                      params={{ caseId }}
+                      search={{ tab: 'design' }}
+                    >
+                      {zh ? '打开后续工作' : 'Open follow-on case'} · {caseId.slice(-7)}
+                    </Link>
+                  ))}
+                  {canRecord &&
+                    (canEdit ||
+                      (j === change.judgments[0] &&
+                        j.dependencyDigest === change.dependencyDigest)) &&
+                    j.result === 'reconsider' &&
+                    !j.proposalIds?.length &&
+                    !j.followOnCaseIds?.length && (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        disabled={busy || controls.canClarify === false}
+                        onClick={() =>
+                          controls.clarify(
+                            change.watch.requirementId,
+                            [change.watch.decision.label, change.watch.revisitWhen, j.reason].join(
+                              '\n',
+                            ),
+                            j.requestId,
+                          )
+                        }
+                      >
+                        {canEdit
+                          ? zh
+                            ? '查看重议草稿'
+                            : 'Open reconsideration draft'
+                          : zh
+                            ? '起草后续工作'
+                            : 'Draft follow-on work'}
+                      </button>
+                    )}
+                </p>
+              ))}
+              {(canEdit || canRecord) && (
+                <div className="graph-design__actions">
+                  {canRecord && (
                     <button
                       type="button"
                       className="btn btn--sm"
+                      disabled={busy}
                       onClick={() =>
-                        controls.clarify(
-                          change.watch.requirementId,
-                          [change.watch.decision.label, change.watch.revisitWhen, j.reason].join(
-                            '\n',
-                          ),
-                          j.requestId,
-                        )
+                        setForm({ action: 'judge', revision: target.revision, change })
                       }
                     >
-                      {zh ? '查看重议草稿' : 'Open reconsideration draft'}
+                      {zh ? '记录判断' : 'Assess'}
                     </button>
                   )}
-                </p>
-              ))}
-              {canEdit && (
-                <div className="graph-design__actions">
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    disabled={busy}
-                    onClick={() => setForm({ action: 'judge', revision: target.revision, change })}
-                  >
-                    {zh ? '记录判断' : 'Assess'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    disabled={busy}
-                    onClick={() => setForm({ action: 'unlink', revision: target.revision, change })}
-                  >
-                    {zh ? '解除关联' : 'Unlink'}
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      disabled={busy}
+                      onClick={() =>
+                        setForm({ action: 'unlink', revision: target.revision, change })
+                      }
+                    >
+                      {zh ? '解除关联' : 'Unlink'}
+                    </button>
+                  )}
                 </div>
               )}
             </article>
