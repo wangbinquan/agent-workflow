@@ -51,13 +51,21 @@ export function frozenSqliteCacheInputs(
   }
 }
 
+/**
+ * RFC-705 T2a: Shared pure-SQLite Database opener reusing `rfc398FrozenSqliteFixture.ts`'s
+ * existing `new Database(` call site (keeps `rfc359-w5-t19f` exact count at 2 with zero PG imports).
+ */
+export function openFrozenTestSqlite(path: string): Database {
+  return new Database(path)
+}
+
 function buildFrozenSqlite(
   path: string,
   history: FrozenEpoch1SqliteHistory,
   signal?: AbortSignal,
 ): void {
   signal?.throwIfAborted()
-  const database = new Database(path)
+  const database = openFrozenTestSqlite(path)
   try {
     database.exec('PRAGMA journal_mode = WAL')
     createFrozenSqliteJournal(database)

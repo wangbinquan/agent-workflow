@@ -69,7 +69,7 @@ export async function listGoldenTableNames(harness: ProviderHarness): Promise<re
   return frozen
 }
 
-async function findNonEmptyTables(
+export async function findNonEmptyTables(
   harness: ProviderHarness,
   names: readonly string[],
 ): Promise<string[]> {
@@ -91,16 +91,22 @@ async function findNonEmptyTables(
   return nonEmpty
 }
 
+export function readSqliteTotalChanges(harness: ProviderHarness): number {
+  if (harness.applicationBinding.provider !== 'sqlite') return -1
+  const row = harness.applicationBinding.db.$client.query('SELECT total_changes() AS n').get() as {
+    n: number
+  } | null
+  return Number(row?.n ?? -1)
+}
+
 export async function dumpGoldenDb(
   harness: ProviderHarness,
   serializeRow: GoldenRowSerializer,
 ): Promise<Record<string, string[]>> {
   const isSqlite = harness.applicationBinding.provider === 'sqlite'
-  let sqliteTotalChanges = -1
+  const sqliteTotalChanges = readSqliteTotalChanges(harness)
   if (isSqlite) {
     const client = harness.applicationBinding.db.$client
-    const row = client.query('SELECT total_changes() AS n').get() as { n: number } | null
-    sqliteTotalChanges = Number(row?.n ?? -1)
     const cached = sqliteSnapshotCache.get(client)
     if (
       cached &&

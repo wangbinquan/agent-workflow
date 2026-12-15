@@ -20,16 +20,7 @@ import i18n from '../src/i18n'
 import { enUS } from '../src/i18n/en-US'
 import { Route as MemoryRoute } from '../src/routes/memory'
 import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
-
-vi.mock('../src/hooks/useMemoryWs', async () => {
-  const actual = await vi.importActual('../src/hooks/useMemoryWs')
-  return { ...actual, useMemoryWs: () => undefined }
-})
-
-vi.mock('../src/hooks/useMemoryDistillJobWs', async () => {
-  const actual = await vi.importActual('../src/hooks/useMemoryDistillJobWs')
-  return { ...actual, useMemoryDistillJobWs: () => undefined }
-})
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 const userActor: MeResponse = {
   user: {
@@ -106,6 +97,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en-US')
   setBaseUrl('http://daemon.test')
   setToken('tok')
+  installMockWebSocket()
 })
 
 afterEach(() => {

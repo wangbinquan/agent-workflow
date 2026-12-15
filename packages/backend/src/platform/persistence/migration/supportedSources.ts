@@ -15,7 +15,9 @@ import { executePostgresqlReferenceStatements } from '../postgresql/referenceSta
 import type { LogicalSchemaContract, LogicalTableContract } from '../schema/contractTypes'
 import {
   postgresqlUpgradeReceipt,
+  postgresqlUpgradeStatementSql,
   type LogicalCodecReplacement,
+  type PostgresqlMigrationHistory,
   type PostgresqlMigrationVersion,
 } from './legacy/postgresqlMigrationSequence'
 import {
@@ -115,6 +117,69 @@ export async function compileEpoch1PostgresqlCatalog(
       catalog: await collectEpoch1PostgresqlCatalog(connection),
       postgresqlMajor: await readPostgresqlMajor(connection),
     }
+  } finally {
+    await reference.unsafe('ROLLBACK')
+  }
+}
+
+/**
+ * RFC-705 T2a: Incremental Epoch-1 PostgreSQL reference catalog compiler.
+ * Executes `history.versions[0].plan.statements` once inside a single `BEGIN...ROLLBACK`
+ * transaction with `SET LOCAL search_path TO agent_workflow, public`, then advances through
+ * `history.steps` using `postgresqlUpgradeStatementSql(history.versions[i], statement)`
+ * (handling step 0024's 63-byte truncated physical FK name and step 0030's `json_valid(...)`),
+ * collecting the exact catalog at each step (~1,850 DDL vs ~24,600 DDL across 40+ fresh replays).
+ * Independent `releasedPostgresqlSources` (v0.18.18/v0.18.19) stay outside this linear chain
+ * and must still be compiled separately via `compileEpoch1PostgresqlCatalog`.
+ */
+export async function compileEpoch1PostgresqlCatalogSequence(
+  reference: PostgresqlReservedConnection,
+  history: PostgresqlMigrationHistory,
+  onStep?: () => void,
+): Promise<readonly (Epoch1PostgresqlCatalog & { readonly planDigest: string })[]> {
+  if (history.versions.length === 0) return []
+  await reference.unsafe('BEGIN')
+  try {
+    const rows = await reference.unsafe(
+      "SELECT 1 FROM pg_namespace WHERE nspname IN ('agent_workflow','agent_workflow_meta')",
+    )
+    if (rows.length)
+      throw new SourceBlockedError('epoch-1 catalog reference must be an empty database')
+    await reference.unsafe('SET LOCAL search_path TO agent_workflow, public')
+    const connection = postgresqlHistoryConnection(reference)
+    const postgresqlMajor = await readPostgresqlMajor(connection)
+    const results: Array<Epoch1PostgresqlCatalog & { readonly planDigest: string }> = []
+    const rootVersion = history.versions[0]!
+    onStep?.()
+    await executePostgresqlReferenceStatements(
+      reference,
+      rootVersion.plan.statements.map((statement) => statement.sql),
+    )
+    onStep?.()
+    results.push({
+      catalog: await collectEpoch1PostgresqlCatalog(connection),
+      postgresqlMajor,
+      planDigest: rootVersion.plan.digest,
+    })
+    for (let i = 0; i < history.steps.length; i++) {
+      const step = history.steps[i]!
+      const prevVersion = history.versions[i]!
+      const nextVersion = history.versions[i + 1]!
+      onStep?.()
+      await executePostgresqlReferenceStatements(
+        reference,
+        step.executableStatements.map((statement) =>
+          postgresqlUpgradeStatementSql(prevVersion, statement),
+        ),
+      )
+      onStep?.()
+      results.push({
+        catalog: await collectEpoch1PostgresqlCatalog(connection),
+        postgresqlMajor,
+        planDigest: nextVersion.plan.digest,
+      })
+    }
+    return results
   } finally {
     await reference.unsafe('ROLLBACK')
   }

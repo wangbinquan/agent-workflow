@@ -108,17 +108,11 @@ function nullableColumnsByTableExport(): Map<string, Record<string, NullableColu
   return tables
 }
 
-/** Epoch 2 can preserve a local table name while changing its registry key.
- * Bind each receiver to its own declaration, so sibling scopes may reuse an
- * alias without hiding nullable columns or borrowing another table's proof.
- */
-function nullableOrders(text: string, tables: Map<string, Record<string, NullableColumn>>) {
-  const file = '/nullable-order-source.ts'
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
-  const options: ts.CompilerOptions = { noLib: true, noResolve: true }
-  const host = ts.createCompilerHost(options)
-  host.getSourceFile = (name) => (name === file ? source : undefined)
-  const checker = ts.createProgram([file], options, host).getTypeChecker()
+function nullableOrdersFromSource(
+  source: ts.SourceFile,
+  checker: ts.TypeChecker,
+  tables: Map<string, Record<string, NullableColumn>>,
+) {
   const orders: Array<{ table: string; property: string; direction: string; index: number }> = []
   const isTablesCall = (node: ts.Node | undefined): node is ts.CallExpression =>
     node !== undefined &&
@@ -167,6 +161,61 @@ function nullableOrders(text: string, tables: Map<string, Record<string, Nullabl
   }
   visit(source)
   return orders
+}
+
+/** Epoch 2 can preserve a local table name while changing its registry key.
+ * Bind each receiver to its own declaration, so sibling scopes may reuse an
+ * alias without hiding nullable columns or borrowing another table's proof.
+ */
+function nullableOrders(text: string, tables: Map<string, Record<string, NullableColumn>>) {
+  const file = '/nullable-order-source.ts'
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+  const options: ts.CompilerOptions = { noLib: true, noResolve: true }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = (name) => (name === file ? source : undefined)
+  const checker = ts.createProgram([file], options, host).getTypeChecker()
+  return nullableOrdersFromSource(source, checker, tables)
+}
+
+/** RFC-705 T2c: Batch all candidate files into one `{ noLib: true, noResolve: true }` program. */
+function nullableOrdersBatch(
+  files: ReadonlyArray<{ readonly path: string; readonly text: string }>,
+  tables: Map<string, Record<string, NullableColumn>>,
+): Map<string, Array<{ table: string; property: string; direction: string; index: number }>> {
+  const results = new Map<
+    string,
+    Array<{ table: string; property: string; direction: string; index: number }>
+  >()
+  const sources = new Map<string, ts.SourceFile>()
+  const rootNames: string[] = []
+  for (const file of files) {
+    if (
+      !file.text.includes('asc(') &&
+      !file.text.includes('desc(') &&
+      !file.text.includes('\\u') &&
+      !file.text.includes('\\x')
+    ) {
+      results.set(file.path, [])
+      continue
+    }
+    const virtualName = `/${file.path}`
+    sources.set(
+      virtualName,
+      ts.createSourceFile(virtualName, file.text, ts.ScriptTarget.Latest, true),
+    )
+    rootNames.push(virtualName)
+  }
+  if (rootNames.length === 0) return results
+  const options: ts.CompilerOptions = { noLib: true, noResolve: true }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = (name) => sources.get(name)
+  const checker = ts.createProgram(rootNames, options, host).getTypeChecker()
+  for (const file of files) {
+    const source = sources.get(`/${file.path}`)
+    if (!source) continue
+    results.set(file.path, nullableOrdersFromSource(source, checker, tables))
+  }
+  return results
 }
 
 /**
@@ -236,10 +285,12 @@ describe('RFC-349 NULL ordering is the same on both providers', () => {
       ]),
     )
 
-    for (const file of postgresqlExecutionSurface(srcRoot)) {
+    const surfaceFiles = postgresqlExecutionSurface(srcRoot)
+    const ordersByPath = nullableOrdersBatch(surfaceFiles, tables)
+    for (const file of surfaceFiles) {
       const relative = file.path
       const text = file.text
-      for (const { table, property, direction, index } of nullableOrders(text, tables)) {
+      for (const { table, property, direction, index } of ordersByPath.get(relative) ?? []) {
         const proof = PROVABLY_NULL_FREE[relative]?.[property]
         if (proof !== undefined) {
           staleProofs.get(relative)?.delete(property)

@@ -17,7 +17,9 @@ import { withO2Closure } from './helpers/o2Closure'
 import { patchNodeRunFixture, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { launchTestTaskWithLocalRepo as launchTestTaskWithLocalRepoBase } from './helpers/productionTaskLaunch'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +32,7 @@ import { makeVersionedStubOpencode } from './fixtures/versionedStubOpencode'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
-import { runTestGit } from './helpers/testCommand'
+import { runTestGit } from './helpers/testGit'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createAgent, createWorkflow } from './helpers/model/resourceWrites'
 
@@ -38,7 +40,8 @@ const GIT_TIMEOUT_MS = 10_000
 const NODE_TIMEOUT_MS = 10_000
 const FLOW_TIMEOUT_MS = 20_000
 
-setDefaultTimeout(FLOW_TIMEOUT_MS + 10_000)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS + 10_000)
+const scopedEnv = useScopedEnv()
 
 function git(...args: string[]): Promise<string> {
   return runTestGit(args, GIT_TIMEOUT_MS)
@@ -92,7 +95,6 @@ async function buildHarness(opts?: HarnessOpts): Promise<Harness> {
   const repoPath = join(tmp, 'repo')
   const db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
-  const previousAppHome = process.env.AGENT_WORKFLOW_HOME
 
   await git('-C', tmp, 'init', '-b', 'main')
   mkdirSync(repoPath, { recursive: true })
@@ -177,7 +179,7 @@ async function buildHarness(opts?: HarnessOpts): Promise<Harness> {
     },
   })
 
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
   const task = await launchTestTaskWithLocalRepo(
     {
@@ -215,8 +217,6 @@ async function buildHarness(opts?: HarnessOpts): Promise<Harness> {
         db.$client.close()
       } finally {
         rmSync(tmp, { recursive: true, force: true })
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
       }
     },
   }
@@ -300,6 +300,7 @@ describe('RFC-011 review reject/iterate mints a fresh node_run', () => {
     if (watchdog !== undefined) clearTimeout(watchdog)
     abortAllActiveTasks('test-cleanup')
     await cleanupHarness?.()
+    scopedEnv.restore()
   })
 
   test('iterate keeps the old upstream run as canceled and preserves its promptText', async () => {

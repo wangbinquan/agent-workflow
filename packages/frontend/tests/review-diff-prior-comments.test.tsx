@@ -19,11 +19,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { useRef, type ReactNode } from 'react'
+import { useRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
+  Outlet,
   createMemoryHistory,
+  createRootRoute,
   createRoute,
   createRouter,
   RouterProvider,
@@ -34,28 +36,15 @@ import type {
   ReviewComment,
   ReviewDetail,
 } from '@agent-workflow/shared'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-  }
-})
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-vi.mock('../src/components/shell/AppShell', () => ({
-  AppShell: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
 
 import { api } from '../src/api/client'
 import i18n from '../src/i18n'
-import { Route as RootRoute } from '../src/routes/__root'
 import { Route as ReviewRoute } from '../src/routes/reviews.detail'
 import { MarkdownDiffView } from '../src/components/review/MarkdownDiffView'
 import { PriorCommentsSidebar } from '../src/components/review/PriorCommentsSidebar'
 import type { DiffGranularity } from '../src/components/review/DiffView'
-import { clearToken, setToken } from '../src/stores/auth'
+import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 const STYLES_CSS = resolve(__dirname, '..', 'src', 'styles.css')
 const REVIEWS_DETAIL_TSX = resolve(__dirname, '..', 'src', 'routes', 'reviews.detail.tsx')
@@ -265,12 +254,19 @@ function installApiRoutes(): void {
   })
 }
 
+const lightRoot = createRootRoute({ component: () => <Outlet /> })
+const reviewRoute = createRoute({
+  getParentRoute: () => lightRoot,
+  path: '/reviews/$nodeRunId',
+  validateSearch: ReviewRoute.options.validateSearch,
+  component: ReviewRoute.options.component,
+})
 const taskStub = createRoute({
-  getParentRoute: () => RootRoute,
+  getParentRoute: () => lightRoot,
   path: '/tasks/$id',
   component: () => null,
 })
-const reviewRouteTree = RootRoute.addChildren([ReviewRoute, taskStub])
+const reviewRouteTree = lightRoot.addChildren([reviewRoute, taskStub])
 
 function renderRoute() {
   const router = createRouter({
@@ -294,17 +290,21 @@ function renderRoute() {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
+  setBaseUrl('http://daemon.test')
   setToken('test-token')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue([
+  installMockWebSocket()
+  vi.spyOn(api, 'get').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'post').mockResolvedValue([
     { id: 'user-1', username: 'alice', displayName: 'Alice', role: 'user', status: 'active' },
-  ])
+  ] as never)
+  vi.spyOn(api, 'patch').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
 })
 
 afterEach(() => {
   cleanup()
   clearToken()
+  vi.restoreAllMocks()
 })
 
 // ---------------------------------------------------------------------------
@@ -447,8 +447,7 @@ describe('RFC-241 上一版检视意见只读侧栏(组件级)', () => {
 
 describe('RFC-241 阶段 2:上一版意见锚定', () => {
   test('#7 context 命中:跨 text 节点整组 mark;点击 → 整组 data-active + scrollIntoView', () => {
-    const scrollSpy = vi.fn()
-    Element.prototype.scrollIntoView = scrollSpy
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     const left = ['开头一段。', '', '甲**乙**丙丁戊。', ''].join('\n')
     const c = mkComment('c-span', 0, '跨节点意见', 1, left, '甲乙丙')
     const { container } = mountSidebar([c], { left, right: left })

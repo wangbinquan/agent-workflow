@@ -18,6 +18,8 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+import { withScopedSpy } from './helpers/scopedSpy'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,7 +41,7 @@ import { composeLocalInstallationSeedCompletion } from '../src/modules/system-op
 
 let db: PersistenceDb
 let home: string
-let priorHome: string | undefined
+const scopedEnv = useScopedEnv()
 
 // RFC-474: the completion marker is handed in, selected at each call like bootstrap's boot step (so it follows this test's home).
 const seed = () =>
@@ -52,8 +54,7 @@ const seed = () =>
 function seedFixture(harness: ProviderHarness): void {
   db = harness.db
   home = mkdtempSync(join(tmpdir(), 'aw-demo-seed-'))
-  priorHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 }
 
 describeEachProvider('RFC-307 示例内容（双引擎）', (harness) => {
@@ -61,8 +62,7 @@ describeEachProvider('RFC-307 示例内容（双引擎）', (harness) => {
     seedFixture(harness)
   })
   afterEach(() => {
-    if (priorHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = priorHome
+    scopedEnv.restore()
     rmSync(home, { recursive: true, force: true })
   })
 
@@ -234,16 +234,13 @@ describeEachProvider('RFC-307 示例内容（双引擎）', (harness) => {
       // Rule 3, asserted rather than asserted-in-a-comment: `fetch` is replaced
       // for the duration, so any outbound call fails the case with its URL.
       const calls: string[] = []
-      const realFetch = globalThis.fetch
-      globalThis.fetch = ((input: unknown) => {
-        calls.push(String(input))
-        return Promise.reject(new Error('demo seed must not use the network'))
-      }) as typeof fetch
-      try {
+      await withScopedSpy(async (spies) => {
+        spies.spy(globalThis, 'fetch').mockImplementation(((input: unknown) => {
+          calls.push(String(input))
+          return Promise.reject(new Error('demo seed must not use the network'))
+        }) as typeof fetch)
         expect((await seed()).seeded).toBe(true)
-      } finally {
-        globalThis.fetch = realFetch
-      }
+      })
       expect(calls).toEqual([])
 
       const { codeHistoryArchives } = tablesOf(db)

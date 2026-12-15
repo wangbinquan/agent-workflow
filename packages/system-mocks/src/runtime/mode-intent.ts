@@ -254,6 +254,40 @@ function withWorkflowSchemaVersion(changeset: string): string {
   return JSON.stringify(parsed)
 }
 
+export interface StubIntentControls {
+  readonly variant: string | undefined
+  readonly layoutFixture: string | undefined
+  readonly mountRequests: boolean
+}
+
+function lastMarkerValue(text: string, marker: string): string | undefined {
+  const re = new RegExp(`<!--\\s*${marker}:([a-z0-9_-]+)\\s*-->`, 'gi')
+  let found: string | undefined
+  for (const match of text.matchAll(re)) {
+    found = match[1]?.toLowerCase()
+  }
+  return found
+}
+
+/**
+ * RFC-705 T2e: Resolve per-turn stub intent controls from optional HTML comment markers in
+ * `INTENT.md` / `prompt` (`<!-- stub-variant:<v> -->`, `<!-- stub-layout:<l> -->`,
+ * `<!-- stub-mount-requests:1 -->`), falling back 100% to `STUB_INTENT_*` env vars when absent.
+ */
+export function resolveStubIntentControls(
+  prompt: string,
+  intentDoc: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): StubIntentControls {
+  const combined = `${intentDoc}\n${prompt}`
+  const variant = lastMarkerValue(combined, 'stub-variant') ?? env.STUB_INTENT_VARIANT
+  const layoutFixture = lastMarkerValue(combined, 'stub-layout') ?? env.STUB_INTENT_LAYOUT_FIXTURE
+  const mountMarker = lastMarkerValue(combined, 'stub-mount-requests')
+  const mountRequests =
+    mountMarker !== undefined ? mountMarker === '1' : env.STUB_INTENT_MOUNT_REQUESTS === '1'
+  return { variant, layoutFixture, mountRequests }
+}
+
 export async function run(argv: readonly string[]): Promise<void> {
   const call = parseInvocation(argv, NAME)
   if (call.kind === 'version') {
@@ -261,10 +295,12 @@ export async function run(argv: readonly string[]): Promise<void> {
     process.exit(0)
   }
   const open = requireOutputOpen(call.prompt, NAME)
+  const docText = intentDocText()
+  const controls = resolveStubIntentControls(call.prompt, docText)
 
-  const workflowVariant = process.env.STUB_INTENT_VARIANT === 'workflow'
-  const layoutFixture = process.env.STUB_INTENT_LAYOUT_FIXTURE
-  const updateVariant = process.env.STUB_INTENT_VARIANT === 'update'
+  const workflowVariant = controls.variant === 'workflow'
+  const layoutFixture = controls.layoutFixture
+  const updateVariant = controls.variant === 'update'
   const recordedChangeset = updateVariant
     ? updateChangeset(call.prompt)
     : workflowVariant
@@ -316,12 +352,11 @@ export async function run(argv: readonly string[]): Promise<void> {
     for (let sent = 0; sent < fillerBytes; sent += chunk.length) emitTextEvent(chunk)
   }
 
-  if (process.env.STUB_INTENT_VARIANT === 'questions') {
-    const answered = /\(user\/(answers|mount-approval)\)/.test(intentDocText())
-    const requests =
-      process.env.STUB_INTENT_MOUNT_REQUESTS === '1'
-        ? `\n  <port name="requests">${MOUNT_REQUESTS}</port>`
-        : ''
+  if (controls.variant === 'questions') {
+    const answered = /\(user\/(answers|mount-approval)\)/.test(docText)
+    const requests = controls.mountRequests
+      ? `\n  <port name="requests">${MOUNT_REQUESTS}</port>`
+      : ''
     emitTextEvent(
       answered
         ? `${open}\n  <port name="summary">${summary}</port>\n  <port name="changeset">${changeset}</port>${requests}\n</workflow-output>`

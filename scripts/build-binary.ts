@@ -24,6 +24,7 @@
 import { createHash } from 'node:crypto'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -34,6 +35,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, posix, relative, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 
 const repoRoot = resolve(import.meta.dirname, '..')
 const frontendDist = join(repoRoot, 'packages', 'frontend', 'dist')
@@ -323,10 +325,43 @@ async function buildFrontend(options: {
   }
 }
 
+/**
+ * RFC-705 T1a: Gzip-compress epoch-2 schema-history JSON files into a same-drive temporary
+ * build directory so standalone/CLI/E2E executables drop ~177 MiB of raw JSON payload while
+ * `artifacts.ts` transparently gunzips and verifies identical SHA-256 digests at runtime.
+ */
+export function prepareCompressedSchemaHistory(
+  targetDir: string,
+  sourceDir: string = schemaHistoryDir,
+): {
+  readonly dir: string
+  readonly rawBytes: number
+  readonly compressedBytes: number
+  readonly fileCount: number
+} {
+  mkdirSync(targetDir, { recursive: true })
+  const files = walkFiles(sourceDir)
+  let rawBytes = 0
+  let compressedBytes = 0
+  for (const abs of files) {
+    const rel = relative(sourceDir, abs)
+    const raw = readFileSync(abs)
+    const gz = gzipSync(raw, { level: 9 })
+    // Normalize gzip OS header byte (offset 9) to Unix (0x03) for cross-OS determinism.
+    if (gz.length >= 10) gz[9] = 0x03
+    const dest = join(targetDir, `${rel}.gz`)
+    mkdirSync(dirname(dest), { recursive: true })
+    writeFileSync(dest, gz)
+    rawBytes += raw.byteLength
+    compressedBytes += gz.byteLength
+  }
+  return { dir: targetDir, rawBytes, compressedBytes, fileCount: files.length }
+}
+
 export function renderGenerated(
   managedProcessLauncherSource: string,
   gitCredentialHelperSource: string,
-  options?: { readonly includeFrontend?: boolean },
+  options?: { readonly includeFrontend?: boolean; readonly compressedSchemaHistoryDir?: string },
 ): {
   readonly contents: string
   readonly counts: {
@@ -382,10 +417,12 @@ export function renderGenerated(
   lines.push('')
 
   const historyEntries: Array<[string, string]> = []
+  const compressedHistoryDir = options?.compressedSchemaHistoryDir
   for (const abs of historyFiles) {
     const rel = relative(schemaHistoryDir, abs).split(/[\\/]/).join(posix.sep)
     const id = safeIdent('history', rel)
-    lines.push(`import ${id} from '${relImport(abs)}' with { type: 'file' }`)
+    const embedAbs = compressedHistoryDir ? join(compressedHistoryDir, `${rel}.gz`) : abs
+    lines.push(`import ${id} from '${relImport(embedAbs)}' with { type: 'file' }`)
     historyEntries.push([rel, id])
   }
   lines.push('')
@@ -418,6 +455,10 @@ export function renderGenerated(
   lines.push('export const MIGRATION_FILES: Record<string, string> = {')
   for (const [rel, id] of migEntries) lines.push(`  ${JSON.stringify(rel)}: ${id},`)
   lines.push('}')
+  lines.push('')
+  lines.push(
+    `export const SQLITE_MIGRATION_BUNDLE_DIGEST = ${JSON.stringify(fileBundleDigest(migrationsDir, migFiles))}`,
+  )
   lines.push('')
 
   lines.push('export const POSTGRESQL_MIGRATION_FILES: Record<string, string> = {')
@@ -658,22 +699,81 @@ async function main(): Promise<void> {
     return
   }
 
-  if (cliOnly) {
-    const [managedProcessLauncherSource, gitCredentialHelperSource] = await Promise.all([
+  // RFC-705 T1a: Stage gzip-compressed epoch-2 schema history inside `dist/` (same drive as
+  // `packages/backend/src/embed.generated.ts` on Windows) and clean it up in one outer `finally`
+  // covering both `--cli-only` and production/e2e (including `--daemon-worker`) builds.
+  const compressedSchemaHistoryDir = join(outDir, `.schema-history-gz-${process.pid}-${Date.now()}`)
+  try {
+    const preparedHistory = prepareCompressedSchemaHistory(compressedSchemaHistoryDir)
+    process.stdout.write(
+      `\ncompressed ${preparedHistory.fileCount} epoch-2 history files: ${(preparedHistory.rawBytes / 1024 / 1024).toFixed(1)} MiB -> ${(preparedHistory.compressedBytes / 1024 / 1024).toFixed(1)} MiB\n`,
+    )
+
+    if (cliOnly) {
+      const [managedProcessLauncherSource, gitCredentialHelperSource] = await Promise.all([
+        buildManagedProcessLauncherSource(),
+        buildGitCredentialHelperSource(),
+      ])
+      const generated = renderGenerated(managedProcessLauncherSource, gitCredentialHelperSource, {
+        includeFrontend: false,
+        compressedSchemaHistoryDir,
+      })
+      const counts = generated.counts
+      process.stdout.write(
+        `\nprepared virtual ${generatedPath} (cli-only): ${counts.frontendCount} frontend files + ${counts.migrationCount} SQLite migration files + ${counts.postgresqlMigrationCount} PostgreSQL migration files + ${counts.schemaHistoryCount} epoch-2 history files + ${counts.pluginCount} opencode-plugin files + ${counts.grammarCount} grammar wasms\n`,
+      )
+      const cliOutfile = join(
+        outDir,
+        `agent-workflow-cli-${platformSuffix()}${executableExtension()}`,
+      )
+      let buildVersion = '0.0.0-unknown'
+      try {
+        const proc = Bun.spawnSync(['git', 'describe', '--tags', '--always'], { cwd: repoRoot })
+        const out = proc.stdout.toString().trim()
+        if (proc.exitCode === 0 && out.length > 0) buildVersion = out
+      } catch {
+        /* no git — keep the fallback */
+      }
+      await buildDaemonBinary({
+        outfile: cliOutfile,
+        buildVersion,
+        generatedContents: generated.contents,
+        e2e: false,
+      })
+      const size = statSync(cliOutfile).size
+      process.stdout.write(
+        `\nbuilt cli-only: ${cliOutfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`,
+      )
+      await run([cliOutfile, 'version'], repoRoot)
+      process.stdout.write(`\nsmoke ok: ${cliOutfile} version\n`)
+      return
+    }
+
+    // 1-2. Overlap frontend build with both independent helper source bundles, then render the
+    //      production embed table in memory. The source-tree stub remains byte-for-byte untouched.
+    const [, managedProcessLauncherSource, gitCredentialHelperSource] = await Promise.all([
+      buildFrontend({ reuseFrontendDist, distKey }),
       buildManagedProcessLauncherSource(),
       buildGitCredentialHelperSource(),
     ])
     const generated = renderGenerated(managedProcessLauncherSource, gitCredentialHelperSource, {
-      includeFrontend: false,
+      compressedSchemaHistoryDir,
     })
     const counts = generated.counts
     process.stdout.write(
-      `\nprepared virtual ${generatedPath} (cli-only): ${counts.frontendCount} frontend files + ${counts.migrationCount} SQLite migration files + ${counts.postgresqlMigrationCount} PostgreSQL migration files + ${counts.schemaHistoryCount} epoch-2 history files + ${counts.pluginCount} opencode-plugin files + ${counts.grammarCount} grammar wasms\n`,
+      `\nprepared virtual ${generatedPath}: ${counts.frontendCount} frontend files + ${counts.migrationCount} SQLite migration files + ${counts.postgresqlMigrationCount} PostgreSQL migration files + ${counts.schemaHistoryCount} epoch-2 history files + ${counts.pluginCount} opencode-plugin files + ${counts.grammarCount} grammar wasms\n`,
     )
-    const cliOutfile = join(
+
+    // 3. bun build --compile.
+    const outfile = join(outDir, `agent-workflow-${platformSuffix()}${executableExtension()}`)
+    const e2eOutfile = join(
       outDir,
-      `agent-workflow-cli-${platformSuffix()}${executableExtension()}`,
+      `agent-workflow-e2e-${platformSuffix()}${executableExtension()}`,
     )
+    // RFC-213 impl-gate P1-3: stamp a real binary identity into the executable so
+    // the pre-migration restore gate can tell two releases apart (platform/execution/version.ts).
+    // git describe gives the tag on releases and tag-N-gSHA on intermediate builds;
+    // outside a git checkout fall back to a non-release marker.
     let buildVersion = '0.0.0-unknown'
     try {
       const proc = Bun.spawnSync(['git', 'describe', '--tags', '--always'], { cwd: repoRoot })
@@ -682,233 +782,196 @@ async function main(): Promise<void> {
     } catch {
       /* no git — keep the fallback */
     }
-    await buildDaemonBinary({
-      outfile: cliOutfile,
-      buildVersion,
-      generatedContents: generated.contents,
-      e2e: false,
-    })
-    const size = statSync(cliOutfile).size
-    process.stdout.write(
-      `\nbuilt cli-only: ${cliOutfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`,
-    )
-    await run([cliOutfile, 'version'], repoRoot)
-    process.stdout.write(`\nsmoke ok: ${cliOutfile} version\n`)
-    return
-  }
-
-  // 1-2. Overlap frontend build with both independent helper source bundles, then render the
-  //      production embed table in memory. The source-tree stub remains byte-for-byte untouched.
-  const [, managedProcessLauncherSource, gitCredentialHelperSource] = await Promise.all([
-    buildFrontend({ reuseFrontendDist, distKey }),
-    buildManagedProcessLauncherSource(),
-    buildGitCredentialHelperSource(),
-  ])
-  const generated = renderGenerated(managedProcessLauncherSource, gitCredentialHelperSource)
-  const counts = generated.counts
-  process.stdout.write(
-    `\nprepared virtual ${generatedPath}: ${counts.frontendCount} frontend files + ${counts.migrationCount} SQLite migration files + ${counts.postgresqlMigrationCount} PostgreSQL migration files + ${counts.schemaHistoryCount} epoch-2 history files + ${counts.pluginCount} opencode-plugin files + ${counts.grammarCount} grammar wasms\n`,
-  )
-
-  // 3. bun build --compile.
-  const outfile = join(outDir, `agent-workflow-${platformSuffix()}${executableExtension()}`)
-  const e2eOutfile = join(outDir, `agent-workflow-e2e-${platformSuffix()}${executableExtension()}`)
-  // RFC-213 impl-gate P1-3: stamp a real binary identity into the executable so
-  // the pre-migration restore gate can tell two releases apart (platform/execution/version.ts).
-  // git describe gives the tag on releases and tag-N-gSHA on intermediate builds;
-  // outside a git checkout fall back to a non-release marker.
-  let buildVersion = '0.0.0-unknown'
-  try {
-    const proc = Bun.spawnSync(['git', 'describe', '--tags', '--always'], { cwd: repoRoot })
-    const out = proc.stdout.toString().trim()
-    if (proc.exitCode === 0 && out.length > 0) buildVersion = out
-  } catch {
-    /* no git — keep the fallback */
-  }
-  if (buildE2e) {
-    const reusingMocks = canReuseCachedMocks({
-      reuseCachedMocks,
-      mockDigest,
-      stubOutfile,
-      systemMockToolOutfile,
-    })
-    if (reusingMocks) {
-      process.stdout.write(`\n[build-binary] reusing cached mock binaries (${mockDigest})\n`)
-    }
-    // RFC-629: never overlap two in-process `Bun.build({ compile })` calls (shared cwd
-    // `.bun-build` collisions & double peak memory). Pair each in-process daemon compile
-    // with one out-of-process helper compile in its own isolated temp cwd.
-    const compileWorkRoot = mkdtempSync(join(tmpdir(), 'aw-build-compile-'))
-    const stubCwd = join(compileWorkRoot, 'stub')
-    const toolCwd = join(compileWorkRoot, 'tool')
-    try {
-      if (!reusingMocks) {
-        await Promise.all([
-          mkdir(stubCwd, { recursive: true }),
-          mkdir(toolCwd, { recursive: true }),
-        ])
+    if (buildE2e) {
+      const reusingMocks = canReuseCachedMocks({
+        reuseCachedMocks,
+        mockDigest,
+        stubOutfile,
+        systemMockToolOutfile,
+      })
+      if (reusingMocks) {
+        process.stdout.write(`\n[build-binary] reusing cached mock binaries (${mockDigest})\n`)
       }
-      if (buildProduction) {
-        // RFC-704 T1e: Compile `agent-workflow` in-process (cwd=repoRoot) concurrently with
-        // `agent-workflow-e2e` in a dedicated `--daemon-worker` child process whose cwd is an
-        // isolated temp directory so Bun's `.bun-build` scratch artifacts never collide.
-        const e2eDaemonCwd = join(compileWorkRoot, 'e2e-daemon')
-        const generatedContentsPath = join(compileWorkRoot, 'embed.generated.ts')
-        const manifestPath = join(compileWorkRoot, 'e2e-daemon-manifest.json')
-        await mkdir(e2eDaemonCwd, { recursive: true })
-        writeFileSync(generatedContentsPath, generated.contents, 'utf8')
-        writeFileSync(
-          manifestPath,
-          JSON.stringify({
-            outfile: e2eOutfile,
-            buildVersion,
-            generatedContentsPath,
-            e2e: true,
-          } satisfies DaemonWorkerManifest),
-          'utf8',
-        )
-        const scriptPath = join(repoRoot, 'scripts', 'build-binary.ts')
-        await Promise.all([
-          buildDaemonBinary({
-            outfile,
-            buildVersion,
-            generatedContents: generated.contents,
-            e2e: false,
-          }),
-          run([process.execPath, 'run', scriptPath, '--daemon-worker', manifestPath], e2eDaemonCwd),
-          ...(reusingMocks
-            ? []
-            : [
-                run(
-                  [
-                    'bun',
-                    'build',
-                    stubEntry,
-                    '--compile',
-                    '--target=bun',
-                    '--minify',
-                    `--outfile=${stubOutfile}`,
-                  ],
-                  stubCwd,
-                ),
-                run(
-                  [
-                    'bun',
-                    'build',
-                    systemMockToolEntry,
-                    '--compile',
-                    '--target=bun',
-                    '--minify',
-                    `--outfile=${systemMockToolOutfile}`,
-                  ],
-                  toolCwd,
-                ),
-              ]),
-        ])
-        const size = statSync(outfile).size
-        process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
+      // RFC-629: never overlap two in-process `Bun.build({ compile })` calls (shared cwd
+      // `.bun-build` collisions & double peak memory). Pair each in-process daemon compile
+      // with one out-of-process helper compile in its own isolated temp cwd.
+      const compileWorkRoot = mkdtempSync(join(tmpdir(), 'aw-build-compile-'))
+      const stubCwd = join(compileWorkRoot, 'stub')
+      const toolCwd = join(compileWorkRoot, 'tool')
+      try {
         if (!reusingMocks) {
-          const stubSize = statSync(stubOutfile).size
-          process.stdout.write(
-            `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-          )
+          await Promise.all([
+            mkdir(stubCwd, { recursive: true }),
+            mkdir(toolCwd, { recursive: true }),
+          ])
         }
-      } else {
-        await Promise.all([
-          buildDaemonBinary({
-            outfile: e2eOutfile,
-            buildVersion,
-            generatedContents: generated.contents,
-            e2e: true,
-          }),
-          ...(reusingMocks
-            ? []
-            : [
-                run(
-                  [
-                    'bun',
-                    'build',
-                    stubEntry,
-                    '--compile',
-                    '--target=bun',
-                    '--minify',
-                    `--outfile=${stubOutfile}`,
-                  ],
-                  stubCwd,
-                ),
-                run(
-                  [
-                    'bun',
-                    'build',
-                    systemMockToolEntry,
-                    '--compile',
-                    '--target=bun',
-                    '--minify',
-                    `--outfile=${systemMockToolOutfile}`,
-                  ],
-                  toolCwd,
-                ),
-              ]),
-        ])
-        if (!reusingMocks) {
-          const stubSize = statSync(stubOutfile).size
-          process.stdout.write(
-            `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+        if (buildProduction) {
+          // RFC-704 T1e: Compile `agent-workflow` in-process (cwd=repoRoot) concurrently with
+          // `agent-workflow-e2e` in a dedicated `--daemon-worker` child process whose cwd is an
+          // isolated temp directory so Bun's `.bun-build` scratch artifacts never collide.
+          const e2eDaemonCwd = join(compileWorkRoot, 'e2e-daemon')
+          const generatedContentsPath = join(compileWorkRoot, 'embed.generated.ts')
+          const manifestPath = join(compileWorkRoot, 'e2e-daemon-manifest.json')
+          await mkdir(e2eDaemonCwd, { recursive: true })
+          writeFileSync(generatedContentsPath, generated.contents, 'utf8')
+          writeFileSync(
+            manifestPath,
+            JSON.stringify({
+              outfile: e2eOutfile,
+              buildVersion,
+              generatedContentsPath,
+              e2e: true,
+            } satisfies DaemonWorkerManifest),
+            'utf8',
           )
+          const scriptPath = join(repoRoot, 'scripts', 'build-binary.ts')
+          await Promise.all([
+            buildDaemonBinary({
+              outfile,
+              buildVersion,
+              generatedContents: generated.contents,
+              e2e: false,
+            }),
+            run(
+              [process.execPath, 'run', scriptPath, '--daemon-worker', manifestPath],
+              e2eDaemonCwd,
+            ),
+            ...(reusingMocks
+              ? []
+              : [
+                  run(
+                    [
+                      'bun',
+                      'build',
+                      stubEntry,
+                      '--compile',
+                      '--target=bun',
+                      '--minify',
+                      `--outfile=${stubOutfile}`,
+                    ],
+                    stubCwd,
+                  ),
+                  run(
+                    [
+                      'bun',
+                      'build',
+                      systemMockToolEntry,
+                      '--compile',
+                      '--target=bun',
+                      '--minify',
+                      `--outfile=${systemMockToolOutfile}`,
+                    ],
+                    toolCwd,
+                  ),
+                ]),
+          ])
+          const size = statSync(outfile).size
+          process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
+          if (!reusingMocks) {
+            const stubSize = statSync(stubOutfile).size
+            process.stdout.write(
+              `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+            )
+          }
+        } else {
+          await Promise.all([
+            buildDaemonBinary({
+              outfile: e2eOutfile,
+              buildVersion,
+              generatedContents: generated.contents,
+              e2e: true,
+            }),
+            ...(reusingMocks
+              ? []
+              : [
+                  run(
+                    [
+                      'bun',
+                      'build',
+                      stubEntry,
+                      '--compile',
+                      '--target=bun',
+                      '--minify',
+                      `--outfile=${stubOutfile}`,
+                    ],
+                    stubCwd,
+                  ),
+                  run(
+                    [
+                      'bun',
+                      'build',
+                      systemMockToolEntry,
+                      '--compile',
+                      '--target=bun',
+                      '--minify',
+                      `--outfile=${systemMockToolOutfile}`,
+                    ],
+                    toolCwd,
+                  ),
+                ]),
+          ])
+          if (!reusingMocks) {
+            const stubSize = statSync(stubOutfile).size
+            process.stdout.write(
+              `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+            )
+          }
         }
-      }
-      if (!reusingMocks && mockDigest) {
-        writeFileSync(mockInputDigestStampPath, `${mockDigest}\n`, 'utf8')
-      }
-      const e2eSize = statSync(e2eOutfile).size
-      process.stdout.write(
-        `\nbuilt test-only: ${e2eOutfile} (${(e2eSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-      )
-      if (!reusingMocks) {
-        const toolSize = statSync(systemMockToolOutfile).size
+        if (!reusingMocks && mockDigest) {
+          writeFileSync(mockInputDigestStampPath, `${mockDigest}\n`, 'utf8')
+        }
+        const e2eSize = statSync(e2eOutfile).size
         process.stdout.write(
-          `\nbuilt system mock tool: ${systemMockToolOutfile} (${(toolSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+          `\nbuilt test-only: ${e2eOutfile} (${(e2eSize / 1024 / 1024).toFixed(1)} MiB)\n`,
         )
+        if (!reusingMocks) {
+          const toolSize = statSync(systemMockToolOutfile).size
+          process.stdout.write(
+            `\nbuilt system mock tool: ${systemMockToolOutfile} (${(toolSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+          )
+        }
+      } finally {
+        await rm(compileWorkRoot, { recursive: true, force: true })
       }
-    } finally {
-      await rm(compileWorkRoot, { recursive: true, force: true })
+    } else {
+      await buildDaemonBinary({
+        outfile,
+        buildVersion,
+        generatedContents: generated.contents,
+        e2e: false,
+      })
+      const size = statSync(outfile).size
+      process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
     }
-  } else {
-    await buildDaemonBinary({
-      outfile,
-      buildVersion,
-      generatedContents: generated.contents,
-      e2e: false,
-    })
-    const size = statSync(outfile).size
-    process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
-  }
 
-  // Spot-check the binaries concurrently: `--version` / `version` should print and exit 0.
-  const smokeChecks: Promise<void>[] = []
-  if (buildProduction) {
-    smokeChecks.push(
-      run([outfile, 'version'], repoRoot).then(() => {
-        process.stdout.write(`\nsmoke ok: ${outfile} version\n`)
-      }),
-    )
+    // Spot-check the binaries concurrently: `--version` / `version` should print and exit 0.
+    const smokeChecks: Promise<void>[] = []
+    if (buildProduction) {
+      smokeChecks.push(
+        run([outfile, 'version'], repoRoot).then(() => {
+          process.stdout.write(`\nsmoke ok: ${outfile} version\n`)
+        }),
+      )
+    }
+    if (buildE2e) {
+      smokeChecks.push(
+        run([e2eOutfile, 'version'], repoRoot).then(() => {
+          process.stdout.write(`\nsmoke ok: ${e2eOutfile} version\n`)
+        }),
+        // The stub answers `--version` in every mode, so this also proves the
+        // dispatcher survived compilation with its mode table intact.
+        run([stubOutfile, '--version'], repoRoot, { AW_STUB_MODE: 'basic' }).then(() => {
+          process.stdout.write(`\nsmoke ok: ${stubOutfile} --version\n`)
+        }),
+        run([systemMockToolOutfile, '--version'], repoRoot).then(() => {
+          process.stdout.write(`\nsmoke ok: ${systemMockToolOutfile} --version\n`)
+        }),
+      )
+    }
+    await Promise.all(smokeChecks)
+  } finally {
+    await rm(compressedSchemaHistoryDir, { recursive: true, force: true })
   }
-  if (buildE2e) {
-    smokeChecks.push(
-      run([e2eOutfile, 'version'], repoRoot).then(() => {
-        process.stdout.write(`\nsmoke ok: ${e2eOutfile} version\n`)
-      }),
-      // The stub answers `--version` in every mode, so this also proves the
-      // dispatcher survived compilation with its mode table intact.
-      run([stubOutfile, '--version'], repoRoot, { AW_STUB_MODE: 'basic' }).then(() => {
-        process.stdout.write(`\nsmoke ok: ${stubOutfile} --version\n`)
-      }),
-      run([systemMockToolOutfile, '--version'], repoRoot).then(() => {
-        process.stdout.write(`\nsmoke ok: ${systemMockToolOutfile} --version\n`)
-      }),
-    )
-  }
-  await Promise.all(smokeChecks)
 }
 
 if (import.meta.main)

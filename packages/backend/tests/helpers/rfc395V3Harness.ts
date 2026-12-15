@@ -5,7 +5,15 @@ import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySessi
 import { afterAll, afterEach, beforeEach, describe } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
@@ -467,8 +475,94 @@ export function openV3SqliteDatabase(sqlitePath: string): Database {
   return new Database(sqlitePath)
 }
 
+interface SqliteV3TargetTemplate {
+  readonly path: string
+  readonly deferred: readonly HistoryStatement[]
+}
+
+const sqliteV3TargetTemplateCache = new Map<string, Promise<SqliteV3TargetTemplate>>()
+let sqliteV3TemplateRoot: string | undefined
+
+function ensureSqliteV3TemplateRoot(): string {
+  if (!sqliteV3TemplateRoot) {
+    sqliteV3TemplateRoot = mkdtempSync(join(tmpdir(), 'aw-v3-sqlite-target-tpl-'))
+    process.once('exit', () => {
+      if (sqliteV3TemplateRoot) {
+        rmSync(sqliteV3TemplateRoot, { recursive: true, force: true })
+        sqliteV3TemplateRoot = undefined
+      }
+    })
+  }
+  return sqliteV3TemplateRoot
+}
+
+function wrapSqliteTargetDatabase(database: Database): ConversionTargetConnection {
+  database.exec('PRAGMA foreign_keys = ON')
+  const native = sqliteHistoryConnection(database)
+  let closed = false
+  return {
+    ...native,
+    async transaction(work) {
+      database.exec('BEGIN IMMEDIATE')
+      try {
+        const result = await work(native)
+        database.exec('COMMIT')
+        return result
+      } catch (error) {
+        database.exec('ROLLBACK')
+        throw error
+      }
+    },
+    async close() {
+      if (closed) return
+      closed = true
+      database.close()
+    },
+  }
+}
+
+function getOrBuildSqliteV3TargetTemplate(
+  head: HistoryVersion,
+  metaTables: readonly MetaTableDeclaration[],
+): Promise<SqliteV3TargetTemplate> {
+  const key = `${head.sqlite.digest}:${digestSchemaContract(metaTables)}`
+  let pending = sqliteV3TargetTemplateCache.get(key)
+  if (!pending) {
+    pending = (async () => {
+      const root = ensureSqliteV3TemplateRoot()
+      const templatePath = join(
+        root,
+        `${createHash('sha256').update(key).digest('hex').slice(0, 16)}.sqlite`,
+      )
+      const database = openV3SqliteDatabase(templatePath)
+      const target = wrapSqliteTargetDatabase(database)
+      try {
+        const { deferred } = await installConversionTarget(target, {
+          head,
+          metaTables,
+          generationId: V3_CONV_TEMPLATE_GENERATION_ID,
+          now: 1,
+        })
+        database.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+        return { path: templatePath, deferred }
+      } finally {
+        await target.close()
+        rmSync(`${templatePath}-wal`, { force: true })
+        rmSync(`${templatePath}-shm`, { force: true })
+      }
+    })().catch((error) => {
+      sqliteV3TargetTemplateCache.delete(key)
+      throw error
+    })
+    sqliteV3TargetTemplateCache.set(key, pending)
+  }
+  return pending
+}
+
 /**
- * RFC-690 P1-10: Create an independent conversion target database for concurrent Q3 cases.
+ * RFC-690 P1-10 / RFC-705 T2a: Create an independent conversion target database for concurrent Q3 cases.
+ * On SQLite, clones from an in-process immutable template built via `openV3SqliteDatabase` and
+ * re-stamps `generation_id` + `applied_at` (zero new `new Database(` call sites).
  * On PostgreSQL, clones from the canonical conversion cluster template when `AW_TEST_FIXTURE_CACHE_DIR`
  * is configured, and cleanly falls back to live `installConversionTarget(...)` when unset or busy.
  */
@@ -485,39 +579,21 @@ export async function installStandaloneV3ConversionTarget(request: {
     if (!request.sqlitePath)
       throw new Error('SQLite standalone conversion target requires sqlitePath')
     mkdirSync(dirname(request.sqlitePath), { recursive: true })
+    const template = await getOrBuildSqliteV3TargetTemplate(request.head, request.metaTables)
+    copyFileSync(template.path, request.sqlitePath)
     const database = openV3SqliteDatabase(request.sqlitePath)
-    database.exec('PRAGMA foreign_keys = ON')
-    const native = sqliteHistoryConnection(database)
-    let closed = false
-    const target: ConversionTargetConnection = {
-      ...native,
-      async transaction(work) {
-        database.exec('BEGIN IMMEDIATE')
-        try {
-          const result = await work(native)
-          database.exec('COMMIT')
-          return result
-        } catch (error) {
-          database.exec('ROLLBACK')
-          throw error
-        }
-      },
-      async close() {
-        if (closed) return
-        closed = true
-        database.close()
-      },
-    }
+    const target = wrapSqliteTargetDatabase(database)
     try {
-      const { deferred } = await installConversionTarget(target, {
-        head: request.head,
-        metaTables: request.metaTables,
-        generationId: request.generationId,
-        now: request.now,
+      await target.transaction(async (tx) => {
+        await tx.execute(
+          'UPDATE "aw_meta_first_write" SET generation_id = ? WHERE generation_id = ?',
+          [request.generationId, V3_CONV_TEMPLATE_GENERATION_ID],
+        )
+        await tx.execute('UPDATE "aw_meta_schema_history" SET applied_at = ?', [request.now])
       })
       return {
         target,
-        deferred,
+        deferred: template.deferred,
         close: () => target.close(),
       }
     } catch (error) {

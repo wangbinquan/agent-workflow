@@ -1,3 +1,7 @@
+## 2026-12-15 RFC-705 后 RFC-704 CI 第五波零防护降级二进制瘦身、全链路调度与深度用例合并（In Progress；`design/RFC-705-ci-wave5-binary-slim-scheduling-and-consolidation/`）
+
+- **本 RFC**：基于 `d6c34e68d` 全量量化审计（Standard `8m23s`、Full `10m28s`、Nightly `24m–30m`）推进三波 13 项零防护降级提速——Wave 1：`schema-history/epoch2` 嵌入式 gzip 压缩（192.4→14.6 MiB，CLI 二进制 `146.5 MiB` / E2E `167.3 MiB`）、`e2e-macos` 3 核稳态化与 `e2e-daemon-bin-v1`/`prod-and-e2e-bin-v1` 双缓存隔离、Frontend Vitest 同项目分组洗牌与分层 LPT 修复 46% worker 误杀、E2E `pr-full`/`nightly-full` 亲和与单 tier、Core Shard 2 `[HIGH-MEM]` 解堆 + Lint Lane 1 `depcruise` 缓存 + Real PG Gate `t=0` 调度；Wave 2：Migration 4 项系统性加速（`staging.sqlite` ephemeral PRAGMA、`sourceWatch`、`postgresqlMigrationSequence` 去 3× 重复、Epoch-1 PG 参考目录 5.27× 增量编译 39/39 零差异、`releaseUpgrade` 批量 DDL/空表跳过、测试态嵌入迁移复用、Q3 3→6 拆分）、Migration/Core 批跑池扩编、6 处守卫/黄金退化修复（含根治 `backend-macos-nightly` 超时的 `rfc425` 预过滤）+ 前端 TS Program 根剪枝、E2E `shared-intent-fixture` 与 Frontend `dom-isolated` 收编（38→26）；Wave 3：`release-upgrade-nightly` 并行/分片/缓存加速、其余 Nightly DAG 优化与 T4 契约回归套件。设计门 v3 已 PASS，Wave 1–3 与本地验证已完成，正在复审独立只读功能实现门。
+
 ## 2026-12-14 RFC-701 至 703 交付后复验
 
 - 复验补充覆盖四个反例。终态允许负责人补记判断并单独确认后续工作。同一冻结目标继承同源声明，支持有记录的更正。评测按完整配对核算首轮合格净变化，修订判据与冻结材料冲突时排除受影响的配对。使用步骤与复现用例见以下三份验收记录。

@@ -72,9 +72,10 @@
 // 绝不 `route.fetch()`（见 docs/dev-gotchas.md 的两把锁）；要回源的真实响应
 // 一律在 Node 侧用本文件自己的 `api()` 打。
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import type { DaemonHandle } from './harness'
+import { sharedIntentTest as test } from './shared-intent-fixture'
 
 test.setTimeout(300_000)
 
@@ -82,11 +83,9 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'wait' })
 })
 
-/** 默认（create-agent）变体：一条 create op，提议名固定 `e2e-auditor`。 */
+/** 共享 worker-scoped intent daemon（变体按会话消息内联 `<!-- stub-variant:... -->` 切换）。 */
 let daemon: DaemonHandle
-/** workflow 变体：一次两条 op（agent + workflow），op 大纲才有第二行可点。 */
 let workflowDaemon: DaemonHandle
-/** update 变体：唯一能造出「目标未挂载 ⇒ 阻断性错误」与 fromCopy 的变体。 */
 let updateDaemon: DaemonHandle
 let sequence = 0
 
@@ -172,66 +171,23 @@ async function seedAgent(
   })
 }
 
-let fixtureTeardownStarted = false
-const fixtureStarts: Promise<void>[] = []
-let daemonReady: Promise<void> | undefined
-let workflowDaemonReady: Promise<void> | undefined
-let updateDaemonReady: Promise<void> | undefined
-
-async function ownFixtureStartup(
-  start: Promise<DaemonHandle>,
-  record: (child: DaemonHandle) => void,
-): Promise<void> {
-  const child = await start
-  // A failed sibling or the hook timeout can start teardown before this child
-  // is ready. Its successful startup must still hand it to the original stop.
-  if (fixtureTeardownStarted) await child.stop()
-  else record(child)
-}
+test.beforeAll(({ intentDaemon }) => {
+  daemon = intentDaemon
+  workflowDaemon = intentDaemon
+  updateDaemon = intentDaemon
+})
 
 function ensureDaemon(): Promise<void> {
-  if (daemonReady === undefined) {
-    daemonReady = ownFixtureStartup(startDaemon({ stubMode: 'intent' }), (child) => {
-      daemon = child
-    })
-    fixtureStarts.push(daemonReady)
-  }
-  return daemonReady
+  return Promise.resolve()
 }
 
 function ensureWorkflowDaemon(): Promise<void> {
-  if (workflowDaemonReady === undefined) {
-    workflowDaemonReady = ownFixtureStartup(
-      startDaemon({ stubMode: 'intent', extraEnv: { STUB_INTENT_VARIANT: 'workflow' } }),
-      (child) => {
-        workflowDaemon = child
-      },
-    )
-    fixtureStarts.push(workflowDaemonReady)
-  }
-  return workflowDaemonReady
+  return Promise.resolve()
 }
 
 function ensureUpdateDaemon(): Promise<void> {
-  if (updateDaemonReady === undefined) {
-    updateDaemonReady = ownFixtureStartup(
-      startDaemon({ stubMode: 'intent', extraEnv: { STUB_INTENT_VARIANT: 'update' } }),
-      (child) => {
-        updateDaemon = child
-      },
-    )
-    fixtureStarts.push(updateDaemonReady)
-  }
-  return updateDaemonReady
+  return Promise.resolve()
 }
-
-test.afterAll(async () => {
-  fixtureTeardownStarted = true
-  await Promise.allSettled(fixtureStarts)
-  await Promise.all(
-    [daemon, workflowDaemon, updateDaemon].filter((d) => d !== undefined).map((d) => d.stop()),
-  )
-})
 
 async function authPage(page: Page, target: DaemonHandle): Promise<void> {
   await page.addInitScript(
@@ -270,7 +226,7 @@ async function createUpdateSessionAndAwaitDraft(page: Page, target: AgentRow): P
   await dialog
     .getByTestId('intent-create-dialog')
     .getByTestId('intent-create-message')
-    .fill(`rework rfc319-target:${target.name}`)
+    .fill(`rework rfc319-target:${target.name} <!-- stub-variant:update -->`)
   await dialog.getByRole('button', { name: 'Start building' }).click()
   await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
   await expect(page.getByTestId('intent-draft')).toBeVisible({ timeout: 90_000 })
@@ -366,7 +322,7 @@ test('RFC-319 INTENT-13b: 迭代之后每一版历史修订的内容仍能原样
   const sessionId = await createSessionAndAwaitDraft(
     page,
     updateDaemon,
-    `rework rfc319-target:${targetName}`,
+    `rework rfc319-target:${targetName} <!-- stub-variant:update -->`,
   )
   await expect(draftRevisionHeading(page, 1)).toBeVisible()
 
@@ -593,7 +549,11 @@ test('RFC-319 INTENT-28: 草稿 op 大纲逐条可选，选中项换成对应资
 }) => {
   await ensureWorkflowDaemon()
   await authPage(page, workflowDaemon)
-  await createSessionAndAwaitDraft(page, workflowDaemon, 'build a request-to-worker workflow')
+  await createSessionAndAwaitDraft(
+    page,
+    workflowDaemon,
+    'build a request-to-worker workflow <!-- stub-variant:workflow -->',
+  )
 
   const outline = page.getByTestId('intent-op-outline-item')
   await expect(outline, '两条 op 的草稿只列出一条 ⇒ 有改动在用户视野外落进库').toHaveCount(2)

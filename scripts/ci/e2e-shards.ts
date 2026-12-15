@@ -55,6 +55,57 @@ export const OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS: readonly (readonly string[]
   ],
 )
 
+/**
+ * RFC-705 T1d: Bounded shared-fixture spec families bundled onto the same shard in multi-shard
+ * `pr-full` / `nightly-full` plans so Playwright workers reuse each specialized shared daemon
+ * instead of cold-booting duplicate daemons across shards. Each group stays well below a single
+ * shard budget (`rfc396-graph-development.spec.ts` stays standalone to preserve LPT flexibility).
+ */
+export const FULL_SHARED_FIXTURE_AFFINITY_GROUPS: readonly (readonly string[])[] = Object.freeze([
+  Object.freeze([
+    'e2e/commit-push.spec.ts',
+    'e2e/commit-push-rejection.spec.ts',
+    'e2e/rfc319-worktree-and-commit.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/rfc319-workflow-acl-matrix.spec.ts',
+    'e2e/rfc319-workflow-list-and-acl.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/workflow-matrix.spec.ts',
+    'e2e/workflow-matrix-part2.spec.ts',
+    'e2e/workflow-matrix-advanced.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/rfc630-observability.spec.ts',
+    'e2e/rfc630-observability-aspects.spec.ts',
+    'e2e/rfc633-observability-jobs.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/rfc310-digital-employee-journey.spec.ts',
+    'e2e/rfc310-zero-config-onboarding.spec.ts',
+    'e2e/rfc319-de-authoring-and-scope.spec.ts',
+    'e2e/rfc319-digital-employee-p1.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/rfc372-mindmap.spec.ts',
+    'e2e/rfc372-recorded-hierarchy.spec.ts',
+    'e2e/rfc490-mindmap-guided-journey.spec.ts',
+    'e2e/rfc636-mindmap-workspace-density.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/rfc396-graph-development-diagrams.spec.ts',
+    'e2e/rfc396-graph-development-recovery.spec.ts',
+  ] as const),
+  Object.freeze([
+    'e2e/intent-apply-mode.spec.ts',
+    'e2e/intent-builder-workflow.spec.ts',
+    'e2e/rfc319-intent-access-boundaries.spec.ts',
+    'e2e/rfc319-intent-create-and-list.spec.ts',
+    'e2e/rfc319-intent-draft-and-commit.spec.ts',
+  ] as const),
+])
+
 export interface DiscoveredE2ETest {
   id: string
   file: string
@@ -172,7 +223,10 @@ export function partitionShardFilesIntoDurationTiers(
   timings: E2ETimings,
   platform: E2EPlatform,
   project: E2EProject = 'chromium',
-  options?: { readonly coalesceSingleProject?: boolean },
+  options?: {
+    readonly coalesceSingleProject?: boolean
+    readonly fixtureGroups?: readonly (readonly string[])[]
+  },
 ): E2EDurationTier[] {
   const projectPrefix = e2eTierProjectPrefix(project)
   const platformTimings = timings.platforms[platform]
@@ -181,9 +235,10 @@ export function partitionShardFilesIntoDurationTiers(
     if (normalized.length === 0) return []
     const durationOf = (file: string): number => platformTimings[file] ?? timings.defaultMs
     const groupByFile = new Map<string, number>()
-    for (let groupIdx = 0; groupIdx < OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS.length; groupIdx++) {
-      for (const spec of OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS[groupIdx]!) {
-        groupByFile.set(spec, groupIdx)
+    const groups = options.fixtureGroups ?? OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS
+    for (let groupIdx = 0; groupIdx < groups.length; groupIdx++) {
+      for (const spec of groups[groupIdx]!) {
+        groupByFile.set(e2eSpecPath(spec), groupIdx)
       }
     }
     const groupMaxMs = new Map<number, number>()
@@ -213,10 +268,7 @@ export function partitionShardFilesIntoDurationTiers(
       },
     ]
   }
-  const buckets: string[][] = E2E_DURATION_TIER_THRESHOLDS_MS.map(() => [])
-  for (const rawFile of files) {
-    const file = e2eSpecPath(rawFile)
-    const durationMs = platformTimings[file] ?? timings.defaultMs
+  const tierForDuration = (durationMs: number): number => {
     let tierIndex = E2E_DURATION_TIER_THRESHOLDS_MS.length - 1
     for (let i = 0; i < E2E_DURATION_TIER_THRESHOLDS_MS.length; i++) {
       if (durationMs >= E2E_DURATION_TIER_THRESHOLDS_MS[i]!) {
@@ -224,6 +276,35 @@ export function partitionShardFilesIntoDurationTiers(
         break
       }
     }
+    return tierIndex
+  }
+  // RFC-705 T1d: When intra-shard shared-fixture groups are supplied by `plan-e2e-shards.ts`,
+  // place every member of a shared-fixture family (with >= 2 files on this shard) into the
+  // earliest duration tier of its members so Playwright never splits a shared daemon across
+  // `chromium-tier-1/2/3`. Default calls without `fixtureGroups` remain strictly unchanged.
+  const normalizedFiles = files.map((rawFile) => e2eSpecPath(rawFile))
+  const fileSet = new Set(normalizedFiles)
+  const pinnedTierByFile = new Map<string, number>()
+  if (options?.fixtureGroups && options.fixtureGroups.length > 0) {
+    for (const rawGroup of options.fixtureGroups) {
+      const present = [...new Set(rawGroup.map((spec) => e2eSpecPath(spec)))].filter((spec) =>
+        fileSet.has(spec),
+      )
+      if (present.length < 2) continue
+      let earliestTier = E2E_DURATION_TIER_THRESHOLDS_MS.length - 1
+      for (const spec of present) {
+        const tierIdx = tierForDuration(platformTimings[spec] ?? timings.defaultMs)
+        if (tierIdx < earliestTier) earliestTier = tierIdx
+      }
+      for (const spec of present) {
+        if (!pinnedTierByFile.has(spec)) pinnedTierByFile.set(spec, earliestTier)
+      }
+    }
+  }
+  const buckets: string[][] = E2E_DURATION_TIER_THRESHOLDS_MS.map(() => [])
+  for (const file of normalizedFiles) {
+    const durationMs = platformTimings[file] ?? timings.defaultMs
+    const tierIndex = pinnedTierByFile.get(file) ?? tierForDuration(durationMs)
     buckets[tierIndex]!.push(file)
   }
   const result: E2EDurationTier[] = []
@@ -373,18 +454,24 @@ export function planE2EShards(
   }
   const units: Array<{ files: string[]; ms: number; key: string }> = []
   const bundledFiles = new Set<string>()
-  if (tier === 'os-core' && total > 1) {
-    for (const group of OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS) {
-      const present = group.filter((file) => weightedByFile.has(file) && !bundledFiles.has(file))
-      if (present.length >= 2) {
-        const remainingIfBundled =
-          files.length - (bundledFiles.size + present.length) + units.length + 1
-        if (remainingIfBundled >= total) {
-          const sortedGroup = [...present].sort((a, b) => a.localeCompare(b))
-          const ms = sortedGroup.reduce((sum, file) => sum + weightedByFile.get(file)!, 0)
-          units.push({ files: sortedGroup, ms, key: sortedGroup[0]! })
-          for (const file of sortedGroup) bundledFiles.add(file)
-        }
+  const affinityGroups =
+    total > 1
+      ? tier === 'os-core'
+        ? OS_CORE_SHARED_FIXTURE_AFFINITY_GROUPS
+        : tier === 'pr-full' || tier === 'nightly-full'
+          ? FULL_SHARED_FIXTURE_AFFINITY_GROUPS
+          : []
+      : []
+  for (const group of affinityGroups) {
+    const present = group.filter((file) => weightedByFile.has(file) && !bundledFiles.has(file))
+    if (present.length >= 2) {
+      const remainingIfBundled =
+        files.length - (bundledFiles.size + present.length) + units.length + 1
+      if (remainingIfBundled >= total) {
+        const sortedGroup = [...present].sort((a, b) => a.localeCompare(b))
+        const ms = sortedGroup.reduce((sum, file) => sum + weightedByFile.get(file)!, 0)
+        units.push({ files: sortedGroup, ms, key: sortedGroup[0]! })
+        for (const file of sortedGroup) bundledFiles.add(file)
       }
     }
   }

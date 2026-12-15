@@ -109,7 +109,7 @@ const AGENT_NODE_ID = 'runtime_agent'
 const NODE_RETRIES = 1
 const NODE_TIMEOUT_MS =
   process.platform === 'linux' ? 3_000 : process.platform === 'darwin' ? 4_000 : 7_500
-const TIMEOUT_STUB_DELAY_MS = NODE_TIMEOUT_MS + 1_000
+const TIMEOUT_STUB_DELAY_MS = NODE_TIMEOUT_MS + (process.platform === 'darwin' ? 2_000 : 1_000)
 const TIMEOUT_TERMINATION_DELAY_MS =
   process.platform === 'linux' ? 3_200 : process.platform === 'darwin' ? 3_500 : 8_500
 const TIMEOUT_TASK_TERMINAL_WAIT_MS = Math.max(

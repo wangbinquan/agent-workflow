@@ -202,10 +202,46 @@ export function orderL1StartFiles(files: readonly string[]): string[] {
   })
 }
 
-async function runL1Start(registry: ReleaseRegistry): Promise<void> {
+export function parseL1ShardSpec(raw: string | undefined): { shard: number; shards: number } {
+  if (raw === undefined || raw === '') return { shard: 1, shards: 1 }
+  const match = /^(\d+)\/(\d+)$/.exec(raw.trim())
+  if (!match) throw new Error(`Invalid --shard value (expected <k>/<n>): ${raw}`)
+  const shard = Number.parseInt(match[1]!, 10)
+  const shards = Number.parseInt(match[2]!, 10)
+  if (
+    !Number.isSafeInteger(shard) ||
+    !Number.isSafeInteger(shards) ||
+    shards < 1 ||
+    shard < 1 ||
+    shard > shards
+  ) {
+    throw new Error(`Invalid --shard range (expected 1 <= k <= n): ${raw}`)
+  }
+  return { shard, shards }
+}
+
+/**
+ * RFC-705 T3a: Deterministically partition ordered PG-first L1 start files into `shards`
+ * balanced disjoint slices via round-robin so every shard receives an even mix of PG and SQLite
+ * builds.
+ */
+export function selectL1StartShardFiles(
+  files: readonly string[],
+  shard: number,
+  shards: number,
+): string[] {
+  const ordered = orderL1StartFiles(files)
+  if (shards === 1) return ordered
+  return ordered.filter((_, index) => index % shards === shard - 1)
+}
+
+async function runL1Start(
+  registry: ReleaseRegistry,
+  shardSpec: { shard: number; shards: number } = { shard: 1, shards: 1 },
+): Promise<void> {
   if (!process.env.AW_TEST_POSTGRESQL_URL)
     throw new Error('L1 nightly requires the PostgreSQL service; no provider skips')
-  const files = orderL1StartFiles(l1StartFiles(registry))
+  const files = selectL1StartShardFiles(l1StartFiles(registry), shardSpec.shard, shardSpec.shards)
   const logs = join(REPO_ROOT, 'release-upgrade-l1-logs')
   mkdirSync(logs, { recursive: true })
   const results: { file: string; code: number; seconds: number }[] = []
@@ -283,6 +319,7 @@ if (import.meta.main) {
     allowPositionals: true,
     options: {
       tag: { type: 'string' },
+      shard: { type: 'string' },
       'negative-control': { type: 'boolean', default: false },
     },
   })
@@ -319,7 +356,7 @@ if (import.meta.main) {
       `Highest published release below ${values.tag}: ${previous}; registered with seed coverage`,
     )
   } else if (positionals[0] === 'l1-start') {
-    await runL1Start(registry)
+    await runL1Start(registry, parseL1ShardSpec(values.shard))
   } else if (positionals[0] === 'matrix') {
     const matrix = JSON.stringify(nightlyMatrix(registry, values['negative-control']!))
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${matrix}\n`)

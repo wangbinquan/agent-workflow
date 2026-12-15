@@ -7,8 +7,10 @@ import { join } from 'node:path'
 import {
   assertCrossOsNightlyE2ETopology,
   assertE2EShardTopology,
+  assertFullNightlyE2ETopology,
   CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS,
   E2E_SHARD_COUNTS,
+  FULL_NIGHTLY_E2E_SHARD_COUNTS,
   IneligibleE2ETimingSampleError,
   mergeE2ETimings,
   parseRefreshE2ETimingsArgs,
@@ -37,6 +39,7 @@ import {
   assertSuccessfulTimingSource,
   CROSS_OS_NIGHTLY_E2E_TIMING_SOURCES,
   E2E_CI_TIMING_SOURCES,
+  FULL_NIGHTLY_E2E_TIMING_SOURCES,
 } from '../../../scripts/ci/refresh-backend-timings'
 
 const sourceMetadata = {
@@ -857,6 +860,22 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
       runId: 456,
       output: 'out.json',
     })
+    expect(
+      parseRefreshE2ETimingsArgs([
+        '--source=e2e-full-nightly',
+        '--merge-base',
+        'base.json',
+        'dir',
+        '789',
+        'out.json',
+      ]),
+    ).toEqual({
+      sourceKind: 'full-nightly',
+      mergeBasePath: 'base.json',
+      directory: 'dir',
+      runId: 789,
+      output: 'out.json',
+    })
     for (const bad of [
       ['--source=invalid', 'dir', '123', 'out.json'],
       ['--merge-base', '', 'dir', '123', 'out.json'],
@@ -865,6 +884,139 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
     ]) {
       expect(() => parseRefreshE2ETimingsArgs(bad)).toThrow()
     }
+  })
+
+  test('RFC-705 T3b: e2e-full-nightly 4/0/0 refresh validates topology and merges @nightly specs additively without altering pr-full weights', () => {
+    const fullNightlyWorkflow = readFileSync(
+      new URL('../../../.github/workflows/e2e-full-nightly.yml', import.meta.url),
+      'utf8',
+    )
+    expect(FULL_NIGHTLY_E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 0, windows: 0 })
+    expect(assertFullNightlyE2ETopology(fullNightlyWorkflow)).toEqual(FULL_NIGHTLY_E2E_SHARD_COUNTS)
+    expect(() =>
+      assertFullNightlyE2ETopology(
+        fullNightlyWorkflow.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2]'),
+      ),
+    ).toThrow()
+
+    const nightlyTests: DiscoveredE2ETest[] = [
+      {
+        id: 'pr-1',
+        file: 'e2e/main.spec.ts',
+        expectedStatus: 'passed',
+        titlePath: ['e2e/main.spec.ts', 'smoke'],
+      },
+      {
+        id: 'nightly-1',
+        file: 'e2e/nightly-only.spec.ts',
+        expectedStatus: 'passed',
+        titlePath: ['e2e/nightly-only.spec.ts', 'heavy case @nightly'],
+      },
+      {
+        id: 'nightly-2',
+        file: 'e2e/nightly-existing.spec.ts',
+        expectedStatus: 'passed',
+        titlePath: ['e2e/nightly-existing.spec.ts', 'deep sweep @nightly'],
+      },
+      {
+        id: 'mixed-1',
+        file: 'e2e/auth-isolation.spec.ts',
+        expectedStatus: 'passed',
+        titlePath: ['e2e/auth-isolation.spec.ts', 'pr test'],
+      },
+      {
+        id: 'mixed-2',
+        file: 'e2e/auth-isolation.spec.ts',
+        expectedStatus: 'passed',
+        titlePath: ['e2e/auth-isolation.spec.ts', 'nightly test @nightly'],
+      },
+    ]
+    const source: E2ETimingSource = {
+      ...sourceMetadata,
+      shardCounts: FULL_NIGHTLY_E2E_SHARD_COUNTS,
+      sourceWorkflow: 'e2e-full-nightly',
+    }
+    const base: E2ETimings = {
+      version: 1,
+      defaultMs: 60_000,
+      platforms: {
+        linux: {
+          'e2e/main.spec.ts': 123,
+          'e2e/auth-isolation.spec.ts': 456,
+          'e2e/nightly-existing.spec.ts': 777,
+        },
+        macos: { 'e2e/main.spec.ts': 300 },
+        windows: { 'e2e/main.spec.ts': 400 },
+      },
+    }
+    const artifacts: E2ETimingArtifact[] = Array.from({ length: 4 }, (_, index) => {
+      const plan = planE2EShards(
+        nightlyTests,
+        base,
+        'linux',
+        index + 1,
+        4,
+        source.sourceSha,
+        'nightly-full',
+      )
+      const selected = selectedE2ETests(plan)
+      const collector = new E2ETimingCollector(selected)
+      let now = 0
+      for (const t of selected) {
+        collector.begin(t.id, now)
+        now += t.file.includes('nightly') ? 9_500 : 8_888
+        collector.end(t.id, t.expectedStatus, 0, now)
+      }
+      return {
+        name: `e2e-full-timings-Linux-${index + 1}`,
+        plan,
+        timings: {
+          version: 1,
+          measurement: 'first-test-begin-to-last-test-end-per-spec',
+          sourceSha: source.sourceSha,
+          runId: String(source.runId),
+          runAttempt: '1',
+          platform: 'linux',
+          shard: plan.shard,
+          discoveryDigest: plan.discoveryDigest,
+          status: 'passed',
+          ...collector.snapshot(),
+        },
+      }
+    })
+
+    expect(() => mergeE2ETimings(artifacts, source)).toThrow('--merge-base')
+    const merged = mergeE2ETimings(artifacts, source, 60_000, base)
+    expect(merged.provenance.sourceWorkflow).toBe('e2e-full-nightly')
+    expect(merged.provenance.sourceTiers).toEqual({ linux: 'nightly-full' })
+    // Existing pr-full and mixed specs stay completely untouched.
+    expect(merged.platforms.linux['e2e/main.spec.ts']).toBe(123)
+    expect(merged.platforms.linux['e2e/auth-isolation.spec.ts']).toBe(456)
+    // Pure @nightly specs are added / updated.
+    expect(merged.platforms.linux['e2e/nightly-only.spec.ts']).toBe(9_500)
+    expect(merged.platforms.linux['e2e/nightly-existing.spec.ts']).toBe(9_500)
+    // macOS / Windows remain untouched.
+    expect(merged.platforms.macos).toEqual(base.platforms.macos)
+    expect(merged.platforms.windows).toEqual(base.platforms.windows)
+
+    const validRun = {
+      id: sourceMetadata.runId,
+      name: 'e2e-full-nightly',
+      status: 'completed',
+      conclusion: 'success',
+      event: 'schedule',
+      head_branch: 'main',
+      head_sha: sourceMetadata.sourceSha,
+      head_repository: { full_name: sourceMetadata.repository },
+    }
+    expect(
+      assertSuccessfulTimingSource(
+        validRun,
+        sourceMetadata.repository,
+        sourceMetadata.runId,
+        FULL_NIGHTLY_E2E_TIMING_SOURCES,
+      ),
+    ).toBe(sourceMetadata.sourceSha)
   })
 })
 

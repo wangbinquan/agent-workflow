@@ -5,6 +5,7 @@
 // wave 2: timeout isolated from load).
 import { test } from '@playwright/test'
 import { createWebhookRuntimeFailureHarness } from './helpers/rfc294WebhookRuntimeFailures'
+import { runWithConcurrency } from './helpers/workflowMatrix'
 
 test.setTimeout(180_000)
 
@@ -27,15 +28,17 @@ function assertSettled(key: string): void {
   if (!entry.ok) throw entry.error
 }
 
+const SCENARIO_CONCURRENCY = process.platform === 'darwin' ? 3 : 5
+
 test.beforeAll(async () => {
   test.setTimeout(300_000)
   await suite.setup()
-  await Promise.all([
-    settle('timeout', () => suite.runTimeout()),
-    settle('crash', () => suite.runCrashDedupAndRetry()),
-    settle('terminal', () => suite.runTerminalResultError()),
-    settle('empty', () => suite.runEmptyOutput()),
-    settle('wrongNonce', () => suite.runWrongNonce()),
+  await runWithConcurrency(SCENARIO_CONCURRENCY, [
+    () => settle('timeout', () => suite.runTimeout()),
+    () => settle('crash', () => suite.runCrashDedupAndRetry()),
+    () => settle('terminal', () => suite.runTerminalResultError()),
+    () => settle('empty', () => suite.runEmptyOutput()),
+    () => settle('wrongNonce', () => suite.runWrongNonce()),
   ])
 })
 test.afterAll(() => suite.teardown())

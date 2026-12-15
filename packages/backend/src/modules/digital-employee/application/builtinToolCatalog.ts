@@ -66,15 +66,15 @@ const typeRefSchema = z
   .object({ typeId: z.string(), revision: z.number().int().positive() })
   .strict()
 const exactRefSchema = z.object({ id: z.string(), revision: z.number().int().positive() }).strict()
+const declaredContractsSchema = z
+  .array(z.object({ contractId: z.string(), version: z.number().int().positive() }).passthrough())
+  .catch([])
 function digest(value: unknown): string {
   return sha256Hex(canonicalJson(value))
 }
 
 function declaredContracts(value: unknown): readonly { contractId: string; version: number }[] {
-  return z
-    .array(z.object({ contractId: z.string(), version: z.number().int().positive() }).passthrough())
-    .catch([])
-    .parse(value)
+  return declaredContractsSchema.parse(value)
 }
 
 function declaredDispatchRoutes(value: unknown) {
@@ -111,6 +111,44 @@ async function loadDigitalEmployeeBuiltinToolCatalog(input: {
       agent: await input.agentTemplates.get(agentId),
     })),
   )
+  // RFC-705 T2c: Pre-project immutable per-agent metadata once before the
+  // (descriptor x workItem x role x agent) Cartesian loop so Zod parsing,
+  // dispatch route normalization, and implementation digests do not repeat ~30x per agent.
+  const preparedBuiltinAgents = builtinAgents.flatMap(({ agentId, agent }) => {
+    if (agent === null || agent.builtin !== true || agent.visibility !== 'public') return []
+    const template = agent.frontmatterExtra.digitalEmployeeTemplate
+    if (typeof template !== 'string') return []
+    const presentation = input.templateHelpers.digitalEmployeeAgentToolPresentation(template)
+    if (presentation === null) return []
+    const builtinConfiguration =
+      input.templateHelpers.digitalEmployeeBuiltinToolConfiguration(agentId)
+    const dispatchRouteDefinitions = declaredDispatchRoutes(
+      agent.frontmatterExtra.dispatchRouteDefinitions ??
+        builtinConfiguration?.dispatchRouteDefinitions,
+    )
+    const declared = declaredContracts(agent.frontmatterExtra.executionContracts)
+    const declaredKeySet = new Set(
+      declared.map((candidate) => `${candidate.contractId}@${candidate.version}`),
+    )
+    const outputSet = new Set(agent.outputs)
+    const implementation = {
+      kind: 'agent' as const,
+      agentRef: { id: agent.id, revision: agent.updatedAt },
+    }
+    const implementationDigest = digest(implementation)
+    return [
+      {
+        agent,
+        presentation,
+        selection: presentation.selection,
+        dispatchRouteDefinitions,
+        declaredKeySet,
+        outputSet,
+        implementation,
+        implementationDigest,
+      },
+    ]
+  })
   const prefix = 'platform:employee-tool:'
   const parseIdentity = (toolId: string) => {
     if (!toolId.startsWith(prefix)) return null
@@ -157,93 +195,85 @@ async function loadDigitalEmployeeBuiltinToolCatalog(input: {
           item.humanReview?.planningRoleRef === role.roleRef
             ? item.humanReview.artifactPort
             : 'agent-result'
-        return builtinAgents.flatMap(({ agentId, agent }) => {
-          if (agent === null || agent.builtin !== true || agent.visibility !== 'public') return []
-          const template = agent.frontmatterExtra.digitalEmployeeTemplate
-          if (typeof template !== 'string') return []
-          const builtinConfiguration =
-            input.templateHelpers.digitalEmployeeBuiltinToolConfiguration(agentId)
-          const dispatchRouteDefinitions = declaredDispatchRoutes(
-            agent.frontmatterExtra.dispatchRouteDefinitions ??
-              builtinConfiguration?.dispatchRouteDefinitions,
-          )
-          if (item.orderedDispatchAuthoring != null && dispatchRouteDefinitions === undefined) {
-            return []
-          }
-          const presentation = input.templateHelpers.digitalEmployeeAgentToolPresentation(template)
-          if (presentation === null) return []
-          const selection = presentation.selection
-          const declared = declaredContracts(agent.frontmatterExtra.executionContracts)
-          const compatible = declared.some(
-            (candidate) =>
-              candidate.contractId === workContractRef.contractId &&
-              candidate.version === workContractRef.version,
-          )
-          if (!compatible || !agent.outputs.includes(expectedOutputPort)) return []
-          const implementation = {
-            kind: 'agent' as const,
-            agentRef: { id: agent.id, revision: agent.updatedAt },
-          }
-          const checks = [
-            {
-              code: 'platform-agent-exact-revision',
-              ok: true,
-              detail: `${agent.id}@${agent.updatedAt}`,
-            },
-            {
-              code: 'platform-agent-contract',
-              ok: true,
-              detail: `${agent.name} declares ${contract.contractId}@${contract.version} and publishes ${expectedOutputPort}`,
-            },
-          ]
-          const receiptCore = {
-            schemaVersion: 1 as const,
-            status: 'valid' as const,
-            contractRef: workContractRef,
-            implementationDigest: digest(implementation),
-            checks,
-            checkedAt: agent.updatedAt,
-          }
-          const content = {
-            schemaVersion: 1 as const,
-            typeRef: descriptor.typeRef,
-            workItemRef: item.workItemRef,
-            workContractRef,
-            roleRef: role.roleRef,
-            displayName: presentation.zh,
-            description: agent.description,
+        return preparedBuiltinAgents.flatMap(
+          ({
+            agent,
+            presentation,
+            selection,
+            dispatchRouteDefinitions,
+            declaredKeySet,
+            outputSet,
             implementation,
-            connectionRef: null,
-            ...(item.orderedDispatchAuthoring == null
-              ? {}
-              : { dispatchRouteDefinitions: dispatchRouteDefinitions! }),
-            ...(dispatchSources.length === 0
-              ? {}
-              : {
-                  acceptedDispatchRoutes: dispatchSources.map((source) => ({
-                    classifierWorkItemRef: source.workItemRef,
-                    routeRefs: ['*'],
-                  })),
-                }),
-          }
-          const id = `${prefix}${descriptor.typeRef.typeId}:${descriptor.typeRef.revision}:${item.workItemRef}:${agent.id}`
-          return [
-            {
-              id,
+            implementationDigest,
+          }) => {
+            if (item.orderedDispatchAuthoring != null && dispatchRouteDefinitions === undefined) {
+              return []
+            }
+            const compatible = declaredKeySet.has(
+              `${workContractRef.contractId}@${workContractRef.version}`,
+            )
+            if (!compatible || !outputSet.has(expectedOutputPort)) return []
+            const checks = [
+              {
+                code: 'platform-agent-exact-revision',
+                ok: true,
+                detail: `${agent.id}@${agent.updatedAt}`,
+              },
+              {
+                code: 'platform-agent-contract',
+                ok: true,
+                detail: `${agent.name} declares ${contract.contractId}@${contract.version} and publishes ${expectedOutputPort}`,
+              },
+            ]
+            const receiptCore = {
+              schemaVersion: 1 as const,
+              status: 'valid' as const,
+              contractRef: workContractRef,
+              implementationDigest,
+              checks,
+              checkedAt: agent.updatedAt,
+            }
+            const content = {
+              schemaVersion: 1 as const,
               typeRef: descriptor.typeRef,
               workItemRef: item.workItemRef,
-              content,
-              validationReceipt: { ...receiptCore, receiptDigest: digest(receiptCore) },
-              publishedRevision: agent.updatedAt,
-              ownerUserId: agent.ownerUserId,
-              createdAt: agent.createdAt,
-              updatedAt: agent.updatedAt,
-              retiredAt: null,
-              origin: 'platform' as const,
-              selection,
-            },
-          ]
-        })
+              workContractRef,
+              roleRef: role.roleRef,
+              displayName: presentation.zh,
+              description: agent.description,
+              implementation,
+              connectionRef: null,
+              ...(item.orderedDispatchAuthoring == null
+                ? {}
+                : { dispatchRouteDefinitions: dispatchRouteDefinitions! }),
+              ...(dispatchSources.length === 0
+                ? {}
+                : {
+                    acceptedDispatchRoutes: dispatchSources.map((source) => ({
+                      classifierWorkItemRef: source.workItemRef,
+                      routeRefs: ['*'],
+                    })),
+                  }),
+            }
+            const id = `${prefix}${descriptor.typeRef.typeId}:${descriptor.typeRef.revision}:${item.workItemRef}:${agent.id}`
+            return [
+              {
+                id,
+                typeRef: descriptor.typeRef,
+                workItemRef: item.workItemRef,
+                content,
+                validationReceipt: { ...receiptCore, receiptDigest: digest(receiptCore) },
+                publishedRevision: agent.updatedAt,
+                ownerUserId: agent.ownerUserId,
+                createdAt: agent.createdAt,
+                updatedAt: agent.updatedAt,
+                retiredAt: null,
+                origin: 'platform' as const,
+                selection,
+              },
+            ]
+          },
+        )
       })
     }),
   )

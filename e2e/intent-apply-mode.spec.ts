@@ -23,9 +23,9 @@
 //   routes/intent.detail.tsx:1444-1463          Apply mode 分段控件（仅 update op）
 //   services/intent/resolveChangeset.ts:466-474 copy ⇒ 铸新 id；modify ⇒ 沿用原 id
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedIntentTest as test, type DaemonHandle } from './shared-intent-fixture'
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
@@ -55,15 +55,8 @@ interface AgentRow {
 
 const listAgents = (): Promise<AgentRow[]> => api<AgentRow[]>('/api/agents')
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({
-    stubMode: 'intent',
-    extraEnv: { STUB_INTENT_VARIANT: 'update' },
-  })
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ intentDaemon }) => {
+  daemon = intentDaemon
 })
 
 async function seedAgent(name: string): Promise<AgentRow> {
@@ -104,7 +97,7 @@ async function draftUpdateFor(page: Page, target: AgentRow): Promise<void> {
   await dialog
     .getByTestId('intent-create-dialog')
     .getByTestId('intent-create-message')
-    .fill(`rework rfc319-target:${target.name}`)
+    .fill(`rework rfc319-target:${target.name} <!-- stub-variant:update -->`)
   await dialog.getByRole('button', { name: 'Start building' }).click()
   await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
   await expect(page.getByTestId('intent-draft')).toBeVisible({ timeout: 60_000 })

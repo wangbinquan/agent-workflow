@@ -10,9 +10,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { Route as RootRoute } from '../src/routes/__root'
+import { TourProvider } from '../src/components/tour/SpotlightTour'
 import { IndexRoute as agentsIndexRoute, Route as agentsRoute } from '../src/routes/agents'
 import { Route as agentDetailRoute } from '../src/routes/agents.detail'
 import { Route as agentNewRoute } from '../src/routes/agents.new'
@@ -184,9 +191,35 @@ function renderAgents(
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
   seedFullAccessActor(qc)
-  const tree = RootRoute.addChildren([
-    agentsRoute.addChildren([agentNewRoute, agentDetailRoute, agentsIndexRoute]),
-  ])
+  const lightRoot = createRootRoute({
+    component: () => (
+      <TourProvider pathname="/agents">
+        <Outlet />
+      </TourProvider>
+    ),
+  })
+  const layoutRoute = createRoute({
+    getParentRoute: () => lightRoot,
+    path: '/agents',
+    component: agentsRoute.options.component,
+  })
+  const newRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/new',
+    component: agentNewRoute.options.component,
+  })
+  const detailRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/$id',
+    component: agentDetailRoute.options.component,
+    remountDeps: agentDetailRoute.options.remountDeps,
+  })
+  const indexRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/',
+    component: agentsIndexRoute.options.component,
+  })
+  const tree = lightRoot.addChildren([layoutRoute.addChildren([newRoute, detailRoute, indexRoute])])
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [initial] }),

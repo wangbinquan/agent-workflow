@@ -200,7 +200,44 @@ jobs:
       - name: Install Playwright webkit system deps (cache hit, Linux only)
         if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
         shell: bash
-        run: bunx playwright install-deps webkit
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          need_install_deps=0
+          webkit_dirs=("$PLAYWRIGHT_BROWSERS_PATH"/webkit-*)
+          if [ "${#webkit_dirs[@]}" -eq 0 ]; then
+            need_install_deps=1
+          else
+            for webkit_dir in "${webkit_dirs[@]}"; do
+              for flavor in minibrowser-gtk minibrowser-wpe; do
+                flavor_dir="${webkit_dir}/${flavor}"
+                mini_bin="${flavor_dir}/MiniBrowser"
+                if [ ! -x "$mini_bin" ]; then
+                  need_install_deps=1
+                  break 2
+                fi
+                lib_path="${flavor_dir}/sys/lib:${flavor_dir}/lib"
+                if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+                  lib_path="${lib_path}:${LD_LIBRARY_PATH}"
+                fi
+                BINS=("$mini_bin")
+                for extra in "${flavor_dir}/WebKitWebProcess" "${flavor_dir}/WebKitNetworkProcess"; do
+                  if [ -x "$extra" ]; then
+                    BINS+=("$extra")
+                  fi
+                done
+                if ! ldd_out=$(LD_LIBRARY_PATH="$lib_path" LC_ALL=C ldd "${BINS[@]}" 2>&1) || [[ "$ldd_out" == *"not found"* ]]; then
+                  need_install_deps=1
+                  break 2
+                fi
+              done
+            done
+          fi
+          if [ "$need_install_deps" -ne 0 ]; then
+            bunx playwright install-deps webkit
+          else
+            echo "All Playwright WebKit GTK/WPE shared libraries already satisfied on runner image; skipping install-deps."
+          fi
 
       - name: Plan e2e shard (webkit, shard ${{ matrix.shard }}/4)
         env:

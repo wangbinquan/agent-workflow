@@ -71,15 +71,39 @@ export async function pgSnapshot(
     return Number.isSafeInteger(number) ? number : BigInt(String(value))
   }
   const result: Snapshot = new Map()
+  // RFC-705 T2a: Batched `UNION ALL EXISTS` pre-probe skips `SELECT *` on empty tables while
+  // still inserting `[]` for every table so Snapshot key sets remain 100% identical.
+  const nonEmpty = new Set<string>()
+  for (let offset = 0; offset < tables.length; offset += 64) {
+    const batch = tables.slice(offset, offset + 64)
+    const probeRows = await sql.unsafe<{ full_name: string; present: boolean }[]>(
+      batch
+        .map(
+          (table, idx) =>
+            `SELECT $${idx + 1}::text AS full_name, EXISTS (SELECT 1 FROM ${q(table.table_schema)}.${q(table.table_name)}) AS present`,
+        )
+        .join(' UNION ALL '),
+      batch.map((table) => `${table.table_schema}.${table.table_name}`),
+    )
+    for (const row of probeRows) {
+      if (row.present) nonEmpty.add(row.full_name)
+    }
+  }
   for (const table of tables) {
+    const name = `${table.table_schema}.${table.table_name}`
+    const mappedName =
+      table.table_schema === 'agent_workflow_meta'
+        ? `aw_meta_${table.table_name}`
+        : table.table_name
+    if (!nonEmpty.has(name)) {
+      result.set(mappedName, [])
+      continue
+    }
     const rows = await sql.unsafe<Row[]>(
       `SELECT * FROM ${q(table.table_schema)}.${q(table.table_name)} t ORDER BY to_jsonb(t)::text COLLATE "C", ctid`,
     )
-    const name = `${table.table_schema}.${table.table_name}`
     result.set(
-      table.table_schema === 'agent_workflow_meta'
-        ? `aw_meta_${table.table_name}`
-        : table.table_name,
+      mappedName,
       options.sqlitePhysical
         ? rows.map((row) =>
             Object.fromEntries(

@@ -5,6 +5,35 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import type { Reporter, TestModule } from 'vitest/node'
 
+/**
+ * RFC-705 T1c: Record complete module execution cost (`prepare + collect + setup + duration`)
+ * while intentionally excluding `environmentSetupDuration` so `DOM_ISOLATED_ENV_OVERHEAD_MS`
+ * in `weightedShardLogic.ts` is never double-counted after timings refreshes.
+ */
+export function extractModuleDurationMs(
+  diag:
+    | {
+        readonly duration?: number
+        readonly collectDuration?: number
+        readonly setupDuration?: number
+        readonly prepareDuration?: number
+      }
+    | null
+    | undefined,
+): number {
+  if (!diag) return 1
+  const parts = [diag.duration, diag.collectDuration, diag.setupDuration, diag.prepareDuration]
+  let total = 0
+  let hasFinite = false
+  for (const part of parts) {
+    if (typeof part === 'number' && Number.isFinite(part) && part > 0) {
+      total += part
+      hasFinite = true
+    }
+  }
+  return hasFinite ? Math.max(1, Math.round(total)) : 1
+}
+
 export class FrontendTimingReporter implements Reporter {
   private readonly outPath: string
   private readonly repoRoot: string
@@ -18,11 +47,7 @@ export class FrontendTimingReporter implements Reporter {
     const files: Record<string, number> = {}
     for (const mod of testModules) {
       if (mod.state() !== 'passed') continue
-      const diag = mod.diagnostic()
-      const duration =
-        typeof diag?.duration === 'number' && Number.isFinite(diag.duration)
-          ? Math.max(1, Math.round(diag.duration))
-          : 1
+      const duration = extractModuleDurationMs(mod.diagnostic())
       const rel = relative(this.repoRoot, mod.moduleId).replaceAll('\\', '/')
       if (!rel || rel.startsWith('..')) continue
       files[rel] = duration

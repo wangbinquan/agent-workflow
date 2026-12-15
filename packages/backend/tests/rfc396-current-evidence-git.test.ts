@@ -2,7 +2,8 @@
 // verified tree. Exercise the real Git candidate adapter and evidence projection;
 // the retained execution bindings below are fixtures, not profile executions.
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
-import { expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -58,6 +59,7 @@ function commit(repository: string, content: string, message: string) {
 }
 
 describeEachProvider('RFC-396 published evidence uses the actual Git tree', (harness) => {
+  const scopedSpy = useScopedSpy()
   test('baseline advancement preserves only matching evidence and later file, environment and design drift invalidate it', async () => {
     const root = mkdtempSync(join(tmpdir(), 'rfc396-current-evidence-'))
     const stages: Stage[] = []
@@ -187,18 +189,21 @@ describeEachProvider('RFC-396 published evidence uses the actual Git tree', (har
       type Continuation = Awaited<ReturnType<typeof graph.care.continuationWorkspace>>
       let continuation: Continuation = null
       const spies = [
-        spyOn(graph.commands, 'document').mockImplementation(f.commands.document),
-        spyOn(graph.commands, 'basis').mockImplementation(f.commands.basis),
-        spyOn(graph.workspace, 'state').mockResolvedValue({
+        scopedSpy.spy(graph.commands, 'document').mockImplementation(f.commands.document),
+        scopedSpy.spy(graph.commands, 'basis').mockImplementation(f.commands.basis),
+        scopedSpy.spy(graph.workspace, 'state').mockResolvedValue({
           workspacePath: graphWorkspace,
           baselineRepoPath: repository,
           baseline,
           targetBranch: 'main',
           remoteHeadSha: baseline.commitSha,
         }),
-        spyOn(graph.care, 'continuationWorkspace').mockImplementation(async () => continuation),
+        scopedSpy
+          .spy(graph.care, 'continuationWorkspace')
+          .mockImplementation(async () => continuation),
       ]
-      restore.push(...spies.map((spy) => () => spy.mockRestore()))
+      restore.push(() => scopedSpy.restore())
+      void spies
       function published(current: typeof initial): NonNullable<Continuation> {
         return {
           workspacePath: careWorkspace,

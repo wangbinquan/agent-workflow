@@ -59,6 +59,7 @@ describe.skipIf(!RUN_GIT_NETWORK)('probe against real HTTP MCP fixture', () => {
   // describe being skipped).
   beforeAll(() => {
     server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0, // pick a free port
       async fetch(req) {
         const url = new URL(req.url)
@@ -134,7 +135,7 @@ describe.skipIf(!RUN_GIT_NETWORK || HTTP_PROXY_CONFIGURED)(
 
     test('refused connection → connect-failed (not internal-error)', async () => {
       // Bind to grab a free port, then release it so the connect is refused.
-      const dead = Bun.serve({ port: 0, fetch: () => new Response('ok') })
+      const dead = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('ok') })
       const deadPort = dead.port
       if (deadPort === undefined) throw new Error('Bun.serve did not assign a port')
       dead.stop(true)
@@ -146,6 +147,7 @@ describe.skipIf(!RUN_GIT_NETWORK || HTTP_PROXY_CONFIGURED)(
 
     test('server answering 401 → auth-required + errorDetail.httpStatus=401', async () => {
       const unauthorized = Bun.serve({
+        hostname: '127.0.0.1',
         port: 0,
         fetch: () => new Response('Unauthorized', { status: 401 }),
       })

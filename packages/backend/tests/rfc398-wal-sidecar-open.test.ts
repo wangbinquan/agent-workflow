@@ -1,6 +1,7 @@
 // RFC-398-T1 / §5 and §7.6: every disk reader handles missing WAL sidecars without changing source bytes.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { Database } from 'bun:sqlite'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -73,7 +74,7 @@ const generationId = 'dbg_rfc398_wal_fixture'
 const directories: string[] = []
 let templates: string
 let manifest: SupportedSourceManifest
-const previousHome = process.env.AGENT_WORKFLOW_HOME
+const scopedEnv = useScopedEnv()
 
 function directory() {
   const path = mkdtempSync(join(tmpdir(), 'aw-rfc398-wal-'))
@@ -159,8 +160,7 @@ beforeAll(async () => {
   manifest = await loadSupportedSourceManifest()
 }, 90_000)
 afterEach(() => {
-  if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousHome
+  scopedEnv.restore()
   for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 afterAll(() => {
@@ -422,7 +422,7 @@ test('databaseProviderRuntime quick_check and history read finish before the fir
 test('doctorDiagnostics credentials, integrity and lifecycle readers use the published WAL database', async () => {
   const f = fixture('epoch2')
   publish(f.home)
-  process.env.AGENT_WORKFLOW_HOME = f.home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', f.home)
   // RFC-664: source control's sealed repository URL read, as bootstrap binds it for the doctor.
   const repositories = { listSealedUrls: listSealedRepositoryUrls }
   expect(await checkSealedCredentials(repositories)).toMatchObject({

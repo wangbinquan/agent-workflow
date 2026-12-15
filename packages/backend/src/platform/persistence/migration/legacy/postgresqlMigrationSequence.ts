@@ -468,7 +468,40 @@ function requireSequence(condition: unknown, message: string): asserts condition
   if (!condition) throw new PostgresqlMigrationSequenceError(message)
 }
 
+function isSchemaStatement(value: unknown): value is PostgresqlSchemaStatement {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    typeof (value as Record<string, unknown>).kind === 'string' &&
+    typeof (value as Record<string, unknown>).logicalId === 'string' &&
+    typeof (value as Record<string, unknown>).sql === 'string'
+  )
+}
+
+function sameSchemaStatement(a: PostgresqlSchemaStatement, b: PostgresqlSchemaStatement): boolean {
+  if (a === b) return true
+  if (a.kind !== b.kind || a.logicalId !== b.logicalId || a.sql !== b.sql) return false
+  return Object.keys(a).length === 3 && Object.keys(b).length === 3
+}
+
 function exact(actual: unknown, expected: unknown, message: string): void {
+  if (actual === expected) return
+  if (isSchemaStatement(actual) && isSchemaStatement(expected)) {
+    if (sameSchemaStatement(actual, expected)) return
+  } else if (Array.isArray(actual) && Array.isArray(expected)) {
+    if (
+      actual.length === expected.length &&
+      actual.every(
+        (item, idx) =>
+          isSchemaStatement(item) &&
+          isSchemaStatement(expected[idx]) &&
+          sameSchemaStatement(item, expected[idx] as PostgresqlSchemaStatement),
+      )
+    ) {
+      return
+    }
+  }
   requireSequence(canonicalSchemaJson(actual) === canonicalSchemaJson(expected), message)
 }
 
@@ -927,6 +960,7 @@ function appendLogicalColumns(
   contract: LogicalSchemaContract,
   additions: readonly LogicalColumnAddition[],
 ): LogicalSchemaContract {
+  if (additions.length === 0) return contract
   for (const addition of additions) {
     const table = contract.tables.find((candidate) => candidate.id === addition.tableId)
     const column = addition.column
@@ -1045,6 +1079,7 @@ function appendLogicalIndexes(
   additions: readonly LogicalIndexAddition[],
   columns: readonly LogicalColumnAddition[] = [],
 ): LogicalSchemaContract {
+  if (additions.length === 0) return contract
   for (const addition of additions) {
     const table = contract.tables.find((candidate) => candidate.id === addition.tableId)
     requireSequence(
@@ -1095,6 +1130,7 @@ function appendLogicalTables(
   contract: LogicalSchemaContract,
   additions: readonly LogicalTableAddition[],
 ): LogicalSchemaContract {
+  if (additions.length === 0) return contract
   const names = new Set(contract.tables.map((table) => table.id))
   for (const { table } of additions) {
     requireSequence(!names.has(table.id), 'table addition duplicates an existing table')
@@ -1747,13 +1783,10 @@ function applyPostgresqlIndexUpgrade(
   const predicateReplacedByKey = new Map(
     indexPredicateReplacements.map((item) => [`index:${item.logicalId}`, item]),
   )
+  const projected = buildPostgresqlSchemaPlan(contract)
   exact(
     indexPredicateReplacements,
-    indexPredicateStatements(
-      previous.plan,
-      buildPostgresqlSchemaPlan(contract),
-      logicalIndexPredicates,
-    ),
+    indexPredicateStatements(previous.plan, projected, logicalIndexPredicates),
     'index predicate statements differ from their exact projection',
   )
   const sourceReplacedByKey = new Map(
@@ -1761,10 +1794,8 @@ function applyPostgresqlIndexUpgrade(
   )
   const columnTableIds = new Set(logicalColumns.map((column) => column.tableId))
   const columnReplacedByKey = new Map(
-    buildPostgresqlSchemaPlan(contract)
-      .statements.filter(
-        (statement) => statement.kind === 'table' && columnTableIds.has(statement.logicalId),
-      )
+    projected.statements
+      .filter((statement) => statement.kind === 'table' && columnTableIds.has(statement.logicalId))
       .map((statement) => [statementKey(statement), statement]),
   )
   const original = retainedStatements(previous, retiredTables).map((statement) => {
@@ -1814,7 +1845,6 @@ function applyPostgresqlIndexUpgrade(
   }
   const plan = { ...planBody, digest: postgresqlMigrationDigest(planBody) }
   requireSequence(plan.digest === step.to.planDigest, 'upgrade target plan digest differs')
-  const projected = buildPostgresqlSchemaPlan(contract)
   const oldStatements = new Map(
     previous.plan.statements.map((statement) => [statementKey(statement), statement]),
   )

@@ -20,31 +20,41 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { Route as PageRoute } from '../src/routes/memory.distill-jobs.$jobId'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 import '../src/i18n'
 
 // Keep the account role fixed as `user` while toggling only the effective
 // capability. This proves the component does not infer authority from role.
-vi.mock('../src/hooks/useActor', () => ({
-  usePermission: (permission: string) =>
-    permission === 'memory-distill-jobs:manage' && mockCanManageDistillJobs,
-  useActor: () => ({
-    data: { user: { role: 'user' } },
-    error: null,
-    isLoading: false,
-    refetch: vi.fn(),
-  }),
-}))
 let mockCanManageDistillJobs = true
 
-// Mock the WS hook so the route doesn't try to open a real socket.
-vi.mock('../src/hooks/useMemoryDistillJobWs', () => ({
-  useMemoryDistillJobWs: () => undefined,
-}))
+function makeActor(canManageDistillJobs: boolean) {
+  return {
+    user: {
+      id: 'u1',
+      username: 'u1',
+      displayName: 'U1',
+      role: 'user',
+      status: 'active',
+    },
+    profile: {
+      displayName: 'U1',
+      gitName: 'U1',
+      email: 'u1@example.test',
+      gitCommitIdentity: { name: 'U1', email: 'u1@example.test' },
+    },
+    source: 'session',
+    permissions: canManageDistillJobs ? ['memory-distill-jobs:manage'] : [],
+    linkedIdentities: [],
+    pats: [],
+  }
+}
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
   mockCanManageDistillJobs = true
+  installMockWebSocket()
 })
 
 afterEach(() => {
@@ -52,14 +62,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function loadRoutePage() {
-  // Import here so module-level mocks are in place.
-  const mod = await import('../src/routes/memory.distill-jobs.$jobId')
-  return mod.Route
-}
-
 async function renderRoute(jobId: string) {
-  const PageRoute = await loadRoutePage()
   const rootRoute = createRootRoute({ component: () => <Outlet /> })
   const child = createRoute({
     getParentRoute: () => rootRoute,
@@ -70,7 +73,10 @@ async function renderRoute(jobId: string) {
     routeTree: rootRoute.addChildren([child]),
     history: createMemoryHistory({ initialEntries: [`/memory/distill-jobs/${jobId}`] }),
   })
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  qc.setQueryData(['auth', 'me', 'tok'], makeActor(mockCanManageDistillJobs))
   render(
     <QueryClientProvider client={qc}>
       <RouterProvider router={router} />

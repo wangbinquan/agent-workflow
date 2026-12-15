@@ -28,7 +28,9 @@ import { withO2Closure } from './helpers/o2Closure'
 import { readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { launchTestTaskWithLocalRepo as launchTestTaskWithLocalRepoBase } from './helpers/productionTaskLaunch'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,7 +43,7 @@ import { makeVersionedStubOpencode } from './fixtures/versionedStubOpencode'
 import { addReviewComment } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
-import { runTestGit } from './helpers/testCommand'
+import { runTestGit } from './helpers/testGit'
 import { reenterScheduler } from './reenter-scheduler'
 import {
   createTaskExecutionTestTopology,
@@ -53,7 +55,8 @@ const GIT_TIMEOUT_MS = 10_000
 const NODE_TIMEOUT_MS = 10_000
 const FLOW_TIMEOUT_MS = 20_000
 
-setDefaultTimeout(FLOW_TIMEOUT_MS + 10_000)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS + 10_000)
+const scopedEnv = useScopedEnv()
 
 async function git(...args: string[]): Promise<void> {
   await runTestGit(args, GIT_TIMEOUT_MS)
@@ -107,7 +110,6 @@ async function buildHarness(): Promise<Harness> {
   const repoPath = join(tmp, 'repo')
   const db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
-  const previousAppHome = process.env.AGENT_WORKFLOW_HOME
 
   await git('-C', tmp, 'init', '-b', 'main')
   mkdirSync(repoPath, { recursive: true })
@@ -173,7 +175,7 @@ async function buildHarness(): Promise<Harness> {
     },
   })
 
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
   const task = await launchTestTaskWithLocalRepo(
     {
@@ -211,8 +213,6 @@ async function buildHarness(): Promise<Harness> {
         db.$client.close()
       } finally {
         rmSync(tmp, { recursive: true, force: true })
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
       }
     },
   }
@@ -232,6 +232,7 @@ describe('RFC-005 review iterate — comments reach the upstream re-run prompt',
     if (watchdog !== undefined) clearTimeout(watchdog)
     abortAllActiveTasks('test-cleanup')
     await cleanupHarness?.()
+    scopedEnv.restore()
   })
 
   test('comment + iterate + resume scheduler → new designer prompt contains the comment text', async () => {

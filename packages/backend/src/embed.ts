@@ -17,6 +17,7 @@ import {
   MIGRATION_FILES,
   POSTGRESQL_MIGRATION_BUNDLE_DIGEST,
   POSTGRESQL_MIGRATION_FILES,
+  SQLITE_MIGRATION_BUNDLE_DIGEST,
 } from './embed.generated'
 
 export { IS_EMBEDDED }
@@ -40,6 +41,10 @@ export function countEmbeddedSqlMigrations(): number {
 
 export function countEmbeddedPostgresqlSqlMigrations(): number {
   return countSqlFiles(POSTGRESQL_MIGRATION_FILES)
+}
+
+export function embeddedSqliteMigrationBundleDigest(): string {
+  return SQLITE_MIGRATION_BUNDLE_DIGEST
 }
 
 export function embeddedPostgresqlMigrationBundleDigest(): string {

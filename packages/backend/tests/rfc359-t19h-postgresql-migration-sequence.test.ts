@@ -3,7 +3,8 @@
 // PostgreSQL DDL, transaction rollback and boot resumption have separate coverage.
 
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
-import { afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { createHash } from 'node:crypto'
 import {
   cpSync,
@@ -70,7 +71,7 @@ import {
 // 因此给整份文件一个显式的宽预算（而不是给撞红的那一条单独放宽）：断言一条没动、
 // 全部照跑，只是不再拿「runner 那天忙不忙」当判据。下次再有人追加迁移，不会换一条
 // 用例重新撞线。
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 
 const committedFolder = resolve(import.meta.dir, '..', 'db', 'postgresql-migrations')
 const roots: string[] = []

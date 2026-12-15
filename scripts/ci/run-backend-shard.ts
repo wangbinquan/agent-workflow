@@ -21,6 +21,7 @@ import {
   filterBackendTestsByTier,
   isValidBackendTestPath,
   loadBackendTimingWeights,
+  MEMORY_HEAVY_BACKEND_TEST_FILES,
   parseBackendTestTier,
   parseShardSpec,
   planBackendShards,
@@ -30,11 +31,13 @@ import {
   isKnownPureSqliteBackendTest,
   isMigrationPgEachProviderBatchFile,
   isMigrationPgV2V3BatchFile,
+  isPureSqliteMigrationUnitBatchFile,
   isPureSqliteUnitBatchFile,
   isSqliteAppCorpusClusterFile,
   isSqliteGitHttpBatchFile,
   isSqliteGitSubprocessBatchFile,
   isSqliteInMemoryCorpusClusterFile,
+  isSqliteLoopbackHttpBatchFile,
   partitionBackendCoreChannels,
   SHARED_CORPUS_CLUSTER_FILES,
 } from './backend-shared-pool'
@@ -530,10 +533,9 @@ export interface ShardExecutionUnit {
  * 3,402 MB), the next is `rfc294-architecture-preflight` with 1,722 MB, and 16 more lie between
  * 1.0 and 1.25 GB. How to repeat the measurement is in docs/dev-gotchas.md.
  */
-export const MEMORY_HEAVY_BACKEND_TEST_FILES: readonly string[] = Object.freeze([
-  'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
-  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
-])
+// RFC-705 T1e: Re-exported from `./backend-shards` to avoid circular imports while keeping
+// every existing consumer and contract test import path intact.
+export { MEMORY_HEAVY_BACKEND_TEST_FILES }
 
 /**
  * Below this much RAM a memory-heavy file gets the machine to itself. GitHub's macOS runner has
@@ -624,18 +626,23 @@ export function isHighMemoryExecutionUnit(unit: ShardExecutionUnit): boolean {
 export const SHARED_READONLY_REGULAR_TARGET_FILES = 60
 export const SHARED_READONLY_CORPUS_TARGET_FILES = 85
 export const SHARED_READONLY_CORPUS_MAX_CHUNKS = 2
+export const SQLITE_APP_CORPUS_MAX_CHUNKS = 2
 export const SHARED_SQLITE_APP_CORPUS_SPLIT_THRESHOLD_MS = 45_000
 export const ISOLATED_PG_SINGLE_FILE_THRESHOLD_MS = 5_000
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
-const SQLITE_APP_CHUNK_TARGET_FILES = 35
+export const SQLITE_APP_CHUNK_TARGET_FILES = 55
 const SHARED_PG_BATCH_TARGET_FILES = 14
 export const SHARED_SQLITE_RELEASE_MATRIX_BATCH_TARGET_FILES = 2
+export const SHARED_PURE_SQLITE_MIGRATION_UNIT_BATCH_TARGET_FILES = 20
 export const SHARED_SQLITE_GIT_HTTP_BATCH_TARGET_FILES = 8
 export const SHARED_SQLITE_GIT_SUBPROCESS_BATCH_TARGET_FILES = 12
+export const SHARED_SQLITE_LOOPBACK_HTTP_BATCH_TARGET_FILES = 6
 export const SHARED_PG_MIGRATION_V2_V3_BATCH_TARGET_FILES = 4
 export const SHARED_PG_MIGRATION_EACH_PROVIDER_BATCH_TARGET_FILES = 6
+const SHARED_PURE_SQLITE_MIGRATION_UNIT_TIMEOUT_MS = 60_000
 const SHARED_SQLITE_GIT_HTTP_TIMEOUT_MS = 30_000
 const SHARED_SQLITE_GIT_SUBPROCESS_TIMEOUT_MS = 30_000
+const SHARED_SQLITE_LOOPBACK_HTTP_TIMEOUT_MS = 30_000
 const SHARED_PG_MIGRATION_V2_V3_TIMEOUT_MS = 120_000
 const SHARED_PG_MIGRATION_EACH_PROVIDER_TIMEOUT_MS = 120_000
 
@@ -732,12 +739,15 @@ export function splitAppClusteredChunks(
   if (corpusFiles.length > 0) {
     const corpusWeightMs = corpusFiles.reduce((sum, file) => sum + weightOf(file), 0)
     const baseCorpusChunks = Math.max(1, Math.ceil(corpusFiles.length / targetFiles))
-    // RFC-704 T1a: Split heavy app corpus blocks (> 45s across >= 2 files) into at most 2
-    // balanced LPT chunks so a single app corpus batch does not dominate Shard 3 wall time.
-    const corpusChunkCount =
+    // RFC-704 T1a / RFC-705 T1e: Split heavy app corpus blocks (> 45s across >= 2 files) into
+    // at most `SQLITE_APP_CORPUS_MAX_CHUNKS` (2) balanced LPT chunks so a single app corpus batch
+    // does not dominate Shard 3 wall time without fragmenting into 3+ cold Bun processes.
+    const corpusChunkCount = Math.min(
+      SQLITE_APP_CORPUS_MAX_CHUNKS,
       corpusFiles.length >= 2 && corpusWeightMs > SHARED_SQLITE_APP_CORPUS_SPLIT_THRESHOLD_MS
         ? Math.max(baseCorpusChunks, 2)
-        : baseCorpusChunks
+        : baseCorpusChunks,
+    )
     chunks.push(...splitFilesLpt(corpusFiles, weights, corpusChunkCount, defaultWeightMs))
   }
   if (regularFiles.length > 0) {
@@ -850,8 +860,10 @@ export function buildShardExecutionUnits(options: {
   const allowSharedPgDualEngineBatches =
     tier === 'all' && hasPostgresqlUrl && env.AW_TEST_PROVIDERS?.trim() !== 'sqlite'
   const allowSharedSqliteReleaseMatrix = tier === 'migration' || tier === 'all'
+  const allowSharedSqliteMigrationUnit = tier === 'migration' || tier === 'all'
   const allowSharedSqliteGitHttp = allowFullSqliteCoreBatches
   const allowSharedSqliteGitSubprocess = allowFullSqliteCoreBatches
+  const allowSharedSqliteLoopback = allowFullSqliteCoreBatches || tier === 'all'
   const allowSharedPgMigrationV2V3 =
     (tier === 'migration' || tier === 'all') &&
     hasPostgresqlUrl &&
@@ -901,24 +913,38 @@ export function buildShardExecutionUnits(options: {
   const afterReleaseMatrix = allowSharedSqliteReleaseMatrix
     ? rawIsolatedFiles.filter((file) => !isPureSqliteReleaseMatrixFile(file))
     : rawIsolatedFiles
+  const activeSharedSqliteMigrationUnit = allowSharedSqliteMigrationUnit
+    ? afterReleaseMatrix
+        .filter(isPureSqliteMigrationUnitBatchFile)
+        .sort((a, b) => a.localeCompare(b))
+    : []
+  const afterMigrationUnit = allowSharedSqliteMigrationUnit
+    ? afterReleaseMatrix.filter((file) => !isPureSqliteMigrationUnitBatchFile(file))
+    : afterReleaseMatrix
   const activeSharedSqliteGitHttp = allowSharedSqliteGitHttp
-    ? afterReleaseMatrix.filter(isSqliteGitHttpBatchFile).sort((a, b) => a.localeCompare(b))
+    ? afterMigrationUnit.filter(isSqliteGitHttpBatchFile).sort((a, b) => a.localeCompare(b))
     : []
   const afterGitHttp = allowSharedSqliteGitHttp
-    ? afterReleaseMatrix.filter((file) => !isSqliteGitHttpBatchFile(file))
-    : afterReleaseMatrix
+    ? afterMigrationUnit.filter((file) => !isSqliteGitHttpBatchFile(file))
+    : afterMigrationUnit
   const activeSharedSqliteGitSubprocess = allowSharedSqliteGitSubprocess
     ? afterGitHttp.filter(isSqliteGitSubprocessBatchFile).sort((a, b) => a.localeCompare(b))
     : []
   const afterGitSubprocess = allowSharedSqliteGitSubprocess
     ? afterGitHttp.filter((file) => !isSqliteGitSubprocessBatchFile(file))
     : afterGitHttp
+  const activeSharedSqliteLoopback = allowSharedSqliteLoopback
+    ? afterGitSubprocess.filter(isSqliteLoopbackHttpBatchFile).sort((a, b) => a.localeCompare(b))
+    : []
+  const afterLoopback = allowSharedSqliteLoopback
+    ? afterGitSubprocess.filter((file) => !isSqliteLoopbackHttpBatchFile(file))
+    : afterGitSubprocess
   const activeSharedPgMigrationV2V3 = allowSharedPgMigrationV2V3
-    ? afterGitSubprocess.filter(isMigrationPgV2V3BatchFile).sort((a, b) => a.localeCompare(b))
+    ? afterLoopback.filter(isMigrationPgV2V3BatchFile).sort((a, b) => a.localeCompare(b))
     : []
   const afterMigV2V3 = allowSharedPgMigrationV2V3
-    ? afterGitSubprocess.filter((file) => !isMigrationPgV2V3BatchFile(file))
-    : afterGitSubprocess
+    ? afterLoopback.filter((file) => !isMigrationPgV2V3BatchFile(file))
+    : afterLoopback
   const activeSharedPgMigrationEachProvider = allowSharedPgMigrationEachProvider
     ? afterMigV2V3.filter(isMigrationPgEachProviderBatchFile).sort((a, b) => a.localeCompare(b))
     : []
@@ -1085,6 +1111,36 @@ export function buildShardExecutionUnits(options: {
       })
     }
   }
+  if (activeSharedSqliteMigrationUnit.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(
+        activeSharedSqliteMigrationUnit.length /
+          SHARED_PURE_SQLITE_MIGRATION_UNIT_BATCH_TARGET_FILES,
+      ),
+    )
+    const chunks = splitFilesLpt(
+      activeSharedSqliteMigrationUnit,
+      weights,
+      chunkCount,
+      defaultWeightMs,
+    )
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label:
+          chunks.length === 1
+            ? 'shared-sqlite-migration-unit'
+            : `shared-sqlite-migration-unit-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: false,
+        sharedAppPool: true,
+        timeoutMs: SHARED_PURE_SQLITE_MIGRATION_UNIT_TIMEOUT_MS,
+      })
+    }
+  }
   if (activeSharedSqliteGitHttp.length > 0) {
     const chunkCount = Math.max(
       1,
@@ -1131,6 +1187,25 @@ export function buildShardExecutionUnits(options: {
         usesPg: false,
         sharedAppPool: true,
         timeoutMs: SHARED_SQLITE_GIT_SUBPROCESS_TIMEOUT_MS,
+      })
+    }
+  }
+  if (activeSharedSqliteLoopback.length > 0) {
+    const chunkCount = Math.max(
+      1,
+      Math.ceil(activeSharedSqliteLoopback.length / SHARED_SQLITE_LOOPBACK_HTTP_BATCH_TARGET_FILES),
+    )
+    const chunks = splitFilesLpt(activeSharedSqliteLoopback, weights, chunkCount, defaultWeightMs)
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const chunk = chunks[idx]!
+      sharedUnits.push({
+        label: chunks.length === 1 ? 'shared-sqlite-loopback' : `shared-sqlite-loopback-${idx + 1}`,
+        isolate: false,
+        files: chunk.files,
+        weightMs: chunk.weightMs,
+        usesPg: false,
+        sharedAppPool: true,
+        timeoutMs: SHARED_SQLITE_LOOPBACK_HTTP_TIMEOUT_MS,
       })
     }
   }
@@ -1384,6 +1459,7 @@ export type BackendCorePoolChannel =
   | 'shared-sqlite-app'
   | 'shared-sqlite-git-http'
   | 'shared-sqlite-git-subprocess'
+  | 'shared-sqlite-loopback'
   | 'isolated'
 
 export interface BackendCoreExecutionChannelUnit {
@@ -1414,6 +1490,9 @@ function poolChannelFromShardUnitLabel(label: string): BackendCorePoolChannel {
     label.startsWith('shared-sqlite-git-subprocess-')
   ) {
     return 'shared-sqlite-git-subprocess'
+  }
+  if (label === 'shared-sqlite-loopback' || label.startsWith('shared-sqlite-loopback-')) {
+    return 'shared-sqlite-loopback'
   }
   if (label.startsWith('memory-heavy-')) return 'shared-readonly'
   return 'isolated'

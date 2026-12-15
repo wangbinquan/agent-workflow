@@ -23,8 +23,12 @@ function extractPartitionValuesFromSource(
         }
         registrations.push([node.arguments[0]!.text])
       } else if (arrayHelper !== undefined && callee === arrayHelper) {
-        if (node.arguments.length !== 1 || !ts.isArrayLiteralExpression(node.arguments[0]!)) {
-          throw new Error(`${name}: ${arrayHelper} must take one array literal argument`)
+        if (
+          node.arguments.length < 1 ||
+          node.arguments.length > 2 ||
+          !ts.isArrayLiteralExpression(node.arguments[0]!)
+        ) {
+          throw new Error(`${name}: ${arrayHelper} must take an array literal first argument`)
         }
         const values: string[] = []
         for (const element of node.arguments[0]!.elements) {
@@ -82,19 +86,26 @@ function partitions(pattern: RegExp, singleHelper: string, arrayHelper?: string)
 
 const Q3_SINGLE_HELPER = 'describeQ3Phase' + 'Boundary'
 const Q3_ARRAY_HELPER = 'describeQ3Phase' + 'Boundaries'
+const Q3_SQLITE_ARRAY_HELPER = 'describeQ3SqlitePhase' + 'Boundaries'
 
-test('Q-3 file partitions cover every durable phase exactly once across the 3 composite suites', () => {
+test('Q-3 file partitions cover every durable phase exactly once on both PostgreSQL and pure-SQLite legs', () => {
   const q3Files = readdirSync(import.meta.dir)
     .filter((name) => /^rfc395-q3-phase-.*\.test\.ts$/.test(name))
     .sort()
   expect(q3Files).toEqual([
+    'rfc395-q3-phase-activation-sqlite.test.ts',
     'rfc395-q3-phase-activation.test.ts',
+    'rfc395-q3-phase-conversion-sqlite.test.ts',
     'rfc395-q3-phase-conversion.test.ts',
+    'rfc395-q3-phase-early-sqlite.test.ts',
     'rfc395-q3-phase-early.test.ts',
   ])
-  expect(partitions(/^rfc395-q3-phase-.*\.test\.ts$/, Q3_SINGLE_HELPER, Q3_ARRAY_HELPER)).toEqual(
-    [...EPOCH_SWITCH_PHASES].sort(),
-  )
+  expect(
+    partitions(/^rfc395-q3-phase-(?!.*-sqlite).*\.test\.ts$/, Q3_SINGLE_HELPER, Q3_ARRAY_HELPER),
+  ).toEqual([...EPOCH_SWITCH_PHASES].sort())
+  expect(
+    partitions(/^rfc395-q3-phase-.*-sqlite\.test\.ts$/, Q3_SINGLE_HELPER, Q3_SQLITE_ARRAY_HELPER),
+  ).toEqual([...EPOCH_SWITCH_PHASES].sort())
 })
 
 test('Q-3 partition guard rejects duplicates, empty arrays, and non-literal calls (negative controls)', () => {
@@ -129,7 +140,7 @@ test('Q-3 partition guard rejects duplicates, empty arrays, and non-literal call
       Q3_SINGLE_HELPER,
       Q3_ARRAY_HELPER,
     ),
-  ).toThrow('must take one array literal argument')
+  ).toThrow('must take an array literal first argument')
 })
 
 test('native and cross-provider switch scenario partitions keep every original journey', () => {

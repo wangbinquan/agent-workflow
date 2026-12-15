@@ -11,6 +11,7 @@ import {
   MIGRATION_PG_EACH_PROVIDER_BATCH_POOL_FILES,
   MIGRATION_PG_V2_V3_BATCH_POOL_FILES,
   PURE_SQLITE_MIGRATION_TEST_FILES,
+  PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES,
   PURE_SQLITE_UNIT_BATCH_FILES,
   SHARED_BATCH_POOL_FILES,
   SHARED_CORPUS_CLUSTER_FILES,
@@ -20,6 +21,7 @@ import {
   SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES,
   SQLITE_INMEMORY_BATCH_POOL_FILES,
   SQLITE_INMEMORY_CORPUS_CLUSTER_FILES,
+  SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
 import {
@@ -480,6 +482,14 @@ const BACKEND_TEST_FILE_REF = /(?:^|\/)packages\/backend\/tests\/.*\.(?:test|spe
  * file, keeping `isBackendTestOnlyPath()` (`run_e2e=false`) airtight.
  */
 export function findE2eBackendTestReferences(relPath: string, sourceText: string): string[] {
+  if (
+    !sourceText.includes('.test') &&
+    !sourceText.includes('.spec') &&
+    !sourceText.includes('\\u') &&
+    !sourceText.includes('\\x')
+  ) {
+    return []
+  }
   const source = parseCachedSourceFile(relPath, sourceText)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
@@ -2538,7 +2548,7 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 
     expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
     expect(nodeIsolated).toEqual(['tests/e2e-harness.test.ts'])
-    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(18)
 
     // RFC-635 Track E3 / RFC-704 T2c: dom-shared relies on setup.ts unstubbing globals & envs
     // and running the lazy module-reset registry (populated by useWebSocket, usePresence, and
@@ -3042,6 +3052,20 @@ function isBackendTestsDirPath(raw: string): boolean {
 }
 
 function detectBackendTestsDirWalker(relPath: string, text: string): string[] {
+  if (
+    !text.includes('backendTestUnits') &&
+    !text.includes('repoTsFiles') &&
+    !text.includes('readdir') &&
+    !text.includes('readFile') &&
+    !text.includes('existsSync') &&
+    !text.includes('statSync') &&
+    !text.includes('openSync') &&
+    !/walk|glob/i.test(text) &&
+    !text.includes('\\u') &&
+    !text.includes('\\x')
+  ) {
+    return []
+  }
   const source = parseCachedSourceFile(relPath, text)
   const fileDir = posix.dirname(relPath)
   const pathBindings = new Map<string, string>()
@@ -3353,7 +3377,7 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(invalidMig).toEqual([])
   }, 60_000)
 
-  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696 / RFC-700 / RFC-704: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 13 pools', () => {
+  test('RFC-690 P0-7c / RFC-691 T1c / RFC-696 / RFC-700 / RFC-704 / RFC-705: backend-shared-pool.ts is strictly in sync with pure AST analyzer across all 15 pools', () => {
     const computed = computeBackendSharedPools(REPO_ROOT, SHARED_POOL_CACHES)
     expect(computed.sharedBatchPoolFiles).toEqual([...SHARED_BATCH_POOL_FILES])
     expect(computed.sharedCorpusClusterFiles).toEqual([...SHARED_CORPUS_CLUSTER_FILES])
@@ -3366,9 +3390,15 @@ describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-gua
     expect(computed.sqliteAppCorpusClusterFiles).toEqual([...SQLITE_APP_CORPUS_CLUSTER_FILES])
     expect(computed.pureSqliteUnitBatchFiles).toEqual([...PURE_SQLITE_UNIT_BATCH_FILES])
     expect(computed.pureSqliteMigrationTestFiles).toEqual([...PURE_SQLITE_MIGRATION_TEST_FILES])
+    expect(computed.pureSqliteMigrationUnitBatchPoolFiles).toEqual([
+      ...PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES,
+    ])
     expect(computed.sqliteGitHttpBatchPoolFiles).toEqual([...SQLITE_GIT_HTTP_BATCH_POOL_FILES])
     expect(computed.sqliteGitSubprocessBatchPoolFiles).toEqual([
       ...SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES,
+    ])
+    expect(computed.sqliteLoopbackHttpBatchPoolFiles).toEqual([
+      ...SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES,
     ])
     expect(computed.migrationPgV2V3BatchPoolFiles).toEqual([...MIGRATION_PG_V2_V3_BATCH_POOL_FILES])
     expect(computed.migrationPgEachProviderBatchPoolFiles).toEqual([

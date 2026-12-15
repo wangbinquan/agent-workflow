@@ -195,7 +195,13 @@ export const RFC573_MOVED: ReadonlyArray<
   [
     'util/migrationsFolder',
     'platform/persistence/migration/migrationsFolder',
-    ['ResolveMigrationsOptions', 'resolveMigrationsFolder', 'resolvePostgresqlMigrationsFolder'],
+    [
+      'ResolveMigrationsOptions',
+      'resolveMigrationsFolder',
+      'resolvePostgresqlMigrationsFolder',
+      // RFC-705 T2a: NTFS-safe digest normalization helper for embedded migration extraction cache.
+      'safeMigrationBundleCacheSegment',
+    ],
     ['@/embed', '@/platform/configuration/installationPaths', 'node:fs', 'node:path'],
   ],
 ]

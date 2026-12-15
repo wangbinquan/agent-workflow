@@ -1,8 +1,9 @@
-import { setDefaultTimeout, expect, test } from 'bun:test'
-import { SQL } from 'bun'
+import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { createRfc395FixtureDatabase } from './helpers/rfc395FixturePostgresql'
 import { bytesDigest } from '@/platform/persistence/migration/conversion/digest'
 import { createLocalEpochArtifacts } from '@/modules/system-operations/infrastructure/epochSwitch/fileJournal'
 import {
@@ -30,7 +31,7 @@ import { createEpochSwitchJournal } from '@/modules/system-operations/domain/epo
 import { plannedFixture } from './helpers/rfc395V3SwitchFixture'
 
 // The hosted migration job and complete frozen backup take about 23 s per CI-scaled case; allow 70 s.
-setDefaultTimeout(70000)
+ensureMinDefaultTimeout(70000)
 
 const env = {
   CS_DATABASE_MIGRATION_OPERATION_ID: 'dbm_e2_hosted_fixture',
@@ -393,11 +394,9 @@ describeV3Providers(
       await h.source.install()
       await seedRequiredRows(h.source)
       const sourceEnv = await jobEnv()
-      const nextUrl = new URL(sourceEnv.CS_DATABASE_MIGRATION_TARGET_URL)
-      const name = `v3_next_${crypto.randomUUID().replaceAll('-', '')}`
-      const admin = new SQL(process.env[resolvePostgresqlTestUrlEnv(process.env)!]!, { max: 1 })
-      await admin.unsafe(`CREATE DATABASE "${name}"`)
-      nextUrl.pathname = `/${name}`
+      const nextDb = await createRfc395FixtureDatabase(
+        process.env[resolvePostgresqlTestUrlEnv(process.env)!]!,
+      )
       try {
         let interrupt = true
         let prepared: Parameters<HostedEpochSwitchControl['prepared']>[0] | undefined
@@ -449,7 +448,7 @@ describeV3Providers(
         ).toBe('prepared')
         const nextEnv = {
           ...sourceEnv,
-          V3_NEXT_TARGET_URL: nextUrl.toString(),
+          V3_NEXT_TARGET_URL: nextDb.url,
           CS_DATABASE_MIGRATION_NEXT_TARGET_URL_ENV: 'V3_NEXT_TARGET_URL',
           CS_DATABASE_MIGRATION_ACTION: 'new-run',
         }
@@ -491,8 +490,7 @@ describeV3Providers(
           profileRef: 'env:V3_NEXT_TARGET_URL',
         })
       } finally {
-        await admin.unsafe(`DROP DATABASE "${name}" WITH (FORCE)`)
-        await admin.close()
+        await nextDb.drop()
       }
     })
 

@@ -1,4 +1,4 @@
-import { nonInteractiveGitEnv } from '../../src/platform/execution/local/gitProcess'
+export { runTestGit, runTestGitStatus, type TestGitOptions } from './testGit'
 
 const DEFAULT_ERROR_OUTPUT_LIMIT = 4_096
 const TIMED_OUT = Symbol('timed-out')
@@ -59,12 +59,4 @@ export async function runTestCommand(cmd: string[], opts: TestCommandOptions): P
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }
-}
-
-export function runTestGit(args: string[], timeoutMs: number): Promise<string> {
-  return runTestCommand(['git', ...args], {
-    timeoutMs,
-    label: 'git fixture command',
-    env: nonInteractiveGitEnv(),
-  })
 }

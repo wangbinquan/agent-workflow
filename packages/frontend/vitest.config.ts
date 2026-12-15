@@ -397,18 +397,15 @@ const sourceGuardFiles = [
 // RFC-634: Node tests that mutate process.env or spawn subprocesses stay in isolated forks.
 const nodeIsolatedFiles = ['tests/e2e-harness.test.ts']
 
-// RFC-634 / RFC-635 / RFC-704 T2c: DOM suites using vi.mock/hoisted/doMock/unmock/resetModules,
-// prototype/globalThis/window/URL mutations, beforeAll, or canvasClipboard stay in
-// isolate: true vmThreads. useWebSocket, usePresence, and setGatewayReloadForTest are reset by
-// tests/setup.ts after every test so suites using them can run safely in dom-shared.
+// RFC-634 / RFC-635 / RFC-704 T2c / RFC-705 T2e: DOM suites using
+// vi.mock/hoisted/doMock/unmock/resetModules, prototype/globalThis/window/URL mutations,
+// beforeAll, or canvasClipboard stay in isolate: true vmThreads. useWebSocket, usePresence,
+// and setGatewayReloadForTest are reset by tests/setup.ts after every test so suites using
+// them can run safely in dom-shared.
 const domIsolatedFiles = [
   'tests/app-shell-layout.test.tsx',
-  'tests/distill-job-detail-route.test.tsx',
-  'tests/index-page-routing.test.tsx',
   'tests/intent-op-preview.test.tsx',
   'tests/mcp-runtime-test-dialog.test.tsx',
-  'tests/memory-actor-query-continuity.test.tsx',
-  'tests/memory-page-new-button.test.tsx',
   'tests/mermaid-block-labels.test.ts',
   'tests/mermaid-block-theme.test.ts',
   'tests/prose-code-mermaid-theme.test.tsx',
@@ -416,13 +413,7 @@ const domIsolatedFiles = [
   'tests/prose-code-plantuml.test.tsx',
   'tests/prose-image-zoom.test.tsx',
   'tests/repos-operations.test.tsx',
-  'tests/resource-split-route-states.test.tsx',
-  'tests/review-detail-query-continuity.test.tsx',
-  'tests/review-diff-prior-comments.test.tsx',
-  'tests/review-invalid-search-warning.test.tsx',
-  'tests/review-multidoc-view.test.tsx',
   'tests/rfc323-lane-adapter-binding-dialog.test.tsx',
-  'tests/rfc340-task-reviewers-page.test.tsx',
   'tests/rfc372-mindmap-canvas.test.tsx',
   'tests/rfc396-graph-model-view.test.tsx',
   'tests/rfc396-graph-workspace.test.tsx',
@@ -431,10 +422,8 @@ const domIsolatedFiles = [
   'tests/rfc630-stage-overview.test.tsx',
   'tests/rfc630-unit-view.test.tsx',
   'tests/rfc633-observation-page.test.tsx',
-  'tests/settings-draft-provider.test.tsx',
   'tests/task-detail-route-history.test.tsx',
   'tests/task-detail-route-selection.test.tsx',
-  'tests/task-output-panel.test.tsx',
   'tests/test-harness-isolation.test.ts',
   'tests/unexpected-network-guard.test.ts',
   'tests/workflow-canvas-layout.test.tsx',

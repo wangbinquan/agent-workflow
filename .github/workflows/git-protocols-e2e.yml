@@ -151,34 +151,43 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
-      - name: Seed admin user / token / repo
-        # The script exits 0 only on success — non-zero short-circuits
-        # the whole job (no cleanup ambiguity).
+      - name: Seed Gitea in parallel with install and build
+        # Overlap Gitea health-wait/seeding with bun install and e2e binary compilation
+        # inside one step so background seeding is awaited cleanly before running specs.
         id: seed
-        run: |
-          set -euo pipefail
-          # Tee stdout to GITHUB_ENV so the spec inherits the credentials.
-          ./scripts/git-protocols/seed-gitea.sh | tee /tmp/seed.env
-          # Each `KEY=VAL` line into the workflow env for subsequent steps.
-          grep -E '^[A-Z_]+=' /tmp/seed.env >> "$GITHUB_ENV"
-
-      - name: Install dependencies (slim — reuse cached frontend dist)
-        if: steps.frontend-dist-valid.outputs.usable == 'true'
-        shell: bash
-        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
-
-      - name: Install dependencies (full — rebuild frontend dist)
-        if: steps.frontend-dist-valid.outputs.usable != 'true'
-        shell: bash
-        run: bun install --frozen-lockfile
-
-      - name: Build daemon binary (spec spawns it via harness)
         shell: bash
         env:
+          FRONTEND_DIST_USABLE: ${{ steps.frontend-dist-valid.outputs.usable }}
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
         run: |
-          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
-          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+          set -euo pipefail
+          ./scripts/git-protocols/seed-gitea.sh > /tmp/seed.env 2> /tmp/seed.err &
+          seed_pid=$!
+          build_rc=0
+          (
+            set -euo pipefail
+            if [ "$FRONTEND_DIST_USABLE" = "true" ]; then
+              bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+            else
+              bun install --frozen-lockfile
+            fi
+            chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+            bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+          ) || build_rc=$?
+          seed_rc=0
+          wait "$seed_pid" || seed_rc=$?
+          cat /tmp/seed.env || true
+          cat /tmp/seed.err >&2 || true
+          if [ "$seed_rc" -ne 0 ]; then
+            echo "::error::seed-gitea.sh failed with exit $seed_rc"
+            exit "$seed_rc"
+          fi
+          if [ "$build_rc" -ne 0 ]; then
+            echo "::error::install/build failed with exit $build_rc"
+            exit "$build_rc"
+          fi
+          # Each `KEY=VAL` line into the workflow env for subsequent steps.
+          grep -E '^[A-Z_]+=' /tmp/seed.env >> "$GITHUB_ENV"
 
       - name: Resolve Playwright version for browser cache key
         id: pw-ver

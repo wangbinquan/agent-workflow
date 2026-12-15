@@ -42,6 +42,18 @@ export const SHARD_1_PINNED_FILES = Object.freeze([
 ] as const)
 
 /**
+ * RFC-705 T1e: Hoisted from `run-backend-shard.ts` so `backend-shards.ts` can exclude
+ * memory-heavy standalone units (>3 GiB RSS) from corpus-cluster Shard 2 pinning without
+ * introducing a circular import.
+ */
+export const MEMORY_HEAVY_BACKEND_TEST_FILES: readonly string[] = Object.freeze([
+  'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
+  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
+])
+
+const MEMORY_HEAVY_BACKEND_TEST_SET: ReadonlySet<string> = new Set(MEMORY_HEAVY_BACKEND_TEST_FILES)
+
+/**
  * Pure-SQLite / static migration smoke tests retained in the standard per-push `core` tier.
  * None of these files may use dual-provider or PostgreSQL test helpers, so `mode=full` never
  * loses any PostgreSQL migration coverage when `migration = all \ core`.
@@ -381,8 +393,14 @@ export function planBackendShards(
     clusterFiles: readonly string[],
     targetShardIndex: number,
   ): void => {
+    // RFC-705 T1e: Exclude MEMORY_HEAVY_BACKEND_TEST_FILES from shard pinning — they always run
+    // in standalone units via `splitMemoryHeavyUnits`, so pinning them to Shard 2 stacked 3
+    // `[HIGH-MEM]` processes on Shard 2 while Shards 3/4 had 0.
     const clusterHits = clusterFiles
-      .filter((file) => unique.has(file) && !pinnedSet.has(file))
+      .filter(
+        (file) =>
+          unique.has(file) && !pinnedSet.has(file) && !MEMORY_HEAVY_BACKEND_TEST_SET.has(file),
+      )
       .sort((a, b) => a.localeCompare(b))
     if (clusterHits.length === 0) return
     const emptyOtherShards = assignments.filter(
@@ -411,14 +429,15 @@ export function planBackendShards(
     }
   }
 
-  // RFC-631 / RFC-704 T1a: cluster pure corpus-scanning guards onto shard 2 (index 1),
+  // RFC-631 / RFC-704 T1a / RFC-705 T1e: cluster pure corpus-scanning guards onto shard 2 (index 1),
   // app corpus guards onto shard 3 (index 2), and in-memory corpus guards onto shard 4
   // (index 3 — avoiding Shard 1 which already carries the 45s `SHARD_1_SETUP_OFFSET_MS`),
   // so each shared non-isolated process parses `backendUnits(ROOT)` once via `census.ts`.
-  if (tier === 'core' && total >= 2) {
+  // Also enabled on `tier === 'all'` (`backend-full-nightly`).
+  if ((tier === 'core' || tier === 'all') && total >= 2) {
     pinCorpusClusterToShard(SHARED_CORPUS_CLUSTER_FILES, 1)
   }
-  if (tier === 'core' && total >= 4) {
+  if ((tier === 'core' || tier === 'all') && total >= 4) {
     pinCorpusClusterToShard(SQLITE_APP_CORPUS_CLUSTER_FILES, 2)
     pinCorpusClusterToShard(SQLITE_INMEMORY_CORPUS_CLUSTER_FILES, 3)
   }

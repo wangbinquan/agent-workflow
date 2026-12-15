@@ -242,19 +242,31 @@ const calleeName = (call: ts.CallExpression): string | null =>
       ? call.expression.name.text
       : null
 
-/** ②: construction and wiring over the production source units (paths relative to src/). */
-export function wiringFindings(units: readonly Unit[]): string[] {
-  const findings: string[] = []
-  const factoryCalls = new Map<string, string[]>()
-  const roots: string[] = []
+interface Rfc668UnitWiringFacts {
+  readonly rootCalls: number
+  readonly factoryCalls: readonly string[]
+  readonly constructions: readonly string[]
+}
+
+const rfc668WiringFactsCache = new WeakMap<ts.SourceFile, Rfc668UnitWiringFacts>()
+
+function extractRfc668UnitWiringFacts(source: ts.SourceFile): Rfc668UnitWiringFacts {
+  const cached = rfc668WiringFactsCache.get(source)
+  if (cached !== undefined) return cached
+  let rootCalls = 0
+  const factoryCalls: string[] = []
   const constructions: string[] = []
-  for (const { path, source } of units) {
+  const text = source.text
+  if (
+    text.includes('createRealtimeTopics') ||
+    text.includes('RealtimeTopic') ||
+    text.includes('\\u')
+  ) {
     visitAll(source, (node) => {
       if (ts.isCallExpression(node)) {
         const name = calleeName(node)
-        if (name === 'createRealtimeTopics') roots.push(path)
-        if (name !== null && name in FACTORIES)
-          factoryCalls.set(name, [...(factoryCalls.get(name) ?? []), path])
+        if (name === 'createRealtimeTopics') rootCalls += 1
+        if (name !== null && name in FACTORIES) factoryCalls.push(name)
       }
       if (
         ts.isNewExpression(node) &&
@@ -270,9 +282,33 @@ export function wiringFindings(units: readonly Unit[]): string[] {
               : ts.isArrowFunction(argument) && ts.isTemplateExpression(argument.body)
                 ? `${argument.body.head.text}*`
                 : '?'
-        constructions.push(`${path}:${node.expression.text}(${key})`)
+        constructions.push(`${node.expression.text}(${key})`)
       }
     })
+  }
+  const facts: Rfc668UnitWiringFacts = { rootCalls, factoryCalls, constructions }
+  rfc668WiringFactsCache.set(source, facts)
+  return facts
+}
+
+/** ②: construction and wiring over the production source units (paths relative to src/). */
+export function wiringFindings(units: readonly Unit[]): string[] {
+  const findings: string[] = []
+  const factoryCalls = new Map<string, string[]>()
+  const roots: string[] = []
+  const constructions: string[] = []
+  const byPath = new Map<string, Unit>()
+  for (const unitEntry of units) {
+    const { path, source } = unitEntry
+    byPath.set(path, unitEntry)
+    const facts = extractRfc668UnitWiringFacts(source)
+    for (let i = 0; i < facts.rootCalls; i += 1) roots.push(path)
+    for (const name of facts.factoryCalls) {
+      const list = factoryCalls.get(name)
+      if (list) list.push(path)
+      else factoryCalls.set(name, [path])
+    }
+    for (const item of facts.constructions) constructions.push(`${path}:${item}`)
   }
   if (roots.join() !== ROOT) findings.push(`createRealtimeTopics() called in: ${roots.join(', ')}`)
   for (const name of Object.keys(FACTORIES)) {
@@ -294,7 +330,7 @@ export function wiringFindings(units: readonly Unit[]): string[] {
   if (JSON.stringify([...constructions].sort()) !== JSON.stringify(expected))
     findings.push(`constructions: ${[...constructions].sort().join(' | ')}`)
 
-  const root = units.find((candidate) => candidate.path === ROOT)
+  const root = byPath.get(ROOT)
   if (root === undefined) findings.push(`missing ${ROOT}`)
   else {
     const wired = new Set<string>()
@@ -338,7 +374,7 @@ export function wiringFindings(units: readonly Unit[]): string[] {
     if (JSON.stringify([...wired].sort()) !== JSON.stringify(WIRED))
       findings.push(`publisher wiring: ${[...wired].sort().join(', ')}`)
   }
-  const session = units.find((candidate) => candidate.path === SESSION)
+  const session = byPath.get(SESSION)
   const relays: string[] = []
   if (session !== undefined)
     visitAll(session.source, (node) => {

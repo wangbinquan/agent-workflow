@@ -19,6 +19,7 @@ import {
   discoverBackendTests,
   filterBackendTestsByTier,
   loadBackendTimingWeights,
+  MEMORY_HEAVY_BACKEND_TEST_FILES,
   planBackendShards,
 } from '../../../scripts/ci/backend-shards'
 import {
@@ -132,7 +133,7 @@ describe('RFC-704 Wave 1: scheduling, cold-boot elimination, full-channel poolin
     expect(DEFAULT_MIGRATION_FILE_MS).toBe(30_000)
 
     // Unmeasured or >= 5000ms pgIsolated migration files split into 1-file units; small < 5000ms files still pack.
-    const pgIsoHeavy = 'packages/backend/tests/rfc395-v3-hosted-job.test.ts'
+    const pgIsoHeavy = 'packages/backend/tests/rfc395-r1-engine-parity.test.ts'
     const pgIsoUnmeasured = 'packages/backend/tests/rfc395-af1-hosted-installation.test.ts'
     const pgIsoSmallA = 'packages/backend/tests/rfc374-node-run-seq-migration.test.ts'
     const pgIsoSmallB = 'packages/backend/tests/rfc395-apply-target-recovery.test.ts'
@@ -182,8 +183,9 @@ describe('RFC-704 Wave 1: scheduling, cold-boot elimination, full-channel poolin
     const shard2 = new Set(corePlan.assignments[1]!)
     const shard3 = new Set(corePlan.assignments[2]!)
     const shard4 = new Set(corePlan.assignments[3]!)
+    const memoryHeavySet = new Set(MEMORY_HEAVY_BACKEND_TEST_FILES)
     for (const f of SHARED_CORPUS_CLUSTER_FILES) {
-      if (coreFiles.includes(f)) expect(shard2.has(f)).toBe(true)
+      if (coreFiles.includes(f) && !memoryHeavySet.has(f)) expect(shard2.has(f)).toBe(true)
     }
     for (const f of SQLITE_APP_CORPUS_CLUSTER_FILES) {
       if (coreFiles.includes(f)) expect(shard3.has(f)).toBe(true)
@@ -732,7 +734,7 @@ describe('RFC-704 Wave 2: boundary guards, golden snapshots, frontend dom-isolat
 
     const domIsolated = parseFrontendVitestArray('domIsolatedFiles')
     const sourceGuards = parseFrontendVitestArray('sourceGuardFiles')
-    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(18)
     expect(domIsolated.length).toBeLessThanOrEqual(50)
     expect(domIsolated).toContain('tests/test-harness-isolation.test.ts')
     expect(domIsolated).toContain('tests/unexpected-network-guard.test.ts')

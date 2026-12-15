@@ -183,6 +183,12 @@ export function createStagingStore(
   const directory = mkdtempSync(join(scratchRoot, 'conversion-'))
   const path = join(directory, 'staging.sqlite')
   const database = new Database(path)
+  // RFC-705 T2a: `staging.sqlite` is an ephemeral single-conversion scratch file discarded on
+  // crash/close; memory journal + sync off eliminates 100-250 fsyncs per conversion while
+  // preserving full `SAVEPOINT` rollback semantics and `peakBytes` measurements.
+  database.exec(
+    'PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF; PRAGMA temp_store = MEMORY;',
+  )
   // `digest` is the row's evidence digest, computed once when the row is staged.
   database.exec(`CREATE TABLE staged (phase TEXT NOT NULL, tab TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, digest TEXT NOT NULL, rewritten INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (phase,tab,key));
     CREATE TABLE grouped (phase TEXT NOT NULL, tab TEXT NOT NULL, col TEXT NOT NULL, val TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (phase,tab,col,val,key));

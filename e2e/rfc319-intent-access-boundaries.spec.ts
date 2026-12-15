@@ -50,16 +50,9 @@
 // 提交草稿的用例（INTENT-11）声明在最后**——intent stub 每轮产出的都是同名代理
 // `e2e-auditor`，提交两次会撞占用名，把无关用例拖红。
 
-import {
-  expect,
-  test,
-  type Browser,
-  type BrowserContext,
-  type Locator,
-  type Page,
-} from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedIntentTest as test, type DaemonHandle } from './shared-intent-fixture'
 
 test.setTimeout(180_000)
 
@@ -250,12 +243,8 @@ async function denialTextAt(page: Page, sessionId: string): Promise<string> {
   return (await banner.innerText()).trim()
 }
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'intent' })
-})
-
-test.afterAll(async () => {
-  if (daemon !== undefined) await daemon.stop()
+test.beforeAll(async ({ intentDaemon }) => {
+  daemon = intentDaemon
 })
 
 // ---------------------------------------------------------------------------
@@ -959,103 +948,112 @@ test('INTENT-11 provenance 徽章：源会话可见者点得回去，不可见�
   })
 
   const aliceGoal = 'rfc319-i11-private-goal build me an auditor agent'
-  const aliceSide = await openAs(browser, alice.sessionToken)
   let sessionId = ''
   let agentId = ''
   try {
-    const { page } = aliceSide
-    await page.goto(`${daemon.baseUrl}/intent`)
-    const composer = page.getByTestId('intent-create-inline')
-    await composer.getByTestId('intent-create-message').fill(aliceGoal)
-    await composer.getByRole('button', { name: 'Start building' }).click()
-    await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
-    await expect(page.getByTestId('intent-draft')).toBeVisible({ timeout: 60_000 })
-    sessionId = new URL(page.url()).pathname.split('/').at(-1) ?? ''
-    expect(sessionId).not.toBe('')
+    const aliceSide = await openAs(browser, alice.sessionToken)
+    try {
+      const { page } = aliceSide
+      await page.goto(`${daemon.baseUrl}/intent`)
+      const composer = page.getByTestId('intent-create-inline')
+      await composer.getByTestId('intent-create-message').fill(aliceGoal)
+      await composer.getByRole('button', { name: 'Start building' }).click()
+      await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
+      await expect(page.getByTestId('intent-draft')).toBeVisible({ timeout: 60_000 })
+      sessionId = new URL(page.url()).pathname.split('/').at(-1) ?? ''
+      expect(sessionId).not.toBe('')
 
-    await page.getByTestId('intent-open-commit').click()
-    await page.getByTestId('intent-commit-next').click()
-    await page.getByTestId('intent-commit-next').click()
-    await page.getByTestId('intent-commit-submit').click()
-    await expect(page.getByText('Committed', { exact: false }).first()).toBeVisible({
-      timeout: 60_000,
-    })
+      await page.getByTestId('intent-open-commit').click()
+      await page.getByTestId('intent-commit-next').click()
+      await page.getByTestId('intent-commit-next').click()
+      await page.getByTestId('intent-commit-submit').click()
+      await expect(page.getByText('Committed', { exact: false }).first()).toBeVisible({
+        timeout: 60_000,
+      })
 
-    const agents = await jsonOf<Array<{ id: string; name: string }>>(
+      const agents = await jsonOf<Array<{ id: string; name: string }>>(
+        alice.sessionToken,
+        '/api/agents',
+      )
+      const landed = agents.find((row) => row.name === 'e2e-auditor')
+      expect(landed, '提交没有真的落下资源 ⇒ 后面整条 provenance 断言都是空的').toBeTruthy()
+      agentId = landed?.id ?? ''
+
+      // 源会话可见者：徽章在，而且点得回那一条会话（这是它存在的全部理由）。
+      await page.goto(`${daemon.baseUrl}/agents/${agentId}`)
+      const badge = page.getByTestId('intent-provenance-badge')
+      await expect(badge, '会话本人看不到 provenance 徽章 ⇒ 追溯能力整个丢了').toBeVisible({
+        timeout: 30_000,
+      })
+      await badge.click()
+      await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
+      expect(new URL(page.url()).pathname, '徽章跳去了别的会话 ⇒ 追溯指向错误的来源').toBe(
+        `/intent/${sessionId}`,
+      )
+
+      // 关键前提：把资源改成 public。不这么做的话，carol 连详情页都打不开，
+      // 「徽章计数为 0」就变成了一条恒真断言。
+      await makePublic('agents', agentId, alice.sessionToken)
+    } finally {
+      await aliceSide.context.close()
+    }
+
+    const carolSide = await openAs(browser, carol.sessionToken)
+    try {
+      const { page } = carolSide
+      await page.goto(`${daemon.baseUrl}/agents/${agentId}`)
+      // 正向前提：carol 确实看到了这个资源的完整详情页。
+      await expect(page.getByRole('heading', { name: 'e2e-auditor', exact: true })).toBeVisible({
+        timeout: 30_000,
+      })
+      await expect(page.getByTestId('detail-more-actions')).toBeVisible()
+
+      await expect(
+        page.getByTestId('intent-provenance-badge'),
+        '看不到源会话的人却看到了 provenance 徽章 ⇒ 泄露了「这个资源是谁用意图' +
+          '构建器做的、源会话在哪」；点进去再 404 兜底不算数，DOM 里出现就已经泄露',
+      ).toHaveCount(0)
+      await expect(
+        page.getByText(aliceGoal, { exact: false }),
+        'alice 的会话标题出现在 carol 的资源页上',
+      ).toHaveCount(0)
+      await expect(page.getByText('Intent-built', { exact: true })).toHaveCount(0)
+    } finally {
+      await carolSide.context.close()
+    }
+
+    // 接口面：不可见的源会话与「这个资源上根本没有 provenance」必须同形（都是 []），
+    // 否则 provenance 端点会变成「谁用意图构建器建过东西」的探针。
+    const carolOnReal = await rawRequest(
+      carol.sessionToken,
+      `/api/intent-provenance/agent/${agentId}`,
+    )
+    const carolOnAbsent = await rawRequest(
+      carol.sessionToken,
+      `/api/intent-provenance/agent/${ABSENT_AGENT_ID}`,
+    )
+    expect(carolOnReal.status).toBe(200)
+    expect(carolOnAbsent.status).toBe(200)
+    expect(
+      maskIds(carolOnReal.body, agentId),
+      'provenance 端点对「有来源但你看不到源会话」与「资源根本不存在」必须同形',
+    ).toBe(maskIds(carolOnAbsent.body, ABSENT_AGENT_ID))
+    expect(carolOnReal.body).toBe('[]')
+
+    const aliceOnReal = await jsonOf<ProvenanceRowLite[]>(
       alice.sessionToken,
-      '/api/agents',
+      `/api/intent-provenance/agent/${agentId}`,
     )
-    const landed = agents.find((row) => row.name === 'e2e-auditor')
-    expect(landed, '提交没有真的落下资源 ⇒ 后面整条 provenance 断言都是空的').toBeTruthy()
-    agentId = landed?.id ?? ''
-
-    // 源会话可见者：徽章在，而且点得回那一条会话（这是它存在的全部理由）。
-    await page.goto(`${daemon.baseUrl}/agents/${agentId}`)
-    const badge = page.getByTestId('intent-provenance-badge')
-    await expect(badge, '会话本人看不到 provenance 徽章 ⇒ 追溯能力整个丢了').toBeVisible({
-      timeout: 30_000,
-    })
-    await badge.click()
-    await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
-    expect(new URL(page.url()).pathname, '徽章跳去了别的会话 ⇒ 追溯指向错误的来源').toBe(
-      `/intent/${sessionId}`,
-    )
-
-    // 关键前提：把资源改成 public。不这么做的话，carol 连详情页都打不开，
-    // 「徽章计数为 0」就变成了一条恒真断言。
-    await makePublic('agents', agentId, alice.sessionToken)
+    expect(
+      aliceOnReal.map((row) => row.sessionId),
+      '源会话本人也读不到 provenance ⇒ 上面那条 [] 只能证明这条链路整个坏了',
+    ).toEqual([sessionId])
   } finally {
-    await aliceSide.context.close()
+    if (agentId !== '') {
+      await fetch(`${daemon.baseUrl}/api/agents/${encodeURIComponent(agentId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${alice.sessionToken}` },
+      })
+    }
   }
-
-  const carolSide = await openAs(browser, carol.sessionToken)
-  try {
-    const { page } = carolSide
-    await page.goto(`${daemon.baseUrl}/agents/${agentId}`)
-    // 正向前提：carol 确实看到了这个资源的完整详情页。
-    await expect(page.getByRole('heading', { name: 'e2e-auditor', exact: true })).toBeVisible({
-      timeout: 30_000,
-    })
-    await expect(page.getByTestId('detail-more-actions')).toBeVisible()
-
-    await expect(
-      page.getByTestId('intent-provenance-badge'),
-      '看不到源会话的人却看到了 provenance 徽章 ⇒ 泄露了「这个资源是谁用意图' +
-        '构建器做的、源会话在哪」；点进去再 404 兜底不算数，DOM 里出现就已经泄露',
-    ).toHaveCount(0)
-    await expect(
-      page.getByText(aliceGoal, { exact: false }),
-      'alice 的会话标题出现在 carol 的资源页上',
-    ).toHaveCount(0)
-    await expect(page.getByText('Intent-built', { exact: true })).toHaveCount(0)
-  } finally {
-    await carolSide.context.close()
-  }
-
-  // 接口面：不可见的源会话与「这个资源上根本没有 provenance」必须同形（都是 []），
-  // 否则 provenance 端点会变成「谁用意图构建器建过东西」的探针。
-  const carolOnReal = await rawRequest(
-    carol.sessionToken,
-    `/api/intent-provenance/agent/${agentId}`,
-  )
-  const carolOnAbsent = await rawRequest(
-    carol.sessionToken,
-    `/api/intent-provenance/agent/${ABSENT_AGENT_ID}`,
-  )
-  expect(carolOnReal.status).toBe(200)
-  expect(carolOnAbsent.status).toBe(200)
-  expect(
-    maskIds(carolOnReal.body, agentId),
-    'provenance 端点对「有来源但你看不到源会话」与「资源根本不存在」必须同形',
-  ).toBe(maskIds(carolOnAbsent.body, ABSENT_AGENT_ID))
-  expect(carolOnReal.body).toBe('[]')
-
-  const aliceOnReal = await jsonOf<ProvenanceRowLite[]>(
-    alice.sessionToken,
-    `/api/intent-provenance/agent/${agentId}`,
-  )
-  expect(
-    aliceOnReal.map((row) => row.sessionId),
-    '源会话本人也读不到 provenance ⇒ 上面那条 [] 只能证明这条链路整个坏了',
-  ).toEqual([sessionId])
 })

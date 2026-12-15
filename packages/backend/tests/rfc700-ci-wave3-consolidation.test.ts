@@ -863,7 +863,11 @@ describe('RFC-700 Wave 2 â€” Migration, Release-Matrix & E2E Consolidation (T2aâ
     ]) {
       expect(basicSpecs).toContain(migratedBasic)
     }
-    expect(clarifySpecs.sort()).toEqual([...RFC700_SHARED_CLARIFY_SPECS].sort())
+    // RFC-705 T2e migrated e2e/rfc250-interaction-integrity.spec.ts into sharedClarifyTest too.
+    expect(clarifySpecs.length).toBeGreaterThanOrEqual(RFC700_SHARED_CLARIFY_SPECS.length)
+    for (const clarifySpec of RFC700_SHARED_CLARIFY_SPECS) {
+      expect(clarifySpecs).toContain(clarifySpec)
+    }
 
     // Guarded isolated specs stay isolated (e2e/nav-redesign.spec.ts and e2e/rfc630-observability.spec.ts
     // were safely migrated in RFC-704 T2d with explicit user/hint isolation guards).
@@ -1140,7 +1144,7 @@ describe('RFC-700 Wave 3 â€” Core Tail Pooling, Hotspots & Frontend Corpus (T3aâ
     expect(txEffectsSrc).toContain('getResolvedSignature')
   })
 
-  test('T3c: frontendSourceCorpus pure-Node contract, 3 guards wired, and vitest.config.ts domIsolatedFiles in [30, 86]', () => {
+  test('T3c: frontendSourceCorpus pure-Node contract, 3 guards wired, and vitest.config.ts domIsolatedFiles in [18, 86]', () => {
     const corpusPath = resolve(REPO_ROOT, 'packages/frontend/tests/helpers/frontendSourceCorpus.ts')
     expect(existsSync(corpusPath)).toBe(true)
     const corpusSrc = readFileSync(corpusPath, 'utf8')
@@ -1167,7 +1171,7 @@ describe('RFC-700 Wave 3 â€” Core Tail Pooling, Hotspots & Frontend Corpus (T3aâ
     const sourceGuards = extractStringArrayConst(vitestPath, 'sourceGuardFiles')
     const domIsolated = extractStringArrayConst(vitestPath, 'domIsolatedFiles')
     expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
-    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(18)
     expect(domIsolated.length).toBeLessThanOrEqual(86)
 
     const sgSet = new Set(sourceGuards)

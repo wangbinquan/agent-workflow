@@ -23,6 +23,7 @@ import {
 } from '@/platform/persistence/migration/freeze/sourceManifest'
 import {
   compileEpoch1PostgresqlCatalog,
+  compileEpoch1PostgresqlCatalogSequence,
   loadSupportedSourceManifest,
   type SupportedSourceManifest,
 } from '@/platform/persistence/migration/supportedSources'
@@ -584,7 +585,16 @@ export async function prepareRfc395SourceManifest(
             const compilePool = await resolveCompilePool()
             const connection = await compilePool.reserve({ signal })
             try {
-              for (const version of versions) {
+              // RFC-705 T2a: Incremental linear Epoch-1 history compilation (~13x fewer DDL),
+              // keeping independent `releasedPostgresqlSources` compiled fresh separately.
+              compiled.push(
+                ...(await compileEpoch1PostgresqlCatalogSequence(
+                  connection,
+                  history.postgresql,
+                  checkpoint,
+                )),
+              )
+              for (const version of releasedPostgresqlSources) {
                 checkpoint()
                 const catalog = await compileEpoch1PostgresqlCatalog(connection, version)
                 checkpoint()

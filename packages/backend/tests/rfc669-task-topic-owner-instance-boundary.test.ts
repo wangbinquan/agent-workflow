@@ -456,13 +456,31 @@ const constructsFamily = (node: ts.NewExpression, names: ReadonlySet<string>): b
     : ts.isPropertyAccessExpression(node.expression) &&
       node.expression.name.text === 'RealtimeTopicFamily'
 
-/** ②: construction and wiring over the production source units (paths relative to src/). */
-export function wiringFindings(units: readonly Unit[]): string[] {
-  const findings: string[] = []
-  const constructions: string[] = []
-  const calls = new Map<string, string[]>()
-  let rootAccesses = 0
-  for (const { path, source } of units) {
+interface Rfc669UnitWiringFacts {
+  readonly taskConstructions: number
+  readonly onlyAtCalls: readonly string[]
+  readonly rootTaskAccesses: number
+  readonly broadcastNodeStatusBindings: number
+}
+
+const rfc669WiringFactsCache = new WeakMap<ts.SourceFile, Rfc669UnitWiringFacts>()
+const RFC669_ONLY_AT_KEYS = Object.keys(ONLY_AT)
+
+function extractRfc669UnitWiringFacts(source: ts.SourceFile): Rfc669UnitWiringFacts {
+  const cached = rfc669WiringFactsCache.get(source)
+  if (cached !== undefined) return cached
+  let taskConstructions = 0
+  const onlyAtCalls: string[] = []
+  let rootTaskAccesses = 0
+  let broadcastNodeStatusBindings = 0
+  const text = source.text
+  if (
+    text.includes('RealtimeTopicFamily') ||
+    text.includes('realtimeTopics') ||
+    text.includes('broadcastNodeStatus') ||
+    text.includes('\\u') ||
+    RFC669_ONLY_AT_KEYS.some((key) => text.includes(key))
+  ) {
     const familyNames = familyNamesOf(source)
     visitAll(source, (node) => {
       if (ts.isNewExpression(node) && constructsFamily(node, familyNames)) {
@@ -473,23 +491,54 @@ export function wiringFindings(units: readonly Unit[]): string[] {
           ts.isTemplateExpression(argument.body) &&
           argument.body.head.text === 'task:'
         )
-          constructions.push(path)
+          taskConstructions += 1
       }
       if (ts.isCallExpression(node)) {
         const name = calleeName(node)
-        if (name !== null && name in ONLY_AT) calls.set(name, [...(calls.get(name) ?? []), path])
+        if (name !== null && name in ONLY_AT) onlyAtCalls.push(name)
       }
       if (
-        path === ROOT &&
         ts.isPropertyAccessExpression(node) &&
         node.name.text === 'task' &&
         node.expression.getText(source) === 'realtimeTopics'
       )
-        rootAccesses += 1
+        rootTaskAccesses += 1
       // The HEAD binding form: `status: { broadcastNodeStatus }` (the module-level function) must not come back.
       if (ts.isShorthandPropertyAssignment(node) && node.name.text === 'broadcastNodeStatus')
-        findings.push(`${path}: binds a module-level broadcastNodeStatus`)
+        broadcastNodeStatusBindings += 1
     })
+  }
+  const facts: Rfc669UnitWiringFacts = {
+    taskConstructions,
+    onlyAtCalls,
+    rootTaskAccesses,
+    broadcastNodeStatusBindings,
+  }
+  rfc669WiringFactsCache.set(source, facts)
+  return facts
+}
+
+/** ②: construction and wiring over the production source units (paths relative to src/). */
+export function wiringFindings(units: readonly Unit[]): string[] {
+  const findings: string[] = []
+  const constructions: string[] = []
+  const calls = new Map<string, string[]>()
+  const byPath = new Map<string, Unit>()
+  let rootAccesses = 0
+  for (const unitEntry of units) {
+    const { path, source } = unitEntry
+    byPath.set(path, unitEntry)
+    const facts = extractRfc669UnitWiringFacts(source)
+    for (let i = 0; i < facts.taskConstructions; i += 1) constructions.push(path)
+    for (const name of facts.onlyAtCalls) {
+      const list = calls.get(name)
+      if (list) list.push(path)
+      else calls.set(name, [path])
+    }
+    if (path === ROOT) rootAccesses += facts.rootTaskAccesses
+    for (let i = 0; i < facts.broadcastNodeStatusBindings; i += 1) {
+      findings.push(`${path}: binds a module-level broadcastNodeStatus`)
+    }
   }
   if (constructions.join() !== OWNER)
     findings.push(`task topic constructed in: ${constructions.join(', ') || '-'}`)
@@ -502,7 +551,7 @@ export function wiringFindings(units: readonly Unit[]): string[] {
   if (once.length !== 1) findings.push(`createTaskRealtimeTopic() called ${once.length} times`)
   if (rootAccesses !== 2) findings.push(`realtimeTopics.task read ${rootAccesses} times in ${ROOT}`)
   for (const anchor of ANCHORS) {
-    const target = units.find((candidate) => candidate.path === anchor.file)
+    const target = byPath.get(anchor.file)
     if (target === undefined) {
       findings.push(`${anchor.id}: missing ${anchor.file}`)
       continue

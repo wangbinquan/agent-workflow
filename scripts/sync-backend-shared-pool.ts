@@ -37,14 +37,18 @@ export function listTrackedBackendTests(
 export type RenderBackendSharedPoolInput = Omit<
   ComputedBackendSharedPools,
   | 'sqliteInMemoryCorpusClusterFiles'
+  | 'pureSqliteMigrationUnitBatchPoolFiles'
   | 'sqliteGitHttpBatchPoolFiles'
   | 'sqliteGitSubprocessBatchPoolFiles'
+  | 'sqliteLoopbackHttpBatchPoolFiles'
   | 'migrationPgV2V3BatchPoolFiles'
   | 'migrationPgEachProviderBatchPoolFiles'
 > & {
   readonly sqliteInMemoryCorpusClusterFiles?: readonly string[]
+  readonly pureSqliteMigrationUnitBatchPoolFiles?: readonly string[]
   readonly sqliteGitHttpBatchPoolFiles?: readonly string[]
   readonly sqliteGitSubprocessBatchPoolFiles?: readonly string[]
+  readonly sqliteLoopbackHttpBatchPoolFiles?: readonly string[]
   readonly migrationPgV2V3BatchPoolFiles?: readonly string[]
   readonly migrationPgEachProviderBatchPoolFiles?: readonly string[]
 }
@@ -59,12 +63,14 @@ function formatArray(name: string, doc: string, entries: readonly string[]): str
 
 export function renderBackendSharedPoolModule(pools: RenderBackendSharedPoolInput): string {
   const sqliteInMemoryCorpusClusterFiles = pools.sqliteInMemoryCorpusClusterFiles ?? []
+  const pureSqliteMigrationUnitBatchPoolFiles = pools.pureSqliteMigrationUnitBatchPoolFiles ?? []
   const sqliteGitHttpBatchPoolFiles = pools.sqliteGitHttpBatchPoolFiles ?? []
   const sqliteGitSubprocessBatchPoolFiles = pools.sqliteGitSubprocessBatchPoolFiles ?? []
+  const sqliteLoopbackHttpBatchPoolFiles = pools.sqliteLoopbackHttpBatchPoolFiles ?? []
   const migrationPgV2V3BatchPoolFiles = pools.migrationPgV2V3BatchPoolFiles ?? []
   const migrationPgEachProviderBatchPoolFiles = pools.migrationPgEachProviderBatchPoolFiles ?? []
   return [
-    '// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690 / RFC-696 / RFC-700 / RFC-704: AST-verified backend test batch pools.',
+    '// RFC-631 / RFC-632 / RFC-634 / RFC-635 / RFC-690 / RFC-696 / RFC-700 / RFC-704 / RFC-705: AST-verified backend test batch pools.',
     '// Generated deterministically by `bun run sync:backend-pool` (`scripts/sync-backend-shared-pool.ts`).',
     '// Zero third-party dependencies: runs directly under Bun in no-install CI jobs.',
     '// Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.',
@@ -115,14 +121,24 @@ export function renderBackendSharedPoolModule(pools: RenderBackendSharedPoolInpu
       pools.pureSqliteMigrationTestFiles,
     ),
     formatArray(
+      'PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES',
+      `/** RFC-705 T2b: AST-verified zero-PG migration unit batch pool (${pureSqliteMigrationUnitBatchPoolFiles.length} files). */`,
+      pureSqliteMigrationUnitBatchPoolFiles,
+    ),
+    formatArray(
       'SQLITE_GIT_HTTP_BATCH_POOL_FILES',
       `/** RFC-696 T2c: AST-verified core SQLite git-http batch pool (${sqliteGitHttpBatchPoolFiles.length} files). */`,
       sqliteGitHttpBatchPoolFiles,
     ),
     formatArray(
       'SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES',
-      `/** RFC-700 T3a: AST-verified core SQLite git-subprocess batch pool (${sqliteGitSubprocessBatchPoolFiles.length} files). */`,
+      `/** RFC-700 T3a / RFC-705 T2d: AST-verified core SQLite git-subprocess batch pool (${sqliteGitSubprocessBatchPoolFiles.length} files). */`,
       sqliteGitSubprocessBatchPoolFiles,
+    ),
+    formatArray(
+      'SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES',
+      `/** RFC-705 T2d: AST-verified zero-PG core loopback Bun.serve batch pool (${sqliteLoopbackHttpBatchPoolFiles.length} files). */`,
+      sqliteLoopbackHttpBatchPoolFiles,
     ),
     formatArray(
       'MIGRATION_PG_V2_V3_BATCH_POOL_FILES',
@@ -150,11 +166,17 @@ export function renderBackendSharedPoolModule(pools: RenderBackendSharedPoolInpu
     'const PURE_SQLITE_MIGRATION_TEST_SET: ReadonlySet<string> = new Set(',
     '  PURE_SQLITE_MIGRATION_TEST_FILES,',
     ')',
+    'const PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
+    '  PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES,',
+    ')',
     'const SQLITE_GIT_HTTP_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
     '  SQLITE_GIT_HTTP_BATCH_POOL_FILES,',
     ')',
     'const SQLITE_GIT_SUBPROCESS_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
     '  SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES,',
+    ')',
+    'const SQLITE_LOOPBACK_HTTP_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
+    '  SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES,',
     ')',
     'const MIGRATION_PG_V2_V3_BATCH_POOL_SET: ReadonlySet<string> = new Set(',
     '  MIGRATION_PG_V2_V3_BATCH_POOL_FILES,',
@@ -172,8 +194,13 @@ export function renderBackendSharedPoolModule(pools: RenderBackendSharedPoolInpu
     '    SHARED_BATCH_POOL_SET.has(file) ||',
     '    SQLITE_MIGRATION_BATCH_POOL_SET.has(file) ||',
     '    PURE_SQLITE_UNIT_BATCH_SET.has(file) ||',
-    '    PURE_SQLITE_MIGRATION_TEST_SET.has(file)',
+    '    PURE_SQLITE_MIGRATION_TEST_SET.has(file) ||',
+    '    SQLITE_LOOPBACK_HTTP_BATCH_POOL_SET.has(file)',
     '  )',
+    '}',
+    '',
+    'export function isPureSqliteMigrationUnitBatchFile(file: string): boolean {',
+    '  return PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_SET.has(file)',
     '}',
     '',
     'export function isPureSqliteUnitBatchFile(file: string): boolean {',
@@ -194,6 +221,10 @@ export function renderBackendSharedPoolModule(pools: RenderBackendSharedPoolInpu
     '',
     'export function isSqliteGitSubprocessBatchFile(file: string): boolean {',
     '  return SQLITE_GIT_SUBPROCESS_BATCH_POOL_SET.has(file)',
+    '}',
+    '',
+    'export function isSqliteLoopbackHttpBatchFile(file: string): boolean {',
+    '  return SQLITE_LOOPBACK_HTTP_BATCH_POOL_SET.has(file)',
     '}',
     '',
     'export function isMigrationPgV2V3BatchFile(file: string): boolean {',
@@ -264,7 +295,7 @@ if (import.meta.main) {
     trackedOnly ? { testFiles: listTrackedBackendTests(REPO_ROOT, extraInclude) } : undefined,
   )
   const rendered = renderBackendSharedPoolModule(pools)
-  const summary = `ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, inmemCorpus=${pools.sqliteInMemoryCorpusClusterFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}, gitHttp=${pools.sqliteGitHttpBatchPoolFiles.length}, gitSubprocess=${pools.sqliteGitSubprocessBatchPoolFiles.length}, migPgV2V3=${pools.migrationPgV2V3BatchPoolFiles.length}, migPgEach=${pools.migrationPgEachProviderBatchPoolFiles.length}`
+  const summary = `ro=${pools.sharedBatchPoolFiles.length}, corpus=${pools.sharedCorpusClusterFiles.length}, mig=${pools.sqliteMigrationBatchPoolFiles.length}, inmem=${pools.sqliteInMemoryBatchPoolFiles.length}, inmemCorpus=${pools.sqliteInMemoryCorpusClusterFiles.length}, app=${pools.sqliteAppBatchPoolFiles.length}, appCorpus=${pools.sqliteAppCorpusClusterFiles.length}, pureUnit=${pools.pureSqliteUnitBatchFiles.length}, pureMig=${pools.pureSqliteMigrationTestFiles.length}, pureMigUnit=${pools.pureSqliteMigrationUnitBatchPoolFiles.length}, gitHttp=${pools.sqliteGitHttpBatchPoolFiles.length}, gitSubprocess=${pools.sqliteGitSubprocessBatchPoolFiles.length}, loopback=${pools.sqliteLoopbackHttpBatchPoolFiles.length}, migPgV2V3=${pools.migrationPgV2V3BatchPoolFiles.length}, migPgEach=${pools.migrationPgEachProviderBatchPoolFiles.length}`
   if (checkOnly) {
     const current = readFileSync(TARGET_PATH, 'utf8')
     if (current !== rendered) {

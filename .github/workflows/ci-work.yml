@@ -146,14 +146,15 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Cache Prettier and ESLint results
+      - name: Cache Prettier, ESLint, and Dependency-Cruiser results
         uses: actions/cache@v6
         with:
           path: |
             node_modules/.cache/prettier
             node_modules/.cache/eslint
-          key: lint-caches-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-${{ github.sha }}
-          restore-keys: lint-caches-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-
+            node_modules/.cache/dependency-cruiser
+          key: lint-caches-v2-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'eslint.config.js', '.dependency-cruiser.cjs', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-${{ github.sha }}
+          restore-keys: lint-caches-v2-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'eslint.config.js', '.dependency-cruiser.cjs', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-
 
       - name: Format + Depcheck + Shared + System mocks + Lint + Promises + Typecheck
         shell: bash
@@ -164,11 +165,19 @@ jobs:
         run: |
           set -u
           failed=0
-          # Lane 1: Prettier format check.
+          # Lane 1: Prettier format check + conditional depcheck (rebalances ~100s idle tail).
           (
             rc=0
             bun run format:check > "$RUNNER_TEMP/format.log" 2>&1 || rc=1
             echo "$rc" > "$RUNNER_TEMP/format.rc"
+            if [ "${RUN_DEPCHECK:-true}" = "true" ]; then
+              rc=0
+              bun run depcheck > "$RUNNER_TEMP/depcheck.log" 2>&1 || rc=1
+              echo "$rc" > "$RUNNER_TEMP/depcheck.rc"
+            else
+              echo "Skipped (run_depcheck=false; source, tsconfig, lockfile, and workflow configs unchanged)" > "$RUNNER_TEMP/depcheck.log"
+              echo "0" > "$RUNNER_TEMP/depcheck.rc"
+            fi
             exit 0
           ) &
           pid_format=$!
@@ -194,7 +203,7 @@ jobs:
           ) &
           pid_lint=$!
 
-          # Lane 4: Native tsgo workspace typecheck + conditional lint:promises + conditional depcheck.
+          # Lane 4: Native tsgo workspace typecheck + conditional lint:promises.
           (
             rc=0
             bun run typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 || rc=1
@@ -207,25 +216,24 @@ jobs:
               echo "Skipped (run_backend_src_lint=false; backend/shared source and TS/lint configs unchanged)" > "$RUNNER_TEMP/lint-promises.log"
               echo "0" > "$RUNNER_TEMP/lint-promises.rc"
             fi
-            if [ "${RUN_DEPCHECK:-true}" = "true" ]; then
-              rc=0
-              bun run depcheck > "$RUNNER_TEMP/depcheck.log" 2>&1 || rc=1
-              echo "$rc" > "$RUNNER_TEMP/depcheck.rc"
-            else
-              echo "Skipped (run_depcheck=false; source, tsconfig, lockfile, and workflow configs unchanged)" > "$RUNNER_TEMP/depcheck.log"
-              echo "0" > "$RUNNER_TEMP/depcheck.rc"
-            fi
             exit 0
           ) &
           pid_typecheck=$!
 
-          wait "$pid_format" || { echo "::error::format lane crashed"; failed=1; }
+          wait "$pid_format" || { echo "::error::format/depcheck lane crashed"; failed=1; }
           if [ "$(cat "$RUNNER_TEMP/format.rc" 2>/dev/null || echo 1)" != "0" ]; then
             echo "::error::format:check failed"
             failed=1
           fi
           echo "=== format:check ==="
           cat "$RUNNER_TEMP/format.log"
+
+          if [ "$(cat "$RUNNER_TEMP/depcheck.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::depcheck failed"
+            failed=1
+          fi
+          echo "=== depcheck ==="
+          cat "$RUNNER_TEMP/depcheck.log"
 
           wait "$pid_tests" || { echo "::error::shared/system-mocks lane crashed"; failed=1; }
           if [ "$(cat "$RUNNER_TEMP/shared-test.rc" 2>/dev/null || echo 1)" != "0" ]; then
@@ -250,7 +258,7 @@ jobs:
           echo "=== lint ==="
           cat "$RUNNER_TEMP/lint.log"
 
-          wait "$pid_typecheck" || { echo "::error::typecheck/promises/depcheck lane crashed"; failed=1; }
+          wait "$pid_typecheck" || { echo "::error::typecheck/promises lane crashed"; failed=1; }
           if [ "$(cat "$RUNNER_TEMP/typecheck.rc" 2>/dev/null || echo 1)" != "0" ]; then
             echo "::error::typecheck failed"
             failed=1
@@ -264,13 +272,6 @@ jobs:
           fi
           echo "=== lint:promises ==="
           cat "$RUNNER_TEMP/lint-promises.log"
-
-          if [ "$(cat "$RUNNER_TEMP/depcheck.rc" 2>/dev/null || echo 1)" != "0" ]; then
-            echo "::error::depcheck failed"
-            failed=1
-          fi
-          echo "=== depcheck ==="
-          cat "$RUNNER_TEMP/depcheck.log"
 
           exit "$failed"
 
@@ -484,29 +485,19 @@ jobs:
           path: ${{ runner.temp }}/aw-release-mock-opencode
           key: release-mock-opencode-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/tests/fixtures/mock-opencode.ts', 'packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts', 'packages/backend/tests/helpers/releaseUpgrade/daemon.ts', 'bun.lock') }}
 
-      - name: Build or activate compiled release mock opencode binary
-        shell: bash
-        run: |
-          set -euo pipefail
-          mock_dir="$RUNNER_TEMP/aw-release-mock-opencode"
-          mkdir -p "$mock_dir"
-          mock_bin="$mock_dir/matrix-opencode"
-          if [ ! -x "$mock_bin" ]; then
-            bun build packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts --compile --target bun --outfile "$mock_bin"
-          fi
-          chmod +x "$mock_bin"
-          echo "AW_RELEASE_MOCK_OPENCODE_BINARY=$mock_bin" >> "$GITHUB_ENV"
-
       - name: Cache compiled backend CLI binary
         uses: actions/cache@v6
         with:
           path: dist/agent-workflow-cli-*
           key: backend-cli-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
 
-      - name: Build or activate compiled backend CLI binary
+      - name: Build or activate compiled release mock opencode and backend CLI binaries
         shell: bash
         run: |
           set -euo pipefail
+          mock_dir="$RUNNER_TEMP/aw-release-mock-opencode"
+          mkdir -p "$mock_dir"
+          mock_bin="$mock_dir/matrix-opencode"
           arch="$(uname -m)"
           case "$arch" in
             x86_64|amd64) cli_arch="x86_64" ;;
@@ -514,10 +505,36 @@ jobs:
             *) cli_arch="$arch" ;;
           esac
           cli_bin="$(pwd)/dist/agent-workflow-cli-linux-${cli_arch}"
-          if [ ! -f "$cli_bin" ]; then
-            bun run build:binary:cli
+          mock_pid=""
+          cli_pid=""
+          if [ ! -x "$mock_bin" ]; then
+            bun build packages/backend/tests/fixtures/matrix-mock-opencode-entry.ts --compile --target bun --outfile "$mock_bin" > "$RUNNER_TEMP/mock-opencode-build.log" 2>&1 &
+            mock_pid=$!
           fi
-          chmod +x "$cli_bin"
+          if [ ! -f "$cli_bin" ]; then
+            bun run build:binary:cli > "$RUNNER_TEMP/backend-cli-build.log" 2>&1 &
+            cli_pid=$!
+          fi
+          failed=0
+          if [ -n "$mock_pid" ]; then
+            if ! wait "$mock_pid"; then
+              echo "::error::Failed to compile release mock opencode binary"
+              failed=1
+            fi
+            cat "$RUNNER_TEMP/mock-opencode-build.log"
+          fi
+          if [ -n "$cli_pid" ]; then
+            if ! wait "$cli_pid"; then
+              echo "::error::Failed to compile backend CLI binary"
+              failed=1
+            fi
+            cat "$RUNNER_TEMP/backend-cli-build.log"
+          fi
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          chmod +x "$mock_bin" "$cli_bin"
+          echo "AW_RELEASE_MOCK_OPENCODE_BINARY=$mock_bin" >> "$GITHUB_ENV"
           echo "AW_BACKEND_CLI_BINARY=$cli_bin" >> "$GITHUB_ENV"
 
       - name: Assert the server is reachable
@@ -1008,14 +1025,29 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Cache Vitest module transform cache
+      - name: Cache Vitest module transform cache (full shard)
+        if: ${{ inputs.frontend_test_mode == 'full' }}
         uses: actions/cache@v6
         with:
           path: |
             node_modules/.experimental-vitest-cache
             packages/frontend/node_modules/.experimental-vitest-cache
-          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
-          restore-keys: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-s${{ matrix.shard }}of2-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: |
+            vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-s${{ matrix.shard }}of2-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+            vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-
+
+      - name: Restore Vitest module transform cache (contract — read-only)
+        if: ${{ inputs.frontend_test_mode == 'contract' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules/.experimental-vitest-cache
+            packages/frontend/node_modules/.experimental-vitest-cache
+          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-s1of2-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: |
+            vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-s1of2-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+            vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-
 
       - name: Test (frontend, vitest shard)
         if: ${{ inputs.frontend_test_mode == 'full' }}
@@ -1063,14 +1095,16 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Cache Vitest module transform cache
-        uses: actions/cache@v6
+      - name: Restore Vitest module transform cache (targeted — read-only)
+        uses: actions/cache/restore@v6
         with:
           path: |
             node_modules/.experimental-vitest-cache
             packages/frontend/node_modules/.experimental-vitest-cache
-          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
-          restore-keys: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-s1of2-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: |
+            vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-s1of2-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+            vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-
 
       - name: Run targeted frontend tests + meta-guards
         shell: bash
@@ -1307,6 +1341,16 @@ jobs:
           path: dist/agent-workflow-e2e-*
           key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
 
+      - name: Cache compiled production + e2e binaries (full build path)
+        id: prod-and-e2e-cache
+        if: ${{ !(!inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e) }}
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/agent-workflow-*
+            !dist/agent-workflow-cli-*
+          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+
       - name: Cache bun package downloads (slim)
         if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable == 'true'
         uses: actions/cache@v6
@@ -1339,10 +1383,11 @@ jobs:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
           E2E_ONLY: ${{ !inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e }}
           E2E_DAEMON_CACHE_HIT: ${{ steps.e2e-daemon-cache.outputs.cache-hit }}
+          PROD_AND_E2E_CACHE_HIT: ${{ steps.prod-and-e2e-cache.outputs.cache-hit }}
           MOCKS_CACHE_HIT: ${{ steps.mocks-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          chmod +x dist/agent-workflow-e2e-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          chmod +x dist/agent-workflow-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
 
           opencode_pid=""
           if [ "$RUNNER_OS" != "Windows" ] && [ "$E2E_ONLY" != "true" ]; then
@@ -1351,8 +1396,16 @@ jobs:
             opencode_pid=$!
           fi
 
-          if [ "$E2E_ONLY" = "true" ] && [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null)" ]; then
+          prod_cached=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*' ! -name 'agent-workflow-e2e-*' ! -name 'agent-workflow-cli-*' 2>/dev/null | head -n 1 || true)
+          e2e_cached=$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null | head -n 1 || true)
+
+          if [ "$E2E_ONLY" = "true" ] && [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$e2e_cached" ]; then
             echo "Reusing cached e2e daemon binary on e2e-only fast path."
+            if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
+              bun run scripts/build-binary.ts --mocks-only
+            fi
+          elif [ "$E2E_ONLY" != "true" ] && [ "$PROD_AND_E2E_CACHE_HIT" = "true" ] && [ -n "$prod_cached" ] && [ -n "$e2e_cached" ]; then
+            echo "Reusing cached production + e2e binaries (smoke checks will still execute)."
             if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
               bun run scripts/build-binary.ts --mocks-only
             fi
@@ -1671,6 +1724,16 @@ jobs:
           path: dist/agent-workflow-e2e-*
           key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
 
+      - name: Cache compiled production + e2e binaries (full build path)
+        id: prod-and-e2e-cache
+        if: ${{ !(!inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e) }}
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/agent-workflow-*
+            !dist/agent-workflow-cli-*
+          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+
       - name: Cache bun package downloads (slim)
         if: steps.frontend-dist-valid.outputs.usable == 'true'
         uses: actions/cache@v6
@@ -1703,10 +1766,11 @@ jobs:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
           E2E_ONLY: ${{ !inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e }}
           E2E_DAEMON_CACHE_HIT: ${{ steps.e2e-daemon-cache.outputs.cache-hit }}
+          PROD_AND_E2E_CACHE_HIT: ${{ steps.prod-and-e2e-cache.outputs.cache-hit }}
           MOCKS_CACHE_HIT: ${{ steps.mocks-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          chmod +x dist/agent-workflow-e2e-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          chmod +x dist/agent-workflow-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
 
           opencode_pid=""
           if [ "$E2E_ONLY" != "true" ]; then
@@ -1716,8 +1780,16 @@ jobs:
             opencode_pid=$!
           fi
 
-          if [ "$E2E_ONLY" = "true" ] && [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null)" ]; then
+          prod_cached=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*' ! -name 'agent-workflow-e2e-*' ! -name 'agent-workflow-cli-*' 2>/dev/null | head -n 1 || true)
+          e2e_cached=$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null | head -n 1 || true)
+
+          if [ "$E2E_ONLY" = "true" ] && [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$e2e_cached" ]; then
             echo "Reusing cached e2e daemon binary on e2e-only fast path."
+            if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
+              bun run scripts/build-binary.ts --mocks-only
+            fi
+          elif [ "$E2E_ONLY" != "true" ] && [ "$PROD_AND_E2E_CACHE_HIT" = "true" ] && [ -n "$prod_cached" ] && [ -n "$e2e_cached" ]; then
+            echo "Reusing cached production + e2e binaries on macOS (smoke checks will still execute)."
             if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
               bun run scripts/build-binary.ts --mocks-only
             fi

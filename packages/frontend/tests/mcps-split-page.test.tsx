@@ -6,9 +6,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { Route as RootRoute } from '../src/routes/__root'
 import { IndexRoute as mcpsIndexRoute, Route as mcpsRoute } from '../src/routes/mcps'
 import { Route as mcpDetailRoute } from '../src/routes/mcps.detail'
 import { Route as mcpNewRoute } from '../src/routes/mcps.new'
@@ -144,9 +150,29 @@ function installFetch() {
 function renderMcps(initial: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   seedFullAccessActor(qc)
-  const tree = RootRoute.addChildren([
-    mcpsRoute.addChildren([mcpNewRoute, mcpDetailRoute, mcpsIndexRoute]),
-  ])
+  const lightRoot = createRootRoute({ component: () => <Outlet /> })
+  const layoutRoute = createRoute({
+    getParentRoute: () => lightRoot,
+    path: '/mcps',
+    component: mcpsRoute.options.component,
+  })
+  const newRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/new',
+    component: mcpNewRoute.options.component,
+  })
+  const detailRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/$id',
+    component: mcpDetailRoute.options.component,
+    remountDeps: mcpDetailRoute.options.remountDeps,
+  })
+  const indexRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/',
+    component: mcpsIndexRoute.options.component,
+  })
+  const tree = lightRoot.addChildren([layoutRoute.addChildren([newRoute, detailRoute, indexRoute])])
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [initial] }),

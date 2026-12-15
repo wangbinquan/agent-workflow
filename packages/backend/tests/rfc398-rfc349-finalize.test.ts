@@ -110,12 +110,51 @@ async function fixture(tag: string, beforeTemplate?: string) {
     throw error
   }
 }
+interface PrecomputedOracleSnapshot {
+  readonly tables: readonly { readonly table_schema: string; readonly table_name: string }[]
+  readonly rowsByTable: ReadonlyMap<string, readonly { readonly value: string }[]>
+}
+
+async function collectFinalizeSnapshot(
+  sql: Awaited<ReturnType<typeof fixture>>['database']['sql'],
+  tables: readonly { readonly table_schema: string; readonly table_name: string }[],
+): Promise<Map<string, readonly { readonly value: string }[]>> {
+  const nonEmpty = new Set<string>()
+  for (let offset = 0; offset < tables.length; offset += 64) {
+    const batch = tables.slice(offset, offset + 64)
+    const probes = await sql.unsafe<{ name: string; present: boolean }[]>(
+      batch
+        .map(
+          (table, idx) =>
+            `SELECT $${idx + 1}::text AS name, EXISTS (SELECT 1 FROM ${pgQuote(String(table.table_schema))}.${pgQuote(String(table.table_name))}) AS present`,
+        )
+        .join(' UNION ALL '),
+      batch.map((table) => `${table.table_schema}.${table.table_name}`),
+    )
+    for (const row of probes) {
+      if (row.present) nonEmpty.add(row.name)
+    }
+  }
+  const rowsByTable = new Map<string, readonly { readonly value: string }[]>()
+  for (const table of tables) {
+    const key = `${table.table_schema}.${table.table_name}`
+    if (!nonEmpty.has(key)) {
+      rowsByTable.set(key, [])
+      continue
+    }
+    const name = `${pgQuote(String(table.table_schema))}.${pgQuote(String(table.table_name))}`
+    // JSON text preserves every field, including bigint values, without JavaScript numeric coercion.
+    const rows = await sql.unsafe<{ value: string }[]>(
+      `SELECT row_to_json(row)::text AS value FROM ${name} AS row ORDER BY row_to_json(row)::text COLLATE "C"`,
+    )
+    rowsByTable.set(key, rows)
+  }
+  return rowsByTable
+}
+
 async function assertEquivalent(
   f: Awaited<ReturnType<typeof fixture>>,
-  cachedOracle?: {
-    readonly database: string
-    readonly sql: Awaited<ReturnType<typeof fixture>>['database']['sql']
-  },
+  cachedOracle?: PrecomputedOracleSnapshot,
 ) {
   const actual = verifyDatabaseMigrationManifest(read(f.manifestPath))
   expect(actual).toEqual(f.expected)
@@ -133,20 +172,22 @@ async function assertEquivalent(
   expectedPointer.digest = digestSchemaContract(expectedPointer.payload)
   expect(pointer).toEqual(expectedPointer)
   expect(pointer.payload.version).toBe(1)
-  let oracle = cachedOracle
-  if (!oracle) {
+  let oracleSnapshot = cachedOracle
+  if (!oracleSnapshot) {
     const fresh = await f.create()
     await f.restore(fresh.database, join(fixtures, f.tag, 'after/postgres.sql.gz'))
-    oracle = fresh
+    const tables = await fresh.sql.unsafe<{ table_schema: string; table_name: string }[]>(
+      "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('agent_workflow','agent_workflow_meta') AND table_type='BASE TABLE' ORDER BY table_schema,table_name",
+    )
+    oracleSnapshot = {
+      tables,
+      rowsByTable: await collectFinalizeSnapshot(fresh.sql, tables),
+    }
   }
-  const tables = await oracle.sql.unsafe(
-    "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('agent_workflow','agent_workflow_meta') AND table_type='BASE TABLE' ORDER BY table_schema,table_name",
-  )
-  for (const table of tables) {
-    const name = `${pgQuote(String(table.table_schema))}.${pgQuote(String(table.table_name))}`
-    // JSON text preserves every field, including bigint values, without JavaScript numeric coercion.
-    const sql = `SELECT row_to_json(row)::text AS value FROM ${name} AS row ORDER BY row_to_json(row)::text COLLATE "C"`
-    expect(await f.database.sql.unsafe(sql)).toEqual(await oracle.sql.unsafe(sql))
+  const actualRows = await collectFinalizeSnapshot(f.database.sql, oracleSnapshot.tables)
+  for (const table of oracleSnapshot.tables) {
+    const key = `${table.table_schema}.${table.table_name}`
+    expect(actualRows.get(key) ?? []).toEqual(oracleSnapshot.rowsByTable.get(key) ?? [])
   }
 }
 
@@ -154,13 +195,7 @@ const CAPTURES = ['v0.18.19', 'v0.19.2', 'v0.18.19-unwritten', 'v0.19.2-unwritte
 describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
   let suitePg: Awaited<ReturnType<typeof rfc398Postgresql>> | undefined
   const beforeTemplates = new Map<string, string>()
-  const afterOracles = new Map<
-    string,
-    {
-      readonly database: string
-      readonly sql: Awaited<ReturnType<typeof fixture>>['database']['sql']
-    }
-  >()
+  const afterOracles = new Map<string, PrecomputedOracleSnapshot>()
 
   beforeAll(async () => {
     suitePg = await rfc398Postgresql()
@@ -172,7 +207,13 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
         beforeTemplates.set(tag, beforeTemplate)
         const afterOracle = await suitePg!.create()
         await suitePg!.restore(afterOracle.database, join(fixtures, tag, 'after/postgres.sql.gz'))
-        afterOracles.set(tag, { database: afterOracle.database, sql: afterOracle.sql })
+        const tables = await afterOracle.sql.unsafe<{ table_schema: string; table_name: string }[]>(
+          "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('agent_workflow','agent_workflow_meta') AND table_type='BASE TABLE' ORDER BY table_schema,table_name",
+        )
+        afterOracles.set(tag, {
+          tables,
+          rowsByTable: await collectFinalizeSnapshot(afterOracle.sql, tables),
+        })
       }),
     )
   }, 240_000)

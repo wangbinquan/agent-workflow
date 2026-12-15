@@ -1,27 +1,18 @@
-import type { ReactNode } from 'react'
 import type { ReviewNodeReviewerConfig, TaskMembers } from '@agent-workflow/shared'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  Outlet,
   RouterProvider,
   createMemoryHistory,
+  createRootRoute,
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return { ...actual, api: { get: vi.fn(), put: vi.fn() } }
-})
-vi.mock('../src/components/shell/AppShell', () => ({
-  AppShell: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
 
 import { api } from '../src/api/client'
 import i18n from '../src/i18n'
-import { Route as RootRoute } from '../src/routes/__root'
 import { Route as ReviewersRoute } from '../src/routes/tasks.reviewers'
 import { clearToken, setToken } from '../src/stores/auth'
 
@@ -62,13 +53,19 @@ const members: TaskMembers = {
 }
 
 function renderPage() {
+  const lightRoot = createRootRoute({ component: () => <Outlet /> })
+  const reviewersRoute = createRoute({
+    getParentRoute: () => lightRoot,
+    path: '/tasks/$taskId/reviewers',
+    component: ReviewersRoute.options.component,
+  })
   const taskStub = createRoute({
-    getParentRoute: () => RootRoute,
-    path: '/tasks/$id',
+    getParentRoute: () => lightRoot,
+    path: '/tasks/$taskId',
     component: () => null,
   })
   const router = createRouter({
-    routeTree: RootRoute.addChildren([ReviewersRoute, taskStub]),
+    routeTree: lightRoot.addChildren([reviewersRoute, taskStub]),
     history: createMemoryHistory({ initialEntries: ['/tasks/task-1/reviewers'] }),
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -83,14 +80,12 @@ function renderPage() {
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
   setToken('test-token')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.put as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+  vi.spyOn(api, 'get').mockImplementation(((url: string) => {
     if (url === '/api/tasks/task-1/reviewers') return Promise.resolve(config)
     if (url === '/api/tasks/task-1/members') return Promise.resolve(members)
     return Promise.resolve([])
-  })
-  ;(api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+  }) as typeof api.get)
+  vi.spyOn(api, 'put').mockResolvedValue({
     ...config,
     nodes: [{ ...config.nodes[0], reviewers: [] }],
   })
@@ -99,6 +94,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup()
   clearToken()
+  vi.restoreAllMocks()
 })
 
 describe('RFC-340 task reviewer configuration page', () => {

@@ -11,8 +11,8 @@
 // The panel now renders a <Link>, so the harness wraps it in a memory router
 // (awaited before assertions so the matched route renders synchronously).
 
-import { describe, expect, test, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   Outlet,
   RouterProvider,
@@ -23,17 +23,31 @@ import {
 } from '@tanstack/react-router'
 import type { NodeRun, NodeRunOutput, Task } from '@agent-workflow/shared'
 
-vi.mock('@/lib/worktree-download', () => ({
-  downloadWorktreeFile: vi.fn().mockResolvedValue(undefined),
-  downloadPortArtifact: vi.fn().mockResolvedValue(undefined),
-}))
-vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn().mockResolvedValue(true) }))
-
 import '../src/i18n'
+import { api } from '../src/api/client'
 import { TaskOutputPanel } from '../src/components/TaskOutputPanel'
 import { validatePreviewSearch } from '../src/lib/markdown-preview'
-import { copyText } from '@/lib/clipboard'
-import { downloadPortArtifact, downloadWorktreeFile } from '@/lib/worktree-download'
+import { portArtifactItemPath } from '../src/lib/worktree-download'
+
+let getBlobSpy: ReturnType<typeof vi.spyOn>
+let writeTextSpy: ReturnType<typeof vi.fn>
+
+beforeEach(() => {
+  getBlobSpy = vi.spyOn(api, 'getBlob').mockResolvedValue(new Blob(['ok']))
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:task-output-test')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  writeTextSpy = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    clipboard: { writeText: writeTextSpy },
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const snapshot = {
   nodes: [
@@ -144,13 +158,16 @@ describe('TaskOutputPanel', () => {
     await renderPanel()
     const dl = screen.getByTestId('task-output-download')
     fireEvent.click(dl)
-    expect(vi.mocked(downloadPortArtifact)).toHaveBeenCalledWith(
-      'task1',
-      'run-a',
-      'doc',
-      'out/report.md',
-    )
-    expect(vi.mocked(downloadWorktreeFile)).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(getBlobSpy).toHaveBeenCalledWith(
+        portArtifactItemPath('task1', 'run-a', 'doc'),
+        undefined,
+        expect.objectContaining({ deadlineMs: expect.any(Number) }),
+      )
+    })
+    expect(
+      getBlobSpy.mock.calls.some(([path]: [unknown]) => String(path).includes('/worktree/file')),
+    ).toBe(false)
   })
 
   test('selecting a text-kind port hides the Download button', async () => {
@@ -163,7 +180,9 @@ describe('TaskOutputPanel', () => {
   test('Copy goes through copyText with the selected value', async () => {
     await renderPanel()
     fireEvent.click(screen.getByTestId('task-output-copy'))
-    expect(vi.mocked(copyText)).toHaveBeenCalledWith('out/report.md')
+    await waitFor(() => {
+      expect(writeTextSpy).toHaveBeenCalledWith('out/report.md')
+    })
   })
 
   test('pending port (no run) shows pending and disables Copy, no Download', async () => {

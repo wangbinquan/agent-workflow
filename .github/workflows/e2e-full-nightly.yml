@@ -255,8 +255,10 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: e2e-full-timings-Linux-${{ matrix.shard }}
-          path: ${{ runner.temp }}/e2e-timings.json
-          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/e2e-shard-plan.json
+            ${{ runner.temp }}/e2e-timings.json
+          if-no-files-found: error
 
       - name: Upload route-hit journal
         if: always()

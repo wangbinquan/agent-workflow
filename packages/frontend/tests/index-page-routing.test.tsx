@@ -13,145 +13,125 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type * as RouterModule from '@tanstack/react-router'
+import { QueryClient } from '@tanstack/react-query'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import '../src/i18n'
+import { Route as IndexRoute } from '../src/routes/index'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { seedFullAccessActor } from './unexpectedNetwork'
+import { renderWithMemoryRouter } from './helpers/memoryRouter'
+import { fullAccessActorResponse, seedFullAccessActor } from './unexpectedNetwork'
 
-vi.mock('@tanstack/react-router', async () => {
-  const actual = await vi.importActual<typeof RouterModule>('@tanstack/react-router')
-  return {
-    ...actual,
-    Link: ({
-      to,
-      search,
-      children,
-      ...rest
-    }: {
-      to: string
-      search?: Record<string, unknown>
-      children: React.ReactNode
-    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-      <a
-        href={to}
-        data-search={search === undefined ? undefined : JSON.stringify(search)}
-        {...rest}
-      >
-        {children}
-      </a>
-    ),
-    useNavigate: () => vi.fn(),
-    Navigate: ({ to }: { to: string }) => <div data-testid="navigate-stub" data-to={to} />,
-  }
-})
+const IndexPage = IndexRoute.options.component as React.ComponentType
 
-// IndexPage isn't exported (only the Route is via createRoute). The
-// component-level branch logic lives inline; we exercise it by mocking
-// `useOnboardingProbe` at module-load time so the import in
-// `routes/index.tsx` resolves through the mock factory.
-const probeReturn: { current: OnboardingModule.OnboardingProbe } = {
-  current: {
-    isLoading: false,
-    isFirstRun: false,
-    hasData: true,
-    error: null,
-    retry: vi.fn(),
-  },
-}
-
-vi.mock('../src/components/Onboarding', async () => {
-  const actual = await vi.importActual<typeof OnboardingModule>('../src/components/Onboarding')
-  return {
-    ...actual,
-    useOnboardingProbe: () => probeReturn.current,
-  }
-})
-
-// Imported AFTER the mocks so the wired behaviour applies.
-import type * as OnboardingModule from '../src/components/Onboarding'
-
-function wrap(node: React.ReactElement) {
-  const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
   })
-  seedFullAccessActor(qc)
-  return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>)
 }
 
-function mockTasksRuntimeEmpty(): void {
+const SAMPLE_AGENT = {
+  id: 'agent-1',
+  name: 'sample-agent',
+  description: '',
+  outputs: [],
+  syncOutputsOnIterate: true,
+  permission: {},
+  skills: [],
+  dependsOn: [],
+  mcp: [],
+  plugins: [],
+  frontmatterExtra: {},
+  bodyMd: '',
+  visibility: 'public',
+  ownerUserId: null,
+  inputs: [],
+  updatedAt: 1,
+  aclRevision: 1,
+}
+
+function wrap(
+  node: React.ReactElement,
+  qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  }),
+) {
+  seedFullAccessActor(qc)
+  return renderWithMemoryRouter(node, {
+    queryClient: qc,
+    initialPath: '/',
+    routePaths: ['/', '/agents', '/onboarding', '/workflows', '/workgroups', '/tasks'],
+  })
+}
+
+function mockHomeFetch(
+  opts: {
+    agents?: () => Response | Promise<Response>
+    workflows?: () => Response | Promise<Response>
+  } = {},
+): void {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
     const s = typeof url === 'string' ? url : url.toString()
+    const path = new URL(s, 'http://daemon.test').pathname
+    if (path === '/api/auth/me') return fullAccessActorResponse()
+    if (path === '/api/agents' && opts.agents) return opts.agents()
+    if (path === '/api/workflows' && opts.workflows) return opts.workflows()
     // RFC-135: the hero reads the registry status endpoint (per-enabled-runtime
     // rows, version-gate free) instead of the legacy /api/runtime/opencode.
-    if (s.includes('/api/runtimes/status')) {
-      return new Response(
-        JSON.stringify({
-          runtimes: [
-            {
-              name: 'opencode',
-              protocol: 'opencode',
-              binary: '/usr/local/bin/opencode',
-              ok: true,
-              version: '0.13.2',
-              isDefault: true,
-            },
-          ],
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      )
+    if (path === '/api/runtimes/status') {
+      return json({
+        runtimes: [
+          {
+            name: 'opencode',
+            protocol: 'opencode',
+            binary: '/usr/local/bin/opencode',
+            ok: true,
+            version: '0.13.2',
+            isDefault: true,
+          },
+        ],
+      })
     }
     // RFC-190: the homepage branch fetches /api/overview — the fallback `[]`
     // is not a legal OverviewResponse, so answer with an empty-but-valid one.
-    if (s.includes('/api/overview')) {
-      return new Response(
-        JSON.stringify({
-          resources: {
-            agents: 0,
-            skills: 0,
-            mcps: 0,
-            plugins: 0,
-            workflows: 0,
-            workgroups: 0,
-            repos: 0,
-            scheduled: 0,
-            memories: 0,
-          },
-          tasks: { running: 0, awaiting: 0, done7d: 0, failed7d: 0 },
-          generatedAt: '2026-07-15T00:00:00.000Z',
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      )
+    if (path === '/api/overview') {
+      return json({
+        resources: {
+          agents: 0,
+          skills: 0,
+          mcps: 0,
+          plugins: 0,
+          workflows: 0,
+          workgroups: 0,
+          repos: 0,
+          scheduled: 0,
+          memories: 0,
+        },
+        tasks: { running: 0, awaiting: 0, done7d: 0, failed7d: 0 },
+        generatedAt: '2026-07-15T00:00:00.000Z',
+      })
     }
-    return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    return json([])
   })
 }
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
-  probeReturn.current = {
-    isLoading: false,
-    isFirstRun: false,
-    hasData: true,
-    error: null,
-    retry: vi.fn(),
-  }
 })
 
 afterEach(() => {
+  cleanup()
   vi.restoreAllMocks()
 })
 
 describe('RFC-032 / route — locks first-run vs. non-first-run branching', () => {
   test('isFirstRun:true → Onboarding renders (P-5-10 path)', async () => {
-    probeReturn.current = { ...probeReturn.current, isFirstRun: true }
-    mockTasksRuntimeEmpty()
-    const { Route } = await import('../src/routes/index')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const Comp = (Route.options as any).component as React.ComponentType
-    wrap(<Comp />)
+    mockHomeFetch({
+      agents: () => json([]),
+      workflows: () => json([]),
+    })
+    wrap(<IndexPage />)
     await waitFor(() => {
       // RFC-211: the first-run surface hands off to the guided tour instead of
       // importing a demo workflow (the old demo referenced an agent that was
@@ -162,29 +142,24 @@ describe('RFC-032 / route — locks first-run vs. non-first-run branching', () =
   })
 
   test('isFirstRun:false → Homepage renders (no Navigate)', async () => {
-    probeReturn.current = { ...probeReturn.current, isFirstRun: false }
-    mockTasksRuntimeEmpty()
-    const { Route } = await import('../src/routes/index')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const Comp = (Route.options as any).component as React.ComponentType
-    wrap(<Comp />)
+    mockHomeFetch({
+      agents: () => json([SAMPLE_AGENT]),
+      workflows: () => json([]),
+    })
+    const { navigateSpy } = wrap(<IndexPage />)
     await waitFor(() => {
       expect(screen.queryByTestId('homepage')).not.toBeNull()
     })
-    // The Navigate stub must NOT appear — we replaced it with <Homepage />.
-    expect(screen.queryByTestId('navigate-stub')).toBeNull()
+    // No redirect to /agents — we replaced the legacy Navigate with <Homepage />.
+    expect(navigateSpy).not.toHaveBeenCalled()
   })
 
   test('initial probe loading uses the shared page header/loading state', async () => {
-    probeReturn.current = {
-      ...probeReturn.current,
-      isLoading: true,
-      hasData: false,
-    }
-    const { Route } = await import('../src/routes/index')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const Comp = (Route.options as any).component as React.ComponentType
-    wrap(<Comp />)
+    mockHomeFetch({
+      agents: () => new Promise<Response>(() => {}),
+      workflows: () => new Promise<Response>(() => {}),
+    })
+    wrap(<IndexPage />)
     expect(screen.getByTestId('home-probe-state')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Home|首页/)
     expect(screen.getByTestId('loading-state')).toBeTruthy()
@@ -192,56 +167,53 @@ describe('RFC-032 / route — locks first-run vs. non-first-run branching', () =
   })
 
   test('initial probe failure never masquerades as Homepage and exposes retry', async () => {
-    const retry = vi.fn()
-    probeReturn.current = {
-      isLoading: false,
-      isFirstRun: false,
-      hasData: false,
-      error: new Error('agents probe failed'),
-      retry,
-    }
-    const { Route } = await import('../src/routes/index')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const Comp = (Route.options as any).component as React.ComponentType
-    wrap(<Comp />)
-    expect(screen.getByRole('alert').textContent).toContain('agents probe failed')
+    let agentCalls = 0
+    mockHomeFetch({
+      agents: () => {
+        agentCalls += 1
+        return json({ code: 'probe-failed', message: 'agents probe failed' }, 500)
+      },
+      workflows: () => json([]),
+    })
+    wrap(<IndexPage />)
+    expect((await screen.findByRole('alert')).textContent).toContain('agents probe failed')
     expect(screen.queryByTestId('homepage')).toBeNull()
+    const before = agentCalls
     fireEvent.click(screen.getByRole('button', { name: /Retry|重试/ }))
-    expect(retry).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(agentCalls).toBeGreaterThan(before))
   })
 
   test('background probe failure keeps stale Homepage visible with retry feedback', async () => {
-    const retry = vi.fn()
-    probeReturn.current = {
-      isLoading: false,
-      isFirstRun: false,
-      hasData: true,
-      error: new Error('refresh failed'),
-      retry,
-    }
-    mockTasksRuntimeEmpty()
-    const { Route } = await import('../src/routes/index')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const Comp = (Route.options as any).component as React.ComponentType
-    wrap(<Comp />)
+    let agentCalls = 0
+    mockHomeFetch({
+      agents: () => {
+        agentCalls += 1
+        return json({ code: 'refresh-failed', message: 'refresh failed' }, 500)
+      },
+      workflows: () => json([]),
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } })
+    qc.setQueryData(['agents'], [SAMPLE_AGENT])
+    qc.setQueryData(['workflows'], [])
+    wrap(<IndexPage />, qc)
     expect(await screen.findByTestId('homepage')).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('refresh failed')
+    expect((await screen.findByRole('alert')).textContent).toContain('refresh failed')
+    const before = agentCalls
     fireEvent.click(screen.getByRole('button', { name: /Retry|重试/ }))
-    expect(retry).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(agentCalls).toBeGreaterThan(before))
   })
 
   test('background probe failure keeps stale Onboarding visible', async () => {
-    probeReturn.current = {
-      ...probeReturn.current,
-      isFirstRun: true,
-      error: new Error('refresh failed'),
-    }
-    const { Route } = await import('../src/routes/index')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const Comp = (Route.options as any).component as React.ComponentType
-    wrap(<Comp />)
-    expect(screen.getByTestId('onboarding-hero')).toBeTruthy()
-    expect(screen.getByRole('alert').textContent).toContain('refresh failed')
+    mockHomeFetch({
+      agents: () => json({ code: 'refresh-failed', message: 'refresh failed' }, 500),
+      workflows: () => json([]),
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } })
+    qc.setQueryData(['agents'], [])
+    qc.setQueryData(['workflows'], [])
+    wrap(<IndexPage />, qc)
+    expect(await screen.findByTestId('onboarding-hero')).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toContain('refresh failed')
   })
 
   test('source guard: routes/index.tsx no longer ships Navigate.*/agents', () => {

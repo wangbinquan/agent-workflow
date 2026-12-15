@@ -9,8 +9,13 @@ import {
   assertSuccessfulTimingSource,
   CROSS_OS_NIGHTLY_E2E_TIMING_SOURCES,
   E2E_CI_TIMING_SOURCES,
+  FULL_NIGHTLY_E2E_TIMING_SOURCES,
 } from './refresh-backend-timings'
-import { resolveCiWorkSource, resolveCrossOsNightlyE2ESource } from './workflow-source'
+import {
+  resolveCiWorkSource,
+  resolveCrossOsNightlyE2ESource,
+  resolveFullNightlyE2ESource,
+} from './workflow-source'
 import {
   e2ePlatform,
   OS_CORE_E2E_SPECS,
@@ -28,8 +33,13 @@ export const CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS = Object.freeze({
   macos: 4,
   windows: 4,
 } as const)
+export const FULL_NIGHTLY_E2E_SHARD_COUNTS = Object.freeze({
+  linux: 4,
+  macos: 0,
+  windows: 0,
+} as const)
 
-export type E2ETimingSourceKind = 'ci' | 'ci-linux-only' | 'cross-os-nightly'
+export type E2ETimingSourceKind = 'ci' | 'ci-linux-only' | 'cross-os-nightly' | 'full-nightly'
 
 export type E2EShardTopology =
   | Readonly<{ linux: 4 | 3; macos: 1 | 2; windows: 2 }>
@@ -48,7 +58,7 @@ export interface E2ETimingSource {
   finalAttempt: number
   repository: string
   shardCounts: E2EShardTopology
-  sourceWorkflow?: 'CI' | 'e2e-cross-os-nightly'
+  sourceWorkflow?: 'CI' | 'e2e-cross-os-nightly' | 'e2e-full-nightly'
 }
 /** Valid evidence can be unsuitable for weights without being a collector failure. */
 export class IneligibleE2ETimingSampleError extends Error {
@@ -86,7 +96,12 @@ function isCrossOsNightlyTopology(counts: E2EShardTopology): boolean {
   return counts.linux === 0 && (counts.macos === 3 || counts.macos === 4) && counts.windows === 4
 }
 
-function expectedTierForPlatform(counts: E2EShardTopology, platform: E2EPlatform): E2ETier {
+function expectedTierForPlatform(
+  counts: E2EShardTopology,
+  platform: E2EPlatform,
+  fullNightly = false,
+): E2ETier {
+  if (fullNightly) return 'nightly-full'
   if (isPartialOsCoreCiTopology(counts) && (platform === 'macos' || platform === 'windows')) {
     return 'os-core'
   }
@@ -177,6 +192,25 @@ export function assertCrossOsNightlyE2ETopology(workflow: string): E2EShardTopol
   return readE2EShardCounts(counts)
 }
 
+/** Read the source SHA's full nightly E2E matrix (`4/0/0` on `ubuntu-24.04`). */
+export function assertFullNightlyE2ETopology(workflow: string): E2EShardTopology {
+  const jobs = object(object(YAML.parse(workflow)).jobs)
+  const definition = object(jobs['e2e-full'])
+  const matrix = object(object(definition.strategy).matrix)
+  const shards = matrix.shard
+  if (
+    definition['runs-on'] !== 'ubuntu-24.04' ||
+    !Array.isArray(shards) ||
+    shards.length !== 4 ||
+    !shards.every((index, offset) => index === offset + 1)
+  ) {
+    throw new Error(
+      'Source e2e-full matrix must retain ubuntu-24.04 and complete 4-shard numeric population',
+    )
+  }
+  return readE2EShardCounts({ linux: 4, macos: 0, windows: 0 })
+}
+
 export function mergeE2ETimings(
   artifacts: readonly E2ETimingArtifact[],
   source: E2ETimingSource,
@@ -193,13 +227,17 @@ export function mergeE2ETimings(
   )
     throw new Error('Invalid E2E timing source')
   const shardCounts = readE2EShardCounts(source.shardCounts)
-  const partialCi = isPartialOsCoreCiTopology(shardCounts)
-  const linuxOnlyCi = isLinuxOnlyCiTopology(shardCounts)
-  const crossOsNightly = isCrossOsNightlyTopology(shardCounts)
-  const requiresMergeBase = partialCi || linuxOnlyCi || crossOsNightly
+  const fullNightly = source.sourceWorkflow === 'e2e-full-nightly'
+  if (fullNightly && !isLinuxOnlyCiTopology(shardCounts)) {
+    throw new Error('e2e-full-nightly timing refresh requires a Linux-only (4/0/0) shard topology')
+  }
+  const partialCi = !fullNightly && isPartialOsCoreCiTopology(shardCounts)
+  const linuxOnlyCi = !fullNightly && isLinuxOnlyCiTopology(shardCounts)
+  const crossOsNightly = !fullNightly && isCrossOsNightlyTopology(shardCounts)
+  const requiresMergeBase = partialCi || linuxOnlyCi || crossOsNightly || fullNightly
   if (requiresMergeBase && mergeBase === undefined) {
     throw new Error(
-      'Partial E2E timing refresh (4/1/2, 4/2/2, 4/0/0, 3/2/2, 3/0/0, or 0/4/4 / 0/3/4 cross-OS nightly) requires --merge-base to preserve unmeasured entries',
+      'Partial E2E timing refresh (4/1/2, 4/2/2, 4/0/0, 3/2/2, 3/0/0, 0/4/4 / 0/3/4 cross-OS nightly, or e2e-full-nightly) requires --merge-base to preserve unmeasured entries',
     )
   }
   const validatedBase = mergeBase === undefined ? undefined : parseE2ETimings(mergeBase)
@@ -211,6 +249,7 @@ export function mergeE2ETimings(
   if (artifacts.length !== expectedArtifacts)
     throw new Error(`Expected all ${expectedArtifacts} E2E timing artifacts`)
   const measuredPlatforms: E2ETimings['platforms'] = { linux: {}, macos: {}, windows: {} }
+  const nightlyOnlyLinuxFiles = new Set<string>()
   const seen = new Set<string>()
   const populations = new Map<
     E2EPlatform,
@@ -218,8 +257,11 @@ export function mergeE2ETimings(
   >()
   const attempts: Record<string, number> = {}
   const retriedFiles = new Set<string>()
+  const artifactPattern = fullNightly
+    ? /^e2e-full-timings-(Linux)-(\d+)$/
+    : /^e2e-test-timings-(Linux|macOS|Windows)-(\d+)$/
   for (const artifact of artifacts) {
-    const match = /^e2e-test-timings-(Linux|macOS|Windows)-(\d+)$/.exec(artifact.name)
+    const match = artifactPattern.exec(artifact.name)
     if (!match) throw new Error(`Unexpected E2E artifact name: ${artifact.name}`)
     if (seen.has(artifact.name)) throw new Error(`Duplicate E2E artifact: ${artifact.name}`)
     seen.add(artifact.name)
@@ -229,7 +271,7 @@ export function mergeE2ETimings(
     if (expectedTotal === 0)
       throw new Error(`Unexpected ${platform} E2E artifact for topology: ${artifact.name}`)
     const plan = parseE2EShardPlan(artifact.plan)
-    const expectedTier = expectedTierForPlatform(shardCounts, platform)
+    const expectedTier = expectedTierForPlatform(shardCounts, platform, fullNightly)
     if (
       plan.platform !== platform ||
       plan.tier !== expectedTier ||
@@ -342,12 +384,25 @@ export function mergeE2ETimings(
       const duration = positive(evidence.durationMs)
       if (!observed.clean) retriedFiles.add(`${platform}/${file}`)
       measuredPlatforms[platform][file] = runnable ? duration : 1
+      if (fullNightly && platform === 'linux') {
+        const hasTitlePaths =
+          fileTests.length > 0 && fileTests.every((test) => test.titlePath !== undefined)
+        const allNightlyTagged =
+          hasTitlePaths &&
+          fileTests.every((test) =>
+            (test.titlePath ?? []).some((segment) => /@nightly\b/.test(segment)),
+          )
+        if (allNightlyTagged || !Object.hasOwn(validatedBase!.platforms.linux, file)) {
+          nightlyOnlyLinuxFiles.add(file)
+        }
+      }
     }
   }
   for (const [platform, total] of Object.entries(shardCounts)) {
     const runner = platform === 'linux' ? 'Linux' : platform === 'macos' ? 'macOS' : 'Windows'
+    const prefix = fullNightly ? 'e2e-full-timings' : 'e2e-test-timings'
     for (let current = 1; current <= total; current++)
-      if (!seen.has(`e2e-test-timings-${runner}-${current}`))
+      if (!seen.has(`${prefix}-${runner}-${current}`))
         throw new Error(`Missing E2E ${platform} shard ${current}`)
   }
   if (partialCi) {
@@ -366,18 +421,33 @@ export function mergeE2ETimings(
   // incomplete or foreign evidence behind a neutral skip.
   if (retriedFiles.size) throw new IneligibleE2ETimingSampleError([...retriedFiles].sort())
 
+  let mergedLinux: Record<string, number>
+  if (fullNightly) {
+    // RFC-705 T3b: e2e-full-nightly is additive-only for `@nightly`-only specs not covered by
+    // `pr-full`; existing `pr-full` Linux (and all macOS/Windows) weights remain untouched.
+    mergedLinux = { ...validatedBase!.platforms.linux }
+    for (const file of nightlyOnlyLinuxFiles) {
+      mergedLinux[file] = measuredPlatforms.linux[file]!
+    }
+  } else if (crossOsNightly) {
+    mergedLinux = { ...validatedBase!.platforms.linux }
+  } else {
+    mergedLinux = measuredPlatforms.linux
+  }
   const platforms: E2ETimings['platforms'] = {
-    linux: crossOsNightly ? { ...validatedBase!.platforms.linux } : measuredPlatforms.linux,
-    macos: linuxOnlyCi
-      ? { ...validatedBase!.platforms.macos }
-      : partialCi
-        ? { ...validatedBase!.platforms.macos, ...measuredPlatforms.macos }
-        : measuredPlatforms.macos,
-    windows: linuxOnlyCi
-      ? { ...validatedBase!.platforms.windows }
-      : partialCi
-        ? { ...validatedBase!.platforms.windows, ...measuredPlatforms.windows }
-        : measuredPlatforms.windows,
+    linux: mergedLinux,
+    macos:
+      linuxOnlyCi || fullNightly
+        ? { ...validatedBase!.platforms.macos }
+        : partialCi
+          ? { ...validatedBase!.platforms.macos, ...measuredPlatforms.macos }
+          : measuredPlatforms.macos,
+    windows:
+      linuxOnlyCi || fullNightly
+        ? { ...validatedBase!.platforms.windows }
+        : partialCi
+          ? { ...validatedBase!.platforms.windows, ...measuredPlatforms.windows }
+          : measuredPlatforms.windows,
   }
   for (const platform of ['linux', 'macos', 'windows'] as const)
     platforms[platform] = Object.fromEntries(
@@ -465,14 +535,28 @@ export function parseRefreshE2ETimingsArgs(args: readonly string[]): {
     const arg = args[index]!
     if (arg === '--source') {
       const value = args[++index]
-      if (value !== 'ci' && value !== 'ci-linux-only' && value !== 'cross-os-nightly')
+      if (value === 'e2e-full-nightly') {
+        sourceKind = 'full-nightly'
+      } else if (
+        value !== 'ci' &&
+        value !== 'ci-linux-only' &&
+        value !== 'cross-os-nightly' &&
+        value !== 'full-nightly'
+      )
         throw new Error(`Invalid --source value: ${value ?? '(missing)'}`)
-      sourceKind = value
+      else sourceKind = value
     } else if (arg.startsWith('--source=')) {
       const value = arg.slice('--source='.length)
-      if (value !== 'ci' && value !== 'ci-linux-only' && value !== 'cross-os-nightly')
+      if (value === 'e2e-full-nightly') {
+        sourceKind = 'full-nightly'
+      } else if (
+        value !== 'ci' &&
+        value !== 'ci-linux-only' &&
+        value !== 'cross-os-nightly' &&
+        value !== 'full-nightly'
+      )
         throw new Error(`Invalid --source value: ${value}`)
-      sourceKind = value
+      else sourceKind = value
     } else if (arg === '--merge-base') {
       const value = args[++index]
       if (!value) throw new Error('Missing --merge-base path')
@@ -496,7 +580,7 @@ export function parseRefreshE2ETimingsArgs(args: readonly string[]): {
     !output
   )
     throw new Error(
-      'Usage: bun scripts/ci/refresh-e2e-timings.ts [--source=ci|ci-linux-only|cross-os-nightly] [--merge-base FILE] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
+      'Usage: bun scripts/ci/refresh-e2e-timings.ts [--source=ci|ci-linux-only|cross-os-nightly|full-nightly|e2e-full-nightly] [--merge-base FILE] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
     )
   return { sourceKind, mergeBasePath, directory, runId: Number(runArgument), output }
 }
@@ -516,21 +600,28 @@ if (import.meta.main) {
     command('gh', ['api', `repos/${repository}/actions/runs/${runId}`]),
   )
   const allowedSources =
-    sourceKind === 'cross-os-nightly' ? CROSS_OS_NIGHTLY_E2E_TIMING_SOURCES : E2E_CI_TIMING_SOURCES
+    sourceKind === 'cross-os-nightly'
+      ? CROSS_OS_NIGHTLY_E2E_TIMING_SOURCES
+      : sourceKind === 'full-nightly'
+        ? FULL_NIGHTLY_E2E_TIMING_SOURCES
+        : E2E_CI_TIMING_SOURCES
   const sourceSha = assertSuccessfulTimingSource(run, repository, runId, allowedSources)
   const readSourceFile = (path: string) => command('git', ['show', `${sourceSha}:${path}`])
   const shardCounts =
     sourceKind === 'cross-os-nightly'
       ? assertCrossOsNightlyE2ETopology(resolveCrossOsNightlyE2ESource(readSourceFile).workflow)
-      : sourceKind === 'ci-linux-only'
-        ? assertLinuxOnlyCiE2ETopology(resolveCiWorkSource(readSourceFile).workflow)
-        : assertE2EShardTopology(resolveCiWorkSource(readSourceFile).workflow)
+      : sourceKind === 'full-nightly'
+        ? assertFullNightlyE2ETopology(resolveFullNightlyE2ESource(readSourceFile).workflow)
+        : sourceKind === 'ci-linux-only'
+          ? assertLinuxOnlyCiE2ETopology(resolveCiWorkSource(readSourceFile).workflow)
+          : assertE2EShardTopology(resolveCiWorkSource(readSourceFile).workflow)
   const mergeBase =
     mergeBasePath === undefined
       ? undefined
       : parseE2ETimings(JSON.parse(readFileSync(mergeBasePath, 'utf8')))
+  const artifactPrefix = sourceKind === 'full-nightly' ? 'e2e-full-timings-' : 'e2e-test-timings-'
   const artifacts = readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith('e2e-test-timings-'))
+    .filter((entry) => entry.isDirectory() && entry.name.startsWith(artifactPrefix))
     .map((entry) => ({
       name: entry.name,
       plan: JSON.parse(
@@ -548,7 +639,12 @@ if (import.meta.main) {
       sourceSha,
       finalAttempt: Number(object(run).run_attempt),
       shardCounts,
-      sourceWorkflow: sourceKind === 'cross-os-nightly' ? 'e2e-cross-os-nightly' : 'CI',
+      sourceWorkflow:
+        sourceKind === 'cross-os-nightly'
+          ? 'e2e-cross-os-nightly'
+          : sourceKind === 'full-nightly'
+            ? 'e2e-full-nightly'
+            : 'CI',
     },
     output,
     mergeBase,

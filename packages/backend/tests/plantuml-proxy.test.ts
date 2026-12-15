@@ -9,6 +9,7 @@
 // configured host (no SSRF).
 
 import { describe, afterEach, expect, test } from 'bun:test'
+import { useScopedSpy } from './helpers/scopedSpy'
 import { inflateRawSync } from 'node:zlib'
 import { join } from 'node:path'
 import type { Hono } from 'hono'
@@ -197,8 +198,6 @@ async function post(app: Hono, token: string, source: unknown): Promise<Response
   })
 }
 
-const realFetch = globalThis.fetch
-
 // RFC-359 AC-6：两个引擎各跑一遍。
 describeEachProviderHttpApplication(
   'POST /api/plantuml/render',
@@ -209,9 +208,10 @@ describeEachProviderHttpApplication(
     tempPrefix: 'aw-plantuml-',
   },
   (scope) => {
+    const spies = useScopedSpy()
     let ctx: AppCtx | null = null
     afterEach(() => {
-      globalThis.fetch = realFetch
+      spies.restore()
       ctx?.cleanup()
       ctx = null
     })
@@ -232,7 +232,9 @@ describeEachProviderHttpApplication(
 
     test('all renderer attempts fail → 200 { error } (not a thrown non-2xx)', async () => {
       ctx = await buildApp(scope, { endpoint: 'https://kroki.test' })
-      globalThis.fetch = (async () => new Response('down', { status: 503 })) as never
+      spies
+        .spy(globalThis, 'fetch')
+        .mockImplementation((async () => new Response('down', { status: 503 })) as never)
       const r = await post(ctx.app, DAEMON_TOKEN, '@startuml\nA->B\n@enduml')
       // 200 so the browser's api.post resolves and can show the detail.
       expect(r.status).toBe(200)
@@ -245,7 +247,11 @@ describeEachProviderHttpApplication(
         endpoint: 'https://kroki.test/',
         authHeader: 'Bearer TOPSECRET',
       })
-      globalThis.fetch = (async () => new Response('<svg>diagram</svg>', { status: 200 })) as never
+      spies
+        .spy(globalThis, 'fetch')
+        .mockImplementation(
+          (async () => new Response('<svg>diagram</svg>', { status: 200 })) as never,
+        )
       const r = await post(ctx.app, DAEMON_TOKEN, '@startuml\nA->B\n@enduml')
       expect(r.status).toBe(200)
       const text = await r.text()
@@ -256,7 +262,9 @@ describeEachProviderHttpApplication(
 
     test('any logged-in user (not just admin) can render — config stays admin-only', async () => {
       ctx = await buildApp(scope, { endpoint: 'https://kroki.test' })
-      globalThis.fetch = (async () => new Response('<svg>ok</svg>', { status: 200 })) as never
+      spies
+        .spy(globalThis, 'fetch')
+        .mockImplementation((async () => new Response('<svg>ok</svg>', { status: 200 })) as never)
       const u = await createUser(ctx.db, {
         username: 'plantuml-user',
         displayName: 'u',

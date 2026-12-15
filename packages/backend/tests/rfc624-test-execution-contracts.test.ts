@@ -289,7 +289,7 @@ describe('frontend source guards retain their original discovery and budgets', (
     expect(domIsolated?.setupFiles).toEqual(['./tests/setup.ts'])
     expect(domIsolated?.environmentOptions).toEqual({ happyDOM: { url: 'http://localhost/' } })
     const domIsolatedFiles = [...(domIsolated?.include as string[])]
-    expect(domIsolatedFiles.length).toBeGreaterThanOrEqual(30)
+    expect(domIsolatedFiles.length).toBeGreaterThanOrEqual(18)
     expect(new Set(domIsolatedFiles).size).toBe(domIsolatedFiles.length)
     for (const file of domIsolatedFiles) {
       expect(existsSync(join(root, 'packages/frontend', file))).toBe(true)

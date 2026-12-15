@@ -330,6 +330,31 @@ function parseTestModifiers(
   return { modifiers, aliases, gates }
 }
 
+interface CachedTestFileEntry {
+  readonly absolute: string
+  readonly portableRel: string
+  readonly text: string
+  readonly preParsed?: ts.SourceFile
+}
+
+let cachedTestFileInventory: readonly CachedTestFileEntry[] | null = null
+
+function getTestFileInventory(): readonly CachedTestFileEntry[] {
+  if (cachedTestFileInventory !== null) return cachedTestFileInventory
+  const entries: CachedTestFileEntry[] = []
+  for (const absolute of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
+    const portableRel = toPortableRelativePath(relative(REPO_ROOT, absolute))
+    if (/\.[cm]?tsx?$/.test(absolute)) {
+      const unit = cachedSourceUnit(absolute, REPO_ROOT)
+      entries.push({ absolute, portableRel, text: unit.text, preParsed: unit.source })
+    } else {
+      entries.push({ absolute, portableRel, text: readFileSync(absolute, 'utf8') })
+    }
+  }
+  cachedTestFileInventory = entries
+  return entries
+}
+
 function collectTestModifiers(): {
   modifiers: TestModifierUse[]
   aliases: TestModifierUse[]
@@ -339,7 +364,7 @@ function collectTestModifiers(): {
   const aliases: TestModifierUse[] = []
   const gates: OptInGateUse[] = []
 
-  for (const absolute of TEST_ROOTS.flatMap(listTestFiles)) {
+  for (const entry of getTestFileInventory()) {
     // RFC-254 T32: the repo-relative path is this inventory's KEY, and the
     // inventory is checked in with `/`. `relative` returns the HOST spelling,
     // so on Windows every key came back as `packages\backend\tests\...` and not
@@ -347,13 +372,7 @@ function collectTestModifiers(): {
     // as both missing and unexpected, which reads like a mass regression rather
     // than a separator. The counts were right all along; only the spelling was
     // not, so the path is normalized once, here, where it becomes a key.
-    const file = toPortableRelativePath(relative(REPO_ROOT, absolute))
-    const parsed = /\.[cm]?tsx?$/.test(absolute)
-      ? (() => {
-          const unit = cachedSourceUnit(absolute, REPO_ROOT)
-          return parseTestModifiers(file, unit.text, unit.source)
-        })()
-      : parseTestModifiers(file, readFileSync(absolute, 'utf8'))
+    const parsed = parseTestModifiers(entry.portableRel, entry.text, entry.preParsed)
     modifiers.push(...parsed.modifiers)
     aliases.push(...parsed.aliases)
     gates.push(...parsed.gates)
@@ -470,8 +489,7 @@ describe('repository test-suite policy', () => {
   // 但不会因为语料多了几个文件或 runner 忙了就翻车。
   test('every source path a test reads at module scope still exists', () => {
     const missing: string[] = []
-    for (const file of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
-      const text = readFileSync(file, 'utf8')
+    for (const { absolute: file, text } of getTestFileInventory()) {
       if (!text.includes('readFileSync(')) continue
       for (const target of sourcePathReads(file, text)) {
         if (target.startsWith(REPO_ROOT) && /\.[a-z0-9]{1,5}$/i.test(target) && !existsSync(target))
@@ -534,14 +552,13 @@ describe('repository test-suite policy', () => {
   // 真挂死是分钟级，照样抓得住。
   test('provider HTTP tests carry no bun:sqlite-only sync terminals', () => {
     const offenders: string[] = []
-    for (const file of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
+    for (const { absolute: file, portableRel, text: source } of getTestFileInventory()) {
       // 守卫自身写着这些终结符的字面量（正则与提示文案里），不能把自己扫进去。
       if (file === import.meta.path) continue
-      const source = readFileSync(file, 'utf8')
       if (!source.includes('describeEachProviderHttpApplication')) continue
       const hits = source.match(/\.(?:run|get|all)\(\)/g) ?? []
       if (hits.length > 0) {
-        offenders.push(`${toPortableRelativePath(relative(REPO_ROOT, file))}: ${hits.length}`)
+        offenders.push(`${portableRel}: ${hits.length}`)
       }
     }
     expect(
@@ -561,15 +578,12 @@ describe('repository test-suite policy', () => {
     const offenders: string[] = []
     const pattern =
       /expect\(\s*(?!await\b)(?:[\w$]+\.)?(?:db|tx|transaction)\s*\.(?:select|insert|update|delete)\(/
-    for (const file of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
+    for (const { absolute: file, portableRel, text: source } of getTestFileInventory()) {
       if (file === import.meta.path) continue
-      const source = readFileSync(file, 'utf8')
       if (!source.includes('describeEachProviderHttpApplication')) continue
       source.split('\n').forEach((line, index) => {
         if (pattern.test(line)) {
-          offenders.push(
-            `${toPortableRelativePath(relative(REPO_ROOT, file))}:${String(index + 1)}`,
-          )
+          offenders.push(`${portableRel}:${String(index + 1)}`)
         }
       })
     }
@@ -588,9 +602,10 @@ describe('repository test-suite policy', () => {
     const testStart = /^(\s*)test\(/
     // 只扫 bun 的用例：`e2e/*.spec.ts` 是 Playwright，超时来自它自己的 config，
     // 不是 `test(fn, ms)` 的第三个实参，拿这条判据去套它只会得到噪声。
-    for (const file of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
+    for (const { absolute: file, portableRel, text } of getTestFileInventory()) {
       if (file === import.meta.path || file.includes(`${sep}e2e${sep}`)) continue
-      const lines = readFileSync(file, 'utf8').split('\n')
+      if (!text.includes('waitFor')) continue
+      const lines = text.split('\n')
       lines.forEach((line, index) => {
         if (!testStart.test(line)) return
         let depth = 0
@@ -616,7 +631,7 @@ describe('repository test-suite policy', () => {
         const budget = declared === null ? 5_000 : Number(declared[1]!.replaceAll('_', ''))
         if (budget <= Math.max(...waits)) {
           offenders.push(
-            `${toPortableRelativePath(relative(REPO_ROOT, file))}:${String(index + 1)} ` +
+            `${portableRel}:${String(index + 1)} ` +
               `budget=${String(budget)} wait=${String(Math.max(...waits))}`,
           )
         }
@@ -637,9 +652,8 @@ describe('repository test-suite policy', () => {
   test('provider HTTP tests do not sleep to wait for a write', () => {
     const offenders: string[] = []
     const pattern = /new Promise\([^)]*\)\s*=>\s*setTimeout|Bun\.sleep\(/
-    for (const file of TEST_ROOTS.filter((root) => existsSync(root)).flatMap(listTestFiles)) {
+    for (const { absolute: file, portableRel, text: source } of getTestFileInventory()) {
       if (file === import.meta.path) continue
-      const source = readFileSync(file, 'utf8')
       if (!source.includes('describeEachProviderHttpApplication')) continue
       const lines = source.split('\n')
       lines.forEach((line, index) => {
@@ -674,7 +688,7 @@ describe('repository test-suite policy', () => {
           loop !== null &&
           (/\b(?:break|return|throw)\b/.test(body) || /\w\s*\(/.test(loop[1] ?? ''))
         if (polling) return
-        offenders.push(`${toPortableRelativePath(relative(REPO_ROOT, file))}:${String(index + 1)}`)
+        offenders.push(`${portableRel}:${String(index + 1)}`)
       })
     }
     expect(

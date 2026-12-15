@@ -85,32 +85,34 @@ const state = {
   serializationFailure: false,
 }
 const at = () => state.recording?.dispatched.length ?? -1
-function clone(value: unknown): unknown {
+function cloneJson(value: unknown): string {
   try {
-    return JSON.parse(
-      JSON.stringify(value, (_k, v) =>
-        typeof v === 'bigint'
-          ? `${v}n`
-          : v instanceof Uint8Array
-            ? `bytes:${Buffer.from(v).toString('utf8')}`
-            : // `Buffer#toJSON` runs before the replacer: the bytes arrive as `{ type: 'Buffer', data }`.
-              v !== null &&
-                typeof v === 'object' &&
-                (v as { type?: unknown }).type === 'Buffer' &&
-                Array.isArray((v as { data?: unknown }).data)
-              ? `bytes:${Buffer.from((v as { data: number[] }).data).toString('utf8')}`
-              : typeof v === 'function'
-                ? `<fn ${(v as { name?: string }).name ?? ''}>`
-                : v instanceof Set
-                  ? { set: [...v] }
-                  : v instanceof Map
-                    ? { map: [...v.entries()] }
-                    : v,
-      ),
+    const text = JSON.stringify(value, (_k, v) =>
+      typeof v === 'bigint'
+        ? `${v}n`
+        : v instanceof Uint8Array
+          ? `bytes:${Buffer.from(v).toString('utf8')}`
+          : // `Buffer#toJSON` runs before the replacer: the bytes arrive as `{ type: 'Buffer', data }`.
+            v !== null &&
+              typeof v === 'object' &&
+              (v as { type?: unknown }).type === 'Buffer' &&
+              Array.isArray((v as { data?: unknown }).data)
+            ? `bytes:${Buffer.from((v as { data: number[] }).data).toString('utf8')}`
+            : typeof v === 'function'
+              ? `<fn ${(v as { name?: string }).name ?? ''}>`
+              : v instanceof Set
+                ? { set: [...v] }
+                : v instanceof Map
+                  ? { map: [...v.entries()] }
+                  : v,
     )
+    return text === undefined ? JSON.stringify(String(value)) : text
   } catch {
-    return String(value)
+    return JSON.stringify(String(value))
   }
+}
+function clone(value: unknown): unknown {
+  return JSON.parse(cloneJson(value))
 }
 function ev(kind: string, detail?: unknown) {
   if (!state.active) return
@@ -124,11 +126,12 @@ function drawnBySource(): boolean {
   return (frames[3] ?? '').replaceAll('\\', '/').includes('/packages/backend/src/')
 }
 /** The PostgreSQL runtime reads the clock for its own connection bookkeeping: timing, not behaviour (RFC-685 §2). */
-function drawnByDriver(): boolean {
-  const frames = (new Error().stack ?? '').split('\n')
-  return (frames[3] ?? '')
-    .replaceAll('\\', '/')
-    .includes('/packages/backend/src/platform/persistence/')
+function drawnByNonDriverSource(): boolean {
+  const frame = ((new Error().stack ?? '').split('\n')[3] ?? '').replaceAll('\\', '/')
+  return (
+    frame.includes('/packages/backend/src/') &&
+    !frame.includes('/packages/backend/src/platform/persistence/')
+  )
 }
 setLoggerStdoutWriterForTest((line: string) => {
   if (!state.active || line.includes('[db-slow]')) return
@@ -265,7 +268,7 @@ mock.module('ulid', () => ({
   },
 }))
 Date.now = function now(): number {
-  if (state.active && drawnBySource() && !drawnByDriver()) ev('clock')
+  if (state.active && drawnByNonDriverSource()) ev('clock')
   return ORIGINAL.now.call(Date)
 }
 
@@ -369,7 +372,7 @@ const maskWall = (text: string) =>
   text
     .replace(/\b(?:1[7-9]|[23]\d|40)\d{11}\b/g, '<wall>')
     .replace(/\b20(2[5-9]|[3-9]\d)-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\b/g, '<wallIso>')
-const serializeGoldenRow = (row: unknown) => maskWall(JSON.stringify(clone(row)))
+const serializeGoldenRow = (row: unknown) => maskWall(cloneJson(row))
 async function dump(harness: ProviderHarness): Promise<Record<string, string[]>> {
   return await dumpGoldenDb(harness, serializeGoldenRow)
 }

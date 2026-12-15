@@ -1,41 +1,25 @@
 // RFC-198 PR5 — unknown review version/round search values canonicalize with
 // replace and surface a one-shot in-app warning that cannot replay from history.
 
-import { StrictMode, type ReactNode } from 'react'
+import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  Outlet,
   RouterProvider,
   createMemoryHistory,
+  createRootRoute,
   createRoute,
   createRouter,
 } from '@tanstack/react-router'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { DocVersion, ReviewDetail, ReviewRoundSummary } from '@agent-workflow/shared'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: { ...actual.api, get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-  }
-})
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-vi.mock('../src/components/shell/AppShell', () => ({
-  AppShell: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
-vi.mock('../src/components/review/ReviewDocPane', () => ({
-  ReviewDocPane: ({ body }: { body?: string }) => (
-    <div data-testid="review-body">{body?.replace(/^# /, '')}</div>
-  ),
-}))
 
 import { api } from '../src/api/client'
 import i18n from '../src/i18n'
-import { Route as RootRoute } from '../src/routes/__root'
 import { Route as ReviewRoute } from '../src/routes/reviews.detail'
-import { clearToken, setToken } from '../src/stores/auth'
+import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 function version(nodeRunId: string): DocVersion {
   return {
@@ -136,17 +120,24 @@ function currentRound(nodeRunId: string): ReviewRoundSummary {
   }
 }
 
+const lightRoot = createRootRoute({ component: () => <Outlet /> })
+const reviewRoute = createRoute({
+  getParentRoute: () => lightRoot,
+  path: '/reviews/$nodeRunId',
+  validateSearch: ReviewRoute.options.validateSearch,
+  component: ReviewRoute.options.component,
+})
 const beforeRoute = createRoute({
-  getParentRoute: () => RootRoute,
+  getParentRoute: () => lightRoot,
   path: '/before',
   component: () => <div data-testid="before-page" />,
 })
 const taskRoute = createRoute({
-  getParentRoute: () => RootRoute,
+  getParentRoute: () => lightRoot,
   path: '/tasks/$id',
   component: () => null,
 })
-const routeTree = RootRoute.addChildren([ReviewRoute, beforeRoute, taskRoute])
+const routeTree = lightRoot.addChildren([reviewRoute, beforeRoute, taskRoute])
 
 function renderReview(initialEntries: string[]) {
   const client = new QueryClient({
@@ -170,9 +161,14 @@ function renderReview(initialEntries: string[]) {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
+  setBaseUrl('http://daemon.test')
   setToken('test-token')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+  installMockWebSocket()
+  vi.spyOn(api, 'post').mockResolvedValue([] as never)
+  vi.spyOn(api, 'patch').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'get').mockImplementation(((url: string) => {
+    if (url === '/api/config') return Promise.resolve({})
     const versions = url.match(/^\/api\/reviews\/([^/]+)\/versions$/)
     if (versions !== null) return Promise.resolve([version(decodeURIComponent(versions[1]!))])
     const rounds = url.match(/^\/api\/reviews\/([^/]+)\/rounds$/)
@@ -183,7 +179,7 @@ beforeEach(async () => {
       return Promise.resolve(detail(nodeRunId, nodeRunId.startsWith('multi')))
     }
     return Promise.reject(new Error(`unexpected GET ${url}`))
-  })
+  }) as typeof api.get)
 })
 
 afterEach(() => {

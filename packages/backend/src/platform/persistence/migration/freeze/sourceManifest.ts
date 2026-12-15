@@ -9,6 +9,7 @@ import { loadFrozenEpoch1History, type FrozenEpoch1History } from '../epoch1/bun
 import { releasedPostgresqlSources } from '../epoch1/releasedPostgresql'
 import {
   compileEpoch1PostgresqlCatalog,
+  compileEpoch1PostgresqlCatalogSequence,
   loadSupportedSourceManifest,
   type Epoch1PostgresqlCatalog,
 } from '../supportedSources'
@@ -383,7 +384,13 @@ export async function loadOperationSourceManifest(
           const connection = await runtime.providerPool().reserve()
           const catalogs: ReferenceCatalogs['catalogs'][number][] = []
           try {
-            for (const version of versions)
+            // RFC-705 T2a: compile the linear frozen PG history incrementally inside one
+            // rolled-back transaction (~13x fewer DDL statements), then compile independent
+            // released sources separately.
+            catalogs.push(
+              ...(await compileEpoch1PostgresqlCatalogSequence(connection, history.postgresql)),
+            )
+            for (const version of releasedPostgresqlSources)
               catalogs.push({
                 ...(await compileEpoch1PostgresqlCatalog(connection, version)),
                 planDigest: version.plan.digest,

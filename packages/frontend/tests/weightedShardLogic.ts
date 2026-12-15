@@ -11,11 +11,33 @@ export interface WeightedShardItem<T> {
 
 export const DOM_ISOLATED_ENV_OVERHEAD_MS = 2_500
 
+export const FRONTEND_PROJECT_ORDER: readonly string[] = Object.freeze([
+  'dom-isolated',
+  'node-isolated',
+  'dom-shared',
+  'source-guards',
+])
+
 const PROJECT_BASE_WEIGHT_MS: Readonly<Record<string, number>> = {
   'dom-isolated': 1_200,
   'dom-shared': 350,
   'node-isolated': 400,
   'source-guards': 40,
+}
+
+function projectOrderRank(name: string): number {
+  const idx = FRONTEND_PROJECT_ORDER.indexOf(name)
+  return idx >= 0 ? idx : FRONTEND_PROJECT_ORDER.length
+}
+
+function isSpecLikeItem(item: unknown): item is SpecLike {
+  return (
+    typeof item === 'object' &&
+    item !== null &&
+    'project' in item &&
+    typeof (item as { project?: unknown }).project === 'object' &&
+    (item as { project?: unknown }).project !== null
+  )
 }
 
 let cachedTimingsRoot: string | null = null
@@ -130,8 +152,13 @@ export function shardWeightedSpecs<T extends SpecLike>(
   shard: { readonly index: number; readonly count: number } | undefined,
 ): T[] {
   if (!shard || shard.count <= 1) return [...files]
+  if (!Number.isInteger(shard.index) || shard.index < 1 || shard.index > shard.count) {
+    throw new Error(`Invalid shard index ${shard.index}/${shard.count}`)
+  }
   const timings = loadFrontendTimings(root)
-  const weighted: WeightedShardItem<T>[] = files.map((spec) => {
+  const byProject = new Map<string, WeightedShardItem<T>[]>()
+  for (const spec of files) {
+    const projectName = spec.project.name ?? ''
     const rel = relative(root, spec.moduleId).replaceAll('\\', '/')
     let size = 0
     try {
@@ -139,13 +166,38 @@ export function shardWeightedSpecs<T extends SpecLike>(
     } catch {
       size = 0
     }
-    return {
+    const bucket = byProject.get(projectName) ?? []
+    bucket.push({
       item: spec,
-      key: `${spec.project.name ?? ''}:${rel}`,
+      key: `${projectName}:${rel}`,
       weight: estimateFrontendTestWeight(spec.project.name, rel, size, timings),
+    })
+    byProject.set(projectName, bucket)
+  }
+  // RFC-705 T1c: Stratified per-project LPT into shared global buckets ensures each shard
+  // receives balanced `dom-isolated`, `dom-shared`, and `source-guards` load independently
+  // of synthetic overhead constants while keeping total shard weights equalized.
+  const projectNames = [...byProject.keys()].sort(
+    (a, b) => projectOrderRank(a) - projectOrderRank(b) || a.localeCompare(b),
+  )
+  const buckets = Array.from({ length: shard.count }, () => ({
+    items: [] as T[],
+    totalWeight: 0,
+  }))
+  for (const projectName of projectNames) {
+    const entries = byProject
+      .get(projectName)!
+      .sort((a, b) => b.weight - a.weight || a.key.localeCompare(b.key))
+    for (const entry of entries) {
+      let best = 0
+      for (let i = 1; i < buckets.length; i += 1) {
+        if (buckets[i]!.totalWeight < buckets[best]!.totalWeight) best = i
+      }
+      buckets[best]!.items.push(entry.item)
+      buckets[best]!.totalWeight += entry.weight
     }
-  })
-  return assignWeightedShards(weighted, shard.index, shard.count)
+  }
+  return buckets[shard.index - 1]!.items
 }
 
 export function sortWeightedSpecs<T>(
@@ -158,8 +210,28 @@ export function sortWeightedSpecs<T>(
   const shouldShuffle =
     shuffleOpt === true ||
     (typeof shuffleOpt === 'object' && shuffleOpt !== null && shuffleOpt.files === true)
-  if (shouldShuffle && sequence) {
+  if (!shouldShuffle || !sequence) return null
+  if (files.length === 0 || !isSpecLikeItem(files[0])) {
     return deterministicShuffle(files, sequence.seed)
   }
-  return null
+  // RFC-705 T1c: Group specs by Vitest project before applying deterministic seeded shuffle
+  // within each project so Vitest 4's `isEqualRunner` keeps `isolate: false` workers warm
+  // across `dom-shared` and `source-guards` instead of killing ~46% of workers mid-shard.
+  const groups = new Map<string, T[]>()
+  for (const spec of files) {
+    const projectName = isSpecLikeItem(spec) ? (spec.project.name ?? '') : ''
+    const group = groups.get(projectName) ?? []
+    group.push(spec)
+    groups.set(projectName, group)
+  }
+  const projectNames = [...groups.keys()].sort(
+    (a, b) => projectOrderRank(a) - projectOrderRank(b) || a.localeCompare(b),
+  )
+  const out: T[] = []
+  for (let idx = 0; idx < projectNames.length; idx++) {
+    const projectName = projectNames[idx]!
+    const shuffledGroup = deterministicShuffle(groups.get(projectName)!, sequence.seed + idx * 31)
+    out.push(...shuffledGroup)
+  }
+  return out
 }

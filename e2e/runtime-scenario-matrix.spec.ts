@@ -27,10 +27,12 @@ function assertSettled(key: string): void {
   if (!entry.ok) throw entry.error
 }
 
+const SCENARIO_CONCURRENCY = process.platform === 'darwin' ? 3 : 5
+
 test.beforeAll(async () => {
   test.setTimeout(300_000)
   await suite.setup()
-  await runWithConcurrency(5, [
+  await runWithConcurrency(SCENARIO_CONCURRENCY, [
     () => settle('timeout', () => suite.runTimeout()),
     () => settle('cancel', () => suite.runCancel()),
     () => settle('success', () => suite.runSuccess()),

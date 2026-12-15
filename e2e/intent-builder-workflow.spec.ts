@@ -2,10 +2,36 @@
 // draft graph preview and nested cyclic wrapper layout run in parallel with the
 // agent workbench / a11y / touch cases.
 
-import { test, expect, type Page } from '@playwright/test'
-import { startDaemon, type DaemonHandle } from './harness'
+import type { Page } from '@playwright/test'
+import { expect, sharedIntentTest as test, type DaemonHandle } from './shared-intent-fixture'
 
-test.describe.configure({ mode: 'parallel' })
+test.describe.configure({ mode: 'serial' })
+
+async function deleteWorkflowIfPresent(daemon: DaemonHandle, name: string): Promise<void> {
+  const headers = { Authorization: `Bearer ${daemon.token}` }
+  const res = await fetch(`${daemon.baseUrl}/api/workflows`, { headers })
+  if (!res.ok) return
+  const rows = (await res.json()) as Array<{ id: string; name: string }>
+  for (const row of rows.filter((item) => item.name === name)) {
+    await fetch(`${daemon.baseUrl}/api/workflows/${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+      headers,
+    })
+  }
+}
+
+async function deleteAgentIfPresent(daemon: DaemonHandle, name: string): Promise<void> {
+  const headers = { Authorization: `Bearer ${daemon.token}` }
+  const res = await fetch(`${daemon.baseUrl}/api/agents`, { headers })
+  if (!res.ok) return
+  const rows = (await res.json()) as Array<{ id: string; name: string }>
+  for (const row of rows.filter((item) => item.name === name)) {
+    await fetch(`${daemon.baseUrl}/api/agents/${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+      headers,
+    })
+  }
+}
 
 async function authPage(page: Page, targetDaemon: DaemonHandle): Promise<void> {
   await page.addInitScript(
@@ -36,18 +62,18 @@ async function createSessionAndAwaitDraft(
 
 test('workflow draft makes the node graph a primary, expandable review surface', async ({
   page,
+  intentDaemon,
 }, testInfo) => {
-  const workflowDaemon = await startDaemon({
-    stubMode: 'intent',
-    // The old `intent-workflow-opencode.sh` was this stub plus this variable.
-    extraEnv: {
-      STUB_INTENT_VARIANT: 'workflow',
-      STUB_INTENT_LAYOUT_FIXTURE: 'overlap',
-    },
-  })
+  const workflowDaemon = intentDaemon
+  await deleteWorkflowIfPresent(workflowDaemon, 'e2e-workflow-preview')
+  await deleteAgentIfPresent(workflowDaemon, 'e2e-workflow-worker')
   try {
     await authPage(page, workflowDaemon)
-    await createSessionAndAwaitDraft(page, 'build a request-to-worker workflow', workflowDaemon)
+    await createSessionAndAwaitDraft(
+      page,
+      'build a request-to-worker workflow <!-- stub-variant:workflow --> <!-- stub-layout:overlap -->',
+      workflowDaemon,
+    )
 
     const build = page.getByTestId('intent-build-workspace')
     const review = page.getByTestId('intent-review-workspace')
@@ -251,23 +277,25 @@ test('workflow draft makes the node graph a primary, expandable review surface',
     expect(editorById.get('worker')!.right).toBeLessThan(editorById.get('reviewer')!.left)
     expect(editorById.get('reviewer')!.right).toBeLessThan(editorById.get('final_output')!.left)
   } finally {
-    await workflowDaemon.stop()
+    await deleteWorkflowIfPresent(workflowDaemon, 'e2e-workflow-preview')
+    await deleteAgentIfPresent(workflowDaemon, 'e2e-workflow-worker')
   }
 })
 
 test('RFC-302 nested wrappers and a legal loop cycle remain commit-ready and geometry-exact', async ({
   page,
+  intentDaemon,
 }) => {
-  const nestedDaemon = await startDaemon({
-    stubMode: 'intent',
-    extraEnv: {
-      STUB_INTENT_VARIANT: 'workflow',
-      STUB_INTENT_LAYOUT_FIXTURE: 'nested-cycle',
-    },
-  })
+  const nestedDaemon = intentDaemon
+  await deleteWorkflowIfPresent(nestedDaemon, 'e2e-nested-cycle-workflow')
+  await deleteAgentIfPresent(nestedDaemon, 'e2e-nested-cycle-worker')
   try {
     await authPage(page, nestedDaemon)
-    await createSessionAndAwaitDraft(page, 'build a nested cyclic loop workflow', nestedDaemon)
+    await createSessionAndAwaitDraft(
+      page,
+      'build a nested cyclic loop workflow <!-- stub-variant:workflow --> <!-- stub-layout:nested-cycle -->',
+      nestedDaemon,
+    )
     await page
       .getByTestId('intent-op-outline-item')
       .filter({ hasText: 'e2e-nested-cycle-workflow' })
@@ -370,6 +398,7 @@ test('RFC-302 nested wrappers and a legal loop cycle remain commit-ready and geo
       })),
     )
   } finally {
-    await nestedDaemon.stop()
+    await deleteWorkflowIfPresent(nestedDaemon, 'e2e-nested-cycle-workflow')
+    await deleteAgentIfPresent(nestedDaemon, 'e2e-nested-cycle-worker')
   }
 })

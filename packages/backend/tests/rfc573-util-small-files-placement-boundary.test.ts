@@ -15,6 +15,7 @@
 // `cli/status.ts`、`bootstrap/commandBootstraps.ts`、`main.ts` 与 system-operations 的两个文件，行为断言跑真实的命令与文件实现；⑤ 只读工作流文件。
 // 三个平台文件的行为由既有用例覆盖（`rfc356-workspace-reclaim`、`cli-embedded-migrations`、`rfc254-no-unref-deadline-guard` 与各读者的用例）。
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -196,7 +197,7 @@ describe('RFC-573 —— status 命令经端口读运行信息', () => {
   const STATUS = join(SRC, 'cli', 'status.ts')
   const HEALTH = { ok: true, opencodeVersion: null, dbVersion: 7, uptime: 3, runningTasks: 0 }
   let home: string
-  let previousHome: string | undefined
+  const scopedEnv = useScopedEnv()
   // The command probes `/health` at the address the run-info names. A loopback listener answers at once on every
   // platform; a closed port would cost Windows about two seconds per refused connection.
   let listener: ReturnType<typeof Bun.serve>
@@ -204,8 +205,7 @@ describe('RFC-573 —— status 命令经端口读运行信息', () => {
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'aw-rfc573-'))
-    previousHome = process.env.AGENT_WORKFLOW_HOME
-    process.env.AGENT_WORKFLOW_HOME = home
+    scopedEnv.set('AGENT_WORKFLOW_HOME', home)
     listener = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json(HEALTH) })
     sample = {
       pid: 4321,
@@ -218,8 +218,7 @@ describe('RFC-573 —— status 命令经端口读运行信息', () => {
 
   afterEach(async () => {
     await listener.stop(true)
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
+    scopedEnv.restore()
     rmSync(home, { recursive: true, force: true })
   })
 

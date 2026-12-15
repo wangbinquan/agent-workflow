@@ -29,8 +29,11 @@ import {
 } from '@/platform/persistence/schema/history/apply'
 import { parameters } from '@/platform/persistence/schema/history/connection'
 import type { HistoryVersion } from '@/platform/persistence/schema/history/types'
-import { describeEachProvider } from './helpers/eachProvider'
-import { withR2TargetHarness, type R2TargetHarness } from './helpers/rfc395R2Harness'
+import {
+  describeR2Providers,
+  type R2Harness,
+  type R2TargetHarness,
+} from './helpers/rfc395R2Harness'
 
 type Row = Record<string, unknown>
 type SourceRow = Record<string, string | number | boolean | null>
@@ -81,7 +84,7 @@ const installation: CodeHistoryInstallation = {
   source: { sourceGeneration: oracle.sourceGeneration, contract: frozenEpoch1Contract },
 }
 
-function historySession(h: R2TargetHarness) {
+function historySession(h: R2Harness) {
   return h.provider === 'sqlite' ? sqliteHistorySession(h.sqlite) : postgresqlHistorySession(h.pool)
 }
 
@@ -98,13 +101,13 @@ async function install(h: R2TargetHarness, version: HistoryVersion): Promise<voi
   )
 }
 
-function client(h: R2TargetHarness): PersistenceDb {
+function client(h: R2Harness): PersistenceDb {
   return h.provider === 'sqlite'
     ? bindSqliteClient(h.sqlite)
     : createPostgresqlDatabaseClient(h.runtime, { liveSchema: persistenceSchemaBinding })
 }
 
-async function insertSeed(h: R2TargetHarness, seed: Seed): Promise<void> {
+async function insertSeed(h: R2Harness, seed: Seed): Promise<void> {
   for (const row of seed.rows) {
     const columns = Object.keys(row.values)
     const values = columns.map((column) => {
@@ -129,7 +132,7 @@ function normalize(value: unknown): unknown {
   return value
 }
 
-async function originalFacts(h: R2TargetHarness) {
+async function originalFacts(h: R2Harness) {
   return normalize({
     archives: await h.native.execute(
       `SELECT * FROM ${h.table('code_history_archives')} ORDER BY id`,
@@ -145,7 +148,7 @@ const rowIdentity = (row: Row): string =>
     .map((key) => String(row[key] ?? ''))
     .join(':')
 
-async function expectProjectionOracle(h: R2TargetHarness, buildId: string): Promise<void> {
+async function expectProjectionOracle(h: R2Harness, buildId: string): Promise<void> {
   for (const [table, expectedRows] of Object.entries(oracle.expectedProjectionRows)) {
     if (table === 'code_history_query_builds' || table === 'code_history_query_states') continue
     const actual = await h.native.execute(
@@ -317,114 +320,112 @@ function indexInput(db: PersistenceDb) {
   }
 }
 
-describeEachProvider('RFC-602 code history query index upgrade', (provider) => {
-  withR2TargetHarness(
-    provider,
-    (h) => {
-      test.each([2, 3])(
-        'version %i upgrades to head, initializes from original facts, and rebuilds the same independent projection',
-        async (initialVersion) => {
-          expect(oracle.sourceContract).toBe(frozenEpoch1Contract.digest)
-          const versions = persistenceHistory()
-          const old = versions.find((version) => version.contract.version === initialVersion)!
-          expect(old.contract.slug).toBe(
-            initialVersion === 2
-              ? 'rfc401_skill_apply_journal'
-              : 'rfc602_code_history_query_builds',
-          )
-          await install(h, old)
-          // Version 2 is the deployed schema before any RFC-602 addition. Its
-          // source facts come from the curated seed without future derived tables.
-          const sourceSeed = seedAt(3)
-          await insertSeed(h, {
-            rows: sourceSeed.rows.filter(
-              (row) =>
-                initialVersion === 3 ||
-                ['code_history_archives', 'code_history_id_index'].includes(row.table),
-            ),
-          })
-          const originals = await originalFacts(h)
-          const session = historySession(h)
-          for (const version of versions.filter(
-            (entry) => entry.contract.version > initialVersion,
-          )) {
-            expect(
-              await applyHistoryVersion(session, { version, metaTables: EPOCH2_META_TABLES }),
-            ).toBeTrue()
-          }
-          expect((await readSchemaHistoryRows(h.native)).map((row) => row.version)).toEqual(
-            versions
-              .filter((version) => version.contract.version >= initialVersion)
-              .map((version) => version.contract.version),
-          )
-          const db = client(h)
-          const input = indexInput(db)
-          const commands = createCodeHistoryIndexCommands(input)
-          const first = await commands.initialize()
-          expect(first).toMatchObject({
-            kind: 'ready',
-            reused: false,
-            records: oracle.originalRecordCount,
-          })
-          expect(first.buildId).not.toBe(oracle.buildId)
-          expect(input.reads).toBe(oracle.originalArchiveCount)
-          await expectProjectionOracle(h, first.buildId!)
-          await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
-          expect(input.reads).toBe(oracle.originalArchiveCount)
-          expect(await originalFacts(h)).toEqual(originals)
-
-          // A new commands/reader pair proves that reuse belongs to the durable
-          // installation, rather than the process that performed initialization.
-          const restarted = indexInput(db)
-          const again = await createCodeHistoryIndexCommands(restarted).initialize()
-          expect(again).toMatchObject({ kind: 'ready', buildId: first.buildId, reused: true })
-          expect(restarted.reads).toBe(0)
-          await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
-          const rebuilt = await createCodeHistoryIndexCommands(restarted).rebuild()
-          expect(rebuilt).toMatchObject({
-            kind: 'ready',
-            previousBuildId: first.buildId,
-            reused: false,
-            records: 9,
-          })
-          expect(rebuilt.buildId).not.toBe(first.buildId)
-          expect(restarted.reads).toBe(oracle.originalArchiveCount)
-          await expectProjectionOracle(h, rebuilt.buildId!)
-          await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
-          expect(await originalFacts(h)).toEqual(originals)
-        },
-        60_000,
-      )
-
-      test('all ten native seed tables are readable before rebuilding and preserve their source bytes afterward', async () => {
-        const head = persistenceHistory().at(-1)!
-        await install(h, head)
-        for (let version = 3; version <= 12; version++) await insertSeed(h, seedAt(version))
+// RFC-705 T2a: Use `describeR2Providers(..., 'truncate')` directly instead of wrapping in
+// `describeEachProvider` (which built an unused outer application DB on both engines), preserving
+// 100% SQLite + PostgreSQL dual-engine coverage.
+describeR2Providers(
+  'RFC-602 code history query index upgrade',
+  (h) => {
+    test.each([2, 3])(
+      'version %i upgrades to head, initializes from original facts, and rebuilds the same independent projection',
+      async (initialVersion) => {
+        expect(oracle.sourceContract).toBe(frozenEpoch1Contract.digest)
+        const versions = persistenceHistory()
+        const old = versions.find((version) => version.contract.version === initialVersion)!
+        expect(old.contract.slug).toBe(
+          initialVersion === 2 ? 'rfc401_skill_apply_journal' : 'rfc602_code_history_query_builds',
+        )
+        await install(h, old)
+        // Version 2 is the deployed schema before any RFC-602 addition. Its
+        // source facts come from the curated seed without future derived tables.
+        const sourceSeed = seedAt(3)
+        await insertSeed(h, {
+          rows: sourceSeed.rows.filter(
+            (row) =>
+              initialVersion === 3 ||
+              ['code_history_archives', 'code_history_id_index'].includes(row.table),
+          ),
+        })
         const originals = await originalFacts(h)
+        const session = historySession(h)
+        for (const version of versions.filter((entry) => entry.contract.version > initialVersion)) {
+          expect(
+            await applyHistoryVersion(session, { version, metaTables: EPOCH2_META_TABLES }),
+          ).toBeTrue()
+        }
+        expect((await readSchemaHistoryRows(h.native)).map((row) => row.version)).toEqual(
+          versions
+            .filter((version) => version.contract.version >= initialVersion)
+            .map((version) => version.contract.version),
+        )
         const db = client(h)
-        await expectProjectionOracle(h, oracle.buildId)
-        await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
         const input = indexInput(db)
         const commands = createCodeHistoryIndexCommands(input)
-        expect(await commands.initialize()).toMatchObject({
+        const first = await commands.initialize()
+        expect(first).toMatchObject({
           kind: 'ready',
-          buildId: oracle.buildId,
-          reused: true,
+          reused: false,
+          records: oracle.originalRecordCount,
         })
-        expect(input.reads).toBe(0)
-        const rebuilt = await commands.rebuild()
+        expect(first.buildId).not.toBe(oracle.buildId)
+        expect(input.reads).toBe(oracle.originalArchiveCount)
+        await expectProjectionOracle(h, first.buildId!)
+        await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
+        expect(input.reads).toBe(oracle.originalArchiveCount)
+        expect(await originalFacts(h)).toEqual(originals)
+
+        // A new commands/reader pair proves that reuse belongs to the durable
+        // installation, rather than the process that performed initialization.
+        const restarted = indexInput(db)
+        const again = await createCodeHistoryIndexCommands(restarted).initialize()
+        expect(again).toMatchObject({ kind: 'ready', buildId: first.buildId, reused: true })
+        expect(restarted.reads).toBe(0)
+        await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
+        const rebuilt = await createCodeHistoryIndexCommands(restarted).rebuild()
         expect(rebuilt).toMatchObject({
           kind: 'ready',
-          previousBuildId: oracle.buildId,
+          previousBuildId: first.buildId,
           reused: false,
+          records: 9,
         })
-        expect(rebuilt.buildId).not.toBe(oracle.buildId)
-        expect(input.reads).toBe(oracle.originalArchiveCount)
+        expect(rebuilt.buildId).not.toBe(first.buildId)
+        expect(restarted.reads).toBe(oracle.originalArchiveCount)
         await expectProjectionOracle(h, rebuilt.buildId!)
         await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
         expect(await originalFacts(h)).toEqual(originals)
-      }, 60_000)
-    },
-    { resetStrategy: 'truncate' },
-  )
-})
+      },
+      60_000,
+    )
+
+    test('all ten native seed tables are readable before rebuilding and preserve their source bytes afterward', async () => {
+      const head = persistenceHistory().at(-1)!
+      await install(h, head)
+      for (let version = 3; version <= 12; version++) await insertSeed(h, seedAt(version))
+      const originals = await originalFacts(h)
+      const db = client(h)
+      await expectProjectionOracle(h, oracle.buildId)
+      await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
+      const input = indexInput(db)
+      const commands = createCodeHistoryIndexCommands(input)
+      expect(await commands.initialize()).toMatchObject({
+        kind: 'ready',
+        buildId: oracle.buildId,
+        reused: true,
+      })
+      expect(input.reads).toBe(0)
+      const rebuilt = await commands.rebuild()
+      expect(rebuilt).toMatchObject({
+        kind: 'ready',
+        previousBuildId: oracle.buildId,
+        reused: false,
+      })
+      expect(rebuilt.buildId).not.toBe(oracle.buildId)
+      expect(input.reads).toBe(oracle.originalArchiveCount)
+      await expectProjectionOracle(h, rebuilt.buildId!)
+      await expectQueryOracle(createCodeHistoryQueryReader({ db, installation }))
+      expect(await originalFacts(h)).toEqual(originals)
+    }, 60_000)
+  },
+  undefined,
+  'truncate',
+)

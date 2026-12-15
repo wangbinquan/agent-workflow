@@ -229,8 +229,9 @@ test.beforeAll(async () => {
     // from daemon startup into adapter extraEnv, independently of secretProjection.
     extraEnv: {
       AW_PIPELINE_MOCK_URL: pipelineMockUrl,
-      // RFC-635 A3: avoid spawning the 71 MB system-mock-tool.exe every 500ms on Windows Defender.
-      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'win32' ? '500' : '250',
+      // RFC-635 A3 / RFC-705 T1b: avoid spawning the 69-71 MB system-mock-tool every 250ms on
+      // Windows Defender and 3-core macOS arm64 runners.
+      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'linux' ? '250' : '500',
       AW_E2E_OS_CADENCE_MS: '100',
       AW_E2E_LEASE_MS: '1000',
       AW_E2E_RETRY_BACKOFF_CAP_MS: '300',

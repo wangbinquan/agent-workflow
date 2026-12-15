@@ -124,6 +124,10 @@ const asyncTestCommandHelper = readFileSync(
   resolve(root, 'packages', 'backend', 'tests', 'helpers', 'testCommand.ts'),
   'utf8',
 )
+const asyncTestGitHelper = readFileSync(
+  resolve(root, 'packages', 'backend', 'tests', 'helpers', 'testGit.ts'),
+  'utf8',
+)
 const loggerRegression = readFileSync(
   resolve(root, 'packages', 'backend', 'tests', 'log.test.ts'),
   'utf8',
@@ -204,7 +208,7 @@ describe('repository test entrypoint', () => {
     const workflow = parse(readFileSync(resolve(root, '.github/workflows/ci-timings.yml'), 'utf8'))
     expect(workflow.concurrency).toBeUndefined()
     expect(workflow.on.workflow_run).toEqual({
-      workflows: ['CI', 'backend-full-nightly', 'e2e-cross-os-nightly'],
+      workflows: ['CI', 'backend-full-nightly', 'e2e-cross-os-nightly', 'e2e-full-nightly'],
       types: ['completed'],
     })
     const job = workflow.jobs.collect
@@ -216,6 +220,7 @@ describe('repository test entrypoint', () => {
     expect(job.if).toContain("github.event.workflow_run.name == 'CI'")
     expect(job.if).toContain("github.event.workflow_run.name == 'backend-full-nightly'")
     expect(job.if).toContain("github.event.workflow_run.name == 'e2e-cross-os-nightly'")
+    expect(job.if).toContain("github.event.workflow_run.name == 'e2e-full-nightly'")
     expect(job.if).toContain("github.event.workflow_run.event == 'push'")
     expect(job.if).toContain("github.event.workflow_run.event == 'schedule'")
     expect(job.if).toContain("github.event.workflow_run.event == 'workflow_dispatch'")
@@ -293,7 +298,7 @@ describe('repository test entrypoint', () => {
     }
   })
 
-  test('ci-work.yml:lint keeps a combined Prettier + ESLint cache under node_modules/.cache (tsgo needs no .tsbuildinfo cache)', () => {
+  test('ci-work.yml:lint keeps a combined Prettier + ESLint + Dependency-Cruiser cache under node_modules/.cache (tsgo needs no .tsbuildinfo cache)', () => {
     const expectedVersion = pkg.packageManager?.match(/^bun@(\d+\.\d+\.\d+)$/)?.[1]
     const steps = parse(ciWorkflow).jobs.lint.steps as {
       uses?: string
@@ -302,13 +307,13 @@ describe('repository test entrypoint', () => {
     const qualityCaches = steps.filter((step) => step.with?.path?.includes('node_modules/.cache/'))
     expect(qualityCaches).toHaveLength(1)
     const lintPrefix =
-      `lint-caches-v1-\${{ runner.os }}-bun-${expectedVersion}-` +
-      "${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-"
+      `lint-caches-v2-\${{ runner.os }}-bun-${expectedVersion}-` +
+      "${{ hashFiles('bun.lock', 'eslint.config.js', '.dependency-cruiser.cjs', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-"
     expect(qualityCaches.map((step) => ({ uses: step.uses, with: step.with }))).toEqual([
       {
         uses: 'actions/cache@v6',
         with: {
-          path: 'node_modules/.cache/prettier\nnode_modules/.cache/eslint\n',
+          path: 'node_modules/.cache/prettier\nnode_modules/.cache/eslint\nnode_modules/.cache/dependency-cruiser\n',
           key: lintPrefix + '${{ github.sha }}',
           'restore-keys': lintPrefix,
         },
@@ -798,8 +803,14 @@ describe('repository test entrypoint', () => {
       expect(source).toContain('defaultNodeRetries: DEFAULT_PROTOCOL_RETRY_BUDGET')
       expect(source).toContain("abortAllActiveTasks('test-timeout')")
       expect(source).toContain('db.$client.close()')
-      expect(source).toContain('const previousAppHome = process.env.AGENT_WORKFLOW_HOME')
-      expect(source).toContain('process.env.AGENT_WORKFLOW_HOME = previousAppHome')
+      const usesScopedEnv =
+        source.includes('useScopedEnv()') &&
+        source.includes("scopedEnv.set('AGENT_WORKFLOW_HOME'") &&
+        !source.includes('process.env.AGENT_WORKFLOW_HOME =')
+      const usesManualRestore =
+        source.includes('const previousAppHome = process.env.AGENT_WORKFLOW_HOME') &&
+        source.includes('process.env.AGENT_WORKFLOW_HOME = previousAppHome')
+      expect(usesScopedEnv || usesManualRestore).toBe(true)
     }
 
     // The Ubuntu coverage hang after 36a72b92 showed why a timeout option on a
@@ -810,7 +821,10 @@ describe('repository test entrypoint', () => {
     expect(asyncTestCommandHelper).toContain('Promise.race([completed, deadline])')
     expect(asyncTestCommandHelper).toContain("proc.kill('SIGKILL')")
     expect(asyncTestCommandHelper).toContain('await proc.exited')
-    expect(asyncTestCommandHelper).toContain('env: nonInteractiveGitEnv()')
+    expect(asyncTestGitHelper).toContain("cmd: ['git', ...args]")
+    expect(asyncTestGitHelper).toContain('nonInteractiveGitEnv()')
+    expect(asyncTestGitHelper).toContain("proc.kill('SIGKILL')")
+    expect(asyncTestGitHelper).toContain('await proc.exited')
   })
 
   test('URL and multipart launch regressions bound Git and cannot leak background tasks or temp state', () => {
@@ -1011,14 +1025,18 @@ describe('repository test entrypoint', () => {
       expect(job).toContain(`timeout-minutes: ${minutes}`)
     }
 
-    expect(workflowJobNames(fullBackendNightly)).toEqual([
-      'test-backend-full',
-      'typecheck-tsc-parity',
+    const expectedFullBackendNightlyDeadlines = new Map<string, number>([
+      ['build-cli', 10],
+      ['test-backend-full', 15],
+      ['typecheck-tsc-parity', 15],
     ])
-    for (const nightlyJobName of ['test-backend-full', 'typecheck-tsc-parity']) {
+    expect(workflowJobNames(fullBackendNightly)).toEqual([
+      ...expectedFullBackendNightlyDeadlines.keys(),
+    ])
+    for (const [nightlyJobName, minutes] of expectedFullBackendNightlyDeadlines) {
       const nightlyJob = workflowJob(fullBackendNightly, nightlyJobName)
       expect(occurrenceCount(nightlyJob, 'timeout-minutes:')).toBe(1)
-      expect(nightlyJob).toContain('timeout-minutes: 15')
+      expect(nightlyJob).toContain(`timeout-minutes: ${minutes}`)
     }
 
     const visualJob = workflowJob(visualWorkflow, 'visual-regression')

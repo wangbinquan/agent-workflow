@@ -2,7 +2,7 @@ name: CI timing refresh
 
 on:
   workflow_run:
-    workflows: [CI, backend-full-nightly, e2e-cross-os-nightly]
+    workflows: [CI, backend-full-nightly, e2e-cross-os-nightly, e2e-full-nightly]
     types: [completed]
 
 permissions:
@@ -20,6 +20,8 @@ jobs:
        (github.event.workflow_run.name == 'backend-full-nightly' &&
         (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')) ||
        (github.event.workflow_run.name == 'e2e-cross-os-nightly' &&
+        (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')) ||
+       (github.event.workflow_run.name == 'e2e-full-nightly' &&
         (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
     # Isolate concurrency per source workflow so a main CI completion (including docs-only)
     # cannot cancel an in-progress nightly full timing collection.
@@ -60,8 +62,9 @@ jobs:
           migration_count=$(printf '%s\n' "$names" | grep -Ec '^backend-migration-timings-[0-9]+$' || true)
           full_count=$(printf '%s\n' "$names" | grep -Ec '^backend-full-timings-[0-9]+$' || true)
           e2e_count=$(printf '%s\n' "$names" | grep -Ec '^e2e-test-timings-' || true)
+          e2e_full_count=$(printf '%s\n' "$names" | grep -Ec '^e2e-full-timings-Linux-[0-9]+$' || true)
           frontend_count=$(printf '%s\n' "$names" | grep -Ec '^frontend-test-timings-[0-9]+$' || true)
-          echo "Observed artifacts: workflow=$SOURCE_WORKFLOW event=$SOURCE_EVENT legacy=$legacy_count core=$core_count migration=$migration_count full=$full_count e2e=$e2e_count frontend=$frontend_count"
+          echo "Observed artifacts: workflow=$SOURCE_WORKFLOW event=$SOURCE_EVENT legacy=$legacy_count core=$core_count migration=$migration_count full=$full_count e2e=$e2e_count e2e_full=$e2e_full_count frontend=$frontend_count"
 
           mode=""
           has_frontend_timings="false"
@@ -78,6 +81,13 @@ jobs:
               mode="cross-os-e2e-nightly"
             else
               echo "::error::e2e-cross-os-nightly run ${SOURCE_RUN} has no e2e-test-timings-* artifacts"
+              exit 1
+            fi
+          elif [ "$SOURCE_WORKFLOW" = "e2e-full-nightly" ]; then
+            if [ "$e2e_full_count" -gt 0 ]; then
+              mode="full-e2e-nightly"
+            else
+              echo "::error::e2e-full-nightly run ${SOURCE_RUN} has no e2e-full-timings-Linux-* artifacts"
               exit 1
             fi
           elif [ "$SOURCE_WORKFLOW" = "CI" ]; then
@@ -240,7 +250,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.mode == 'full-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
         with:
           bun-version: '1.4.3'
 
@@ -277,6 +287,14 @@ jobs:
           path: ${{ runner.temp }}/measured-e2e
 
       - uses: actions/download-artifact@v6
+        if: steps.inspect.outputs.mode == 'full-e2e-nightly'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: e2e-full-timings-*
+          path: ${{ runner.temp }}/measured-e2e
+
+      - uses: actions/download-artifact@v6
         if: steps.inspect.outputs.has_frontend_timings == 'true'
         with:
           github-token: ${{ github.token }}
@@ -293,7 +311,7 @@ jobs:
           path: ${{ runner.temp }}/measured-migration
 
       - name: Validate complete source measurements and prepare review artifacts
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.mode == 'full-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -378,6 +396,13 @@ jobs:
                 "$RUNNER_TEMP/measured-e2e" "$SOURCE_RUN" \
                 "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
               ;;
+            full-e2e-nightly)
+              bun scripts/ci/refresh-e2e-timings.ts \
+                --source=e2e-full-nightly \
+                --merge-base .github/e2e-test-timings.json \
+                "$RUNNER_TEMP/measured-e2e" "$SOURCE_RUN" \
+                "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
+              ;;
             frontend-only-ci)
               ;;
             *)
@@ -399,7 +424,7 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.mode == 'full-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'
         with:
           name: reviewed-ci-timings-${{ github.event.workflow_run.id }}
           path: ${{ runner.temp }}/timing-review/

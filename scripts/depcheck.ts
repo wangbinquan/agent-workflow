@@ -39,8 +39,7 @@
 // 对应 cruiser 规则必须带 @ledger KNOWN_VIOLATIONS 标记，并提供显式增长理由；
 // 同时更新 counts.json 的对应 max 与 reason。
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
@@ -250,36 +249,46 @@ export function formatVerdict(verdict: DepVerdict): string[] {
 // 执行
 // ---------------------------------------------------------------------------
 
+const DEPCRUISE_CACHE_ROOT = join(REPO_ROOT, 'node_modules', '.cache', 'dependency-cruiser')
+
 /**
- * 生成扁平化的 per-package tsconfig。
+ * 生成扁平化的 per-package tsconfig，落在确定性缓存路径且仅在内容变化时写盘，
+ * 使 `depcruise --cache --cache-strategy content` 在 CI 跨运行持续命中。
  *
  * 刻意不写 `extends` —— depcruise 解析 extends 的基准目录不对（传
  * `packages/backend/tsconfig.json` 会去找 `packages/backend/tsconfig.base.json`
  * 并报 TS5083）。`baseUrl` 用绝对路径，这样临时文件放在哪都不影响解析。
  */
 function writeFlatTsConfig(dir: string, pkg: PackageName): string {
+  mkdirSync(dir, { recursive: true })
   const file = join(dir, `tsconfig.${pkg}.json`)
-  writeFileSync(
-    file,
-    JSON.stringify({
-      compilerOptions: {
-        baseUrl: join(REPO_ROOT, 'packages', pkg),
-        paths: { '@/*': ['src/*'] },
-      },
-      // 绝对 include：临时文件不在包目录下，相对 glob 会匹配到零个文件并让
-      // tsc 报 TS18003。
-      include: [join(REPO_ROOT, 'packages', pkg, 'src', '**', '*')],
-    }),
-  )
+  const content = JSON.stringify({
+    compilerOptions: {
+      baseUrl: join(REPO_ROOT, 'packages', pkg),
+      paths: { '@/*': ['src/*'] },
+    },
+    // 绝对 include：临时文件不在包目录下，相对 glob 会匹配到零个文件并让
+    // tsc 报 TS18003。
+    include: [join(REPO_ROOT, 'packages', pkg, 'src', '**', '*')],
+  })
+  if (!existsSync(file) || readFileSync(file, 'utf8') !== content) {
+    writeFileSync(file, content, 'utf8')
+  }
   return file
 }
 
 async function cruise(pkg: PackageName, tsConfigPath: string): Promise<CruiseResult> {
+  const cacheDir = join(DEPCRUISE_CACHE_ROOT, pkg)
+  mkdirSync(cacheDir, { recursive: true })
   const proc = Bun.spawn(
     [
       join(REPO_ROOT, 'node_modules', '.bin', 'depcruise'),
       '--config',
       '.dependency-cruiser.cjs',
+      '--cache',
+      cacheDir,
+      '--cache-strategy',
+      'content',
       '--output-type',
       'json',
       `packages/${pkg}/src`,
@@ -308,15 +317,12 @@ async function cruise(pkg: PackageName, tsConfigPath: string): Promise<CruiseRes
 }
 
 async function main(): Promise<void> {
-  const tmp = mkdtempSync(join(tmpdir(), 'agent-workflow-depcheck-'))
-  try {
-    const results = await Promise.all(PACKAGES.map((pkg) => cruise(pkg, writeFlatTsConfig(tmp, pkg))))
-    const verdict = evaluateCruises(results)
-    for (const line of formatVerdict(verdict)) console.log(line)
-    if (isBlocking(verdict)) process.exit(1)
-  } finally {
-    rmSync(tmp, { recursive: true, force: true })
-  }
+  const results = await Promise.all(
+    PACKAGES.map((pkg) => cruise(pkg, writeFlatTsConfig(DEPCRUISE_CACHE_ROOT, pkg))),
+  )
+  const verdict = evaluateCruises(results)
+  for (const line of formatVerdict(verdict)) console.log(line)
+  if (isBlocking(verdict)) process.exit(1)
 }
 
 if (import.meta.main) {

@@ -30,6 +30,11 @@ import {
   transactionOuterAccumulationKey,
 } from './transactionEffects'
 import {
+  evaluateRfc199ValidationContextRatchet,
+  RFC199_EXPECTED_SEMANTIC_READS,
+  RFC199_EXPECTED_SEMANTIC_SOURCES,
+} from '../helpers/rfc199ValidationContextRatchet'
+import {
   BARE_TRANSACTION_DEBT,
   EXPECTED_ASYNC_TX_SITES,
   MINT_ORDER_EXCEPTIONS,
@@ -195,11 +200,52 @@ function requireBackendLoaded(): LoadedBackendProgram {
   return loadedBackend
 }
 
+// RFC-705 T2c: Prune frontend TypeScript program roots to files that can match `detectNodeRunIdOrder`
+// (plus every `.d.ts` and `declare module` declaration file and escape sequences) so we never pay
+// full TSX type-checking across unrelated UI components, while keeping `FRONTEND_FILES` intact for
+// corpus floor checks and syntax-only scans.
+function selectFrontendNodeRunOrderCandidates(files: readonly string[]): string[] {
+  const candidates: string[] = []
+  for (const file of files) {
+    if (file.endsWith('.d.ts')) {
+      candidates.push(file)
+      continue
+    }
+    let text = SHARED_TEXT_CACHE.get(file)
+    if (text === undefined) {
+      text = readFileSync(file, 'utf8')
+      SHARED_TEXT_CACHE.set(file, text)
+    }
+    if (
+      text.includes('declare module') ||
+      /\.\s*id\b/.test(text) ||
+      text.includes('runId') ||
+      text.includes('RunId') ||
+      text.includes('localeCompare') ||
+      text.includes('orderBy') ||
+      text.includes('nodeRuns') ||
+      text.includes('\\u') ||
+      text.includes('\\x')
+    ) {
+      candidates.push(file)
+    }
+  }
+  return candidates
+}
+
+let cachedFrontendCandidates: string[] | undefined
+function getFrontendCandidateFiles(): string[] {
+  if (cachedFrontendCandidates === undefined) {
+    cachedFrontendCandidates = selectFrontendNodeRunOrderCandidates(FRONTEND_FILES)
+  }
+  return cachedFrontendCandidates
+}
+
 function requireFrontendLoaded(): LoadedFrontendProgram {
   if (loadedFrontend === undefined) {
     const options = readCompilerOptions(FRONTEND_ROOT)
     const frontendProgram = ts.createProgram(
-      FRONTEND_FILES,
+      getFrontendCandidateFiles(),
       options,
       createTextCachedCompilerHost(options),
     )
@@ -311,7 +357,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
           const rel = slash(relative(REPO_ROOT, file))
           return detectNodeRunIdOrder(source, backendChecker).map((hit) => ({ ...hit, file: rel }))
         }),
-        ...FRONTEND_FILES.flatMap((file) => {
+        ...getFrontendCandidateFiles().flatMap((file) => {
           const source = frontendProgram.getSourceFile(file)
           if (source === undefined) throw new Error(`RFC-374 frontend corpus missing ${file}`)
           const rel = slash(relative(REPO_ROOT, file))
@@ -382,6 +428,27 @@ describe('RFC-629 shared TypeScript program guards', () => {
     expect(unexplained).toEqual([])
     const matched = new Set(hits.map((hit) => hit.slice(hit.indexOf(':') + 1)))
     expect([...MINT_ORDER_EXCEPTIONS.keys()].filter((key) => !matched.has(key))).toEqual([])
+  }, 30_000)
+
+  test('RFC-199: validation-context semantic source ratchet reuses backendSharedProgram', () => {
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    const result = evaluateRfc199ValidationContextRatchet(backendSharedProgram, backendChecker)
+    expect(
+      result.sourceRelPaths,
+      'A new helper receiving inventory resources needs explicit source-boundary review',
+    ).toEqual([...RFC199_EXPECTED_SEMANTIC_SOURCES])
+    expect(result.readsByFamily).toEqual({
+      agent: [...RFC199_EXPECTED_SEMANTIC_READS.agent],
+      skill: [...RFC199_EXPECTED_SEMANTIC_READS.skill],
+      mcp: [...RFC199_EXPECTED_SEMANTIC_READS.mcp],
+      plugin: [...RFC199_EXPECTED_SEMANTIC_READS.plugin],
+    })
+    for (const [family, missing] of Object.entries(result.missingByFamily)) {
+      expect(
+        missing,
+        `${family} semantic reads missing from validation-context projection`,
+      ).toEqual([])
+    }
   }, 30_000)
 
   // Last on purpose: the scan resolves nearly every call of the backend program and grows the

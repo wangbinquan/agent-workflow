@@ -12,42 +12,26 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type * as ApiClientModule from '../src/api/client'
-import type * as UseActorModule from '../src/hooks/useActor'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { DocVersion, ReviewDetail } from '@agent-workflow/shared'
 import { ExecutionStatusContext } from '../src/hooks/useExecutionAvailability'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return { ...actual, api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }
-})
-// useTaskSync opens a websocket; stub it out.
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-vi.mock('../src/hooks/useActor', async () => {
-  const actual = await vi.importActual<typeof UseActorModule>('../src/hooks/useActor')
-  return {
-    ...actual,
-    useActor: () => ({
-      status: 'success',
-      data: {
-        source: 'session',
-        user: {
-          id: 'reviewer',
-          username: 'reviewer',
-          displayName: 'Reviewer',
-          role: 'user',
-          status: 'active',
-        },
-      },
-    }),
-    usePermission: () => true,
-  }
-})
-
 import { api } from '../src/api/client'
 import { MultiDocReviewView } from '../src/components/review/MultiDocReviewView'
+import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
+import { installMockWebSocket } from './helpers/mockWebSocket'
+import { fullAccessActorPayload } from './unexpectedNetwork'
+
+const REVIEWER_ACTOR = {
+  ...fullAccessActorPayload(),
+  user: {
+    id: 'reviewer',
+    username: 'reviewer',
+    displayName: 'Reviewer',
+    role: 'user' as const,
+    status: 'active' as const,
+  },
+}
 
 function doc(id: string): DocVersion {
   return {
@@ -134,6 +118,7 @@ const detail: ReviewDetail = {
 
 function wrap(node: React.ReactElement): ReturnType<typeof render> {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  qc.setQueryData(['auth', 'me', 'test-token'], REVIEWER_ACTOR)
   // The multi-doc header now renders a <Link to="/tasks/$id"> (jump to the
   // owning task), which needs a router context. Mount under a minimal memory
   // router that registers that route so the Link resolves.
@@ -166,6 +151,30 @@ function wrap(node: React.ReactElement): ReturnType<typeof render> {
   )
 }
 
+beforeEach(() => {
+  setBaseUrl('http://daemon.test')
+  setToken('test-token')
+  installMockWebSocket()
+  vi.spyOn(api, 'get').mockImplementation(((url: string) => {
+    if (url === '/api/reviews/run') return Promise.resolve(detail)
+    if (url === '/api/config') return Promise.resolve({})
+    if (url === '/api/auth/me') return Promise.resolve(REVIEWER_ACTOR)
+    return Promise.resolve(undefined)
+  }) as typeof api.get)
+  vi.spyOn(api, 'post').mockImplementation(((url: string) => {
+    if (url === '/api/users/lookup') return Promise.resolve([])
+    return Promise.resolve({ ok: true })
+  }) as typeof api.post)
+  vi.spyOn(api, 'patch').mockResolvedValue({ ok: true } as never)
+  vi.spyOn(api, 'delete').mockResolvedValue({ ok: true } as never)
+})
+
+afterEach(() => {
+  cleanup()
+  clearToken()
+  vi.restoreAllMocks()
+})
+
 test('RFC-370 unavailable Task execution preserves document selection while preventing every round decision', async () => {
   const allSelected: ReviewDetail = {
     ...detail,
@@ -197,22 +206,6 @@ test('RFC-370 unavailable Task execution preserves document selection while prev
   expect(vi.mocked(api.post).mock.calls.some(([url]) => String(url).endsWith('/decision'))).toBe(
     false,
   )
-})
-
-beforeEach(() => {
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.patch as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-    if (url === '/api/reviews/run') return Promise.resolve(detail)
-    if (url === '/api/config') return Promise.resolve({})
-    return Promise.resolve(undefined)
-  })
-  ;(api.post as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-    if (url === '/api/users/lookup') return Promise.resolve([])
-    return Promise.resolve({ ok: true })
-  })
-  ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true })
 })
 
 describe('MultiDocReviewView', () => {

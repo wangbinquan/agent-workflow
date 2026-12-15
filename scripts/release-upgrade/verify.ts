@@ -7,6 +7,7 @@ import {
   candidateBinary,
   resolveBinary,
   resolveDefaultReleaseUpgradeCacheDir,
+  resolveRuntimeShim,
 } from './lib/binaries'
 import type { BinaryEvidence, ResolveBinaryOptions } from './lib/binaries'
 import { captureProjections, continueMigratedTasks, ReleaseClient, runNewTask } from './lib/client'
@@ -284,6 +285,132 @@ interface CaseOptions {
   signature?: string
 }
 
+export function parseConcurrency(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return 1
+  if (!/^\d+$/.test(raw)) throw new Error(`Invalid --concurrency value: ${raw}`)
+  const value = Number.parseInt(raw, 10)
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`Invalid --concurrency value: ${raw}`)
+  }
+  return value
+}
+
+export function isCaseSkipped(
+  release: ReleaseEntry,
+  variant: ScenarioVariant,
+  chain: readonly ReleaseEntry[],
+): string | undefined {
+  return (
+    release.l2.unsupported ??
+    (variant.startsWith('postgresql') && !release.epoch1?.postgresql && !release.epoch2
+      ? 'This release predates PostgreSQL support'
+      : variant === 'chain' && !chain.length
+        ? 'No later published intermediate below the candidate; direct variants cover this release'
+        : undefined)
+  )
+}
+
+/**
+ * RFC-705 T3a: Return the unique non-unsupported releases (plus any chain intermediates)
+ * that actually execute at least one non-skipped variant, preserving deterministic order
+ * for serial pre-warming before concurrent worker execution.
+ */
+export function selectPrewarmReleases(
+  tasks: readonly {
+    readonly release: ReleaseEntry
+    readonly variant: ScenarioVariant
+    readonly chain: readonly ReleaseEntry[]
+  }[],
+): ReleaseEntry[] {
+  const seen = new Set<string>()
+  const releases: ReleaseEntry[] = []
+  const add = (entry: ReleaseEntry) => {
+    if (entry.l2.unsupported || seen.has(entry.tag)) return
+    seen.add(entry.tag)
+    releases.push(entry)
+  }
+  for (const task of tasks) {
+    if (isCaseSkipped(task.release, task.variant, task.chain)) continue
+    add(task.release)
+    for (const hop of task.chain) add(hop)
+  }
+  return releases
+}
+
+/**
+ * RFC-705 T3a: Serial pre-warm of runtime shim and unique release binaries before concurrent
+ * worker execution. Isolates per-release errors so a single broken historical release never
+ * aborts the shard or suppresses verification evidence for healthy sibling releases (the broken
+ * release still fails cleanly inside `verifyCase`'s per-case `try/catch`).
+ */
+export async function prewarmReleaseBinaries(
+  releases: readonly ReleaseEntry[],
+  resolveShim: () => Promise<unknown>,
+  resolveRelease: (release: ReleaseEntry) => Promise<unknown>,
+  onWarn: (message: string) => void = (msg) => console.warn(msg),
+): Promise<{ readonly shimOk: boolean; readonly failedTags: string[] }> {
+  let shimOk = true
+  try {
+    await resolveShim()
+  } catch (error) {
+    shimOk = false
+    onWarn(
+      `pre-warm runtime shim failed (deferred to per-case verification): ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+  const failedTags: string[] = []
+  for (const release of releases) {
+    try {
+      await resolveRelease(release)
+    } catch (error) {
+      failedTags.push(release.tag)
+      onWarn(
+        `pre-warm release ${release.tag} failed (deferred to per-case verification): ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+  return { shimOk, failedTags }
+}
+
+/**
+ * RFC-705 T3a: Bounded concurrent worker pool preserving exact original task index order
+ * in every incremental and final `results` projection.
+ */
+export async function runVerificationTasks<T>(
+  tasks: readonly T[],
+  concurrency: number,
+  runTask: (task: T, index: number) => Promise<VerificationResult>,
+  onResult?: (
+    result: VerificationResult,
+    index: number,
+    orderedSoFar: VerificationResult[],
+  ) => void,
+): Promise<VerificationResult[]> {
+  if (tasks.length === 0) return []
+  const workerCount = Math.min(Math.max(1, concurrency), tasks.length)
+  const resultsByIndex: Array<VerificationResult | undefined> = Array.from(
+    { length: tasks.length },
+    () => undefined,
+  )
+  let nextIndex = 0
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      for (;;) {
+        const index = nextIndex
+        if (index >= tasks.length) return
+        nextIndex += 1
+        const result = await runTask(tasks[index]!, index)
+        resultsByIndex[index] = result
+        const ordered = resultsByIndex.filter(
+          (item): item is VerificationResult => item !== undefined,
+        )
+        onResult?.(result, index, ordered)
+      }
+    }),
+  )
+  return resultsByIndex.filter((item): item is VerificationResult => item !== undefined)
+}
+
 export async function verifyCase(options: CaseOptions): Promise<VerificationResult> {
   const startedAt = Date.now()
   const result: VerificationResult = {
@@ -299,15 +426,7 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
   let fixture: PostgresqlFixture | undefined
   let daemon: OldDaemon | undefined
   try {
-    const skip =
-      options.release.l2.unsupported ??
-      (options.variant.startsWith('postgresql') &&
-      !options.release.epoch1?.postgresql &&
-      !options.release.epoch2
-        ? 'This release predates PostgreSQL support'
-        : options.variant === 'chain' && !options.chain.length
-          ? 'No later published intermediate below the candidate; direct variants cover this release'
-          : undefined)
+    const skip = isCaseSkipped(options.release, options.variant, options.chain)
     if (skip) {
       result.status = 'skipped'
       result.reason = skip
@@ -492,6 +611,7 @@ if (import.meta.main) {
       'no-tag-build': { type: 'boolean', default: false },
       'expect-failure': { type: 'boolean', default: false },
       'failure-signature': { type: 'string' },
+      concurrency: { type: 'string', default: '1' },
       summary: { type: 'string', default: 'release-upgrade-summary.json' },
     },
   })
@@ -561,9 +681,11 @@ if (import.meta.main) {
           .sort((a, b) => compareTags(a.tag, b.tag))
           .at(-1)
     if (values['chain-tag'] && !intermediate) throw new Error('Unknown --chain-tag')
+    const concurrency = parseConcurrency(values.concurrency)
+    const tasks: CaseOptions[] = []
     for (const release of selectReleases(registry, values.selection!, values.tags, values.shard)) {
       for (const variant of variants) {
-        const result = await verifyCase({
+        tasks.push({
           release,
           variant,
           candidate: summary.candidate,
@@ -582,13 +704,28 @@ if (import.meta.main) {
             values['failure-signature'] ??
             NEGATIVE_SIGNATURES[variant as keyof typeof NEGATIVE_SIGNATURES],
         })
-        summary.results.push(result)
-        writeJson(resolve(values.summary!), summary)
-        console.log(
-          `${result.tag} ${variant}: ${result.status}${result.reason ? ` — ${result.reason}` : ''}`,
-        )
       }
     }
+    const prewarmReleases = selectPrewarmReleases(tasks)
+    if (prewarmReleases.length > 0) {
+      await prewarmReleaseBinaries(
+        prewarmReleases,
+        () => resolveRuntimeShim(binaryOptions.cacheDir),
+        (release) => resolveBinary(release, binaryOptions),
+      )
+    }
+    summary.results = await runVerificationTasks(
+      tasks,
+      concurrency,
+      (task) => verifyCase(task),
+      (result, _index, orderedSoFar) => {
+        summary.results = orderedSoFar
+        writeJson(resolve(values.summary!), summary)
+        console.log(
+          `${result.tag} ${result.variant}: ${result.status}${result.reason ? ` — ${result.reason}` : ''}`,
+        )
+      },
+    )
     if (values['expect-failure'] && !summary.results.some((r) => r.status === 'expected-failure'))
       throw new Error('No negative control actually executed')
   } catch (error) {

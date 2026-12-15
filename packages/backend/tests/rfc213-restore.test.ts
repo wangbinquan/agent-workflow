@@ -26,7 +26,7 @@ import {
   persistenceSchemaBinding,
   substitutePersistenceSchemaHistory,
 } from '@/bootstrap/persistenceSchema'
-import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { Database } from 'bun:sqlite'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -91,6 +91,52 @@ function tmp(prefix: string): string {
 afterEach(() => {
   for (const d of tmps.splice(0)) removeTempDirSync(d)
 })
+
+// RFC-705 T2c: Pre-build one immutable 2-workflow SQLite DB + backup tarball template so
+// refusal and --no-safety-backup cases copy the template instead of running 5 redundant
+// openDb + seed + VACUUM INTO + tar-gz pipelines.
+let templateBackupRoot: string | null = null
+let templateDb2Path = ''
+let templateBackup2Path = ''
+
+beforeAll(async () => {
+  const root = mkdtempSync(join(tmpdir(), 'rfc213-template-'))
+  templateBackupRoot = root
+  templateDb2Path = join(root, 'db.sqlite')
+  await seedWorkflows(templateDb2Path, 2)
+  const db = openDb({ path: templateDb2Path })
+  try {
+    const res = await createBackup({
+      contract: getLogicalSchemaContract(),
+      db,
+      appHome: root,
+      now: 1,
+    })
+    templateBackup2Path = res.path
+  } finally {
+    const s = sqliteOf(db)
+    s.exec('PRAGMA wal_checkpoint(TRUNCATE);')
+    s.close()
+  }
+})
+
+afterAll(() => {
+  if (templateBackupRoot !== null) {
+    removeTempDirSync(templateBackupRoot)
+    templateBackupRoot = null
+  }
+})
+
+function cloneSeededBackupTemplate(appHome: string): { dbPath: string; backupPath: string } {
+  const dbPath = join(appHome, 'db.sqlite')
+  const backupPath = join(appHome, 'template-backup.tar.gz')
+  for (const sidecar of ['db.sqlite', 'db.sqlite-wal', 'db.sqlite-shm']) {
+    const src = join(templateBackupRoot!, sidecar)
+    if (existsSync(src)) cpSync(src, join(appHome, sidecar))
+  }
+  cpSync(templateBackup2Path, backupPath)
+  return { dbPath, backupPath }
+}
 
 async function withTempDirs<T>(
   fn: (mkTmp: (prefix: string) => string) => Promise<T> | T,
@@ -318,17 +364,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
   test('a valid raw SQLite payload that differs from its logical snapshot is refused', async () =>
     withTempDirs(async (mkTmp) => {
       const appHome = mkTmp('rfc349-raw-logical-mismatch-')
-      const dbPath = join(appHome, 'db.sqlite')
-      await seedWorkflows(dbPath, 2)
-
-      const db = openDb({ path: dbPath })
-      const backup = await createBackup({
-        contract: getLogicalSchemaContract(),
-        db,
-        appHome,
-        now: 1,
-      })
-      sqliteOf(db).close()
+      const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
       const liveBytes = readFileSync(dbPath)
       const liveCounts = allTableCounts(dbPath)
 
@@ -336,7 +372,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
       // raw SQLite extra. quick_check still passes; the cross-payload comparison
       // must catch the row-level split before a safety backup or live swap occurs.
       const staging = mkTmp('rfc349-raw-logical-mismatch-stage-')
-      await extractTarGz(backup.path, staging)
+      await extractTarGz(backupPath, staging)
       const raw = new Database(join(staging, 'db.sqlite'))
       raw.exec('DELETE FROM workflows WHERE id = (SELECT id FROM workflows LIMIT 1);')
       raw.exec('PRAGMA wal_checkpoint(TRUNCATE);')
@@ -396,23 +432,13 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
   test('a NEWER backup (migration ahead of this binary) is refused (RestoreDowngradeError)', async () =>
     withTempDirs(async (mkTmp) => {
       const appHome = mkTmp('rfc213-down-')
-      const dbPath = join(appHome, 'db.sqlite')
-      await seedWorkflows(dbPath, 1)
+      const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
       const liveBytes = readFileSync(dbPath)
 
-      // A real backup carrying a fully admitted successor contract, ahead of this binary.
-      const db = openDb({ path: dbPath })
-      const backup = await createBackup({
-        contract: getLogicalSchemaContract(),
-        db,
-        appHome,
-        now: 1,
-      })
-      sqliteOf(db).close()
       // Repack after applying the real native successor; a manifest timestamp is not the gate.
       const staging = mkTmp('rfc213-down-stage-')
       const { extractTarGz } = await import('../src/platform/persistence/archive')
-      await extractTarGz(backup.path, staging)
+      await extractTarGz(backupPath, staging)
       const incoming = new Database(join(staging, 'db.sqlite'))
       try {
         await appendSqliteSuccessor(incoming)
@@ -446,18 +472,8 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
   test('a failing safety backup aborts before the swap (RestoreSafetyBackupError)', async () =>
     withTempDirs(async (mkTmp) => {
       const appHome = mkTmp('rfc213-safety-')
-      const dbPath = join(appHome, 'db.sqlite')
-      await seedWorkflows(dbPath, 2)
+      const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
       const liveBytes = readFileSync(dbPath)
-
-      const db = openDb({ path: dbPath })
-      const backup = await createBackup({
-        contract: getLogicalSchemaContract(),
-        db,
-        appHome,
-        now: 1,
-      })
-      sqliteOf(db).close()
 
       // Sabotage the safety backup: pre-create its exact output path as a DIRECTORY
       // so rawCopyDb's `tar -czf <dir>` fails. Filename mirrors rawDbSnapshot's stem.
@@ -466,7 +482,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
       mkdirSync(join(appHome, 'backups', `pre-restore-${stamp}.tar.gz`), { recursive: true })
 
       await expect(
-        restoreBackup(backup.path, {
+        restoreBackup(backupPath, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome,
           dbPath,
@@ -481,18 +497,9 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
   test('--no-safety-backup skips the safety copy (does not abort)', async () =>
     withTempDirs(async (mkTmp) => {
       const appHome = mkTmp('rfc213-nosafety-')
-      const dbPath = join(appHome, 'db.sqlite')
-      await seedWorkflows(dbPath, 2)
-      const db = openDb({ path: dbPath })
-      const backup = await createBackup({
-        contract: getLogicalSchemaContract(),
-        db,
-        appHome,
-        now: 1,
-      })
-      sqliteOf(db).close()
+      const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
 
-      const r = await restoreBackup(backup.path, {
+      const r = await restoreBackup(backupPath, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
         dbPath,

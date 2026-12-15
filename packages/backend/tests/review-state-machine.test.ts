@@ -23,7 +23,9 @@ import { readNodeRunOutputFixtures, readNodeRunFixtures } from './helpers/model'
 
 import { launchTestTaskWithLocalRepo as launchTestTaskWithLocalRepoBase } from './helpers/productionTaskLaunch'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,7 +40,7 @@ import { countPendingReviews } from '@/modules/collaboration/infrastructure/revi
 import { submitReviewDecision } from './helpers/reviewUseCases'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
-import { runTestGit } from './helpers/testCommand'
+import { runTestGit } from './helpers/testGit'
 import { reenterScheduler } from './reenter-scheduler'
 import {
   createTaskExecutionTestTopology,
@@ -52,7 +54,8 @@ const GIT_TIMEOUT_MS = 10_000
 const NODE_TIMEOUT_MS = 10_000
 const FLOW_TIMEOUT_MS = 20_000
 
-setDefaultTimeout(FLOW_TIMEOUT_MS + 10_000)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS + 10_000)
+const scopedEnv = useScopedEnv()
 
 async function git(...args: string[]): Promise<void> {
   await runTestGit(args, GIT_TIMEOUT_MS)
@@ -139,7 +142,6 @@ async function buildHarness(): Promise<Harness> {
   const repoPath = join(tmp, 'repo')
   const db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
-  const previousAppHome = process.env.AGENT_WORKFLOW_HOME
 
   // Set up a real git repo so worktree creation actually works.
   await git('-C', tmp, 'init', '-b', 'main')
@@ -205,7 +207,7 @@ async function buildHarness(): Promise<Harness> {
   })
 
   // Override Paths.root via env so the doc_version files land under our temp.
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
   const task = await launchTestTaskWithLocalRepo(
     {
@@ -251,8 +253,6 @@ async function buildHarness(): Promise<Harness> {
         db.$client.close()
       } finally {
         rmSync(tmp, { recursive: true, force: true })
-        if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-        else process.env.AGENT_WORKFLOW_HOME = previousAppHome
       }
     },
   }
@@ -272,6 +272,7 @@ describe('RFC-005 review state machine — dispatch + decisions', () => {
     if (watchdog !== undefined) clearTimeout(watchdog)
     abortAllActiveTasks('test-cleanup')
     await cleanupHarness?.()
+    scopedEnv.restore()
   })
 
   test('scheduler parks review at awaiting_review + creates doc_version v1', async () => {
@@ -686,6 +687,7 @@ describe('RFC-005 review REST endpoints', () => {
     if (watchdog !== undefined) clearTimeout(watchdog)
     abortAllActiveTasks('test-cleanup')
     await cleanupHarness?.()
+    scopedEnv.restore()
   })
 
   const HEADERS = { Authorization: 'Bearer tok' }
@@ -705,7 +707,7 @@ describe('RFC-005 review REST endpoints', () => {
       )
     ).app
 
-    process.env.AGENT_WORKFLOW_HOME = h.appHome
+    scopedEnv.set('AGENT_WORKFLOW_HOME', h.appHome)
     const listRes = await app.fetch(
       new Request('http://localhost/api/reviews?status=pending', { headers: HEADERS }),
     )

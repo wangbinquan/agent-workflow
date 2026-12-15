@@ -13,6 +13,7 @@
 //   P2-2 建号时系统默认 grant 与操作者显式勾选合并归因 ⇒ 审计谎报"管理员显式授予"。
 
 import { describe, expect, test } from 'bun:test'
+import { withScopedSpy } from './helpers/scopedSpy'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import type { ServerWebSocket } from 'bun'
@@ -222,18 +223,16 @@ describe('RFC-312 实现门 —— 系统默认授权的归因', () => {
 describe('RFC-312 实现门 —— 单调时钟必须真的接的是单调源', () => {
   // P3-11。原有"墙钟回拨"用例只给纯函数喂人工数字，把生产 `nowMs()` 换成 `Date.now()`
   // 也不会红——单调时钟的**接线**没有任何锁。这两条补的正是接线本身。
-  test('生产时钟读数不随墙钟回拨而回退', () => {
+  test('生产时钟读数不随墙钟回拨而回退', async () => {
     const clock = new PerformanceMonotonicClock()
     const a = clock.nowMs()
     // 模拟 NTP 把墙钟拨回一小时：单调源不受影响。
     const realNow = Date.now
-    try {
-      Date.now = () => realNow() - 3_600_000
+    await withScopedSpy((spies) => {
+      spies.spy(Date, 'now').mockImplementation(() => realNow() - 3_600_000)
       const b = clock.nowMs()
       expect(b).toBeGreaterThanOrEqual(a)
-    } finally {
-      Date.now = realNow
-    }
+    })
   })
 
   test('实现不得改回墙钟（源代码层兜底断言）', () => {

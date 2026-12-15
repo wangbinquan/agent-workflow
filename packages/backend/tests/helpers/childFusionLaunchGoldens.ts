@@ -106,33 +106,35 @@ function isHandle(value: unknown): boolean {
   )
 }
 const handleOf = (handle: unknown) => (handle === state.db ? 'root' : 'tx')
-function clone(value: unknown): unknown {
+function cloneJson(value: unknown): string {
   try {
-    return JSON.parse(
-      JSON.stringify(value, (_k, v) =>
-        typeof v === 'bigint'
-          ? `${v}n`
-          : v instanceof Uint8Array
-            ? bytesText(v)
-            : v !== null &&
-                typeof v === 'object' &&
-                (v as { type?: unknown }).type === 'Buffer' &&
-                Array.isArray((v as { data?: unknown }).data)
-              ? bytesText(Uint8Array.from((v as { data: number[] }).data))
-              : isHandle(v)
-                ? `<${handleOf(v)}>`
-                : typeof v === 'function'
-                  ? `<fn ${(v as { name?: string }).name ?? ''}>`
-                  : v instanceof Set
-                    ? { set: [...v] }
-                    : v instanceof Map
-                      ? { map: [...v.entries()] }
-                      : v,
-      ),
+    const text = JSON.stringify(value, (_k, v) =>
+      typeof v === 'bigint'
+        ? `${v}n`
+        : v instanceof Uint8Array
+          ? bytesText(v)
+          : v !== null &&
+              typeof v === 'object' &&
+              (v as { type?: unknown }).type === 'Buffer' &&
+              Array.isArray((v as { data?: unknown }).data)
+            ? bytesText(Uint8Array.from((v as { data: number[] }).data))
+            : isHandle(v)
+              ? `<${handleOf(v)}>`
+              : typeof v === 'function'
+                ? `<fn ${(v as { name?: string }).name ?? ''}>`
+                : v instanceof Set
+                  ? { set: [...v] }
+                  : v instanceof Map
+                    ? { map: [...v.entries()] }
+                    : v,
     )
+    return text === undefined ? JSON.stringify(String(value)) : text
   } catch {
-    return String(value)
+    return JSON.stringify(String(value))
   }
+}
+function clone(value: unknown): unknown {
+  return JSON.parse(cloneJson(value))
 }
 /** Bytes as text (so the wall-clock and id masks apply to inline content), or their digest when not UTF-8. */
 function bytesText(bytes: Uint8Array): string {
@@ -154,11 +156,12 @@ function drawnBySource(): boolean {
   return (frames[3] ?? '').replaceAll('\\', '/').includes('/packages/backend/src/')
 }
 /** The PostgreSQL runtime reads the clock for its own connection bookkeeping: timing, not behaviour. */
-function drawnByDriver(): boolean {
-  const frames = (new Error().stack ?? '').split('\n')
-  return (frames[3] ?? '')
-    .replaceAll('\\', '/')
-    .includes('/packages/backend/src/platform/persistence/')
+function drawnByNonDriverSource(): boolean {
+  const frame = ((new Error().stack ?? '').split('\n')[3] ?? '').replaceAll('\\', '/')
+  return (
+    frame.includes('/packages/backend/src/') &&
+    !frame.includes('/packages/backend/src/platform/persistence/')
+  )
 }
 /**
  * The log capture: the recording writer, and a level a `LOG_LEVEL` in the environment cannot lower (it must not drop a
@@ -226,7 +229,7 @@ mock.module('ulid', () => ({
   },
 }))
 Date.now = function now(): number {
-  if (state.active && drawnBySource() && !drawnByDriver()) ev('clock')
+  if (state.active && drawnByNonDriverSource()) ev('clock')
   return ORIGINAL.now.call(Date)
 }
 mock.module('@/platform/events/committed/runtime', () => ({
@@ -418,7 +421,7 @@ function fusionTasks(w: World) {
 }
 
 // ---------------------------------------------------------------- recording
-const serializeGoldenRow = (row: unknown) => JSON.stringify(clone(row))
+const serializeGoldenRow = (row: unknown) => cloneJson(row)
 async function dump(harness: ProviderHarness): Promise<Record<string, string[]>> {
   return await dumpGoldenDb(harness, serializeGoldenRow)
 }

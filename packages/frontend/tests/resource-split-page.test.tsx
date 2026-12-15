@@ -14,13 +14,13 @@ import {
   Outlet,
   RouterProvider,
   createMemoryHistory,
+  createRootRoute,
   createRoute,
   createRouter,
   useLocation,
   useParams,
 } from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { Route as RootRoute } from '../src/routes/__root'
 import { ResourceSplitPage, type ResourceCardItem } from '../src/components/split/ResourceSplitPage'
 import {
   useRegisterSplitDiscard,
@@ -167,8 +167,9 @@ function renderSplit(opts: {
 }) {
   mockFetch()
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const lightRoot = createRootRoute({ component: () => <Outlet /> })
   const layoutRoute = createRoute({
-    getParentRoute: () => RootRoute,
+    getParentRoute: () => lightRoot,
     path: '/agents',
     component: function Layout() {
       const params = useParams({ strict: false }) as { id?: string }
@@ -220,7 +221,7 @@ function renderSplit(opts: {
     path: '/new',
     component: () => <div data-testid="new-pane">new</div>,
   })
-  const tree = RootRoute.addChildren([layoutRoute.addChildren([newRoute, detailRoute, indexRoute])])
+  const tree = lightRoot.addChildren([layoutRoute.addChildren([newRoute, detailRoute, indexRoute])])
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [opts.initial] }),

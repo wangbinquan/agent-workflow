@@ -7,6 +7,8 @@
 
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+import { runTestGit } from './helpers/testGit'
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,18 +23,7 @@ import { createWorktree } from '../src/modules/source-control/infrastructure/loc
 const RUN_GIT_NETWORK = process.env.RUN_GIT_NETWORK === '1'
 
 async function gitCmd(cwd: string, ...args: string[]): Promise<void> {
-  const proc = Bun.spawn({
-    cmd: ['git', ...args],
-    cwd,
-    env: process.env,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const exitCode = await proc.exited
-  if (exitCode !== 0) {
-    const stderr = await new Response(proc.stderr).text()
-    throw new Error(`git ${args.join(' ')} failed: ${stderr}`)
-  }
+  await runTestGit(args, 30_000, { cwd, inheritEnv: true })
 }
 
 describe.skipIf(!RUN_GIT_NETWORK)('createWorktree RFC-034 submodule init', () => {
@@ -40,14 +31,13 @@ describe.skipIf(!RUN_GIT_NETWORK)('createWorktree RFC-034 submodule init', () =>
   let parentRepo: string
   let childBare: string
   let appHome: string
-  let savedGlobal: string | undefined
+  const scopedEnv = useScopedEnv()
 
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'aw-wt-sub-'))
     const cfg = mkdtempSync(join(tmpdir(), 'aw-wt-cfg-'))
     writeFileSync(join(cfg, '.gitconfig'), '[protocol "file"]\n  allow = always\n', 'utf-8')
-    savedGlobal = process.env.GIT_CONFIG_GLOBAL
-    process.env.GIT_CONFIG_GLOBAL = join(cfg, '.gitconfig')
+    scopedEnv.set('GIT_CONFIG_GLOBAL', join(cfg, '.gitconfig'))
 
     // child bare repo serving as the submodule URL
     const childWorking = join(root, 'child-src')
@@ -84,8 +74,7 @@ describe.skipIf(!RUN_GIT_NETWORK)('createWorktree RFC-034 submodule init', () =>
   })
 
   afterEach(() => {
-    if (savedGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
-    else process.env.GIT_CONFIG_GLOBAL = savedGlobal
+    scopedEnv.restore()
     rmSync(root, { recursive: true, force: true })
     rmSync(appHome, { recursive: true, force: true })
   })

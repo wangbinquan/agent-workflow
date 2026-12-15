@@ -9,7 +9,9 @@ import { readTaskFixtures, readNodeRunFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryWrite } from '@/platform/persistence/queryHelpers'
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { createHash } from 'node:crypto'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -63,7 +65,8 @@ import { createRuntimeProfileRows } from '@/modules/runtime-management/compositi
 const TOKEN = 'aw-rfc269-local-fixture-token' // gitleaks:allow
 const INTENT_RUNTIME = 'rfc292-intent-opencode'
 
-setDefaultTimeout(20_000)
+ensureMinDefaultTimeout(20_000)
+const scopedEnv = useScopedEnv()
 
 function makeStubOpencode(dir: string): string {
   const path = join(dir, 'stub-opencode.sh')
@@ -119,8 +122,7 @@ function installIntentDraft(
 
 test('webhook trigger vars are visible to the first code-host scheduler read', async () => {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc269-webhook-code-host-'))
-  const previousHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
   const seen: Array<{ path: string; token: string | null }> = []
   // RFC-312 门禁实撞（2026-08-19）：这里原先走「node 探一个临时端口 → close() →
   // 再拿这个号 Bun.serve」，probe 关闭到重新绑定之间有真实窗口，4 个并发 shard 下
@@ -296,16 +298,14 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
     ])
   } finally {
     server.stop(true)
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
+    scopedEnv.restore()
     rmSync(appHome, { recursive: true, force: true })
   }
 })
 
 test('RFC-292 Intent-generated workflow reaches webhook agent prompt without root-input flattening', async () => {
   const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc292-intent-webhook-agent-'))
-  const previousHome = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 
   try {
     const configPath = join(appHome, 'config.json')
@@ -514,8 +514,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
       '{{trigger.webhook.comment_text}}',
     )
   } finally {
-    if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previousHome
+    scopedEnv.restore()
     rmSync(appHome, { recursive: true, force: true })
   }
 })

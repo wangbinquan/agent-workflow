@@ -1,6 +1,7 @@
 // RFC-395 II-b R2: append-only contract, plans and optional generated PostgreSQL catalog artifacts, usable by A without target-table imports.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { canonicalSchemaJson, digestSchemaContract } from '../canonical'
 import type { SchemaRegistry } from '../registry'
 import { compileContract } from '../contract'
@@ -106,6 +107,14 @@ export function schemaHistoryFiles(directory: string): Readonly<Record<string, s
 export function postgresqlCatalogArtifactName(version: HistoryVersion, major: number): string {
   return `${historyArtifactStem(version)}.postgresql-${major}-catalog.json`
 }
+function readJsonArtifact(path: string): unknown {
+  const raw = readFileSync(path)
+  const text =
+    raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b
+      ? gunzipSync(raw).toString('utf8')
+      : raw.toString('utf8')
+  return JSON.parse(text) as unknown
+}
 export function readHistoryPostgresqlCatalogs(
   files: Readonly<Record<string, string>>,
   version: HistoryVersion,
@@ -116,7 +125,7 @@ export function readHistoryPostgresqlCatalogs(
     .filter((name) => name.startsWith(prefix) && /\.postgresql-\d+-catalog\.json$/.test(name))
     .sort()
     .map((name) => {
-      const artifact = JSON.parse(readFileSync(files[name]!, 'utf8')) as PostgresqlCatalogArtifact
+      const artifact = readJsonArtifact(files[name]!) as PostgresqlCatalogArtifact
       verifyPostgresqlCatalogArtifact(artifact, version.postgresql, metaTables)
       if (name !== postgresqlCatalogArtifactName(version, artifact.postgresqlMajor))
         throw new SchemaHistoryError('artifact-name', name)
@@ -156,7 +165,7 @@ function selectVersionPostgresqlCatalog(
     const name = postgresqlCatalogArtifactName(version, postgresqlMajor)
     const path = files[name]
     if (!path) throw new SchemaHistoryError('catalog-postgresql-major', String(postgresqlMajor))
-    const artifact = JSON.parse(readFileSync(path, 'utf8')) as PostgresqlCatalogArtifact
+    const artifact = readJsonArtifact(path) as PostgresqlCatalogArtifact
     verifyPostgresqlCatalogArtifact(artifact, version.postgresql, metaTables)
     if (name !== postgresqlCatalogArtifactName(version, artifact.postgresqlMajor))
       throw new SchemaHistoryError('artifact-name', name)
@@ -168,7 +177,7 @@ function selectVersionPostgresqlCatalog(
     .sort()
   if (catalogNames.length !== 1) return undefined
   const onlyName = catalogNames[0]!
-  const artifact = JSON.parse(readFileSync(files[onlyName]!, 'utf8')) as PostgresqlCatalogArtifact
+  const artifact = readJsonArtifact(files[onlyName]!) as PostgresqlCatalogArtifact
   verifyPostgresqlCatalogArtifact(artifact, version.postgresql, metaTables)
   if (onlyName !== postgresqlCatalogArtifactName(version, artifact.postgresqlMajor))
     throw new SchemaHistoryError('artifact-name', onlyName)
@@ -184,7 +193,7 @@ function readVersionArtifacts(
   const read = (suffix: string): unknown => {
     const path = files[`${stem}.${suffix}.json`]
     if (!path) throw new SchemaHistoryError('artifact-missing', `${stem}.${suffix}`)
-    return JSON.parse(readFileSync(path, 'utf8')) as unknown
+    return readJsonArtifact(path)
   }
   const version = {
     contract: read('contract'),

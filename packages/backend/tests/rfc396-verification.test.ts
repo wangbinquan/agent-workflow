@@ -1,9 +1,9 @@
 // RFC-396: actual Git candidate + executable profile, and evidence never trusts agent claims.
-import { afterEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 
 const spies = useScopedSpy()
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GraphEvidenceBindingSchema, canonicalJson } from '@agent-workflow/shared'
@@ -29,13 +29,59 @@ import { createGraphDesignArtifacts } from '@/modules/development-automation/inf
 import { createLocalRepositoryCandidateEffects } from '@/modules/source-control/composition'
 
 const homes: string[] = []
+let templateVerifyRepo: {
+  readonly dir: string
+  readonly baseline: {
+    readonly kind: 'commit'
+    readonly commitSha: string
+    readonly treeOid: string
+  }
+} | null = null
 afterEach(() => {
   for (const path of homes.splice(0)) rmSync(path, { recursive: true, force: true })
+})
+afterAll(() => {
+  if (templateVerifyRepo !== null) {
+    const dir = templateVerifyRepo.dir
+    templateVerifyRepo = null
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 function git(cwd: string, ...args: string[]) {
   const r = Bun.spawnSync(['git', ...args], { cwd })
   if (r.exitCode) throw new Error(r.stderr.toString())
   return r.stdout.toString().trim()
+}
+function getVerifyTemplateRepo() {
+  if (templateVerifyRepo !== null) return templateVerifyRepo
+  const dir = mkdtempSync(join(tmpdir(), 'rfc396-verify-tpl-'))
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'gc.auto', '0')
+  git(dir, 'config', 'maintenance.auto', 'false')
+  writeFileSync(join(dir, 'README.md'), 'baseline')
+  git(dir, 'add', 'README.md')
+  git(
+    dir,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=f@example.test',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '--no-verify',
+    '-qm',
+    'baseline',
+  )
+  templateVerifyRepo = {
+    dir,
+    baseline: {
+      kind: 'commit' as const,
+      commitSha: git(dir, 'rev-parse', 'HEAD'),
+      treeOid: git(dir, 'rev-parse', 'HEAD^{tree}'),
+    },
+  }
+  return templateVerifyRepo
 }
 
 describeEachProvider('RFC-396 candidate verification', (harness) => {
@@ -52,26 +98,10 @@ describeEachProvider('RFC-396 candidate verification', (harness) => {
     homes.push(root)
     const repo = join(root, 'repo'),
       ws = join(root, 'ws')
-    mkdirSync(repo)
+    const tpl = getVerifyTemplateRepo()
+    cpSync(tpl.dir, repo, { recursive: true })
     mkdirSync(ws)
-    git(repo, 'init', '-q', '-b', 'main')
-    writeFileSync(join(repo, 'README.md'), 'baseline')
-    git(repo, 'add', 'README.md')
-    git(
-      repo,
-      '-c',
-      'user.name=Fixture',
-      '-c',
-      'user.email=f@example.test',
-      'commit',
-      '-qm',
-      'baseline',
-    )
-    const baseline = {
-      kind: 'commit' as const,
-      commitSha: git(repo, 'rev-parse', 'HEAD'),
-      treeOid: git(repo, 'rev-parse', 'HEAD^{tree}'),
-    }
+    const baseline = tpl.baseline
     const program =
       '#!/usr/bin/env bun\n' +
       (mode === 'report-only'

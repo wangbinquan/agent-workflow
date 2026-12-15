@@ -23,6 +23,8 @@
 // statement hash, and every run of consecutive `wg.assignment.updated` / `node.status` frames is kept sorted by its id
 // (the order of the runs against the other events is kept).
 import { createHash } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { buildNonEmptyTablesProbeSql, GOLDEN_NON_EMPTY_PROBE_CHUNK_SIZE } from './goldenDbSnapshot'
 import { productionTaskStatement } from './productionTaskGolden'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
@@ -143,14 +145,73 @@ export function isRoomStatement(sql: string): boolean {
   return ROOM_SQL.test(sql) || FRAMING.test(sql)
 }
 
+interface RawSqliteClient {
+  query(statement: string): { all(): unknown[]; get(): unknown }
+}
+
+interface RawPgExecute {
+  execute(query: ReturnType<typeof sql.raw>): Promise<Iterable<unknown>>
+}
+
+const roomSnapshotSqliteCache = new WeakMap<
+  object,
+  { readonly totalChanges: number; readonly snapshot: Map<string, string[]> }
+>()
+
+async function nonEmptyRoomTableSet(
+  db: PersistenceDb,
+  tableIds: readonly string[],
+): Promise<ReadonlySet<string> | null> {
+  const maybeClient = (db as unknown as { $client?: RawSqliteClient }).$client
+  const isSqlite = typeof maybeClient?.query === 'function'
+  const rawPg = db as unknown as Partial<RawPgExecute>
+  if (!isSqlite && typeof rawPg.execute !== 'function') return null
+  const present = new Set<string>()
+  for (let start = 0; start < tableIds.length; start += GOLDEN_NON_EMPTY_PROBE_CHUNK_SIZE) {
+    const chunk = tableIds.slice(start, start + GOLDEN_NON_EMPTY_PROBE_CHUNK_SIZE)
+    const probeSql = buildNonEmptyTablesProbeSql(chunk)
+    const rows = isSqlite
+      ? (maybeClient.query(probeSql).all() as { name: string }[])
+      : ([...(await rawPg.execute!(sql.raw(probeSql)))] as { name: string }[])
+    for (const row of rows) present.add(row.name)
+  }
+  return present
+}
+
 async function snapshot(db: PersistenceDb): Promise<Map<string, string[]>> {
+  // RFC-705 T2c: Reuse `total_changes()` + batched `UNION ALL EXISTS` empty-table probing while
+  // keeping Drizzle `db.select().from(handle)` for every non-empty table so every camelCase JS
+  // column value and committed `roomRows` SHA-256 golden hash stays byte-for-byte identical.
+  const maybeClient = (db as unknown as { $client?: RawSqliteClient }).$client
+  const isSqlite = typeof maybeClient?.query === 'function'
+  let sqliteTotalChanges = -1
+  if (isSqlite) {
+    const row = maybeClient.query('SELECT total_changes() AS n').get() as { n: number } | null
+    sqliteTotalChanges = Number(row?.n ?? -1)
+    const cached = roomSnapshotSqliteCache.get(maybeClient)
+    if (cached && cached.totalChanges === sqliteTotalChanges) return cached.snapshot
+  }
+
   const handles = tablesOf(db) as unknown as Record<string, unknown>
+  const activeTables = persistenceSchema.tables.filter(
+    (table) => handles[table.schemaSymbol] !== undefined,
+  )
+  const nonEmpty = await nonEmptyRoomTableSet(
+    db,
+    activeTables.map((table) => table.id),
+  )
   const out = new Map<string, string[]>()
-  for (const table of persistenceSchema.tables) {
+  for (const table of activeTables) {
+    if (nonEmpty !== null && !nonEmpty.has(table.id)) {
+      out.set(table.id, [])
+      continue
+    }
     const handle = handles[table.schemaSymbol]
-    if (handle === undefined) continue
     const rows = (await db.select().from(handle as never)) as unknown[]
     out.set(table.id, rows.map(stringify))
+  }
+  if (isSqlite && sqliteTotalChanges >= 0) {
+    roomSnapshotSqliteCache.set(maybeClient, { totalChanges: sqliteTotalChanges, snapshot: out })
   }
   return out
 }

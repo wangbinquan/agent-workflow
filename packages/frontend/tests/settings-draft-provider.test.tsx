@@ -17,20 +17,21 @@ import {
 } from '../src/lib/config-resource'
 import { ConfigAmbiguousWriteError, ConfigReceiptGenerationError } from '../src/lib/config-receipts'
 import { SETTINGS_CONFIG_SCOPE_IDS } from '../src/lib/settings-drafts'
+import { RouterContextProvider } from '@tanstack/react-router'
 import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
-
-// Navigation policy itself is covered by unsaved-guard.test.tsx.  This focused
-// provider suite has no router and isolates draft ownership/receipt behavior.
-vi.mock('../src/components/split/UnsavedChangesGuard', () => ({
-  UnsavedChangesGuard: () => null,
-}))
+import { createTestMemoryRouter } from './helpers/memoryRouter'
 
 const initialConfig: Config = { ...DEFAULT_CONFIG, maxConcurrentNodes: 4 }
 const limitsScope = SETTINGS_CONFIG_SCOPE_IDS.limits
 
 function wrapper(client: QueryClient) {
+  const { router } = createTestMemoryRouter({ initialPath: '/settings' })
   return function Provider({ children }: { children: React.ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    return (
+      <QueryClientProvider client={client}>
+        <RouterContextProvider router={router as never}>{children}</RouterContextProvider>
+      </QueryClientProvider>
+    )
   }
 }
 

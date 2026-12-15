@@ -22,7 +22,9 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { readTaskFixtures, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
+import { useScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -35,7 +37,7 @@ import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { launchTestTaskWithLocalRepo } from './helpers/productionTaskLaunch'
 import { listTaskQuestions } from './helpers/questionUseCases'
 import { reenterScheduler } from './reenter-scheduler'
-import { runTestGit } from './helpers/testCommand'
+import { runTestGit } from './helpers/testGit'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -54,7 +56,8 @@ const GIT_TIMEOUT_MS = 10_000
 const NODE_TIMEOUT_MS = 10_000
 const FLOW_TIMEOUT_MS = 15_000
 
-setDefaultTimeout(FLOW_TIMEOUT_MS * 2)
+ensureMinDefaultTimeout(FLOW_TIMEOUT_MS * 2)
+const scopedEnv = useScopedEnv()
 
 function git(...args: string[]): Promise<string> {
   return runTestGit(args, GIT_TIMEOUT_MS)
@@ -89,14 +92,8 @@ let tmp: string
 let db: DbClient
 let appHome: string
 let repoPath: string
-let previousScenarioPlanFile: string | undefined
-let previousScenarioStateDir: string | undefined
-let previousAppHome: string | undefined
 
 beforeEach(async () => {
-  previousScenarioPlanFile = process.env.SCENARIO_PLAN_FILE
-  previousScenarioStateDir = process.env.SCENARIO_STATE_DIR
-  previousAppHome = process.env.AGENT_WORKFLOW_HOME
   tmp = mkdtempSync(join(tmpdir(), 'aw-strand-q-'))
   appHome = join(tmp, 'home')
   repoPath = join(tmp, 'repo')
@@ -110,20 +107,15 @@ beforeEach(async () => {
   await git('-C', repoPath, '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'init')
   db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
-  process.env.SCENARIO_PLAN_FILE = join(tmp, 'plan.json')
-  process.env.SCENARIO_STATE_DIR = join(tmp, 'state')
-  process.env.AGENT_WORKFLOW_HOME = appHome
+  scopedEnv.set('SCENARIO_PLAN_FILE', join(tmp, 'plan.json'))
+  scopedEnv.set('SCENARIO_STATE_DIR', join(tmp, 'state'))
+  scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
 })
 
 afterEach(() => {
   db.$client.close()
   rmSync(tmp, { recursive: true, force: true })
-  if (previousScenarioPlanFile === undefined) delete process.env.SCENARIO_PLAN_FILE
-  else process.env.SCENARIO_PLAN_FILE = previousScenarioPlanFile
-  if (previousScenarioStateDir === undefined) delete process.env.SCENARIO_STATE_DIR
-  else process.env.SCENARIO_STATE_DIR = previousScenarioStateDir
-  if (previousAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = previousAppHome
+  scopedEnv.restore()
 })
 
 function opencodeCmd(): string[] {

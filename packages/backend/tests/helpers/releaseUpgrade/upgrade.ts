@@ -4,6 +4,7 @@ import { startMaintenanceTicker } from '@/platform/background/maintenanceTicker'
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
+import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { loadConfig } from '@/config'
@@ -51,45 +52,51 @@ export async function automaticUpgrade(built: BuiltRelease, expected: { rows: Sn
           },
         })
       : undefined
-  const epoch = composeLocalEpochSwitchDependencies({
-    appHome,
-    env,
-    config,
-    head: persistenceHead(),
-    catalogArtifacts: () => persistencePostgresqlCatalogs(),
-    ...(config.database.provider === 'sqlite'
-      ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
-      : {}),
-    autoUpgrade: true,
-    sessionLock: lock,
-    autoUpgradeRecords: records,
-    nextTargetLocation: provisioning?.nextTargetLocation,
-  })
-  let census: SourceCensus | undefined
-  supplyMatrixInputs(epoch, built, expected, (value) => {
-    census = value
-  })
-  const result = await autoUpgrade({
-    epoch,
-    application: createEpochSwitchApplication(epoch),
-    records,
-    lock,
-    legacy: createLegacyMigrationFinalize({ appHome, env }),
-    provisioning,
-    enabled: config.autoEpochMigration !== false,
-    standalone: true,
-  })
-  equal(result.outcome, 'done', `auto-upgrade ${JSON.stringify(result)}`)
-  invariant(result.operationId, 'automatic operation ID missing')
-  const journal = parseEpochSwitchJournal(
-    readFileSync(
-      join(appHome, 'database-migrations', result.operationId, 'epoch-switch.json'),
-      'utf8',
-    ),
-  )
-  equal(journal.payload.phase, 'verified', 'strict checks must precede daemon writes')
-  invariant(census, 'conversion input was not observed')
-  return { journal, census }
+  const sourceWatch = createSourceWatch()
+  try {
+    const epoch = composeLocalEpochSwitchDependencies({
+      appHome,
+      env,
+      config,
+      head: persistenceHead(),
+      catalogArtifacts: () => persistencePostgresqlCatalogs(),
+      ...(config.database.provider === 'sqlite'
+        ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
+        : {}),
+      sourceWatch,
+      autoUpgrade: true,
+      sessionLock: lock,
+      autoUpgradeRecords: records,
+      nextTargetLocation: provisioning?.nextTargetLocation,
+    })
+    let census: SourceCensus | undefined
+    supplyMatrixInputs(epoch, built, expected, (value) => {
+      census = value
+    })
+    const result = await autoUpgrade({
+      epoch,
+      application: createEpochSwitchApplication(epoch),
+      records,
+      lock,
+      legacy: createLegacyMigrationFinalize({ appHome, env }),
+      provisioning,
+      enabled: config.autoEpochMigration !== false,
+      standalone: true,
+    })
+    equal(result.outcome, 'done', `auto-upgrade ${JSON.stringify(result)}`)
+    invariant(result.operationId, 'automatic operation ID missing')
+    const journal = parseEpochSwitchJournal(
+      readFileSync(
+        join(appHome, 'database-migrations', result.operationId, 'epoch-switch.json'),
+        'utf8',
+      ),
+    )
+    equal(journal.payload.phase, 'verified', 'strict checks must precede daemon writes')
+    invariant(census, 'conversion input was not observed')
+    return { journal, census }
+  } finally {
+    sourceWatch.close()
+  }
 }
 
 export function epochOperations(home: string): string[] {

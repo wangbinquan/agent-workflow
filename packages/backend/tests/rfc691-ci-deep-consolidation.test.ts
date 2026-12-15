@@ -553,10 +553,10 @@ describe('RFC-691 Track 3 — Migration consolidation & V2/V3 PG harness acceler
 })
 
 describe('RFC-691 Track 4 — Frontend dom-shared migration, docs & contract registration', () => {
-  test('T4a: exact 11 frontend tests moved out of domIsolatedFiles while keeping dom-isolated >= 30', () => {
+  test('T4a: exact 11 frontend tests moved out of domIsolatedFiles while keeping dom-isolated >= 18', () => {
     const vitestConfigPath = resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts')
     const domIsolated = extractStringArrayConst(vitestConfigPath, 'domIsolatedFiles')
-    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(18)
     expect(domIsolated.length).toBeLessThanOrEqual(129)
 
     const domIsolatedSet = new Set(domIsolated)

@@ -401,15 +401,18 @@ async function loadPostgresqlBaseline(
         }
         // Seed rows are listed per file, not in foreign-key order (0227 lists an operation before
         // the snapshot it references). As in installNative, insert without FKs and re-add them;
-        // re-adding validates every reference.
+        // re-adding validates every reference. Batch DROP/ADD FK into 2 DO blocks to cut ~100 RTTs.
         const fks = await transaction.unsafe<
           { table_name: string; name: string; definition: string }[]
         >(
           "SELECT c.conrelid::regclass::text AS table_name,c.conname AS name,pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace WHERE n.nspname='agent_workflow' AND c.contype='f'",
         )
-        if (seeds.some((seed) => seed.rows.length))
-          for (const fk of fks)
-            await transaction.unsafe(`ALTER TABLE ${fk.table_name} DROP CONSTRAINT ${q(fk.name)}`)
+        const hasSeedRows = seeds.some((seed) => seed.rows.length)
+        if (hasSeedRows && fks.length > 0) {
+          await transaction.unsafe(
+            `DO $aw_fk$ BEGIN ${fks.map((fk) => `ALTER TABLE ${fk.table_name} DROP CONSTRAINT ${q(fk.name)};`).join(' ')} END $aw_fk$;`,
+          )
+        }
         for (const seed of seeds)
           for (const row of seed.rows) {
             const table = version.contract.tables.find((t) => t.id === row.table)
@@ -433,11 +436,11 @@ async function loadPostgresqlBaseline(
               names.map((name) => values[name]),
             )
           }
-        if (seeds.some((seed) => seed.rows.length))
-          for (const fk of fks)
-            await transaction.unsafe(
-              `ALTER TABLE ${fk.table_name} ADD CONSTRAINT ${q(fk.name)} ${fk.definition}`,
-            )
+        if (hasSeedRows && fks.length > 0) {
+          await transaction.unsafe(
+            `DO $aw_fk$ BEGIN ${fks.map((fk) => `ALTER TABLE ${fk.table_name} ADD CONSTRAINT ${q(fk.name)} ${fk.definition};`).join(' ')} END $aw_fk$;`,
+          )
+        }
         const previous = receipts[receipts.indexOf(receipt) - 1]!
         const advanced = await transaction.unsafe<Row[]>(
           "UPDATE agent_workflow_meta.database_generations SET contract_digest=$1 WHERE state='active' AND contract_digest=$2 RETURNING generation_id",
@@ -994,10 +997,19 @@ async function installNative(built: BuiltRelease): Promise<void> {
         const fks = await tx.unsafe<{ table_name: string; name: string; definition: string }[]>(
           "SELECT c.conrelid::regclass::text AS table_name,c.conname AS name,pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace WHERE n.nspname='agent_workflow' AND c.contype='f'",
         )
-        for (const fk of fks)
-          await tx.unsafe(`ALTER TABLE ${fk.table_name} DROP CONSTRAINT ${q(fk.name)}`)
-        for (const table of version.contract.contract.tables)
-          await tx.unsafe(`DELETE FROM agent_workflow.${q(table.id)}`)
+        if (fks.length > 0) {
+          await tx.unsafe(
+            `DO $aw_fk$ BEGIN ${fks.map((fk) => `ALTER TABLE ${fk.table_name} DROP CONSTRAINT ${q(fk.name)};`).join(' ')} END $aw_fk$;`,
+          )
+        }
+        // RFC-705 T2a: Single TRUNCATE scoped strictly to `version.contract.contract.tables` in
+        // `agent_workflow` (never `agent_workflow_meta`) replaces ~130 sequential DELETE statements.
+        const tableList = version.contract.contract.tables
+          .map((table) => `agent_workflow.${q(table.id)}`)
+          .join(', ')
+        if (tableList.length > 0) {
+          await tx.unsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`)
+        }
         for (const seed of built.seeds)
           for (const row of seed.rows) {
             const table = version.contract.contract.tables.find((t) => t.id === row.table)!
@@ -1012,10 +1024,11 @@ async function installNative(built: BuiltRelease): Promise<void> {
               values,
             )
           }
-        for (const fk of fks)
+        if (fks.length > 0) {
           await tx.unsafe(
-            `ALTER TABLE ${fk.table_name} ADD CONSTRAINT ${q(fk.name)} ${fk.definition}`,
+            `DO $aw_fk$ BEGIN ${fks.map((fk) => `ALTER TABLE ${fk.table_name} ADD CONSTRAINT ${q(fk.name)} ${fk.definition};`).join(' ')} END $aw_fk$;`,
           )
+        }
         // Seeds carry explicit identity values. A real installation only ever generates them,
         // and any restore re-seats each sequence; do the same so the daemon's first default
         // identity (e.g. node_run_events.id) does not collide with seeded history.
@@ -1059,6 +1072,7 @@ async function installNative(built: BuiltRelease): Promise<void> {
 export async function buildReleaseHome(
   release: ReleaseEntry,
   variant: Variant,
+  options?: { readonly skipBeforeSnapshot?: boolean },
 ): Promise<BuiltRelease> {
   const provider = variant === 'postgresql' ? 'postgresql' : 'sqlite'
   invariant(
@@ -1181,26 +1195,33 @@ export async function buildReleaseHome(
       const sourceHeader = readFileSync(built.sourcePath).subarray(18, 20)
       const alreadyCheckpointedWal =
         !hasWalSidecar && sourceHeader[0] === 2 && sourceHeader[1] === 2
-      const db = new Database(built.sourcePath)
-      try {
-        if (!alreadyCheckpointedWal) {
-          db.exec('PRAGMA journal_mode=WAL')
-          db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+      if (!alreadyCheckpointedWal || options?.skipBeforeSnapshot !== true) {
+        const db = new Database(built.sourcePath)
+        try {
+          if (!alreadyCheckpointedWal) {
+            db.exec('PRAGMA journal_mode=WAL')
+            db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+          }
+          if (options?.skipBeforeSnapshot !== true) {
+            built.before = sqliteSnapshot(db)
+          }
+        } finally {
+          db.close()
         }
-        built.before = sqliteSnapshot(db)
-      } finally {
-        db.close()
       }
       if (variant === 'sqlite-no-sidecar') {
         rmSync(`${built.sourcePath}-wal`, { force: true })
         rmSync(`${built.sourcePath}-shm`, { force: true })
         equal([...readFileSync(built.sourcePath).subarray(18, 20)], [2, 2], 'WAL source header')
       }
-    } else
+    } else if (options?.skipBeforeSnapshot !== true) {
       // Epoch-1 sources stay raw for the source checks' PostgreSQL text renderings; a native
       // epoch-2 database is compared with its own target, so both use the SQLite form.
       built.before = await pgSnapshot(built.database!.sql, { sqlitePhysical: !!release.epoch2 })
-    assertBuildCoverage(release, built.before)
+    }
+    if (options?.skipBeforeSnapshot !== true) {
+      assertBuildCoverage(release, built.before)
+    }
     return built
   } catch (error) {
     await built.close()

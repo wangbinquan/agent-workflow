@@ -484,6 +484,18 @@ export function composeLocalEpochSwitchDependencies(
       typeof options.catalogArtifacts === 'function'
         ? options.catalogArtifacts()
         : options.catalogArtifacts)
+  // RFC-705 T2a: Memoize verified SQLite source manifest within this switch-dependencies
+  // instance closure (zero module-level mutable state; stays rfc546-clean).
+  let cachedSqliteManifest: Promise<SupportedSourceManifest> | undefined
+  const loadCachedSqliteManifest = (): Promise<SupportedSourceManifest> => {
+    cachedSqliteManifest ??= loadSqliteSourceManifestWithOptionalTestCache(
+      env ?? process.env,
+    ).catch((error) => {
+      cachedSqliteManifest = undefined
+      throw error
+    })
+    return cachedSqliteManifest
+  }
   const pointerPath = join(appHome, 'database-generation.json')
   const journal = createFileEpochSwitchJournal({
     root: join(appHome, 'database-migrations'),
@@ -529,7 +541,7 @@ export function composeLocalEpochSwitchDependencies(
                   writeOnce: (name, bytes) => journal.writeOnce(operationId, name, bytes),
                 },
               })
-            : await loadSqliteSourceManifestWithOptionalTestCache(env ?? process.env)
+            : await loadCachedSqliteManifest()
         if (!options.sourceManifest && sourceRuntime && !scratch)
           throw new EpochSwitchError('v3-scratch-required', { category: 'scratch-required' })
         const openScratch = (requireEmpty: boolean) => {
@@ -572,7 +584,7 @@ export function composeLocalEpochSwitchDependencies(
             ? await options.sourceManifest()
             : sourceRuntime
               ? null
-              : await loadSqliteSourceManifestWithOptionalTestCache(env ?? process.env),
+              : await loadCachedSqliteManifest(),
           ...(sourceRuntime ? { postgresql: () => sourceRuntime } : {}),
           ...(majors.length ? { supportedPostgresqlMajors: majors } : {}),
         }

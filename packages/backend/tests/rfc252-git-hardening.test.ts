@@ -13,7 +13,9 @@
 //
 // 任何一天有人把 platform/execution/local/gitHardening.ts 的覆盖集拆掉，下半截立刻红。
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { useScopedEnv } from './helpers/scopedEnv'
+import { runTestGitStatus } from './helpers/testGit'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,29 +30,21 @@ import {
 import { syncSubmodules } from '@/modules/source-control/infrastructure/local/gitSubmodule'
 
 let home: string
-let prevHome: string | undefined
+const scopedEnv = useScopedEnv()
 
-beforeAll(() => {
-  prevHome = process.env.AGENT_WORKFLOW_HOME
+beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'rfc252-home-'))
-  process.env.AGENT_WORKFLOW_HOME = home
+  scopedEnv.set('AGENT_WORKFLOW_HOME', home)
 })
 
-afterAll(() => {
-  if (prevHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
-  else process.env.AGENT_WORKFLOW_HOME = prevHome
+afterEach(() => {
+  scopedEnv.restore()
   rmSync(home, { recursive: true, force: true })
 })
 
 /** 未硬化的裸 git —— 用来证明陷阱本身有效（对照组）。 */
 async function rawGit(cwd: string, args: readonly string[]): Promise<number> {
-  const proc = Bun.spawn({
-    cmd: ['git', '-C', cwd, ...args],
-    stdout: 'ignore',
-    stderr: 'ignore',
-    stdin: 'ignore',
-  })
-  return proc.exited
+  return runTestGitStatus(['-C', cwd, ...args], 15_000, { inheritEnv: true })
 }
 
 interface Fixture {

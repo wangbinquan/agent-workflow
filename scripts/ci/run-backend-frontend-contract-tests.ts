@@ -63,6 +63,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc333-human-gate-source-locks.test.ts',
   'packages/backend/tests/rfc349-functional-evidence.test.ts',
   'packages/backend/tests/rfc370-committed-architecture-source.test.ts',
+  'packages/backend/tests/rfc377-util-git-leaf-lock.test.ts',
   'packages/backend/tests/rfc471-development-delivery-code-host-bridge.test.ts',
   'packages/backend/tests/rfc472-auth-session-facade-retirement.test.ts',
   'packages/backend/tests/rfc473-execution-outcome-and-resource-sessions.test.ts',
@@ -81,6 +82,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
   'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
+  'packages/backend/tests/rfc705-ci-wave5-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -192,6 +194,7 @@ export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
   'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
+  'packages/backend/tests/rfc705-ci-wave5-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -225,6 +228,7 @@ export const BACKEND_TIMINGS_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc696-ci-wave2-consolidation.test.ts',
   'packages/backend/tests/rfc700-ci-wave3-consolidation.test.ts',
   'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
+  'packages/backend/tests/rfc705-ci-wave5-consolidation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
 ] as const)
 

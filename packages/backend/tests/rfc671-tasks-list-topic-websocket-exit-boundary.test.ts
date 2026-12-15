@@ -549,14 +549,32 @@ const topicNamesOf = (source: ts.SourceFile): ReadonlySet<string> => {
 const statementIndex = (body: ts.Block, node: ts.Node): number =>
   body.statements.findIndex((statement) => statement.pos <= node.pos && node.end <= statement.end)
 
-/** ②: construction and wiring over the production source units (paths relative to src/). */
-export function wiringFindings(units: readonly Unit[]): string[] {
-  const findings: string[] = []
-  const constructions: string[] = []
-  const calls = new Map<string, string[]>()
-  const alertLiterals: string[] = []
-  let rootReads = 0
-  for (const { path, source } of units) {
+interface Rfc671UnitWiringFacts {
+  readonly tasksListConstructions: number
+  readonly onlyAtCalls: readonly string[]
+  readonly rootTasksListReads: number
+  readonly alertLiterals: number
+}
+
+const rfc671WiringFactsCache = new WeakMap<ts.SourceFile, Rfc671UnitWiringFacts>()
+const RFC671_ONLY_AT_KEYS = Object.keys(ONLY_AT)
+
+function extractRfc671UnitWiringFacts(source: ts.SourceFile): Rfc671UnitWiringFacts {
+  const cached = rfc671WiringFactsCache.get(source)
+  if (cached !== undefined) return cached
+  let tasksListConstructions = 0
+  const onlyAtCalls: string[] = []
+  let rootTasksListReads = 0
+  let alertLiterals = 0
+  const text = source.text
+  if (
+    text.includes('RealtimeTopic') ||
+    text.includes('realtimeTopics') ||
+    text.includes('lifecycle.alert') ||
+    text.includes('\\u') ||
+    text.includes('\\x') ||
+    RFC671_ONLY_AT_KEYS.some((key) => text.includes(key))
+  ) {
     const topicNames = topicNamesOf(source)
     visitAll(source, (node) => {
       if (
@@ -569,18 +587,17 @@ export function wiringFindings(units: readonly Unit[]): string[] {
         ts.isStringLiteralLike(node.arguments[0]) &&
         node.arguments[0].text === 'tasks-list'
       )
-        constructions.push(path)
+        tasksListConstructions += 1
       if (ts.isCallExpression(node)) {
         const name = calleeName(node)
-        if (name !== null && name in ONLY_AT) calls.set(name, [...(calls.get(name) ?? []), path])
+        if (name !== null && name in ONLY_AT) onlyAtCalls.push(name)
       }
       if (
-        path === ROOT &&
         ts.isPropertyAccessExpression(node) &&
         node.name.text === 'tasksList' &&
         node.expression.getText(source) === 'realtimeTopics'
       )
-        rootReads += 1
+        rootTasksListReads += 1
       // One alert builder: the only object literals that write a lifecycle alert frame are the notices'.
       if (
         ts.isPropertyAssignment(node) &&
@@ -589,8 +606,39 @@ export function wiringFindings(units: readonly Unit[]): string[] {
         (node.initializer.text === 'lifecycle.alert' ||
           node.initializer.text === 'lifecycle.alert.resolved')
       )
-        alertLiterals.push(path)
+        alertLiterals += 1
     })
+  }
+  const facts: Rfc671UnitWiringFacts = {
+    tasksListConstructions,
+    onlyAtCalls,
+    rootTasksListReads,
+    alertLiterals,
+  }
+  rfc671WiringFactsCache.set(source, facts)
+  return facts
+}
+
+/** ②: construction and wiring over the production source units (paths relative to src/). */
+export function wiringFindings(units: readonly Unit[]): string[] {
+  const findings: string[] = []
+  const constructions: string[] = []
+  const calls = new Map<string, string[]>()
+  const alertLiterals: string[] = []
+  const byPath = new Map<string, Unit>()
+  let rootReads = 0
+  for (const unitEntry of units) {
+    const { path, source } = unitEntry
+    byPath.set(path, unitEntry)
+    const facts = extractRfc671UnitWiringFacts(source)
+    for (let i = 0; i < facts.tasksListConstructions; i += 1) constructions.push(path)
+    for (const name of facts.onlyAtCalls) {
+      const list = calls.get(name)
+      if (list) list.push(path)
+      else calls.set(name, [path])
+    }
+    if (path === ROOT) rootReads += facts.rootTasksListReads
+    for (let i = 0; i < facts.alertLiterals; i += 1) alertLiterals.push(path)
   }
   if (constructions.join() !== OWNER)
     findings.push(`tasks-list topic constructed in: ${constructions.join(', ') || '-'}`)
@@ -603,7 +651,7 @@ export function wiringFindings(units: readonly Unit[]): string[] {
   if (alertLiterals.join() !== `${NOTICES},${NOTICES}`)
     findings.push(`lifecycle alert frames written in: ${alertLiterals.sort().join(', ') || '-'}`)
   for (const anchor of ANCHORS) {
-    const target = units.find((candidate) => candidate.path === anchor.file)
+    const target = byPath.get(anchor.file)
     if (target === undefined) {
       findings.push(`${anchor.id}: missing ${anchor.file}`)
       continue
@@ -615,7 +663,7 @@ export function wiringFindings(units: readonly Unit[]): string[] {
     if (count !== anchor.count) findings.push(`${anchor.id}: ${count} (want ${anchor.count})`)
   }
   // RFC-244: the membership announcement follows the awaited revalidation in the same body.
-  const membership = units.find((candidate) => candidate.path === MEMBERSHIP)
+  const membership = byPath.get(MEMBERSHIP)
   if (membership !== undefined) {
     let ordered = false
     visitAll(membership.source, (node) => {

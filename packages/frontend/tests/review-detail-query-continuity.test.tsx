@@ -5,7 +5,6 @@
 // used to treat every error as a full-page failure, hiding the document and its
 // decision controls even though usable cached data was still available.
 
-import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -22,27 +21,13 @@ import type {
   DocVersionWithBodyAndComments,
   ReviewDetail,
 } from '@agent-workflow/shared'
-import type * as ApiClientModule from '../src/api/client'
-
-vi.mock('../src/api/client', async () => {
-  const actual = await vi.importActual<typeof ApiClientModule>('../src/api/client')
-  return {
-    ...actual,
-    api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-  }
-})
-
-vi.mock('../src/hooks/useTaskSync', () => ({ useTaskSync: () => {} }))
-vi.mock('../src/components/shell/AppShell', () => ({
-  AppShell: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
 
 import { api, ApiError } from '../src/api/client'
 import i18n from '../src/i18n'
-import { Route as RootRoute } from '../src/routes/__root'
 import { Route as ReviewRoute } from '../src/routes/reviews.detail'
 import { MultiDocReviewView } from '../src/components/review/MultiDocReviewView'
-import { clearToken, setToken } from '../src/stores/auth'
+import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 
 function doc(id: string): DocVersion {
   return {
@@ -142,12 +127,19 @@ function queryClient(): QueryClient {
   })
 }
 
+const lightRoot = createRootRoute({ component: () => <Outlet /> })
+const reviewRoute = createRoute({
+  getParentRoute: () => lightRoot,
+  path: '/reviews/$nodeRunId',
+  validateSearch: ReviewRoute.options.validateSearch,
+  component: ReviewRoute.options.component,
+})
 const taskStub = createRoute({
-  getParentRoute: () => RootRoute,
+  getParentRoute: () => lightRoot,
   path: '/tasks/$id',
   component: () => null,
 })
-const reviewRouteTree = RootRoute.addChildren([ReviewRoute, taskStub])
+const reviewRouteTree = lightRoot.addChildren([reviewRoute, taskStub])
 
 function renderSingle(client = queryClient(), initialEntry = '/reviews/run') {
   const router = createRouter({
@@ -195,15 +187,19 @@ function detailRequestCount(): number {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
+  setBaseUrl('http://daemon.test')
   setToken('test-token')
-  ;(api.get as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockReset()
-  ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue([])
+  installMockWebSocket()
+  vi.spyOn(api, 'get').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'post').mockResolvedValue([] as never)
+  vi.spyOn(api, 'patch').mockResolvedValue(undefined as never)
+  vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
 })
 
 afterEach(() => {
   cleanup()
   clearToken()
+  vi.restoreAllMocks()
 })
 
 describe('/reviews/$nodeRunId shared query states', () => {

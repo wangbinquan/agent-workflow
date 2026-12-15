@@ -18,6 +18,7 @@ import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import { planConversion } from '@/platform/persistence/migration/conversion/plan'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
+import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
 import { migratePostgresqlSchema } from '@/platform/persistence/migration/legacy/postgresqlMigrator'
 import type { SupportedSourceManifest } from '@/platform/persistence/migration/supportedSources'
@@ -697,6 +698,7 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
   const caseHome = mkdtempSync(join(tmpdir(), 'aw-q3-case-'))
   const operationRoot = join(caseHome, 'op')
   mkdirSync(operationRoot, { recursive: true })
+  const sourceWatch = createSourceWatch()
   const reader =
     provider === 'sqlite'
       ? await openV1Epoch1SourceReader({
@@ -704,12 +706,14 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
           path: shared.sqlitePath!,
           manifest: shared.manifest,
           operationRoot,
+          watch: sourceWatch,
         })
       : await openV1Epoch1SourceReader({
           provider: 'postgresql',
           runtime: shared.pgSourceRuntime!,
           manifest: shared.manifest,
           contentRoot: operationRoot,
+          watch: sourceWatch,
         })
 
   let targetHandle: StandaloneV3ConversionTarget | undefined
@@ -977,6 +981,7 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
               : currentTarget.close()
             : Promise.resolve(),
         ])
+        sourceWatch.close()
         f.close()
         rmSync(caseHome, { recursive: true, force: true })
         const errors = results.flatMap((result) =>
@@ -997,6 +1002,7 @@ export async function q3SwitchFixtureFromSharedSource(shared: Q3SharedSource, re
           : currentTarget.close()
         : Promise.resolve(),
     ])
+    sourceWatch.close()
     f.close()
     rmSync(caseHome, { recursive: true, force: true })
     throw error

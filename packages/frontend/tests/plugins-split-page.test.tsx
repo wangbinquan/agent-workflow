@@ -6,9 +6,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { Route as RootRoute } from '../src/routes/__root'
 import { IndexRoute as pluginsIndexRoute, Route as pluginsRoute } from '../src/routes/plugins'
 import { Route as pluginDetailRoute } from '../src/routes/plugins.detail'
 import { Route as pluginNewRoute } from '../src/routes/plugins.new'
@@ -173,9 +179,29 @@ async function renderPlugins(initial: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   seedFullAccessActor(qc)
   latestQueryClient = qc
-  const tree = RootRoute.addChildren([
-    pluginsRoute.addChildren([pluginNewRoute, pluginDetailRoute, pluginsIndexRoute]),
-  ])
+  const lightRoot = createRootRoute({ component: () => <Outlet /> })
+  const layoutRoute = createRoute({
+    getParentRoute: () => lightRoot,
+    path: '/plugins',
+    component: pluginsRoute.options.component,
+  })
+  const newRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/new',
+    component: pluginNewRoute.options.component,
+  })
+  const detailRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/$id',
+    component: pluginDetailRoute.options.component,
+    remountDeps: pluginDetailRoute.options.remountDeps,
+  })
+  const indexRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/',
+    component: pluginsIndexRoute.options.component,
+  })
+  const tree = lightRoot.addChildren([layoutRoute.addChildren([newRoute, detailRoute, indexRoute])])
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [initial] }),

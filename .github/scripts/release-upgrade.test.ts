@@ -26,8 +26,10 @@ import {
   l1StartFiles,
   l1StartChildEnv,
   nightlyMatrix,
+  parseL1ShardSpec,
   previousPublishedRelease,
   requireSeedCoverage,
+  selectL1StartShardFiles,
 } from './release-upgrade'
 import type { BuildCoverage, CoverageLedger } from '../../scripts/release-upgrade/lib/seed-model'
 import {
@@ -334,6 +336,7 @@ test('nightly matrix covers exactly the L2 registry shards, both desktop gates a
   expect(job.needs).toBe('plan')
   expect(job['runs-on']).toBe('ubuntu-latest')
   expect(job.if).toBeUndefined()
+  expect(job.strategy?.matrix).toEqual({ shard: [1, 2, 3, 4], shards: [4] })
   const steps = job.steps as {
     uses?: string
     run?: string
@@ -344,14 +347,24 @@ test('nightly matrix covers exactly the L2 registry shards, both desktop gates a
   }[]
   expect(steps.find((s) => s.uses === 'actions/checkout@v5')?.with).toEqual({
     ref: '${{ needs.plan.outputs.tools-ref }}',
-    'fetch-depth': 0,
+    'fetch-depth': 1,
   })
   expect(steps.find((s) => s.uses === 'oven-sh/setup-bun@v2')?.with?.['bun-version']).toBe('1.4.3')
   expect(steps.find((s) => s.uses === 'actions/cache@v6')?.with?.path).toBe('~/.bun/install/cache')
+  expect(JSON.stringify(steps)).not.toContain('AW_BACKEND_CLI_BINARY')
   const start = steps.findIndex(
-    (s) => s.run === 'bash .github/scripts/ci-postgresql-service.sh start awtest',
+    (s) =>
+      s.id === 'postgres' &&
+      typeof s.run === 'string' &&
+      s.run.includes('bash .github/scripts/ci-postgresql-service.sh start awtest'),
   )
-  const run = steps.findIndex((s) => s.run === 'bun .github/scripts/release-upgrade.ts l1-start')
+  const run = steps.findIndex(
+    (s) =>
+      s.run ===
+      'bun .github/scripts/release-upgrade.ts l1-start --shard ${{ matrix.shard }}/${{ matrix.shards }}',
+  )
+  const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))
+  expect(upload?.with?.name).toBe('release-upgrade-l1-start-shard-${{ matrix.shard }}')
   const stop = steps.findIndex(
     (s) => s.run === 'bash .github/scripts/ci-postgresql-service.sh stop',
   )
@@ -384,6 +397,25 @@ test('L1 start children run both providers in start mode even when the caller na
     AW_RELEASE_UPGRADE_MODE: 'start',
     AW_TEST_POSTGRESQL_URL: 'postgresql://ci/awtest',
   })
+})
+
+test('L1 start --shard partitions all build/provider files disjointly with balanced PG/SQLite distribution', () => {
+  expect(parseL1ShardSpec(undefined)).toEqual({ shard: 1, shards: 1 })
+  expect(parseL1ShardSpec('2/4')).toEqual({ shard: 2, shards: 4 })
+  for (const bad of ['0/4', '5/4', '1/0', 'abc', '1/']) {
+    expect(() => parseL1ShardSpec(bad)).toThrow()
+  }
+  const files = l1StartFiles(readRegistry())
+  const slices = [1, 2, 3, 4].map((shard) => selectL1StartShardFiles(files, shard, 4))
+  const combined = slices.flat()
+  expect(combined).toHaveLength(files.length)
+  expect(new Set(combined).size).toBe(files.length)
+  expect([...combined].sort()).toEqual([...files].sort())
+  const pgCounts = slices.map(
+    (slice) => slice.filter((f) => f.endsWith('-postgresql.test.ts')).length,
+  )
+  expect(Math.max(...pgCounts) - Math.min(...pgCounts)).toBeLessThanOrEqual(1)
+  expect(selectL1StartShardFiles(files, 1, 1)).toHaveLength(files.length)
 })
 
 test('release re-runs have no public asset mutation before all upgrade gates pass', () => {

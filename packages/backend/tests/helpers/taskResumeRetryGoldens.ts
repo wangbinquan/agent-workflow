@@ -143,35 +143,37 @@ function bytesText(bytes: Uint8Array): string {
     ? `bytes:${text}`
     : `bytes-sha:${createHash('sha256').update(bytes).digest('hex')}`
 }
-function clone(value: unknown): unknown {
+function cloneJson(value: unknown): string {
   try {
-    return JSON.parse(
-      JSON.stringify(value, (_k, v) =>
-        typeof v === 'bigint'
-          ? `${v}n`
-          : v instanceof Uint8Array
-            ? bytesText(v)
-            : v !== null &&
-                typeof v === 'object' &&
-                (v as { type?: unknown }).type === 'Buffer' &&
-                Array.isArray((v as { data?: unknown }).data)
-              ? bytesText(Uint8Array.from((v as { data: number[] }).data))
-              : isHandle(v)
-                ? `<${handleOf(v)}>`
-                : typeof v === 'function'
-                  ? `<fn>`
-                  : v instanceof Set
-                    ? { set: [...(v as Set<unknown>)].map(String).sort() }
-                    : v instanceof Map
-                      ? { map: [...v.entries()] }
-                      : v instanceof AbortSignal
-                        ? '<signal>'
-                        : v,
-      ),
+    const text = JSON.stringify(value, (_k, v) =>
+      typeof v === 'bigint'
+        ? `${v}n`
+        : v instanceof Uint8Array
+          ? bytesText(v)
+          : v !== null &&
+              typeof v === 'object' &&
+              (v as { type?: unknown }).type === 'Buffer' &&
+              Array.isArray((v as { data?: unknown }).data)
+            ? bytesText(Uint8Array.from((v as { data: number[] }).data))
+            : isHandle(v)
+              ? `<${handleOf(v)}>`
+              : typeof v === 'function'
+                ? `<fn>`
+                : v instanceof Set
+                  ? { set: [...(v as Set<unknown>)].map(String).sort() }
+                  : v instanceof Map
+                    ? { map: [...v.entries()] }
+                    : v instanceof AbortSignal
+                      ? '<signal>'
+                      : v,
     )
+    return text === undefined ? JSON.stringify(String(value)) : text
   } catch {
-    return String(value)
+    return JSON.stringify(String(value))
   }
+}
+function clone(value: unknown): unknown {
+  return JSON.parse(cloneJson(value))
 }
 function ev(kind: string, detail?: unknown) {
   if (!state.active) return
@@ -644,7 +646,7 @@ function operations(db: PersistenceDb) {
 interface RawExecute {
   execute(query: ReturnType<typeof sql.raw>): Promise<Iterable<unknown>>
 }
-const serializeGoldenRow = (row: unknown) => JSON.stringify(clone(row))
+const serializeGoldenRow = (row: unknown) => cloneJson(row)
 async function dump(harness: ProviderHarness): Promise<Record<string, string[]>> {
   return await dumpGoldenDb(harness, serializeGoldenRow)
 }

@@ -7,9 +7,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
-import { Route as RootRoute } from '../src/routes/__root'
 import { IndexRoute as skillsIndexRoute, Route as skillsRoute } from '../src/routes/skills'
 import { Route as skillDetailRoute } from '../src/routes/skills.detail'
 import { Route as skillNewRoute } from '../src/routes/skills.new'
@@ -175,9 +181,29 @@ function installFetch(
 function renderSkills(initial: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   seedFullAccessActor(qc)
-  const tree = RootRoute.addChildren([
-    skillsRoute.addChildren([skillNewRoute, skillDetailRoute, skillsIndexRoute]),
-  ])
+  const lightRoot = createRootRoute({ component: () => <Outlet /> })
+  const layoutRoute = createRoute({
+    getParentRoute: () => lightRoot,
+    path: '/skills',
+    component: skillsRoute.options.component,
+  })
+  const newRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/new',
+    component: skillNewRoute.options.component,
+  })
+  const detailRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/$id',
+    component: skillDetailRoute.options.component,
+    remountDeps: skillDetailRoute.options.remountDeps,
+  })
+  const indexRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/',
+    component: skillsIndexRoute.options.component,
+  })
+  const tree = lightRoot.addChildren([layoutRoute.addChildren([newRoute, detailRoute, indexRoute])])
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [initial] }),

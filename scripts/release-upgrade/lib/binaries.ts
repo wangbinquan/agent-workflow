@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -383,6 +384,17 @@ export async function resolveBinary(
   }
 }
 
+/**
+ * RFC-705 T3a: Build a sibling temp output path whose `.exe` suffix stays at the end on Windows so
+ * `bun build --compile --outfile` never appends a second `.exe` and breaks `renameSync`.
+ */
+export function runtimeShimTempPath(targetPath: string, pid: number, token: string): string {
+  const isExe = targetPath.toLowerCase().endsWith('.exe')
+  const stem = isExe ? targetPath.slice(0, -4) : targetPath
+  const ext = isExe ? targetPath.slice(-4) : ''
+  return `${stem}.${pid}.${token}.tmp${ext}`
+}
+
 /** The compiled repo stub is the actual runtime. The shim only adapts old transports. */
 export async function resolveRuntimeShim(
   cacheDir = resolveDefaultReleaseUpgradeCacheDir(),
@@ -398,9 +410,21 @@ export async function resolveRuntimeShim(
   )
   if (!existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true })
-    await command([process.execPath, 'build', '--compile', source, '--outfile', path], {
-      label: 'compile release runtime adapter',
-    })
+    const tmpPath = runtimeShimTempPath(path, process.pid, randomUUID())
+    try {
+      await command([process.execPath, 'build', '--compile', source, '--outfile', tmpPath], {
+        label: 'compile release runtime adapter',
+      })
+      try {
+        renameSync(tmpPath, path)
+      } catch (error) {
+        if (!existsSync(path)) throw error
+        rmSync(tmpPath, { force: true })
+      }
+    } catch (error) {
+      rmSync(tmpPath, { force: true })
+      throw error
+    }
   }
   return path
 }

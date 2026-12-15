@@ -23,6 +23,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { composeAutomaticUpgradeProvisioning } from '@/bootstrap/epochMigrationAuto'
 import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
+import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { loadConfig } from '@/config'
 import {
@@ -395,42 +396,48 @@ export async function automaticUpgradeDirect(
           },
         })
       : undefined
-  const epoch = composeLocalEpochSwitchDependencies({
-    appHome,
-    env,
-    config,
-    head: persistenceHead(),
-    catalogArtifacts: () => persistencePostgresqlCatalogs(),
-    ...(config.database.provider === 'sqlite'
-      ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
-      : {}),
-    autoUpgrade: true,
-    sessionLock: lock,
-    autoUpgradeRecords: records,
-    nextTargetLocation: provisioning?.nextTargetLocation,
-  })
-  epoch.now = () => UPGRADE_TIME
-  const result = await autoUpgrade({
-    epoch,
-    application: createEpochSwitchApplication(epoch),
-    records,
-    lock,
-    legacy: createLegacyMigrationFinalize({ appHome, env }),
-    provisioning,
-    enabled: config.autoEpochMigration !== false,
-    standalone: true,
-  })
-  // G1: the automatic upgrade does not refuse because of data.
-  equal(result.outcome, 'done', `RFC-626 automatic upgrade ${JSON.stringify(result)}`)
-  invariant(result.operationId, 'automatic operation ID missing')
-  const journal = parseEpochSwitchJournal(
-    readFileSync(
-      join(appHome, 'database-migrations', result.operationId, 'epoch-switch.json'),
-      'utf8',
-    ),
-  )
-  equal(journal.payload.phase, 'verified', 'upgrade verified before any daemon write')
-  return { operationId: result.operationId }
+  const sourceWatch = createSourceWatch()
+  try {
+    const epoch = composeLocalEpochSwitchDependencies({
+      appHome,
+      env,
+      config,
+      head: persistenceHead(),
+      catalogArtifacts: () => persistencePostgresqlCatalogs(),
+      ...(config.database.provider === 'sqlite'
+        ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
+        : {}),
+      sourceWatch,
+      autoUpgrade: true,
+      sessionLock: lock,
+      autoUpgradeRecords: records,
+      nextTargetLocation: provisioning?.nextTargetLocation,
+    })
+    epoch.now = () => UPGRADE_TIME
+    const result = await autoUpgrade({
+      epoch,
+      application: createEpochSwitchApplication(epoch),
+      records,
+      lock,
+      legacy: createLegacyMigrationFinalize({ appHome, env }),
+      provisioning,
+      enabled: config.autoEpochMigration !== false,
+      standalone: true,
+    })
+    // G1: the automatic upgrade does not refuse because of data.
+    equal(result.outcome, 'done', `RFC-626 automatic upgrade ${JSON.stringify(result)}`)
+    invariant(result.operationId, 'automatic operation ID missing')
+    const journal = parseEpochSwitchJournal(
+      readFileSync(
+        join(appHome, 'database-migrations', result.operationId, 'epoch-switch.json'),
+        'utf8',
+      ),
+    )
+    equal(journal.payload.phase, 'verified', 'upgrade verified before any daemon write')
+    return { operationId: result.operationId }
+  } finally {
+    sourceWatch.close()
+  }
 }
 
 function applies(entry: { readonly providers?: readonly Provider[] }, provider: Provider): boolean {
@@ -869,7 +876,7 @@ export function registerCompositeResolutionCase(
       const oracle = readResolutionOracle()
       const release = readRegistry().releases.find((entry) => entry.tag === baseTag)
       invariant(release, `release ${baseTag} absent from the registry`)
-      const built = await buildReleaseHome(release, provider)
+      const built = await buildReleaseHome(release, provider, { skipBeforeSnapshot: true })
       let daemon: MatrixDaemon | undefined
       try {
         await applyOverlays(built, seeds)
@@ -924,7 +931,7 @@ export function registerResolutionCase(
       const oracle = readResolutionOracle()
       const release = readRegistry().releases.find((entry) => entry.tag === seed.base)
       invariant(release, `release ${seed.base} absent from the registry`)
-      const built = await buildReleaseHome(release, provider)
+      const built = await buildReleaseHome(release, provider, { skipBeforeSnapshot: true })
       let daemon: MatrixDaemon | undefined
       try {
         await applyOverlay(built, seed)

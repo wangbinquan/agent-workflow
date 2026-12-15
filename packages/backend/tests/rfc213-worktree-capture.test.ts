@@ -24,6 +24,7 @@ import {
   reconstructWorktrees,
 } from '../src/platform/persistence/portableApplicationAssets'
 import { removeTempDirSync } from './fixtures/tempDir'
+import { runTestGit } from './helpers/testGit'
 
 const tmps: string[] = []
 function tmp(): string {
@@ -58,9 +59,7 @@ afterEach(() => {
 })
 
 async function git(cwd: string, args: string[]): Promise<void> {
-  const p = Bun.spawn(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
-  const code = await p.exited
-  if (code !== 0) throw new Error(`git ${args.join(' ')}: ${await new Response(p.stderr).text()}`)
+  await runTestGit(args, 15_000, { cwd })
 }
 
 /** A git mirror repo with one commit + a task worktree checked out on its branch. */

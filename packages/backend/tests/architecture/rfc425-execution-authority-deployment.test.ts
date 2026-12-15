@@ -40,6 +40,22 @@ export function deploymentSplitViolations(units: readonly SourceUnit[]): string[
   const byPath = new Map(units.map((unit) => [unit.path, unit]))
   for (const unit of units) {
     if (!unit.path.startsWith(PREFIX)) continue
+    // RFC-705 T2c: Escape-guarded prefilter avoids walking all 2,400+ ASTs 8x in negative fixtures
+    // (fixes 40s timeout on 7 GiB macOS Shard 2/6) while preserving 100% zero-false-negative
+    // detection of any authority-shaped object literal (`current`, `whenActive`, `onLost`, `mode`).
+    if (
+      unit.path !== PORT &&
+      unit.path !== SERVER &&
+      unit.path !== EMBED &&
+      !unit.text.includes('\\u') &&
+      !unit.text.includes('\\x') &&
+      (!unit.text.includes('whenActive') ||
+        !unit.text.includes('onLost') ||
+        !unit.text.includes('current') ||
+        !unit.text.includes('mode'))
+    ) {
+      continue
+    }
     walk(unit.source, (node) => {
       if (
         unit.path === PORT &&

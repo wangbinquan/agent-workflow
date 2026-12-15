@@ -24,6 +24,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, describe, expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -57,7 +58,7 @@ import {
   createTestTaskExecutionLaunchParticipant,
   launchWorkgroupTaskViaParticipant,
 } from './helpers/participantLaunch'
-import { runTestGit } from './helpers/testCommand'
+import { runTestGit } from './helpers/testGit'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
@@ -81,21 +82,6 @@ async function withActiveTaskDeadline<T>(operation: () => Promise<T>): Promise<T
   } finally {
     clearTimeout(watchdog)
   }
-}
-
-function withEnv<T>(env: Record<string, string>, body: () => Promise<T>): Promise<T> {
-  const prev: Record<string, string | undefined> = {}
-  for (const k of Object.keys(env)) {
-    prev[k] = process.env[k]
-    process.env[k] = env[k]
-  }
-  return body().finally(() => {
-    for (const k of Object.keys(env)) {
-      const p = prev[k]
-      if (p === undefined) delete process.env[k]
-      else process.env[k] = p
-    }
-  })
 }
 
 async function seedPlannerAgent(db: DbClient): Promise<string> {
@@ -166,7 +152,7 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
 
       // ── phase 1: GENERATE — the orchestrator (mock) emits the workflow JSON.
       const task = await withActiveTaskDeadline(() =>
-        withEnv(
+        withScopedEnv(
           {
             MOCK_OPENCODE_OUTPUTS: JSON.stringify({ workflow: JSON.stringify(GENERATED) }),
           },
@@ -241,7 +227,7 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
         userId: actor.user.id,
       }) as unknown as DirectAuthenticatedAuthority
       await withActiveTaskDeadline(() =>
-        withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ plan: '拆解完毕：三步走' }) }, () =>
+        withScopedEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ plan: '拆解完毕：三步走' }) }, () =>
           room.commands.confirmDynamicWorkflow(authority, {
             taskId: task.id,
             submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
@@ -369,7 +355,7 @@ describe('RFC-167 T13 — dynamic workflow end to end (mock opencode)', () => {
         .where(eq(workgroupTaskState.taskId, taskId))
 
       const res = await withActiveTaskDeadline(() =>
-        withEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ plan: '恢复后完成' }) }, () =>
+        withScopedEnv({ MOCK_OPENCODE_OUTPUTS: JSON.stringify({ plan: '恢复后完成' }) }, () =>
           autoResumeInterruptedTasks({
             operations: taskRecoveryOperations(db),
             breaker: { maxPerWindow: 3, windowMs: 3600_000 },

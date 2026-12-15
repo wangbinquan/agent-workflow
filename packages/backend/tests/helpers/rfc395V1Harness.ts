@@ -23,7 +23,11 @@ import { openEpoch1PostgresqlSource } from '@/platform/persistence/migration/pos
 import { exportEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceExport'
 import type { LogicalTableContract } from '@/platform/persistence/schema/contractTypes'
 import type { CanonicalLogicalValue } from '@/platform/persistence/migration/legacy/logicalDatabaseArtifact'
-import type { VersionedSourceReader } from '@/platform/persistence/migration/sourceTypes'
+import type {
+  SourceFingerprint,
+  VersionedSourceReader,
+} from '@/platform/persistence/migration/sourceTypes'
+import type { SourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
 import {
   migratePostgresqlSchema,
   activateHostedPostgresqlGeneration,
@@ -36,7 +40,6 @@ import {
 import { vacuumSqliteInto } from '@/platform/persistence/migration/legacy/sqliteSnapshot'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import type { PostgresqlMigrationVersion } from '@/platform/persistence/migration/legacy/postgresqlMigrationSequence'
-import type { SourceFingerprint } from '@/platform/persistence/migration/sourceTypes'
 import { pinnedSnapshotReader } from '@/platform/persistence/migration/freeze/liveSnapshot'
 
 const sourceManifests = new Map<string, Promise<SupportedSourceManifest>>()
@@ -48,12 +51,14 @@ export async function openV1Epoch1SourceReader(
         readonly path: string
         readonly manifest: SupportedSourceManifest
         readonly operationRoot: string
+        readonly watch?: SourceWatch
       }
     | {
         readonly provider: 'postgresql'
         readonly runtime: PostgresqlDatabaseRuntime
         readonly manifest: SupportedSourceManifest
         readonly contentRoot: string
+        readonly watch?: SourceWatch
       },
 ): Promise<VersionedSourceReader> {
   return input.provider === 'sqlite'
@@ -61,11 +66,13 @@ export async function openV1Epoch1SourceReader(
         path: input.path,
         manifest: input.manifest,
         operationRoot: input.operationRoot,
+        ...(input.watch ? { watch: input.watch } : {}),
       })
     : await openEpoch1PostgresqlSource({
         runtime: input.runtime,
         manifest: input.manifest,
         contentRoot: input.contentRoot,
+        ...(input.watch ? { watch: input.watch } : {}),
       })
 }
 

@@ -50,6 +50,10 @@ export const CROSS_OS_NIGHTLY_E2E_TIMING_SOURCES: readonly TimingSourceRule[] = 
   { workflowName: 'e2e-cross-os-nightly', allowedEvents: ['schedule', 'workflow_dispatch'] },
 ])
 
+export const FULL_NIGHTLY_E2E_TIMING_SOURCES: readonly TimingSourceRule[] = Object.freeze([
+  { workflowName: 'e2e-full-nightly', allowedEvents: ['schedule', 'workflow_dispatch'] },
+])
+
 export interface BackendTimings {
   version: 1
   files: Record<string, number>

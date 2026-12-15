@@ -117,6 +117,9 @@ const RAW_SQL_METHOD_NAMES: ReadonlySet<string> = new Set([
   'runSqlite',
   'sqlite',
 ])
+// RFC-705 T2c: Replace bare `'from'` (which matched every ES `import ... from '...'` across
+// all 2,400+ files) with `.from(` / `FROM <ident>` while preserving every fixture table symbol,
+// physical table name, RAW_SQL_METHOD_NAMES, `select`, and `\u`/`\x` escape guards.
 const DIRECT_READ_PREFILTER_RE = new RegExp(
   `\\b(?:${[
     ...new Set([
@@ -124,10 +127,12 @@ const DIRECT_READ_PREFILTER_RE = new RegExp(
       ...Object.keys(physical),
       ...RAW_SQL_METHOD_NAMES,
       'select',
-      'from',
     ]),
-  ].join('|')})\\b|\\\\[ux]`,
+  ].join('|')})\\b|\\.from\\s*\\(|\\bfrom\\s+["'\`\\[]?[a-zA-Z_]|\\\\[ux]`,
   'i',
+)
+const DRIZZLE_TABLE_HINT_RE = new RegExp(
+  `\\b(?:${fixtureTableSymbols.join('|')})\\b|\\.from\\s*\\(|\\\\[ux]`,
 )
 
 export function movedSqlReads(text: string): { table: string; column?: string }[] {
@@ -405,10 +410,15 @@ export function directFixtureReads(
     }
     ts.forEachChild(node, traceFunctions)
   }
-  // Callback bindings, local return helpers and Map lookups can introduce successive aliases.
-  for (let pass = 0; pass < 3; pass++) {
-    traceRows(source)
-    traceFunctions(source)
+  // RFC-705 T2c: Skip the 3-pass Drizzle row/function alias tracing only when a file has zero
+  // Drizzle table symbol hints (and zero escapes), while ALWAYS running `visit(source)` below so
+  // `raw-sql` checks (`RAW_SQL_METHOD_NAMES` / tagged `` sql`...` ``) are never skipped.
+  if (DRIZZLE_TABLE_HINT_RE.test(text)) {
+    // Callback bindings, local return helpers and Map lookups can introduce successive aliases.
+    for (let pass = 0; pass < 3; pass++) {
+      traceRows(source)
+      traceFunctions(source)
+    }
   }
   const findings: FixtureReadFinding[] = []
   const add = (node: ts.Node, finding: Omit<FixtureReadFinding, 'line'>) =>

@@ -2,13 +2,13 @@
 // Companion default-daemon surface cases (Memory, Scheduled, Changes, Inbox) run in
 // `e2e/rfc250-interaction-integrity-surfaces.spec.ts` using `sharedBasicTest` (RFC-696 T3c).
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl } from './command'
-import { startDaemon, type DaemonHandle } from './harness'
+import { expect, sharedClarifyTest as test, type DaemonHandle } from './shared-clarify-fixture'
 
 let daemon: DaemonHandle | undefined
 let ownedTempDirs: string[] = []
@@ -211,20 +211,13 @@ test.describe('RFC-250 interaction-integrity browser closure', () => {
   test.setTimeout(120_000)
 
   test.describe('Clarify durability', () => {
-    test.beforeAll(async () => {
+    test.beforeAll(async ({ clarifyDaemon }) => {
       ownedTempDirs = []
-      const stubState = mkdtempSync(join(tmpdir(), 'aw-rfc250-interaction-clarify-state-'))
-      ownedTempDirs.push(stubState)
-      daemon = await startDaemon({
-        stubMode: 'clarify',
-        extraEnv: { CLARIFY_STUB_STATE: stubState },
-      })
+      daemon = clarifyDaemon
     })
 
     test.afterAll(async () => {
-      const active = daemon
       daemon = undefined
-      if (active !== undefined) await active.stop()
       for (const path of ownedTempDirs) rmSync(path, { recursive: true, force: true })
       ownedTempDirs = []
     })

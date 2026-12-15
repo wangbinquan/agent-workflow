@@ -56,21 +56,19 @@
 // 故障注入一律走请求层（page.route），不改 stub 文件：本仓既有手法，且
 // stub 是多条用例共用的编译产物。
 
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startDaemon, type DaemonHandle } from './harness'
+import { startDaemon } from './harness'
+import { expect, sharedIntentTest as test, type DaemonHandle } from './shared-intent-fixture'
 
 /** composer-only 的几条用例共用一个 daemon；凡是要数「服务端有几条会话」的
  *  断言都写成**增量**（前后对比），不依赖这个 daemon 是干净的。 */
 let daemon: DaemonHandle
 
-test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'intent' })
-})
-test.afterAll(async () => {
-  await daemon.stop()
+test.beforeAll(async ({ intentDaemon }) => {
+  daemon = intentDaemon
 })
 
 async function authPage(page: Page, targetDaemon: DaemonHandle = daemon): Promise<void> {

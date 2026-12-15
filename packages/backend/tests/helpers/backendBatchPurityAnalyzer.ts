@@ -19,6 +19,7 @@ export const SCOPED_ROUTE_REGISTRY_HELPER_FILE =
 export const SCOPED_LOGGER_HELPER_FILE = 'packages/backend/tests/helpers/scopedLogger.ts'
 export const MIN_DEFAULT_TIMEOUT_HELPER_FILE = 'packages/backend/tests/helpers/minDefaultTimeout.ts'
 export const GIT_HTTP_REMOTE_HELPER_FILE = 'packages/backend/tests/helpers/gitHttpRemote.ts'
+export const TEST_GIT_HELPER_FILE = 'packages/backend/tests/helpers/testGit.ts'
 
 export const REPO_ROOT = resolve(import.meta.dir, '../../../..')
 
@@ -404,6 +405,45 @@ export function writeTargetViolation(target: ts.Expression): string | null {
   }
   if (ts.isIdentifier(node) && node.text === 'fetch') return 'global-write:fetch'
   return null
+}
+
+function isLoopbackBunServeCall(node: ts.CallExpression): boolean {
+  if (node.arguments.length !== 1) return false
+  const arg = unwrapExpr(node.arguments[0]!)
+  if (!ts.isObjectLiteralExpression(arg)) return false
+  let hasLoopbackHost = false
+  let hasPortProp = false
+  for (const prop of arg.properties) {
+    if (ts.isSpreadAssignment(prop)) return false
+    if (!ts.isPropertyAssignment(prop) && !ts.isShorthandPropertyAssignment(prop)) continue
+    if (ts.isComputedPropertyName(prop.name)) return false
+    const key = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null
+    if (key === 'unix') return false
+    if (key === 'hostname') {
+      if (!ts.isPropertyAssignment(prop)) return false
+      const val = unwrapExpr(prop.initializer)
+      if (
+        (ts.isStringLiteral(val) || ts.isNoSubstitutionTemplateLiteral(val)) &&
+        (val.text === '127.0.0.1' || val.text === 'localhost')
+      ) {
+        hasLoopbackHost = true
+      } else {
+        return false
+      }
+    } else if (key === 'port') {
+      if (!ts.isPropertyAssignment(prop)) return false
+      const val = unwrapExpr(prop.initializer)
+      if (
+        (ts.isNumericLiteral(val) && Number(val.text) === 0) ||
+        ((ts.isStringLiteral(val) || ts.isNoSubstitutionTemplateLiteral(val)) && val.text === '0')
+      ) {
+        hasPortProp = true
+      } else {
+        return false
+      }
+    }
+  }
+  return hasLoopbackHost && hasPortProp
 }
 
 export function makeBackendImportResolver(repoRoot: string) {
@@ -2146,6 +2186,9 @@ export interface FilePurityFacts {
   readonly testGlobalMemberCalls: readonly string[]
   readonly bannedProcessCalls: readonly string[]
   readonly bunIoProps: readonly string[]
+  readonly bunServeHasLoopback: boolean
+  readonly bunServeHasNonLoopback: boolean
+  readonly hasStopMethodCall: boolean
   readonly bunSpawnSyncHasNonGit: boolean
   readonly bunSpawnSyncHasGit: boolean
   readonly bunSpawnSyncBannedGitFlags: readonly string[]
@@ -2208,6 +2251,9 @@ export function extractFilePurityFacts(
   const testGlobalMemberCalls = new Set<string>()
   const bannedProcessCalls = new Set<string>()
   const bunIoProps = new Set<string>()
+  let bunServeHasLoopback = false
+  let bunServeHasNonLoopback = false
+  let hasStopMethodCall = false
   let bunSpawnSyncHasNonGit = false
   let bunSpawnSyncHasGit = false
   const bunSpawnSyncBannedGitFlags = new Set<string>()
@@ -2415,6 +2461,9 @@ export function extractFilePurityFacts(
       } else if (ts.isPropertyAccessExpression(expr)) {
         const recv = unwrapExpr(expr.expression)
         const prop = expr.name.text
+        if (isTestSide && prop === 'stop') {
+          hasStopMethodCall = true
+        }
         if (ts.isIdentifier(recv)) {
           if (
             (recv.text === 'mock' && prop === 'module') ||
@@ -2441,6 +2490,10 @@ export function extractFilePurityFacts(
               prop === 'sleep')
           ) {
             bunIoProps.add(prop)
+            if (isTestSide && prop === 'serve') {
+              if (isLoopbackBunServeCall(node)) bunServeHasLoopback = true
+              else bunServeHasNonLoopback = true
+            }
             if (isTestSide && prop === 'spawnSync') {
               const gitCmdArr = extractBunSpawnSyncGitCmdArray(node)
               if (!gitCmdArr) {
@@ -2597,6 +2650,9 @@ export function extractFilePurityFacts(
     testGlobalMemberCalls: [...testGlobalMemberCalls],
     bannedProcessCalls: [...bannedProcessCalls],
     bunIoProps: [...bunIoProps],
+    bunServeHasLoopback,
+    bunServeHasNonLoopback,
+    hasStopMethodCall,
     bunSpawnSyncHasNonGit,
     bunSpawnSyncHasGit,
     bunSpawnSyncBannedGitFlags: [...bunSpawnSyncBannedGitFlags],
@@ -3282,8 +3338,15 @@ export const SQLITE_APP_UNRESETTABLE_SINGLETONS = new Set(
   ),
 )
 
+export const READONLY_MIGRATION_CACHE_SUPPORT_FILES = [
+  'packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts',
+  'packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts',
+  'packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts',
+] as const
+
 export const SQLITE_APP_AUDITED_SUPPORT_FILES = new Set([
   ...SQLITE_INMEMORY_AUDITED_SUPPORT_FILES,
+  ...READONLY_MIGRATION_CACHE_SUPPORT_FILES,
   'packages/backend/tests/helpers/sharedPoolReset.ts',
   'packages/backend/tests/helpers/epoch2RuntimePorts.ts',
   'packages/backend/tests/helpers/providerHttpApplicationScope.ts',
@@ -3294,6 +3357,8 @@ export const SQLITE_APP_BANNED_TEST_SYMBOLS = new Set([
   'startSystemMockSuite',
   'startDaemon',
   'startGitHttpRemote',
+  'runTestGit',
+  'runTestGitStatus',
   'createPostgresqlTestDb',
   'registerRoute',
   'resetRouteMetaRegistry',
@@ -3340,7 +3405,9 @@ export function analyzeSqliteAppBatchPurity(
       }
       if (isTestSide && imp.isNamedImports) {
         for (const orig of imp.namedOrigNames) {
-          if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) violations.add(`banned-sym:${orig}`)
+          if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) {
+            violations.add(`banned-sym:${orig}`)
+          }
         }
       }
       if (imp.resolved) valueImports.add(imp.resolved)
@@ -3919,7 +3986,14 @@ export const SQLITE_GIT_SUBPROCESS_EXCLUDED_FILES = new Set([
 export const SQLITE_GIT_SUBPROCESS_AUDITED_SUPPORT_FILES = new Set([
   ...SQLITE_APP_AUDITED_SUPPORT_FILES,
   MIN_DEFAULT_TIMEOUT_HELPER_FILE,
+  TEST_GIT_HELPER_FILE,
 ])
+
+export const SQLITE_GIT_SUBPROCESS_BANNED_TEST_SYMBOLS = new Set(
+  [...SQLITE_APP_BANNED_TEST_SYMBOLS].filter(
+    (sym) => sym !== 'runTestGit' && sym !== 'runTestGitStatus',
+  ),
+)
 
 /**
  * RFC-700 T3a: Fail-closed AST purity analyzer for `SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES`.
@@ -3943,6 +4017,9 @@ export function analyzeSqliteGitSubprocessBatchPurity(
     relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
   ) {
     return { violations: [], valueImports: [], usesGitSubprocess: false }
+  }
+  if (relPath === TEST_GIT_HELPER_FILE) {
+    return { violations: [], valueImports: [], usesGitSubprocess: true }
   }
   const isAudited = SQLITE_GIT_SUBPROCESS_AUDITED_SUPPORT_FILES.has(relPath)
   const isTestSide = relPath.startsWith('packages/backend/tests/')
@@ -3986,7 +4063,9 @@ export function analyzeSqliteGitSubprocessBatchPurity(
       }
       if (isTestSide && imp.isNamedImports) {
         for (const orig of imp.namedOrigNames) {
-          if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) violations.add(`banned-sym:${orig}`)
+          if (SQLITE_GIT_SUBPROCESS_BANNED_TEST_SYMBOLS.has(orig)) {
+            violations.add(`banned-sym:${orig}`)
+          }
         }
       }
       if (imp.resolved) valueImports.add(imp.resolved)
@@ -4006,7 +4085,7 @@ export function analyzeSqliteGitSubprocessBatchPurity(
     }
     for (const name of facts.calledIdentifiers) {
       if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(name)) violations.add(`test-global:${name}`)
-      if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(name)) violations.add(`banned-call:${name}`)
+      if (SQLITE_GIT_SUBPROCESS_BANNED_TEST_SYMBOLS.has(name)) violations.add(`banned-call:${name}`)
     }
     for (const call of facts.gitChildProcCalls) {
       if (!call.isGitCmd) {
@@ -4280,6 +4359,329 @@ export function collectTransitiveMigrationPgEachProviderBatchPurity(
   }
 }
 
+export const PURE_SQLITE_MIGRATION_UNIT_EXCLUDED_FILENAME_RE =
+  /(?:^|\/)(?:release-upgrade-matrix-|rfc398-auto-upgrade-resume|rfc395-q3-phase-)|(?:^|[-/])crash-matrix(?:[-.]|$)|pre-seq/
+
+export const PURE_SQLITE_MIGRATION_UNIT_EXCLUDED_FILES = new Set([
+  'packages/backend/tests/rfc626-release-upgrade-composite-sqlite.test.ts',
+])
+
+export const PURE_SQLITE_MIGRATION_UNIT_AUDITED_SUPPORT_FILES = new Set([
+  ...SQLITE_APP_AUDITED_SUPPORT_FILES,
+  MIN_DEFAULT_TIMEOUT_HELPER_FILE,
+])
+
+/**
+ * RFC-705 T2b: Fail-closed AST purity analyzer for `PURE_SQLITE_MIGRATION_UNIT_BATCH_POOL_FILES`.
+ * Admits pure-SQLite migration-tier tests (excluding release-upgrade-matrix, Q3 phase, and
+ * auto-upgrade-resume suites) with full `SQLITE_APP` purity checks plus `ensureMinDefaultTimeout`.
+ */
+export function analyzePureSqliteMigrationUnitBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  factsCache?: Map<string, FilePurityFacts>,
+): { violations: string[]; valueImports: string[] } {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE ||
+    relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
+  ) {
+    return { violations: [], valueImports: [] }
+  }
+  const isAudited = PURE_SQLITE_MIGRATION_UNIT_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const facts = extractFilePurityFacts(relPath, text, resolveImport, factsCache)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+
+  if (SQLITE_APP_UNRESETTABLE_SINGLETONS.has(relPath) && !isAudited) {
+    violations.add(`unresettable-singleton:${relPath}`)
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+  if (
+    isTestSide &&
+    !isAudited &&
+    (PURE_SQLITE_MIGRATION_UNIT_EXCLUDED_FILENAME_RE.test(relPath) ||
+      PURE_SQLITE_MIGRATION_UNIT_EXCLUDED_FILES.has(relPath))
+  ) {
+    violations.add('pure-sqlite-migration-unit:excluded-filename')
+  }
+
+  if (!isAudited) {
+    for (const imp of facts.imports) {
+      if (isTestSide && BANNED_SQLITE_INMEMORY_IMPORTS.has(imp.spec)) {
+        violations.add(`banned-import:${imp.spec}`)
+      }
+      if (
+        imp.spec === '@agent-workflow/system-mocks' ||
+        imp.spec.startsWith('@agent-workflow/system-mocks/')
+      ) {
+        violations.add('banned-import:system-mocks')
+      }
+      if (isTestSide && imp.isMinDefaultTimeout) {
+        if (imp.hasDefault) violations.add('min-default-timeout:default-import-disallowed')
+        if (!imp.isNamedImports) {
+          violations.add('min-default-timeout:namespace-import-disallowed')
+        } else {
+          for (const orig of imp.namedOrigNames) {
+            if (orig !== 'ensureMinDefaultTimeout') {
+              violations.add(`min-default-timeout:banned-import-symbol:${orig}`)
+            }
+          }
+        }
+      }
+      if (isTestSide && imp.isNamedImports) {
+        for (const orig of imp.namedOrigNames) {
+          if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) violations.add(`banned-sym:${orig}`)
+        }
+      }
+      if (imp.resolved) valueImports.add(imp.resolved)
+    }
+    for (const exp of facts.exports) {
+      if (isTestSide && exp.isMinDefaultTimeout) {
+        violations.add('min-default-timeout:reexport-disallowed')
+      }
+      if (exp.resolved) valueImports.add(exp.resolved)
+    }
+  }
+
+  if (!isAudited && isTestSide) {
+    for (const dyn of facts.dynamicImportSpecs) {
+      if (dyn.isMinDefaultTimeout) violations.add('min-default-timeout:dynamic-import-disallowed')
+    }
+    for (const name of facts.calledIdentifiers) {
+      if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(name)) violations.add(`test-global:${name}`)
+      if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(name)) violations.add(`banned-call:${name}`)
+    }
+    for (const call of facts.testGlobalMemberCalls) violations.add(`test-global:${call}`)
+    for (const prop of facts.bannedProcessCalls) violations.add(`process-call:process.${prop}`)
+    for (const prop of facts.bunIoProps) {
+      if (prop === 'spawn' || prop === 'spawnSync' || prop === 'serve') {
+        violations.add(`bun-io:Bun.${prop}`)
+      }
+    }
+    if (facts.objectReflectEnvWrites.length > 0) violations.add('process-env-write')
+    for (const w of facts.objectReflectGlobalWrites) violations.add(`global-write:${w}`)
+    for (const ctor of facts.newExpressions) {
+      if (ctor === 'SQL' || ctor === 'WebSocket' || ctor === 'Worker') {
+        violations.add(`new:${ctor}`)
+      }
+    }
+    addAll(violations, facts.writeViolations)
+    addAll(violations, facts.scopedEnvViolations)
+    addAll(violations, facts.scopedSpyViolations)
+    addAll(violations, facts.scopedRouteRegistryViolations)
+    addAll(violations, facts.scopedLoggerViolations)
+  }
+
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+  }
+}
+
+export function collectTransitivePureSqliteMigrationUnitBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<string, { violations: string[]; valueImports: string[] }>,
+  factsCache?: Map<string, FilePurityFacts>,
+): string[] {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzePureSqliteMigrationUnitBatchPurity(current, text, resolveImport, factsCache)
+      analysisCache?.set(current, result)
+    }
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return violations.sort((a, b) => a.localeCompare(b))
+}
+
+export const SQLITE_LOOPBACK_HTTP_EXCLUDED_FILES = new Set([
+  'packages/backend/tests/rfc210-alternates.test.ts',
+])
+
+export const SQLITE_LOOPBACK_HTTP_AUDITED_SUPPORT_FILES = new Set([
+  ...SQLITE_APP_AUDITED_SUPPORT_FILES,
+  MIN_DEFAULT_TIMEOUT_HELPER_FILE,
+])
+
+/**
+ * RFC-705 T2d: Fail-closed AST purity analyzer for `SQLITE_LOOPBACK_HTTP_BATCH_POOL_FILES`.
+ * Strictly zero-PG Core tests that bind ONLY loopback (`127.0.0.1` / `localhost`) ephemeral
+ * `Bun.serve` listeners with `.stop(...)` teardown, zero global/env/spy/mock leaks, and
+ * excluding `rfc210-alternates.test.ts`.
+ */
+export function analyzeSqliteLoopbackHttpBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  factsCache?: Map<string, FilePurityFacts>,
+): { violations: string[]; valueImports: string[]; usesLoopbackServe: boolean } {
+  if (
+    relPath === SCOPED_ENV_HELPER_FILE ||
+    relPath === SCOPED_SPY_HELPER_FILE ||
+    relPath === SCOPED_ROUTE_REGISTRY_HELPER_FILE ||
+    relPath === SCOPED_LOGGER_HELPER_FILE ||
+    relPath === MIN_DEFAULT_TIMEOUT_HELPER_FILE
+  ) {
+    return { violations: [], valueImports: [], usesLoopbackServe: false }
+  }
+  const isAudited = SQLITE_LOOPBACK_HTTP_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const facts = extractFilePurityFacts(relPath, text, resolveImport, factsCache)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  let usesLoopbackServe = false
+
+  if (SQLITE_APP_UNRESETTABLE_SINGLETONS.has(relPath) && !isAudited) {
+    violations.add(`unresettable-singleton:${relPath}`)
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+  if (isTestSide && !isAudited && SQLITE_LOOPBACK_HTTP_EXCLUDED_FILES.has(relPath)) {
+    violations.add('loopback-http:excluded-file')
+  }
+
+  if (!isAudited) {
+    for (const imp of facts.imports) {
+      if (isTestSide && BANNED_SQLITE_INMEMORY_IMPORTS.has(imp.spec)) {
+        violations.add(`banned-import:${imp.spec}`)
+      }
+      if (
+        imp.spec === '@agent-workflow/system-mocks' ||
+        imp.spec.startsWith('@agent-workflow/system-mocks/')
+      ) {
+        violations.add('banned-import:system-mocks')
+      }
+      if (isTestSide && imp.isMinDefaultTimeout) {
+        if (imp.hasDefault) violations.add('min-default-timeout:default-import-disallowed')
+        if (!imp.isNamedImports) {
+          violations.add('min-default-timeout:namespace-import-disallowed')
+        } else {
+          for (const orig of imp.namedOrigNames) {
+            if (orig !== 'ensureMinDefaultTimeout') {
+              violations.add(`min-default-timeout:banned-import-symbol:${orig}`)
+            }
+          }
+        }
+      }
+      if (isTestSide && imp.isNamedImports) {
+        for (const orig of imp.namedOrigNames) {
+          if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) violations.add(`banned-sym:${orig}`)
+        }
+      }
+      if (imp.resolved) valueImports.add(imp.resolved)
+    }
+    for (const exp of facts.exports) {
+      if (isTestSide && exp.isMinDefaultTimeout) {
+        violations.add('min-default-timeout:reexport-disallowed')
+      }
+      if (exp.resolved) valueImports.add(exp.resolved)
+    }
+  }
+
+  if (!isAudited && isTestSide) {
+    for (const dyn of facts.dynamicImportSpecs) {
+      if (dyn.isMinDefaultTimeout) violations.add('min-default-timeout:dynamic-import-disallowed')
+    }
+    for (const name of facts.calledIdentifiers) {
+      if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(name)) violations.add(`test-global:${name}`)
+      if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(name)) violations.add(`banned-call:${name}`)
+    }
+    for (const ov of facts.describeEachProviderOverrides) {
+      if (ov === 'spread') violations.add('provider-override:spread')
+      else if (ov === 'computed') violations.add('provider-override:computed')
+      else if (ov === 'providers') violations.add('provider-override')
+      else violations.add('provider-override:dynamic')
+    }
+    for (const call of facts.testGlobalMemberCalls) violations.add(`test-global:${call}`)
+    for (const prop of facts.bannedProcessCalls) violations.add(`process-call:process.${prop}`)
+    for (const prop of facts.bunIoProps) {
+      if (prop === 'spawn' || prop === 'spawnSync') {
+        violations.add(`bun-io:Bun.${prop}`)
+      }
+    }
+    if (facts.bunServeHasNonLoopback) {
+      violations.add('loopback-http:non-loopback-or-fixed-port-serve')
+    }
+    if (facts.bunServeHasLoopback) {
+      usesLoopbackServe = true
+      if (!facts.hasStopMethodCall) violations.add('loopback-http:missing-server-stop')
+    }
+    if (facts.objectReflectEnvWrites.length > 0) violations.add('process-env-write')
+    for (const w of facts.objectReflectGlobalWrites) violations.add(`global-write:${w}`)
+    for (const ctor of facts.newExpressions) {
+      if (ctor === 'SQL' || ctor === 'WebSocket' || ctor === 'Worker') {
+        violations.add(`new:${ctor}`)
+      }
+    }
+    addAll(violations, facts.writeViolations)
+    addAll(violations, facts.scopedEnvViolations)
+    addAll(violations, facts.scopedSpyViolations)
+    addAll(violations, facts.scopedRouteRegistryViolations)
+    addAll(violations, facts.scopedLoggerViolations)
+  }
+
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+    usesLoopbackServe,
+  }
+}
+
+export function collectTransitiveSqliteLoopbackHttpBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesLoopbackServe: boolean }
+  >,
+  factsCache?: Map<string, FilePurityFacts>,
+): { violations: string[]; usesLoopbackServe: boolean } {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  let usesLoopbackServe = false
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeSqliteLoopbackHttpBatchPurity(current, text, resolveImport, factsCache)
+      analysisCache?.set(current, result)
+    }
+    if (result.usesLoopbackServe) usesLoopbackServe = true
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return { violations: violations.sort((a, b) => a.localeCompare(b)), usesLoopbackServe }
+}
+
 export interface ComputedBackendSharedPools {
   readonly sharedBatchPoolFiles: string[]
   readonly sharedCorpusClusterFiles: string[]
@@ -4290,8 +4692,10 @@ export interface ComputedBackendSharedPools {
   readonly sqliteAppCorpusClusterFiles: string[]
   readonly pureSqliteUnitBatchFiles: string[]
   readonly pureSqliteMigrationTestFiles: string[]
+  readonly pureSqliteMigrationUnitBatchPoolFiles: string[]
   readonly sqliteGitHttpBatchPoolFiles: string[]
   readonly sqliteGitSubprocessBatchPoolFiles: string[]
+  readonly sqliteLoopbackHttpBatchPoolFiles: string[]
   readonly migrationPgV2V3BatchPoolFiles: string[]
   readonly migrationPgEachProviderBatchPoolFiles: string[]
 }
@@ -4302,6 +4706,7 @@ export interface ComputeBackendSharedPoolsCaches {
   readonly migrationCache?: Map<string, { violations: string[]; valueImports: string[] }>
   readonly inMemoryCache?: Map<string, { violations: string[]; valueImports: string[] }>
   readonly appCache?: Map<string, { violations: string[]; valueImports: string[] }>
+  readonly pureSqliteMigUnitCache?: Map<string, { violations: string[]; valueImports: string[] }>
   readonly gitHttpCache?: Map<
     string,
     { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }
@@ -4309,6 +4714,10 @@ export interface ComputeBackendSharedPoolsCaches {
   readonly gitSubprocessCache?: Map<
     string,
     { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean }
+  >
+  readonly loopbackHttpCache?: Map<
+    string,
+    { violations: string[]; valueImports: string[]; usesLoopbackServe: boolean }
   >
   readonly migV2V3Cache?: Map<
     string,
@@ -4340,12 +4749,18 @@ export function computeBackendSharedPools(
     caches?.inMemoryCache ?? new Map<string, { violations: string[]; valueImports: string[] }>()
   const appCache =
     caches?.appCache ?? new Map<string, { violations: string[]; valueImports: string[] }>()
+  const pureSqliteMigUnitCache =
+    caches?.pureSqliteMigUnitCache ??
+    new Map<string, { violations: string[]; valueImports: string[] }>()
   const gitHttpCache =
     caches?.gitHttpCache ??
     new Map<string, { violations: string[]; valueImports: string[]; usesGitHttpRemote: boolean }>()
   const gitSubprocessCache =
     caches?.gitSubprocessCache ??
     new Map<string, { violations: string[]; valueImports: string[]; usesGitSubprocess: boolean }>()
+  const loopbackHttpCache =
+    caches?.loopbackHttpCache ??
+    new Map<string, { violations: string[]; valueImports: string[]; usesLoopbackServe: boolean }>()
   const migV2V3Cache =
     caches?.migV2V3Cache ??
     new Map<string, { violations: string[]; valueImports: string[]; usesV2V3Harness: boolean }>()
@@ -4366,8 +4781,10 @@ export function computeBackendSharedPools(
   const sqliteAppCorpusClusterFiles: string[] = []
   const pureSqliteUnitBatchFiles: string[] = []
   const pureSqliteMigrationTestFiles: string[] = []
+  const pureSqliteMigrationUnitBatchPoolFiles: string[] = []
   const sqliteGitHttpBatchPoolFiles: string[] = []
   const sqliteGitSubprocessBatchPoolFiles: string[] = []
+  const sqliteLoopbackHttpBatchPoolFiles: string[] = []
   const migrationPgV2V3BatchPoolFiles: string[] = []
   const migrationPgEachProviderBatchPoolFiles: string[] = []
 
@@ -4456,6 +4873,22 @@ export function computeBackendSharedPools(
     )
     if (gitSubprocess.usesGitSubprocess && gitSubprocess.violations.length === 0) {
       sqliteGitSubprocessBatchPoolFiles.push(file)
+      continue
+    }
+
+    if (
+      !usesPostgresqlTransitively(file, readSource, resolveImport, pgMemo, new Set(), factsCache)
+    ) {
+      const loopbackHttp = collectTransitiveSqliteLoopbackHttpBatchPurity(
+        file,
+        readSource,
+        resolveImport,
+        loopbackHttpCache,
+        factsCache,
+      )
+      if (loopbackHttp.usesLoopbackServe && loopbackHttp.violations.length === 0) {
+        sqliteLoopbackHttpBatchPoolFiles.push(file)
+      }
     }
   }
 
@@ -4464,6 +4897,16 @@ export function computeBackendSharedPools(
       !usesPostgresqlTransitively(file, readSource, resolveImport, pgMemo, new Set(), factsCache)
     ) {
       pureSqliteMigrationTestFiles.push(file)
+      const pureMigViolations = collectTransitivePureSqliteMigrationUnitBatchPurity(
+        file,
+        readSource,
+        resolveImport,
+        pureSqliteMigUnitCache,
+        factsCache,
+      )
+      if (pureMigViolations.length === 0) {
+        pureSqliteMigrationUnitBatchPoolFiles.push(file)
+      }
       continue
     }
     const v2v3 = collectTransitiveMigrationPgV2V3BatchPurity(
@@ -4500,8 +4943,10 @@ export function computeBackendSharedPools(
     sqliteAppCorpusClusterFiles: sort(sqliteAppCorpusClusterFiles),
     pureSqliteUnitBatchFiles: sort(pureSqliteUnitBatchFiles),
     pureSqliteMigrationTestFiles: sort(pureSqliteMigrationTestFiles),
+    pureSqliteMigrationUnitBatchPoolFiles: sort(pureSqliteMigrationUnitBatchPoolFiles),
     sqliteGitHttpBatchPoolFiles: sort(sqliteGitHttpBatchPoolFiles),
     sqliteGitSubprocessBatchPoolFiles: sort(sqliteGitSubprocessBatchPoolFiles),
+    sqliteLoopbackHttpBatchPoolFiles: sort(sqliteLoopbackHttpBatchPoolFiles),
     migrationPgV2V3BatchPoolFiles: sort(migrationPgV2V3BatchPoolFiles),
     migrationPgEachProviderBatchPoolFiles: sort(migrationPgEachProviderBatchPoolFiles),
   }

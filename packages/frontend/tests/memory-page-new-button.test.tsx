@@ -16,62 +16,50 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { setBaseUrl, setToken } from '../src/stores/auth'
+import { Route as MemoryRoute } from '../src/routes/memory'
+import { installMockWebSocket } from './helpers/mockWebSocket'
 import '../src/i18n'
 
 // Keep the account role fixed and toggle the distill capability independently.
-vi.mock('../src/hooks/useActor', () => ({
-  usePermission: (permission: string) =>
-    permission === 'memory-distill-jobs:manage' && mockCanManageDistillJobs,
-  useActor: () => ({
-    data: {
-      user: {
-        id: 'u1',
-        username: 'u1',
-        displayName: 'U1',
-        role: 'user',
-        status: 'active',
-      },
-      source: 'session',
-      permissions: [],
-      linkedIdentities: [],
-      pats: [],
-    },
-    error: null,
-    fetchStatus: 'idle',
-    isLoading: false,
-    refetch: vi.fn(),
-    status: 'success',
-  }),
-}))
 let mockCanManageDistillJobs = true
 
-// Avoid real WebSocket / fetch from the memory hooks.
-vi.mock('../src/hooks/useMemoryWs', () => ({
-  useMemoryWs: () => undefined,
-  MEMORY_QUERY_KEYS: {
-    pendingCount: ['memories', 'pending-count'],
-    candidates: ['memories', 'candidates'],
-    all: ['memories', 'all'],
-    detail: (id: string) => ['memories', 'detail', id],
-    scoped: () => ['memories', 'scoped'],
-  },
-}))
-vi.mock('../src/hooks/useMemoryDistillJobWs', () => ({
-  useMemoryDistillJobWs: () => undefined,
-}))
+function makeActor(canManageDistillJobs: boolean) {
+  return {
+    user: {
+      id: 'u1',
+      username: 'u1',
+      displayName: 'U1',
+      role: 'user',
+      status: 'active',
+    },
+    profile: {
+      displayName: 'U1',
+      gitName: 'U1',
+      email: 'u1@example.test',
+      gitCommitIdentity: { name: 'U1', email: 'u1@example.test' },
+    },
+    source: 'session',
+    permissions: canManageDistillJobs ? ['memory-distill-jobs:manage'] : [],
+    linkedIdentities: [],
+    pats: [],
+  }
+}
 
 beforeEach(() => {
   setBaseUrl('http://daemon.test')
   setToken('tok')
   mockCanManageDistillJobs = true
+  installMockWebSocket()
   // Stub fetch with empty list responses so the queries resolve cleanly.
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (request: RequestInfo | URL) => {
     const url = request.toString()
-    const payload = url.includes('/api/fusions/pending-count')
-      ? { count: 0 }
-      : url.includes('/api/fusions?')
-        ? []
-        : { items: [] }
+    const payload = url.includes('/api/auth/me')
+      ? makeActor(mockCanManageDistillJobs)
+      : url.includes('/api/fusions/pending-count')
+        ? { count: 0 }
+        : url.includes('/api/fusions?')
+          ? []
+          : { items: [] }
     return new Response(JSON.stringify(payload), {
       status: 200,
       headers: { 'content-type': 'application/json' },
@@ -85,19 +73,21 @@ afterEach(() => {
 })
 
 async function loadMemoryPage(initialEntry = '/memory') {
-  const mod = await import('../src/routes/memory')
   const root = createRootRoute({ component: Outlet })
   const route = createRoute({
     getParentRoute: () => root,
     path: '/memory',
-    component: mod.Route.options.component,
-    validateSearch: mod.Route.options.validateSearch,
+    component: MemoryRoute.options.component,
+    validateSearch: MemoryRoute.options.validateSearch,
   })
   const router = createRouter({
     routeTree: root.addChildren([route]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  })
+  qc.setQueryData(['auth', 'me', 'tok'], makeActor(mockCanManageDistillJobs))
   const view = render(
     <QueryClientProvider client={qc}>
       <RouterProvider router={router} />

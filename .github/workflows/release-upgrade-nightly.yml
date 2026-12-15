@@ -84,15 +84,20 @@ jobs:
           bun .github/scripts/release-upgrade.ts matrix "${args[@]}"
 
   l1-start:
-    name: L1 start entry (SQLite and PostgreSQL)
+    name: L1 start entry (${{ matrix.shard }}/${{ matrix.shards }})
     needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        shards: [4]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.plan.outputs.tools-ref }}
-          fetch-depth: 0
+          fetch-depth: 1
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'
@@ -102,8 +107,19 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+      - name: Start PostgreSQL and install dependencies
+        id: postgres
+        run: |
+          set -euo pipefail
+          pg_log="$RUNNER_TEMP/aw-ci-postgresql-start.log"
+          bash .github/scripts/ci-postgresql-service.sh start awtest >"$pg_log" 2>&1 &
+          pg_pid=$!
+          bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+          if ! wait "$pg_pid"; then
+            cat "$pg_log" >&2 || true
+            exit 1
+          fi
+          cat "$pg_log"
       - name: Prepare job-local immutable test fixture cache
         run: |
           echo "AW_TEST_FIXTURE_CACHE_DIR=$RUNNER_TEMP/aw-test-fixtures" >> "$GITHUB_ENV"
@@ -120,8 +136,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/aw-release-sqlite-templates
-          key: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-${{ hashFiles('packages/backend/tests/fixtures/release-upgrade/**', 'scripts/release-upgrade/**', 'packages/backend/db/migrations/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/tests/helpers/releaseUpgrade/build.ts', 'packages/backend/tests/helpers/releaseUpgrade/effects.ts', 'packages/backend/tests/helpers/releaseUpgrade/data.ts') }}
-          restore-keys: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-
+          key: release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-s${{ matrix.shard }}of${{ matrix.shards }}-${{ hashFiles('packages/backend/tests/fixtures/release-upgrade/**', 'scripts/release-upgrade/**', 'packages/backend/db/migrations/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/tests/helpers/releaseUpgrade/build.ts', 'packages/backend/tests/helpers/releaseUpgrade/effects.ts', 'packages/backend/tests/helpers/releaseUpgrade/data.ts') }}
+          restore-keys: |
+            release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-s${{ matrix.shard }}of${{ matrix.shards }}-
+            release-sqlite-templates-v2-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-l1-start-
       - name: Prepare release SQLite template cache dir
         run: |
           mkdir -p "$RUNNER_TEMP/aw-release-sqlite-templates"
@@ -142,40 +160,17 @@ jobs:
           fi
           chmod +x "$mock_bin"
           echo "AW_RELEASE_MOCK_OPENCODE_BINARY=$mock_bin" >> "$GITHUB_ENV"
-      - name: Cache compiled backend CLI binary
-        uses: actions/cache@v6
-        with:
-          path: dist/agent-workflow-cli-*
-          key: backend-cli-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
-      - name: Build or activate compiled backend CLI binary
-        run: |
-          set -euo pipefail
-          arch="$(uname -m)"
-          case "$arch" in
-            x86_64|amd64) cli_arch="x86_64" ;;
-            aarch64|arm64) cli_arch="arm64" ;;
-            *) cli_arch="$arch" ;;
-          esac
-          cli_bin="$(pwd)/dist/agent-workflow-cli-linux-${cli_arch}"
-          if [ ! -f "$cli_bin" ]; then
-            bun run build:binary:cli
-          fi
-          chmod +x "$cli_bin"
-          echo "AW_BACKEND_CLI_BINARY=$cli_bin" >> "$GITHUB_ENV"
-      - name: Start PostgreSQL
-        id: postgres
-        run: bash .github/scripts/ci-postgresql-service.sh start awtest
       # Both providers are the describeEachProvider default; the runner also pins them per child.
-      - name: Run every L1 build/provider through start (four workers, PG-first)
+      - name: Run L1 build/provider shard through start (four workers, PG-first)
         env:
           AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
           AW_RELEASE_UPGRADE_MODE: start
-        run: bun .github/scripts/release-upgrade.ts l1-start
+        run: bun .github/scripts/release-upgrade.ts l1-start --shard ${{ matrix.shard }}/${{ matrix.shards }}
       - name: Upload L1 per-file results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-upgrade-l1-start
+          name: release-upgrade-l1-start-shard-${{ matrix.shard }}
           path: release-upgrade-l1-logs
           if-no-files-found: error
           retention-days: 30
@@ -195,7 +190,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.candidate_ref || needs.plan.outputs.tools-ref }}
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.negative_control && 0 || 1 }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'
@@ -291,8 +286,9 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --mount type=tmpfs,destination=/var/lib/postgresql/data
           --health-cmd "pg_isready -U postgres"
-          --health-interval 10s --health-timeout 5s --health-retries 10
+          --health-interval 2s --health-timeout 5s --health-retries 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       AW_UPGRADE_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
@@ -300,7 +296,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.plan.outputs.tools-ref }}
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.os == 'windows-latest' && !inputs.negative_control && 0 || 1 }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.3'
@@ -325,6 +321,18 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/aw-release-upgrade-cache"
           echo "AW_RELEASE_UPGRADE_CACHE_DIR=$RUNNER_TEMP/aw-release-upgrade-cache" >> "$GITHUB_ENV"
+      - name: Cache immutable op-source PG16 reference catalogs
+        if: matrix.needsPg
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-op-source-catalogs-pg16
+          key: op-source-catalogs-v2-${{ runner.os }}-pg16-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-v2-${{ runner.os }}-pg16-
+      - name: Prepare op-source PG16 catalog cache dir
+        if: matrix.needsPg
+        run: |
+          mkdir -p "$RUNNER_TEMP/aw-op-source-catalogs-pg16"
+          echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs-pg16" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v5
         with:
           name: upgrade-candidate-${{ matrix.os }}
@@ -356,6 +364,7 @@ jobs:
           stub=$(bun .github/scripts/release-upgrade.ts stub-path)
           chmod +x "$stub"
           args=(--selection "$SELECTION" --variants "$VARIANTS" --stub "$stub"
+            --concurrency 2
             --postgresql-admin-url-env AW_UPGRADE_ADMIN_URL --summary release-upgrade-summary.json)
           if [[ "$RUNNER_OS" != Windows || "$NEGATIVE_CONTROL" == true ]]; then args+=(--no-tag-build); fi
           if [[ -n "$SHARD" ]]; then args+=(--shard "$SHARD"); fi

@@ -1,5 +1,5 @@
 import { restoreArtifactRegistry } from './helpers/rfc395V3/successor'
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +13,9 @@ import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup
 import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { tarGz } from '@/platform/persistence/archive'
 import { openFrozenEpoch1Db, FROZEN_MIGRATIONS } from './migration-freeze'
+import { materializeFrozenEpoch1Sqlite } from './helpers/rfc398FrozenSqliteFixture'
 import { restoreSqliteBackupForTest } from './helpers/sqlitePostRestoreRecovery'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { workflowFixture, readWorkflowFixtures } from './helpers/model'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { LEGACY_MIGRATION_HASHES } from '@/platform/persistence/migration/epoch1/journalAliases'
@@ -29,7 +31,7 @@ import { readGenerationPointerV2 } from '@/platform/persistence/generationPointe
 import { removeTempDirSync } from './fixtures/tempDir'
 
 // Unpacking, identifying and planning a frozen epoch-1 restore take about 9 s per CI-scaled case; allow 30 s.
-setDefaultTimeout(30000)
+ensureMinDefaultTimeout(30000)
 
 // T18 E2E: an ordinary tarball must never be routed into epoch-1 conversion.
 test('non-backup archives retain the restore and stage refusal before epoch routing', async () => {
@@ -69,8 +71,10 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
   mkdirSync(artifact)
   mkdirSync(appHome)
   const sourcePath = join(artifact, 'db.sqlite')
+  // RFC-705 T2a: Materialize frozen epoch-1 SQLite from verified template cache + skip PG replay.
+  await materializeFrozenEpoch1Sqlite(sourcePath)
   const source = openFrozenEpoch1Db({ path: sourcePath, migrationsFolder: FROZEN_MIGRATIONS })
-  const history = await loadFrozenEpoch1History()
+  const history = await loadFrozenEpoch1History({ includePostgresql: false })
   const [tag, aliases] = Object.entries(LEGACY_MIGRATION_HASHES).find(
     ([, aliases]) => aliases.length > 0,
   )!

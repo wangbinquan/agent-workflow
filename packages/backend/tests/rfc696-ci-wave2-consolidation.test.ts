@@ -654,7 +654,7 @@ describe('RFC-696 Track 4 — PG gate batching, frontend setup/dom-shared & Core
 
     const vitestPath = resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts')
     const domIsolated = extractStringArrayConst(vitestPath, 'domIsolatedFiles')
-    expect(domIsolated.length).toBeGreaterThanOrEqual(30)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(18)
     expect(domIsolated.length).toBeLessThanOrEqual(104)
     const domIsolatedSet = new Set(domIsolated)
     for (const migrated of MIGRATED_RFC696_FRONTEND_DOM_SHARED_FILES) {

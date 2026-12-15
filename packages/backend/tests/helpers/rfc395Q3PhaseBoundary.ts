@@ -146,6 +146,7 @@ async function runBoundaryCase(
 function registerQ3PhaseCases(
   phases: readonly EpochSwitchPhase[],
   beforeAllTimeoutMs: number,
+  options?: { readonly providers?: readonly ('sqlite' | 'postgresql')[] },
 ): void {
   if (phases.length === 0) throw new Error('describeQ3PhaseBoundaries requires at least one phase')
   const seen = new Set<EpochSwitchPhase>()
@@ -172,7 +173,10 @@ function registerQ3PhaseCases(
     }
   }
 
-  for (const provider of resolveTestProviders(process.env)) {
+  const allowedProviders = options?.providers ? new Set(options.providers) : null
+  for (const provider of resolveTestProviders(process.env).filter(
+    (p) => !allowedProviders || allowedProviders.has(p),
+  )) {
     describe(`Q-3 native phase boundary restart [${provider}]`, () => {
       if (provider === 'postgresql' && resolvePostgresqlTestUrlEnv(process.env) === undefined) {
         test('PostgreSQL 未配置——双引擎是缺省，缺库即红', () => {
@@ -229,9 +233,12 @@ export function describeQ3PhaseBoundary(phase: EpochSwitchPhase): void {
 }
 
 /**
- * RFC-691 T3b: registers multiple Q-3 durable phase boundaries against one shared read-only
- * `Q3SharedSource` per provider (`beforeAll(420_000)` to cover up to 16 cases across 8 PG waves).
+ * RFC-691 T3b / RFC-705 T2a: registers multiple Q-3 durable phase boundaries against one shared
+ * read-only `Q3SharedSource` per selected provider (`beforeAll(420_000)` to cover up to 16 cases).
  */
-export function describeQ3PhaseBoundaries(phases: readonly EpochSwitchPhase[]): void {
-  registerQ3PhaseCases(phases, 420_000)
+export function describeQ3PhaseBoundaries(
+  phases: readonly EpochSwitchPhase[],
+  options?: { readonly providers?: readonly ('sqlite' | 'postgresql')[] },
+): void {
+  registerQ3PhaseCases(phases, 420_000, options)
 }

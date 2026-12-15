@@ -1,6 +1,7 @@
 // Released epoch-1 defect: user_permission_grants.permission is plain text, not JSON.
 // User decision (2026-10-24): fix epoch 1 now, append history and retain old backup contracts.
-import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
+import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import { loadPostgresqlMigrationHistory } from '@/platform/persistence/migration/legacy/postgresqlMigrationHistory'
 import {
@@ -20,7 +21,7 @@ import {
   type LogicalColumnContract,
 } from '@/platform/persistence/schemaContract'
 
-setDefaultTimeout(60_000)
+ensureMinDefaultTimeout(60_000)
 let history: PostgresqlMigrationHistory
 beforeAll(async () => {
   history = await loadPostgresqlMigrationHistory({ headContract: buildLogicalSchemaContract() })

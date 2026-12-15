@@ -1,5 +1,6 @@
 import type { LocalSystemOperationContext } from '@/modules/system-operations/public/types'
 import { expect, test } from 'bun:test'
+import { withScopedEnv } from './helpers/scopedEnv'
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,14 +22,10 @@ import {
 } from '@/platform/persistence/migrationSupport'
 
 async function withHome(body: (root: string) => Promise<void>) {
-  const root = mkdtempSync(join(tmpdir(), 'af1-tools-')),
-    previous = process.env.AGENT_WORKFLOW_HOME
-  process.env.AGENT_WORKFLOW_HOME = root
+  const root = mkdtempSync(join(tmpdir(), 'af1-tools-'))
   try {
-    await body(root)
+    await withScopedEnv({ AGENT_WORKFLOW_HOME: root }, () => body(root))
   } finally {
-    if (previous === undefined) delete process.env.AGENT_WORKFLOW_HOME
-    else process.env.AGENT_WORKFLOW_HOME = previous
     rmSync(root, { recursive: true, force: true })
   }
 }
