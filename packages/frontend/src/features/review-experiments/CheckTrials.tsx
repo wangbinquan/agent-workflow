@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { EvaluationEntry } from './EvaluationEntry'
+import { RawObservation } from './CheckEvidence'
 import { AttributionChip } from '@/components/AttributionChip'
 import { useActor } from '@/hooks/useActor'
 import { useUserLookup } from '@/hooks/useUserLookup'
@@ -614,11 +615,7 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
   const { receipt, observation, target, judgments } = trial
   const [pendingObservation, setPendingObservation] = useState(false)
   const content = check.revisions.find((r) => r.revision === trial.revision)!.content
-  const contributors = useUserLookup([
-    trial.requestedBy,
-    observation?.actor,
-    ...judgments.map((j) => j.actor),
-  ])
+  const contributors = useUserLookup([trial.requestedBy, ...judgments.map((j) => j.actor)])
   const classification = currentJudgment(trial)
   const settled = reviewReceiptSettled(receipt.state)
   const base = '/api/check-trials/' + trial.id
@@ -692,60 +689,7 @@ function TrialResult({ view, trial }: { view: CheckView; trial: ReviewTrial }) {
         </Card>
         <Card title={zh ? '原始结果' : 'Raw observation'}>
           <div className="review-experiment__stack">
-            {receipt.error && <NoticeBanner tone="warning">{term(zh, receipt.error)}</NoticeBanner>}
-            {receipt.taskId && (
-              <>
-                <span>
-                  {zh ? '执行任务' : 'Execution'} · <code>{receipt.taskId}</code> ·{' '}
-                  {zh ? '代次' : 'Generation'} {receipt.generation ?? '—'}
-                </span>
-                <span>
-                  {receipt.models.join(', ') || '—'} · {receipt.inputTokens ?? '—'} /{' '}
-                  {receipt.outputTokens ?? '—'} tokens · {zh ? '模型费用' : 'Model cost'}{' '}
-                  {receipt.modelCost ?? '—'}
-                </span>
-              </>
-            )}
-            {observation && (
-              <>
-                <strong>
-                  {term(zh, observation.result)} ·{' '}
-                  <AttributionChip
-                    userId={observation.actor}
-                    user={contributors.get(observation.actor)}
-                  />
-                </strong>
-                <pre>{observation.actual}</pre>
-                {observation.evidence.map((e) => (
-                  <details key={e.name}>
-                    <summary>{e.name}</summary>
-                    <pre>{e.content}</pre>
-                  </details>
-                ))}
-              </>
-            )}
-            {receipt.output && (
-              <>
-                <strong>{receipt.output.actual}</strong>
-                {receipt.output.checks.map((c) => (
-                  <p key={c.id}>
-                    {c.id} · {term(zh, c.passed ? 'passed' : 'failed')} · {c.observation}
-                  </p>
-                ))}
-                {receipt.output.findings.map((f) => (
-                  <p key={f.id}>
-                    {f.id} · {f.text}
-                  </p>
-                ))}
-              </>
-            )}
-            {receipt.raw && (
-              <details>
-                <summary>{zh ? '回执原文与摘要' : 'Original receipt and digest'}</summary>
-                <code>{receipt.digest}</code>
-                <pre>{receipt.raw}</pre>
-              </details>
-            )}
+            <RawObservation trial={trial} zh={zh} />
             {content.method.kind === 'manual' && (
               <ManualForm
                 view={view}

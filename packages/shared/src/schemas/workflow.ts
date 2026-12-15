@@ -357,7 +357,7 @@ export type WorkflowOutputBinding = z.infer<typeof WorkflowOutputBindingSchema>
 // --- the definition object stored as JSON in workflows.definition ---
 
 export const WorkflowDefinitionSchema = z.object({
-  /** Provenance of a saved candidate, independent of the editable description. */
+  /** Local metadata on persisted candidates. Only the original save supplies it. */
   evaluationSource: z
     .object({
       id: z.string().min(1).check(utf16MaxLength(200)),
@@ -419,7 +419,10 @@ export const WorkflowSelectorNodeSchema = WorkflowNodeSchema.extend({
 })
 export type WorkflowSelectorNode = z.infer<typeof WorkflowSelectorNodeSchema>
 
-export const WorkflowDefinitionSelectorSchema = WorkflowDefinitionSchema.extend({
+// Evaluation links belong to this installation. Keep them out of authoring
+// contracts and portable YAML. A later edit inherits the stored original link.
+const WorkflowAuthoringDefinitionSchema = WorkflowDefinitionSchema.omit({ evaluationSource: true })
+export const WorkflowDefinitionSelectorSchema = WorkflowAuthoringDefinitionSchema.extend({
   nodes: z.array(WorkflowSelectorNodeSchema).default([]),
 })
 export type WorkflowDefinitionSelector = z.infer<typeof WorkflowDefinitionSelectorSchema>
@@ -515,7 +518,7 @@ export const WorkflowNameSchema = WorkgroupNameSchema
 export const CreateWorkflowSchema = z.object({
   name: WorkflowNameSchema,
   description: z.string().default(''),
-  definition: WorkflowDefinitionSchema,
+  definition: WorkflowAuthoringDefinitionSchema,
 })
 export type CreateWorkflow = z.infer<typeof CreateWorkflowSchema>
 
@@ -523,7 +526,7 @@ export const UpdateWorkflowSchema = z
   .object({
     expectedVersion: z.number().int().positive(),
     clientMutationId: WorkflowMutationIdSchema,
-    snapshot: WorkflowDraftSnapshotSchema,
+    snapshot: WorkflowDraftSnapshotSchema.extend({ definition: WorkflowAuthoringDefinitionSchema }),
   })
   .strict()
 export type UpdateWorkflow = z.infer<typeof UpdateWorkflowSchema>

@@ -32,7 +32,7 @@ import {
 } from './ReviewMaterial'
 import type { EvaluationActions } from './EvaluationWorkspace'
 import { MethodPicker } from './MethodPicker'
-import { ReviewCheckEntry } from './ReviewCheckEntry'
+import { PinnedCheck } from './CheckEvidence'
 import { EvaluationCases } from './EvaluationCases'
 import { evaluationGaps, type EvaluationAnchor, type EvaluationGap } from './evaluationGuidance'
 import {
@@ -600,13 +600,12 @@ export function FrozenSummary({
                 <code>
                   {item.checkRef.id} · {shortDigest(item.checkDigest ?? '')}
                 </code>
-                <ReviewCheckEntry
-                  taskId={item.target.taskId}
+                <PinnedCheck
                   pinned={{
                     repoId: item.target.repoId,
                     id: item.checkRef.id,
                     revision: item.checkRef.revision,
-                    trialId: '',
+                    digest: item.checkDigest,
                   }}
                 />
               </>
@@ -623,13 +622,15 @@ export function FrozenSummary({
               <p>{item.trialEvidence.observedFailure}</p>
               <p>{item.trialEvidence.explanation}</p>
               <p>{item.trialEvidence.evidenceRefs.join(' · ')}</p>
-              <ReviewCheckEntry
-                taskId={item.target.taskId}
+              <PinnedCheck
                 pinned={{
                   repoId: item.target.repoId,
                   id: item.checkRef.id,
                   revision: item.checkRef.revision,
                   trialId: item.trialEvidence.id,
+                  digest: item.checkDigest,
+                  sequence: item.trialEvidence.sequence,
+                  targetDigest: item.trialEvidence.digest,
                 }}
               />
             </details>

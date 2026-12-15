@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/clipboard'
 import { Link } from '@tanstack/react-router'
 import { Pagination, pageCountOf } from '@/components/Pagination'
 import { Segmented } from '@/components/Segmented'
@@ -39,7 +40,6 @@ export interface CheckView {
   check: ReviewCheckDetail
   taskId: string
   revision: number
-  pinned?: boolean
   path: string
   busy: boolean
   command: ReturnType<typeof useReviewCommand>
@@ -81,22 +81,13 @@ export default function ReviewCheckWorkspace({
 }) {
   const zh = useReviewLanguage()
   const { taskId, commentId, docVersionId } = entry
-  const tasks = useReviewTargets({ taskId, source: 'comment' }, !entry.pinned)
+  const tasks = useReviewTargets({ taskId, source: 'comment' })
   const [copied, setCopied] = useState(false)
   const citation = [taskId, docVersionId, commentId].filter(Boolean).join(' · ')
   const copyRef = (
     <div className="review-experiment__bar">
       <code>{citation}</code>
-      <button
-        type="button"
-        className="btn"
-        onClick={() =>
-          void navigator.clipboard
-            ?.writeText(citation)
-            .then(() => setCopied(true))
-            .catch(() => setCopied(false))
-        }
-      >
+      <button type="button" className="btn" onClick={() => void copyText(citation).then(setCopied)}>
         {copied ? (zh ? '已复制' : 'Copied') : zh ? '复制出处' : 'Copy reference'}
       </button>
       <Link to="/tasks" target="_blank">
@@ -104,9 +95,7 @@ export default function ReviewCheckWorkspace({
       </Link>
     </div>
   )
-  const repos = entry.pinned
-    ? [{ id: entry.pinned.repoId, name: entry.pinned.repoId }]
-    : (tasks.data?.items[0]?.repos ?? [])
+  const repos = tasks.data?.items[0]?.repos ?? []
   const [repo, setRepo] = useState(initial?.repoId ?? '')
   const repoId = repo || (repos.length === 1 ? repos[0]!.id : '')
   const [id, setId] = useState(initial?.id ?? '')
@@ -200,7 +189,6 @@ export default function ReviewCheckWorkspace({
         check,
         path,
         taskId,
-        pinned: !!entry.pinned,
         revision: revision ?? check.editHead,
         send,
         busy: command.busy,
@@ -237,7 +225,7 @@ export default function ReviewCheckWorkspace({
         }
         footer={
           <>
-            {!!id && !entry.pinned && (
+            {!!id && (
               <button type="button" className="btn" onClick={home} disabled={command.busy}>
                 {commentId
                   ? zh
@@ -540,7 +528,7 @@ export default function ReviewCheckWorkspace({
                 </>
               )}
               {id &&
-                (record.error && (!check || entry.pinned) ? (
+                (record.error && !check ? (
                   <ErrorBanner
                     message={
                       zh
@@ -552,16 +540,6 @@ export default function ReviewCheckWorkspace({
                   />
                 ) : !view || !check ? (
                   <LoadingState />
-                ) : entry.pinned &&
-                  (check.repoId !== entry.pinned.repoId ||
-                    !check.revisions.some((r) => r.revision === entry.pinned!.revision) ||
-                    (entry.pinned.trialId &&
-                      !check.trials.some((t) => t.id === entry.pinned!.trialId))) ? (
-                  <NoticeBanner tone="warning">
-                    {zh
-                      ? '无法读取指定修订或试用，仍可核对冻结清单。'
-                      : 'The pinned revision or trial is unavailable. The manifest is retained.'}
-                  </NoticeBanner>
                 ) : (
                   <>
                     <div className="review-experiment__actions">

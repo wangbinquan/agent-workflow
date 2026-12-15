@@ -368,7 +368,7 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
       'href',
       '/workflows/' + savedWorkflow.id,
     )
-    const copy = await api<{ definition: unknown; version: number }>(
+    const copy = await api<{ definition: Record<string, unknown>; version: number }>(
       '/api/workflows/' + savedWorkflow.id,
     )
     const renamed = await fetch(daemon.baseUrl + '/api/workflows/' + savedWorkflow.id, {
@@ -378,7 +378,11 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
         expectedVersion: copy.version,
         clientMutationId: '0' + randomUUID().replaceAll('-', '').toUpperCase().slice(0, 25),
         snapshot: {
-          definition: copy.definition,
+          // Editing can neither lose nor replace the original pinned report.
+          definition: {
+            ...copy.definition,
+            evaluationSource: { id: 'unrelated', report: 20, variant: 'C' },
+          },
           name: copyName + '-renamed',
           description: 'Edited by the new owner',
         },

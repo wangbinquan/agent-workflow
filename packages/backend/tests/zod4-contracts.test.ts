@@ -6,7 +6,13 @@ import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { ResourceDisplayNameSchema } from '@agent-workflow/shared'
+import {
+  ResourceDisplayNameSchema,
+  CreateWorkflowSchema,
+  UpdateWorkflowSchema,
+  WorkflowDefinitionSchema,
+  WorkflowDefinitionSelectorSchema,
+} from '@agent-workflow/shared'
 import { errorHandler } from '../src/platform/http/errorResponse'
 import { parseOr422 } from '../src/modules/development-automation/application/commands/commandInput'
 import { parseEmployeeInput } from '../src/modules/digital-employee/application/inputValidation'
@@ -69,6 +75,23 @@ function normalizeJsonSchema(value: unknown): unknown {
 }
 
 describe('Zod 4 API and schema contracts', () => {
+  test('RFC-703 candidate source survives local reads but is not an authorable MCP field or a portable reference', () => {
+    const evaluationSource = { id: 'original', report: 3, variant: 'B' } as const
+    const definition = { $schema_version: 7, inputs: [], nodes: [], edges: [], evaluationSource }
+    const snapshot = { name: 'Check', description: '', definition }
+    expect(WorkflowDefinitionSchema.parse(definition).evaluationSource).toEqual(evaluationSource)
+    expect(WorkflowDefinitionSelectorSchema.parse(definition)).not.toHaveProperty(
+      'evaluationSource',
+    )
+    expect(CreateWorkflowSchema.parse(snapshot).definition).not.toHaveProperty('evaluationSource')
+    expect(
+      UpdateWorkflowSchema.parse({
+        snapshot,
+        expectedVersion: 1,
+        clientMutationId: '01JM0000000000000000000001',
+      }).snapshot.definition,
+    ).not.toHaveProperty('evaluationSource')
+  })
   test('resource, graph and tool schemas retain their recorded normalized contracts', () => {
     const schemas: Record<string, unknown> = {}
     for (const kind of KINDS_WITH_BODY_SCHEMAS) {
@@ -92,12 +115,6 @@ describe('Zod 4 API and schema contracts', () => {
     )
     expect(actual).toEqual({
       ...zod3SchemaDigests,
-      // RFC-703 adds the optional pinned source to the editable workflow definition.
-      // Legacy definitions still round-trip without this field.
-      'resource/workflows/create':
-        'e02bdac270848fa59121c0f5582e9a43852ec0d244de9874b6513625204805ed',
-      'resource/workflows/update':
-        '3f2bf4d9f2feded6308cf96dc4421f9c7c470a9b0d9190d78e6fbca5b1f818a2',
       // RFC-396 H5 adds this tool after the Zod migration; all 75 historical digests stay intact.
       'tool/review_graph_limitations':
         '29772ea84af016441b4347043d9e816b4bbb4215e6e11516800e46cedfb38026',

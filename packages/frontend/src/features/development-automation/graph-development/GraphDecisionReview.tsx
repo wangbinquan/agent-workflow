@@ -9,7 +9,7 @@ import type {
   GraphWatchChange,
   GraphDesignDocument,
 } from '@agent-workflow/shared'
-import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
+import { PinnedCheck } from '@/features/review-experiments/CheckEvidence'
 import { api } from '@/api/client'
 import { Dialog } from '@/components/Dialog'
 import { NoticeBanner } from '@/components/NoticeBanner'
@@ -491,10 +491,7 @@ export function EditDecision({
 export function WatchSource({ value, repository }: { value: string; repository: string }) {
   const match = /\[review-check\/([^/]+)\/(\d+)\/[^/\]]+\]$/.exec(value)
   return match ? (
-    <ReviewCheckEntry
-      taskId=""
-      pinned={{ repoId: repository, id: match[1]!, revision: Number(match[2]), trialId: '' }}
-    />
+    <PinnedCheck pinned={{ repoId: repository, id: match[1]!, revision: Number(match[2]) }} />
   ) : null
 }
 

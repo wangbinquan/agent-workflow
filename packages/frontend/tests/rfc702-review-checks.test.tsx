@@ -18,6 +18,8 @@ import {
 } from '@agent-workflow/shared'
 import { CheckEffects, CheckTrialPanel } from '@/features/review-experiments/CheckTrials'
 import type { CheckView } from '@/features/review-experiments/ReviewCheckWorkspace'
+import { api } from '@/api/client'
+import { PinnedCheck } from '@/features/review-experiments/CheckEvidence'
 import { ReviewCheckEntry } from '@/features/review-experiments/ReviewCheckEntry'
 import { CheckEditor, withSuggestions } from '@/features/review-experiments/CheckEditor'
 import { MaterialSummary, term } from '@/features/review-experiments/ReviewMaterial'
@@ -95,6 +97,63 @@ function fixture(zh = true) {
   }
   return { view, trial }
 }
+test('pinned review evidence checks the original revision and digest without opening the editor or falling back to the latest', async () => {
+  const { view } = fixture()
+  const original = {
+    ...view.check.revisions[0]!,
+    digest: 'one-digest',
+    events: [],
+    author: 'reviewer',
+    createdAt: 10,
+    parent: null,
+  }
+  const latest = { ...original, revision: 2, content: { ...original.content, name: 'later edit' } }
+  const data = {
+    ...view.check,
+    repoId: 'repo',
+    sources: [],
+    revisions: [original, latest],
+    editHead: 2,
+    activeRevision: 2,
+  }
+  const get = vi.spyOn(api, 'get').mockResolvedValue(data)
+  try {
+    const pin = { repoId: 'repo', id: 'one', revision: 1, digest: 'one-digest' }
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <PinnedCheck pinned={pin} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /v1/ }))
+    expect(await screen.findByRole('heading', { name: 'delivery · v1' })).toBeTruthy()
+    expect(screen.queryByText('later edit')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    cleanup()
+    for (const changed of [
+      { digest: 'different' },
+      { revision: 7 },
+      { trialId: 'one~attempt', targetDigest: 'mismatch' },
+      { trialId: 'one~attempt', sequence: 3 },
+    ]) {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <PinnedCheck pinned={{ ...pin, ...changed }} />
+        </QueryClientProvider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: /v[17]/ }))
+      expect(
+        await screen.findByText(/无法读取指定修订|pinned revision or trial is unavailable/),
+      ).toBeTruthy()
+      expect(screen.queryByText('later edit')).toBeNull()
+      expect(screen.queryByText('delivery')).toBeNull()
+      cleanup()
+    }
+  } finally {
+    get.mockRestore()
+  }
+})
+
 test('a late suggestion keeps newer check state, never shortens the history or crosses checks', () => {
   const { view } = fixture()
   const current = { ...view.check, version: 3, editHead: 2, suggestions: [] }

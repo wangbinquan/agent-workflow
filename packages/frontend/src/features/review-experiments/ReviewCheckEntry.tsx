@@ -8,7 +8,6 @@ export interface CheckEntryProps {
   docVersionId?: string
   commentId?: string
   pending?: boolean
-  pinned?: CheckLocation
 }
 export interface CheckLocation {
   repoId: string
@@ -33,9 +32,8 @@ export function ReviewCheckEntry(props: CheckEntryProps) {
   const key = ['review-check', props.taskId, props.docVersionId, props.commentId].join('/')
   const trigger = useRef<HTMLButtonElement>(null)
   const [initial] = useState(() => restore(key))
-  const [open, setOpen] = useState(!props.pinned && !!initial)
+  const [open, setOpen] = useState(!!initial)
   const keep = (loc: CheckLocation | null) => {
-    if (props.pinned) return
     try {
       if (loc) window.sessionStorage.setItem(key, JSON.stringify(loc))
       else window.sessionStorage.removeItem(key)
@@ -62,28 +60,20 @@ export function ReviewCheckEntry(props: CheckEntryProps) {
           setOpen(true)
         }}
       >
-        {props.pinned
-          ? (props.pinned.trialId
-              ? zh
-                ? '查看试用 v'
-                : 'View trial v'
-              : zh
-                ? '查看冻结检查 v'
-                : 'View check v') + props.pinned.revision
-          : props.commentId
-            ? zh
-              ? '下次也检查'
-              : 'Check next time'
-            : zh
-              ? '同仓检查'
-              : 'Repository checks'}
+        {props.commentId
+          ? zh
+            ? '下次也检查'
+            : 'Check next time'
+          : zh
+            ? '同仓检查'
+            : 'Repository checks'}
       </button>
       {open && (
         <Suspense fallback={<LoadingState size="compact" />}>
           <Workspace
             entry={props}
             trigger={trigger}
-            initial={props.pinned ?? restore(key)}
+            initial={restore(key)}
             keep={keep}
             close={() => {
               keep(null)

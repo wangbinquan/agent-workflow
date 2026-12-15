@@ -3,6 +3,7 @@ import {
   CreateWorkflowSchema,
   DeleteWorkflowSchema,
   UpdateWorkflowSchema,
+  WorkflowDefinitionSchema,
   type DeleteWorkflow,
   type Workflow,
 } from '@agent-workflow/shared'
@@ -112,7 +113,11 @@ export function createWorkflowApplication(deps: WorkflowApplicationDependencies)
 
   const commands = Object.freeze({
     async create(authority: WorkflowOperationContext, input: CreateWorkflowCatalogInput) {
-      const parsed = CreateWorkflowSchema.safeParse(jsonOrEmpty(input.submission.body))
+      // The in-app candidate save includes its report reference. Generic
+      // authoring clients continue to describe only the editable fields.
+      const parsed = CreateWorkflowSchema.extend({
+        definition: WorkflowDefinitionSchema,
+      }).safeParse(jsonOrEmpty(input.submission.body))
       if (!parsed.success) {
         throw new ValidationError('workflow-invalid', 'invalid workflow payload', {
           issues: parsed.error.issues,
@@ -140,7 +145,14 @@ export function createWorkflowApplication(deps: WorkflowApplicationDependencies)
       const current = await loadVisible(authority, input.id)
       deps.policy.assertMutable(current)
       await deps.access.requireResourceEdit(authority, current)
-      return deps.repository.update(authority, current.id, parsed.data)
+      const { evaluationSource } = current.definition
+      if (!evaluationSource) return deps.repository.update(authority, current.id, parsed.data)
+      const { snapshot } = parsed.data
+      const definition = { ...snapshot.definition, evaluationSource }
+      return deps.repository.update(authority, current.id, {
+        ...parsed.data,
+        snapshot: { ...snapshot, definition },
+      })
     },
     async delete(
       authority: WorkflowOperationContext,

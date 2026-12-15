@@ -399,11 +399,25 @@ export async function compareDesignComment(
     .click()
   await page.getByRole('button', { name: 'View check v2' }).press('Enter')
   const pinned = page.getByRole('dialog').last()
-  await expect(pinned.getByRole('combobox', { name: 'View revision' })).toContainText('v2')
+  await expect(pinned.getByRole('heading', { name: content.name + ' · v2' })).toBeVisible()
+  await expect(pinned.getByRole('button', { name: 'Save draft' })).toHaveCount(0)
   await expect(pinned.getByRole('link', { name: /Review document v/ })).toHaveAttribute(
     'href',
     new RegExp('/reviews/' + reviewId + '\\?version='),
   )
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tab', { name: 'Manifest', exact: true })).toBeVisible()
+  await page.locator('summary').filter({ hasText: 'Selected trial and judgment' }).click()
+  await page.getByRole('button', { name: 'View trial v2' }).press('Enter')
+  await expect(pinned.getByRole('heading', { name: content.name + ' · v2' })).toBeVisible()
+  // The collapsed raw receipt also contains the observation text.
+  await expect(
+    pinned.getByText('one delivery', { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
+  const evidence = pinned
+    .locator('details')
+    .filter({ has: page.locator('summary', { hasText: /^log$/ }) })
+  await evidence.locator('summary').click()
+  await expect(evidence.getByText('one recipient', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
 }

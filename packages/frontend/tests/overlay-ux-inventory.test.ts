@@ -312,6 +312,8 @@ const OVERLAY_CALLSITES = {
     family: 'workflow-evaluations',
     count: 1,
   },
+  'features/review-experiments/CheckEvidence.tsx': { family: 'review-checks', count: 1 },
+  'features/review-experiments/Reconsideration.tsx': { family: 'review-checks', count: 1 },
   'features/review-experiments/ReviewCheckWorkspace.tsx': { family: 'review-checks', count: 1 },
   'features/review-experiments/ReviewMaterial.tsx': { family: 'workflow-evaluations', count: 1 },
   // RFC-323: the lane-scoped Adapter resource/binding editor is a compact

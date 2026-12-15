@@ -52,7 +52,6 @@ import {
   ReviewNodeSchema,
   ScriptNodeSchema,
   UploadInputSchema,
-  WorkflowDefinitionSchema,
   WorkflowEdgeSchema,
   WorkflowInputSchema,
   WorkflowNodeSchema,
@@ -376,7 +375,9 @@ export const INTENT_PLATFORM_FIELD_RECONCILIATION: readonly ReconciliationEntry[
   {
     id: 'workflow.definition',
     resourceType: 'workflow',
-    platform: { paths: ['definition'], schema: WorkflowDefinitionSchema },
+    // Follow the public creation schema just like the root above. A stored
+    // candidate may also have an installation-local, read-only report link.
+    platform: { paths: ['definition'], schema: CreateWorkflowSchema.shape.definition },
     intent: { paths: ['definition'], schema: IntentWorkflowDefinitionSchema },
     renamed: NONE,
     excluded: NONE,

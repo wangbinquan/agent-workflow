@@ -1,6 +1,5 @@
 import { useState, useRef } from 'react'
-import { AttributionChip } from '@/components/AttributionChip'
-import { useUserLookup } from '@/hooks/useUserLookup'
+import { CheckSources, fieldText, textFields, type TextKey, VersionFacts } from './CheckEvidence'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   missingReviewFields,
@@ -8,11 +7,9 @@ import {
   type ReviewCheckContent,
   type ReviewCheckSummary,
   type ReviewCheckDetail,
-  type ReviewCheckRevision,
 } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { Card } from '@/components/Card'
-import { Link } from '@tanstack/react-router'
 import { Reconsideration } from './Reconsideration'
 import { EvaluationEntry } from './EvaluationEntry'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -30,78 +27,9 @@ import {
   useArchivedComment,
 } from './ArchivedCommentPicker'
 import { MethodPicker } from './MethodPicker'
-import { readTime, shortDigest, term, useReviewCommand } from './ReviewMaterial'
+import { readTime, term, useReviewCommand } from './ReviewMaterial'
 import type { CheckView } from './ReviewCheckWorkspace'
 
-export const fieldText = {
-  name: ['检查名称', 'Check name'],
-  constraint: ['业务约束', 'Business constraint'],
-  counterexample: ['失败输入或最小反例', 'Failing input or counterexample'],
-  expected: ['应当发生什么', 'Expected behavior'],
-  expectationSource: ['独立预期的出处', 'Independent expectation source'],
-  observed: ['原观察', 'Original observation'],
-  repair: ['修复差异', 'Repair evidence'],
-  applies: ['何时适用', 'Applies when'],
-  exceptions: ['例外条件', 'Exceptions'],
-  method: ['如何检查', 'How to check'],
-  steps: ['人工步骤', 'Steps'],
-  requiredEvidence: ['必传证据', 'Required evidence'],
-} as const
-type TextKey = Exclude<keyof typeof fieldText, 'method' | 'steps' | 'requiredEvidence'>
-const textFields: TextKey[] = [
-  'name',
-  'constraint',
-  'counterexample',
-  'observed',
-  'expected',
-  'expectationSource',
-  'applies',
-  'exceptions',
-  'repair',
-]
-function VersionFacts({
-  value,
-  zh,
-  compare,
-}: {
-  value: ReviewCheckRevision
-  zh: boolean
-  compare?: ReviewCheckContent
-}) {
-  return (
-    <div className="review-experiment__stack">
-      <div className="review-experiment__meta">
-        v{value.revision} · {value.author} · {readTime(value.createdAt)} ·{' '}
-        <code>{shortDigest(value.digest)}</code>
-      </div>
-      {textFields.map((k) => (
-        <div key={k} className="review-experiment__row">
-          <strong>
-            {fieldText[k][zh ? 0 : 1]}{' '}
-            {compare && compare[k] !== value.content[k] ? (zh ? ' · 有变化' : ' · Changed') : ''}
-          </strong>
-          {value.content[k] || '—'}
-        </div>
-      ))}
-      <strong>{term(zh, value.content.method.kind)}</strong>
-      {value.content.method.kind === 'workflow' ? (
-        <code>
-          {value.content.method.workflow.id} · v{value.content.method.workflow.revision}
-        </code>
-      ) : value.content.method.kind === 'manual' ? (
-        <pre>{value.content.method.steps + '\n' + value.content.method.requiredEvidence}</pre>
-      ) : null}
-      {value.content.references.map((r) => (
-        <code key={r}>{r}</code>
-      ))}
-      {value.events.map((e, i) => (
-        <span key={i}>
-          {term(zh, e.state)} · {e.actor} · {readTime(e.at)} {e.reason}
-        </span>
-      ))}
-    </div>
-  )
-}
 // Suggestions are append-only. A delayed response can carry older revisions,
 // trials or decisions, so only take a longer suggestion history for this check.
 export function withSuggestions(current: ReviewCheckDetail, response: ReviewCheckDetail) {
@@ -113,7 +41,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   const { zh, check, path, send, busy, setDirty, pick, revision } = view
   // A saved draft can acquire a newer head during a refetch. Keep the mounted
   // editor and its base until the author explicitly reconciles the two.
-  const [followHead] = useState(() => !view.pinned && revision === check.editHead)
+  const [followHead] = useState(() => revision === check.editHead)
   const selected =
     check.revisions.find((r) => r.revision === (followHead ? check.editHead : revision)) ??
     check.revisions.at(-1)!
@@ -131,8 +59,6 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   const dirty = JSON.stringify(base.content) !== JSON.stringify(draft)
   const changed = savingVersion !== check.version || base.revision !== selected.revision
   const missing = missingReviewFields(draft)
-  const source = check.sources[0]
-  const authors = useUserLookup(check.sources.map((s) => s.comment.author))
   const suggestion = useReviewCommand()
   const client = useQueryClient()
   const execution = useExecutionAvailability('memory')
@@ -236,50 +162,7 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
   }
   return (
     <div className="review-experiment__stack" ref={form} inert={busy} aria-busy={busy}>
-      {source && (
-        <Card title={zh ? '来源与上下文' : 'Source and context'}>
-          {check.sources.map((s) => (
-            <div className="review-experiment__row" key={s.docVersionId + '/' + s.commentId}>
-              <strong>{s.comment.commentText}</strong>
-              <blockquote className="review-experiment__quote">{s.excerpt}</blockquote>
-              <span className="review-experiment__meta">
-                {s.target.name} · v{s.versionIndex} · {term(zh, s.decision)} ·{' '}
-                <AttributionChip
-                  userId={s.comment.author}
-                  user={authors.get(s.comment.author)}
-                  role={s.comment.authorRole}
-                />
-                {s.comment.anchor.sectionPath && <> · {s.comment.anchor.sectionPath}</>}
-              </span>
-              <div className="review-experiment__bar">
-                <Link target="_blank" to="/tasks/$id" params={{ id: s.taskId }}>
-                  {zh ? '原任务' : 'Source task'}
-                </Link>
-                {s.nodeRunId && (
-                  <Link
-                    target="_blank"
-                    to="/reviews/$nodeRunId"
-                    params={{ nodeRunId: s.nodeRunId }}
-                    search={{ version: s.docVersionId }}
-                  >
-                    {zh ? '原评语所在文档 v' : 'Review document v'}
-                    {s.versionIndex}
-                  </Link>
-                )}
-              </div>
-              <details className="review-experiment__meta">
-                <summary>{zh ? '查看来源编号' : 'Source references'}</summary>
-                <p>
-                  {zh ? '检视文档' : 'Review document'} · <code>{s.docVersionId}</code>
-                </p>
-                <p>
-                  {zh ? '评语' : 'Comment'} · <code>{s.commentId}</code>
-                </p>
-              </details>
-            </div>
-          ))}
-        </Card>
-      )}
+      <CheckSources check={check} zh={zh} />
       <div className="review-experiment__fields">
         <Field group label={zh ? '查看修订' : 'View revision'}>
           <Select
