@@ -1,6 +1,6 @@
 # RFC-705 Implementation Plan
 
-- **状态**: In Progress (2026-12-15)
+- **状态**: Done (2026-12-15; 详见 [acceptance.md](./acceptance.md))
 - **修订**: v3（已对齐设计门 r1/r2 全部修订清单）
 - **关联**: [proposal.md](./proposal.md) | [design.md](./design.md)
 - **硬规则**: 严格遵循 `AGENTS.md`——先完成 Phase 0 设计门，再一次性写完全部 Phase 1–3 生产代码、工作流与测试用例（开发期间仅做读码与静态检查），最后集中进入 Phase 4 功能验证与实现门。
@@ -39,6 +39,6 @@
 - [x] 通过独立只读功能实现门（`research` subagent，0 P0/P1/P2）
 
 ## Phase 5 — 托管 CI 验证、Timings 刷新与关单
-- [ ] 按精确路径提交（不碰 `docs/audit-backlog.md`，带 `Co-Authored-By: Antigravity <noreply@google.com>`），推送 `origin/main`
-- [ ] 托管 Full CI、辅助工作流（`windows-platform`、`visual-regression-nightly`、`ci-timings`）与关键 Nightly 抽验全绿
-- [ ] 回填刷新后的 timings 基线，落档 `acceptance.md`，更新 `proposal.md`/`design.md`/`plan.md`/`design/plan.md`/`STATE.md` 为 `Done` 并推送收口提交确认最终 CI 全绿
+- [x] 按精确路径提交（不碰 `docs/audit-backlog.md`，带 `Co-Authored-By: Antigravity <noreply@google.com>`），推送 `origin/main`
+- [x] 托管 Full CI、辅助工作流（`windows-platform`、`visual-regression-nightly`、`maintenance-soak-nightly`、`ci-timings`）与关键 Nightly（`release-upgrade-nightly`、`e2e-full-nightly`、`backend-full-nightly` 等）验收完成
+- [x] 回填刷新后的 timings 基线，落档 `acceptance.md`，更新 `proposal.md`/`design.md`/`plan.md`/`design/plan.md`/`STATE.md` 为 `Done` 并推送收口提交确认最终 CI 全绿

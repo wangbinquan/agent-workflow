@@ -1,6 +1,6 @@
 # RFC-705 Technical Design: 后 RFC-704 CI 第五波零防护降级二进制瘦身、全链路调度与深度用例合并
 
-- **状态**: In Progress (2026-12-15)
+- **状态**: Done (2026-12-15; 详见 [acceptance.md](./acceptance.md))
 - **修订**: v3（已吸收独立功能设计门 r1 全部 10 P0 / 12 P1 / 4 P2 及 r2 全部 1 P1 / 2 P2 意见）
 - **关联**: [proposal.md](./proposal.md) | [plan.md](./plan.md)
 

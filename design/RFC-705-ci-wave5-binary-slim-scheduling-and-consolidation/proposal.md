@@ -1,6 +1,6 @@
 # RFC-705: 后 RFC-704 CI 第五波零防护降级二进制瘦身、全链路调度与深度用例合并
 
-- **状态**: In Progress (2026-12-15)
+- **状态**: Done (2026-12-15; `69b8b871a` / `1172cde2a`; Full CI `49492342719`, `ci-timings` `49493620451` / `49497006257` / `49497777836`, `release-upgrade-nightly` `49494289493`, `e2e-full-nightly` `49494257070`, `backend-full-nightly` `49494206906`; 设计门 v3 & 实现门 r2 PASS; [acceptance.md](./acceptance.md))
 - **前置**: [RFC-690](../RFC-690-ci-zero-loss-consolidation-and-throughput/proposal.md)（Done）、[RFC-691](../RFC-691-ci-deep-consolidation-and-isolation-recovery/proposal.md)（Done）、[RFC-696](../RFC-696-ci-wave2-scheduling-consolidation-and-harness-pooling/proposal.md)（Done）、[RFC-700](../RFC-700-ci-wave3-scheduling-nightly-and-consolidation/proposal.md)（Done）、[RFC-704](../RFC-704-ci-wave4-cold-boot-scheduling-and-consolidation/proposal.md)（Done）
 - **基线**: `origin/main` `d6c34e68d`（Standard CI `49449061894` `8m23s`，Full CI `49434206920` `10m28s`，Nightly 集群 `e2e-webkit-nightly` `49454694558` `30m34s` / `backend-macos-nightly` `49385136594` `29m02s` 失败 / `release-upgrade-nightly` `49458490226` `24m27s` / `e2e-full-nightly` `13m37s`）
 
