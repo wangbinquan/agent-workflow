@@ -303,7 +303,9 @@ export const COVERAGE_PARITY_LEDGER: readonly string[] = [
   // (identity reused across a session, scratch reuse on PostgreSQL); `rfc626-sqlite-source-identity`
   // is SQLite by nature — data_version and the identity of the file as another process changes or
   // replaces it. Both sides grew; the gap widened by one.
-  'platform/persistence/migration/SourceReader: sqlite 15/13, postgresql 5/5',
+  // RFC-704 (+1 PostgreSQL ref, no drive): `rfc704-ci-wave4-consolidation` checks the batched
+  // sequence-query shape in `postgresqlSourceReader.ts` via `readFileSync`; gap narrows 10 -> 9.
+  'platform/persistence/migration/SourceReader: sqlite 15/13, postgresql 6/5',
   // RFC-395 relocates the existing PostgreSQL DDL compiler (and its old references)
   // alongside the new SQLite compiler; equivalence tests drive both explicit plans.
   // RFC-395 batched epoch-2 copy (+1 PostgreSQL ref): the regression for the
@@ -364,7 +366,8 @@ export const INVERTED_PAIRS: readonly string[] = [
   // RFC-398 design §3.8 / §5 / §7.6: paired bridge plus native WAL witness; §11: one
   // type-only reference from the dual-provider codec-correction regression (see above).
   // RFC-626: 13 vs 4 → 15 vs 5, see the coverage row above.
-  'platform/persistence/migration/SourceReader: 15 vs 5',
+  // RFC-704: 15 vs 5 → 15 vs 6 (+1 PG ref from `rfc704-ci-wave4-consolidation`), gap narrows 10 → 9.
+  'platform/persistence/migration/SourceReader: 15 vs 6',
   // RFC-615: direct SQLite plan/row-bridge coverage compensates the new PG fixture reference; gap stays 25.
   // RFC-626: one type-only PostgreSQL reference more (see above).
   'platform/persistence/schema/Plan: 9 vs 35',

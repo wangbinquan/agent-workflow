@@ -233,9 +233,11 @@ jobs:
             echo "::error::Unexpected source workflow: ${SOURCE_WORKFLOW}"
             exit 1
           fi
-          echo "mode=${mode}" >> "$GITHUB_OUTPUT"
-          echo "has_frontend_timings=${has_frontend_timings}" >> "$GITHUB_OUTPUT"
-          echo "has_migration_timings=${has_migration_timings}" >> "$GITHUB_OUTPUT"
+          {
+            echo "mode=${mode}"
+            echo "has_frontend_timings=${has_frontend_timings}"
+            echo "has_migration_timings=${has_migration_timings}"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
         if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'frontend-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly' || steps.inspect.outputs.has_frontend_timings == 'true' || steps.inspect.outputs.has_migration_timings == 'true'

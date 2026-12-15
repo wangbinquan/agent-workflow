@@ -212,7 +212,7 @@ const code = (path: string, text: string) =>
     '.',
   )
 const count = (body: string, marker: string) => body.split(marker).length - 1
-const walk = walkBackendBoundaryPaths
+const walk = (dir: string): string[] => walkBackendBoundaryPaths(dir)
 const srcPath = (abs: string) => slash(relative(SRC, abs)).replace(/\.[cm]?tsx?$/, '')
 
 /** Top-level declared names (function, class, interface, type alias, enum, const / let). */

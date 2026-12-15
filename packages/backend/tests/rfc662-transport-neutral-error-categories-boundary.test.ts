@@ -69,16 +69,20 @@ const TABLE_FILE = 'platform/http/errorStatus.ts'
 const HANDLER_FILE = 'platform/http/errorResponse.ts'
 const SRC_PREFIX = 'packages/backend/src/'
 
-const BACKEND_UNITS = backendUnits(REPO_ROOT).filter(
-  (unit) => unit.path.endsWith('.ts') && !unit.path.endsWith('.d.ts'),
+const BACKEND_ENTRIES = backendUnits(REPO_ROOT)
+  .filter((unit) => unit.path.endsWith('.ts') && !unit.path.endsWith('.d.ts'))
+  .map(
+    (unit) =>
+      [
+        unit.path.startsWith(SRC_PREFIX) ? unit.path.slice(SRC_PREFIX.length) : unit.path,
+        unit,
+      ] as const,
+  )
+const BACKEND_UNITS = BACKEND_ENTRIES.map(([, unit]) => unit)
+const SOURCES = new Map<string, string>(BACKEND_ENTRIES.map(([rel, unit]) => [rel, unit.text]))
+const PARSED_BY_REL = new Map<string, ts.SourceFile>(
+  BACKEND_ENTRIES.map(([rel, unit]) => [rel, unit.source]),
 )
-const SOURCES = new Map<string, string>()
-const PARSED_BY_REL = new Map<string, ts.SourceFile>()
-for (const unit of BACKEND_UNITS) {
-  const rel = unit.path.startsWith(SRC_PREFIX) ? unit.path.slice(SRC_PREFIX.length) : unit.path
-  SOURCES.set(rel, unit.text)
-  PARSED_BY_REL.set(rel, unit.source)
-}
 
 function parseSource(path: string, text: string): ts.SourceFile {
   const cached = PARSED_BY_REL.get(path)

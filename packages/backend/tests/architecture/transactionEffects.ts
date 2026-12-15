@@ -1386,7 +1386,6 @@ export function scanTransactionEffects(
   const genericTypeOwnerNames = new Set<string>()
   const genericClassNames = new Set<string>()
   const genericFactoryReturnTypes = new Map<string, Set<string>>()
-  const workspaceDeclaredNonCallableTypes = new Set<string>()
   const directlyCallableTypes = new Set<string>()
   const aliasCallabilityDeps = new Map<string, Set<string>>()
   const queriedValueNames = new Set<string>()
@@ -1786,8 +1785,6 @@ export function scanTransactionEffects(
           directlyCallableTypes.add(node.name.text)
         } else if (callability.refs.size > 0) {
           for (const ref of callability.refs) addSetMap(aliasCallabilityDeps, ref, node.name.text)
-        } else {
-          workspaceDeclaredNonCallableTypes.add(node.name.text)
         }
         const keepAliasDeps = hasMappedOrRecordOrIndex(node.type)
         const refs = new Set<string>()
@@ -1801,8 +1798,6 @@ export function scanTransactionEffects(
             })
           }
         }
-      } else if (ts.isEnumDeclaration(node)) {
-        workspaceDeclaredNonCallableTypes.add(node.name.text)
       } else if (
         (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) &&
         node.name !== undefined
@@ -1815,8 +1810,6 @@ export function scanTransactionEffects(
           node.members.some((m) => ts.isCallSignatureDeclaration(m))
         ) {
           directlyCallableTypes.add(node.name.text)
-        } else {
-          workspaceDeclaredNonCallableTypes.add(node.name.text)
         }
         if (node.typeParameters !== undefined && node.typeParameters.length > 0) {
           genericTypeOwnerNames.add(node.name.text)
@@ -2058,13 +2051,7 @@ export function scanTransactionEffects(
   const expandedGenericClasses = expandAliases(genericClassNames, defaultGenericClasses.length > 0)
   // Fixpoint: compute all callable type aliases & callable interfaces transitively (including
   // aliases of external callable types, while excluding pure string/enum/object alias chains).
-  const callableSeedTypes = new Set<string>(directlyCallableTypes)
-  for (const ref of aliasCallabilityDeps.keys()) {
-    if (!workspaceDeclaredNonCallableTypes.has(ref) && !aliasCallabilityDeps.has(ref)) {
-      callableSeedTypes.add(ref)
-    }
-  }
-  const expandedCallableOrAliasTypes = new Set<string>(expandAliases(callableSeedTypes, false))
+  const expandedCallableOrAliasTypes = new Set<string>(expandAliases(directlyCallableTypes, false))
   const callQueue = [...expandedCallableOrAliasTypes]
   while (callQueue.length > 0) {
     const cur = callQueue.pop()!

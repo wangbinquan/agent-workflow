@@ -196,26 +196,12 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: bunx playwright install --with-deps chromium
 
-      - name: Install Playwright system deps (cache hit, Linux only — gated)
-        # Visual regression baselines compare rendered pixels and require the exact Linux
-        # font packages and shared libraries used by Chromium. Check both shared libraries (`ldd`)
-        # and required font families (`fc-list`) before invoking `apt` via `install-deps`.
+      - name: Install Playwright system deps (cache hit, Linux only)
+        # Visual regression baselines compare rendered pixels at a 0.2% threshold and require
+        # Playwright's exact Linux font stack (`fonts-liberation`, `fonts-freefont-ttf`, etc.),
+        # which pre-installed runner fonts (`DejaVu`) do not satisfy pixel-for-pixel.
         if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          chrome_bin=$(find "$PLAYWRIGHT_BROWSERS_PATH" -type f \( -name chrome -o -name chrome-headless-shell \) | head -n 1 || true)
-          needs_deps="false"
-          if [ -z "$chrome_bin" ] || ldd "$chrome_bin" 2>/dev/null | grep -q 'not found'; then
-            needs_deps="true"
-          elif ! command -v fc-list >/dev/null 2>&1 || ! fc-list : family | grep -qiE 'Liberation|DejaVu|Noto'; then
-            needs_deps="true"
-          fi
-          if [ "$needs_deps" = "true" ]; then
-            bunx playwright install-deps chromium
-          else
-            echo "Playwright Linux system libraries and fonts already satisfied; skipping install-deps."
-          fi
+        run: bunx playwright install-deps chromium
 
       - name: Run visual regression spec
         env:

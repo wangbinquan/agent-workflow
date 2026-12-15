@@ -220,7 +220,7 @@ function declared(file: CorpusFile): readonly string[] {
   if (out === undefined) DECLARED.set(file, (out = declaredNames(file.rel, file.text)))
   return out
 }
-const walk = walkBackendBoundaryPaths
+const walk = (dir: string): string[] => walkBackendBoundaryPaths(dir)
 
 /** Top-level declared names (function, class, interface, type alias, enum, const / let). */
 const declaredNames = boundaryDeclaredNames

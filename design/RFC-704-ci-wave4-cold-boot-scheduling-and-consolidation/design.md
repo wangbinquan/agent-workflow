@@ -71,7 +71,7 @@
 - **Nightly 工作流**：
   - `.github/workflows/maintenance-soak-nightly.yml` + `scripts/rfc338-maintenance-soak.ts`：新增 `--prepared-db-cache` 选项与 `zstd` 缓存（key 含 `packages/backend/db/migrations/**`、`packages/backend/db/schema-history/**`、`scripts/perf-seed.ts`、`scripts/perf-corpus.ts`、`scripts/rfc338-maintenance-soak.ts`），复用已 `runSeed + prepareSoakDataset` 后的只读基线拷贝至临时路径执行完整 2×180s 浸泡窗口，并挂载 `backend-cli-bin` 缓存。
   - `.github/workflows/backend-macos-nightly.yml`：补齐 `release-sqlite-templates`、`release-mock-opencode-bin`、`backend-cli-bin` 三件套缓存。
-  - `.github/workflows/visual-regression-nightly.yml`：门控无条件 `playwright install-deps chromium` 并启用 `--workers=2`。
+  - `.github/workflows/visual-regression-nightly.yml`：保留 Linux 缓存命中下的无条件 `playwright install-deps chromium`（保证 0.2% 像素级字体栈一致）并启用 `--workers=2`。
 
 ---
 

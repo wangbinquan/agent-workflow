@@ -739,7 +739,11 @@ export const CORPUS_ENUMERATION_CALLEES: ReadonlySet<string> = new Set([
   'repoTsFiles',
   'buildCanonicalArtifacts',
   'packageSrcUnits',
+  'packageUnits',
   'moduleShapes',
+  // RFC-704 T2a: S15 application-boundary shared corpus helpers (`architecture/applicationBoundaryHelpers.ts`).
+  'backendBoundaryFiles',
+  'walkBackendBoundaryPaths',
   // RFC-700 T3c: frontend shared source corpus helpers (`packages/frontend/tests/helpers/frontendSourceCorpus.ts`).
   'frontendSrcFiles',
   'frontendTsxFiles',
