@@ -59,6 +59,7 @@ export function createReviewRunFacts(
             eq(tasks.catalogVisibility, 'public'),
             isNull(tasks.deletedAt),
             search.taskId ? eq(tasks.id, search.taskId) : undefined,
+            search.taskIds ? inArray(tasks.id, search.taskIds) : undefined,
             search.repoId && !search.repoId.startsWith('local-')
               ? inArray(
                   tasks.id,

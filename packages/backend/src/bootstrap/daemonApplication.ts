@@ -696,6 +696,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     },
     visible: reviewRuns.visible,
     reconcile: reviewRuns.reconcile,
+    snapshot: reviewRuns.target,
     target: async (actor, ref) => (await reviewRuns.target(actor, ref)).target,
     method: async (actor, ref) => (await reviewRuns.method(actor, ref)).method,
     prepare: async (actor, request, ref, example, trialId) =>

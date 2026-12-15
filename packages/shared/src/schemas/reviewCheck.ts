@@ -11,6 +11,8 @@ import {
   ReviewBudgetSchema,
   ReviewMethodRefSchema,
   ReviewTargetRefSchema,
+  type ReviewMethod,
+  type ReviewSample,
   type ReviewTarget,
   type ReviewRunReceipt,
 } from './reviewExperiment'
@@ -250,7 +252,16 @@ export interface ReviewCheckSummary {
   state: ReviewRevisionState
   updatedAt: number
 }
+export interface OriginalCheckReceipt {
+  ref: string
+  name: string
+  candidate: string
+  revision: number
+  at: number
+  actual: string
+}
 export interface ReviewCheckDetail extends ReviewCheckSummary {
+  originalReceipts?: OriginalCheckReceipt[]
   sources: ReviewCheckSource[]
   sourceAvailable: boolean
   revisions: ReviewCheckRevision[]
@@ -300,7 +311,39 @@ export type ReviewTrialPreviewRequest = z.infer<typeof ReviewTrialPreviewSchema>
 export type ReviewTrialRequest = z.infer<typeof ReviewTrialRequestSchema>
 export type ReviewTrialObservation = z.infer<typeof ReviewTrialObservationSchema>
 export type ReviewJudgmentInput = z.infer<typeof ReviewJudgmentSchema>
+export function reviewJudgmentGaps(
+  relation: ReviewTrial['relation'],
+  trial: ReviewTrial,
+  input: Omit<ReviewJudgmentInput, 'requestId'>,
+) {
+  const missing: string[] = []
+  const { classification } = input
+  const usable =
+    trial.receipt.state === 'completed' &&
+    (trial.observation
+      ? trial.observation.result !== 'inconclusive'
+      : trial.receipt.output?.status === 'completed')
+  if (!usable && !['unverified', 'not-applicable', 'design-change'].includes(classification))
+    missing.push('observation')
+  if (!input.confirmed && classification !== 'unverified') missing.push('confirmation')
+  if (classification === 'new-finding') {
+    if (relation !== 'independent') missing.push('independent-target')
+    const failure = trial.observation
+      ? trial.observation.result === 'failed'
+      : trial.receipt.output?.checks.some((c) => !c.passed)
+    if (!failure || !input.observedFailure.trim()) missing.push('observed-failure')
+    if (!input.independentExpectation.trim()) missing.push('independent-expectation')
+    if (!input.originalCheckEvidence.trim() || !input.evidenceRefs.some((s) => s.trim()))
+      missing.push('original-evidence')
+    if (!trial.target.candidate || input.originalCandidate !== trial.target.candidate)
+      missing.push('same-candidate')
+  }
+  return missing
+}
 export interface ReviewTrialPreview {
+  priorTrials: number
+  files?: ReviewSample['files']
+  executionMethod?: ReviewMethod
   priorTrialId?: string
   target: ReviewTarget
   methodDigest: string

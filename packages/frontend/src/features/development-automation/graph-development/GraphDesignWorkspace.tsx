@@ -47,6 +47,7 @@ export function GraphDesignWorkspace({
   caseId,
   canOperate,
   executionAvailable,
+  initialRevision,
   initialSelection,
   initialView,
   deliveryProgress,
@@ -54,6 +55,7 @@ export function GraphDesignWorkspace({
   caseId: string
   canOperate: boolean
   executionAvailable: boolean
+  initialRevision?: number
   initialSelection?: string[]
   initialView?: string
   deliveryProgress?: GraphDeliveryProgress
@@ -71,7 +73,7 @@ export function GraphDesignWorkspace({
     pendingRequests.current.delete(fingerprint)
     return response
   }
-  const [revision, setRevision] = useState('current')
+  const [revision, setRevision] = useState(initialRevision ? String(initialRevision) : 'current')
   const [viewId, setViewId] = useState<string | null>(initialView ?? null)
   const [offset, setOffset] = useState(0)
   const [viewSearch, setViewSearch] = useState('')

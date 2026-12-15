@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type {
   EvaluationCell,
+  EvaluationReport,
   EvaluationDetail,
   EvaluationSample,
   EvaluationSpec,
@@ -34,10 +35,19 @@ import {
   useReviewCommand,
   useReviewExit,
 } from './ReviewMaterial'
-import { evaluationBase, activeStatus, duration, money, label } from './evaluationModel'
+import {
+  reportingBase,
+  evaluationBase,
+  activeStatus,
+  duration,
+  money,
+  label,
+} from './evaluationModel'
 
 type Action = 'stop' | 'finish' | 'resume' | 'retry'
 function Correction({
+  row,
+  rerun,
   zh,
   sample,
   close,
@@ -46,6 +56,8 @@ function Correction({
   error,
 }: {
   zh: boolean
+  row: EvaluationDetail
+  rerun: (draft: EvaluationOracle) => void
   sample: EvaluationSample
   close: () => void
   busy: boolean
@@ -55,6 +67,19 @@ function Correction({
   const [oracle, setOracle] = useState({ ...sample.oracle, version: sample.oracle.version + 1 }),
     [reason, setReason] = useState('')
   const exit = useReviewExit(zh)
+  const current = useQuery({
+    queryKey: ['evaluation-report', row.id, row.owner, { revision: row.version }],
+    queryFn: ({ signal }) =>
+      api.get<EvaluationReport>(
+        reportingBase + '/' + row.id + '/report',
+        { revision: row.version },
+        signal,
+      ),
+  })
+  const report = current.data
+  const affected =
+    report?.rows.filter((s) => s.variant === report.pair[0] && s.caseKey === sample.key && s.paired)
+      .length ?? 0
   return (
     <>
       <Dialog
@@ -74,7 +99,13 @@ function Correction({
               disabled={busy || !reason.trim()}
               onClick={() => save(oracle, reason)}
             >
-              {zh ? '提交并全部重判' : 'Apply and rejudge'}
+              {row.revealed
+                ? zh
+                  ? '修订并补记非盲判断'
+                  : 'Revise for non-blind records'
+                : zh
+                  ? '提交并全部重判'
+                  : 'Apply and rejudge'}
             </button>
           </>
         }
@@ -85,6 +116,23 @@ function Correction({
               ? '同题所有变体都要按新版重判，旧报告仍可查阅。若新判据出现在原输入、文件或提示中，需调整材料后重跑。已解盲后无法补记为盲评。'
               : 'Rejudge every variant of this case. Prior reports remain available. Answers present in the original input, files or prompts require a new run with revised materials. Unblinded reviews cannot become blind.'}
           </NoticeBanner>
+          {report && (
+            <p>
+              {report.pair} ·{' '}
+              {zh ? '修订后首轮可比对数上限' : 'First-pair ceiling immediately after correction'}{' '}
+              {report.complete - affected}/{report.planned}
+            </p>
+          )}
+          {row.revealed && (
+            <NoticeBanner tone="warning">
+              {zh
+                ? '已解盲，这一题只能补记非盲判断，重判后仍为 0 对。需由负责人复制方案重新指定独立复核人。'
+                : 'Revealed. This case will have zero comparable pairs even after rejudging. Only the owner can arrange a new blind run.'}
+              <button type="button" className="btn" onClick={() => rerun(oracle)}>
+                {zh ? '复制重跑并安排独立复核' : 'Copy for independent review'}
+              </button>
+            </NoticeBanner>
+          )}
           <OracleFields
             correction
             zh={zh}
@@ -183,6 +231,21 @@ function Attempts({ zh, cell }: { zh: boolean; cell: EvaluationCell }) {
     </div>
   )
 }
+export function independentCopy(
+  spec: EvaluationSpec,
+  revision: number,
+  zh: boolean,
+  key?: string,
+  draft?: EvaluationOracle,
+): EvaluationSpec {
+  return {
+    ...spec,
+    reviewerId: '',
+    name: ((zh ? '副本' : 'Copy') + ' v' + revision + ' · ' + spec.name).slice(0, 200),
+    datasetRevision: spec.datasetRevision + 1,
+    cases: spec.cases.map((c) => (draft && c.key === key ? { ...c, oracle: draft } : c)),
+  }
+}
 export function EvaluationRun({
   zh,
   user,
@@ -213,11 +276,27 @@ export function EvaluationRun({
     refetchInterval: (q) => (q.state.data && activeStatus(q.state.data.status) ? 2500 : false),
   })
   const reviewers = useUserLookup([result.data?.reviewer])
-  const row = result.data,
+  const latest = result.data
+  const pinned = loc.revision !== undefined && loc.revision !== latest?.version
+  const snapshot = useQuery({
+    queryKey: [...key, loc.revision],
+    enabled: pinned && !!latest,
+    queryFn: ({ signal }) => api.get<EvaluationDetail>(path, { revision: loc.revision }, signal),
+  })
+  const row = pinned ? snapshot.data : latest,
     refresh = () => void result.refetch()
-  if (!row)
+  if (pinned && snapshot.error)
+    return (
+      <>
+        <ErrorBanner error={snapshot.error} onRetry={() => void snapshot.refetch()} />
+        <button type="button" className="btn" onClick={() => move({ ...loc, revision: undefined })}>
+          {zh ? '返回最新版本' : 'Return to latest'}
+        </button>
+      </>
+    )
+  if (!row || !latest)
     return result.error ? <ErrorBanner error={result.error} onRetry={refresh} /> : <LoadingState />
-  const owner = canRun && row.owner === user,
+  const owner = canRun && row.owner === user && !pinned,
     active = activeStatus(row.status)
   const names = {
     stop: zh ? '停止派发' : 'Stop dispatch',
@@ -254,6 +333,8 @@ export function EvaluationRun({
       }
     }
   }
+  const rerun = (draft?: EvaluationOracle) =>
+    copy(independentCopy(row.spec, loc.revision ?? row.version, zh, edit?.key, draft))
   const remaining =
     (zh ? '剩余额度 ' : 'Remaining ') +
     row.remainingTokens.toLocaleString() +
@@ -289,22 +370,13 @@ export function EvaluationRun({
         <button className="btn btn--sm" type="button" onClick={refresh}>
           {zh ? '刷新' : 'Refresh'}
         </button>
-        {owner && (
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={() =>
-              copy({
-                ...row.spec,
-                name: (row.name + (zh ? ' 副本' : ' copy')).slice(0, 200),
-                datasetRevision: row.spec.datasetRevision + 1,
-              })
-            }
-          >
-            {zh ? '复制为新方案' : 'Copy as new plan'}
+        {canRun && row.owner === user && (
+          <button className="btn btn--sm" type="button" onClick={() => rerun()}>
+            {zh ? '复制为新方案' : 'Copy as new plan'} · v{loc.revision ?? row.version}
+            {row.revealed && (zh ? ' · 重新安排独立复核' : ' · Assign independent reviewer')}
           </button>
         )}
-        {user === row.reviewer && (
+        {!pinned && user === row.reviewer && (
           <button
             type="button"
             className="btn"
@@ -325,6 +397,27 @@ export function EvaluationRun({
       </div>
       {result.error && <ErrorBanner error={result.error} onRetry={refresh} />}
       {!edit && command.banner(refresh)}
+      {pinned && (
+        <NoticeBanner tone="info">
+          <strong>
+            {zh ? '固定报告' : 'Pinned report'} v{loc.revision} ·{' '}
+            {zh ? '最新报告' : 'Latest report'} v{latest.version}
+          </strong>
+          {row.preview.samples.map((s, i) => (
+            <div key={s.key}>
+              {s.key} · {zh ? '判据' : 'Oracle'} v{s.oracle.version} ·{' '}
+              {zh ? '最新判据' : 'Latest oracle'} v{latest.preview.samples[i]?.oracle.version}
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => move({ ...loc, revision: undefined })}
+          >
+            {zh ? '切换到最新版' : 'Switch to latest'}
+          </button>
+        </NoticeBanner>
+      )}
       <TabBar
         idPrefix="evaluation-sections"
         ariaLabel={zh ? '评测详情' : 'Evaluation detail'}
@@ -350,7 +443,7 @@ export function EvaluationRun({
           <ReportView
             zh={zh}
             user={user}
-            row={row}
+            row={latest}
             revision={loc.revision}
             filters={loc.filters}
             setFilters={(filters) => move({ ...loc, view: 'report', filters })}
@@ -371,62 +464,64 @@ export function EvaluationRun({
           </>
         ) : (
           <>
-            <Card
-              title={zh ? '执行计划' : 'Execution plan'}
-              actions={
-                owner && (
-                  <>
-                    {['running', 'queued'].includes(row.status) && actions('stop')}
-                    {row.status === 'stopped' && !row.revealed && allowOne && actions('resume')}
-                    {row.status === 'running' &&
-                      !row.inFlight &&
-                      !row.unstarted &&
-                      actions('finish')}
-                  </>
-                )
-              }
-            >
-              <div className="review-experiment__stack">
-                <ProgressBar
-                  label={(zh ? '已结算 ' : 'Settled ') + row.settled + ' / ' + row.planned}
-                  percent={progressPercent(row.settled, row.planned)}
-                  detail={
-                    (zh ? '在途 ' : 'In flight ') +
-                    row.inFlight +
-                    ' · ' +
-                    (zh ? '未开始 ' : 'Unstarted ') +
-                    row.unstarted +
-                    ' · ' +
-                    (zh ? '待复核 ' : 'Pending review ') +
-                    row.pendingReviews
-                  }
-                />
-                <strong>{remaining}</strong>
-                {row.retryable > 0 && (
-                  <NoticeBanner tone="info">
-                    {row.retryable}{' '}
-                    {zh
-                      ? '项可重试。首次尝试全部结束后，请决定是否放弃剩余重试。'
-                      : 'eligible retries. After the first attempts settle, retry or waive outstanding retries.'}
-                  </NoticeBanner>
-                )}
-                {row.stopReason && (
-                  <NoticeBanner tone="info">
-                    {label(zh, row.stopReason)}{' '}
-                    {row.status === 'stopped' &&
-                      (!allowOne || row.revealed) &&
-                      (zh ? '请复制后调整方案。' : 'Copy the plan to make changes.')}
-                  </NoticeBanner>
-                )}
-                {row.cells.some((c) => c.attempts.at(-1)?.receipt.state === 'unverified') && (
-                  <NoticeBanner tone="warning">
-                    {zh
-                      ? '在途任务状态未明，正在核对原任务，不会自动重派。'
-                      : 'Reconciling an uncertain task. It will not be relaunched automatically.'}
-                  </NoticeBanner>
-                )}
-              </div>
-            </Card>
+            {!pinned && (
+              <Card
+                title={zh ? '执行计划' : 'Execution plan'}
+                actions={
+                  owner && (
+                    <>
+                      {['running', 'queued'].includes(row.status) && actions('stop')}
+                      {row.status === 'stopped' && !row.revealed && allowOne && actions('resume')}
+                      {row.status === 'running' &&
+                        !row.inFlight &&
+                        !row.unstarted &&
+                        actions('finish')}
+                    </>
+                  )
+                }
+              >
+                <div className="review-experiment__stack">
+                  <ProgressBar
+                    label={(zh ? '已结算 ' : 'Settled ') + row.settled + ' / ' + row.planned}
+                    percent={progressPercent(row.settled, row.planned)}
+                    detail={
+                      (zh ? '在途 ' : 'In flight ') +
+                      row.inFlight +
+                      ' · ' +
+                      (zh ? '未开始 ' : 'Unstarted ') +
+                      row.unstarted +
+                      ' · ' +
+                      (zh ? '待复核 ' : 'Pending review ') +
+                      row.pendingReviews
+                    }
+                  />
+                  <strong>{remaining}</strong>
+                  {row.retryable > 0 && (
+                    <NoticeBanner tone="info">
+                      {row.retryable}{' '}
+                      {zh
+                        ? '项可重试。首次尝试全部结束后，请决定是否放弃剩余重试。'
+                        : 'eligible retries. After the first attempts settle, retry or waive outstanding retries.'}
+                    </NoticeBanner>
+                  )}
+                  {row.stopReason && (
+                    <NoticeBanner tone="info">
+                      {label(zh, row.stopReason)}{' '}
+                      {row.status === 'stopped' &&
+                        (!allowOne || row.revealed) &&
+                        (zh ? '请复制后调整方案。' : 'Copy the plan to make changes.')}
+                    </NoticeBanner>
+                  )}
+                  {row.cells.some((c) => c.attempts.at(-1)?.receipt.state === 'unverified') && (
+                    <NoticeBanner tone="warning">
+                      {zh
+                        ? '在途任务状态未明，正在核对原任务，不会自动重派。'
+                        : 'Reconciling an uncertain task. It will not be relaunched automatically.'}
+                    </NoticeBanner>
+                  )}
+                </div>
+              </Card>
+            )}
             {row.preview.samples.map((sample) => (
               <Card
                 key={sample.key}
@@ -502,8 +597,10 @@ export function EvaluationRun({
           })
         }}
       />
-      {edit && (
+      {edit && !pinned && (
         <Correction
+          row={row}
+          rerun={rerun}
           zh={zh}
           sample={edit}
           close={() => setEdit(undefined)}

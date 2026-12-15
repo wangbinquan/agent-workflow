@@ -17,7 +17,10 @@ import {
   verificationPlan,
 } from '../../domain/graph-development/verificationPlan'
 import { graphDecisionHistory } from '../../domain/graph-development/decisionHistory'
-import { projectGraphReview } from '../../domain/graph-development/acceptanceReview'
+import {
+  dependencyValue,
+  projectGraphReview,
+} from '../../domain/graph-development/acceptanceReview'
 import type { EvidenceArtifactPort } from '../ports/evidenceArtifacts'
 import { emptyGraphCare, readGraphCare } from './careHistory'
 import type { GraphDesignCommands, GraphDesignDependencies } from './designCommands'
@@ -331,6 +334,11 @@ export function createGraphAcceptanceReview(
           alternatives: action.alternatives,
           revisitWhen: action.revisitWhen,
           dependencyIds: action.dependencyIds,
+          dependencyValues: current.elements
+            .filter((e) => action.dependencyIds.includes(e.id))
+            .map((e) => ({ id: e.id, value: dependencyValue(e) })),
+          sourceTitle: source.title,
+          sourceCaseId: source.caseId,
           paths: action.paths,
           blobs,
           fingerprints,

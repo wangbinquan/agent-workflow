@@ -194,6 +194,11 @@ export const ReviewTargetSearchSchema = z
     repoId: experimentId.optional(),
     q: experimentText(200).optional(),
     before: z.coerce.number().int().positive().optional(),
+    taskIds: z
+      .string()
+      .transform((s) => s.split(','))
+      .pipe(z.array(experimentId).min(1).max(50))
+      .optional(),
   })
   .strict()
 export type ReviewTargetSearch = z.infer<typeof ReviewTargetSearchSchema>

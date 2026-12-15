@@ -95,7 +95,7 @@ export function GraphDesignEvidence({
     obligationId: string
     basisDigest: string
     candidateTreeOid: string
-    result: 'passed' | 'failed'
+    result: 'passed' | 'failed' | 'inconclusive'
     comment: string
   }): Promise<boolean>
   onLocate(id: string): void
@@ -110,7 +110,7 @@ export function GraphDesignEvidence({
   const history = historyJump === jump
   const setHistory = (open: boolean) => setHistoryJump(open ? jump : null)
   const [comment, setComment] = useState('')
-  const [result, setResult] = useState<'passed' | 'failed'>('passed')
+  const [result, setResult] = useState<'' | 'passed' | 'failed' | 'inconclusive'>('')
   const [viewing, setViewing] = useState<string | null>(null)
   const raw = useQuery({
     queryKey: ['graph-evidence-artifacts', document.id, viewing],
@@ -211,7 +211,7 @@ export function GraphDesignEvidence({
                 candidateTreeOid: candidate.candidateTreeOid,
               })
               setComment('')
-              setResult(graphExpectationConfirmed(document, obligation) ? 'passed' : 'failed')
+              setResult('')
             },
           })}
         </div>
@@ -324,9 +324,7 @@ export function GraphDesignEvidence({
                             candidateTreeOid: candidate.candidateTreeOid,
                           })
                           setComment('')
-                          setResult(
-                            graphExpectationConfirmed(document, obligation) ? 'passed' : 'failed',
-                          )
+                          setResult('')
                         }}
                       >
                         {zh ? '记录人工验收' : 'Record acceptance'}
@@ -402,7 +400,7 @@ export function GraphDesignEvidence({
       </Dialog>
       {accepting && (
         <GraphDraftGuard
-          dirty={document.schemaVersion === 2 && (!!comment.trim() || result !== 'passed')}
+          dirty={document.schemaVersion === 2 && (!!comment.trim() || !!result)}
           close={() => setAccepting(null)}
           zh={zh}
         >
@@ -420,12 +418,21 @@ export function GraphDesignEvidence({
                     busy ||
                     !canEdit ||
                     !comment.trim() ||
+                    !result ||
                     !accepting ||
                     acceptanceChanged ||
                     (needsClarification && result === 'passed')
                   }
                   onClick={() => {
-                    if (accepting && !acceptanceChanged && canEdit && !busy && comment.trim())
+                    if (
+                      result &&
+                      !(needsClarification && result === 'passed') &&
+                      accepting &&
+                      !acceptanceChanged &&
+                      canEdit &&
+                      !busy &&
+                      comment.trim()
+                    )
                       void onAccept({
                         obligationId: accepting.obligation.id,
                         basisDigest: accepting.basisDigest,
@@ -486,8 +493,10 @@ export function GraphDesignEvidence({
                     : 'This judgment applies only to this candidate:'}{' '}
                   <code>{accepting?.candidateTreeOid}</code>
                 </p>
-                <Field label={zh ? '结论' : 'Result'}>
+                <Field group required label={zh ? '结论' : 'Result'}>
                   <Select
+                    ariaLabel={zh ? '结论' : 'Result'}
+                    placeholder={zh ? '请选择验收结论' : 'Choose a judgment'}
                     value={result}
                     onChange={setResult}
                     options={[
@@ -497,9 +506,25 @@ export function GraphDesignEvidence({
                         disabled: needsClarification,
                       },
                       { value: 'failed', label: zh ? '未通过' : 'Failed' },
+                      {
+                        value: 'inconclusive',
+                        label: zh ? '证据不足，待补证' : 'Insufficient evidence',
+                      },
                     ]}
                   />
                 </Field>
+                {result && (
+                  <NoticeBanner tone={result === 'passed' ? 'info' : 'warning'}>
+                    {graphStateLabel(result, zh)} ·{' '}
+                    {result === 'passed'
+                      ? zh
+                        ? '仅确认此项，仍需验证候选。'
+                        : 'Only this check will pass. Verify the candidate again.'
+                      : zh
+                        ? '此项继续阻塞交付，请补证或修复后重验。'
+                        : 'Delivery remains blocked. Add evidence or fix and recheck.'}
+                  </NoticeBanner>
+                )}
                 <Field label={zh ? '操作与观察结果' : 'Steps and observations'} required>
                   <TextArea
                     value={comment}

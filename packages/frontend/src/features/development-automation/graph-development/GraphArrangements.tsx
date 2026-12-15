@@ -123,7 +123,107 @@ function SplitChecks({
   const unassigned = parts.filter(
     (_, i) => !mapping[i] || !(mapping[i] === item.id || rows.some((row) => row.id === mapping[i])),
   )
+  const excerpts = (id: string, map = mapping) => parts.filter((_, n) => map[n] === id)
+  function assign(i: number, key: string) {
+    const next = { ...mapping, [i]: key }
+    const reconcile = (id: string, text: string) => {
+      if (id !== key && id !== mapping[i]) return text
+      if (id === mapping[i] && key !== id) {
+        const lines = text.split('\n'),
+          index = lines.findIndex((line) => line.trim() === parts[i])
+        if (index >= 0) {
+          lines.splice(index, 1)
+          return lines.join('\n')
+        }
+      }
+      // Only replace generated text. A handwritten target requires an explicit append.
+      return text === excerpts(id).join('\n') || !text.trim() ? excerpts(id, next).join('\n') : text
+    }
+    setCandidate(reconcile(item.id, candidate))
+    setRows(
+      rows.map((r) => {
+        const statement = reconcile(r.id, r.statement)
+        return statement === r.statement
+          ? r
+          : { ...r, statement, expectation: { ...r.expectation, expected: statement } }
+      }),
+    )
+    setMapping(next)
+    setCovered(false)
+  }
+  const missing = (id: string, text: string) => {
+    const remaining = text.split('\n').map((s) => s.trim())
+    return excerpts(id).filter((part) => {
+      const at = remaining.indexOf(part)
+      if (at < 0) return true
+      remaining.splice(at, 1)
+      return false
+    })
+  }
+  function coverage(id: string, text: string, row?: MrCheck) {
+    const gaps = missing(id, text)
+    const name = row
+      ? factNames[row.verification.fact][zh ? 0 : 1]
+      : zh
+        ? '交付前'
+        : 'Before delivery'
+    const method = row?.verification ?? item.verification
+    const who =
+      method.kind === 'unassigned'
+        ? zh
+          ? '待分配'
+          : 'Unassigned'
+        : method.kind === 'execution' && !method.testRefs.length
+          ? zh
+            ? '待配置测试'
+            : 'Tests required'
+          : method.kind === 'manual'
+            ? method.owner || (zh ? '人工验收' : 'Manual review')
+            : method.kind === 'mr' && method.method === 'manual'
+              ? zh
+                ? '人工观察'
+                : 'Manual observation'
+              : zh
+                ? '自动验证'
+                : 'Automatic verification'
+    return (
+      <>
+        <span className="muted">
+          {name} · {who} · {excerpts(id).join(' / ')}
+        </span>
+        {!!gaps.length && (
+          <NoticeBanner tone="warning">
+            {zh ? '正文缺少原文片段' : 'Missing from the check'} · {gaps.join(' / ')}
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => {
+                const statement = [text, ...gaps].filter(Boolean).join('\n')
+                if (row)
+                  edit({
+                    ...row,
+                    statement,
+                    expectation: { ...row.expectation, expected: statement },
+                  })
+                else setCandidate(statement)
+                setCovered(false)
+              }}
+            >
+              {zh ? '追加缺少的片段' : 'Append missing excerpts'}
+            </button>
+            <p>
+              {zh
+                ? '也可新增一项检查后重新分配片段。'
+                : 'You can also add a check and reassign the excerpts.'}
+            </p>
+          </NoticeBanner>
+        )}
+      </>
+    )
+  }
   const invalid =
+    !!missing(item.id, candidate).length ||
+    rows.some((r) => missing(r.id, r.statement).length > 0) ||
     !candidate.trim() ||
     !rows.length ||
     rows.some(
@@ -184,8 +284,8 @@ function SplitChecks({
             <blockquote>{item.statement}</blockquote>
             <p>
               {zh
-                ? '指定每段原文的去向。若一句包含多个条件，请在下方补全所有检查。'
-                : 'Map each excerpt, then add all checks for any combined conditions.'}
+                ? '逐段分配原文。若同一句有多个条件，可取消后用分号或换行分段。'
+                : 'Assign each excerpt. To split combined conditions, cancel and add semicolons or line breaks.'}
             </p>
             {parts.map((part, i) => (
               <Field group label={part} key={i}>
@@ -200,24 +300,14 @@ function SplitChecks({
                       label: 'MR ' + (i + 1) + ' · ' + factNames[row.verification.fact][zh ? 0 : 1],
                     })),
                   ]}
-                  onChange={(key) => {
-                    setMapping({ ...mapping, [i]: key })
-                    setCovered(false)
-                    if (key === item.id && !candidate) setCandidate(part)
-                    const row = rows.find((r) => r.id === key)
-                    if (row && !row.statement)
-                      edit({
-                        ...row,
-                        statement: part,
-                        expectation: { ...row.expectation, expected: part },
-                      })
-                  }}
+                  onChange={(key) => assign(i, key)}
                 />
               </Field>
             ))}
             <div className="graph-design__diff">
               <section className="graph-design__stack">
                 <strong>{zh ? '候选必验 · 保留原编号' : 'Candidate · original ID'}</strong>
+                {coverage(item.id, candidate)}
                 <Field label={zh ? '交付前检查的内容' : 'Check before delivery'}>
                   <TextArea
                     value={candidate}
@@ -237,6 +327,7 @@ function SplitChecks({
                 <strong>{zh ? '创建 MR 后跟踪' : 'Track after creating the MR'}</strong>
                 {rows.map((row, index) => (
                   <div key={row.id} className="graph-design__stack graph-design__selected">
+                    {coverage(row.id, row.statement, row)}
                     <Field label={'MR ' + (index + 1)}>
                       <TextArea
                         rows={2}

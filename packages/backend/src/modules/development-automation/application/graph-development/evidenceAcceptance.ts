@@ -182,7 +182,7 @@ export function createGraphEvidenceAcceptance(deps: GraphEvidenceAcceptanceDepen
         basisId: string
         candidateTreeOid: string
         obligationIds: string[]
-        result: 'passed' | 'failed'
+        result: 'passed' | 'failed' | 'inconclusive'
         comment: string
       },
       actorUserId: string,

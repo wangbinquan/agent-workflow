@@ -89,14 +89,28 @@ export function mountGraphDesignRoutes(
       tokenAccess: 'allow',
       summary: 'Select a historical design decision and checked references',
     },
-    async (context) =>
-      context.json(
+    async (context) => {
+      const design = await authorize(context, false)
+      const search = context.req.query('title')
+      if (search !== undefined) {
+        const actor = requestPrincipalOf<Actor>(context)
+        return context.json(
+          await graph.queries.designMatches(design, search, (caseId) =>
+            access.authorize(actor, caseId, false).then(
+              () => true,
+              () => false,
+            ),
+          ),
+        )
+      }
+      return context.json(
         await graph.reviews.decisionSource(
-          await authorize(context, false),
+          design,
           await authorizeSource(context, id.parse(context.req.query('sourceId'))),
           z.coerce.number().int().positive().optional().parse(context.req.query('revision')),
         ),
-      ),
+      )
+    },
   )
   registerRoute(
     app,
@@ -593,7 +607,7 @@ export function mountGraphDesignRoutes(
                 basisId: id,
                 candidateTreeOid: id,
                 obligationIds: z.array(id).min(1),
-                result: z.enum(['passed', 'failed']),
+                result: z.enum(['passed', 'failed', 'inconclusive']),
                 comment: z.string().min(1).check(utf16MaxLength(20_000)),
               })
               .strict(),

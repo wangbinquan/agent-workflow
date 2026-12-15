@@ -51,6 +51,13 @@ export function createGraphDesignStore(db: PersistenceDb): GraphDesignStore {
   return {
     find,
     findByCase,
+    async designIndex() {
+      const { developmentDesigns: t } = tablesOf(db)
+      return await db
+        .select({ id: t.id, caseId: t.caseId, revision: t.revision })
+        .from(t)
+        .orderBy(asc(t.id))
+    },
     record,
     async create(identity, revision) {
       await session.transaction(async (tx) => {

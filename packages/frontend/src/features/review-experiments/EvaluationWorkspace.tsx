@@ -68,6 +68,7 @@ export default function EvaluationWorkspace({
   )
   const [returnTo, setReturnTo] = useState('')
   const [editing, setEditing] = useState(!!(entry.origin || entry.checkRef) && !loc)
+  const [sourceLocation, setSourceLocation] = useState<EvaluationLocation | null>(null)
   const [copy, setCopy] = useState<EvaluationSpec>()
   const [busy, setBusy] = useState(false)
   const canRun = usePermission('tasks:execute'),
@@ -89,8 +90,10 @@ export default function EvaluationWorkspace({
     })
   const create = (spec?: EvaluationSpec) => {
     setCopy(spec)
+    const source = spec ? loc : null
+    setSourceLocation(source)
     setLoc(null)
-    keep(null)
+    keep(source)
     setEditing(true)
   }
   const actions = { zh, user, canRun, go: exit.go, busy, setBusy, move, setDirty: exit.setDirty }
@@ -117,6 +120,22 @@ export default function EvaluationWorkspace({
         dismissDisabled={busy}
         footer={
           <>
+            {editing && sourceLocation && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() =>
+                  exit.go(() => {
+                    setCopy(undefined)
+                    move(sourceLocation)
+                  })
+                }
+              >
+                {zh ? '返回来源报告' : 'Return to source report'}{' '}
+                {sourceLocation.revision ? 'v' + sourceLocation.revision : ''}
+              </button>
+            )}
             {(editing || loc) && (
               <button type="button" className="btn" onClick={home} disabled={busy}>
                 {zh ? '返回批次' : 'All evaluations'}
@@ -186,11 +205,13 @@ function Prepare({
         }}
       />
     )
-  const selected = methods.data?.items.find(
-    (m) =>
-      m.id === (entry.workflowId ?? entry.origin?.subjectId) &&
-      (!entry.workflowRevision || entry.workflowRevision === m.revision),
-  )
+  const selected = entry.templateOnly
+    ? undefined
+    : methods.data?.items.find(
+        (m) =>
+          m.id === (entry.workflowId ?? entry.origin?.subjectId) &&
+          (entry.workflowRevision === undefined || entry.workflowRevision === m.revision),
+      )
   const value = copy ?? initialPlan(user, selected, entry.origin)
   if (!copy && ref && check.data) {
     value.cases[0] = importCase(value.cases[0]!, check.data, ref)

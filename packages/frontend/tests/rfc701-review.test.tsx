@@ -108,6 +108,65 @@ function fixture() {
   }
   return { check, document, review }
 }
+test.each([9, 20])(
+  'RFC-701 narrow list of %i checks returns to the exact scenario',
+  async (count) => {
+    const { review, document: doc } = fixture()
+    const row = review.requirements[0]!
+    row.items = Array.from({ length: count }, (_, i) => ({
+      ...row.items[0]!,
+      obligation: { ...row.items[0]!.obligation, id: 'scenario-' + i, statement: '检查项 ' + i },
+    }))
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList)
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <GraphRequirementReview
+            review={review}
+            document={doc}
+            target={review.target}
+            jump={0}
+            bases={[]}
+            onCompare={vi.fn()}
+            compare=""
+            submit={vi.fn()}
+            base="/fixture"
+            zh
+            error={null}
+            busy={false}
+            canEdit
+            canRecord
+            canVerify
+            onLocate={vi.fn()}
+            onBasis={vi.fn()}
+            onVerify={vi.fn()}
+            onEdit={vi.fn()}
+            onRead={vi.fn()}
+            clarify={vi.fn()}
+            actions={{ open: vi.fn(), accept: vi.fn(), showHistory: vi.fn() }}
+          />
+        </QueryClientProvider>,
+      )
+      for (const i of [0, Math.floor(count / 2), count - 1]) {
+        const trigger = screen.getByRole('button', {
+          name: new RegExp('候选 · 检查项 ' + i + '(?![0-9])'),
+        })
+        fireEvent.click(trigger)
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByRole('heading', { name: '检查项 ' + i })),
+        )
+        fireEvent.click(screen.getByRole('button', { name: '返回所选检查' }))
+        expect(document.activeElement).toBe(trigger)
+      }
+    } finally {
+      media.mockRestore()
+    }
+  },
+)
 test('split keeps original text and id, stages are distinct, cancel does not touch draft', () => {
   const { document: doc, check } = fixture()
   const update = vi.fn()

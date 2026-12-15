@@ -921,6 +921,7 @@ function EmployeeCaseDetailPage(): ReactElement {
           {tab === 'design' && data.case.typeRef.typeId === 'graph-development' && (
             <GraphDesignWorkspace
               caseId={caseId}
+              initialRevision={search.designRevision}
               initialSelection={search.designSelection}
               initialView={search.designView}
               canOperate={canInteract && members.data?.canOperate === true}

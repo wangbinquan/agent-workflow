@@ -25,6 +25,25 @@ export function createGraphDesignQueries(
 ) {
   return {
     identity: deps.store.find,
+    async designMatches(id: string, term: string, visible: (caseId: string) => Promise<boolean>) {
+      const current = await deps.commands.document(id)
+      const matches: Array<{ id: string; title: string; revision: number }> = []
+      const query = term.trim().toLocaleLowerCase()
+      for (const entry of await deps.store.designIndex()) {
+        const revision = entry.revision - Number(id === entry.id)
+        if (revision < 1 || !(await visible(entry.caseId))) continue
+        const doc = await deps.commands.document(entry.id, revision).catch(() => null)
+        if (
+          !doc ||
+          doc.repositoryId !== current.repositoryId ||
+          !doc.title.toLocaleLowerCase().includes(query)
+        )
+          continue
+        matches.push({ id: entry.id, title: doc.title, revision })
+        if (matches.length >= 30) break
+      }
+      return matches
+    },
     async evidenceArtifacts(id: string, evidenceId: string) {
       const link = (await deps.store.links(id)).find(
         (link) => link.kind === 'evidence' && link.id === evidenceId,

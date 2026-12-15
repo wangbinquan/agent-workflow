@@ -5,6 +5,7 @@ import type {
   ReviewBudget,
   ReviewMethod,
   ReviewTarget,
+  ReviewSample,
   ReviewTaskOption,
 } from '@agent-workflow/shared'
 import { api, ApiError } from '@/api/client'
@@ -307,7 +308,33 @@ export function RunBudget({
     </div>
   )
 }
-export function MaterialSummary({ target, zh }: { target: ReviewTarget; zh: boolean }) {
+export function FrozenMethod({ method, zh }: { method: ReviewMethod; zh: boolean }) {
+  return (
+    <div className="review-experiment__stack">
+      <strong>
+        {method.name} · v{method.revision}
+      </strong>
+      {method.agents.map((a) => (
+        <div key={a.id}>
+          {a.name} v{a.revision} · {a.model} · {a.runtime} v{a.runtimeRevision}
+        </div>
+      ))}
+      <span>
+        {zh ? '隔离环境 · 空记忆' : 'Isolated environment · Empty memory'} ·{' '}
+        {shortDigest(method.dimensions.environment)}
+      </span>
+    </div>
+  )
+}
+export function MaterialSummary({
+  target,
+  zh,
+  files,
+}: {
+  target: ReviewTarget
+  zh: boolean
+  files?: ReviewSample['files']
+}) {
   return (
     <div className="review-experiment__stack">
       <strong>{target.name}</strong>
@@ -331,6 +358,15 @@ export function MaterialSummary({ target, zh }: { target: ReviewTarget; zh: bool
         {target.files.map((f) => (
           <div key={f.path}>
             {f.path} · {f.bytes} B · <code>{shortDigest(f.digest)}</code>
+            {files?.some((v) => v.path === f.path && v.digest === f.digest) ? (
+              <pre>{files.find((v) => v.path === f.path && v.digest === f.digest)?.content}</pre>
+            ) : (
+              <p>
+                {zh
+                  ? '无法回读此文件，请在原任务候选中核对摘要和正文。'
+                  : 'Contents unavailable. Check the digest and file in the original task candidate.'}
+              </p>
+            )}
           </div>
         ))}
       </details>

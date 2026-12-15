@@ -21,6 +21,12 @@ import { NoticeBanner } from '@/components/NoticeBanner'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
+import {
+  ArchivedCommentPicker,
+  emptySelection,
+  sourceRef,
+  useArchivedComment,
+} from './ArchivedCommentPicker'
 import { MethodPicker } from './MethodPicker'
 import { readTime, shortDigest, term, useReviewCommand } from './ReviewMaterial'
 import type { CheckView } from './ReviewCheckWorkspace'
@@ -535,6 +541,8 @@ export function CheckEditor({ view, go }: { view: CheckView; go: (next: () => vo
         </>
       )}
       <Disposition
+        go={go}
+        key={check.id}
         view={view}
         editable={editing && !dirty && !changed}
         ready={ready}
@@ -547,11 +555,13 @@ function ReviewEvaluationImport({ view }: { view: CheckView }) {
   return <EvaluationEntry checkRef={{ id: view.check.id, revision: view.revision }} />
 }
 function Disposition({
+  go,
   view,
   editable,
   ready,
   applied,
 }: {
+  go: (next: () => void) => void
   view: CheckView
   editable: boolean
   ready: boolean
@@ -559,13 +569,18 @@ function Disposition({
 }) {
   const { check, zh, path, send, busy } = view
   const [action, setAction] = useState('')
-  const [body, setBody] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const body = drafts[action] ?? ''
+  const setBody = (v: string) => setDrafts({ ...drafts, [action]: v })
   const [dest, setDest] = useState('')
   const [kind, setKind] = useState('regression')
   const [reference, setRef] = useState('')
   const [continuing, setContinuing] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [extra, setExtra] = useState({ taskId: '', docVersionId: '', commentId: '' })
+  const [extra, setExtra] = useState(emptySelection)
+  const exact = sourceRef(check.repoId, extra)
+  const archive = useArchivedComment(exact, action === 'link-source')
+  const duplicate = archive.data?.existing
   const [q, setQ] = useState('')
   const matching = useQuery({
     queryKey: ['review-checks', check.repoId, 'merge', q],
@@ -579,6 +594,16 @@ function Disposition({
   })
   const candidates = matching.data?.items.filter((o) => o.status === 'open' && o.id !== check.id)
   const selected = candidates?.find((r) => r.id === dest)
+  const destination = useQuery({
+    queryKey: ['review-check', dest],
+    enabled: action === 'merge' && !!selected,
+    queryFn: ({ signal }) =>
+      api.get<ReviewCheckDetail>(
+        '/api/review-checks/' + encodeURIComponent(dest),
+        undefined,
+        signal,
+      ),
+  })
   const actions: Record<string, string> = zh
     ? {
         'needs-evidence': '待补证',
@@ -619,7 +644,7 @@ function Disposition({
       action === 'merge'
         ? { destination: dest, reason: body }
         : action === 'link-source'
-          ? { source: { ...extra, repoId: check.repoId } }
+          ? { source: exact }
           : action === 'handoff'
             ? {
                 kind,
@@ -637,7 +662,8 @@ function Disposition({
     if (result) {
       applied(result.version)
       setAction('')
-      setBody('')
+      setDrafts({})
+      setExtra(emptySelection)
       setDest('')
       setRef('')
       view.setDirty(false)
@@ -762,11 +788,52 @@ function Disposition({
                         />
                       </Field>
                     )}
-                    {selected && (
-                      <div>
-                        {selected.name} · {selected.source.taskId} · {selected.source.commentId}
-                      </div>
-                    )}
+                    {selected &&
+                      (destination.error ? (
+                        <ErrorBanner
+                          error={destination.error}
+                          onRetry={() => void destination.refetch()}
+                        />
+                      ) : !destination.data ? (
+                        <LoadingState size="compact" />
+                      ) : (
+                        <div className="review-experiment__split">
+                          {[check, destination.data].map((v, i) => (
+                            <Card
+                              key={v.id}
+                              title={
+                                (i
+                                  ? zh
+                                    ? '合并目标'
+                                    : 'Destination'
+                                  : zh
+                                    ? '当前检查'
+                                    : 'Current check') +
+                                ' · ' +
+                                v.name
+                              }
+                            >
+                              <p>
+                                {term(zh, v.state)} · {zh ? '生效版本' : 'Active revision'}{' '}
+                                {v.activeRevision ? 'v' + v.activeRevision : '—'} ·{' '}
+                                {zh ? '试用' : 'Trials'} {v.trials.length}
+                              </p>
+                              <strong>
+                                {
+                                  v.revisions.find(
+                                    (r) => r.revision === (v.activeRevision ?? v.editHead),
+                                  )?.content.constraint
+                                }
+                              </strong>
+                              {v.sources.map((s) => (
+                                <p key={s.commentId}>
+                                  {s.target.name} · v{s.versionIndex} · {s.comment.commentText}
+                                </p>
+                              ))}
+                            </Card>
+                          ))}
+                        </div>
+                      ))}
                   </>
                 )}
                 {action === 'handoff' && (
@@ -802,26 +869,35 @@ function Disposition({
                   </>
                 )}
                 {action === 'link-source' ? (
-                  <div className="review-experiment__fields">
-                    {(['taskId', 'docVersionId', 'commentId'] as const).map((key, i) => (
-                      <Field
-                        key={key}
-                        label={
-                          (zh
-                            ? ['任务 ID', '文档版本 ID', '评论 ID']
-                            : ['Task ID', 'Document version ID', 'Comment ID'])[i]!
-                        }
+                  <>
+                    <ArchivedCommentPicker
+                      zh={zh}
+                      repoId={check.repoId}
+                      value={extra}
+                      change={(v) => {
+                        setExtra(v)
+                        view.setDirty(true)
+                      }}
+                    />
+                    {archive.isLoading && <LoadingState size="compact" />}
+                    {archive.error && (
+                      <ErrorBanner error={archive.error} onRetry={() => void archive.refetch()} />
+                    )}
+                    {archive.data && (
+                      <blockquote className="review-experiment__quote">
+                        {archive.data.source.excerpt}
+                      </blockquote>
+                    )}
+                    {duplicate && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => go(() => view.pick(duplicate.id, 'edit'))}
                       >
-                        <TextInput
-                          value={extra[key]}
-                          onChange={(v) => {
-                            setExtra({ ...extra, [key]: v })
-                            view.setDirty(true)
-                          }}
-                        />
-                      </Field>
-                    ))}
-                  </div>
+                        {zh ? '查看已有检查' : 'View existing check'} · {duplicate.name}
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <Field
                     label={
@@ -850,10 +926,9 @@ function Disposition({
                   className="btn"
                   disabled={
                     busy ||
-                    (action === 'link-source'
-                      ? Object.values(extra).some((v) => !v.trim())
-                      : !body.trim()) ||
-                    (action === 'merge' && !selected)
+                    (action === 'link-source' ? !archive.data || !!duplicate : !body.trim()) ||
+                    (action === 'merge' &&
+                      (!selected || !destination.data || destination.data.status !== 'open'))
                   }
                   onClick={() => setConfirm(true)}
                 >
@@ -871,8 +946,32 @@ function Disposition({
                       <strong>
                         {check.name} · v{check.editHead}
                       </strong>
-                      {selected?.name}
-                      {body}
+                      <span>
+                        {actions[action]} · {zh ? '已有试用' : 'Existing trials'}{' '}
+                        {check.trials.length}
+                      </span>
+                      {action === 'merge' && destination.data && (
+                        <span>
+                          → {destination.data.name} · v
+                          {destination.data.activeRevision ?? destination.data.editHead} ·{' '}
+                          {zh
+                            ? '目标试用将重新核对来源'
+                            : 'Destination trials will be checked against merged sources'}{' '}
+                          {destination.data.trials.length}
+                        </span>
+                      )}
+                      {action === 'link-source' && archive.data && (
+                        <p>
+                          {archive.data.source.target.name} · v{archive.data.source.versionIndex} ·{' '}
+                          {archive.data.source.comment.commentText}
+                        </p>
+                      )}
+                      {action === 'handoff' && (
+                        <span>
+                          {kinds[kind]} · {kind !== 'memory' && reference}
+                        </span>
+                      )}
+                      {action !== 'link-source' && <p>{body}</p>}
                       {['disable', 'merge'].includes(action) && (
                         <>
                           <p>

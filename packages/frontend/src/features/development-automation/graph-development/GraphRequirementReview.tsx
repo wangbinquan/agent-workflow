@@ -181,6 +181,7 @@ export function GraphRequirementReview(props: Props) {
   const [observation, setObservation] = useState<{ target: Binding; item: GraphReviewItem } | null>(
     null,
   )
+  const materialTrigger = useRef<HTMLButtonElement>(null)
   const [original, setOriginal] = useState<{
     kind: 'mr-observations' | 'checked-files'
     id: string
@@ -196,6 +197,8 @@ export function GraphRequirementReview(props: Props) {
       ),
   })
   const detailRef = useRef<HTMLDivElement>(null)
+  const checkHeading = useRef<HTMLHeadingElement>(null)
+  const checkTriggers = useRef(new Map<string, HTMLButtonElement>())
   const triggers = useRef(new Map<string, HTMLButtonElement>())
   const lastJump = useRef(0)
   useEffect(() => {
@@ -359,12 +362,21 @@ export function GraphRequirementReview(props: Props) {
               { value: '', label: zh ? '选择历史依据' : 'Select historical basis' },
               ...bases.map((b) => ({
                 value: b.id,
-                label: new Date(b.createdAt).toLocaleString() + ' · ' + b.id.slice(-7),
+                label:
+                  (b.id === target.basisId
+                    ? zh
+                      ? '自当前依据冻结以来 · '
+                      : 'Since current freeze · '
+                    : '') +
+                  new Date(b.createdAt).toLocaleString() +
+                  ' · ' +
+                  b.id.slice(-7),
               })),
             ]}
             onChange={(value) => {
               onCompare(value)
               setOnlyChanged(!!value)
+              if (value) setGaps(false)
             }}
           />
         </Field>
@@ -372,10 +384,34 @@ export function GraphRequirementReview(props: Props) {
           label={zh ? '只看变化' : 'Changes only'}
           checked={onlyChanged && !review.comparisonUnavailable}
           disabled={!compare || review.comparisonUnavailable}
-          onChange={setOnlyChanged}
+          onChange={(v) => {
+            setOnlyChanged(v)
+            if (v) setGaps(false)
+          }}
         />
-        <Switch label={zh ? '只看缺口' : 'Gaps only'} checked={gaps} onChange={setGaps} />
+        <Switch
+          label={zh ? '只看缺口' : 'Gaps only'}
+          checked={gaps}
+          onChange={(v) => {
+            setGaps(v)
+            if (v) setOnlyChanged(false)
+          }}
+        />
       </div>
+      {compare && !review.comparisonUnavailable && (
+        <div className="muted">
+          {zh ? '设计与证据变化' : 'Design and evidence changes'} ·{' '}
+          {review.requirements.filter((r) => r.changed).length} · {zh ? '移出' : 'Removed'}{' '}
+          {review.excluded.filter((r) => r.reason === 'removed').length}
+          {review.requirements.some((r) => r.evidenceUnavailable) && (
+            <p>
+              {zh
+                ? '部分场景没有可还原的对照回执，只比较可核对的变化。未解决的问题可通过“只看缺口”查看。'
+                : 'Some earlier receipts are unavailable. Use Gaps only to see unresolved checks.'}
+            </p>
+          )}
+        </div>
+      )}
       {review.comparisonUnavailable && (
         <NoticeBanner tone="warning">
           {zh
@@ -490,6 +526,25 @@ export function GraphRequirementReview(props: Props) {
                 )}
               </div>
               <p>{row.requirement.description}</p>
+              {compare &&
+                row.changes?.map((c, i) => {
+                  const kinds = {
+                    added: zh ? '新增' : 'Added',
+                    removed: zh ? '移出' : 'Removed',
+                    requirement: zh ? '要求变化' : 'Requirement changed',
+                    method: zh ? '方法变化' : 'Method changed',
+                    expectation: zh ? '预期变化' : 'Expectation changed',
+                    expired: zh ? '回执失效' : 'Expired evidence',
+                    decision: zh ? '架构决定需复核' : 'Decision to review',
+                    source: zh ? '依据变化' : 'Source changed',
+                  }
+                  return (
+                    <p key={i}>
+                      <strong>{kinds[c.kind]}</strong> ·{' '}
+                      {[c.before, c.after].filter(Boolean).join(' → ')}
+                    </p>
+                  )
+                })}
               {!!row.blockers.length && (
                 <details>
                   <summary>
@@ -554,15 +609,24 @@ export function GraphRequirementReview(props: Props) {
                   <button
                     type="button"
                     key={i.obligation.id}
+                    ref={(node) => {
+                      if (node) checkTriggers.current.set(i.obligation.id, node)
+                      else checkTriggers.current.delete(i.obligation.id)
+                    }}
                     aria-pressed={item === i}
                     className="btn graph-design__requirement"
-                    onClick={() =>
+                    onClick={() => {
                       setSelection({
                         id: row.requirement.id,
                         label: i.obligation.statement,
                         item: i.obligation.id,
                       })
-                    }
+                      if (window.matchMedia('(max-width: 720px)').matches)
+                        requestAnimationFrame(() => {
+                          checkHeading.current?.focus({ preventScroll: true })
+                          checkHeading.current?.scrollIntoView?.({ block: 'start' })
+                        })
+                    }}
                   >
                     <span>
                       {i.obligation.stage === 'mergeRequest' ? 'MR' : zh ? '候选' : 'Candidate'} ·{' '}
@@ -577,6 +641,16 @@ export function GraphRequirementReview(props: Props) {
                   className="graph-design__stack graph-design__selected"
                   aria-label={o.statement}
                 >
+                  <h4 tabIndex={-1} ref={checkHeading} className="graph-design__return">
+                    {o.statement}
+                  </h4>
+                  <button
+                    type="button"
+                    className="btn btn--sm graph-design__return"
+                    onClick={() => checkTriggers.current.get(o.id)?.focus()}
+                  >
+                    {zh ? '返回所选检查' : 'Back to selected check'}
+                  </button>
                   <div className="graph-design__diff">
                     <div>
                       <strong>{zh ? '预期' : 'Expected'}</strong>
@@ -679,29 +753,52 @@ export function GraphRequirementReview(props: Props) {
                       </button>
                     )}
                   </div>
-                  {item.evidence.map(({ evidence: r, freshness, reasons }) => (
-                    <div key={r.id} className="graph-design__stack">
-                      <strong>
-                        {label(r.result)} · {label(freshness)} ·{' '}
-                        {new Date(r.recordedAt).toLocaleString()}
-                      </strong>
-                      <span>
-                        {r.summary} · {r.candidateTreeOid?.slice(0, 12)}
-                      </span>
-                      <span className="muted">
-                        {reasons.map(label).join(' · ')} {r.limitations.join(' ')}
-                      </span>
-                      {!!r.artifactRef && (
-                        <button
-                          type="button"
-                          className="btn btn--sm"
-                          onClick={() => actions.open(r.id)}
-                        >
-                          {zh ? '查看原始结果' : 'View original result'} · {r.id.slice(-10)}
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                  {item.evidence.map(({ evidence: r, freshness, reasons }, index) => {
+                    const current = item.currentEvidenceId === r.id
+                    const caption = [
+                      current
+                        ? zh
+                          ? '当前回执'
+                          : 'Current receipt'
+                        : zh
+                          ? '历史回执'
+                          : 'Earlier receipt',
+                      r.candidateTreeOid?.slice(0, 12),
+                      new Date(r.recordedAt).toLocaleString(),
+                      (zh ? '候选回执 #' : 'Candidate receipt #') +
+                        item.evidence
+                          .slice(index)
+                          .filter(
+                            (v) =>
+                              v.evidence.candidateTreeOid === r.candidateTreeOid &&
+                              v.evidence.basisDigest === r.basisDigest,
+                          ).length,
+                      label(r.result),
+                      label(freshness),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <details key={r.id} open={current}>
+                        <summary>{caption}</summary>
+                        <div className="graph-design__stack">
+                          <span>{r.summary}</span>
+                          <span className="muted">
+                            {reasons.map(label).join(' · ')} {r.limitations.join(' ')}
+                          </span>
+                          {!!r.artifactRef && (
+                            <button
+                              type="button"
+                              className="btn btn--sm"
+                              onClick={() => actions.open(r.id)}
+                            >
+                              {zh ? '查看原始结果' : 'View original result'} · {caption}
+                            </button>
+                          )}
+                        </div>
+                      </details>
+                    )
+                  })}
                   {item.receipts.map((r) => (
                     <div key={r.requestId} className="graph-design__stack">
                       <strong>
@@ -718,7 +815,10 @@ export function GraphRequirementReview(props: Props) {
                       <button
                         className="btn btn--sm"
                         type="button"
-                        onClick={() => setOriginal({ kind: 'mr-observations', id: r.requestId })}
+                        onClick={(e) => {
+                          materialTrigger.current = e.currentTarget
+                          setOriginal({ kind: 'mr-observations', id: r.requestId })
+                        }}
                       >
                         {r.readable
                           ? zh
@@ -749,7 +849,10 @@ export function GraphRequirementReview(props: Props) {
                         <button
                           className="btn btn--sm"
                           type="button"
-                          onClick={() => setOriginal({ kind: 'checked-files', id: t.id })}
+                          onClick={(e) => {
+                            materialTrigger.current = e.currentTarget
+                            setOriginal({ kind: 'checked-files', id: t.id })
+                          }}
                         >
                           {zh ? '打开代码' : 'Open code'} · {t.path} {t.testRef}
                         </button>
@@ -769,7 +872,13 @@ export function GraphRequirementReview(props: Props) {
                 </section>
               )}
               <GraphDecisionReview
-                controls={props}
+                controls={{
+                  ...props,
+                  openChecked: (id, button) => {
+                    materialTrigger.current = button
+                    setOriginal({ kind: 'checked-files', id })
+                  },
+                }}
                 changes={review.decisionChanges}
                 requirementId={row.requirement.id}
               />
@@ -793,6 +902,7 @@ export function GraphRequirementReview(props: Props) {
         <Observation controls={props} {...observation} close={() => setObservation(null)} />
       )}
       <Dialog
+        triggerRef={materialTrigger}
         open={!!original}
         title={
           original?.kind === 'checked-files'

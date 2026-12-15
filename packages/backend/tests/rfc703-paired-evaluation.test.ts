@@ -1,3 +1,4 @@
+// RFC-703 UX audit. Extra judgments must not buy adoption or obscure a first-attempt timeout.
 import { expect, test, describe } from 'bun:test'
 import {
   EvaluationReportQuerySchema,
@@ -196,6 +197,52 @@ describe('RFC-703 paired MR fixture · independent arithmetic in plan §3', () =
     expect(report(data).effects.development.outcome).toBe('insufficient')
     expect(report(data).decision).toBe('insufficient')
   })
+  test('comparable review time excludes supplemental edits on either arm, while actual effort is retained', () => {
+    const v = spec(3)
+    v.cases = [v.cases[2]!]
+    const data = handCalculation(false, v)
+    for (const c of data.cells) {
+      const a = c.attempts[0]!
+      a.receipt.modelCost = c.variant === 'A' ? 0.055753 : 0.056713
+      a.receipt.output!.findings = []
+      const j = a.verdicts[0]!
+      j.falsePositives = []
+      j.humanMs = 12000
+    }
+    for (const c of data.cells) {
+      const a = c.attempts[0]!,
+        j = a.verdicts[0]!
+      a.verdicts = [
+        { ...j, humanMs: 4000 },
+        { ...j, sequence: 2 },
+      ]
+      expect(report(data).reasons).toContain('no-gain')
+      expect(report(data).metrics.find((m) => m.key === c.variant)?.humanMs).toBe(16000)
+      expect(report(data).basis.timePairs).toBe(0)
+      a.verdicts = [j]
+    }
+    const right = data.cells.find((c) => c.variant === 'B')!.attempts[0]!
+    right.verdicts[0]!.humanMs = 8000
+    expect(report(data).decision).toBe('consider')
+    expect(report(data).basis).toMatchObject({ timePairs: 1, reviewMs: [12000, 8000] })
+    const balanced = structuredClone(data)
+    for (const cell of data.cells) {
+      const repeat = structuredClone(cell)
+      repeat.id += '-repeat'
+      repeat.repeat = 2
+      const reviews = repeat.attempts[0]!.verdicts
+      reviews[0]!.humanMs = cell.variant === 'A' ? 8000 : 12000
+      if (cell.variant === 'B') reviews.push({ ...reviews[0]!, humanMs: 4000, sequence: 2 })
+      balanced.cells.push(repeat)
+    }
+    expect(report(balanced).reasons).toContain('no-gain')
+    expect(report(balanced).basis).toMatchObject({ complete: 2, timePairs: 1 })
+    right.verdicts[0]!.humanMs = null
+    expect(report(data).reasons).toContain('time-missing')
+    right.verdicts[0]!.humanMs = 12000
+    right.receipt.modelCost = 0.01
+    expect(report(data).decision).toBe('consider')
+  })
   test('retry increases cost and final qualifications without rewriting the first attempt', () => {
     const v = spec()
     v.policy.retries = 1
@@ -215,6 +262,9 @@ describe('RFC-703 paired MR fixture · independent arithmetic in plan §3', () =
     expect(final.metrics[1]?.firstQualified).toBe(2)
     expect(final.rows.find((s) => s.variant === 'B' && s.caseKey === 'Q4')?.attempts).toBe(2)
     expect(final.decision).toBe(r.decision)
+    const q4 = final.rows.find((s) => s.variant === 'B' && s.caseKey === 'Q4')!
+    expect(q4.byAttempt?.first).toMatchObject({ quality: 'unknown', reason: 'timeout', number: 1 })
+    expect(q4.byAttempt?.final).toMatchObject({ quality: 'qualified', number: 2 })
   })
   test('unpaired critical misses, false positives, first passes and costs never affect paired differences', () => {
     const data = handCalculation()
@@ -262,6 +312,13 @@ describe('RFC-703 paired MR fixture · independent arithmetic in plan §3', () =
     data.samples[2]!.oracle.requiredChecks = ['required']
     cell.receipt.output!.checks.push({ id: 'required', passed: false, observation: 'did not run' })
     expect(result()).toMatchObject({ reason: 'check-failed', quality: 'failed', paired: false })
+    cell.verdicts = []
+    expect(result()).toMatchObject({
+      reason: 'awaiting-review',
+      quality: 'unknown',
+      failedChecks: ['required'],
+      paired: false,
+    })
   })
   test('a single contrast with multiple changes or a changed environment cannot recommend adoption', () => {
     const data = handCalculation(false, spec(2))

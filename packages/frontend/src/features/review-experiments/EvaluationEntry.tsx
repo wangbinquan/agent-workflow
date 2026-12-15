@@ -9,6 +9,7 @@ import { LoadingState } from '@/components/LoadingState'
 const Workspace = lazy(() => import('./EvaluationWorkspace'))
 export interface EvaluationEntryProps {
   workflowId?: string
+  templateOnly?: boolean
   workflowRevision?: number
   origin?: EvaluationOrigin
   checkRef?: EvaluationCheckRef
@@ -46,6 +47,7 @@ function entryKey(props: EvaluationEntryProps) {
   return [
     'workflow-evaluation',
     props.workflowId,
+    props.templateOnly ? 'template' : '',
     props.workflowRevision,
     props.checkRef?.id,
     props.checkRef?.revision,

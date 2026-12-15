@@ -3,6 +3,7 @@ import type { z } from 'zod'
 import {
   EvaluationSpecSchema,
   EvaluationListSchema,
+  EvaluationReportQuerySchema,
   EvaluationFreezeSchema,
   EvaluationChangeSchema,
   EvaluationRetrySchema,
@@ -71,7 +72,14 @@ export function mountWorkflowEvaluationRoutes(app: Hono, service: WorkflowEvalua
       tokenAccess: 'allow',
       summary: 'Read a settled or running evaluation',
     },
-    async (c) => c.json(await service.detail(actor(c), c.req.param('id'))),
+    async (c) =>
+      c.json(
+        await service.detail(
+          actor(c),
+          c.req.param('id'),
+          parse(EvaluationReportQuerySchema, c.req.query()).revision,
+        ),
+      ),
   )
   registerRoute(
     app,

@@ -74,8 +74,8 @@ export function EvaluationReview(props: EvaluationActions & { id: string }) {
       {queue.revealed && (
         <NoticeBanner tone="warning">
           {zh
-            ? '你已查看变体映射，后续改判将标记为非盲评。'
-            : 'Assignments are visible. Later changes will be marked unblinded.'}
+            ? '已解盲。后续只能补记非盲判断，待办清零也不能恢复独立收益。请由负责人复制重跑并安排独立复核。'
+            : 'Assignments are visible. Added judgments are non-blind records only. They cannot restore comparable pairs. The owner can copy and rerun with an independent reviewer.'}
         </NoticeBanner>
       )}
       {!queue.ready ? (
@@ -161,7 +161,7 @@ export function EvaluationReview(props: EvaluationActions & { id: string }) {
         description={
           zh
             ? '查看后无法恢复匿名状态。未完成复核和后续改判都无法计为盲评。已停止的批次解盲后无法续跑。'
-            : 'Revealing is permanent. Later judgments are unblinded. A stopped batch can no longer resume.'
+            : 'Revealing is permanent. Later judgments only document the result and cannot count toward independent gains. A stopped batch can no longer resume.'
         }
         confirmLabel={zh ? '解盲并查看报告' : 'Reveal and view report'}
         onClose={() => setReveal(false)}
@@ -453,7 +453,13 @@ function JudgmentForm({
                   disabled={busy || !valid}
                   onClick={() => void submit()}
                 >
-                  {zh ? '保存并看下一题' : 'Save and continue'}
+                  {!item.blind
+                    ? zh
+                      ? '补记非盲判断'
+                      : 'Record non-blind judgment'
+                    : zh
+                      ? '保存并看下一题'
+                      : 'Save and continue'}
                 </button>
               </>
             )}

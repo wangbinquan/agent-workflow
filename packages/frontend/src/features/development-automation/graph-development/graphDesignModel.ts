@@ -246,6 +246,8 @@ export function graphStateLabel(state: string, zh: boolean): string {
     'different-verification-profile': ['验证配置已变化', 'Verification profile changed'],
     'different-environment': ['环境已变化', 'Environment changed'],
     'evidence-artifact-unreadable': ['产物暂不可读', 'Artifact unavailable'],
+    'no-execution-receipt': ['当前候选没有执行回执', 'No execution receipt for this candidate'],
+    'no-acceptance-receipt': ['当前候选没有人工验收回执', 'No manual receipt for this candidate'],
     'profile-level-only': [
       '只有整组执行回执，无法单独证明这一场景已运行。',
       'Only a profile receipt is available. It cannot prove this scenario ran.',

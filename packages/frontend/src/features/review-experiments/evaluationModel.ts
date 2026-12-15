@@ -233,6 +233,16 @@ const blank = (key: EvaluationVariantKey, method?: ReviewMethodRef): EvaluationV
   remove: '',
   method: method ? methodRef(method) : { id: '', revision: 0, digest: '' },
 })
+export function comparableRevisions(
+  id: string,
+  revisions: (number | null)[],
+  methods: Array<ReviewMethodRef & { limitations: string[] }>,
+) {
+  return revisions.filter(
+    (r): r is number =>
+      r !== null && methods.some((v) => v.id === id && v.revision === r && !v.limitations.length),
+  )
+}
 export function initialPlan(
   owner: string,
   method?: ReviewMethodRef,

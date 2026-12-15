@@ -369,6 +369,9 @@ export const GraphDecisionWatchSchema = z
     revisitWhen: text.min(1),
     alternatives: text,
     dependencyIds: ids,
+    dependencyValues: z.array(z.object({ id, value: z.string() }).strict()).optional(),
+    sourceTitle: text.optional(),
+    sourceCaseId: id.optional(),
     paths: ids,
     decision: z
       .object({ label: text, description: text, rationale: text, tradeoff: text })

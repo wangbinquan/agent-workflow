@@ -14,6 +14,7 @@ import {
   type ReviewTrialPreview,
   type ReviewTrialPreviewRequest,
   type ReviewTrial,
+  type OriginalCheckReceipt,
 } from '@agent-workflow/shared'
 import {
   ConflictError,
@@ -125,7 +126,43 @@ export function createReviewChecks(deps: CheckDependencies) {
       checkDigest(current.comment) === checkDigest(source.comment)
     )
   }
-  async function detail(actor: Actor, id: string): Promise<ReviewCheckDetail> {
+  async function originalReceipts(actor: Actor, row: CheckRecord, trial: ReviewTrial) {
+    const choices: OriginalCheckReceipt[] = []
+    for (const other of await deps.store.list(row.repoId)) {
+      if (
+        other.id === row.id ||
+        other.destination === row.id ||
+        row.destination === other.id ||
+        !(await deps.visible(actor, other.sources[0]!.taskId))
+      )
+        continue
+      for (const t of other.trials) {
+        if (
+          t.target.taskId !== trial.target.taskId ||
+          t.receipt.state !== 'completed' ||
+          !t.target.candidate ||
+          !t.receipt.digest ||
+          !t.receipt.finishedAt ||
+          t.receipt.finishedAt > trial.requestedAt
+        )
+          continue
+        choices.push({
+          ref: 'review-trial:' + t.id + '@' + t.receipt.digest,
+          name: revisionOf(other, t.revision).content.name,
+          candidate: t.target.candidate,
+          revision: t.revision,
+          at: t.receipt.finishedAt,
+          actual: t.observation?.actual ?? t.receipt.output?.actual ?? t.receipt.raw ?? '',
+        })
+      }
+    }
+    return choices.sort((a, b) => b.at - a.at)
+  }
+  async function detail(
+    actor: Actor,
+    id: string,
+    originalFor?: string,
+  ): Promise<ReviewCheckDetail> {
     const row = await get(actor, id)
     const trials: ReviewTrial[] = []
     const origin = row.trials.length ? await trialOrigin(row) : row
@@ -166,6 +203,15 @@ export function createReviewChecks(deps: CheckDependencies) {
       if (await deps.visible(actor, e.targetTaskId)) encounters.push(e)
     return {
       ...checkSummary(row),
+      ...(originalFor
+        ? {
+            originalReceipts: await originalReceipts(
+              actor,
+              row,
+              trialOf({ ...row, trials }, originalFor),
+            ),
+          }
+        : {}),
       sources,
       sourceAvailable: await exact(actor, row),
       revisions: row.revisions,
@@ -544,11 +590,14 @@ export function createReviewChecks(deps: CheckDependencies) {
         'Check the unknown receipt before starting a new attempt',
         { trialId: unknown.id },
       )
-    const target = await deps.target(actor, input.target)
+    const frozen = await deps.snapshot?.(actor, input.target)
+    const target = frozen?.target ?? (await deps.target(actor, input.target))
     const method = content.method
     const limitations = [...target.limitations]
-    if (method.kind === 'workflow') {
-      limitations.push(...(await deps.method(actor, method.workflow)).limitations)
+    const executionMethod =
+      method.kind === 'workflow' ? await deps.method(actor, method.workflow) : undefined
+    if (executionMethod) {
+      limitations.push(...executionMethod.limitations)
       if (!target.files.length) limitations.push('files-required')
     }
     if (method.kind === 'unassigned') limitations.push('method-required')
@@ -559,17 +608,21 @@ export function createReviewChecks(deps: CheckDependencies) {
       relationHistory,
     } = trialRelations(row, row.sources)({ revision: input.revision, target })
     let prior: ReviewTrial | undefined
-    if (relationHistory.length) {
+    let priorTrials = 0
+    {
       const key = targetKey({ revision: input.revision, target })
       for (const trial of [...row.trials].reverse()) {
         if (targetKey(trial) === key && (await deps.visible(actor, trial.target.taskId))) {
-          prior = trial
-          break
+          priorTrials++
+          if (relationHistory.length) prior ??= trial
         }
       }
     }
     return {
       target,
+      priorTrials,
+      ...(executionMethod ? { executionMethod } : {}),
+      ...(frozen ? { files: frozen.files } : {}),
       ...(prior ? { priorTrialId: prior.id } : {}),
       methodDigest: method.kind === 'workflow' ? method.workflow.digest : checkDigest(method),
       relation,
@@ -691,6 +744,20 @@ export function createReviewChecks(deps: CheckDependencies) {
       !(await deps.visible(actor, trial.target.taskId))
     )
       throw new ForbiddenError()
+    if ('classification' in input && input.classification === 'new-finding') {
+      const refs = input.evidenceRefs.filter((s) => s.startsWith('review-trial:'))
+      if (
+        refs.length &&
+        (refs.length !== 1 ||
+          !(await originalReceipts(actor, row, trial)).some(
+            (r) => r.ref === refs[0] && r.candidate === input.originalCandidate,
+          ))
+      )
+        throw new ValidationError(
+          'review-reselect-target',
+          'Select the original receipt and its candidate again',
+        )
+    }
     // Both the historical check and the final destination are locked by
     // update. If either was merged again while resolving the chain, retry.
     const destination = 'classification' in input && row.destination ? await trialOrigin(row) : null

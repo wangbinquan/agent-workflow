@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import type {
@@ -24,6 +24,14 @@ import { readTime, shortDigest } from './ReviewMaterial'
 import { reportingBase, label, options, money, duration } from './evaluationModel'
 import { EvaluationCandidateAction } from './EvaluationCandidate'
 
+export function attemptRows(rows: EvaluationScore[], which: 'first' | 'final') {
+  return rows.map((r) => {
+    const detail = r.byAttempt?.[which]
+    return detail
+      ? { ...r, ...detail, evidence: r.evidence.filter((a) => a.number === detail.number) }
+      : r
+  })
+}
 type Drill = { title: string; rows: EvaluationScore[]; excluded: EvaluationScore[] }
 type Filter = (r: EvaluationScore) => boolean
 const ratio = (n: number, d: number) => (d ? n + '/' + d : '—')
@@ -107,7 +115,20 @@ function Evidence({ zh, rows }: { zh: boolean; rows: EvaluationScore[] }) {
       {rows.map((r) => (
         <Card
           key={r.cellId}
-          title={r.caseKey + ' · ' + r.variant + ' #' + r.repeat + ' · ' + quality(zh, r.quality)}
+          title={[
+            r.caseKey,
+            r.variant,
+            zh ? '第 ' + r.repeat + ' 轮' : 'Repeat ' + r.repeat,
+            r.evidence.length === 1
+              ? zh
+                ? '第 ' + r.evidence[0]!.number + ' 次尝试'
+                : 'Attempt ' + r.evidence[0]!.number
+              : '',
+            r.quality === 'unknown' && r.reason ? label(zh, r.reason) : '',
+            quality(zh, r.quality),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         >
           <div className="review-experiment__stack">
             <span>
@@ -167,7 +188,7 @@ function Metrics({
   zh: boolean
   m: EvaluationMetrics
   data: EvaluationReport
-  open: (d: Drill) => void
+  open: (d: Drill, trigger: HTMLButtonElement) => void
 }) {
   const all = data.rows.filter((r) => r.variant === m.key),
     scope = data.query.scope === 'paired' ? all.filter((r) => r.paired) : all
@@ -176,15 +197,19 @@ function Metrics({
     value: string | number,
     include: Filter = () => true,
     pool = scope,
+    which?: 'first' | 'final',
   ) {
-    const rows = pool.filter(include)
-    const excluded = all.filter((r) => !rows.includes(r) && (!r.confirmed || !r.paired))
+    const project = (rs: EvaluationScore[]) => (which ? attemptRows(rs, which) : rs)
+    const rows = project(pool.filter(include))
+    const excluded = project(
+      all.filter((r) => !rows.some((v) => v.cellId === r.cellId) && (!r.confirmed || !r.paired)),
+    )
     return (
       <button
         type="button"
         className="btn"
         aria-label={m.key + ' · ' + title + ' ' + value}
-        onClick={() => open({ title: m.key + ' · ' + title, rows, excluded })}
+        onClick={(e) => open({ title: m.key + ' · ' + title, rows, excluded }, e.currentTarget)}
       >
         <span>{title}</span>
         <strong>{value}</strong>
@@ -215,10 +240,34 @@ function Metrics({
             m.falsePositives,
             (r) => !!r.falsePositives.length,
           )}
-          {button(zh ? '首轮合格' : 'First qualified', ratio(m.firstQualified, m.inScope))}
-          {button(zh ? '首轮未判' : 'First unknown', m.firstUnknown, (r) => r.first === 'unknown')}
-          {button(zh ? '最终合格' : 'Final qualified', ratio(m.finalQualified, m.inScope))}
-          {button(zh ? '最终未判' : 'Final unknown', m.finalUnknown, (r) => r.final === 'unknown')}
+          {button(
+            zh ? '首轮合格' : 'First qualified',
+            ratio(m.firstQualified, m.inScope),
+            (r) => r.first === 'qualified',
+            scope,
+            'first',
+          )}
+          {button(
+            zh ? '首轮未判' : 'First unknown',
+            m.firstUnknown,
+            (r) => r.first === 'unknown',
+            scope,
+            'first',
+          )}
+          {button(
+            zh ? '最终合格' : 'Final qualified',
+            ratio(m.finalQualified, m.inScope),
+            (r) => r.final === 'qualified',
+            scope,
+            'final',
+          )}
+          {button(
+            zh ? '最终未判' : 'Final unknown',
+            m.finalUnknown,
+            (r) => r.final === 'unknown',
+            scope,
+            'final',
+          )}
         </div>
         <div className="review-experiment__metrics">
           {button(zh ? '计划' : 'Planned', m.planned, () => true, all)}
@@ -313,6 +362,96 @@ export function AnswerConflictNotice({
     </NoticeBanner>
   )
 }
+function ComparisonBasis({
+  zh,
+  data,
+  open,
+}: {
+  zh: boolean
+  data: EvaluationReport
+  open: (d: Drill, trigger: HTMLButtonElement) => void
+}) {
+  const b = data.basis
+  return (
+    <>
+      <strong>
+        {zh ? '采用依据 · 首轮完整配对' : 'Decision basis · First pairs'} {b.complete}/{b.planned} ·{' '}
+        {data.pair[0]} → {data.pair[1]}
+      </strong>
+      <span>
+        {zh ? '净增合格' : 'Net qualifications'} {b.complete ? b.improved - b.regressed : '—'} ·{' '}
+        {zh ? '关键漏检变化' : 'Critical miss delta'} {b.complete ? b.criticalDelta : '—'} ·{' '}
+        {zh ? '误报变化' : 'FP delta'} {b.complete ? b.fpDelta : '—'}
+      </span>
+      <span>
+        {zh ? '每个首轮合格费用' : 'Cost per first qualification'}{' '}
+        {b.unitCost.map(money).join(' → ')} · {zh ? '同题单次盲评' : 'Matched single blind reviews'}{' '}
+        ({b.timePairs}/{b.complete}) {b.reviewMs.map(duration).join(' → ')}
+        {b.timePairs < b.complete &&
+          (zh
+            ? ' · 部分题有多次复核或用时不全，用时差不支持采用'
+            : ' · Incomplete timing coverage. Time cannot support adoption.')}
+      </span>
+      <span>
+        {zh
+          ? '补记、改判和重试复核只计投入'
+          : 'Additional judgments and retries count as effort only'}{' '}
+        · {b.extraMs.map(duration).join(' → ')}
+      </span>
+      {data.metrics.map(({ key }) => {
+        const rows = data.rows.filter(
+          (r) =>
+            r.variant === key &&
+            !r.paired &&
+            (r.pendingFindings ||
+              r.falsePositives.length ||
+              r.failedChecks.length ||
+              r.missed.some((id) => r.critical.includes(id))),
+        )
+        if (!rows.length) return null
+        const pending = rows.filter((r) => r.pendingFindings).length,
+          fp = rows.flatMap((r) => r.falsePositives).length,
+          failed = rows.flatMap((r) => r.failedChecks).length,
+          missed = rows.flatMap((r) => r.missed.filter((id) => r.critical.includes(id))).length
+        const title =
+          key +
+          ' · ' +
+          (zh
+            ? '未配对 ' +
+              rows.length +
+              ' 项，待裁决 ' +
+              pending +
+              ' 项，已确认 ' +
+              fp +
+              ' 次误报、' +
+              failed +
+              ' 项必要检查失败、' +
+              missed +
+              ' 个关键漏检'
+            : 'Unpaired ' +
+              rows.length +
+              ' · ' +
+              pending +
+              ' pending · Confirmed FP ' +
+              fp +
+              ' · Failed checks ' +
+              failed +
+              ' · Critical misses ' +
+              missed)
+        return (
+          <button
+            className="btn"
+            key={key}
+            type="button"
+            onClick={(e) => open({ title, rows, excluded: [] }, e.currentTarget)}
+          >
+            {title}
+          </button>
+        )
+      })}
+    </>
+  )
+}
 export function ReportView({
   zh,
   user,
@@ -332,7 +471,13 @@ export function ReportView({
   setFilters: (next: EvaluationReportQuery) => void
   refresh: () => void
 }) {
-  const [drill, open] = useState<Drill | null>(null)
+  const [drill, setDrill] = useState<Drill | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  function open(d: Drill | null, element?: HTMLButtonElement) {
+    if (element) triggerRef.current = element
+    setDrill(d)
+  }
   const query = { ...filters, revision: revision ?? row.version }
   const result = useQuery({
     queryKey: ['evaluation-report', row.id, user, query],
@@ -372,6 +517,7 @@ export function ReportView({
       >
         <div className="review-experiment__stack">
           {!data.report.provisional && <strong>{reportHeadline(zh, data)}</strong>}
+          <ComparisonBasis zh={zh} data={data} open={open} />
           <span>
             {zh
               ? '差异仅按同题、同轮次的完整配对计算'
@@ -481,8 +627,11 @@ export function ReportView({
         <button
           type="button"
           className="btn btn--sm"
-          onClick={() =>
-            open({ title: zh ? '未配对原因' : 'Incomplete pairs', rows: excluded, excluded: [] })
+          onClick={(e) =>
+            open(
+              { title: zh ? '未配对原因' : 'Incomplete pairs', rows: excluded, excluded: [] },
+              e.currentTarget,
+            )
           }
         >
           {zh ? '查缺项' : 'Inspect gaps'} · {data.planned - data.complete}
@@ -551,14 +700,17 @@ export function ReportView({
                         <button
                           type="button"
                           className="btn btn--xs"
-                          onClick={() =>
-                            open({
-                              title: r.caseKey,
-                              rows: data.rows.filter(
-                                (x) => x.caseKey === r.caseKey && x.repeat === r.repeat,
-                              ),
-                              excluded: [],
-                            })
+                          onClick={(e) =>
+                            open(
+                              {
+                                title: r.caseKey,
+                                rows: data.rows.filter(
+                                  (x) => x.caseKey === r.caseKey && x.repeat === r.repeat,
+                                ),
+                                excluded: [],
+                              },
+                              e.currentTarget,
+                            )
                           }
                         >
                           {zh ? '核对两侧' : 'Open pair'}
@@ -598,6 +750,9 @@ export function ReportView({
         />
       )}
       <Dialog
+        triggerRef={triggerRef}
+        titleRef={titleRef}
+        initialFocusRef={titleRef}
         open={!!drill}
         title={drill?.title ?? ''}
         size="lg"

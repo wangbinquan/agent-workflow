@@ -221,7 +221,11 @@ export function createEvaluationReports({ store, queries, facts }: Dependencies)
     }
     const grouped = all.map((g) => ({
       name: g.name,
-      members: g.members.map((m) => ({ ...cache.get(resourceKey(m))!, source: m.source })),
+      members: g.members.map((m) => ({
+        ...cache.get(resourceKey(m))!,
+        source: m.source,
+        proposal: m.proposal,
+      })),
     }))
     const totals = unitTotals(grouped)
     const priorGroups = groupVersions(items)

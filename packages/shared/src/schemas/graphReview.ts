@@ -70,6 +70,8 @@ export interface GraphObservationReceipt extends Omit<GraphObservationRequest, '
 }
 export interface GraphWatchChange {
   watch: GraphDecisionWatch
+  dependencies?: Array<{ id: string; before: string | null; after: string | null }>
+  paths?: Array<{ path: string; before: string; current: GraphTraceLink | null }>
   /** A prior unresolved judgment must be reviewed on the new dependencies. */
   needsFollowUp?: boolean
   state: 'changed' | 'unknown' | 'unchanged'
@@ -89,6 +91,7 @@ export interface GraphReviewItem {
   obligation: GraphObligation
   state: 'passed' | 'failed' | 'pending' | 'unknown' | 'stale' | 'waiting' | 'conflict'
   reasons: string[]
+  currentEvidenceId?: string
   binding: string | null
   observed: string[]
   receipts: GraphObservationReceipt[]
@@ -104,6 +107,20 @@ export interface GraphReviewRow {
   items: GraphReviewItem[]
   traces: GraphTraceLink[]
   blockers: string[]
+  changes?: Array<{
+    kind:
+      | 'added'
+      | 'removed'
+      | 'requirement'
+      | 'method'
+      | 'expectation'
+      | 'expired'
+      | 'decision'
+      | 'source'
+    before?: string
+    after?: string
+  }>
+  evidenceUnavailable?: boolean
   changed: boolean
   requiresAttention: boolean
 }

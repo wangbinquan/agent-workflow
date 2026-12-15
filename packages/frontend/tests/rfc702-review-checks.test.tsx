@@ -8,6 +8,7 @@ import {
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import {
+  reviewJudgmentGaps,
   checkEvidenceNames,
   emptyReviewCheck,
   missingReviewFields,
@@ -288,15 +289,64 @@ test('manual evidence is counted by distinct required name, not by keystrokes', 
     }),
   )
 })
+test.each(['预约只允许一次', '通知应分别投递', '权限变更需要确认'])(
+  'RFC-702 %s uses actual proof and candidate identity',
+  (constraint) => {
+    const { trial } = fixture()
+    trial.receipt.state = 'completed'
+    trial.observation = {
+      actor: 'a',
+      at: 10,
+      requestId: 'read',
+      expectedSequence: 0,
+      actual: constraint,
+      result: 'failed',
+      evidence: [],
+    }
+    const judgment = {
+      classification: 'new-finding' as const,
+      expectedSequence: 0,
+      confirmed: true,
+      explanation: 'mark',
+      observedFailure: constraint,
+      independentExpectation: 'contract',
+      originalCheckEvidence: 'missed',
+      originalCandidate: trial.target.candidate,
+      evidenceRefs: ['receipt'],
+      replacementReason: '',
+    }
+    expect(reviewJudgmentGaps('independent', trial, judgment)).toEqual([])
+    expect(reviewJudgmentGaps('regression', trial, judgment)).toEqual(['independent-target'])
+    expect(
+      reviewJudgmentGaps('independent', trial, {
+        ...judgment,
+        evidenceRefs: [],
+        originalCandidate: 'other',
+      }),
+    ).toEqual(['original-evidence', 'same-candidate'])
+    expect(
+      reviewJudgmentGaps('independent', trial, {
+        ...judgment,
+        classification: 'not-applicable',
+        evidenceRefs: [],
+      }),
+    ).toEqual([])
+  },
+)
 test('material, results and historical trial navigation stay distinct in English', () => {
   const { view, trial } = fixture(false)
   const { container } = render(
     <>
-      <MaterialSummary target={trial.target} zh={false} />
+      <MaterialSummary
+        target={{ ...trial.target, files: [{ path: 'same.ts', digest: 'f', bytes: 14 }] }}
+        files={[{ path: 'same.ts', digest: 'f', content: 'booking status' }]}
+        zh={false}
+      />
       <CheckEffects view={view} />
     </>,
   )
   expect(screen.getByText(/Candidate digest/)).toBeDefined()
+  expect(screen.getByText('booking status')).toBeDefined()
   fireEvent.click(within(container).getByRole('button', { name: /Manual steps/ }))
   expect(view.pick).toHaveBeenCalledWith('one', 'trial', trial.id)
 })

@@ -153,9 +153,9 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
         },
         memoryStatus: async () => 'candidate',
       })
-    async function ready(automatic = false) {
+    async function ready(automatic = false, origin = opening) {
       const commands = open()
-      const created = await commands.create(author, opening)
+      const created = await commands.create(author, origin)
       const methodChoice = method().method
       const content = automatic
         ? {
@@ -253,6 +253,30 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
         activeRevision: null,
       }),
     ).rejects.toThrow()
+  })
+  test('original receipt selector returns only other checks on the same task, preserving the exact candidate', async () => {
+    const f = fixture(),
+      cmd = f.open(),
+      one = await f.ready(),
+      two = await f.ready(false, { ...opening, commentId: 'c2', requestId: 'another-comment' })
+    const early = await cmd.start(reviewer, one.id, await f.request(one.id))
+    await cmd.trialCommand(reviewer, early.trialId, {
+      requestId: 'record',
+      expectedSequence: 0,
+      actual: 'first review',
+      result: 'passed',
+      evidence: [
+        { name: 'delivery log', content: 'log' },
+        { name: 'original checks', content: 'green' },
+      ],
+    })
+    const current = await cmd.start(reviewer, two.id, await f.request(two.id))
+    const read = await cmd.detail(reviewer, two.id, current.trialId)
+    expect(read.originalReceipts).toMatchObject([
+      { actual: 'first review', candidate: taskTarget('next').candidate },
+    ])
+    expect(read.originalReceipts![0]!.ref).toContain(early.trialId)
+    expect((await cmd.detail(reviewer, one.id, early.trialId)).originalReceipts).toEqual([])
   })
   test('no stale previews, incomplete proof remains unverified, grouped attempts and superseding judgments', async () => {
     const f = fixture(),
@@ -703,6 +727,7 @@ describeEachProvider('RFC-702 durable check revisions, observations and effects'
       .start(reviewer, row.id, { ...(await f.request(row.id, 'first')), declareRelated: true })
     const preview = () => f.open().preview(reviewer, row.id, input)
     expect(await preview()).toMatchObject({
+      priorTrials: (await f.open().detail(reviewer, row.id)).trials.length,
       relation: 'regression',
       reasons: ['declared-related'],
       priorTrialId: first.trialId,

@@ -32,7 +32,7 @@ describeEachProvider('RFC-703 groups by actual version and time window', (h) => 
     } as EvaluationSummary
     const time = { from: 20, to: 5000, tzOffset: 480 }
     const members = [
-      { type: 'workflow' as const, id: 'A', source: 'handoffs' },
+      { type: 'workflow' as const, id: 'A', source: 'handoffs', proposal: 'Compare smaller model' },
       { type: 'workgroup' as const, id: 'B', source: 'advice' },
     ]
     const state = {
@@ -142,6 +142,7 @@ describeEachProvider('RFC-703 groups by actual version and time window', (h) => 
     const { open, state, time, first, members, save } = fixture()
     expect((await open().list(author, time)).items).toHaveLength(0)
     const one = await save(first, 'one')
+    expect(one.members[0]?.proposal).toBe('Compare smaller model')
     expect(one.members[0]?.status).toBe('comparable')
     expect(one.members[0]?.latest?.misses).toEqual([{ caseKey: 'Q1', issue: 'critical-Q1' }])
     const two = await save({ ...first, members, name: 'All delivery' }, 'two')

@@ -40,6 +40,7 @@ export interface GraphStoredLink {
 }
 export interface GraphDesignStore {
   find(id: string): Promise<GraphDesignIdentity | null>
+  designIndex(): Promise<Array<Pick<GraphDesignIdentity, 'id' | 'caseId' | 'revision'>>>
   findByCase(caseId: string): Promise<GraphDesignIdentity | null>
   create(identity: GraphDesignIdentity, revision: GraphStoredRevision): Promise<GraphDesignIdentity>
   revision(id: string, revision: number): Promise<GraphStoredRevision | null>

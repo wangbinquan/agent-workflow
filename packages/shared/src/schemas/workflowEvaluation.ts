@@ -11,6 +11,7 @@ import {
   ReviewMethodRefSchema,
   ReviewTargetRefSchema,
   type ReviewMethod,
+  type ReviewSample,
   type ReviewRunReceipt,
   type ReviewTarget,
   type ReviewObservation,
@@ -250,6 +251,7 @@ export interface EvaluationSample extends EvaluationCase {
   checkDigest?: string
 }
 export interface EvaluationPreview {
+  materials?: Array<{ key: string; files: ReviewSample['files'] }>
   digest: string
   datasetDigest: string
   oracleDigest: string
@@ -322,7 +324,7 @@ export interface EvaluationDetail extends EvaluationSummary {
   preview: EvaluationPreview
   cells: EvaluationCell[]
   retryableIds: string[]
-  changes: { at: number; actor: string; action: string; reason: string }[]
+  changes: { revision?: number; at: number; actor: string; action: string; reason: string }[]
 }
 export interface EvaluationBlindItem {
   reviewId: string
@@ -371,7 +373,23 @@ export const EvaluationReportQuerySchema = z
   })
   .strict()
 export type EvaluationReportQuery = z.infer<typeof EvaluationReportQuerySchema>
+export type EvaluationAttemptScore = Pick<
+  EvaluationScore,
+  | 'quality'
+  | 'reason'
+  | 'verdict'
+  | 'detected'
+  | 'missed'
+  | 'falsePositives'
+  | 'failedChecks'
+  | 'missingChecks'
+  | 'execution'
+  | 'taskId'
+  | 'pendingFindings'
+  | 'confirmed'
+> & { number: number }
 export interface EvaluationScore {
+  byAttempt?: Record<'first' | 'final', EvaluationAttemptScore>
   cellId: string
   caseKey: string
   variant: EvaluationVariantKey
@@ -470,6 +488,18 @@ export interface EvaluationReport {
   reasons: string[]
   decision: EvaluationDecision
   /** Fixed first attempts for the selected pair, independent of drill-down filters. */
+  basis: {
+    timePairs: number
+    reviewMs: (number | null)[]
+    extraMs: (number | null)[]
+    unitCost: (number | null)[]
+    complete: number
+    planned: number
+    improved: number
+    regressed: number
+    criticalDelta: number
+    fpDelta: number
+  }
   effects: Record<'development' | 'holdout', EvaluationEffect>
   differences: {
     criticalMisses: number | null
@@ -503,6 +533,7 @@ export const CapabilityMemberSchema = z
     type: z.enum(['workflow', 'workgroup', 'agent', 'digital-employee']),
     id,
     source: text(400),
+    proposal: text(400).optional(),
   })
   .strict()
 export type CapabilityMember = z.infer<typeof CapabilityMemberSchema>

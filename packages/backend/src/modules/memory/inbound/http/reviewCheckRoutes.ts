@@ -74,7 +74,8 @@ export function mountReviewCheckRoutes(app: Hono, checks: ReviewChecks) {
       tokenAccess: 'allow',
       summary: 'Read all check revisions and visible trials',
     },
-    async (c) => c.json(await checks.detail(actor(c), c.req.param('id'))),
+    async (c) =>
+      c.json(await checks.detail(actor(c), c.req.param('id'), c.req.query('originalFor'))),
   )
   registerRoute(
     app,

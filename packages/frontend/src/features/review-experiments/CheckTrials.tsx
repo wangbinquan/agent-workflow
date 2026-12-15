@@ -2,10 +2,12 @@ import { useRef, useState } from 'react'
 import { AttributionChip } from '@/components/AttributionChip'
 import { useActor } from '@/hooks/useActor'
 import { useUserLookup } from '@/hooks/useUserLookup'
-import { useQueryClient } from '@tanstack/react-query'
+import { api } from '@/api/client'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   checkEvidenceNames,
+  reviewJudgmentGaps,
   reviewReceiptSettled,
   type ReviewCheckDetail,
   type ReviewTrial,
@@ -29,7 +31,9 @@ import { ChipsInput } from '@/components/ChipsInput'
 import { useExecutionAvailability } from '@/hooks/useExecutionAvailability'
 import {
   MaterialFiles,
+  shortDigest,
   MaterialSummary,
+  FrozenMethod,
   RunBudget,
   defaultBudget,
   lines,
@@ -204,7 +208,9 @@ function NewTrial({
           <strong>{zh ? '试用输入' : 'Trial input'}</strong>
           <pre>{content.counterexample}</pre>
           <details>
-            <summary>{zh ? '预期与独立依据' : 'Expected behavior and basis'}</summary>
+            <summary>
+              {zh ? '仅供复核 · 预期与独立依据' : 'Reviewer only · Expected behavior and basis'}
+            </summary>
             <p>{content.expected}</p>
             <p>{content.expectationSource}</p>
           </details>
@@ -270,6 +276,7 @@ function NewTrial({
             disabled={command.busy || !target || !check.sourceAvailable}
             onClick={async () => {
               setAck(false)
+              setSame(false)
               setBound(snapshot)
               setPreview(
                 await command.send<ReviewTrialPreview>(path + '/trials/preview', request, true),
@@ -280,7 +287,10 @@ function NewTrial({
           </button>
           {preview && (
             <>
-              <MaterialSummary target={preview.target} zh={zh} />
+              <strong>{zh ? '实际执行输入' : 'Execution input'}</strong>
+              <pre>{preview.input}</pre>
+              {preview.executionMethod && <FrozenMethod method={preview.executionMethod} zh={zh} />}
+              <MaterialSummary target={preview.target} files={preview.files} zh={zh} />
               {!manual && (
                 <span>
                   {zh ? '单次预算上限' : 'Trial limits'} ·{' '}
@@ -288,8 +298,29 @@ function NewTrial({
                   {preview.budget.maxDurationMs / 1000} s
                 </span>
               )}
-              <strong>{term(zh, preview.relation)}</strong>
-              <div>{preview.reasons.map((k) => term(zh, k)).join(' · ')}</div>
+              <strong>
+                {term(
+                  zh,
+                  same && preview.relation === 'independent' ? 'regression' : preview.relation,
+                )}
+              </strong>
+              {(same || preview.relation === 'regression') && (
+                <p>
+                  {zh
+                    ? '本次不计独立新增，影响已有试用 ' + preview.priorTrials + ' 次'
+                    : 'Excluded from independent gains · Prior trials affected ' +
+                      preview.priorTrials}
+                </p>
+              )}
+              {same && preview.relation === 'independent' ? (
+                <details>
+                  <summary>{zh ? '系统初判与依据' : 'Initial assessment'}</summary>
+                  <span>{term(zh, preview.relation)}</span> ·{' '}
+                  {preview.reasons.map((k) => term(zh, k)).join(' · ')}
+                </details>
+              ) : (
+                <div>{preview.reasons.map((k) => term(zh, k)).join(' · ')}</div>
+              )}
               {preview.priorTrialId && (
                 <button
                   type="button"
@@ -946,6 +977,25 @@ function JudgmentForm({
     'unverified',
   ] as const
   const [edit, setEdit] = useState(!last)
+  const constraint = view.check.revisions.find((v) => v.revision === trial.revision)?.content
+  const gaps = reviewJudgmentGaps(relation, trial, form)
+  const projected = gaps.length ? 'unverified' : classification
+  const stats = view.check.stats,
+    group = stats.groups.find((g) => g.trialIds.includes(trial.id))
+  const impact = (key: string, count: number) =>
+    group?.relation === 'independent'
+      ? count - Number(group.classification === key) + Number(projected === key)
+      : count
+  const available = useQuery({
+    queryKey: ['original-receipts', view.check.id, trial.id],
+    enabled: edit && classification === 'new-finding',
+    queryFn: ({ signal }) =>
+      api.get<ReviewCheckDetail>(view.path, { originalFor: trial.id }, signal),
+  })
+  const receipts = available.data?.originalReceipts ?? []
+  const chosen = form.evidenceRefs.find((s) => s.startsWith('review-trial:'))
+  const attached = receipts.find((t) => t.ref === chosen)
+  const external = useRef('')
   const failure = trial.observation
     ? trial.observation.result === 'failed'
     : trial.receipt.output?.checks.some((c) => !c.passed)
@@ -1023,9 +1073,21 @@ function JudgmentForm({
           {classification === 'new-finding' && (
             <>
               <NoticeBanner tone={relation === 'independent' && failure ? 'info' : 'warning'}>
-                {zh
-                  ? '只看到同键还不足以确认漏发。核对实发、应发和同一候选的原检查。缺项会记为待核实。'
-                  : 'A key collision alone does not show missed delivery. Verify the observed result, independent expectation and original checks on this candidate. Missing evidence keeps it unverified.'}
+                <strong>{constraint?.constraint}</strong>
+                <p>
+                  {zh ? '适用条件' : 'Applies to'} · {constraint?.applies} ·{' '}
+                  {zh ? '例外' : 'Exceptions'} · {constraint?.exceptions}
+                </p>
+                <p>
+                  {zh ? '独立预期' : 'Independent expectation'} · {constraint?.expected} ·{' '}
+                  {constraint?.expectationSource}
+                </p>
+                <details>
+                  <summary>{zh ? '通知场景示例' : 'Delivery example'}</summary>
+                  {zh
+                    ? '只看到同键还不足以确认漏发。核对实发、应发和同一候选的原检查。'
+                    : 'A key collision alone does not show missed delivery. Check expected and actual delivery against the same candidate.'}
+                </details>
                 {!failure && (
                   <p>
                     {missingProof(zh, 'observed-failure')} ·{' '}
@@ -1043,11 +1105,7 @@ function JudgmentForm({
                   <TextArea
                     value={form.observedFailure}
                     onChange={(observedFailure) => patch({ observedFailure })}
-                    placeholder={
-                      zh
-                        ? '例：实际只发出 1 条通知'
-                        : 'Example: only one notification was delivered'
-                    }
+                    placeholder={constraint?.observed}
                   />
                 </Field>
                 <Field label={zh ? '独立预期及出处' : 'Independent expectation and basis'}>
@@ -1055,6 +1113,64 @@ function JudgmentForm({
                     value={form.independentExpectation}
                     onChange={(independentExpectation) => patch({ independentExpectation })}
                   />
+                </Field>
+                <Field group label={zh ? '核对原检查回执' : 'Original check receipt'}>
+                  <Select
+                    ariaLabel={zh ? '核对原检查回执' : 'Original check receipt'}
+                    value={chosen || 'external'}
+                    options={[
+                      { value: 'external', label: zh ? '手填外部依据' : 'External evidence' },
+                      ...receipts.map((t) => ({
+                        value: t.ref,
+                        label: t.name + ' · v' + t.revision + ' · ' + readTime(t.at),
+                        description:
+                          shortDigest(t.candidate) +
+                          ' · ' +
+                          (t.candidate === trial.target.candidate
+                            ? zh
+                              ? '候选一致'
+                              : 'Same candidate'
+                            : zh
+                              ? '候选不同'
+                              : 'Candidate mismatch'),
+                      })),
+                    ]}
+                    onChange={(value) => {
+                      const t = receipts.find((v) => v.ref === value)
+                      if (!chosen) external.current = form.originalCandidate
+                      const refs = form.evidenceRefs.filter((v) => !v.startsWith('review-trial:'))
+                      patch({
+                        originalCandidate: t?.candidate ?? external.current,
+                        evidenceRefs: t ? [...refs, t.ref] : refs,
+                        confirmed: false,
+                      })
+                    }}
+                  />
+                  {available.error && (
+                    <ErrorBanner error={available.error} onRetry={() => void available.refetch()} />
+                  )}
+                  {available.isLoading && <LoadingState size="compact" />}
+                  {available.data && !receipts.length && (
+                    <span>
+                      {zh
+                        ? '本任务没有更早的其他检查回执，可填写外部依据。'
+                        : 'No earlier check receipts on this task. External evidence can be entered.'}
+                    </span>
+                  )}
+                  {attached && (
+                    <>
+                      <pre>{attached.actual}</pre>
+                      <strong>
+                        {attached.candidate === trial.target.candidate
+                          ? zh
+                            ? '候选一致，请核对原检查实际覆盖范围'
+                            : 'Same candidate. Verify original coverage.'
+                          : zh
+                            ? '候选不同，不能计为新增'
+                            : 'Candidate mismatch. Excluded from new findings.'}
+                      </strong>
+                    </>
+                  )}
                 </Field>
                 <Field label={zh ? '原检查未发现的证据' : 'Evidence the original check missed it'}>
                   <TextArea
@@ -1067,6 +1183,7 @@ function JudgmentForm({
                   hint={trial.target.candidate}
                 >
                   <TextInput
+                    disabled={!!attached}
                     value={form.originalCandidate}
                     onChange={(originalCandidate) => patch({ originalCandidate })}
                   />
@@ -1078,7 +1195,15 @@ function JudgmentForm({
             <ChipsInput
               ariaLabel={zh ? '证据引用' : 'Evidence references'}
               value={form.evidenceRefs}
-              onChange={(evidenceRefs) => patch({ evidenceRefs })}
+              onChange={(evidenceRefs) =>
+                patch({
+                  evidenceRefs,
+                  confirmed: false,
+                  ...(chosen && !evidenceRefs.includes(chosen)
+                    ? { originalCandidate: external.current }
+                    : {}),
+                })
+              }
             />
           </Field>
           {last && (
@@ -1099,6 +1224,30 @@ function JudgmentForm({
               />
             </Field>
           )}
+          <div className="review-experiment__row" aria-live="polite">
+            <strong>
+              {zh ? '预计分类' : 'Projected classification'} · {term(zh, projected)}
+            </strong>
+            {!!gaps.length && (
+              <span>
+                {zh ? '仍需' : 'Missing'} · {gaps.map((k) => missingProof(zh, k)).join(' · ')}
+              </span>
+            )}
+            {classification === 'not-applicable' && (
+              <span>
+                {zh
+                  ? '不计有效独立验证，请说明不适用条件。'
+                  : 'Excluded from verified independent trials. Explain the exception.'}{' '}
+                {constraint?.exceptions}
+              </span>
+            )}
+            <span>
+              {zh ? '独立新增' : 'Independent findings'} {stats.newFindings} →{' '}
+              {impact('new-finding', stats.newFindings)} ·{' '}
+              {zh ? '独立误报' : 'Independent false positives'} {stats.falsePositives} →{' '}
+              {impact('false-positive', stats.falsePositives)}
+            </span>
+          </div>
           <Checkbox
             checked={form.confirmed}
             label={

@@ -431,12 +431,15 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
       await page.getByRole('combobox', { name: 'Select resources' }).click()
       await page.getByRole('option', { name: new RegExp('source-' + tag) }).click()
       await page.getByRole('textbox', { name: /Group name/ }).focus()
+      await fill(/Proposed change/, 'Try a single review step')
       await page.getByTestId('capability-preview').press('Enter')
       await page.getByRole('button', { name: /Save revision/ }).press('Enter')
       await expect(page.getByRole('tab', { name })).toBeVisible()
     }
     const groups = await api<CapabilityGroups>(scopePath.replace('/scopes?', '/capability-groups?'))
     expect(groups.teamTotal).toBe(1)
+    await expect(page.getByRole('button', { name: /Choose review template/ })).toBeVisible()
+    await expect(page.getByText(/Try a single review step/)).toBeVisible()
     await page.screenshot({ path: test.info().outputPath('capability-groups.png') })
     expect(groups.overlaps.map((u) => u.taskId)).toEqual([source.taskId])
     await page.getByRole('button', { name: /Open runs/ }).press('Enter')
@@ -471,6 +474,10 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
     await expect(conflict).toBeHidden()
     await page.getByRole('radio', { name: 'Complete pairs', exact: true }).press('Enter')
     await page.getByRole('tab', { name: 'Manifest', exact: true }).press('Enter')
+    await expect(conflict).toBeHidden()
+    await expect(page.getByText(/Oracle v1 · Latest oracle v2/)).toBeVisible()
+    await page.getByRole('tab', { name: 'Runs and evidence' }).press('Enter')
+    await expect(page.getByRole('button', { name: /Revise oracle/ })).toHaveCount(0)
     await page.getByRole('tab', { name: 'Report', exact: true }).press('Enter')
     await expect(page.getByRole('combobox', { name: 'Report revision' })).toContainText(
       'v' + fixed.report.revision + ' ',
@@ -479,6 +486,10 @@ test('RFC-703 manual dataset, review both approvals blind, fixed report, candida
       'aria-checked',
       'true',
     )
+    await expect(page.getByText('Complete pairs · 1 / 1')).toBeVisible()
+    await page.getByRole('button', { name: /Copy as new plan/ }).click()
+    await page.getByRole('button', { name: /Return to source report/ }).click()
+    await expect(page.getByText(/Oracle v1 · Latest oracle v2/)).toBeVisible()
     await expect(page.getByText('Complete pairs · 1 / 1')).toBeVisible()
     await button(page, 'All evaluations').press('Enter')
     await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toContainText(
@@ -689,6 +700,11 @@ test('RFC-703 theme to four replayable variants, blocked origin and late baselin
       ['prompt'],
     ])
     expect(preview.samples[0]?.target.taskId).toBe(independent.taskId)
+    expect(preview.materials?.[0]?.files[0]?.content).toBeTruthy()
+    expect(preview.materials?.[0]?.files[0]?.digest).toBe(
+      preview.samples[0]?.snapshot.files[0]?.digest,
+    )
+    expect(JSON.stringify(preview.materials)).not.toContain(preview.samples[0]!.oracle.basis)
     await page.getByTestId('evaluation-ack').press('Space')
     const frozen = page.waitForResponse(
       (r) => r.url().endsWith(entry) && r.request().method() === 'POST',

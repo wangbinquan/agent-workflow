@@ -95,9 +95,9 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     for (const c of row.corrections)
       c.conflicts ??= correctedAnswerConflicts(c.key, c.oracle, row.preview, pkg)
   }
-  async function detailOf(value: EvaluationRecord) {
+  async function detailOf(value: EvaluationRecord, revision?: number) {
     await restoreConflicts(value)
-    return evaluationDetail(value)
+    return evaluationDetail(value, revision)
   }
   async function list(actor: Actor, query: EvaluationList) {
     const { items, total } = await store.list(actor.user.id, query)
@@ -159,7 +159,8 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     }
   }
   async function preview(actor: Actor, spec: EvaluationSpec) {
-    return (await resolve(actor, spec)).preview
+    const frozen = await resolve(actor, spec)
+    return { ...frozen.preview, materials: frozen.packages.samples }
   }
   async function freeze(actor: Actor, input: EvaluationFreeze) {
     const key = requestKey(actor, input.requestId),
@@ -200,10 +201,10 @@ export function createWorkflowEvaluations(deps: EvaluationDependencies) {
     prior(recorded, key, digest)
     return detailOf(recorded)
   }
-  async function detail(actor: Actor, id: string) {
+  async function detail(actor: Actor, id: string, revision?: number) {
     const row = await get(id)
     readable(row, actor)
-    return detailOf(row)
+    return detailOf(row, revision)
   }
   async function queue(actor: Actor, id: string) {
     const row = await get(id)

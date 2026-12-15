@@ -279,6 +279,49 @@ describe('RFC-701 review boundaries', () => {
       ...input,
       evidence: [{ evidence, freshness: 'current', reasons: [] }],
     })
+    // RFC-701 UX. A persistent gap is not a change. Only one receipt explains the current result.
+    const old = {
+      evidence: { ...evidence, id: 'old', candidateTreeOid: next, recordedAt: 1 },
+      freshness: 'stale' as const,
+      reasons: ['candidate-changed'],
+    }
+    for (const result of ['passed', 'failed', 'inconclusive'] as const) {
+      const current = {
+        evidence: { ...evidence, result },
+        freshness: 'current' as const,
+        reasons: [],
+      }
+      const row = projectGraphReview({ ...input, evidence: [current, old] }).requirements[0]!
+      expect(row.items[0]!.reasons).not.toContain('candidate-changed')
+      expect(row.items[0]!.state).toBe(result === 'inconclusive' ? 'unknown' : result)
+      expect(row.items[0]!.evidence).toHaveLength(2)
+      expect(row.changed).toBe(false)
+      expect(row.requiresAttention).toBe(true)
+    }
+    expect(
+      projectGraphReview({ ...input, compare: null, evidence: [] }).requirements[0]?.changed,
+    ).toBe(false)
+    expect(
+      projectGraphReview({ ...input, evidence: [old] }).requirements[0]?.changes?.some(
+        (c) => c.kind === 'expired',
+      ),
+    ).toBe(true)
+    const other = structuredClone(basis)
+    other.id = 'other'
+    expect(
+      projectGraphReview({ ...input, compare: other, evidence: [] }).requirements[0]?.changed,
+    ).toBe(false)
+    other.document.obligations[0]!.verification = {
+      kind: 'manual',
+      when: null,
+      owner: null,
+      instructions: 'previous steps',
+    }
+    expect(
+      projectGraphReview({ ...input, compare: other, evidence: [] }).requirements[0]?.changes?.some(
+        (c) => c.kind === 'method',
+      ),
+    ).toBe(true)
     const unsupported = projectGraphReview({
       ...input,
       evidence: [
@@ -386,6 +429,26 @@ describe('RFC-701 review boundaries', () => {
         },
       ],
     }
+    const dep = structuredClone(input)
+    dep.document.elements.push({
+      kind: 'constraint',
+      id: 'booking-condition',
+      revision: 1,
+      label: '可预约',
+      expression: '一次',
+      description: '规则',
+      sourceIds: [],
+    })
+    const watcher = dep.document.decisionWatches![0]!
+    watcher.dependencyIds.push('booking-condition')
+    watcher.fingerprints.push(
+      graphContentRefs(dep.document).find((d) => d.id === 'booking-condition')!,
+    )
+    dep.compare = { ...basis, id: 'other', document: structuredClone(dep.document) }
+    dep.document.elements.at(-1)!.description = '规则修订'
+    expect(projectGraphReview(dep).requirements[0]?.changed).toBe(true)
+    dep.compare = { ...basis, document: structuredClone(dep.document) }
+    expect(projectGraphReview(dep).requirements[0]?.changed).toBe(false)
     const initial = projectGraphReview(input)
     expect(initial.attention).toBe(0)
     const { dependencyDigest, state } = initial.decisionChanges[0]!
@@ -716,6 +779,22 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
     await expect(reader().observe(id, { ...input, material: 'other' }, 'human')).rejects.toThrow()
     expect((await reader().review(id)).requirements[0]!.items[1]!.state).toBe('conflict')
     expect((await reader(false).review(id)).requirements[0]!.items[1]!.state).toBe('unknown')
+    const frozen = await reader().review(id, basis.id)
+    expect(frozen.requirements[0]?.changes?.some((c) => c.kind === 'expired')).toBe(false)
+    const expired = projectGraphReview({
+      document: saved,
+      basis,
+      compare: basis,
+      tree: head,
+      delivery,
+      history: emptyGraphCare(),
+      traces: [],
+      evidence: [],
+      receipts: [{ ...result, binding: 'other' }],
+      judgments: [],
+      verificationGaps: [],
+    })
+    expect(expired.requirements[0]?.changes?.some((c) => c.kind === 'expired')).toBe(true)
     expect((await reader().observationMaterial(id, 'receipt')).material).toBe('source')
     expect(f.requests).toHaveLength(0)
     expect((await f.commands.document(id)).revision).toBe(saved.revision)
@@ -838,6 +917,12 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
   test('link, dependency change, judgment and unlink leave both original decisions and old bases intact', async () => {
     const { commands, reader, id, basis, saved, queries, linked, initial, source, before } =
       await setupWatch()
+    expect(await queries.designMatches(id, source.title, async () => true)).toContainEqual({
+      id: source.id,
+      title: source.title,
+      revision: source.revision,
+    })
+    expect(await queries.designMatches(id, source.title, async () => false)).toEqual([])
     expect(staleGraphReads(linked, basis.readSet).length).toBeGreaterThan(0)
     await queries.savePresentation(id, {
       expectedRevision: 1,
@@ -862,6 +947,8 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
     })
     const decision = (await reader().review(id)).decisionChanges[0]!
     expect(decision.state).toBe('changed')
+    expect(decision.dependencies?.[0]?.before).toContain(saved.elements[0]!.description)
+    expect(decision.dependencies?.[0]?.after).toContain('改用摘要')
     const judgment = {
       requestId: 'judge',
       action: 'judge' as const,

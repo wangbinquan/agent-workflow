@@ -8,6 +8,7 @@ import type {
   ReviewMethodRef,
 } from '@agent-workflow/shared'
 import {
+  comparableRevisions,
   applyTemplate,
   initialPlan,
   initialCase,
@@ -17,8 +18,10 @@ import { evaluationGaps, sampleGap } from '@/features/review-experiments/evaluat
 import {
   AnswerConflictNotice,
   ReportView,
+  attemptRows,
   reportHeadline,
 } from '@/features/review-experiments/EvaluationReport'
+import { independentCopy } from '@/features/review-experiments/EvaluationRun'
 import { api } from '@/api/client'
 import { ImportCheck, OracleFields } from '@/features/review-experiments/EvaluationCases'
 import { EvaluationEntry } from '@/features/review-experiments/EvaluationEntry'
@@ -28,6 +31,26 @@ import '@/i18n'
 
 afterEach(cleanup)
 const base: ReviewMethodRef = { id: 'first', revision: 1, digest: 'a'.repeat(64) }
+test('RFC-703 capability entry only selects an observed replayable workflow revision', () => {
+  const methods = [
+    { ...base, limitations: [] },
+    { ...base, revision: 2, limitations: ['unsupported'] },
+  ]
+  expect(comparableRevisions('first', [2, null, 1], methods)).toEqual([1])
+  expect(comparableRevisions('ordinary', [1], methods)).toEqual([])
+  expect(comparableRevisions('first', [null], methods)).toEqual([])
+})
+test('RFC-703 copying an unblinded correction starts from the edited oracle with no inherited reviewer', () => {
+  const value = initialPlan('owner', base)
+  value.reviewerId = 'previous'
+  const draft = { ...value.cases[0]!.oracle, basis: 'new expectation', version: 2 }
+  const copy = independentCopy(value, 11, true, 'Q1', draft)
+  expect(copy.cases[0]?.oracle).toEqual(draft)
+  expect(copy.reviewerId).toBe('')
+  expect(copy.name).toContain('v11')
+  expect(value.cases[0]?.oracle.basis).not.toBe('new expectation')
+  expect(value.reviewerId).toBe('previous')
+})
 test('RFC-703 a first template only offers enabled, pinned OpenCode runtimes without extra arguments', () => {
   const pinned = { name: 'r', enabled: true, model: 'fixture/review-202612', protocol: 'opencode' }
   expect(canUseTemplateRuntime(pinned)).toBe(true)
@@ -273,6 +296,18 @@ test('RFC-703 a known false positive with another finding pending remains a fail
     reasons: ['unresolved'],
     query,
     decision: 'insufficient',
+    basis: {
+      timePairs: 0,
+      reviewMs: [null, null],
+      extraMs: [0, 0],
+      unitCost: [null, null],
+      complete: 0,
+      planned: 1,
+      improved: 0,
+      regressed: 0,
+      criticalDelta: 0,
+      fpDelta: 0,
+    },
     effects: {
       development: {
         improved: 1,
@@ -371,6 +406,41 @@ test('RFC-703 a known false positive with another finding pending remains a fail
       runtimeMs: 0,
     })),
   }
+  const selected = evidence.rows[0]!
+  const first = {
+    ...selected,
+    number: 1,
+    quality: 'unknown' as const,
+    execution: 'timeout',
+    reason: 'timeout',
+    confirmed: false,
+  }
+  const final = { ...selected, number: 2, quality: 'qualified' as const, reason: null }
+  const retry = {
+    ...selected,
+    byAttempt: { first, final },
+    evidence: [1, 2].map((number) => ({
+      number,
+      state: number === 1 ? 'timeout' : 'completed',
+      taskId: 'task' + number,
+      modelCost: null,
+      toolCost: null,
+      priceRevision: null,
+      digest: null,
+      models: [],
+      verdicts: 0,
+    })),
+  }
+  expect(attemptRows([retry], 'first')[0]).toMatchObject({
+    quality: 'unknown',
+    reason: 'timeout',
+    evidence: [{ taskId: 'task1' }],
+  })
+  expect(attemptRows([retry], 'final')[0]).toMatchObject({
+    quality: 'qualified',
+    reason: null,
+    evidence: [{ taskId: 'task2' }],
+  })
   client.setQueryData(['evaluation-report', 'batch', 'reviewer', query], evidence)
   const row = {
     id: 'batch',
@@ -395,6 +465,9 @@ test('RFC-703 a known false positive with another finding pending remains a fail
   expect(screen.getByText('独立新题 · 没有明确改善').parentElement?.textContent).toContain(
     '转合格 1 · 转不合格 1',
   )
+  expect(
+    screen.getByRole('button', { name: /A · 未配对.*已确认.*1 次误报.*1 项必要检查失败/ }),
+  ).toBeTruthy()
   const result = screen.getByRole('row', { name: /Q1/ })
   expect(result.textContent).toContain('must-notify')
   expect(result.textContent).toContain('must-retain')

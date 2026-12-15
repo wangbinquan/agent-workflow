@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { Fragment, useState, type RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import type {
@@ -25,8 +25,8 @@ import { Field, TextInput } from '@/components/Form'
 import { Select } from '@/components/Select'
 import { MultiSelect } from '@/components/MultiSelect'
 import { TabBar, tabDomIds } from '@/components/TabBar'
-import { readTime, useReviewCommand, useReviewExit } from './ReviewMaterial'
-import { groupBase, label } from './evaluationModel'
+import { useReviewMethods, readTime, useReviewCommand, useReviewExit } from './ReviewMaterial'
+import { comparableRevisions, groupBase, label } from './evaluationModel'
 import { EvaluationEntry } from './EvaluationEntry'
 
 const keyOf = (v: { type: string; id: string }) => v.type + '/' + v.id
@@ -85,6 +85,9 @@ function Units({ zh, items }: { zh: boolean; items: CapabilityUnit[] }) {
   )
 }
 function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
+  const methods = useReviewMethods(
+    view.members.some((m) => m.type === 'workflow' && m.status !== 'unavailable'),
+  )
   const [drill, show] = useState<{ title: string; items: CapabilityUnit[] }>()
   return (
     <div className="review-experiment__stack">
@@ -116,6 +119,15 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
       )}
       {view.members.map((m) => {
         const evidence = m.latest ?? m.historical
+        const supported = comparableRevisions(m.id, m.revisions, methods.data?.items ?? [])
+        const origin = {
+          type: m.type,
+          subjectId: m.id,
+          theme: [view.name, m.name, m.source, m.proposal].filter(Boolean).join(' · '),
+          from: view.window.from,
+          to: view.window.to,
+          unitIds: [...new Set(m.units.flatMap((u) => u.taskId ?? []))].slice(0, 100),
+        }
         return (
           <Card
             key={keyOf(m)}
@@ -152,6 +164,10 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
               <span className="review-experiment__meta">
                 {m.id} · {m.source}
               </span>
+              <span>
+                {zh ? '待试改法' : 'Proposed change'} ·{' '}
+                {m.proposal || (zh ? '尚未填写' : 'Not specified')}
+              </span>
               {evidence && (
                 <>
                   <div>
@@ -184,11 +200,49 @@ function Projection({ zh, view }: { zh: boolean; view: CapabilityProjection }) {
                   />
                 )}
                 {m.type === 'workflow' && m.status !== 'unavailable' && (
-                  <EvaluationEntry
-                    workflowId={m.id}
-                    workflowRevision={m.units[0]?.revision ?? undefined}
-                    title={zh ? '发起评测' : 'Start comparison'}
-                  />
+                  <>
+                    <EvaluationEntry
+                      workflowId={m.id}
+                      title={zh ? '评测历史' : 'Comparison history'}
+                    />
+                    {methods.isLoading ? (
+                      <LoadingState size="compact" />
+                    ) : methods.error ? (
+                      <ErrorBanner error={methods.error} onRetry={() => void methods.refetch()} />
+                    ) : (
+                      <>
+                        {supported.map((r) => (
+                          <EvaluationEntry
+                            key={r}
+                            workflowId={m.id}
+                            workflowRevision={r}
+                            origin={origin}
+                            title={(zh ? '直接评测' : 'Start comparison') + ' v' + r}
+                          />
+                        ))}
+                        {(!supported.length || supported.length < m.revisions.length) && (
+                          <>
+                            <span>
+                              {m.revisions
+                                .filter((r) => r === null || !supported.includes(r))
+                                .map((r) => version(r, zh))
+                                .join(', ')}{' '}
+                              ·{' '}
+                              {zh
+                                ? '没有可回放的检视版本。保留场景，改用快照检视模板。'
+                                : 'No replayable review for this revision. Keep the scenario and use a snapshot review template.'}
+                            </span>
+                            <EvaluationEntry
+                              workflowId={m.id}
+                              origin={origin}
+                              templateOnly
+                              title={zh ? '选择检视模板' : 'Choose review template'}
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </>
                 )}
                 {m.status === 'unsupported' && (
                   <span className="review-experiment__meta">
@@ -441,28 +495,41 @@ export default function CapabilityWorkspace({ zh, range, trigger, close }: Works
                     </Field>
                   )}
                   {draft.members.map((m) => (
-                    <Field
-                      key={keyOf(m)}
-                      label={label(zh, m.type) + ' · ' + m.id}
-                      hint={
-                        zh
-                          ? '成员来源、适用场景或尚未试验的改法。'
-                          : 'Source, target scenario or proposed change.'
-                      }
-                    >
-                      <TextInput
-                        value={m.source}
-                        maxLength={400}
-                        onChange={(source) =>
-                          update({
-                            ...draft,
-                            members: draft.members.map((other) =>
-                              other === m ? { ...m, source } : other,
-                            ),
-                          })
-                        }
-                      />
-                    </Field>
+                    <Fragment key={keyOf(m)}>
+                      <Field
+                        label={label(zh, m.type) + ' · ' + m.id}
+                        hint={zh ? '成员来源和适用场景。' : 'Source and target scenario.'}
+                      >
+                        <TextInput
+                          value={m.source}
+                          maxLength={400}
+                          onChange={(source) =>
+                            update({
+                              ...draft,
+                              members: draft.members.map((other) =>
+                                other === m ? { ...m, source } : other,
+                              ),
+                            })
+                          }
+                        />
+                      </Field>
+                      <Field label={zh ? '待试改法' : 'Proposed change'}>
+                        <TextInput
+                          maxLength={400}
+                          value={m.proposal ?? ''}
+                          onChange={(proposal) =>
+                            update({
+                              ...draft,
+                              members: draft.members.map((other) =>
+                                other === m
+                                  ? { ...m, proposal: proposal.trim() ? proposal : undefined }
+                                  : other,
+                              ),
+                            })
+                          }
+                        />
+                      </Field>
+                    </Fragment>
                   ))}
                 </div>
               </Card>

@@ -41,6 +41,25 @@ export interface GraphCareHistory {
   repairs: { round: string; head: string; nextHead: string; order: number }[]
 }
 
+export function dependencyValue(e: GraphDesignDocument['elements'][number]) {
+  const more =
+    e.kind === 'scenario'
+      ? [e.given, e.when, e.then]
+      : e.kind === 'assumption'
+        ? [e.condition, e.unknowns]
+        : e.kind === 'constraint'
+          ? [e.expression]
+          : e.kind === 'interface'
+            ? [e.inputs, e.outputs, e.failures]
+            : e.kind === 'decision'
+              ? [e.decision?.rationale, e.decision?.tradeoff, e.decision?.revisitWhen]
+              : e.kind === 'entity'
+                ? e.fields.map((f) => [f.name, f.type, f.key, f.required ? '*' : ''].join(' '))
+                : e.kind === 'behavior'
+                  ? [e.role]
+                  : []
+  return [e.label, e.description, ...more].filter(Boolean).join(' · ')
+}
 export function graphWatchState(
   watch: GraphDecisionWatch,
   document: GraphDesignDocument,
@@ -75,6 +94,19 @@ export function graphWatchState(
     !!latest && latest.result !== 'maintain' && latest.dependencyDigest !== dependencyDigest
   return {
     watch,
+    dependencies: watch.dependencyIds.map((id) => {
+      const element = document.elements.find((e) => e.id === id)
+      return {
+        id,
+        before: watch.dependencyValues?.find((d) => d.id === id)?.value ?? null,
+        after: element ? dependencyValue(element) : null,
+      }
+    }),
+    paths: watch.blobs.map((b) => ({
+      path: b.path,
+      before: b.blobOid,
+      current: current.find((t) => t.path === b.path) ?? null,
+    })),
     dependencyDigest,
     state: missing ? 'unknown' : reasons.length ? 'changed' : 'unchanged',
     reasons,
@@ -240,7 +272,11 @@ export function projectGraphReview(input: {
   for (const requirement of document.elements) {
     if (requirement.kind !== 'requirement') continue
     if (included && !included.includes(requirement.id)) {
-      excluded.push({ id: requirement.id, label: requirement.label, reason: 'excluded' })
+      excluded.push({
+        id: requirement.id,
+        label: requirement.label,
+        reason: compare?.includedElementIds.includes(requirement.id) ? 'removed' : 'excluded',
+      })
       continue
     }
     const obligations = document.obligations.filter((o) => o.elementIds.includes(requirement.id))
@@ -319,7 +355,10 @@ export function projectGraphReview(input: {
           (e) =>
             e.evidence.basisDigest === target.basisDigest && e.evidence.candidateTreeOid === tree,
         )
-        item.reasons = item.evidence.flatMap((e) => e.reasons)
+        if (current) item.currentEvidenceId = current.evidence.id
+        item.reasons = current
+          ? [...current.reasons]
+          : [method.kind === 'execution' ? 'no-execution-receipt' : 'no-acceptance-receipt']
         if (stale || (!current && item.evidence.length)) item.state = 'stale'
         else if (current) {
           item.observed.push(current.evidence.summary)
@@ -332,7 +371,8 @@ export function projectGraphReview(input: {
                   ? 'unknown'
                   : current.evidence.result
         }
-        if (method.kind === 'execution') item.reasons.push('profile-level-only')
+        if (current && method.kind === 'execution' && current.evidence.result !== 'not-run')
+          item.reasons.push('profile-level-only')
         if (
           method.kind === 'manual' &&
           !graphExpectationConfirmed(document, obligation) &&
@@ -349,27 +389,114 @@ export function projectGraphReview(input: {
       (t) => t.elementId === requirement.id && t.candidateTreeOid === tree,
     )
     const watches = changes.filter((c) => c.watch.requirementId === requirement.id)
-    const snapshot = (doc: GraphDesignDocument) =>
-      graphDigest({
-        element: doc.elements.find((e) => e.id === requirement.id) ?? null,
-        obligations: doc.obligations.filter((o) => o.elementIds.includes(requirement.id)),
-        watches: doc.decisionWatches?.filter((w) => w.requirementId === requirement.id) ?? [],
-      })
-    const changed =
-      !compare ||
-      !compare.includedElementIds.includes(requirement.id) ||
-      snapshot(compare.document) !== snapshot(document) ||
-      items.some(
-        (i) =>
-          i.state === 'stale' ||
-          i.state === 'unknown' ||
-          i.state === 'conflict' ||
-          i.state === 'failed' ||
-          i.evidence.some(
-            (e) => e.evidence.basisDigest === compare.digest && e.freshness !== 'current',
-          ),
-      ) ||
-      watches.some((w) => w.state !== 'unchanged' || w.needsFollowUp)
+    const differences: NonNullable<GraphReviewRow['changes']> = []
+    let evidenceUnavailable = false
+    if (compare) {
+      const prior = compare.document
+      const wasIncluded = compare.includedElementIds.includes(requirement.id)
+      const previous = prior.elements.find((e) => e.id === requirement.id)
+      const checks = prior.obligations.filter((o) => o.elementIds.includes(requirement.id))
+      if (!wasIncluded || !previous) differences.push({ kind: 'added', after: requirement.label })
+      else {
+        if (dependencyValue(previous) !== dependencyValue(requirement))
+          differences.push({
+            kind: 'requirement',
+            before: dependencyValue(previous),
+            after: dependencyValue(requirement),
+          })
+        const sources = (doc: GraphDesignDocument, ids: string[]) =>
+          doc.sources.filter((s) => ids.includes(s.id))
+        if (
+          graphDigest(sources(prior, previous.sourceIds)) !==
+          graphDigest(sources(document, requirement.sourceIds))
+        )
+          differences.push({ kind: 'source', after: requirement.label })
+        for (const old of checks)
+          if (!obligations.some((o) => o.id === old.id))
+            differences.push({ kind: 'removed', before: old.statement })
+        for (const item of items) {
+          const o = item.obligation,
+            old = checks.find((c) => c.id === o.id)
+          if (!old) {
+            differences.push({ kind: 'added', after: o.statement })
+            continue
+          }
+          const expected = (v: typeof o) =>
+            [v.statement, v.expectation?.expected, v.expectation?.pending, v.expectation?.inference]
+              .filter(Boolean)
+              .join(' · ')
+          if (expected(old) !== expected(o))
+            differences.push({ kind: 'expectation', before: expected(old), after: expected(o) })
+          if (
+            graphDigest(sources(prior, old.expectation?.sourceIds ?? [])) !==
+            graphDigest(sources(document, o.expectation?.sourceIds ?? []))
+          )
+            differences.push({ kind: 'source', after: o.statement })
+          if (graphDigest(old.verification) !== graphDigest(o.verification)) {
+            const how = (v: typeof o.verification) =>
+              v.kind === 'manual'
+                ? [v.owner, v.instructions, v.when]
+                : v.kind === 'execution'
+                  ? [v.profileRef.id + ' v' + v.profileRef.revision, ...v.testRefs]
+                  : v.kind === 'mr'
+                    ? [v.fact, v.method, v.instructions, v.requiredEvidence]
+                    : [v.reason]
+            differences.push({
+              kind: 'method',
+              before: how(old.verification).filter(Boolean).join(' · '),
+              after: how(o.verification).filter(Boolean).join(' · '),
+            })
+          }
+          if (o.verification.kind === 'mr') {
+            if (o.verification.method === 'manual') {
+              const receipt = item.receipts.find((r) => r.basisDigest === compare.digest)
+              if (!receipt) evidenceUnavailable = true
+              else if (
+                receipt.binding !== item.binding ||
+                receipt.mergeRequestRef !== target.mergeRequestRef
+              )
+                differences.push({
+                  kind: 'expired',
+                  before: o.statement,
+                  after: receipt.mergeRequestRef,
+                })
+            }
+          } else {
+            const receipt = item.evidence.find((e) => e.evidence.basisDigest === compare.digest)
+            if (!receipt) evidenceUnavailable = true
+            else if (
+              receipt.freshness === 'stale' &&
+              (!item.currentEvidenceId ||
+                compare.digest !== target.basisDigest ||
+                receipt.evidence.id === item.currentEvidenceId)
+            )
+              differences.push({
+                kind: 'expired',
+                before: o.statement,
+                after: receipt.evidence.candidateTreeOid?.slice(0, 12),
+              })
+          }
+        }
+        const links = (doc: GraphDesignDocument) =>
+          doc.decisionWatches?.filter((w) => w.requirementId === requirement.id) ?? []
+        if (graphDigest(links(prior)) !== graphDigest(links(document)))
+          differences.push({ kind: 'decision', after: requirement.label })
+        for (const w of watches) {
+          for (const id of w.watch.dependencyIds) {
+            const before = prior.elements.find((e) => e.id === id),
+              after = document.elements.find((e) => e.id === id)
+            if (graphDigest(before ?? null) !== graphDigest(after ?? null))
+              differences.push({
+                kind: 'decision',
+                before: before && dependencyValue(before),
+                after: after && dependencyValue(after),
+              })
+          }
+          if (w.needsFollowUp) differences.push({ kind: 'decision', after: w.watch.decision.label })
+        }
+      }
+    }
+    const changed = differences.length > 0
     if (tree && !traces.length) blockers.push('missing-trace')
     if (
       input.verification?.state === 'ready' &&
@@ -405,6 +532,8 @@ export function projectGraphReview(input: {
       traces,
       blockers,
       changed,
+      changes: differences,
+      evidenceUnavailable,
       requiresAttention,
     })
   }

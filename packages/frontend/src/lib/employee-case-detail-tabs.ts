@@ -15,6 +15,7 @@ export interface EmployeeCaseDetailSearch extends Record<string, unknown> {
   tab?: EmployeeCaseDetailTab
   designSelection?: string[]
   designView?: string
+  designRevision?: number
 }
 
 export function isEmployeeCaseDetailTab(value: unknown): value is EmployeeCaseDetailTab {
@@ -31,6 +32,13 @@ export function validateEmployeeCaseDetailSearch(
     : rest
   delete result.designSelection
   delete result.designView
+  delete result.designRevision
+  if (
+    typeof raw.designRevision === 'number' &&
+    Number.isSafeInteger(raw.designRevision) &&
+    raw.designRevision > 0
+  )
+    result.designRevision = raw.designRevision
   if (
     Array.isArray(raw.designSelection) &&
     raw.designSelection.length <= 250 &&

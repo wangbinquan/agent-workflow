@@ -1056,12 +1056,17 @@ test('manual acceptance shows the expected outcome, steps and owner before recor
   fireEvent.change(within(dialog).getByRole('textbox', { name: '操作与观察结果' }), {
     target: { value: '两个窗口同时提交，一个成功，一个收到冲突提示。' },
   })
-  fireEvent.click(within(dialog).getByRole('button', { name: '保存验收结论' }))
+  const save = within(dialog).getByRole('button', { name: '保存验收结论' })
+  expect(save).toHaveProperty('disabled', true)
+  fireEvent.click(within(dialog).getByRole('combobox', { name: '结论' }))
+  fireEvent.mouseDown(await screen.findByRole('option', { name: '证据不足，待补证' }))
+  fireEvent.click(save)
   await waitFor(() =>
     expect(onAccept).toHaveBeenCalledWith(
       expect.objectContaining({
         obligationId: 'accept',
         candidateTreeOid: 'c',
+        result: 'inconclusive',
         comment: '两个窗口同时提交，一个成功，一个收到冲突提示。',
       }),
     ),
@@ -1355,6 +1360,9 @@ test('v2 decision-only scope cannot submit, comparison and acceptance survive a 
   fireEvent.click(screen.getByRole('button', { name: '记录人工验收' }))
   const note = () => screen.getByRole('textbox', { name: '操作与观察结果' })
   fireEvent.change(note(), { target: { value: '保留这段手写结果' } })
+  expect(screen.getByRole('button', { name: '保存验收结论' })).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByRole('combobox', { name: '结论' }))
+  fireEvent.mouseDown(await screen.findByRole('option', { name: '未通过' }))
   expect(screen.getByRole('button', { name: '保存验收结论' }).hasAttribute('disabled')).toBe(false)
   receive = undefined
   revision = 4

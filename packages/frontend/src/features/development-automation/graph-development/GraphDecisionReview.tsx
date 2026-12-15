@@ -74,6 +74,8 @@ export interface ReviewControls {
     onSaved?: (result: unknown) => void,
   ) => Promise<boolean>
   clarify: (id: string, text: string, judgmentId?: string) => void
+  onLocate?: (id: string) => void
+  openChecked?: (id: string, button: HTMLButtonElement) => void
   showProposal?: (id: string) => void
 }
 const judgments = ['maintain', 'needs-evidence', 'reconsider'] as const
@@ -95,6 +97,18 @@ function EditDecision({
   const { zh, busy, error, document, target, submit } = controls
   const [input, setInput] = useState('')
   const [search, setSearch] = useState<{ id: string; revision?: number } | null>(null)
+  const [name, setName] = useState('')
+  const [term, find] = useState<string>()
+  const matches = useQuery({
+    queryKey: ['graph-design-names', document.id, term],
+    enabled: term !== undefined,
+    queryFn: ({ signal }) =>
+      api.get<Array<{ id: string; title: string; revision: number }>>(
+        controls.base + '/decision-sources',
+        { title: term },
+        signal,
+      ),
+  })
   const [anchor, setAnchor] = useState('')
   const [premise, setPremise] = useState('')
   const [alternatives, setAlternatives] = useState('')
@@ -250,6 +264,38 @@ function EditDecision({
             )}
             {form.action === 'link' ? (
               <>
+                <Field label={zh ? '同仓设计名称' : 'Design name in this repository'}>
+                  <TextInput
+                    value={name}
+                    onChange={(v) => {
+                      setName(v)
+                      find(undefined)
+                    }}
+                  />
+                </Field>
+                <button type="button" className="btn" onClick={() => find(name.trim())}>
+                  {zh ? '按名称查找' : 'Find by name'}
+                </button>
+                {matches.isLoading && <LoadingState />}
+                {matches.error && (
+                  <ErrorBanner error={matches.error} onRetry={() => void matches.refetch()} />
+                )}
+                {matches.data && !matches.data.length && (
+                  <p>{zh ? '没有匹配的同仓设计' : 'No matching designs in this repository'}</p>
+                )}
+                {matches.data?.map((m) => (
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    key={m.id}
+                    onClick={() => {
+                      setInput(m.id)
+                      load(m.id, m.revision)
+                    }}
+                  >
+                    {m.title} · v{m.revision} · {m.id.slice(-7)}
+                  </button>
+                ))}
                 <Field label={zh ? '来源设计或 Case 编号' : 'Source design or case ID'}>
                   <TextInput
                     value={input}
@@ -388,7 +434,18 @@ function EditDecision({
                 <p>
                   {form.change.watch.premise} · {form.change.watch.revisitWhen}
                 </p>
-                <p>{form.change.reasons.map((r) => display(r, zh)).join(' · ')}</p>
+                {form.change.dependencies?.map((d) => (
+                  <p key={d.id}>
+                    {d.before ?? '—'} → {d.after ?? display('missing', zh)}
+                  </p>
+                ))}
+                {form.change.paths?.map((p) => (
+                  <p key={p.path}>
+                    {p.path} · {p.before.slice(0, 10)} →{' '}
+                    {p.current?.blobOid.slice(0, 10) ?? display('unverified-path', zh)}
+                  </p>
+                ))}
+                <p>{form.change.reasons.map((r) => display(r.split(':')[0]!, zh)).join(' · ')}</p>
                 {!controls.canEdit && (
                   <NoticeBanner tone="info">
                     {zh
@@ -453,14 +510,33 @@ export function GraphDecisionReview({
                 {w.decision.label} · {display(change.state, zh)}
               </strong>
               <span className="muted">
-                {w.source.id} · v{w.source.revision} · {w.anchor}
+                {w.sourceTitle ?? w.source.id} · v{w.source.revision} · {w.anchor}
               </span>
               <div className="graph-design__diff">
                 <section>
-                  <strong>{zh ? '原决定和代价' : 'Original decision and costs'}</strong>
-                  <p>{w.decision.description}</p>
-                  <p>{w.decision.rationale}</p>
-                  <p>{w.decision.tradeoff}</p>
+                  <details>
+                    <summary>
+                      {zh ? '查看原决定' : 'View original decision'} · v{w.source.revision}
+                    </summary>
+                    <strong>{zh ? '原决定和代价' : 'Original decision and costs'}</strong>
+                    <p>{w.decision.description}</p>
+                    <p>{w.decision.rationale}</p>
+                    <p>{w.decision.tradeoff}</p>
+                  </details>
+                  {w.sourceCaseId && (
+                    <Link
+                      to="/tasks/employee-cases/$caseId"
+                      params={{ caseId: w.sourceCaseId }}
+                      search={{
+                        tab: 'design',
+                        designRevision: w.source.revision,
+                        designSelection: [w.anchor],
+                      }}
+                      target="_blank"
+                    >
+                      {zh ? '定位原决定' : 'Locate original decision'} · v{w.source.revision}
+                    </Link>
+                  )}
                   <p>{w.premise}</p>
                   <p>{w.alternatives}</p>
                 </section>
@@ -469,11 +545,63 @@ export function GraphDecisionReview({
                     {zh ? '重议条件与候选变化' : 'Revisit conditions and candidate changes'}
                   </strong>
                   <p>{w.revisitWhen}</p>
-                  <p>{w.dependencyIds.join(' · ')}</p>
-                  <p>{w.paths.join(' · ')}</p>
-                  {change.reasons.map((r) => (
-                    <p key={r}>{display(r, zh)}</p>
+                  {change.dependencies?.map((d) => (
+                    <div className="graph-design__stack" key={d.id}>
+                      <span>
+                        {zh ? '关联时' : 'At link'} ·{' '}
+                        {d.before ?? (zh ? '旧版未记录原值' : 'Earlier value unavailable')}
+                      </span>
+                      <span>
+                        {zh ? '当前' : 'Current'} · {d.after ?? display('missing', zh)}
+                      </span>
+                      {d.after && controls.onLocate && (
+                        <button
+                          className="btn btn--sm"
+                          type="button"
+                          onClick={() => controls.onLocate?.(d.id)}
+                        >
+                          {zh ? '定位依赖' : 'Locate dependency'} · {d.after.split(' · ')[0]}
+                        </button>
+                      )}
+                    </div>
                   ))}
+                  {change.paths?.map((p) => (
+                    <div key={p.path}>
+                      <strong>{p.path}</strong>
+                      <p>
+                        {p.before.slice(0, 10)} →{' '}
+                        {p.current?.blobOid.slice(0, 10) ?? display('unverified-path', zh)}
+                      </p>
+                      {p.current && (
+                        <>
+                          <p>
+                            {p.current.blobOid === p.before
+                              ? zh
+                                ? '已核对同一内容'
+                                : 'Same checked content'
+                              : display('check-path', zh)}{' '}
+                            ·{' '}
+                            {p.current.status === 'coverage-reviewed'
+                              ? zh
+                                ? '已人工复核覆盖'
+                                : 'Coverage reviewed'
+                              : zh
+                                ? '仅路径命中，待复核影响'
+                                : 'Path match only. Review the impact.'}
+                          </p>
+                          <button
+                            type="button"
+                            className="btn btn--sm"
+                            onClick={(e) => controls.openChecked?.(p.current!.id, e.currentTarget)}
+                          >
+                            {zh ? '查看相关代码' : 'Inspect related code'} · {p.path}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {!change.dependencies &&
+                    change.reasons.map((r) => <p key={r}>{display(r, zh)}</p>)}
                 </section>
               </div>
               {change.needsFollowUp && (

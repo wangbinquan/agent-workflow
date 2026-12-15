@@ -1,3 +1,4 @@
+import { factNames } from './graphCheckModel'
 import { GraphArrangementEditor } from './GraphArrangements'
 import { useRef, useState, useEffect } from 'react'
 import { GraphDraftGuard } from './GraphDecisionReview'
@@ -19,6 +20,52 @@ import {
   type GraphVerificationProfile,
 } from './graphDesignModel'
 
+function ChangeSummary({ value, zh, check }: { value: string; zh: boolean; check: boolean }) {
+  if (!check || value === '—') return <pre>{value}</pre>
+  const item = JSON.parse(value) as GraphObligation
+  const v = item.verification
+  const timing =
+    v.kind === 'mr'
+      ? zh
+        ? 'MR 后观察，保留交付记录'
+        : 'MR follow-up · retain delivery'
+      : zh
+        ? '交付前必验，未通过会阻塞交付'
+        : 'Before delivery · must pass'
+  const method =
+    v.kind === 'manual'
+      ? [v.owner || (zh ? '人工验收' : 'Manual review'), v.instructions]
+      : v.kind === 'mr'
+        ? [
+            v.method === 'care'
+              ? zh
+                ? '自动看护'
+                : 'Care history'
+              : zh
+                ? '人工观察'
+                : 'Manual observation',
+            factNames[v.fact][zh ? 0 : 1],
+            v.instructions,
+            v.requiredEvidence,
+          ]
+        : v.kind === 'execution'
+          ? [v.profileRef.id + ' v' + v.profileRef.revision, ...v.testRefs]
+          : [zh ? '待分配' : 'Unassigned']
+  return (
+    <div className="graph-design__stack">
+      <strong>{item.statement}</strong>
+      <span>{timing}</span>
+      <p>
+        {zh ? '预期' : 'Expected'} · {item.expectation?.expected || '—'}
+      </p>
+      <p>{method.filter(Boolean).join(' · ')}</p>
+      <details>
+        <summary>{zh ? '技术明细' : 'Technical details'}</summary>
+        <pre>{value}</pre>
+      </details>
+    </div>
+  )
+}
 export function GraphDesignEditDialog({
   document,
   targetId,
@@ -289,11 +336,19 @@ export function GraphDesignEditDialog({
                       <div className="graph-design__diff">
                         <div>
                           <p>{zh ? '修改前' : 'Before'}</p>
-                          <pre>{change.before}</pre>
+                          <ChangeSummary
+                            value={change.before}
+                            zh={zh}
+                            check={change.field === 'obligations'}
+                          />
                         </div>
                         <div>
                           <p>{zh ? '修改后' : 'After'}</p>
-                          <pre>{change.after}</pre>
+                          <ChangeSummary
+                            value={change.after}
+                            zh={zh}
+                            check={change.field === 'obligations'}
+                          />
                         </div>
                       </div>
                     </section>

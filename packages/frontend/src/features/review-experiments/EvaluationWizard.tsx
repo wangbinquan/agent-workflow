@@ -22,6 +22,7 @@ import { usePermission } from '@/hooks/useActor'
 import {
   ReviewAttribution,
   MaterialSummary,
+  FrozenMethod,
   RunBudget,
   readTime,
   shortDigest,
@@ -548,6 +549,7 @@ export function FrozenSummary({
                   {v.key} · {v.method.name} v{v.method.revision} ·{' '}
                   {v.changes.map((k) => label(zh, k)).join(' / ') || 'A'} · {money(v.maxCost)}
                 </summary>
+                <FrozenMethod method={v.method} zh={zh} />
                 {v.steps.map((s, i) => (
                   <div className="review-experiment__row" key={s.id}>
                     <strong>
@@ -583,7 +585,11 @@ export function FrozenSummary({
             <div>
               <strong>{zh ? '执行端可见' : 'Execution only'}</strong>
               <pre>{item.input}</pre>
-              <MaterialSummary zh={zh} target={item.snapshot} />
+              <MaterialSummary
+                zh={zh}
+                target={item.snapshot}
+                files={preview.materials?.find((s) => s.key === item.key)?.files}
+              />
             </div>
             <div>
               <strong>

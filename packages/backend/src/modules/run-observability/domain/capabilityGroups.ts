@@ -20,7 +20,12 @@ export function groupSummary(row: GroupRecord): CapabilityGroupSummary {
     name: v.name,
     version: v.version,
     updatedAt: v.savedAt,
-    members: v.members.map(({ type, id, source }) => ({ type, id, source })),
+    members: v.members.map(({ type, id, source, proposal }) => ({
+      type,
+      id,
+      source,
+      ...(proposal ? { proposal } : {}),
+    })),
   }
 }
 export function groupVersions(items: CapabilityGroupSummary[]) {

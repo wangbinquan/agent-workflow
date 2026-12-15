@@ -1,5 +1,6 @@
 import {
   checkEvidenceNames,
+  reviewJudgmentGaps,
   emptyReviewCheck,
   missingReviewFields,
   reviewReceiptSettled,
@@ -330,28 +331,8 @@ export function judgeTrial(
     )
   if (!reviewReceiptSettled(trial.receipt.state))
     throw new ConflictError('review-observation-pending', 'Wait for the observation to settle')
-  const missing: string[] = []
   const { classification } = input
-  const usable =
-    trial.receipt.state === 'completed' &&
-    (trial.observation
-      ? trial.observation.result !== 'inconclusive'
-      : trial.receipt.output?.status === 'completed')
-  if (!usable && !['unverified', 'not-applicable', 'design-change'].includes(classification))
-    missing.push('observation')
-  if (!input.confirmed && classification !== 'unverified') missing.push('confirmation')
-  if (classification === 'new-finding') {
-    if (relation !== 'independent') missing.push('independent-target')
-    const failure = trial.observation
-      ? trial.observation.result === 'failed'
-      : trial.receipt.output?.checks.some((c) => !c.passed)
-    if (!failure || !input.observedFailure.trim()) missing.push('observed-failure')
-    if (!input.independentExpectation.trim()) missing.push('independent-expectation')
-    if (!input.originalCheckEvidence.trim() || !input.evidenceRefs.some((s) => s.trim()))
-      missing.push('original-evidence')
-    if (!trial.target.candidate || input.originalCandidate !== trial.target.candidate)
-      missing.push('same-candidate')
-  }
+  const missing = reviewJudgmentGaps(relation, trial, input)
   const next: ReviewJudgment = {
     ...input,
     actor,

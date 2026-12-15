@@ -56,9 +56,15 @@ function assess(
     variant.method.agents.some((agent) => !r.models.includes(agent.model))
   )
     return unknown('runtime-drift')
-  if (!verdict) return unknown('awaiting-review')
-  if (verdict.oracleVersion !== oracle.version) return unknown('oracle-changed')
-  if (!verdict.blind) return unknown('unblinded')
+  const checks = new Map(r.output.checks.map((c) => [c.id, c.passed]))
+  const failedChecks = oracle.requiredChecks.filter((id) => checks.get(id) === false)
+  const missingChecks = oracle.requiredChecks.filter((id) => !checks.has(id))
+  if (!verdict || verdict.oracleVersion !== oracle.version || !verdict.blind)
+    return {
+      ...unknown(!verdict ? 'awaiting-review' : !verdict.blind ? 'unblinded' : 'oracle-changed'),
+      failedChecks,
+      missingChecks,
+    }
   const pending = verdict.abstain || verdict.unresolved.length > 0
   const detected = verdict.matches.map((m) => m.issueId)
   const missed = pending
@@ -66,11 +72,6 @@ function assess(
     : oracle.issues
         .filter((i) => i.severity !== 'advisory' && !detected.includes(i.id))
         .map((i) => i.id)
-  // The primary reason is a display choice. Keep the check facts orthogonal
-  // to misses and false positives for the adoption policy and evidence view.
-  const checks = new Map(r.output.checks.map((c) => [c.id, c.passed]))
-  const failedChecks = oracle.requiredChecks.filter((id) => checks.get(id) === false)
-  const missingChecks = oracle.requiredChecks.filter((id) => !checks.has(id))
   const reason = missed.length
     ? 'missed-required'
     : failedChecks.length
@@ -104,8 +105,19 @@ function score(
     last = assess(c.attempts.at(-1), s.oracle, v, excluded)
   const chosen = which === 'first' ? first : last,
     attempt = which === 'first' ? c.attempts[0] : c.attempts.at(-1)
-  const verdict = attempt?.verdicts.at(-1)
+  const detail = (result: Judgment, a: EvaluationAttempt | undefined) => {
+    const v = a?.verdicts.at(-1)
+    return {
+      ...result,
+      number: a?.number ?? 0,
+      execution: a?.receipt.state ?? 'not-started',
+      taskId: a?.receipt.taskId ?? null,
+      confirmed: result.quality !== 'unknown',
+      pendingFindings: !!v && (v.abstain || v.unresolved.length > 0),
+    }
+  }
   return {
+    byAttempt: { first: detail(first, c.attempts[0]), final: detail(last, c.attempts.at(-1)) },
     cellId: c.id,
     caseKey: s.key,
     variant: c.variant,
@@ -116,15 +128,11 @@ function score(
     relation: s.relation,
     first: first.quality,
     final: last.quality,
-    ...chosen,
-    confirmed: chosen.quality !== 'unknown',
-    pendingFindings: !!verdict && (verdict.abstain || verdict.unresolved.length > 0),
+    ...detail(chosen, attempt),
     paired: false,
     normal: s.oracle.normal,
     critical: s.oracle.issues.filter((i) => i.severity === 'critical').map((i) => i.id),
     attempts: c.attempts.length,
-    taskId: attempt?.receipt.taskId ?? null,
-    execution: attempt?.receipt.state ?? 'not-started',
     evidence: c.attempts.map(({ number, receipt: r, verdicts }) => ({
       number,
       state: r.state,
@@ -382,7 +390,38 @@ function assessComparison(
     pairedLeft.falsePositives > pairedRight.falsePositives
   const costGain =
     l.firstUnitCost !== null && r.firstUnitCost !== null && r.firstUnitCost < l.firstUnitCost
-  const timeGain = l.humanMs !== null && r.humanMs !== null && r.humanMs < l.humanMs
+  // Only compare one independent blind judgment on each first dispatch.
+  // An amended pair still contributes to quality and total effort.
+  const firstJudgments = (s: EvaluationScore) => cells.get(s.cellId)!.attempts[0]?.verdicts ?? []
+  const timed = complete.filter((pair) =>
+    pair.every((s) => {
+      const vs = firstJudgments(s)
+      return vs.length === 1 && vs[0]!.humanMs !== null
+    }),
+  )
+  const reviewMs = [0, 1].map((i) => known(timed, (pair) => firstJudgments(pair[i]!)[0]!.humanMs))
+  const extraMs = [a, b].map((key) => {
+    const extra = rows
+      .filter((s) => s.variant === key)
+      .flatMap((s) =>
+        cells.get(s.cellId)!.attempts.flatMap((t, i) => t.verdicts.slice(i === 0 ? 1 : 0)),
+      )
+    return extra.length ? known(extra, (j) => j.humanMs) : 0
+  })
+  const timeGain =
+    timed.length === complete.length && timed.length > 0 && reviewMs[1]! < reviewMs[0]!
+  const basis = {
+    timePairs: timed.length,
+    reviewMs,
+    extraMs,
+    unitCost: [l.firstUnitCost, r.firstUnitCost],
+    complete: complete.length,
+    planned: l.planned,
+    improved,
+    regressed,
+    criticalDelta: pairedRight.criticalMisses - pairedLeft.criticalMisses,
+    fpDelta: pairedRight.falsePositives - pairedLeft.falsePositives,
+  }
   if (!qualityGain && !costGain && !timeGain && !regressions.size && !reasons.size)
     reasons.add('no-gain')
   const result: EvaluationReport['decision'] = facts.report.provisional
@@ -408,7 +447,7 @@ function assessComparison(
     families: new Set(complete.map(([s]) => s!.family)).size,
     reasons: [...regressions, ...reasons],
   }
-  return { decision: result, effect }
+  return { decision: result, effect, basis }
 }
 
 function decision(
@@ -417,7 +456,7 @@ function decision(
   a: EvaluationVariantKey,
   b: EvaluationVariantKey,
   cells: Map<string, EvaluationCell>,
-): Pick<EvaluationReport, 'decision' | 'effects' | 'reasons'> {
+): Pick<EvaluationReport, 'decision' | 'effects' | 'reasons' | 'basis'> {
   const all = assessComparison('all', facts, rows, a, b, cells)
   const partition = (key: 'development' | 'holdout') =>
     assessComparison(
@@ -440,7 +479,7 @@ function decision(
     recommendation = 'insufficient'
     reasons.add(effects.holdout.outcome === 'no-gain' ? 'no-holdout-gain' : 'holdout-inconclusive')
   }
-  return { decision: recommendation, effects, reasons: [...reasons] }
+  return { decision: recommendation, basis: all.basis, effects, reasons: [...reasons] }
 }
 
 export function projectEvaluation(facts: Facts, query: EvaluationReportQuery): EvaluationReport {

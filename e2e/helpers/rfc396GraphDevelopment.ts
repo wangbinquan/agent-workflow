@@ -498,13 +498,26 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     const statement = page.getByRole('textbox', { name: 'Scenario and requirement' }).first()
     const candidate = 'Observe the requested behavior on the exact candidate',
       after = 'Only one MR during delivery'
-    const mixed = candidate + '; ' + after
+    const second = 'Confirm exactly one notification'
+    const mixed = candidate + '; ' + second + '; ' + after
     await statement.fill(mixed)
     await press('Split checks')
     await press('Cancel split')
     await expect(statement).toHaveValue(mixed)
     await press('Split checks')
     await choose(candidate, 'Candidate check')
+    await choose(second, 'Candidate check')
+    const candidateDraft = page.getByRole('textbox', { name: 'Check before delivery' })
+    await expect(candidateDraft).toHaveValue(candidate + '\n' + second)
+    await candidateDraft.fill(candidate + '\n' + second + '\nExtra note')
+    await choose(second, /MR 1 ·/)
+    await expect(candidateDraft).toHaveValue(candidate + '\nExtra note')
+    await choose(second, 'Candidate check')
+    await candidateDraft.fill(candidate)
+    await expect(page.getByText(/Missing from the check/)).toBeVisible()
+    await choose(second, /MR 1 ·/)
+    await expect(page.getByRole('textbox', { name: 'MR 1', exact: true })).toHaveValue(second)
+    await choose(second, 'Candidate check')
     const apply = page.getByRole('button', { name: 'Apply split to draft' })
     await expect(apply).toBeDisabled()
     await choose(after, /MR 1 ·/)
@@ -513,7 +526,7 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       .getByRole('checkbox', { name: 'I checked that every condition is covered' })
       .press('Space')
     await apply.press('Enter')
-    await expect(statement).toHaveValue(candidate)
+    await expect(statement).toHaveValue(candidate + '\n' + second)
     await page
       .getByText(/Before split · v/)
       .first()
@@ -880,15 +893,19 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
         .press('Enter')
       await expect(acceptance.getByText(/This check · Reference checked/)).toBeVisible()
     }
-    await page
-      .getByRole('button', { name: /Open code.*graph-result.js/ })
-      .first()
-      .press('Enter')
-    await expect(page.getByRole('dialog', { name: 'Checked code' })).toContainText(
-      'graph-result.js',
-    )
+    const openCode = page.getByRole('button', { name: /Open code.*graph-result.js/ }).first()
+    await openCode.press('Enter')
+    const checkedCode = page.getByRole('dialog', { name: 'Checked code' })
+    await expect(checkedCode).toContainText('graph-result.js')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'All evidence', exact: true }).click()
+    await expect(checkedCode).toBeHidden()
+    await expect(openCode).toBeFocused()
+    // WebKit may still be scrolling to the restored trigger. Stay on the keyboard
+    // so a moving click target cannot swallow the next action.
+    await page.getByRole('button', { name: 'All evidence', exact: true }).press('Enter')
+    await expect(
+      page.getByRole('button', { name: 'Back to requirements', exact: true }),
+    ).toBeVisible()
     await expect(page.getByText('graph-result.js', { exact: true })).toBeVisible()
     await page
       .getByRole('button', { name: 'Inspect original evidence and logs', exact: true })
@@ -930,6 +947,9 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       .fill(
         'Checked this synthetic fixture candidate and the generated reference test. Manual scope only.',
       )
+    await expect(page.getByRole('button', { name: 'Save acceptance', exact: true })).toBeDisabled()
+    await page.getByRole('combobox', { name: 'Result', exact: true }).click()
+    await page.getByRole('option', { name: 'Passed', exact: true }).click()
     await page.getByRole('button', { name: 'Save acceptance', exact: true }).click()
     if (notification) {
       const first = acceptance.getByRole('button', { name: /Observe the requested behavior/ })
@@ -947,6 +967,9 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       const dialog = page.getByRole('dialog')
       await expect(dialog).toContainText(visibility)
       await dialog.getByRole('textbox').fill('The live receipt predates dismissal.')
+      await expect(dialog.getByRole('button', { name: 'Save acceptance' })).toBeDisabled()
+      await dialog.getByRole('combobox', { name: 'Result', exact: true }).click()
+      await page.getByRole('option', { name: 'Passed', exact: true }).click()
       await dialog.getByRole('button', { name: 'Save acceptance', exact: true }).press('Enter')
       await expect(visible).toContainText(/passed/i)
     }

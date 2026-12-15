@@ -8,6 +8,7 @@ import type {
   ReviewRunPlan,
   ReviewRunReceipt,
   ReviewTarget,
+  ReviewSample,
   ReviewTargetRef,
   ReviewTrialPreviewRequest,
 } from '@agent-workflow/shared'
@@ -30,6 +31,10 @@ export interface CheckDependencies {
   store: CheckStore
   source(actor: Actor, ref: ReviewCheckSourceRef): Promise<ReviewCheckSource | null>
   visible(actor: Actor, taskId: string): Promise<boolean>
+  snapshot?(
+    actor: Actor,
+    ref: ReviewTargetRef,
+  ): Promise<{ target: ReviewTarget; files: ReviewSample['files'] }>
   target(actor: Actor, ref: ReviewTargetRef): Promise<ReviewTarget>
   method(actor: Actor, ref: ReviewMethodRef): Promise<ReviewMethod>
   prepare(

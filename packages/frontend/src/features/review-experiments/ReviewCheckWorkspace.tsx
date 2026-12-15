@@ -1,14 +1,14 @@
 import { Pagination, pageCountOf } from '@/components/Pagination'
 import { Segmented } from '@/components/Segmented'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Link } from '@tanstack/react-router'
+import {
+  ArchivedCommentPicker,
+  emptySelection,
+  sourceRef,
+  useArchivedComment,
+} from './ArchivedCommentPicker'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type {
-  ReviewCheckDetail,
-  ReviewCheckList,
-  ReviewCheckSummary,
-  ReviewCheckSource,
-} from '@agent-workflow/shared'
+import type { ReviewCheckDetail, ReviewCheckList, ReviewCheckSummary } from '@agent-workflow/shared'
 import { api } from '@/api/client'
 import { Dialog } from '@/components/Dialog'
 import { Card } from '@/components/Card'
@@ -99,18 +99,11 @@ export default function ReviewCheckWorkspace({
   const exit = useReviewExit(zh)
   const client = useQueryClient()
   const command = useReviewCommand()
-  const exact = { taskId, repoId, commentId: commentId ?? '', docVersionId: docVersionId ?? '' }
-  const origin = useQuery({
-    queryKey: ['review-source', exact],
-    queryFn: ({ signal }) =>
-      api.get<{ source: ReviewCheckSource; existing: ReviewCheckSummary | null }>(
-        base + '/source',
-        exact,
-        signal,
-      ),
-    enabled: !!repoId && !id && !!commentId,
-    retry: false,
-  })
+  const [selection, selectArchive] = useState(emptySelection)
+  const exact = commentId
+    ? { taskId, repoId, commentId, docVersionId: docVersionId ?? '' }
+    : sourceRef(repoId, selection)
+  const origin = useArchivedComment(exact, !id)
   const list = useQuery({
     queryKey: ['review-checks', repoId, filter, query, page, sourceOnly, taskId],
     queryFn: ({ signal }) =>
@@ -172,7 +165,7 @@ export default function ReviewCheckWorkspace({
   }, [id, tab, trial, revision])
   const refresh = () => {
     if (id) void record.refetch()
-    else if (commentId) void origin.refetch()
+    else if (exact.commentId) void origin.refetch()
     else void list.refetch()
   }
   const view: CheckView | undefined = check
@@ -265,6 +258,7 @@ export default function ReviewCheckWorkspace({
                     placeholder={zh ? '先选择仓库' : 'Choose a repository'}
                     ariaLabel={zh ? '仓库' : 'Repository'}
                     onChange={(v) => {
+                      selectArchive(emptySelection)
                       setRepo(v)
                       setPage(1)
                     }}
@@ -289,7 +283,27 @@ export default function ReviewCheckWorkspace({
               </div>
               {repoId &&
                 !id &&
-                commentId &&
+                !commentId &&
+                list.data &&
+                (!list.data.items.length || !!selection.run) && (
+                  <Card
+                    title={
+                      zh
+                        ? '从本仓已决定的评审选评语'
+                        : 'Select a submitted review in this repository'
+                    }
+                  >
+                    <ArchivedCommentPicker
+                      zh={zh}
+                      repoId={repoId}
+                      value={selection}
+                      change={selectArchive}
+                    />
+                  </Card>
+                )}
+              {repoId &&
+                !id &&
+                exact.commentId &&
                 (origin.error ? (
                   <ErrorBanner
                     error={origin.error}
@@ -401,7 +415,7 @@ export default function ReviewCheckWorkspace({
                     </Field>
                   </div>
                   {list.error ? (
-                    <ErrorBanner error={list.error} onRetry={refresh} />
+                    <ErrorBanner error={list.error} onRetry={() => void list.refetch()} />
                   ) : !list.data ? (
                     <LoadingState />
                   ) : !list.data.items.length ? (
@@ -425,9 +439,6 @@ export default function ReviewCheckWorkspace({
                           >
                             {zh ? '查看草稿' : 'View drafts'}
                           </button>
-                          <Link className="btn" to="/reviews" onClick={close}>
-                            {zh ? '打开评审' : 'Open reviews'}
-                          </Link>
                         </div>
                       }
                     />

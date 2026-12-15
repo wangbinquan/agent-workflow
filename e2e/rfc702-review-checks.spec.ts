@@ -138,7 +138,16 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await expect(begin).toHaveCount(0)
     await other.getByRole('button', { name: '预览试用' }).press('Enter')
     await expect(begin).toBeDisabled()
-    await other.getByText('我确认这是复制或派生的同源任务，按复验计算').click()
+    const relatedChoice = other.getByText('我确认这是复制或派生的同源任务，按复验计算')
+    await relatedChoice.click()
+    await expect(other.getByText('同源复验', { exact: true })).toBeVisible()
+    await expect(other.getByText('独立目标', { exact: true })).toBeHidden()
+    await expect(other.getByText(/本次不计独立新增/)).toBeVisible()
+    await other.getByText('已核对目标、来源关系和方法').click()
+    await relatedChoice.click()
+    await expect(begin).toBeDisabled()
+    await expect(other.getByText('独立目标', { exact: true })).toBeVisible()
+    await relatedChoice.click()
     await other.getByText('已核对目标、来源关系和方法').click()
     // The backend accepts the request but the page never gets its reply.
     // Re-enter the same frozen preview after a real reload and recover that attempt.
@@ -162,6 +171,7 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     await other.getByRole('textbox', { name: /候选文件/ }).fill('notify.ts')
     await other.getByRole('button', { name: '预览试用' }).press('Enter')
     await expect(other.getByText(/该目标已有同源声明/)).toBeVisible()
+    await expect(other.getByText(/影响已有试用 1/)).toBeVisible()
     await other.getByText('已核对目标、来源关系和方法').click()
     await begin.press('Enter')
     const save = other.getByRole('button', { name: '提交人工观察' })
@@ -416,7 +426,31 @@ test('RFC-702 archived comment to manual evidence and an isolated run by another
     // Disable while a manual receipt from a previous revision is still in
     // the history. Read back both the workflow and the independent finding.
     await page.getByRole('combobox', { name: 'Action', exact: true }).press('Enter')
-    await page.getByRole('option', { name: 'Disable', exact: true }).click()
+    await page.getByRole('option', { name: 'Hand off materials', exact: true }).click()
+    await page.getByRole('textbox', { name: /Handoff text/ }).fill('Regression materials for QA')
+    const changeAction = async (name: string) => {
+      await page.getByRole('combobox', { name: 'Action', exact: true }).press('Enter')
+      await page.getByRole('option', { name, exact: true }).click()
+    }
+    await changeAction('Disable')
+    await expect(page.getByRole('textbox', { name: /^Reason/ })).toHaveValue('')
+    await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeDisabled()
+    await changeAction('Hand off materials')
+    await expect(page.getByRole('textbox', { name: /Handoff text/ })).toHaveValue(
+      'Regression materials for QA',
+    )
+    await changeAction('Add source')
+    await page.getByRole('combobox', { name: 'Submitted review' }).click()
+    await page.getByRole('option').filter({ hasText: source.taskId }).click()
+    await page.getByRole('combobox', { name: 'Decided version' }).click()
+    await page.getByRole('option', { name: /v1/ }).first().click()
+    await page.getByRole('combobox', { name: 'Archived comment' }).click()
+    await page
+      .getByRole('option', { name: /RFC702-NOTIFICATION/ })
+      .first()
+      .click()
+    await expect(page.getByRole('button', { name: /View existing check/ })).toBeVisible()
+    await changeAction('Disable')
     await page.getByRole('textbox', { name: /^Reason/ }).fill('Retire after verification')
     await page.getByRole('button', { name: 'Disable', exact: true }).press('Enter')
     await page.getByRole('button', { name: 'Confirm', exact: true }).press('Enter')

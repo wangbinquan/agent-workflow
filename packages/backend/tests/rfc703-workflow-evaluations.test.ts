@@ -470,6 +470,12 @@ describeEachProvider('RFC-703 frozen operations and reports', (h) => {
       'answer-in-input',
     )
     const conflicted = await review(2)
+    const historicalDetail = await open().detail(author, id, original.version)
+    expect(historicalDetail.preview).toEqual(original.preview)
+    expect(historicalDetail.spec).toEqual(original.spec)
+    expect(historicalDetail.cells).toEqual(original.cells)
+    expect(historicalDetail.answerConflicts).toEqual([])
+    expect(historicalDetail.changes).toEqual(original.changes)
     const result = projectEvaluation(conflicted, {
       ...query,
       sample: 'holdout',

@@ -154,7 +154,7 @@ export function revise(
 ) {
   row.version++
   row.updatedAt = now
-  if (actor) row.changes.push({ actor, at: now, action, reason })
+  if (actor) row.changes.push({ revision: row.version, actor, at: now, action, reason })
   const oracleDigest = row.corrections.length
     ? reviewDigest(
         row.preview.samples.map((s) => [s.key, reviewDigest(oracleAt(row, s, row.version))]),
@@ -293,22 +293,26 @@ function answerConflictsAt(row: EvaluationRecord, revision: number) {
     (c) => c.conflicts ?? correctedAnswerConflicts(c.key, c.oracle, row.preview),
   )
 }
-export function evaluationDetail(row: EvaluationRecord): EvaluationDetail {
+export function evaluationDetail(row: EvaluationRecord, revision = row.version): EvaluationDetail {
+  const report = row.reports.find((r) => r.revision === revision)
+  if (!report) throw new NotFoundError('evaluation-report-missing', 'Report revision unavailable')
   const samples = row.preview.samples.map((s) => {
-    const oracle = oracleAt(row, s, row.version)
+    const oracle = oracleAt(row, s, revision)
     return { ...s, oracle, oracleDigest: reviewDigest(oracle) }
   })
   return {
     ...evaluationSummary(row),
-    answerConflicts: answerConflictsAt(row, row.version),
+    answerConflicts: answerConflictsAt(row, revision),
     spec: {
       ...row.spec,
       cases: row.spec.cases.map((c, i) => ({ ...c, oracle: samples[i]!.oracle })),
     },
-    preview: { ...row.preview, samples, oracleDigest: row.reports.at(-1)!.oracleDigest },
-    cells: row.cells.map((c) => publicCell(c, row.version)),
-    retryableIds: retryable(row),
-    changes: row.changes,
+    preview: { ...row.preview, samples, oracleDigest: report.oracleDigest },
+    cells: row.cells.map((c) => publicCell(c, revision)),
+    retryableIds: revision === row.version ? retryable(row) : [],
+    changes: row.changes.filter((change) =>
+      change.revision !== undefined ? change.revision <= revision : change.at <= report.createdAt,
+    ),
   }
 }
 export function evaluationFacts(
