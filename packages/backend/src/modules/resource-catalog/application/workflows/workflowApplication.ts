@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   CopyWorkflowRequestSchema,
   CreateWorkflowSchema,
@@ -36,6 +37,12 @@ export interface WorkflowApplicationDependencies {
 function notFound(id: string): NotFoundError {
   return new NotFoundError('workflow-not-found', `workflow '${id}' not found`)
 }
+
+// Assignment at creation is separate from authoring and later editing.
+// Reuse the persisted schema so an invalid local reference cannot be dropped.
+const candidateMetadata = z.object({
+  definition: WorkflowDefinitionSchema.pick({ evaluationSource: true }),
+})
 
 function jsonOrEmpty(body: string): unknown {
   if (body.trim() === '') return {}
@@ -113,18 +120,24 @@ export function createWorkflowApplication(deps: WorkflowApplicationDependencies)
 
   const commands = Object.freeze({
     async create(authority: WorkflowOperationContext, input: CreateWorkflowCatalogInput) {
-      // The in-app candidate save includes its report reference. Generic
-      // authoring clients continue to describe only the editable fields.
-      const parsed = CreateWorkflowSchema.extend({
-        definition: WorkflowDefinitionSchema,
-      }).safeParse(jsonOrEmpty(input.submission.body))
+      const body = jsonOrEmpty(input.submission.body)
+      const parsed = CreateWorkflowSchema.safeParse(body)
       if (!parsed.success) {
         throw new ValidationError('workflow-invalid', 'invalid workflow payload', {
           issues: parsed.error.issues,
         })
       }
+      const metadata = candidateMetadata.safeParse(body)
+      if (!metadata.success) {
+        throw new ValidationError('workflow-invalid', 'invalid candidate report reference', {
+          issues: metadata.error.issues,
+        })
+      }
       assertInitialResourceOwner(authority, authority.user.id)
-      return deps.repository.create(authority, parsed.data)
+      const { evaluationSource } = metadata.data.definition
+      if (!evaluationSource) return deps.repository.create(authority, parsed.data)
+      const definition = { ...parsed.data.definition, evaluationSource }
+      return deps.repository.create(authority, { ...parsed.data, definition })
     },
     async copy(authority: WorkflowOperationContext, input: CopyWorkflowCatalogInput) {
       const copy = CopyWorkflowRequestSchema.parse(input.copy)

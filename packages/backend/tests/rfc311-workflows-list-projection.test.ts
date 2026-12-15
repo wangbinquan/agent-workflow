@@ -75,6 +75,41 @@ describeEachProvider('RFC-311 C2 — /api/workflows list projection', (harness) 
       return res.json()
     }
 
+    test('RFC-703 checks the candidate reference separately before adding a workflow to the gallery', async () => {
+      const post = (report: number) =>
+        app.request('/api/workflows', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Candidate',
+            definition: {
+              $schema_version: 7,
+              nodes: [],
+              inputs: [],
+              edges: [],
+              evaluationSource: { id: 'test-comparison', variant: 'B', report },
+            },
+          }),
+        })
+      const bad = await post(0)
+      expect(bad.status).toBe(422)
+      expect(await bad.json()).toMatchObject({
+        code: 'workflow-invalid',
+        message: 'invalid candidate report reference',
+      })
+      const saved = await post(3)
+      expect(saved.status).toBe(201)
+      const rows = (await get('/api/workflows')) as Array<Record<string, unknown>>
+      const candidates = rows.filter((row) => row.name === 'Candidate')
+      expect(candidates).toHaveLength(1)
+      expect(candidates[0]!.evaluationSource).toEqual({
+        id: 'test-comparison',
+        variant: 'B',
+        report: 3,
+      })
+      expect(candidates[0]).not.toHaveProperty('definition')
+    })
+
     test('list rows carry nodeCount and never the full definition', async () => {
       const items = (await get('/api/workflows')) as Array<Record<string, unknown>>
       const row = items.find((r) => r.id === 'wf1')!

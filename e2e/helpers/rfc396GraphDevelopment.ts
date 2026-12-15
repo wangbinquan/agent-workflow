@@ -989,7 +989,12 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     await expect(page.getByRole('button', { name: 'Save acceptance', exact: true })).toBeDisabled()
     await page.getByRole('combobox', { name: 'Result', exact: true }).click()
     await page.getByRole('option', { name: 'Passed', exact: true }).click()
-    await page.getByRole('button', { name: 'Save acceptance', exact: true }).click()
+    const acceptanceDialog = page.getByRole('dialog', {
+      name: 'Record acceptance of this candidate',
+      exact: true,
+    })
+    await acceptanceDialog.getByRole('button', { name: 'Save acceptance', exact: true }).click()
+    await expect(acceptanceDialog).toBeHidden()
     if (notification) {
       const first = acceptance.getByRole('button', { name: /Observe the requested behavior/ })
       await expect(first).toContainText(/passed/i)
@@ -1010,12 +1015,19 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       await dialog.getByRole('combobox', { name: 'Result', exact: true }).click()
       await page.getByRole('option', { name: 'Passed', exact: true }).click()
       await dialog.getByRole('button', { name: 'Save acceptance', exact: true }).press('Enter')
+      await expect(acceptanceDialog).toBeHidden()
       await expect(visible).toContainText(/passed/i)
     }
-    await acceptance
-      .getByRole('button', { name: 'Verify this candidate', exact: true })
-      .press('Enter')
-    await page.getByRole('button', { name: 'Request verification', exact: true }).press('Enter')
+    // Keyboard presses do not wait for a disabled button. Confirm that the
+    // previous write has left the dialog and released the workspace first.
+    const verify = acceptance.getByRole('button', { name: 'Verify this candidate', exact: true })
+    await expect(verify).toBeEnabled()
+    await verify.press('Enter')
+    const request = page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Request verification', exact: true })
+    await expect(request).toBeEnabled()
+    await request.press('Enter')
     await expect
       .poll(
         async () => {
