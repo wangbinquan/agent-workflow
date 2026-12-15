@@ -21,7 +21,7 @@ import { runConversion } from '@/platform/persistence/migration/conversion/engin
 import { valueDigest } from '@/platform/persistence/migration/conversion/digest'
 import { planConversion } from '@/platform/persistence/migration/conversion/plan'
 import { createSourceWatch } from '@/platform/persistence/migration/freeze/sourceWatch'
-import { openEpoch1SqliteSource } from '@/platform/persistence/migration/sqliteSourceReader'
+import { openFrozenSource } from '@/platform/persistence/migration/freeze/sourceAccess'
 import type { SupportedSourceManifest } from '@/platform/persistence/migration/supportedSources'
 import type { ConversionTargetConnection } from '@/platform/persistence/migration/run/types'
 import { installConversionTarget } from '@/platform/persistence/migration/target/install'
@@ -249,12 +249,18 @@ export async function q3SqliteSwitchFixtureFromSharedSource(
   const operationRoot = join(caseHome, 'op')
   mkdirSync(operationRoot, { recursive: true })
   const sourceWatch = createSourceWatch()
-  const reader = await openEpoch1SqliteSource({
-    path: shared.sqlitePath,
+  const sourceHandle = await openFrozenSource({
+    location: {
+      kind: 'sqlite-file',
+      path: shared.sqlitePath,
+      pointerPath: join(dirname(shared.sqlitePath), 'database-generation.json'),
+    },
     manifest: shared.manifest,
     operationRoot,
+    emptyTables: [],
     watch: sourceWatch,
   })
+  const reader = sourceHandle.reader
 
   let targetHandle:
     | { readonly target: ConversionTargetConnection; close(): Promise<void> }
@@ -262,7 +268,7 @@ export async function q3SqliteSwitchFixtureFromSharedSource(
   const f = makeSwitchFixture()
 
   try {
-    const preflight = await reader.preflight()
+    const preflight = sourceHandle.preflight
     const content = new FakeContentInventory()
     const artifacts = new Map<string, Uint8Array>()
     const bootUpgradeFacts = await composeBootUpgradeEnvironment({
@@ -488,7 +494,7 @@ export async function q3SqliteSwitchFixtureFromSharedSource(
         const currentTarget = targetHandle
         targetHandle = undefined
         const results = await Promise.allSettled([
-          reader.close(),
+          sourceHandle.close(),
           currentTarget ? currentTarget.close() : Promise.resolve(),
         ])
         sourceWatch.close()
@@ -505,7 +511,7 @@ export async function q3SqliteSwitchFixtureFromSharedSource(
     const currentTarget = targetHandle
     targetHandle = undefined
     await Promise.allSettled([
-      reader.close(),
+      sourceHandle.close(),
       currentTarget ? currentTarget.close() : Promise.resolve(),
     ])
     sourceWatch.close()

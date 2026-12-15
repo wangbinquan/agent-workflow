@@ -20,7 +20,7 @@ import {
   SQLITE_MIGRATION_BUNDLE_DIGEST,
 } from './embed.generated'
 
-export { IS_EMBEDDED }
+export { IS_EMBEDDED, SQLITE_MIGRATION_BUNDLE_DIGEST }
 
 export function listEmbeddedFrontendPaths(): string[] {
   return Object.keys(FRONTEND_FILES)
@@ -41,10 +41,6 @@ export function countEmbeddedSqlMigrations(): number {
 
 export function countEmbeddedPostgresqlSqlMigrations(): number {
   return countSqlFiles(POSTGRESQL_MIGRATION_FILES)
-}
-
-export function embeddedSqliteMigrationBundleDigest(): string {
-  return SQLITE_MIGRATION_BUNDLE_DIGEST
 }
 
 export function embeddedPostgresqlMigrationBundleDigest(): string {

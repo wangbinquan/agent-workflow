@@ -33,7 +33,7 @@ describe('binary build virtual embed isolation', () => {
 // outside the checkout proves neither frozen history nor the live head needs disk fallbacks.
 test('standalone bundle contains both frozen histories and the epoch-2 embedded head (gzip-compressed)', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'a3-binary-history-'))
-  const gzDir = join(repoRoot, 'dist', `.test-schema-history-gz-${process.pid}-${Date.now()}`)
+  const gzDir = join(directory, 'schema-history-gz')
   try {
     const compressed = prepareCompressedSchemaHistory(gzDir)
     expect(compressed.compressedBytes).toBeLessThan(compressed.rawBytes / 5)
@@ -83,7 +83,6 @@ test('standalone bundle contains both frozen histories and the epoch-2 embedded 
       history: generated.counts.schemaHistoryCount,
     })
   } finally {
-    rmSync(gzDir, { recursive: true, force: true })
     rmSync(directory, { recursive: true, force: true })
   }
 }, 120_000)

@@ -34,7 +34,7 @@ import {
 import { mkdir, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, posix, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const repoRoot = resolve(import.meta.dirname, '..')
@@ -184,10 +184,11 @@ async function run(cmd: string[], cwd: string, env?: Record<string, string>): Pr
 }
 
 function relImport(absPath: string): string {
-  // Imports in embed.generated.ts are resolved relative to backendSrc.
+  // Imports in embed.generated.ts are resolved relative to backendSrc; if a staging dir sits on
+  // another drive on Windows, `relative()` returns an absolute path, which Bun accepts directly.
   const rel = relative(backendSrc, absPath)
-  // Ensure forward-slash, prefix with ./ when needed.
   const posixRel = rel.split(/[\\/]/).join(posix.sep)
+  if (isAbsolute(rel)) return posixRel
   return posixRel.startsWith('.') ? posixRel : './' + posixRel
 }
 

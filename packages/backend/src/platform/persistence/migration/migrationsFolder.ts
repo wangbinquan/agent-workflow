@@ -17,10 +17,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { isAbsolute, join } from 'node:path'
 import {
   embeddedPostgresqlMigrationBundleDigest,
-  embeddedSqliteMigrationBundleDigest,
   extractMigrationsTo,
   extractPostgresqlMigrationsTo,
   IS_EMBEDDED,
+  SQLITE_MIGRATION_BUNDLE_DIGEST,
 } from '@/embed'
 import { Paths } from '@/platform/configuration/installationPaths'
 
@@ -44,7 +44,7 @@ export function safeMigrationBundleCacheSegment(bundleDigest: string): string | 
  * never corrupt `meta/_journal.json`, falling back cleanly to per-home extraction on any error.
  */
 async function resolveCachedEmbeddedMigrationsDir(input: {
-  readonly provider: 'sqlite' | 'postgresql'
+  readonly provider: string
   readonly bundleDigest: string
   readonly extractTo: (dir: string) => Promise<number>
   readonly onExtracted?: (count: number, dir: string) => void
@@ -120,7 +120,7 @@ export async function resolveMigrationsFolder(
   if (opts.force !== true) {
     const cached = await resolveCachedEmbeddedMigrationsDir({
       provider: 'sqlite',
-      bundleDigest: embeddedSqliteMigrationBundleDigest(),
+      bundleDigest: SQLITE_MIGRATION_BUNDLE_DIGEST,
       extractTo: extractMigrationsTo,
       onExtracted: opts.onExtracted,
     })
