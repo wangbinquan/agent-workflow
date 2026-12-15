@@ -17,7 +17,8 @@
 //     父仓 `git status` 整体失败，`snapshotFullState` 的 `add -A` 随之崩，全线挂。
 //     所以 `pushObjectsToPool` 的 update-ref 失败是 error 不是 warning。
 
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -27,22 +28,22 @@ import {
   submoduleGitDir,
   worktreeRefName,
 } from '@/modules/source-control/infrastructure/local/gitSubmodule'
-import { runGit } from '@/platform/execution/local/gitProcess'
-import { useScopedEnv } from './helpers/scopedEnv'
 
-const scopedEnv = useScopedEnv()
-let gitConfigPath = ''
-
-async function git(cwd: string, args: string[]): Promise<{ code: number; out: string }> {
-  const res = await runGit(cwd, args, {
-    env: gitConfigPath ? { GIT_CONFIG_GLOBAL: gitConfigPath } : undefined,
+function git(cwd: string, args: string[]): Promise<{ code: number; out: string }> {
+  return new Promise((resolve) => {
+    const p = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    p.stdout.on('data', (d: Buffer) => (out += d.toString()))
+    p.stderr.on('data', (d: Buffer) => (out += d.toString()))
+    p.on('close', (code) => resolve({ code: code ?? 1, out: out.trim() }))
+    p.on('error', () => resolve({ code: 1, out: 'spawn failed' }))
   })
-  return { code: res.exitCode, out: (res.stdout + res.stderr).trim() }
 }
 
 let root = ''
 let pool = ''
 let wt = ''
+let prevGlobal: string | undefined
 
 beforeAll(async () => {
   const setupStartedAt = performance.now()
@@ -71,7 +72,12 @@ beforeAll(async () => {
   markSetupPhase('config-write:begin')
   writeFileSync(cfg, '[protocol "file"]\n\tallow = always\n[user]\n\tname = t\n\temail = t@t\n')
   markSetupPhase('config-write:end')
-  gitConfigPath = cfg
+  markSetupPhase('previous-config-value:begin')
+  prevGlobal = process.env.GIT_CONFIG_GLOBAL
+  markSetupPhase('previous-config-value:end')
+  markSetupPhase('fixture-config-value:begin')
+  process.env.GIT_CONFIG_GLOBAL = cfg
+  markSetupPhase('fixture-config-value:end')
 
   markSetupPhase('module-path:begin')
   const sub = join(root, 'sub')
@@ -134,12 +140,9 @@ beforeAll(async () => {
   markSetupPhase('worktree-module-update:end')
 }, 60_000)
 
-beforeEach(() => {
-  if (gitConfigPath !== '') scopedEnv.set('GIT_CONFIG_GLOBAL', gitConfigPath)
-})
-
 afterAll(() => {
-  gitConfigPath = ''
+  if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL
+  else process.env.GIT_CONFIG_GLOBAL = prevGlobal
   if (root !== '') rmSync(root, { recursive: true, force: true })
 })
 

@@ -375,6 +375,9 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // file uses describeEachProvider.
   'rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts: 3', // real-file-database
   'rfc656-table-owner-corrections-boundary.test.ts: 1', // migration-chain
+  // RFC-704 T1e: direct bun:sqlite handles verify on-disk prepared soak DB cache files and
+  // SQLite-only active-generation fence re-stamping (`aw_meta_generations` / `aw_meta_first_write`).
+  'rfc704-ci-wave4-consolidation.test.ts: 2', // real-file-database
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine
