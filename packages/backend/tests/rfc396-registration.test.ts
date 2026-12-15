@@ -9,6 +9,8 @@ import { graphEmployeeTypePackage } from '@/modules/development-automation/appli
 import {
   GRAPH_BUILTIN_AGENTS,
   GRAPH_BUILTIN_WORKFLOWS,
+  GRAPH_REVIEW_AGENTS,
+  GRAPH_REVIEW_IDS,
 } from '@/modules/development-automation/application/graph-development/builtinResources'
 import { inspectExecutionContractWorkflowDefinition } from '@/modules/resource-catalog/domain/executionContractWorkflow'
 import { graphExecutionContractRegistrations } from '@/modules/development-automation/application/graph-development/toolContracts'
@@ -97,6 +99,46 @@ describeEachProvider('RFC-396 registered graph resources and legacy compatibilit
   afterEach(() => {
     for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
   })
+  // RFC-701. A clean installation of 1638276db captured three extra JSON
+  // properties in two prompt bodies. Upgrades must keep exactly those bytes.
+  test.each(['published', '1638276db', 'edited'])(
+    'boot checks both %s review prompts without rewriting installed agents',
+    async (version) => {
+      const home = mkdtempSync(join(tmpdir(), 'rfc701-review-prompts-'))
+      homes.push(home)
+      const f = employeeAutomationFixture(harness, home)
+      const agents = f.tasks.resourceCatalog.digitalEmployeeAgentTemplates
+      await ensureDigitalEmployeeAgentTemplates(agents)
+      const marker =
+        '"paths":{"type":"array","items":{"type":"string","minLength":1,"maxLength":200}},"decision":'
+      const extra =
+        '"dependencyValues":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":200},"value":{"type":"string"}},"required":["id","value"],"additionalProperties":false}},' +
+        '"sourceTitle":{"type":"string","maxLength":20000},"sourceCaseId":{"type":"string","minLength":1,"maxLength":200},'
+      for (const { id, definition } of GRAPH_REVIEW_AGENTS) {
+        if (id === GRAPH_REVIEW_IDS.implementer) continue
+        const transitional = definition.bodyMd.replace(marker, extra + marker)
+        expect(transitional.length - definition.bodyMd.length).toBe(324)
+        const bodyMd =
+          version === 'published'
+            ? definition.bodyMd
+            : version === 'edited'
+              ? transitional + '!'
+              : transitional
+        await agents.createBuiltin(id, { ...definition, bodyMd })
+      }
+      const installed = () =>
+        Promise.all([agents.get(GRAPH_REVIEW_IDS.designer), agents.get(GRAPH_REVIEW_IDS.clarifier)])
+      const before = await installed()
+      if (version === 'edited') {
+        await expect(f.employee.platformTools.load()).rejects.toThrow(
+          'graph-builtin-agent-content-conflict:' + GRAPH_REVIEW_IDS.designer,
+        )
+      } else {
+        await f.employee.platformTools.load()
+      }
+      expect(await installed()).toEqual(before)
+    },
+  )
   test.each(['original', '3a36ce4c7', '3f487ddd'])(
     'the actual session bundle preserves installed %s v1 and publishes a reusable graph job',
     async (installedVersion) => {

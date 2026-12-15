@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
 import {
+  GraphDecisionWatchSchema,
   GraphDesignDocumentV1Schema,
   GraphDesignDocumentV2Schema,
   GraphViewProposalSchema,
@@ -107,8 +108,18 @@ export const graphResultSchemas = {
     .strict(),
 } as const
 export type GraphWorkItem = keyof typeof graphResultSchemas
+// RFC-701. These snapshots belong to the platform, not to an agent's output.
+// The installed design and clarification agents embed this v2 contract verbatim.
+export const graphAgentWatchSchema = GraphDecisionWatchSchema.omit({
+  dependencyValues: true,
+  sourceTitle: true,
+  sourceCaseId: true,
+})
+export const graphAgentDocumentV2Schema = GraphDesignDocumentV2Schema.extend({
+  decisionWatches: z.array(graphAgentWatchSchema).optional(),
+})
 export const graphReviewDesignResult = graphResultSchemas['design-and-clarify'].extend({
-  document: GraphDesignDocumentV2Schema,
+  document: graphAgentDocumentV2Schema,
 })
 export function graphDesignResult(version: number) {
   return version === 2 ? graphReviewDesignResult : graphResultSchemas['design-and-clarify']

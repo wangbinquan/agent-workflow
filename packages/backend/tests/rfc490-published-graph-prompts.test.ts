@@ -15,6 +15,8 @@ import { GraphElementSchema, GraphSourceSchema } from '@agent-workflow/shared'
 import {
   GRAPH_BUILTIN_AGENTS,
   GRAPH_BUILTIN_IDS,
+  GRAPH_REVIEW_AGENTS,
+  GRAPH_REVIEW_IDS,
   graphOutputInstructions,
 } from '@/modules/development-automation/application/graph-development/builtinResources'
 import { graphToolResultSchema } from '@/modules/development-automation/application/graph-development/toolContracts'
@@ -36,6 +38,23 @@ describe('RFC-490 published graph prompts', () => {
         GRAPH_BUILTIN_AGENTS.map((agent) => [agent.id, sha256(agent.definition.bodyMd)]),
       ),
     ).toEqual(PUBLISHED)
+  })
+
+  // RFC-701. Stored review metadata must not change the installed v2 designer
+  // and clarifier or an upgrade will fail in the employee-tool-catalog boot step.
+  test('review agents keep their published d6c34e68d prompt bytes', () => {
+    expect(
+      Object.fromEntries(
+        GRAPH_REVIEW_AGENTS.map((agent) => [agent.id, sha256(agent.definition.bodyMd)]),
+      ),
+    ).toEqual({
+      [GRAPH_REVIEW_IDS.designer]:
+        'dd5f66d01b76be29d166139d424192cddc1074a7700a02e10f0c1de92dc40e6a',
+      [GRAPH_REVIEW_IDS.clarifier]:
+        'b533fb992e9f2688bc91d886a143ab3e6bb6679d229d8f0e5d47556fb568702b',
+      [GRAPH_REVIEW_IDS.implementer]:
+        'a088b37959f3220d04527b85d405f23db337db3c42e8310151dd3da66b5f94f7',
+    })
   })
 
   test('the printed design schema keeps its two published statuses; validation accepts four', () => {

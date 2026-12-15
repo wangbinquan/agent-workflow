@@ -142,12 +142,23 @@ function mount() {
   }
 }
 
+// RFC-701. Make the choice before refreshing so the stale-candidate assertions
+// cannot pass just because the judgment was blank.
+function choosePassed(dialog: HTMLElement) {
+  const save = within(dialog).getByRole('button', { name: '保存验收结论' })
+  expect(save).toHaveProperty('disabled', true)
+  fireEvent.click(within(dialog).getByRole('combobox', { name: '结论' }))
+  fireEvent.mouseDown(screen.getByRole('option', { name: /^通过$/ }))
+  expect(save).toHaveProperty('disabled', false)
+}
+
 function fillAcceptance() {
   fireEvent.click(screen.getByRole('button', { name: '记录人工验收' }))
   const dialog = screen.getByRole('dialog', { name: '记录候选的人工验收' })
   fireEvent.change(within(dialog).getByRole('textbox', { name: '操作与观察结果' }), {
     target: { value: '两个窗口提交，一个成功，一个冲突。' },
   })
+  choosePassed(dialog)
   return dialog
 }
 
@@ -202,6 +213,7 @@ test('reopening after a candidate change requires fresh observations and binds t
   fireEvent.change(within(reopened).getByRole('textbox', { name: '操作与观察结果' }), {
     target: { value: '对新候选重新执行并确认。' },
   })
+  choosePassed(reopened)
   fireEvent.click(within(reopened).getByRole('button', { name: '保存验收结论' }))
   await waitFor(() =>
     expect(f.onAccept).toHaveBeenCalledWith({

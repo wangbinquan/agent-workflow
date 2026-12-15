@@ -29,6 +29,10 @@ import {
 import { createGraphAcceptanceReview } from '@/modules/development-automation/application/graph-development/acceptanceReview'
 import { createGraphDesignCommands } from '@/modules/development-automation/application/graph-development/designCommands'
 import { emptyGraphCare } from '@/modules/development-automation/application/graph-development/careHistory'
+import {
+  createGraphViewPlanning,
+  graphDesignAssistPrompt,
+} from '@/modules/development-automation/application/graph-development/viewPlanning'
 import { graphDesignResult } from '@/modules/development-automation/application/graph-development/toolContracts'
 import { bookingDesign, graphFixture } from './helpers/graphDesign'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -841,6 +845,49 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
     expect(initial.state).toBe('unchanged')
     return { ...fixture, initial, linked, source, before }
   }
+  test('view planning keeps platform-only watch values out of agent contracts and restores them on proposals', async () => {
+    const f = await setupWatch()
+    const watches = f.linked.decisionWatches!
+    expect(watches[0]?.sourceCaseId).toBe(f.source.caseId)
+    expect(watches[0]?.dependencyValues?.[0]?.value).toContain(f.saved.elements[0]!.description)
+    expect(graphDesignResult(2).safeParse({ document: f.linked, candidates: [] }).success).toBe(
+      false,
+    )
+    let material = ''
+    const planner = createGraphViewPlanning({
+      ...f,
+      assist: {
+        async generate(input) {
+          material = graphDesignAssistPrompt(input)
+          return {
+            invocationRef: 'assist-linked',
+            outputJson: JSON.stringify({
+              document: input.document,
+              candidates: [],
+              explanation: '保留关联决定',
+            }),
+          }
+        },
+      },
+    })
+    await planner.start(f.id, {
+      requestId: 'replan-linked',
+      expectedRevision: f.linked.revision,
+      action: 'replan',
+      instruction: '重新选择视图',
+      anchor: null,
+    })
+    await planner.settled(f.id, 'replan-linked')
+    expect(JSON.parse(material).document.decisionWatches[0].id).toBe(watches[0]!.id)
+    for (const field of ['sourceCaseId', 'sourceTitle', 'dependencyValues'])
+      expect(material).not.toContain('"' + field + '"')
+    const proposal = await f.queries.proposal(f.id, 'action:replan-linked')
+    if (proposal.document.schemaVersion !== 2) throw new Error('proposal-lost-design-version')
+    expect(proposal.document.decisionWatches).toEqual(watches)
+    const applied = await f.commands.applyProposal(f.id, proposal.id, 'accept-replan-linked')
+    if (applied.status !== 'accepted') throw new Error('unexpected-stale-replan')
+    expect(applied.document.decisionWatches).toEqual(watches)
+  })
   test('terminal assessments and confirmed follow-on cases survive refresh without changing the frozen design', async () => {
     const { commands, reader, id, queries, linked, initial, host, basis, requests } =
       await setupWatch()

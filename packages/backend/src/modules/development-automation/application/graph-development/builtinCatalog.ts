@@ -1,3 +1,4 @@
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalJson, type CreateWorkflow } from '@agent-workflow/shared'
 import type { DigitalEmployeeAgentTemplateCatalogParticipant } from '@/modules/digital-employee/public/participants'
 import type { DigitalEmployeePlatformToolCatalogParticipant } from '@/modules/digital-employee/public/types'
@@ -11,6 +12,14 @@ import {
 } from './builtinResources'
 import { GRAPH_EMPLOYEE_TYPE } from './employeeType'
 import { graphDigest } from '../../domain/graph-development/model'
+
+// Fresh installations at 1638276db embedded platform-only watch properties
+// in the v2 JSON output instructions. Preserve only these exact published
+// bodies under their original IDs. Never write them into new installations.
+const installedReviewBodies = new Map<string, string>([
+  [GRAPH_REVIEW_IDS.designer, '7421107a5d4cf396dd23c5f5a1b4054714cc5f20183527120631dd52a0feab16'],
+  [GRAPH_REVIEW_IDS.clarifier, '5ab09cc3068e7bc31ccdc1638c5641a86a8e69d1cecdbd7e768a13a4dc64b072'],
+])
 
 export interface GraphBuiltinCatalogInput {
   agents: DigitalEmployeeAgentTemplateCatalogParticipant
@@ -103,7 +112,8 @@ export function createGraphBuiltinCatalog(input: GraphBuiltinCatalogInput) {
           else if (
             !existing.builtin ||
             existing.name !== resource.definition.name ||
-            existing.bodyMd !== resource.definition.bodyMd
+            (existing.bodyMd !== resource.definition.bodyMd &&
+              installedReviewBodies.get(resource.id) !== sha256Hex(existing.bodyMd))
           )
             throw new Error(`graph-builtin-agent-content-conflict:${resource.id}`)
         }

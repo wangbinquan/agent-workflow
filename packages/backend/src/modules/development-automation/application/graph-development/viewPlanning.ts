@@ -4,9 +4,7 @@ import { toInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import {
   canonicalJson,
   GraphDesignActionRequestSchema,
-  GraphDesignDocumentSchema,
   GraphDesignDocumentV1Schema,
-  GraphDesignDocumentV2Schema,
   GraphViewProposalSchema,
   type GraphDesignActionRequest,
   type GraphProposal,
@@ -27,7 +25,11 @@ import {
 import type { GraphDesignCommands } from './designCommands'
 import type { GraphDesignAssistPort } from '../ports/graphDesignAssist'
 import type { GraphDesignStore, GraphStoredRecord } from '../ports/graphDesignStore'
-import { GRAPH_DESIGN_AUTHORING_RULES } from './toolContracts'
+import {
+  GRAPH_DESIGN_AUTHORING_RULES,
+  graphAgentDocumentV2Schema,
+  graphAgentWatchSchema,
+} from './toolContracts'
 import type { GraphDesignArtifacts } from '../ports/graphDesignArtifacts'
 import { readAcceptedGraphViewPlan } from './viewPlanningHistory'
 import {
@@ -35,9 +37,13 @@ import {
   mergeGraphPlanningDocument,
 } from '../../domain/graph-development/localPlanningScope'
 
+const watchForAgent = z.object(graphAgentWatchSchema.shape)
 export const GraphAssistOutputSchema = z
   .object({
-    document: GraphDesignDocumentSchema,
+    document: z.discriminatedUnion('schemaVersion', [
+      GraphDesignDocumentV1Schema,
+      graphAgentDocumentV2Schema,
+    ]),
     candidates: z.array(GraphViewProposalSchema).max(80),
     explanation: z.string().min(1).check(utf16MaxLength(20_000)),
   })
@@ -56,7 +62,7 @@ export function graphDesignAssistPrompt(request: Parameters<GraphDesignAssistPor
       GraphAssistOutputSchema.extend({
         document:
           request.document.schemaVersion === 2
-            ? GraphDesignDocumentV2Schema
+            ? graphAgentDocumentV2Schema
             : GraphDesignDocumentV1Schema,
       }),
     ),
@@ -128,10 +134,14 @@ export function createGraphViewPlanning(deps: {
       const promise = (async () => {
         try {
           const readSet = scope.readSet
+          // Let the agent read the original watch contract. Keep the captured
+          // values on the server, including for a dependency-closed local plan.
+          const watches = scope.document.decisionWatches
+          const authored = watches?.map((watch) => watchForAgent.parse(watch))
           const result = await deps.assist.generate({
             caseId: document.caseId,
             request,
-            document: scope.document,
+            document: authored ? { ...scope.document, decisionWatches: authored } : scope.document,
             readSet,
             capabilityCatalogJson: canonicalJson(GRAPH_VIEW_CAPABILITIES),
             planningBudget: budget,
@@ -149,6 +159,14 @@ export function createGraphViewPlanning(deps: {
             output.document.repositoryId !== document.repositoryId
           )
             throw new Error('graph-assist-repository-change')
+          if (output.document.schemaVersion === 2) {
+            if (
+              output.document.decisionWatches &&
+              graphDigest(output.document.decisionWatches) !== graphDigest(authored ?? [])
+            )
+              throw new Error('graph-assist-decision-watch-change')
+            if (watches) output.document.decisionWatches = watches
+          }
           const planningDocument = { ...output.document, views: scope.document.views }
           invalidateGraphViews(scope.document, planningDocument)
           const plan = selectGraphViews(planningDocument, output.candidates, budget, previousPlan, {
