@@ -1,5 +1,9 @@
 // RFC-387: room admission is durable; an immediate drive is only a best-effort wake.
 import type { TaskExecutionTopologyLogger } from '../ports/taskExecutionTopology'
+import type { RoomWakePersistence, RoomWakeRef } from '../ports/roomWake'
+
+const MAX_RETRIES = 3
+const FIRST_WAKE_GRACE_MS = 1_000
 
 export function createRoomContinuation(input: {
   readonly assertResumable: (taskId: string, verb: string) => Promise<void>
@@ -7,23 +11,55 @@ export function createRoomContinuation(input: {
     continuation: Readonly<{ taskId: string; continuationRef: string }>,
   ) => Promise<void>
   readonly log: TaskExecutionTopologyLogger
+  readonly now?: () => number
 }) {
+  // RFC-708. This instance owns only wakes submitted here, never another
+  // application's pending rows. The database owns admission and completion.
+  const clock = input.now ?? (() => performance.now())
+  const wakes = new Map<string, { ref: RoomWakeRef; eligibleAt: number; retries: number }>()
+
+  const drive = async (ref: RoomWakeRef): Promise<void> => {
+    try {
+      await input.gateContinuation({ taskId: ref.taskId, continuationRef: ref.intentId })
+    } catch (error) {
+      input.log.warn('room continuation wake failed', {
+        ...ref,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
   return Object.freeze({
     assertResumable: input.assertResumable,
-    async driveAfterCommit(
-      continuation: Readonly<{ taskId: string; intentId: string }>,
-    ): Promise<void> {
-      try {
-        await input.gateContinuation({
-          taskId: continuation.taskId,
-          continuationRef: continuation.intentId,
-        })
-      } catch (error) {
-        input.log.warn('room continuation wake failed; worker will retry', {
-          taskId: continuation.taskId,
-          intentId: continuation.intentId,
-          error: error instanceof Error ? error.message : String(error),
-        })
+    async driveAfterCommit(ref: RoomWakeRef): Promise<void> {
+      if (wakes.has(ref.intentId)) return
+      // Register before awaiting. A late acknowledgement cannot reset the budget.
+      wakes.set(ref.intentId, { ref, eligibleAt: clock() + FIRST_WAKE_GRACE_MS, retries: 0 })
+      await drive(ref)
+    },
+    // Called by the provider's serial, drainable background loop. An early
+    // return from the driver (busy task) is not evidence of a durable claim.
+    async reconcile(persistence: RoomWakePersistence): Promise<void> {
+      const now = clock()
+      for (const wake of [...wakes.values()]) {
+        if (now < wake.eligibleAt) continue
+        const { ref } = wake
+        try {
+          if (!(await persistence.isPending(ref))) {
+            wakes.delete(ref.intentId)
+          } else if (wake.retries < MAX_RETRIES) {
+            wake.retries += 1
+            await drive(ref)
+          } else if (await persistence.interruptPending(ref)) {
+            wakes.delete(ref.intentId)
+          }
+        } catch (error) {
+          // Keep this item, including its spent attempts, for the next read.
+          input.log.warn('room continuation reconciliation failed', {
+            ...ref,
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
       }
     },
   })

@@ -363,6 +363,10 @@ export async function composeDaemonSession(
     runtime.taskExecution.background,
     {
       configuration: input.configuration,
+      reconcileRoomWakes: () =>
+        runtime.taskExecutionModules.roomContinuation.reconcile(
+          runtime.taskExecutionModules.persistence.roomWake,
+        ),
       // RFC-438：一轮定时任务由 integration 提供，task-execution 的后台循环只持有节奏与开关。
       scheduled: composeScheduledTaskRunner({
         operations: runtime.scheduledTasks.operations,

@@ -4177,6 +4177,9 @@ export interface Resources {
     retryRepoPrepPending: string
     /** RFC-164/167: turn-engine group tasks (lw / fc) can't resume in place — relaunch instead. */
     resumeUnavailableWorkgroup: string
+    roomWakeMessage: string
+    roomWakeResume: string
+    roomWakeNeedsOperator: string
     resumeLaunchLink: string
     failedBanner: string
     jumpToFailed: string
@@ -11895,6 +11898,11 @@ export const zhCN: Resources = {
     retryRepoPrepPending: '重试中…',
     resumeUnavailableWorkgroup:
       '组任务失败后不支持原地继续（组的编排由引擎驱动，恢复靠重启而非续跑）。请重新启动该工作组。',
+    roomWakeMessage:
+      '工作组的变更已保存，但任务未能继续。请在原聊天室发送一条非空消息，不要 @ 成员。无需再次确认。',
+    roomWakeResume: '工作组的变更已保存，但任务未能继续。点击“继续任务”即可恢复，无需再次确认。',
+    roomWakeNeedsOperator:
+      '工作组的变更已保存，但任务未能继续。请联系有任务执行权限的成员恢复原任务，无需再次确认。',
     resumeLaunchLink: '启动新任务 →',
     failure: {
       generic: '任务执行失败。',

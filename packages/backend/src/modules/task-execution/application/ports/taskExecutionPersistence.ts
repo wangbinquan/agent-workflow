@@ -1,6 +1,7 @@
 import type { RunSelectionReader } from './runSelection'
 import type { TaskExecutionReadModels } from '../../public/types'
 import type { TaskExecutionIntentPersistence } from './taskExecutionIntentPersistence'
+import type { RoomWakePersistence } from './roomWake'
 import type { TaskOwnershipPersistence } from './taskOwnershipPersistence'
 import type { TaskExecutionEffectPersistence } from './taskExecutionEffectStore'
 import type { TerminalMaintenanceStore } from './terminalMaintenanceStore'
@@ -34,6 +35,7 @@ export interface TaskExecutionPersistence {
   readonly drive: TaskEngineApplicationPersistence
   readonly ownership: TaskOwnershipPersistence
   readonly intents: TaskExecutionIntentPersistence
+  readonly roomWake: RoomWakePersistence
   readonly effects: TaskExecutionEffectPersistence
   readonly terminalMaintenance: TerminalMaintenanceStore
   readonly gateContinuationEffects: GateContinuationEffectPersistence

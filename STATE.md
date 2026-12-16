@@ -1,3 +1,7 @@
+## 2026-12-15 [RFC-708 工作组决定提交后的在线接手](design/RFC-708-room-continuation-wake/proposal.md)（In Progress）
+
+- RFC-707 T10 单独评审。服务保持运行时，按原请求身份接手首次唤醒失败，明确上限、迟到驱动处理和中断后的操作。
+
 ## 2026-12-15 [RFC-707 任务执行与恢复的回归防护](design/RFC-707-task-recovery-regression-coverage/proposal.md)（Done）
 
 - 实现 `f88417f69` 按入选任务状态写入恢复事件，覆盖双库交接、范围与额度、重启六格和 G1 至 G4。`b9c2de8bb` 补齐 CI 接线并隔离后台测试调用。[完整 CI](https://github.com/wangbinquan/agent-workflow/actions/runs/49711238197) 通过，双库各 11 个业务用例、Chromium 21 个必跑场景均已核对，见[验收记录](design/RFC-707-task-recovery-regression-coverage/acceptance.md)。

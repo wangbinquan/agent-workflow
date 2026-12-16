@@ -613,7 +613,14 @@ function TaskDetailPage() {
   const showWorkgroupResumeHint =
     resumability === 'ready' && isWorkgroup && room.data !== undefined && !isDynamicWorkgroup
   const resumeUnavailableBannerKey = `${id}:resume-unavailable:${resumability}`
-  const workgroupResumeBannerKey = `${id}:workgroup-resume:${room.data?.config.mode ?? 'unknown'}`
+  const wakeHint = roomWakeHint({
+    status: tk.status,
+    errorSummary: tk.errorSummary,
+    ready: resumability === 'ready' && isWorkgroup && room.data !== undefined,
+    dynamic: isDynamicWorkgroup,
+    canExecute: resolvedPermissions.has('tasks:execute'),
+  })
+  const workgroupResumeBannerKey = `${id}:workgroup-resume:${room.data?.config.mode ?? 'unknown'}:${tk.finishedAt}:${wakeHint}`
   const failedBannerKey = `${id}:failed:${tk.finishedAt ?? 'active'}:${tk.failedNodeId ?? ''}:${tk.errorSummary ?? ''}:${tk.errorMessage ?? ''}`
   const worktreePreservedBannerKey = `${id}:worktree-preserved:${tk.finishedAt ?? 'active'}:${tk.status}:${tk.worktreePath}`
 
@@ -825,9 +832,23 @@ function TaskDetailPage() {
               {t('tasks.resumeUnavailableNoWorktree')}
             </NoticeBanner>
           )}
+        {isDynamicWorkgroup && wakeHint && !dismissedBanners.has(workgroupResumeBannerKey) && (
+          <NoticeBanner
+            tone="warning"
+            size="compact"
+            testid="room-wake-interrupted"
+            dismiss={{
+              label: t('common.close'),
+              onDismiss: () => dismissBanner(workgroupResumeBannerKey),
+            }}
+          >
+            {t(wakeHint)}
+          </NoticeBanner>
+        )}
         {showWorkgroupResumeHint && !dismissedBanners.has(workgroupResumeBannerKey) && (
           <NoticeBanner
-            tone="info"
+            tone={wakeHint ? 'warning' : 'info'}
+            testid={wakeHint ? 'room-wake-interrupted' : undefined}
             size="compact"
             className="info-box--muted"
             action={
@@ -840,7 +861,7 @@ function TaskDetailPage() {
               onDismiss: () => dismissBanner(workgroupResumeBannerKey),
             }}
           >
-            {t('tasks.resumeUnavailableWorkgroup')}
+            {wakeHint ? t(wakeHint) : t('tasks.resumeUnavailableWorkgroup')}
           </NoticeBanner>
         )}
 
@@ -2246,6 +2267,23 @@ export function canOfferResume(input: {
   if (resumeStatus(input.status, input.worktreePath) !== 'ready') return false
   if (input.isWorkgroup && !input.isDynamicWorkgroup) return false
   return true
+}
+
+export function roomWakeHint(input: {
+  status: Task['status']
+  errorSummary: Task['errorSummary']
+  ready: boolean
+  dynamic: boolean
+  canExecute: boolean
+}) {
+  if (
+    !input.ready ||
+    input.status !== 'interrupted' ||
+    input.errorSummary !== 'room-wake-exhausted'
+  )
+    return null
+  if (!input.canExecute) return 'tasks.roomWakeNeedsOperator'
+  return input.dynamic ? 'tasks.roomWakeResume' : 'tasks.roomWakeMessage'
 }
 
 /**

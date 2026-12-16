@@ -446,8 +446,10 @@ describe('RFC-707 Chromium coverage and required recovery outcomes', () => {
       'AC06.G2.report',
       'AC06.G3',
     ]
-    for (const room of ['free', 'leader', 'graph'])
+    for (const room of ['free', 'leader', 'graph']) {
       for (const policy of ['manual', 'auto']) keys.push('AC02.' + room + '.' + policy)
+      for (const fault of ['throw', 'late', 'exhaust']) keys.push('RFC708.' + room + '.' + fault)
+    }
     for (const node of ['A', 'B'])
       for (const dep of ['independent', 'connected']) keys.push('AC06.G1.' + node + '.' + dep)
     for (const cut of ['before', 'after'])

@@ -326,6 +326,58 @@ describeEachProvider('RFC-707 recovery selection, cost and history', (harness) =
     })
   }
 
+  test('AC-03 targeted recovery leaves answered and preparing tasks alone until selected', async () => {
+    const { db } = harness
+    const plain = await seed(db)
+    const answered = await seed(db, 'answered')
+    const prep = await seed(db, 'prep')
+    const excluded = () => Promise.all([state(db, answered), state(db, prep)])
+    const before = await excluded()
+    const resumed: string[] = []
+    const retried: string[] = []
+    const command = composeTaskAutoResumeCommand({
+      recovery: recovery(db),
+      resume: {
+        async resume(id) {
+          resumed.push(id)
+          await dispatch(db, id)
+        },
+      },
+      repositoryPreparation: {
+        async retry(id) {
+          retried.push(id)
+          await dispatch(db, id)
+        },
+      },
+    })
+
+    for (const taskIds of [[plain], []]) {
+      const result = await command.run({ taskIds, breaker })
+      expect({ resumed, retried }).toEqual({ resumed: [plain], retried: [] })
+      expect(result).toEqual({ resumed: taskIds, skipped: [] })
+      expect(await excluded()).toEqual(before)
+    }
+
+    // Both excluded tasks must actually be eligible, and take different paths.
+    const result = await command.run({ taskIds: [answered, prep], breaker })
+    expect([...result.resumed].sort()).toEqual([answered, prep].sort())
+    expect(result.skipped).toEqual([])
+    expect({ resumed, retried }).toEqual({ resumed: [plain, answered], retried: [prep] })
+    for (const id of [answered, prep]) {
+      const after = await state(db, id)
+      expect(after).toMatchObject({ status: 'pending', attempts: 1, suspended: false })
+      expect(after.events).toHaveLength(1)
+      expect(after.events[0]).toMatchObject({
+        taskId: id,
+        kind: 'auto-resume',
+        reason: id === prep ? 'autoResumeOnBoot:repo-prep' : 'autoResumeOnBoot',
+      })
+      expect(JSON.parse(after.events[0]!.beforeJson!)).toEqual({
+        status: id === prep ? 'interrupted' : 'awaiting_human',
+      })
+    }
+  })
+
   test('AC-03 first dispatch failure costs one attempt and does not abort its sibling', async () => {
     const { db } = harness
     const ids = [await seed(db), await seed(db)]

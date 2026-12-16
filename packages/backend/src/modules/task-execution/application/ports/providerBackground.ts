@@ -54,6 +54,7 @@ export interface TaskExecutionProviderBackgroundPorts<
 
 /** Start-time inputs; the scheduled-task runner arrives already bound to its operations. */
 export interface ProviderBackgroundStart {
+  readonly reconcileRoomWakes?: () => Promise<void>
   readonly configPath?: string
   readonly configuration?: TaskBackgroundConfigurationQuery
   readonly scheduled: {

@@ -135,6 +135,47 @@ test('every loop reads its cadence when it arms and a due loop runs its bound sw
   expect(calls).toContainEqual(['awaitStopped', 'task-1'])
 })
 
+test('RFC-708 room reconciliation drains before pause and resumes only on activation', async () => {
+  const { ports, calls, scheduled } = backgroundPorts(60_000)
+  const control = createTaskExecutionProviderBackground(ports)
+  controls.push(control)
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const resumed = Promise.withResolvers<void>()
+  let cycles = 0
+  await control.start({
+    configuration: { read: () => disabled },
+    scheduled,
+    async reconcileRoomWakes() {
+      cycles++
+      if (cycles === 1) {
+        entered.resolve()
+        await release.promise
+        calls.push(['room-drained'])
+      } else resumed.resolve()
+    },
+  })
+  await entered.promise
+  const pause = control.pause()
+  try {
+    // Let the pause queue run while the first tick is still blocked.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(first(calls, 'pause')).toBeUndefined()
+  } finally {
+    release.resolve()
+  }
+  await pause
+  const order = calls.map(([name]) => name)
+  expect(order).toContain('room-drained')
+  expect(order.indexOf('room-drained')).toBeLessThan(order.indexOf('pause'))
+  await new Promise((resolve) => setTimeout(resolve, 1100))
+  expect(cycles).toBe(1)
+  await control.resume()
+  await resumed.promise
+  await control.stop()
+  expect(cycles).toBe(2)
+}, 15_000)
+
 test('switched-off loops keep waking but call no sweep, repair or scheduled run', async () => {
   const { ports, calls, reads, scheduled } = backgroundPorts(2)
   const control = createTaskExecutionProviderBackground(ports)

@@ -5,6 +5,12 @@ import { join } from 'node:path'
 import { __resetRecoveryCountersForTest } from '@/platform/health/recoveryCounters'
 import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
 import { autoResumeInterruptedTasks } from '@/modules/task-execution/application/recovery/autoResume'
+import { createTaskExecutionContext } from '@/modules/task-execution/application/taskExecutionContext'
+import { createRoomContinuation } from '@/modules/task-execution/application/drive/roomContinuation'
+import { createTaskExecutionProviderBackground } from '@/modules/task-execution/application/providerBackground'
+import { DEFAULT_CONFIG } from '@agent-workflow/shared'
+import type { RoomWakeRef } from '@/modules/task-execution/application/ports/roomWake'
+import { createLogger } from '@/platform/logging/logger'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { buildActor } from './helpers/auth/actor'
 import { createTestDb } from './helpers/testDatabase'
@@ -12,7 +18,12 @@ import { REVIEW_OWNER, seedReviewRound } from './helpers/reviewDecisionFixture'
 import { ROOM_GOLDEN_USERS, seedRoomGoldenWorld } from './helpers/workgroupTaskRoomGoldens'
 import { composeTestWorkgroupTaskRoom } from './helpers/workgroupTaskRoom'
 import { loadWorkgroupTaskState } from './helpers/legacyWorkgroupState'
-import { recovery } from './helpers/recoveryAdministration'
+import { recovery, recoveryPersistence } from './helpers/recoveryAdministration'
+import { humanGateNodeProjectionFence } from '@/modules/task-execution/domain/humanGateContinuation'
+import {
+  createVerifiedStopProof,
+  createWorkerIdentity,
+} from '@/modules/task-execution/domain/ownership'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports, withO2Closure } from './helpers/o2Closure'
@@ -67,6 +78,7 @@ async function seedIntent(
     taskId: string
     kind: 'gate-continuation' | 'resume'
     state: 'pending' | 'claimed'
+    source?: 'internal' | 'rest'
     createdAt: number
     payloadJson?: string
   },
@@ -78,7 +90,7 @@ async function seedIntent(
     taskId: input.taskId,
     kind: input.kind,
     state: input.state,
-    source: 'internal',
+    source: input.source ?? 'internal',
     requestHash: input.id.padEnd(64, '0').slice(0, 64),
     payloadJson: input.payloadJson ?? '{"v":1}',
     executionLineageId: input.taskId,
@@ -440,7 +452,430 @@ async function handoff(db: PersistenceDb, readCommitted: () => Promise<string[]>
   }
 }
 
+async function admittedRoom(db: PersistenceDb) {
+  await seedRoomGoldenWorld(db)
+  const refs: RoomWakeRef[] = []
+  const room = composeTestWorkgroupTaskRoom(db, {
+    continuation: {
+      async driveAfterCommit(ref) {
+        refs.push(ref)
+      },
+    },
+  })
+  const actor = owner(ROOM_GOLDEN_USERS.owner)
+  const taskId = 'task-gate'
+  await room.commands.confirmGate(actor, {
+    taskId,
+    submission: { kind: 'json-body', body: JSON.stringify({ decision: 'approve' }) },
+  })
+  expect(refs).toHaveLength(1)
+  const ref = refs[0]!
+  const { taskExecutionIntents } = tablesOf(db)
+  const read = async () =>
+    first(db.select().from(taskExecutionIntents).where(eq(taskExecutionIntents.id, ref.intentId)))
+  const task = async () => (await readTaskFixtures(db, { id: taskId }))[0]!
+  return { room, actor, ref, refs, read, task }
+}
+
+// Use a single persisted row for driver-level variations. The full admission
+// and user recovery test uses the actual room transaction.
+async function pendingRoom(db: PersistenceDb): Promise<RoomWakeRef> {
+  const ref = { taskId: 'room-task', intentId: 'room-intent' }
+  await seedIntent(db, {
+    taskId: ref.taskId,
+    id: ref.intentId,
+    kind: 'gate-continuation',
+    state: 'pending',
+    source: 'rest',
+    payloadJson: JSON.stringify({ v: 1, event: 'resume' }),
+    createdAt: NOW,
+  })
+  return ref
+}
+
+describeEachProvider('RFC-708 online room handoff', (harness) => {
+  test('an unclaimed wake has a grace period, three retries and one recoverable interruption', async () => {
+    const { db } = harness
+    const { room, actor, ref, refs, read, task } = await admittedRoom(db)
+    const { roomWake, intents } = recoveryPersistence(db)
+    expect(await roomWake.isPending(ref)).toBe(true)
+    expect(await intents.listPendingGateContinuations()).toEqual([])
+    const calls: PendingHumanGateContinuation[] = []
+    let now = 0
+    const driver = createRoomContinuation({
+      now: () => now,
+      assertResumable: async () => {},
+      log: createLogger('rfc708-test'),
+      async gateContinuation(item) {
+        calls.push(item)
+        // A busy driver can also return without claiming.
+        if (calls.length % 2 === 1) throw new Error('driver unavailable')
+      },
+    })
+    await driver.driveAfterCommit(ref)
+    await driver.driveAfterCommit(ref)
+    now = 999
+    await driver.reconcile(roomWake)
+    expect(calls).toHaveLength(1)
+    now = 1000
+    await driver.reconcile({
+      ...roomWake,
+      async isPending() {
+        throw new Error('read unavailable')
+      },
+    })
+    for (let i = 0; i < 3; i++) {
+      now += 1000
+      await driver.reconcile(roomWake)
+      expect(await roomWake.isPending(ref)).toBe(true)
+    }
+    expect(calls).toEqual(
+      Array.from({ length: 4 }, () => ({
+        taskId: ref.taskId,
+        continuationRef: ref.intentId,
+      })),
+    )
+    now += 1000
+    await driver.reconcile({
+      ...roomWake,
+      async interruptPending() {
+        throw new Error('write unavailable')
+      },
+    })
+    expect(await roomWake.isPending(ref)).toBe(true)
+    now += 1000
+    await driver.reconcile(roomWake)
+    expect(await task()).toMatchObject({
+      status: 'interrupted',
+      errorSummary: 'room-wake-exhausted',
+    })
+    expect(await read()).toMatchObject({
+      state: 'failed',
+      failureCode: 'room-wake-exhausted',
+      claimedAt: null,
+    })
+    expect((await loadWorkgroupTaskState(db, ref.taskId)).gateStatus).toBe('approved')
+    expect(await roomWake.interruptPending(ref)).toBe(false)
+    await room.commands.postMessage(actor, {
+      taskId: ref.taskId,
+      submission: {
+        kind: 'json-body',
+        body: JSON.stringify({ body: 'Continue the approved work.' }),
+      },
+    })
+    expect(refs).toHaveLength(2)
+    const successor = refs[1]!
+    expect(successor.intentId).not.toBe(ref.intentId)
+    expect(await roomWake.isPending(successor)).toBe(true)
+    expect(await roomWake.interruptPending(ref)).toBe(false)
+    await driver.reconcile(roomWake)
+    expect(calls).toHaveLength(4)
+    expect(await roomWake.isPending(successor)).toBe(true)
+  }, 30_000)
+
+  test('a claimed original with a lost acknowledgement never gets a second drive', async () => {
+    const { db } = harness
+    const ref = await pendingRoom(db)
+    const { taskExecutionIntents } = tablesOf(db)
+    const read = () =>
+      first(db.select().from(taskExecutionIntents).where(eq(taskExecutionIntents.id, ref.intentId)))
+    const { ownership, roomWake } = recoveryPersistence(db)
+    let now = 0
+    let calls = 0
+    const driver = createRoomContinuation({
+      now: () => now,
+      assertResumable: async () => {},
+      log: createLogger('rfc708-test'),
+      async gateContinuation({ continuationRef }) {
+        calls++
+        await ownership.claimPendingIntent({
+          intentId: continuationRef,
+          identity: createWorkerIdentity({ ownerId: 'worker', daemonGeneration: 'live' }),
+          now: Date.now(),
+          leaseMs: 60_000,
+        })
+        throw new Error('receipt lost after claim')
+      },
+    })
+    await driver.driveAfterCommit(ref)
+    expect(await read()).toMatchObject({ state: 'claimed' })
+    for (now = 1_000; now <= 6_000; now += 1_000) await driver.reconcile(roomWake)
+    expect(calls).toBe(1)
+    expect(await roomWake.isPending(ref)).toBe(false)
+    expect((await readTaskFixtures(db, { id: ref.taskId }))[0]?.status).toBe('pending')
+    expect(await read()).toMatchObject({ state: 'claimed', failureCode: null })
+  })
+
+  test('a session never inherits another room queue, or converts a human decision into a room wake', async () => {
+    const { db } = harness
+    const ref = await pendingRoom(db)
+    // Same source, kind and task status as the room. Only the payload differs.
+    const [human] = await pendingPair(db, 'rest')
+    const { roomWake, intents } = recoveryPersistence(db)
+    const foreign = { taskId: human!.taskId, intentId: ref.intentId }
+    const decision = { taskId: human!.taskId, intentId: human!.continuationRef }
+    for (const wrong of [foreign, decision]) {
+      expect(await roomWake.isPending(wrong)).toBe(false)
+      expect(await roomWake.interruptPending(wrong)).toBe(false)
+    }
+    expect(await intents.listPendingGateContinuations()).toHaveLength(2)
+    let now = 0
+    const application = () => {
+      const calls: string[] = []
+      const driver = createRoomContinuation({
+        now: () => now,
+        log: createLogger('rfc708-test'),
+        assertResumable: async () => {},
+        async gateContinuation(item) {
+          calls.push(item.continuationRef)
+        },
+      })
+      return { calls, driver }
+    }
+    const a = application(),
+      b = application()
+    await a.driver.driveAfterCommit(ref)
+    now = 1000
+    await b.driver.reconcile(roomWake)
+    expect(b.calls).toEqual([])
+    await b.driver.driveAfterCommit(ref)
+    await a.driver.reconcile(roomWake)
+    expect(a.calls).toEqual([ref.intentId, ref.intentId])
+    expect(b.calls).toEqual([ref.intentId])
+    expect(await roomWake.isPending(ref)).toBe(true)
+  })
+
+  test('provider pause and resume retain the remaining room budget', async () => {
+    const { db } = harness
+    const ref = await pendingRoom(db)
+    const { roomWake } = recoveryPersistence(db)
+    let now = 0
+    const calls: string[] = []
+    const driver = createRoomContinuation({
+      now: () => now,
+      assertResumable: async () => {},
+      log: createLogger('rfc708-pause'),
+      async gateContinuation(item) {
+        calls.push(item.continuationRef)
+      },
+    })
+    const configuration = { read: () => ({ ...DEFAULT_CONFIG, autoResumeOnBoot: false }) }
+    const idle = () => 60_000
+    const control = createTaskExecutionProviderBackground({
+      module: {
+        async pause() {
+          return []
+        },
+        resume() {},
+        async dispose() {
+          return []
+        },
+        async awaitIdle() {},
+        runtimeRegistry: { async awaitStopped() {} },
+      },
+      lifecycleRepair: {
+        async run() {
+          return { repaired: [], skipped: [] }
+        },
+      },
+      autoResume: {
+        async run() {
+          return { resumed: [], skipped: [] }
+        },
+      },
+      cadence: {
+        autoRepairMs: idle,
+        autoKillMs: idle,
+        orphanReconcileSupervisoryMs: idle,
+        scheduleTickMs: idle,
+      },
+      fileConfiguration: () => configuration,
+      sweeps: { async heartbeatKill() {}, async orphanReconcile() {} },
+    })
+    const firstTick = Promise.withResolvers<void>()
+    const fourthTick = Promise.withResolvers<void>()
+    let ticks = 0
+    try {
+      await driver.driveAfterCommit(ref)
+      await control.start({
+        configuration,
+        scheduled: { async runDue() {} },
+        async reconcileRoomWakes() {
+          now += 1_000
+          await driver.reconcile(roomWake)
+          ticks++
+          if (ticks === 1) firstTick.resolve()
+          if (ticks === 4) fourthTick.resolve()
+        },
+      })
+      await firstTick.promise
+      await control.pause()
+      expect(calls).toEqual([ref.intentId, ref.intentId])
+      expect(await roomWake.isPending(ref)).toBe(true)
+      await control.resume()
+      await fourthTick.promise
+      await control.pause()
+      expect(calls).toEqual(Array(4).fill(ref.intentId))
+      expect((await readTaskFixtures(db, { id: ref.taskId }))[0]).toMatchObject({
+        status: 'interrupted',
+        errorSummary: 'room-wake-exhausted',
+      })
+    } finally {
+      await control.stop()
+    }
+  }, 20_000)
+})
+
+const ordered = (items: readonly PendingHumanGateContinuation[]) =>
+  [...items].sort((a, b) => a.taskId.localeCompare(b.taskId))
+
+async function pendingPair(db: PersistenceDb, source: 'rest' | 'internal' = 'internal') {
+  const requests = ['a', 'b'].map((id) => ({
+    taskId: 'pending-task-' + id,
+    continuationRef: 'original-intent-' + id,
+  }))
+  for (const { taskId, continuationRef } of requests) {
+    await seedIntent(db, {
+      id: continuationRef,
+      taskId,
+      source,
+      kind: 'gate-continuation',
+      state: 'pending',
+      createdAt: NOW,
+      payloadJson: JSON.stringify({
+        v: 1,
+        gate: { kind: 'review', ref: 'review:' + taskId },
+        operationId: 'decision-' + taskId,
+        expectedNodeProjection: humanGateNodeProjectionFence([]),
+        continuationLineage: { sourceNodeRunIds: [], rerunNodeRunIds: [] },
+      }),
+    })
+  }
+  return requests
+}
+
+async function bootAndScan(db: PersistenceDb) {
+  const operations = recovery(db)
+  await reapOrphanRuns(operations)
+  const ordinary: string[] = []
+  const result = await autoResumeInterruptedTasks({
+    operations,
+    breaker: { maxPerWindow: 2, windowMs: 1000 },
+    async resume(id) {
+      ordinary.push(id)
+    },
+  })
+  expect({ ordinary, result }).toEqual({ ordinary: [], result: { resumed: [], skipped: [] } })
+}
+
 describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
+  test('AC-02 two pending human gates keep their original owners across one boot', async () => {
+    const { db } = harness
+    const expected = await pendingPair(db)
+    const store = new DrizzleTaskExecutionIntentPersistence(db)
+    expect(ordered(await store.listPendingGateContinuations())).toEqual(expected)
+    await bootAndScan(db)
+    for (const { taskId } of expected) {
+      expect((await readTaskFixtures(db, { id: taskId }))[0]?.status).toBe('pending')
+    }
+    const driven: PendingHumanGateContinuation[] = []
+    const worker = createHumanGateContinuationWorkerDefinition({
+      listPending: () => store.listPendingGateContinuations(),
+      async drive(item) {
+        driven.push(item)
+      },
+    })
+    expect(await worker.runCycle()).toEqual({ attempted: 2, completed: 2, failed: 0 })
+    expect(ordered(driven)).toEqual(expected)
+  })
+
+  test('T11 only the unclaimed gate survives a partial failure and the next boot', async () => {
+    const { db } = harness
+    const expected = await pendingPair(db)
+    const calls: PendingHumanGateContinuation[] = []
+    const effects: string[] = []
+    const unavailable = new Error('first wake unavailable')
+    const failed: PendingHumanGateContinuation[] = []
+    // The first wake fails before claiming. The sibling really claims and settles.
+    // Rebuild the worker and persistence on the same database across the boot.
+    const cycle = (generation: string) => {
+      const persistence = recoveryPersistence(db)
+      const { intents, ownership, runtimeLifecycle } = persistence
+      return createHumanGateContinuationWorkerDefinition({
+        listPending: () => intents.listPendingGateContinuations(),
+        onError({ taskId, continuationRef, error }) {
+          if (error !== unavailable) throw error
+          failed.push({ taskId, continuationRef })
+        },
+        async drive(item) {
+          calls.push(item)
+          if (calls.length === 1) throw unavailable
+          const { taskId, continuationRef: intentId } = item
+          const now = Date.now()
+          const { token } = await ownership.claimPendingIntent({
+            intentId,
+            identity: createWorkerIdentity({ ownerId: taskId, daemonGeneration: generation }),
+            now,
+            leaseMs: 60_000,
+          })
+          const executionContext = createTaskExecutionContext({ token, intentId, persistence })
+          for (const [from, to] of [
+            ['pending', 'running'],
+            ['running', 'done'],
+          ] as const) {
+            const changed = await runtimeLifecycle.trySet({
+              taskId,
+              to,
+              allowedFrom: [from],
+              executionContext,
+              now,
+              reason: 'rfc707-test-drive',
+            })
+            if (!changed) throw new Error('could not advance ' + taskId)
+          }
+          effects.push(intentId)
+          const owner = await ownership.read(taskId)
+          if (owner?.epoch !== token.epoch) throw new Error('lost drive for ' + taskId)
+          await ownership.releaseAfterStop({
+            token,
+            intentId,
+            proof: createVerifiedStopProof({
+              taskId,
+              ownerRevision: owner.revision,
+              epoch: token.epoch,
+              evidenceDigest: 'test-drive-stopped-' + intentId,
+              verifiedAt: now,
+            }),
+            now,
+          })
+        },
+      }).runCycle()
+    }
+    expect(await cycle('before')).toEqual({ attempted: 2, completed: 1, failed: 1 })
+    expect(ordered(calls)).toEqual(expected)
+    const [missed, settled] = calls as [PendingHumanGateContinuation, PendingHumanGateContinuation]
+    expect(failed).toEqual([missed])
+    expect(effects).toEqual([settled.continuationRef])
+    const store = new DrizzleTaskExecutionIntentPersistence(db)
+    expect(await store.listPendingGateContinuations()).toEqual([missed])
+    await bootAndScan(db)
+    expect(await store.listPendingGateContinuations()).toEqual([missed])
+    expect(await cycle('after')).toEqual({ attempted: 1, completed: 1, failed: 0 })
+    expect(calls).toEqual([missed, settled, missed])
+    expect(effects).toEqual([settled.continuationRef, missed.continuationRef])
+    expect(await store.listPendingGateContinuations()).toEqual([])
+    const { taskExecutionIntents } = tablesOf(db)
+    const rows = await db.select().from(taskExecutionIntents)
+    expect(rows).toHaveLength(2)
+    for (const { taskId, continuationRef } of expected) {
+      expect(rows.find((i) => i.id === continuationRef)).toMatchObject({
+        taskId,
+        state: 'completed',
+      })
+      expect((await readTaskFixtures(db, { id: taskId }))[0]?.status).toBe('done')
+    }
+  })
+
   test('a committed review, a room, a graph and a plain orphan survive one shared boot', async () => {
     const binding = harness.applicationBinding
     if (binding.provider === 'postgresql') {

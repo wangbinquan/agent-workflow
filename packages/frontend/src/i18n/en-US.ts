@@ -5394,6 +5394,12 @@ export const enUS: Resources = {
     retryRepoPrepPending: 'Retrying…',
     resumeUnavailableWorkgroup:
       "Workgroup tasks can't resume in place after failing — the group's orchestration is engine-driven, so recovery is a relaunch, not an in-place continue. Relaunch the workgroup instead.",
+    roomWakeMessage:
+      'The workgroup change was saved, but the task did not start. Send a non-empty message in the original chatroom without @mentions to continue. No further confirmation is needed.',
+    roomWakeResume:
+      'The workgroup change was saved, but the task did not start. Select “Resume task” to continue. No further confirmation is needed.',
+    roomWakeNeedsOperator:
+      'The workgroup change was saved, but the task did not start. Ask a member with permission to execute tasks to resume this task. No further confirmation is needed.',
     resumeLaunchLink: 'Launch a new task →',
     failure: {
       generic: 'Task execution failed.',

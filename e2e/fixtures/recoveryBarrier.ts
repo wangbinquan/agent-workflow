@@ -8,13 +8,14 @@ import { createHumanGateContinuationWorkerDefinition as worker } from '../../pac
 export function createRoomContinuation(input: Parameters<typeof room>[0]) {
   const dir = process.env.AW_E2E_ROOM_BARRIER_DIR
   if (!dir) return room(input)
-  let used = false
+  let original: string | undefined
+  let count = 0
   return room({
     ...input,
     async gateContinuation(continuation) {
       const arm = join(dir, 'arm')
-      if (!used && existsSync(arm) && readFileSync(arm, 'utf8') === continuation.taskId) {
-        used = true
+      if (!original && existsSync(arm) && readFileSync(arm, 'utf8') === continuation.taskId) {
+        original = continuation.continuationRef
         const marker = join(dir, 'room.committed.json')
         writeFileSync(
           marker + '.tmp',
@@ -26,10 +27,30 @@ export function createRoomContinuation(input: Parameters<typeof room>[0]) {
           }),
         )
         renameSync(marker + '.tmp', marker)
-        if (process.env.AW_E2E_ROOM_FIRST_WAKE === 'throw')
-          throw new Error('RFC-707 first room wake')
+      }
+      if (original !== continuation.continuationRef) return input.gateContinuation(continuation)
+      const attempt = ++count
+      appendFileSync(join(dir, 'wakes.jsonl'), JSON.stringify(continuation) + '\n')
+      const fault = process.env.AW_E2E_ROOM_FIRST_WAKE
+      if (fault === 'freeze') {
         const frozen = new Int32Array(new SharedArrayBuffer(4))
         for (;;) Atomics.wait(frozen, 0, 0)
+      }
+      if (fault === 'exhaust' || (fault === 'throw' && attempt === 1))
+        throw new Error('injected room wake failure')
+      if (fault === 'late' && attempt === 1) {
+        // Keep the original caller alive while the independent loop claims the intent.
+        const deadline = Date.now() + 30_000
+        while (!existsSync(join(dir, 'release'))) {
+          if (Date.now() > deadline) throw new Error('release of late room wake timed out')
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+        try {
+          await input.gateContinuation(continuation)
+        } finally {
+          writeFileSync(join(dir, 'late-returned'), continuation.continuationRef)
+        }
+        return
       }
       return input.gateContinuation(continuation)
     },

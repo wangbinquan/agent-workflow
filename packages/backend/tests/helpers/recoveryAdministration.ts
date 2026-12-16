@@ -6,7 +6,7 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 
-export function recovery(db: PersistenceDb) {
+export function recoveryPersistence(db: PersistenceDb) {
   const ports = o2Ports(db)
   return createTaskExecutionPersistence(db, {
     workspacePresence: createFileWorkspacePresenceQueries(),
@@ -16,5 +16,9 @@ export function recovery(db: PersistenceDb) {
     collaborationReads: ports.collaborationReads,
     activeUsers: ports.memberAdmission.activeUsers,
     recoveryEvents: ports.recoveryEvents,
-  }).recoveryAdministration
+  })
+}
+
+export function recovery(db: PersistenceDb) {
+  return recoveryPersistence(db).recoveryAdministration
 }

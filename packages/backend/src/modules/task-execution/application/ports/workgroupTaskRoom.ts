@@ -187,17 +187,9 @@ export type WorkgroupTaskRoomEvent =
   | Readonly<{ type: 'node.status'; nodeRunId: string; nodeId: string; status: 'done' }>
 
 /**
- * RFC-359 W4-D19b —— 房间「恢复执行」的部署形态差异，收成一个注入端口（按 daemon 在不在同一进程里分，
- * 不按数据库分）。房间自己只负责在一笔事务里把决策与继续执行的意图一起落库；意图统一是
- * `gate-continuation` 类，落库形态两端完全一致。
- *
- * - 单进程部署（SQLite 单二进制）：受理请求的进程就是持有工作树、也持有调度器的那个进程。
- *   于是提交前能判定这次恢复是否可行——工作树被 GC 回收掉的任务直接 410 打回，闸门 / holder /
- *   消息随事务整体回滚、决策保持可重试（rfc164「confirm 恢复失败时全部保持可重试」与 rfc167 的
- *   相位复位锁的就是这条）；提交后就地认领意图把执行驱起来。
- * - 多进程部署（PostgreSQL daemon）：受理请求的进程未必看得到该任务的工作树、也未必该驱动它，
- *   两件都是空操作，由 daemon 的 `human-gate-continuation` worker 轮询认领
- *   （task-execution 的 `listPendingGateContinuations` / `humanGateContinuationWorker.ts`）。
+ * RFC-387 / RFC-708 —— 两种数据库共用房间驱动。预检失败时，决定和消息随事务回滚。
+ * 提交后由当前应用的任务执行模块先就地唤醒，再对原请求有限补偿。
+ * 房间请求沿用 gate-continuation 类别，人工门工作程序排除这种载荷。
  */
 export interface WorkgroupTaskRoomContinuationDriver {
   /** 提交前的可恢复性预检；不可恢复就抛（房间的写入随事务回滚）。 */

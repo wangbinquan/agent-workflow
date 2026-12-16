@@ -315,9 +315,7 @@ export function createWorkgroupTaskRoomTaskParticipantInTx(
       })
       if (!changed) return null
       const intentId = ulid()
-      // RFC-359 W4-D19b —— 意图类别必须是 `gate-continuation`：两个部署形态的续跑驱动方
-      // （单进程的 `human-gate-continuation` worker、多进程 daemon 的同名 worker）都只认这一类，
-      // 写成 `resume` 的意图落库后没有任何人来跑，任务会停在 pending。类别与 legacy 的
+      // RFC-708 —— 房间驱动与在线接手核对同一条 gate-continuation。类别与 legacy 的
       // `resumeTaskWithAtomicSideEffects`（`services/task.ts` 的 resumeKick，intentKind 同为
       // `gate-continuation`）一致，`advanceOperationGeneration` 也随之取 false——门决策不推进
       // 操作代际，人工门的节点投影据此判新鲜度。

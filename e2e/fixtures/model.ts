@@ -567,7 +567,8 @@ export function readWorkgroupPauseReasonFixtureSql(taskId: string): string {
 }
 // RFC-707. Bind the task and durable continuation IDs on the observer connection.
 export function roomContinuationSnapshotSql(): string {
-  return `SELECT t.status,i.state,w.gate_status AS gate,w.dw_state_json AS dw
+  return `SELECT t.status,i.state,i.claimed_at AS claimedAt,i.completed_at AS completedAt,
+     i.failure_code AS failure,w.gate_status AS gate,w.dw_state_json AS dw
      FROM tasks t JOIN task_execution_intents i ON t.id=i.task_id
      JOIN workgroup_task_state w ON w.task_id=t.id
      WHERE t.id=? AND i.id=? AND i.kind='gate-continuation'`

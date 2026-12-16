@@ -12,6 +12,7 @@ import {
   canOfferResume,
   findRepoPrepRetryTarget,
   resumeStatus,
+  roomWakeHint,
   taskDetailRefetchInterval,
 } from '../src/routes/tasks.detail'
 import { canRetryNodeRun } from '../src/components/NodeDetailDrawer'
@@ -26,6 +27,29 @@ const DETAIL_SRC = readFileSync(
   resolve(import.meta.dirname, '..', 'src/routes/tasks.detail.tsx'),
   'utf8',
 )
+
+describe('RFC-708 room wake interruption', () => {
+  const room = {
+    status: 'interrupted' as const,
+    errorSummary: 'room-wake-exhausted',
+    ready: true,
+    dynamic: false,
+    canExecute: true,
+  }
+  test('offers the original task action for each workgroup mode', () => {
+    expect(roomWakeHint(room)).toBe('tasks.roomWakeMessage')
+    expect(roomWakeHint({ ...room, dynamic: true })).toBe('tasks.roomWakeResume')
+    expect(roomWakeHint({ ...room, canExecute: false })).toBe('tasks.roomWakeNeedsOperator')
+    expect(zhCN.tasks.roomWakeMessage).toContain('不要 @')
+    expect(enUS.tasks.roomWakeMessage).toContain('without @mentions')
+    for (const { tasks } of [zhCN, enUS]) expect(tasks.roomWakeResume).toContain(tasks.resumeButton)
+  })
+  test('keeps ordinary restart, unready and terminal task hints unchanged', () => {
+    expect(roomWakeHint({ ...room, errorSummary: 'daemon-restart' })).toBeNull()
+    expect(roomWakeHint({ ...room, ready: false })).toBeNull()
+    expect(roomWakeHint({ ...room, status: 'failed' })).toBeNull()
+  })
+})
 
 describe('resumeStatus', () => {
   test('failed task with a worktree → ready', () => {

@@ -1,5 +1,5 @@
 // RFC-418: provider-session background control, moved verbatim from composition/providerBackground.ts. The
-// restartable loops, the five provider loops (their on / due judgements) and the serialized pause / resume / stop /
+// restartable loops, the provider loops (their on / due judgements) and the serialized pause / resume / stop /
 // close control are application flow; legacy sweeps, cadence constants, the file configuration source and the
 // scheduled-task runner arrive through ports bound by composition.
 import {
@@ -201,6 +201,15 @@ function createProviderLoops<TTicket extends { readonly token: { readonly taskId
     heartbeatKill,
     orphanReconcile,
     scheduled,
+    ...(dependencies.reconcileRoomWakes === undefined
+      ? []
+      : [
+          createRestartableLoop({
+            name: 'room-continuation',
+            delayMs: () => 1_000,
+            run: dependencies.reconcileRoomWakes,
+          }),
+        ]),
     ...(runtime.recoveryConsumer === undefined
       ? []
       : [

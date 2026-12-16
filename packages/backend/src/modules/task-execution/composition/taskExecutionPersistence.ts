@@ -11,6 +11,7 @@ import type { TerminalWorkspacePrunePolicy } from '../domain/terminalWorkspacePr
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { DatabaseTaskDecisionPersistence } from '../infrastructure/taskDecisionParticipant'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
+import { createRoomWakePersistence } from '../infrastructure/roomWake'
 import { DrizzleTaskExecutionIntentPersistence } from '../infrastructure/taskExecutionIntentPersistence'
 import { DrizzleTaskOwnershipPersistence } from '../infrastructure/taskOwnershipPersistence'
 import { createTaskExecutionReadModels } from '../infrastructure/taskExecutionReadModels'
@@ -91,6 +92,7 @@ export function createTaskExecutionPersistence(
     drive: new DrizzleTaskEngineApplicationPersistence(db, dependencies.collaborationReads.members),
     ownership: new DrizzleTaskOwnershipPersistence(db),
     intents: new DrizzleTaskExecutionIntentPersistence(db),
+    roomWake: createRoomWakePersistence(db, runtimeLifecycle),
     effects,
     terminalMaintenance: new DrizzleTerminalMaintenancePersistence(db),
     gateContinuationEffects: new DrizzleGateContinuationEffectPersistence(db, effects),

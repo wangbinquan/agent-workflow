@@ -18,6 +18,7 @@ import type {
 import { createTaskExecutionProviderBackground } from '../application/providerBackground'
 
 export interface TaskExecutionProviderBackgroundStartDependencies {
+  readonly reconcileRoomWakes?: ProviderBackgroundStart['reconcileRoomWakes']
   readonly configPath?: string
   readonly configuration?: TaskBackgroundConfigurationQuery
   /**
@@ -96,6 +97,9 @@ export function composeTaskExecutionProviderBackground(
   return Object.freeze({
     async start(dependencies: TaskExecutionProviderBackgroundStartDependencies) {
       await control.start({
+        ...(dependencies.reconcileRoomWakes === undefined
+          ? {}
+          : { reconcileRoomWakes: dependencies.reconcileRoomWakes }),
         ...(dependencies.configPath === undefined ? {} : { configPath: dependencies.configPath }),
         ...(dependencies.configuration === undefined
           ? {}

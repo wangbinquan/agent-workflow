@@ -69,6 +69,51 @@ export const recoveryScenarios: readonly Scenario[] = [
     titlePath: ['RFC-707 restart dynamicWorkflow automatic'],
   },
   {
+    scenarioId: 'RFC708.free.throw',
+    file: restart,
+    titlePath: ['RFC-707 observe first wake failure freeCollab'],
+  },
+  {
+    scenarioId: 'RFC708.free.late',
+    file: restart,
+    titlePath: ['RFC-708 late first wake freeCollab'],
+  },
+  {
+    scenarioId: 'RFC708.free.exhaust',
+    file: restart,
+    titlePath: ['RFC-708 exhausted wakes freeCollab'],
+  },
+  {
+    scenarioId: 'RFC708.leader.throw',
+    file: restart,
+    titlePath: ['RFC-707 observe first wake failure leaderWorker'],
+  },
+  {
+    scenarioId: 'RFC708.leader.late',
+    file: restart,
+    titlePath: ['RFC-708 late first wake leaderWorker'],
+  },
+  {
+    scenarioId: 'RFC708.leader.exhaust',
+    file: restart,
+    titlePath: ['RFC-708 exhausted wakes leaderWorker'],
+  },
+  {
+    scenarioId: 'RFC708.graph.throw',
+    file: restart,
+    titlePath: ['RFC-707 observe first wake failure dynamicWorkflow'],
+  },
+  {
+    scenarioId: 'RFC708.graph.late',
+    file: restart,
+    titlePath: ['RFC-708 late first wake dynamicWorkflow'],
+  },
+  {
+    scenarioId: 'RFC708.graph.exhaust',
+    file: restart,
+    titlePath: ['RFC-708 exhausted wakes dynamicWorkflow'],
+  },
+  {
     scenarioId: 'AC06.G1.A.independent',
     file: execution,
     titlePath: ['RFC-707 G1 retry A independent'],
