@@ -38,6 +38,7 @@ import {
   createCallGraphIndexCache,
 } from '@/modules/workspace-insight/composition'
 import { composeLocalTaskRunSelection } from '@/modules/task-execution/composition/localTaskRunSelection'
+import { createScriptDepsBuilds } from '@/modules/task-execution/composition/localTaskScriptRunFamily'
 import {
   composeNodeRunPromptOperations,
   createFileNodeRunPromptContent,
@@ -112,6 +113,9 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
   // RFC-710: the host's materialization leases — the applications' writers and the sessions' maintenance snapshots take
   // them through the host state; the maintenance filesystem below reads the same table.
   const materializingSpaces = createMaterializingSpaces()
+  // RFC-711 (RFC-294 S20, task-execution): the host's in-flight script dependency builds. The environments live under
+  // `appHome`, which the provider-switch source and candidate applications share, so the profile builds the map once.
+  const scriptDepsBuilds = createScriptDepsBuilds()
   return {
     applicationConfiguration: composeApplicationConfigurationBinding({
       kind: 'file',
@@ -145,6 +149,7 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
       ),
       portArtifacts: composePortArtifactOperations(createFilePortArtifactContent(appHome)),
       taskAgentProviders: localTaskAgentRunProviders,
+      scriptDepsBuilds,
     }),
     taskArchive: { content: createFileTaskArchiveContent() },
     taskDeletionEffects: composeLocalTaskDeletionEffects(createGitTaskDeletionRepositoryEffects()),

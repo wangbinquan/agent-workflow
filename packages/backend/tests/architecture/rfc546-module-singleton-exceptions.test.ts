@@ -37,13 +37,23 @@ const CATEGORIES = new Set([
   'process-registry',
   'process-gauge',
 ])
-/** RFC-673: the families of live service state still to move, one per owner. */
-const FAMILIES = new Set(['task-execution-runtime'])
+/**
+ * RFC-673: the families of live service state still to move, one per owner. RFC-711 (RFC-294 S20, task-execution) moved
+ * the last one, so the set is empty and any pending entry is an unknown family.
+ */
+const FAMILIES: ReadonlySet<string> = new Set<string>()
+/**
+ * RFC-711: the negative controls name their own family and successor, so they keep working once the last family and
+ * successor are gone from the lists above.
+ */
+const FIXTURE_FAMILIES: ReadonlySet<string> = new Set(['fixture-family'])
+const FIXTURE_SUCCESSORS = ['RFC-294 S20'] as const
 /**
  * RFC-673: the successors still open for `pending`. Each entry's `removeWhen` starts with exactly one of them and each is
- * named by at least one entry, so the change that clears a successor's last entry deletes it here.
+ * named by at least one entry, so the change that clears a successor's last entry deletes it here. RFC-711 cleared the
+ * last entry of `RFC-294 S20`, so no successor is open.
  */
-const OPEN_SUCCESSORS = ['RFC-294 S20'] as const
+const OPEN_SUCCESSORS: readonly string[] = []
 const KINDS = new Set([
   'top-level-let',
   'exported-state-mutator',
@@ -57,10 +67,12 @@ const KINDS = new Set([
  * the apply lock the apply engine's, 25 → 17. RFC-706 (S20, resource-catalog): the agent-launch reservation, the MCP /
  * plugin operation coordinators and the package apply lock are the application's, 17 → 10. RFC-709 (S20,
  * workspace-insight): the call-graph class index cache is the deployment profile's host state, 10 → 8. RFC-710 (S20,
- * platform/workspace): the materialization leases are the deployment profile's host state, 8 → 7.
+ * platform/workspace): the materialization leases are the deployment profile's host state, 8 → 7. RFC-711 (S20,
+ * task-execution): the review mutation queue is the application's, the owner heartbeats the driver lifecycle port's and
+ * the script dependency builds the host's, 7 → 0.
  */
 const MAX_EXCEPTIONS = 203
-const MAX_PENDING = 7
+const MAX_PENDING = 0
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {
@@ -87,6 +99,7 @@ function ledgerFindings(
   census: readonly CensusSite[],
   ledger: Ledger,
   successors: readonly string[] = OPEN_SUCCESSORS,
+  families: ReadonlySet<string> = FAMILIES,
 ): string[] {
   const findings = new Set<string>()
   const listed = new Set<string>()
@@ -106,7 +119,7 @@ function ledgerFindings(
       if (list === 'exceptions' && !CATEGORIES.has(entry.category ?? ''))
         findings.add(`unknown category:${key}`)
       if (list === 'pending') {
-        if (!FAMILIES.has(entry.family ?? '')) findings.add(`unknown family:${key}`)
+        if (!families.has(entry.family ?? '')) findings.add(`unknown family:${key}`)
         const successor = successors.filter((name) => (entry.removeWhen ?? '').startsWith(name))
         if (successor.length !== 1) findings.add(`no open successor:${key}`)
         else named.add(successor[0]!)
@@ -180,9 +193,9 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
       `unlisted singleton:${keyOf(reset)}`,
     ])
     // An open successor no pending entry names is reported, also once pending is empty (the family was migrated).
-    expect(ledgerFindings(census, { exceptions: [], pending: [] })).toContain(
-      'unused successor:RFC-294 S20',
-    )
+    expect(
+      ledgerFindings(census, { exceptions: [], pending: [] }, FIXTURE_SUCCESSORS, FIXTURE_FAMILIES),
+    ).toContain('unused successor:RFC-294 S20')
     const gone = { file: PATH, symbol: 'gone', kind: 'top-level-let' }
     expect(
       ledgerFindings(
@@ -199,14 +212,19 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
       ),
     ).toEqual([`stale entry:${keyOf(gone)}`, `unlisted singleton:${keyOf(reset)}`])
     expect(
-      ledgerFindings(census, {
-        exceptions: [
-          { ...counter, category: 'unique-counter', reason: 'r' },
-          { ...next, kind: 'not-a-kind', category: 'unique-counter', reason: 'r' },
-          { ...reset, category: 'not-a-category', reason: ' ' },
-        ],
-        pending: [{ ...counter, family: 'not-a-family', reason: 'r', removeWhen: 'RFC-294 S20' }],
-      }),
+      ledgerFindings(
+        census,
+        {
+          exceptions: [
+            { ...counter, category: 'unique-counter', reason: 'r' },
+            { ...next, kind: 'not-a-kind', category: 'unique-counter', reason: 'r' },
+            { ...reset, category: 'not-a-category', reason: ' ' },
+          ],
+          pending: [{ ...counter, family: 'not-a-family', reason: 'r', removeWhen: 'RFC-294 S20' }],
+        },
+        FIXTURE_SUCCESSORS,
+        FIXTURE_FAMILIES,
+      ),
     ).toEqual([
       `listed twice:${keyOf(counter)}`,
       `no reason:${keyOf(reset)}`,
@@ -226,26 +244,26 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
     const pendingOf = (removeWhen?: string) => [
       {
         ...reset,
-        family: 'task-execution-runtime',
+        family: 'fixture-family',
         reason: 'r',
         ...(removeWhen ? { removeWhen } : {}),
       },
     ]
-    expect(
-      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（task-execution）') }),
-    ).toEqual([])
-    expect(ledgerFindings(census, { exceptions, pending: pendingOf() })).toEqual([
+    const findings = (
+      pending: readonly LedgerEntry[],
+      successors: readonly string[] = FIXTURE_SUCCESSORS,
+    ) => ledgerFindings(census, { exceptions, pending }, successors, FIXTURE_FAMILIES)
+    expect(findings(pendingOf('RFC-294 S20（fixture）'))).toEqual([])
+    expect(findings(pendingOf())).toEqual([
       `no open successor:${keyOf(reset)}`,
       'unused successor:RFC-294 S20',
     ])
-    expect(
-      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-395 T11（已完结）') }),
-    ).toEqual([`no open successor:${keyOf(reset)}`, 'unused successor:RFC-294 S20'])
-    expect(
-      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（task-execution）') }, [
-        'RFC-294 S20',
-        'RFC-294 S99',
-      ]),
-    ).toEqual(['unused successor:RFC-294 S99'])
+    expect(findings(pendingOf('RFC-395 T11（已完结）'))).toEqual([
+      `no open successor:${keyOf(reset)}`,
+      'unused successor:RFC-294 S20',
+    ])
+    expect(findings(pendingOf('RFC-294 S20（fixture）'), ['RFC-294 S20', 'RFC-294 S99'])).toEqual([
+      'unused successor:RFC-294 S99',
+    ])
   })
 })

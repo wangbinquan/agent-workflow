@@ -1,6 +1,7 @@
 import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecutionPermits'
 import type { ChildTaskBudgetRuntime } from './childBudget'
 import type { TaskTerminalWatch } from './executionWatch'
+import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import type { TaskMemorySnapshotPort } from '../application/ports/taskMemorySnapshots'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
@@ -126,6 +127,11 @@ export interface TaskExecutionRuntimeParticipantsInput {
   readonly childTaskBudget: ChildTaskBudgetRuntime
   /** RFC-535: the session's terminal watch, built next to its child-task budget. */
   readonly terminalWatch: TaskTerminalWatch
+  /**
+   * RFC-711 (RFC-294 S20): the application's review mutation queue, built next to the permit registry. Every drive
+   * (its terminal cancel write) and the cancel take their task's turn there.
+   */
+  readonly reviewMutationQueue: TaskReviewMutationQueueInstance
   readonly processConcurrencyScope: object
   readonly log: TaskExecutionTopologyLogger
   /**
@@ -190,6 +196,7 @@ export function createTaskExecutionRuntimeParticipants(
         executionPermits: input.executionPermits,
         childTaskBudget: input.childTaskBudget,
         terminalWatch: input.terminalWatch,
+        reviewMutationQueue: input.reviewMutationQueue,
         processConcurrencyScope: input.processConcurrencyScope,
         identityAccess: input.identityAccess,
         ...(input.codeHostConnections === undefined
@@ -234,6 +241,7 @@ export function createTaskExecutionRuntimeParticipants(
       coordinatorFactory: input.coordinatorFactory,
       activity: input.activity,
       stop: input.stop,
+      reviewMutationQueue: input.reviewMutationQueue,
     }),
     activity: input.activity,
   })

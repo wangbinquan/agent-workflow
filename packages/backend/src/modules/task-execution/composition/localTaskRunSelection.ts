@@ -13,7 +13,7 @@ import {
   type LocalTaskAgentRunFamilyBinding,
   type LocalTaskAgentRunProviders,
 } from './localTaskAgentRunFamily'
-import { composeLocalTaskScriptRunFamily } from './localTaskScriptRunFamily'
+import { composeLocalTaskScriptRunFamily, type ScriptDepsBuilds } from './localTaskScriptRunFamily'
 import {
   createTaskRunConfigurationReferences,
   requireTaskRunDriveBinding,
@@ -69,11 +69,14 @@ export function composeLocalTaskRunSelection(input: {
   readonly portArtifacts: PortArtifactOperations
   /** RFC-489: the other modules' implementations of the native task agent run family (bootstrap passes them in). */
   readonly taskAgentProviders: LocalTaskAgentRunProviders
+  /** RFC-711 (RFC-294 S20): the host's in-flight dependency builds (the profile builds them once). */
+  readonly scriptDepsBuilds: ScriptDepsBuilds
 }): TaskRunRootSelection {
   const bridge = createLocalTaskRunConfigurationBridge({
     taskAgentRunsFor: (binding) =>
       composeLocalTaskAgentRunFamilyFor(binding, input.taskAgentProviders),
-    taskScriptRunsFor: composeLocalTaskScriptRunFamily,
+    taskScriptRunsFor: (request) =>
+      composeLocalTaskScriptRunFamily(input.scriptDepsBuilds, request),
   })
   return {
     runs: {

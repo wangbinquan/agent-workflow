@@ -30,7 +30,7 @@ import {
 import type { TaskDriverLifecyclePort } from '@/modules/task-execution/application/drive/taskDriveCoordinator'
 import type { TaskExecutionTopologyLogger } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
-import { withTaskReviewMutationLock } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createDatabaseTaskDriverLifecyclePort } from './helpers/taskDriverLifecycle'
@@ -98,6 +98,8 @@ describeEachProvider('RFC-359 AC-1 —— attach 与评审变更共用一个临�
               persistence,
               log: silentLog,
               finalizeWorkspace: async () => {},
+              // RFC-711: the queue the review below holds (the attach must wait in it).
+              reviewMutationQueue: testReviewMutationQueue,
             })
           })()
         : createDatabaseTaskDriverLifecyclePort({
@@ -115,7 +117,7 @@ describeEachProvider('RFC-359 AC-1 —— attach 与评审变更共用一个临�
       releaseReview = resolve
     })
     // 同步取号：`withTaskReviewMutationLock` 在发出的那一刻就定下排队位置。
-    const review = withTaskReviewMutationLock(taskId, async () => {
+    const review = testReviewMutationQueue.run(taskId, async () => {
       order.push('review-enter')
       await reviewHeld
       order.push('review-exit')

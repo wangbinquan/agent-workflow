@@ -83,6 +83,14 @@ function fixture() {
     codeHostConnections: { label: 'connections' },
     codeHostFetch: { label: 'fetch' },
     repositoryPublicationTransport: { label: 'transport' },
+    // RFC-711: the drive options carry the application's review mutation queue (docs/dev-gotchas.md: a forged options
+    // object must carry every new required member, or a path that reaches it throws past `tsc`).
+    reviewMutationQueue: {
+      run<T>(taskId: string, fn: () => Promise<T>): Promise<T> {
+        ;(calls.reviewMutation ??= []).push(taskId)
+        return fn()
+      },
+    },
   }
   const recovery = { recoverBeforeScope: recorder(calls, 'recoverBeforeScope') }
   const runtimeComponents = {

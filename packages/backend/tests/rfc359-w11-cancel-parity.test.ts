@@ -48,7 +48,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createEachProviderTaskExecution } from './helpers/eachProviderTaskExecution'
-import { withTaskReviewMutationLock } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 
 const USER_ID = 'u_rfc359_w11'
 
@@ -370,7 +370,7 @@ describeEachProvider('RFC-359 W11 —— cancel 的准入与级联对拍', (harn
     const blocked = new Promise<void>((resolve) => {
       release = resolve
     })
-    const holder = withTaskReviewMutationLock(seeded.taskId, async () => {
+    const holder = testReviewMutationQueue.run(seeded.taskId, async () => {
       await blocked
     })
     const canceling = execution.provider.cancellation

@@ -371,7 +371,7 @@ export function createReviewDispatchDependencies(
 ): ReviewDispatchDependencies {
   const db = input.db
   return Object.freeze<ReviewDispatchDependencies>({
-    lock: createTaskReviewMutationLock(),
+    lock: createTaskReviewMutationLock(input.taskExecutionParticipants.reviewMutationQueue),
     reads: createReviewDispatchReads(db, input.taskExecutionParticipants),
     store: createReviewDispatchStore(db, input.taskExecutionParticipants),
     transactions: createReviewDispatchTransactions(db, input.taskExecutionParticipants),

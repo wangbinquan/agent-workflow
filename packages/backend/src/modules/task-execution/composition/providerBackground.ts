@@ -16,6 +16,7 @@ import type {
   ProviderBackgroundStart,
 } from '../application/ports/providerBackground'
 import { createTaskExecutionProviderBackground } from '../application/providerBackground'
+import type { TaskDriverLifecycle } from '../infrastructure/taskDriverLifecycle'
 
 export interface TaskExecutionProviderBackgroundStartDependencies {
   readonly reconcileRoomWakes?: ProviderBackgroundStart['reconcileRoomWakes']
@@ -43,6 +44,12 @@ interface ProviderBackgroundRuntime {
   readonly autoResume: TaskAutoResumeCommand
   readonly recovery: TaskRecoveryOperations
   readonly taskHasDriver: (taskId: string) => boolean
+  /**
+   * RFC-711 (RFC-294 S20, task-execution): the application's driver lifecycle. Its owner heartbeats stop when each driver
+   * releases; once the terminal stop (or close) has drained the drivers, its `stop` ends any heartbeat a driver left
+   * behind; that terminal stop and close are its only production callers (RFC-294 design §10.4).
+   */
+  readonly driverLifecycle: Pick<TaskDriverLifecycle, 'stop'>
 }
 
 /**
@@ -109,8 +116,15 @@ export function composeTaskExecutionProviderBackground(
     },
     pause: control.pause,
     resume: control.resume,
-    stop: control.stop,
-    close: control.close,
+    async stop() {
+      await control.stop()
+      runtime.driverLifecycle.stop()
+    },
+    async close(reason: string) {
+      const drained = await control.close(reason)
+      runtime.driverLifecycle.stop()
+      return drained
+    },
     awaitIdle: control.awaitIdle,
   })
 }

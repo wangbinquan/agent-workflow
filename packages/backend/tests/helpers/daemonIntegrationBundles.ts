@@ -1,5 +1,6 @@
 // RFC-381: passive bundle fixtures keep the database/provider real; unused outbound effects fail explicitly.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createTaskReviewMutationQueue } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
 import { testRealtimeTopics } from './realtimeTopics'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeDaemonScheduledTaskModules } from '@/bootstrap/daemonModules/scheduledTasks'
@@ -33,6 +34,7 @@ export function integrationBundleFixture(
     Pick<
       IntegrationInput,
       | 'runtimeRegistry'
+      | 'reviewMutationQueue'
       | 'workspaceMaintenance'
       | 'adapters'
       | 'taskExecutions'
@@ -69,6 +71,8 @@ export function integrationBundleFixture(
     identityAccess,
     bindEventAutomationContexts: createEventAutomationDelegatedContextBinding,
     runtimeRegistry: createTaskExecutionTestModule().runtimeRegistry,
+    // RFC-711: a separate application's review mutation queue, as the separate module above.
+    reviewMutationQueue: createTaskReviewMutationQueue(),
     workspaceMaintenance: { finalizeClaimedWorkspace: async () => {} },
     taskExecutions: {
       launch: async () => {

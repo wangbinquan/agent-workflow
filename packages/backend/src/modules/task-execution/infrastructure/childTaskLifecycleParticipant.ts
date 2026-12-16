@@ -16,6 +16,7 @@ import type {
 } from '../application/ports/taskExecutionRuntimeParticipants'
 import type { TaskExecutionTopologyLogger } from '../application/ports/taskExecutionTopology'
 import type { ProviderTaskExecutionModule } from './taskExecutionModule'
+import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import { cancelTaskProjection } from '../application/taskCancel'
 import { resumeTaskProjection } from '../application/taskResume'
 import { createTaskCancelDependencies } from './taskCancelStore'
@@ -52,6 +53,8 @@ export interface ChildTaskLifecycleDependencies extends ChildTaskLifecycleRuntim
   readonly persistence: TaskExecutionPersistence
   readonly runtimeSessionLeases: RuntimeSessionLeaseOperations
   readonly log: TaskExecutionTopologyLogger
+  /** RFC-711: the application's review mutation queue (the cancel reserves its turn there). */
+  readonly reviewMutationQueue: Pick<TaskReviewMutationQueueInstance, 'reserve'>
 }
 
 /**
@@ -72,6 +75,7 @@ export function createChildTaskLifecycleParticipant(
           db: dependencies.db,
           persistence: dependencies.persistence,
           stop: dependencies.stop,
+          reviewMutationQueue: dependencies.reviewMutationQueue,
         }),
         input.taskId,
         input.cause,

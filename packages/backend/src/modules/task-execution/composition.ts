@@ -168,6 +168,8 @@ export { composeTaskDiagnostics } from './composition/taskDiagnostics'
 // RFC-402: bootstrap builds exactly one permit registry per daemon scope (and one per maintenance Worker graph).
 export { createExecutionPermitRegistry } from './engine/kernel/permits'
 export type { TaskExecutionPermitRegistry } from './application/ports/taskExecutionPermits'
+// RFC-711 (RFC-294 S20): bootstrap builds one review mutation queue per application (and one per maintenance Worker graph).
+export { createTaskReviewMutationQueue } from './infrastructure/reviewMutationQueue'
 
 export {
   createTaskNodeStatusEventsParticipantInTx,

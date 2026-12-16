@@ -1,4 +1,7 @@
-import type { TaskExecutionPermits } from '@/modules/task-execution/public/participants'
+import type {
+  TaskExecutionPermits,
+  TaskReviewMutationQueue,
+} from '@/modules/task-execution/public/participants'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
 import {
@@ -49,12 +52,15 @@ export function composeCrossContextClosure(
   workspacePresence: WorkspacePresenceQueries,
   /** RFC-534: the session's terminal workspace prune policy (the maintenance worker: the never-prune one). */
   terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
+  /** RFC-711: the session's review mutation queue (the daemon: its task-execution package's; the maintenance worker: its own). */
+  reviewMutationQueue: TaskReviewMutationQueue,
 ) {
   const taskRolePolicy = composeCollaborationTaskRolePolicy()
   const taskExecutionParticipants = composeTaskExecutionParticipantBindings(
     executionPermits,
     workspacePresence,
     terminalWorkspacePrune,
+    reviewMutationQueue,
   )
   return {
     taskRolePolicy,
@@ -77,14 +83,21 @@ export function composeCrossContextClosure(
   }
 }
 
-/** Factory references only: participants are constructed at the original call sites. */
+/**
+ * Factory references only: participants are constructed at the original call sites. The two exceptions are the
+ * application's per-task write coordination instances (the execution permits and, RFC-711, the review mutation queue).
+ */
 export function composeTaskExecutionParticipantBindings(
   executionPermits: TaskExecutionPermits,
   workspacePresence: WorkspacePresenceQueries,
   terminalWorkspacePrune: TerminalWorkspacePrunePolicy,
+  /** RFC-711: the application's review mutation queue (collaboration's review writes and collaborator changes). */
+  reviewMutationQueue: TaskReviewMutationQueue,
 ) {
   return Object.freeze({
     executionPermits,
+    // RFC-711: collaboration's review writes and collaborator changes take their task's turn in this queue.
+    reviewMutationQueue,
     workspacePresence,
     terminalWorkspacePrune,
     createTaskNodeStatusEventsParticipantInTx,

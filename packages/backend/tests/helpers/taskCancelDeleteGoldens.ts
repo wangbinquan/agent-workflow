@@ -56,7 +56,7 @@ import {
 import type { TerminalWorkspacePruneDecision } from '@/modules/task-execution/domain/terminalWorkspacePrune'
 import { createChildTaskLifecycleParticipant } from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
 import * as protocolModule from '@/modules/task-execution/infrastructure/nodeRunWriteProtocol'
-import * as queueModule from '@/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import * as deletionParticipantModule from '@/modules/task-execution/infrastructure/taskDeletionParticipant'
 import * as intentModule from '@/modules/task-execution/infrastructure/taskExecutionIntentTerminalPersistence'
 import * as lifecycleEventModule from '@/modules/task-execution/infrastructure/taskLifecycleCommittedEvents'
@@ -237,7 +237,8 @@ const ORIGINAL = {
   now: Date.now,
   setTimeout: globalThis.setTimeout,
   clearTimeout: globalThis.clearTimeout,
-  reserve: queueModule.reserveTaskReviewMutationSlot,
+  // RFC-711: the legacy fixtures' shared queue (the cancel takes its slot from the participant's queue, wrapped below).
+  reserve: testReviewMutationQueue.reserve,
   publish: runtimeModule.publishCommittedEventsAfterCommit,
   cas: protocolModule.compareAndWriteNodeRunInTx,
   terminalize: intentModule.terminalizeTaskExecutionIntentsInTx,
@@ -281,9 +282,14 @@ globalThis.clearTimeout = function clearTimeoutRecorded(timer?: unknown) {
   return ORIGINAL.clearTimeout(timer as never)
 } as typeof clearTimeout
 let slotSeq = 0
-mock.module('@/modules/task-execution/infrastructure/reviewMutationQueue', () => ({
-  ...queueModule,
-  reserveTaskReviewMutationSlot: (taskId: string) => {
+/**
+ * RFC-711: the cancel takes its slot from the queue it is given. The recorded slot events wrap the legacy fixtures' shared
+ * queue's reservation (at HEAD they wrapped the module's `reserveTaskReviewMutationSlot`, which every cancel took), so the
+ * participant below and every helper that hands the shared queue reserve through this one.
+ */
+const recordingQueue: typeof testReviewMutationQueue = Object.freeze({
+  ...testReviewMutationQueue,
+  reserve: (taskId: string) => {
     const n = ++slotSeq
     ev('slot.reserve', { n, taskId })
     const enter = ORIGINAL.reserve(taskId)
@@ -297,7 +303,8 @@ mock.module('@/modules/task-execution/infrastructure/reviewMutationQueue', () =>
         }
       })
   },
-}))
+})
+mock.module('./reviewMutationQueue', () => ({ testReviewMutationQueue: recordingQueue }))
 mock.module('@/platform/events/committed/runtime', () => ({
   ...runtimeModule,
   publishCommittedEventsAfterCommit: (
@@ -497,6 +504,7 @@ function participant(db: PersistenceDb, setup: CancelSetup = {}) {
     workspacePresence: createFileWorkspacePresenceQueries(),
     runtimeSessionLeases: {} as never,
     log: { warn: () => {}, info: () => {}, error: () => {} } as never,
+    reviewMutationQueue: recordingQueue,
   })
 }
 function permits() {

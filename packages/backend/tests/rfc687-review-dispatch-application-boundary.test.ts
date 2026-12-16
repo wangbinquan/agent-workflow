@@ -572,7 +572,8 @@ function dependencyFindings(text: string): string[] {
   const findings: string[] = []
   const body = functionBody(STORE, text, 'createReviewDispatchDependencies')
   for (const anchor of [
-    'lock: createTaskReviewMutationLock(),',
+    // RFC-711: the lock enters the application's queue from the participant bindings.
+    'lock: createTaskReviewMutationLock(input.taskExecutionParticipants.reviewMutationQueue),',
     'park: createHumanGateParkPort(input),',
     'readArtifacts(request) { return selectPortArtifactReader(input.portArtifactReader).read(request); },',
     'reviewArtifactsSelected: input.reviewArtifacts !== undefined,',

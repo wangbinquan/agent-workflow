@@ -3,6 +3,7 @@ import { composeRepositoryWorkspacePorts } from '../repositoryWorkspacePorts'
 import {
   createChildTaskBudgetRuntime,
   createExecutionPermitRegistry,
+  createTaskReviewMutationQueue,
   createTaskTerminalWatch,
 } from '@/modules/task-execution/composition'
 import { composeRepositoryPreparationLookup } from '@/modules/source-control/composition'
@@ -223,6 +224,10 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     memory,
   } = input
   const executionPermits = createExecutionPermitRegistry()
+  // RFC-711 (RFC-294 S20, task-execution): the application's review mutation queue, next to its permit registry. The
+  // drives, the driver attach, the cancel, collaboration (through the participant bindings), the source termination and
+  // the session's bindings (through this bundle) share it.
+  const reviewMutationQueue = createTaskReviewMutationQueue()
   // RFC-633 §2.3 / D7: the event-less write sites of task-execution and collaboration read the
   // session's sink from the database they write on.
   if (input.statistics !== undefined) {
@@ -234,6 +239,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     executionPermits,
     observation.workspacePresence,
     input.terminalWorkspacePrune,
+    reviewMutationQueue,
   )
   const log = createLogger('task')
   const resourceSnapshots = composeTaskExecutionResourceBinding(taskExecutionResourceDependencies)
@@ -416,6 +422,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     recoverySelection: selection.recoverySelection,
     runtime: {
       executionPermits,
+      reviewMutationQueue,
       childTaskBudget,
       terminalWatch,
       processConcurrencyScope: input.adapters.processConcurrencyScope,
@@ -572,6 +579,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     ...provider,
     taskRolePolicy: closure.taskRolePolicy,
     executionPermits,
+    reviewMutationQueue,
     childTaskBudget,
     terminalWatch,
     clarifyFollowups,

@@ -16,7 +16,7 @@
 //     （`nudgeWorkspacePrune`）作为兜底，同步收尾让回执（`no-active-owner`）在返回时就是真的。
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/runtime'
-import { withTaskReviewMutationLock } from './reviewMutationQueue'
+import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import type {
   SourceTerminationEffectCapability,
@@ -42,6 +42,8 @@ export interface TaskSourceTerminationParticipantInput {
   readonly finalizeWithoutDriver?: (taskId: string) => Promise<void>
   /** RFC-534: the session's terminal workspace prune policy (required; bootstrap hands the same one as Task Execution's). */
   readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
+  /** RFC-711 (RFC-294 S20): the application's review mutation queue (bootstrap hands Task Execution's). */
+  readonly reviewMutationQueue: Pick<TaskReviewMutationQueueInstance, 'run'>
 }
 
 export function createTaskSourceTerminationParticipant(
@@ -49,6 +51,7 @@ export function createTaskSourceTerminationParticipant(
 ): TaskSourceTerminationParticipant {
   const db = input.db
   const runtimeRegistry = input.runtimeRegistry
+  const reviewMutationQueue = input.reviewMutationQueue
   return {
     async apply(
       capability: SourceTerminationEffectCapability,
@@ -65,7 +68,7 @@ export function createTaskSourceTerminationParticipant(
         effect,
         () => listSourceTerminationTargets(db, effect),
         (taskId) =>
-          withTaskReviewMutationLock(taskId, async () => {
+          reviewMutationQueue.run(taskId, async () => {
             const applied = await applySourceTerminationTarget(
               db,
               runtimeRegistry,

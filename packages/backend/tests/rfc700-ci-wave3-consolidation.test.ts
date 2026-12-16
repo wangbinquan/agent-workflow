@@ -1004,8 +1004,9 @@ describe('RFC-700 Wave 3 — Core Tail Pooling, Hotspots & Frontend Corpus (T3a�
     // RFC-698 (RFC-294 S20): the OIDC login flow table became the daemon start's instance (16 → 15, 22 → 21).
     // RFC-699 (S20, intent): the turn activity became the application's instance (15 → 14, 21 → 20).
     // RFC-706 (S20, resource-catalog): the agent-launch reservation became the application's instance (14 → 13, 20 → 19).
-    expect(MUTABLE_SINGLETON_HAND_FILES).toHaveLength(13)
-    expect(MUTABLE_SINGLETON_FILES.size).toBe(19)
+    // RFC-711 (S20, task-execution): the owner heartbeats became the driver lifecycle port's (13 → 12, 19 → 18).
+    expect(MUTABLE_SINGLETON_HAND_FILES).toHaveLength(12)
+    expect(MUTABLE_SINGLETON_FILES.size).toBe(18)
 
     const allPools = [
       SHARED_BATCH_POOL_FILES,

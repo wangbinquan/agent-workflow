@@ -242,6 +242,9 @@ export async function createProviderHttpApplicationFromBinding(
       try {
         await application?.dispose()
       } finally {
+        // RFC-711: the owner heartbeats are the application's driver lifecycle's (no process-wide reset reaches them); a
+        // driver still attached when the case ends must not keep heartbeating into later cases of a pooled batch.
+        application?.runtime.taskExecution.driverLifecycle.stop()
         application?.core.identityAccess.shutdown()
         // RFC-652: the application attached its session's skill boot availability to `binding.db` (RFC-548 per-database
         // state). The PostgreSQL harness reuses one client per file, so hand the handle back its ungated default — a gate

@@ -1,4 +1,5 @@
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { createScheduledTasksRealtimeTopic } from '@/modules/integration/composition/scheduledTasks'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-359 W7 —— Integration bounded context 的 provider 组合根：**真的构造 + 真的驱动**。
@@ -580,6 +581,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
       db: harness.db,
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
+      reviewMutationQueue: testReviewMutationQueue,
     })
     const control = composeMrTerminalControl({
       db: asPostgresql(harness.db),

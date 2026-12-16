@@ -26,7 +26,6 @@ import {
   createTaskAgentResourceSession,
   type TaskAgentResourceSession,
 } from '../infrastructure/taskExecutionResources'
-import { withTaskReviewMutationLock } from '../infrastructure/reviewMutationQueue'
 
 /**
  * RFC-408 — the task control plane's ports (`engine/task/runTask.ts`). Every value is read when the
@@ -102,7 +101,8 @@ export function createTaskRunPorts(
       return opts.dynamicWorkflow?.persistence
     },
     reviewMutation: {
-      run: (fn) => withTaskReviewMutationLock(opts.taskId, fn),
+      // RFC-711: the application's queue, carried by the drive options.
+      run: (fn) => opts.reviewMutationQueue.run(opts.taskId, fn),
     },
     prepare: (input) => prepareTaskDrive(opts, topology, runtimeComponents, log, input),
   }

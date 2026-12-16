@@ -37,6 +37,7 @@ import type { TaskAgentRunFamily } from '../application/ports/taskAgentRunFamily
 import type { TaskScriptRunFamily } from '../application/ports/taskScriptRunFamily'
 import type { ChildTaskBudgetRuntime } from '../infrastructure/childBudget'
 import type { TaskTerminalWatch } from '../infrastructure/executionWatch'
+import type { TaskReviewMutationQueueInstance } from '../infrastructure/reviewMutationQueue'
 import type { WorkspaceExcludeProfileFactory } from '@/modules/source-control/public/participants'
 import type { NodeStatusEvents } from '../application/ports/nodeExecutionSupport'
 import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
@@ -273,6 +274,8 @@ export type BoundRunTaskOptions = RunTaskOptions & {
   readonly childTaskBudget: ChildTaskBudgetRuntime
   /** RFC-535: the session's terminal watch (child-call nodes wait on it). */
   readonly terminalWatch: TaskTerminalWatch
+  /** RFC-711: the application's review mutation queue (the drive's terminal cancel write takes the task's turn there). */
+  readonly reviewMutationQueue: Pick<TaskReviewMutationQueueInstance, 'run'>
   readonly processConcurrencyScope: object
   readonly identityAccess: NonNullable<RunTaskOptions['identityAccess']>
   readonly dynamicWorkflow: NonNullable<RunTaskOptions['dynamicWorkflow']>

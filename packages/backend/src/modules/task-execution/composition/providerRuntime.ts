@@ -5,7 +5,6 @@ import type {
   TaskRecoveryEventRowsFactory,
 } from './required-ports'
 import type { TaskDriveCoordinatorFactory } from '../application/drive/taskDriveCoordinatorFactory'
-import type { TaskDriverLifecyclePort } from '../application/drive/taskDriveCoordinator'
 import type { TaskRecoveryProviderSelection } from '../infrastructure/taskRecoverySelection'
 import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -52,7 +51,10 @@ import {
   bindProviderTaskRunParticipantsInput,
   type ProviderTaskRunBindingSelection,
 } from './localTaskRunSelection'
-import { createTaskDriverLifecyclePort } from '../infrastructure/taskDriverLifecycle'
+import {
+  createTaskDriverLifecyclePort,
+  type TaskDriverLifecycle,
+} from '../infrastructure/taskDriverLifecycle'
 import {
   composeTaskRouteOperations,
   type TaskRouteOperationsDependencies,
@@ -113,7 +115,11 @@ export type TaskExecutionBackgroundStartDependencies =
   TaskExecutionProviderBackgroundStartDependencies
 
 export interface SelectedTaskExecutionProviderRuntime {
-  readonly driverLifecycle: TaskDriverLifecyclePort
+  /**
+   * RFC-711: the application's driver lifecycle. Its owner heartbeats end with the background's terminal stop / close
+   * (registered below); a test fixture that disposes an application without stopping its background stops them itself.
+   */
+  readonly driverLifecycle: TaskDriverLifecycle
   readonly launches: ReturnType<typeof createTaskExecutionLaunchParticipant>
   readonly workgroupTaskRoom: WorkgroupTaskRoomTaskParticipantFactory
   readonly participants: TaskExecutionRuntimeParticipants
@@ -306,6 +312,8 @@ export function composeTaskExecutionProviderRuntime(
     persistence,
     log,
     finalizeWorkspace,
+    // RFC-711: the application's review mutation queue (the package builds it next to the permit registry).
+    reviewMutationQueue: dependencies.runtime.reviewMutationQueue,
   })
   const activity = Object.freeze({
     isActive: (taskId: string) => executionModule.runtimeRegistry.hasTask(taskId),
@@ -466,6 +474,8 @@ export function composeTaskExecutionProviderRuntime(
     autoResume,
     recovery: persistence.recoveryAdministration,
     taskHasDriver: runtime.schedulerDriver.isTaskActive,
+    // RFC-711: the port's owner heartbeats end with the background's terminal stop / close (after the drivers drained).
+    driverLifecycle,
   })
   return Object.freeze({
     driverLifecycle,

@@ -76,6 +76,10 @@ export function composeDaemonIntegrationModules(input: {
   ) => EventAutomationContexts
   // RFC-530: required at the participant too (no process-level registry to fall back to).
   readonly runtimeRegistry: Parameters<typeof composeTaskSourceTermination>[0]['runtimeRegistry']
+  /** RFC-711 (RFC-294 S20): the application's review mutation queue (Task Execution's). */
+  readonly reviewMutationQueue: Parameters<
+    typeof composeTaskSourceTermination
+  >[0]['reviewMutationQueue']
   readonly workspaceMaintenance: WorkspaceClaimFinalizationCommand
   readonly taskExecutions: Parameters<
     typeof createWebhookDispatchExecutionRuntime
@@ -119,6 +123,7 @@ export function composeDaemonIntegrationModules(input: {
       taskTermination: composeTaskSourceTermination({
         db: input.db,
         runtimeRegistry: input.runtimeRegistry,
+        reviewMutationQueue: input.reviewMutationQueue,
         finalizeWithoutDriver: finalizeClaimedWorkspace,
         terminalWorkspacePrune: input.terminalWorkspacePrune,
       }),

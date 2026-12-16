@@ -1,4 +1,5 @@
 import { testExecutionPermits } from './executionPermits'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 // RFC-395 II-b package O2: tests explicitly inject the same owner adapters as bootstrap.
@@ -21,6 +22,8 @@ export const o2Ports = (db: PersistenceDb) =>
     testExecutionPermits,
     createFileWorkspacePresenceQueries(),
     neverPruneTerminalWorkspaces,
+    // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
+    testReviewMutationQueue,
   )
 
 /**

@@ -33,7 +33,6 @@ import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import * as factModule from '@/modules/collaboration/infrastructure/collaborationFactChanges'
 import * as readerModule from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import * as fileContentModule from '@/modules/collaboration/infrastructure/local/fileReviewArtifactContent'
-import * as taskParticipants from '@/modules/task-execution/public/participants'
 import * as runtimeModule from '@/platform/events/committed/runtime'
 import * as contentModule from '@/platform/content/infrastructure/contentStore'
 import { attachCollaborationFactChanges } from '@/modules/collaboration/composition/processFacts'
@@ -56,6 +55,7 @@ import { sha256Hex } from '@/platform/contracts/hash'
 import { buildActor, type Actor } from './auth/actor'
 import { dispatchedConnection, type DispatchedStatement } from './statementRecorder'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { o2Ports } from './o2Closure'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { agentFixture, nodeRunFixture, taskFixture, workflowFixture } from './model'
@@ -175,7 +175,8 @@ function delegating<T extends object>(
 const ORIGINAL = {
   ulid: ulidModule.monotonicFactory(),
   now: Date.now,
-  queue: taskParticipants.taskReviewMutationQueue,
+  // RFC-711: the legacy fixtures' shared queue (collaboration takes it from the bindings, wrapped below).
+  queue: testReviewMutationQueue,
   publish: runtimeModule.publishCommittedEventsAfterCommit,
   facts: factModule.collaborationFactsChangedAfterCommit,
   text: contentModule.databaseContentText,
@@ -196,52 +197,57 @@ Date.now = function now(): number {
   return ORIGINAL.now.call(Date)
 }
 let lockSeq = 0
-mock.module('@/modules/task-execution/public/participants', () => ({
-  ...taskParticipants,
-  taskReviewMutationQueue: Object.freeze({
-    serialize: <T>(taskId: string, mutation: { run(): Promise<T> }) => {
-      const n = ++lockSeq
-      ev('lock.task', { n, taskId })
-      return ORIGINAL.queue.serialize(taskId, {
-        run: async () => {
-          ev('lock.enter', { n })
-          try {
-            return await mutation.run()
-          } finally {
-            ev('lock.exit', { n })
-          }
-        },
-      })
-    },
-    serializeAfterLookup: <T>(
-      lookup: Promise<string | null>,
-      mutation: { run(): Promise<T>; missing(): Promise<T> },
-    ) => {
-      const n = ++lockSeq
-      ev('lock.lookup', { n })
-      return ORIGINAL.queue.serializeAfterLookup(lookup, {
-        run: async () => {
-          ev('lock.enter', { n })
-          if (state.lockEnterHook !== null) {
-            const hook = state.lockEnterHook
-            state.lockEnterHook = null
-            ev('hook.lockEnter')
-            await hook()
-          }
-          try {
-            return await mutation.run()
-          } finally {
-            ev('lock.exit', { n })
-          }
-        },
-        missing: () => {
-          ev('lock.missing', { n })
-          return mutation.missing()
-        },
-      })
-    },
-  }),
-}))
+/**
+ * RFC-711: collaboration takes the review mutation queue from its participant bindings. The recorded lock events wrap
+ * collaboration's two entries of the legacy fixtures' shared queue (at HEAD they wrapped `public/participants`'
+ * `taskReviewMutationQueue`, which every collaboration entry went through); task-execution's own entries pass through
+ * unrecorded, as before.
+ */
+const recordingQueue: typeof testReviewMutationQueue = Object.freeze({
+  ...testReviewMutationQueue,
+  serialize: <T>(taskId: string, mutation: { run(): Promise<T> }) => {
+    const n = ++lockSeq
+    ev('lock.task', { n, taskId })
+    return ORIGINAL.queue.serialize(taskId, {
+      run: async () => {
+        ev('lock.enter', { n })
+        try {
+          return await mutation.run()
+        } finally {
+          ev('lock.exit', { n })
+        }
+      },
+    })
+  },
+  serializeAfterLookup: <T>(
+    lookup: Promise<string | null>,
+    mutation: { run(): Promise<T>; missing(): Promise<T> },
+  ) => {
+    const n = ++lockSeq
+    ev('lock.lookup', { n })
+    return ORIGINAL.queue.serializeAfterLookup(lookup, {
+      run: async () => {
+        ev('lock.enter', { n })
+        if (state.lockEnterHook !== null) {
+          const hook = state.lockEnterHook
+          state.lockEnterHook = null
+          ev('hook.lockEnter')
+          await hook()
+        }
+        try {
+          return await mutation.run()
+        } finally {
+          ev('lock.exit', { n })
+        }
+      },
+      missing: () => {
+        ev('lock.missing', { n })
+        return mutation.missing()
+      },
+    })
+  },
+})
+mock.module('./reviewMutationQueue', () => ({ testReviewMutationQueue: recordingQueue }))
 mock.module('@/platform/events/committed/runtime', () => ({
   ...runtimeModule,
   publishCommittedEventsAfterCommit: async (
@@ -348,6 +354,7 @@ function participants(): TaskExecutionParticipantBindings {
     }) as unknown as TaskExecutionParticipantBindings[K]
   return Object.freeze({
     ...base,
+    reviewMutationQueue: recordingQueue,
     createNodeRunQueries: observed('createNodeRunQueries'),
     createTaskGateQueries: observed('createTaskGateQueries'),
     createTaskSubjectQueries: observed('createTaskSubjectQueries'),

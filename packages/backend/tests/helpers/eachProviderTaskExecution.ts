@@ -1,5 +1,7 @@
 import { testExecutionPermits } from './executionPermits'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
+import { testReviewMutationQueue } from './reviewMutationQueue'
+import { trackTestDriverLifecycle } from './driverHeartbeatPorts'
 import { testChildTaskBudget } from './childTaskBudget'
 import { testTaskTerminalWatch } from './taskTerminalWatch'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
@@ -27,7 +29,10 @@ import { testProcessTaskExecutionBinding } from './taskExecutionModule'
 import { testDriveFactory } from './taskDriveCoordinatorFactory'
 import { composeLocalTaskAgentRunFamilyFor } from '@/modules/task-execution/composition/localTaskAgentRunFamily'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
-import { composeLocalTaskScriptRunFamily } from '@/modules/task-execution/composition/localTaskScriptRunFamily'
+import {
+  composeLocalTaskScriptRunFamily,
+  createScriptDepsBuilds,
+} from '@/modules/task-execution/composition/localTaskScriptRunFamily'
 import {
   composeLegacyTaskRunDriveBinding,
   type LegacyTaskRunComposition,
@@ -215,6 +220,8 @@ export async function createEachProviderTaskExecution(
   } = {},
 ) {
   const completionMode = options.completionMode ?? 'await-settle'
+  // RFC-711: this composition's host in-flight dependency builds (production: the standalone profile's).
+  const scriptDepsBuilds = createScriptDepsBuilds()
   const taskRunRoot =
     options.taskRunSelection === undefined
       ? undefined
@@ -227,7 +234,9 @@ export async function createEachProviderTaskExecution(
             taskAgentRunsFor:
               options.taskAgentRunsFor ??
               ((binding) => composeLocalTaskAgentRunFamilyFor(binding, localTaskAgentRunProviders)),
-            taskScriptRunsFor: options.taskScriptRunsFor ?? composeLocalTaskScriptRunFamily,
+            taskScriptRunsFor:
+              options.taskScriptRunsFor ??
+              ((request) => composeLocalTaskScriptRunFamily(scriptDepsBuilds, request)),
             // RFC-526: the legacy arm gives its prompt and artifact owners — the local ones the provider runtime used to
             // default to, unless the case gave its own.
             nodeRunPromptsFor:
@@ -414,6 +423,8 @@ export async function createEachProviderTaskExecution(
           memorySnapshots: composeTaskMemorySnapshotPort(),
           taskDagCollaboration: createTaskDagCollaborationOperations(db, taskExecutionParticipants),
           executionPermits: testExecutionPermits,
+          // RFC-711: the legacy fixtures' shared review mutation queue, as the shared permit registry above.
+          reviewMutationQueue: testReviewMutationQueue,
           childTaskBudget: testChildTaskBudget(persistence.childBudget),
           terminalWatch: testTaskTerminalWatch(sqlite),
           processConcurrencyScope: sqlite,
@@ -498,6 +509,8 @@ export async function createEachProviderTaskExecution(
         rootResumeRuntime,
       }),
     )
+    // RFC-711: this runtime's owner heartbeats are its port's; the shared pool's reset stops them (no dispose reaches them).
+    trackTestDriverLifecycle(provider.driverLifecycle)
     return {
       provider,
       actor,
@@ -644,6 +657,8 @@ export async function createEachProviderTaskExecution(
         codeHostConnections: unusedCapability('code-host connection'),
         codeHostRequests: unusedCapability('code-host requests'),
         executionPermits: testExecutionPermits,
+        // RFC-711: the legacy fixtures' shared review mutation queue, as the shared permit registry above.
+        reviewMutationQueue: testReviewMutationQueue,
         childTaskBudget: testChildTaskBudget(persistence.childBudget),
         terminalWatch: testTaskTerminalWatch(postgresql),
         processConcurrencyScope: {},
@@ -702,6 +717,8 @@ export async function createEachProviderTaskExecution(
       workgroupTaskRoom: { collaboration: workgroupClarify },
     }),
   )
+  // RFC-711: as above — the shared pool's reset stops this runtime's owner heartbeats.
+  trackTestDriverLifecycle(provider.driverLifecycle)
   const coordinator = new DefaultTaskDriveCoordinator({
     runtime: resolveTaskDriveConfig(runConfig),
     lifecycle: provider.driverLifecycle,

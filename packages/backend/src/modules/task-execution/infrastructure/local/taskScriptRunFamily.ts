@@ -17,7 +17,7 @@ import {
   type ResolvedInterpreter,
 } from '@/platform/execution/local/scriptInterpreter'
 import { runScriptProcess, type ScriptRunRequest } from './scriptRun'
-import { ensureScriptDepsEnv, type ScriptDepsEnv } from './scriptDepsEnv'
+import { ensureScriptDepsEnv, type ScriptDepsBuilds, type ScriptDepsEnv } from './scriptDepsEnv'
 import {
   createLocalProcessEffectProjection,
   type LocalProcessSpawnReceipt,
@@ -25,7 +25,11 @@ import {
 
 /** Local contents are interpreted only by this selected owner. The common
  * script policy retains interpreter/attempt/install/receipt/settlement order. */
-export function createLocalTaskScriptRunFamily(appHome: string = Paths.root): TaskScriptRunFamily {
+export function createLocalTaskScriptRunFamily(
+  /** RFC-711: the host's in-flight dependency builds (the standalone profile's). */
+  scriptDepsBuilds: ScriptDepsBuilds,
+  appHome: string = Paths.root,
+): TaskScriptRunFamily {
   const interpreters = new WeakMap<object, ResolvedInterpreter>()
   const dependencyInterpreters = new WeakMap<object, { path: string; version: string }>()
   const environments = new WeakMap<object, ScriptDepsEnv>()
@@ -89,7 +93,7 @@ export function createLocalTaskScriptRunFamily(appHome: string = Paths.root): Ta
         input.interpreter.reference,
         'dependency-interpreter',
       )
-      const resolved = await ensureScriptDepsEnv({
+      const resolved = await ensureScriptDepsEnv(scriptDepsBuilds, {
         appHome: input.contentHomeRef,
         language: input.language,
         interpreterPath: target.path,

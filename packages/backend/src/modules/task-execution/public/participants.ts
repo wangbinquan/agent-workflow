@@ -238,6 +238,7 @@ export type { TaskClarifyDirectivePersistence } from '../application/ports/taskC
 
 // RFC-478：`createTaskPreparationParticipantInTx` 撤出后，它的返回类型 `TaskPreparationParticipant` 也一并撤出。
 
-// RFC-476 —— 评审写入与任务取消共用的进程内每任务 FIFO（原 `services/reviewMutationCoordinator.ts`）归 task-execution；
-// collaboration 的评审与协作者写入经这个闭合接口参与方进同一个队列（评审作用域解析与找不到的错误留在 collaboration）。
-export { taskReviewMutationQueue } from '../infrastructure/reviewMutationQueue'
+// RFC-476 —— 评审写入与任务取消共用的每任务 FIFO（原 `services/reviewMutationCoordinator.ts`）归 task-execution；
+// collaboration 的评审与协作者写入经这个闭合接口进同一个队列（评审作用域解析与找不到的错误留在 collaboration）。
+// RFC-711（RFC-294 S20）：队列按应用构造，实例经参与者绑定交给 collaboration；这里只交合同类型。
+export type { TaskReviewMutationQueue } from '../application/ports/taskReviewMutationQueue'

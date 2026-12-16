@@ -20,6 +20,7 @@
 //    `opened.realtimeTopics.task` and nowhere else;
 // ④ negative controls: forged platform vocabulary, a second construction and mis-wired publishers are reported.
 import { describe, expect, test } from 'bun:test'
+import { createScriptDepsBuilds } from '@/modules/task-execution/composition/localTaskScriptRunFamily'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits } from './architecture/census'
@@ -899,6 +900,7 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
       nodeRunPrompts: { store: async () => undefined, read: async () => null } as never,
       portArtifacts: { archive: async () => [], read: async () => null } as never,
       taskAgentProviders: localTaskAgentRunProviders,
+      scriptDepsBuilds: createScriptDepsBuilds(),
     })
     const hostedSelection = composeCrewStationTaskRunSelection({
       nodeRunPrompts: { store: async () => undefined, read: async () => null },

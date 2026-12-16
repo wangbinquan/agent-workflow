@@ -1,4 +1,5 @@
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-257/RFC-310 全链路端到端：HTTP POST → EventRecord → per-rule Delivery
@@ -79,6 +80,7 @@ function taskSourceTerminationFor(providerHarness: ProviderHarness) {
     db: providerHarness.db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
+    reviewMutationQueue: testReviewMutationQueue,
   })
 }
 

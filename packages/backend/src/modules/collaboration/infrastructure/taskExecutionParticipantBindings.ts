@@ -1,4 +1,7 @@
-import type { TaskExecutionPermits } from '@/modules/task-execution/public/participants'
+import type {
+  TaskExecutionPermits,
+  TaskReviewMutationQueue,
+} from '@/modules/task-execution/public/participants'
 import type { parkPreparedHumanGate } from '@/modules/task-execution/public/commands'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { NodeRunStatus } from '@agent-workflow/shared'
@@ -24,9 +27,18 @@ import type {
   TaskSubjectQueries,
 } from '@/modules/task-execution/public/types'
 
-/** Assembly input: bootstrap passes owner factory references, never prebuilt participants. */
+/**
+ * Assembly input: bootstrap passes owner factory references, never prebuilt participants — besides the application's
+ * per-task write coordination, which is an instance by nature: the execution permits and (RFC-711) the review mutation
+ * queue, each built once per application by the task-execution package and handed over here.
+ */
 export interface TaskExecutionParticipantBindings {
   readonly executionPermits: TaskExecutionPermits
+  /**
+   * RFC-711 (RFC-294 S20): the application's review mutation queue — the per-task FIFO review writes, collaborator
+   * changes and task cancellation share (`infrastructure/reviewMutationLock.ts` enters it).
+   */
+  readonly reviewMutationQueue: TaskReviewMutationQueue
   /**
    * RFC-526: the deployment's workspace presence, for the human-gate parks collaboration runs (a park never revives a
    * task, so it is not consulted there; the lifecycle persistence still takes the deployment's own).

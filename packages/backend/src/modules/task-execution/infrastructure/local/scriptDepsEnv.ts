@@ -68,8 +68,18 @@ function readManifest(rootDir: string): DepsManifest | null {
  * partial installs (AC-21). The atomic rename below is the cross-process
  * backstop; this map keeps the common single-daemon case from doing the work
  * twice.
+ *
+ * RFC-711 (RFC-294 S20, task-execution): the map is the host's. The environments live under the daemon's app home,
+ * which the provider-switch source and candidate applications share, so the standalone deployment profile builds one
+ * map (`standaloneSelections`) and every drive of every application in the daemon uses it; a hosted task image
+ * command builds its own (one command per process, as before).
  */
-const inFlight = new Map<string, Promise<ScriptDepsEnv>>()
+export type ScriptDepsBuilds = Map<string, Promise<ScriptDepsEnv>>
+
+/** RFC-711: one per standalone deployment profile (the daemon host); one per task image command. */
+export function createScriptDepsBuilds(): ScriptDepsBuilds {
+  return new Map<string, Promise<ScriptDepsEnv>>()
+}
 
 export interface EnsureDepsInput {
   appHome: string
@@ -90,7 +100,10 @@ import { ScriptDepsInstallError } from '../../application/ports/taskScriptRunFam
  * Return the prepared environment for `specs`, building it if absent.
  * Throws `ScriptDepsInstallError` when the build fails.
  */
-export async function ensureScriptDepsEnv(input: EnsureDepsInput): Promise<ScriptDepsEnv | null> {
+export async function ensureScriptDepsEnv(
+  inFlight: ScriptDepsBuilds,
+  input: EnsureDepsInput,
+): Promise<ScriptDepsEnv | null> {
   const specs = normalizeScriptDependencies(input.specs)
   if (specs.length === 0) return null
 

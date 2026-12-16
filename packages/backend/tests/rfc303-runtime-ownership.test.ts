@@ -1,4 +1,5 @@
 import { nodeRunFixture, readTaskFixtures, taskFixture } from './helpers/model'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -225,6 +226,7 @@ describe('RFC-303 source termination capability', () => {
         db,
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
+        reviewMutationQueue: testReviewMutationQueue,
       }).apply(mintSourceTerminationEffectCapability(input), input)
 
       expect(receipts).toEqual([

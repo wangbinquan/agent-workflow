@@ -4,6 +4,8 @@
 // capabilities forward to the implementations the orchestrator used to call, and `prepare` assembles
 // the execution state eagerly (pools and locks at preparation, as before the drive's try) while the
 // merge recovery, the engine bodies and the drive configuration run only when the control plane asks.
+// RFC-711: the review lock forwards to the application's review mutation queue the drive options carry
+// (no longer a process-wide queue), keyed by the task id.
 import { expect, test } from 'bun:test'
 import { createTaskRunPorts } from '@/modules/task-execution/composition/taskEngineApplication'
 import type { TaskExecutionRuntimeComponents } from '@/modules/task-execution/composition/taskExecutionComponents'
@@ -79,6 +81,13 @@ function fixture() {
     codeHostRequests: { label: 'requests' },
     codeHostFetch: { label: 'fetch' },
     repositoryPublicationTransport: { label: 'transport' },
+    // RFC-711: the application's review mutation queue, carried by the drive options.
+    reviewMutationQueue: {
+      run<T>(taskId: string, fn: () => Promise<T>): Promise<T> {
+        ;(calls.reviewMutation ??= []).push(taskId)
+        return fn()
+      },
+    },
   }
   const recovery = { recoverBeforeScope: recorder(calls, 'recoverBeforeScope') }
   const runtimeComponents = {
@@ -190,6 +199,7 @@ test('workspace, rules, dynamic-workflow persistence and the review lock forward
   raw.dynamicWorkflow = { persistence: dynamicPersistence, validation: {} }
   expect(ports.dynamicWorkflow).toBe(dynamicPersistence as never)
   expect(await ports.reviewMutation.run(async () => 'locked')).toBe('locked')
+  expect(calls.reviewMutation).toEqual(['task-1'])
 })
 
 test('prepare takes the pools and locks at preparation; recovery, bodies and configuration run on demand', async () => {

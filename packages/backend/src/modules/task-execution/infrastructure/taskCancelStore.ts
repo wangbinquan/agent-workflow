@@ -1,6 +1,6 @@
 // RFC-692 (RFC-294 S15 batch 8) — the task cancel's persistence adapters (`application/ports/taskCancel.ts`; the use case
 // is `application/taskCancel.ts`), moved from `infrastructure/childTaskLifecycleParticipant.ts` (HEAD 1ac7db6):
-//   · the review mutation slot: the process-local queue's synchronous reservation (`reserveTaskReviewMutationSlot`);
+//   · the review mutation slot: the application's queue's synchronous reservation (`reviewMutationQueue.reserve`, RFC-711);
 //   · the reads on the root handle: the prune source and the session's prune policy (fail-open);
 //   · the runner: forwards, inline, to HEAD's primitive (`withSerializableTaskExecution`) and opens the session on its
 //     transaction; each session member is one statement (or one write protocol call) of HEAD's callback, verbatim;
@@ -23,7 +23,7 @@ import type {
 } from '../application/ports/taskCancel'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import { compareAndWriteNodeRunInTx } from './nodeRunWriteProtocol'
-import { reserveTaskReviewMutationSlot } from './reviewMutationQueue'
+import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
 import type { ProviderTaskExecutionModule } from './taskExecutionModule'
 import {
@@ -206,11 +206,13 @@ export function createTaskCancelDependencies(
     db: PersistenceDb
     persistence: TaskExecutionPersistence
     stop: ProviderTaskExecutionModule['runtimeRegistry']
+    /** RFC-711: the application's review mutation queue (its synchronous reservation is the cancel's slot). */
+    reviewMutationQueue: Pick<TaskReviewMutationQueueInstance, 'reserve'>
   }>,
 ): TaskCancelDependencies {
   const stop: TaskCancelStopPort = input.stop
   return Object.freeze<TaskCancelDependencies>({
-    slots: { reserve: reserveTaskReviewMutationSlot },
+    slots: { reserve: input.reviewMutationQueue.reserve },
     reads: createTaskCancelReads(input.db, input.persistence),
     transactions: createTaskCancelTransactions(input.db),
     stop,

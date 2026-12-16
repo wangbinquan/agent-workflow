@@ -1,6 +1,7 @@
-// RFC-476 — task-execution's offered review mutation queue: the process-local per-task FIFO that review
-// writes and task cancellation share (review decisions mutate sibling review rows; cancellation seals
-// every open review row). Collaboration enters it through `public/participants`.
+// RFC-476 — task-execution's offered review mutation queue: the per-task FIFO that review writes and task
+// cancellation share (review decisions mutate sibling review rows; cancellation seals every open review row).
+// RFC-711 (RFC-294 S20): the queue is the application's; collaboration receives the instance through its participant
+// bindings and takes this contract type from `public/participants`.
 //
 // Closed interfaces only: work units are objects with methods rather than callbacks, because the public
 // surface rule counts function-typed parameters as open types.

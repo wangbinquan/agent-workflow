@@ -430,7 +430,7 @@ function orderFindings(label: string, body: string, anchors: readonly string[]):
 // ---------------------------------------------------------------------------------------------- judgements
 /** The participant: none of the cancel's names, and its `cancel` member calls the use case over the store's factory. */
 const PARTICIPANT_CANCEL =
-  'async cancel(input: Parameters<ChildTaskLifecycleParticipant["cancel"]>[0]) { await cancelTaskProjection(createTaskCancelDependencies({ db: dependencies.db, persistence: dependencies.persistence, stop: dependencies.stop, }), input.taskId, input.cause, {}, input.context); },'
+  'async cancel(input: Parameters<ChildTaskLifecycleParticipant["cancel"]>[0]) { await cancelTaskProjection(createTaskCancelDependencies({ db: dependencies.db, persistence: dependencies.persistence, stop: dependencies.stop, reviewMutationQueue: dependencies.reviewMutationQueue, }), input.taskId, input.cause, {}, input.context); },'
 function participantFindings(text: string): string[] {
   const findings: string[] = []
   for (const name of [
@@ -753,7 +753,8 @@ function cancelStoreFindings(text: string): string[] {
     findings.push('the runner does not forward inline once')
   const deps = functionBody(CANCEL_STORE, text, 'createTaskCancelDependencies')
   for (const binding of [
-    'slots: { reserve: reserveTaskReviewMutationSlot }',
+    // RFC-711: the application's queue's synchronous reservation.
+    'slots: { reserve: input.reviewMutationQueue.reserve }',
     'reads: createTaskCancelReads(input.db, input.persistence)',
     'transactions: createTaskCancelTransactions(input.db)',
     'const stop: TaskCancelStopPort = input.stop',
@@ -898,8 +899,8 @@ describe('RFC-692 ① the placement', () => {
       participantFindings(
         participant
           .replace(
-            '        stop: dependencies.stop,\n        }),\n        input.taskId,',
-            '        stop: dependencies.stop,\n        }),\n        input.taskId,\n        // drifted',
+            '          reviewMutationQueue: dependencies.reviewMutationQueue,\n        }),\n        input.taskId,',
+            '          reviewMutationQueue: dependencies.reviewMutationQueue,\n        }),\n        input.taskId,\n        // drifted',
           )
           .replace(
             '        {},\n        input.context,',
@@ -1015,11 +1016,11 @@ describe('RFC-692 ③ the statements live in the stores', () => {
     expect(
       cancelStoreFindings(
         cancel.replace(
-          'slots: { reserve: reserveTaskReviewMutationSlot },',
-          'slots: { reserve: (taskId: string) => reserveTaskReviewMutationSlot(taskId) },',
+          'slots: { reserve: input.reviewMutationQueue.reserve },',
+          'slots: { reserve: (taskId: string) => input.reviewMutationQueue.reserve(taskId) },',
         ),
       ),
-    ).toEqual(['dependencies: missing slots: { reserve: reserveTaskReviewMutationSlot }'])
+    ).toEqual(['dependencies: missing slots: { reserve: input.reviewMutationQueue.reserve }'])
     const deletion = read(DELETE_STORE)
     expect(
       deleteStoreFindings(

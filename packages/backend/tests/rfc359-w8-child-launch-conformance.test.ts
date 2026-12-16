@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { normalizeEpoch2TaskFacts } from './fixtures/rfc395TaskRowParity'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -458,6 +459,7 @@ function operationsFor(
         async finalizeWorkspace() {
           finalized = true
         },
+        reviewMutationQueue: testReviewMutationQueue,
       }),
     ),
     workgroup,

@@ -4,8 +4,10 @@ import type { FusionWorkspaceEffects } from '@/modules/source-control/public/par
 import type { SchedulerDriverPort } from '@/modules/task-execution/public/commands'
 import { composeDaemonTaskExecutionModules } from '@/bootstrap/daemonModules/taskExecution'
 import { taskBundleInput } from './daemonTaskExecutionBundle'
+import { trackTestDriverLifecycle } from './driverHeartbeatPorts'
 
-export function composeTestFusionTasks(input: {
+/** RFC-711: the whole task-execution bundle (a case that holds the application's review mutation queue reads it here). */
+export function composeTestFusionTaskBundle(input: {
   readonly db: DbClient
   readonly appHome: string
   readonly schedulerDriver: SchedulerDriverPort
@@ -18,7 +20,7 @@ export function composeTestFusionTasks(input: {
     input.appHome,
   )
   fixture.update({ defaultRuntime: input.defaultRuntime })
-  return composeDaemonTaskExecutionModules({
+  const modules = composeDaemonTaskExecutionModules({
     ...fixture.input,
     selection: { ...fixture.input.selection, fusionWorkspaces: input.workspaces },
     testSeams: {
@@ -31,5 +33,12 @@ export function composeTestFusionTasks(input: {
           }),
       },
     },
-  }).fusion
+  })
+  // RFC-711: the bundle's owner heartbeats are its port's; the shared pool's reset stops them (no dispose reaches them).
+  trackTestDriverLifecycle(modules.driverLifecycle)
+  return modules
+}
+
+export function composeTestFusionTasks(input: Parameters<typeof composeTestFusionTaskBundle>[0]) {
+  return composeTestFusionTaskBundle(input).fusion
 }

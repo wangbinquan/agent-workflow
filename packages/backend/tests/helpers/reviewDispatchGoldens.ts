@@ -77,6 +77,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { createRepairEngine } from './repairEngine'
 import { dispatchedConnection, type DispatchedStatement } from './statementRecorder'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { o2Ports } from './o2Closure'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import {
@@ -260,7 +261,8 @@ function delegating<T extends object>(
 const ORIGINAL = {
   ulid: ulidModule.monotonicFactory(),
   now: Date.now,
-  queue: taskParticipants.taskReviewMutationQueue,
+  // RFC-711: the legacy fixtures' shared queue (collaboration takes it from the bindings, wrapped below).
+  queue: testReviewMutationQueue,
   fence: taskParticipants.fenceTaskWrite,
   write: taskParticipants.withTaskExecutionWrite,
   current: taskParticipants.currentTaskExecutionContext,
@@ -287,45 +289,53 @@ Date.now = function now(): number {
   return ORIGINAL.now.call(Date)
 }
 let lockSeq = 0
+/**
+ * RFC-711: collaboration takes the review mutation queue from its participant bindings. The recorded lock events wrap
+ * collaboration's two entries of the legacy fixtures' shared queue (at HEAD they wrapped `public/participants`'
+ * `taskReviewMutationQueue`, which every collaboration entry went through); task-execution's own entries pass through
+ * unrecorded, as before.
+ */
+const recordingQueue: typeof testReviewMutationQueue = Object.freeze({
+  ...testReviewMutationQueue,
+  serialize: <T>(taskId: string, mutation: { run(): Promise<T> }) => {
+    const n = ++lockSeq
+    ev('lock.task', { n, taskId })
+    return ORIGINAL.queue.serialize(taskId, {
+      run: async () => {
+        ev('lock.enter', { n })
+        try {
+          return await mutation.run()
+        } finally {
+          ev('lock.exit', { n })
+        }
+      },
+    })
+  },
+  serializeAfterLookup: <T>(
+    lookup: Promise<string | null>,
+    mutation: { run(): Promise<T>; missing(): Promise<T> },
+  ) => {
+    const n = ++lockSeq
+    ev('lock.lookup', { n })
+    return ORIGINAL.queue.serializeAfterLookup(lookup, {
+      run: async () => {
+        ev('lock.enter', { n })
+        try {
+          return await mutation.run()
+        } finally {
+          ev('lock.exit', { n })
+        }
+      },
+      missing: () => {
+        ev('lock.missing', { n })
+        return mutation.missing()
+      },
+    })
+  },
+})
+mock.module('./reviewMutationQueue', () => ({ testReviewMutationQueue: recordingQueue }))
 mock.module('@/modules/task-execution/public/participants', () => ({
   ...taskParticipants,
-  taskReviewMutationQueue: Object.freeze({
-    serialize: <T>(taskId: string, mutation: { run(): Promise<T> }) => {
-      const n = ++lockSeq
-      ev('lock.task', { n, taskId })
-      return ORIGINAL.queue.serialize(taskId, {
-        run: async () => {
-          ev('lock.enter', { n })
-          try {
-            return await mutation.run()
-          } finally {
-            ev('lock.exit', { n })
-          }
-        },
-      })
-    },
-    serializeAfterLookup: <T>(
-      lookup: Promise<string | null>,
-      mutation: { run(): Promise<T>; missing(): Promise<T> },
-    ) => {
-      const n = ++lockSeq
-      ev('lock.lookup', { n })
-      return ORIGINAL.queue.serializeAfterLookup(lookup, {
-        run: async () => {
-          ev('lock.enter', { n })
-          try {
-            return await mutation.run()
-          } finally {
-            ev('lock.exit', { n })
-          }
-        },
-        missing: () => {
-          ev('lock.missing', { n })
-          return mutation.missing()
-        },
-      })
-    },
-  }),
   fenceTaskWrite: (...args: Parameters<typeof taskParticipants.fenceTaskWrite>) => {
     const [tx, input] = args
     ev('fence', {
@@ -473,6 +483,7 @@ mock.module('@/modules/collaboration/infrastructure/local/fileReviewArtifactCont
 function participants(): TaskExecutionParticipantBindings {
   const base = o2Ports(state.db as PersistenceDb).taskExecutionParticipants
   const out: Record<string, unknown> = { ...base }
+  out.reviewMutationQueue = recordingQueue
   for (const [key, value] of Object.entries(base)) {
     if (typeof value !== 'function' || !key.startsWith('create')) continue
     out[key] = (...args: unknown[]) => {

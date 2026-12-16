@@ -38,7 +38,7 @@ import {
   neverPruneTerminalWorkspaces,
   type TerminalWorkspacePrunePolicy,
 } from '@/modules/task-execution/infrastructure/terminalWorkspacePrune'
-import { __hasTaskReviewMutationQueueForTesting } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { testTaskExecutionModule as taskExecutionModule } from './helpers/taskExecutionModule'
@@ -199,6 +199,7 @@ async function apply(harness: ProviderHarness, input = effect()) {
   const participant = createTaskSourceTerminationParticipant({
     db: harness.db,
     runtimeRegistry: taskExecutionModule.runtimeRegistry,
+    reviewMutationQueue: testReviewMutationQueue,
     terminalWorkspacePrune: livePrune,
   })
   return await participant.apply(mintSourceTerminationEffectCapability(input), input)
@@ -779,7 +780,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
     attachTestPump(harness.db, {
       async publishNow() {
         order.push('publish')
-        heldAt.push(__hasTaskReviewMutationQueueForTesting(seeded.taskId))
+        heldAt.push(testReviewMutationQueue.hasTask(seeded.taskId))
         committedAtPublish = recorder.statements.some((statement) =>
           /^COMMIT\b/i.test(statement.sql),
         )
@@ -789,7 +790,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
     })
     controller.signal.addEventListener('abort', () => {
       order.push('stop')
-      heldAt.push(__hasTaskReviewMutationQueueForTesting(seeded.taskId))
+      heldAt.push(testReviewMutationQueue.hasTask(seeded.taskId))
     })
     let waiting = () => {}
     const waited = new Promise<void>((resolve) => {
@@ -800,7 +801,7 @@ describeEachProvider('RFC-359 W12 source termination atom', (harness) => {
       .spy(registry, 'awaitStopped')
       .mockImplementation(async (ticket) => {
         order.push('wait')
-        heldAt.push(__hasTaskReviewMutationQueueForTesting(seeded.taskId))
+        heldAt.push(testReviewMutationQueue.hasTask(seeded.taskId))
         waiting()
         return await originalAwait(ticket)
       })

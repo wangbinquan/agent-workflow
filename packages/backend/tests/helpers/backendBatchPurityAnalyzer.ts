@@ -154,14 +154,6 @@ export const POOL_SAFE_SINGLETON_FILES: ReadonlyMap<string, string> = new Map([
     'packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts',
     'mirror queues keyed by URL hash; each entry is removed when its run settles',
   ],
-  [
-    'packages/backend/src/modules/task-execution/infrastructure/local/scriptDepsEnv.ts',
-    'in-flight builds keyed by content hash, deleted when the build settles',
-  ],
-  [
-    'packages/backend/src/modules/task-execution/infrastructure/reviewMutationQueue.ts',
-    'per-task queue tails and in-flight lookups are deleted when each awaited mutation settles',
-  ],
 ])
 
 export const REGISTRY_SINGLETON_FILES = [
@@ -176,7 +168,6 @@ export const MUTABLE_SINGLETON_HAND_FILES = [
   'packages/backend/src/platform/configuration/fileConfiguration.ts',
   'packages/backend/src/platform/execution/local/process.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
-  'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
   'packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts',
   'packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts',
   'packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts',
@@ -3303,7 +3294,6 @@ export const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',
-  'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
 ])
 
 export const SQLITE_APP_UNRESETTABLE_SINGLETONS = new Set(

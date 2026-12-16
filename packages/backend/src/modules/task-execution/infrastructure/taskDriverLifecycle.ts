@@ -1,6 +1,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { withTaskReviewMutationLock } from './reviewMutationQueue'
+import type { TaskReviewMutationQueueInstance } from './reviewMutationQueue'
 import type { TaskStatus } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import type {
@@ -24,7 +24,20 @@ import {
 } from './taskDriverRelease'
 
 const DRIVER_ATTACHABLE_STATUSES: ReadonlySet<TaskStatus> = new Set(['pending', 'running'])
-const ownerHeartbeatTimers = new Map<string, IntervalTimer>()
+
+/**
+ * RFC-711 (RFC-294 S20, task-execution): the owner heartbeat of each attached task execution generation, keyed by its
+ * ownership token. The table is the driver lifecycle port's (one per application): the port's attach starts a
+ * heartbeat, its release stops it and its `stop` (called by the task-execution background's terminal stop and close,
+ * after the drivers drained) stops what is left; nothing else reads or writes the table.
+ */
+type OwnerHeartbeatTimers = Map<string, IntervalTimer>
+
+/** RFC-711: the application's driver lifecycle — the port plus the stop the background's terminal stop and close call. */
+export interface TaskDriverLifecycle extends TaskDriverLifecyclePort {
+  /** Stop every heartbeat this port started and still holds (idempotent). */
+  stop(): void
+}
 
 /**
  * RFC-359 AC-1（plan §5hm）—— 驱动生命周期端口**一份实现，两个引擎共用**。
@@ -48,6 +61,8 @@ export interface TaskDriverLifecycleDependencies {
   readonly persistence: TaskExecutionPersistence
   readonly log: TaskExecutionTopologyLogger
   readonly finalizeWorkspace: (taskId: string) => Promise<void>
+  /** RFC-711: the application's review mutation queue; the attach runs inside the task's turn. */
+  readonly reviewMutationQueue: Pick<TaskReviewMutationQueueInstance, 'run'>
   /**
    * SQLite 兼容层仍要在执行上下文里带上 legacy 连接（`legacyConnection` / `compatibility.db`），
    * 那是 `services/task` 那条启动路还没退役的残留（plan §5hn）。PG 不带。
@@ -62,8 +77,9 @@ export async function attachTaskDriver(
     readonly controller: AbortController
   },
   deps: Omit<TaskDriverLifecycleDependencies, 'finalizeWorkspace'>,
+  ownerHeartbeatTimers: OwnerHeartbeatTimers,
 ): Promise<TaskDriveAttachOutcome> {
-  return withTaskReviewMutationLock(input.taskId, async () => {
+  return deps.reviewMutationQueue.run(input.taskId, async () => {
     const { tasks } = tablesOf(deps.db)
     // 中立读法：`await` 在 SQLite 上拿到的是同步结果、在 PostgreSQL 上是 Promise，
     // 两边都成立；`.all()` 那种「一边是数组、一边是 Promise」的写法只服务一个引擎。
@@ -99,7 +115,13 @@ export async function attachTaskDriver(
     }
     if (attached !== 'attached') return { kind: 'not-attached' }
 
-    startOwnerHeartbeat(deps.persistence, claimed.token, input.controller, deps.log)
+    startOwnerHeartbeat(
+      ownerHeartbeatTimers,
+      deps.persistence,
+      claimed.token,
+      input.controller,
+      deps.log,
+    )
     return {
       kind: 'attached',
       attachment: {
@@ -121,6 +143,7 @@ export async function attachTaskDriver(
 }
 
 function startOwnerHeartbeat(
+  ownerHeartbeatTimers: OwnerHeartbeatTimers,
   persistence: TaskExecutionPersistence,
   token: OwnershipToken,
   controller: AbortController,
@@ -159,6 +182,7 @@ function releaseDependencies(
     TaskDriverLifecycleDependencies,
     'module' | 'persistence' | 'finalizeWorkspace' | 'log'
   >,
+  ownerHeartbeatTimers: OwnerHeartbeatTimers,
 ): TaskDriverReleaseDependencies {
   return {
     registry: deps.module.runtimeRegistry,
@@ -173,22 +197,23 @@ function releaseDependencies(
   }
 }
 
-/** Test isolation for the module-owned heartbeat handles (RFC-530: each session builds its own execution module). */
-export function clearTaskDriverLifecycleForTesting(): void {
-  for (const timer of ownerHeartbeatTimers.values()) timer.stop()
-  ownerHeartbeatTimers.clear()
-}
-
 export function createTaskDriverLifecyclePort(
   deps: TaskDriverLifecycleDependencies,
-): TaskDriverLifecyclePort {
-  const port: TaskDriverLifecyclePort = {
-    attach: async (input) => await attachTaskDriver(input, deps),
+): TaskDriverLifecycle {
+  // RFC-711: the heartbeats this port starts; its release stops them (one table per port, the port one per application).
+  const ownerHeartbeatTimers: OwnerHeartbeatTimers = new Map<string, IntervalTimer>()
+  const port: TaskDriverLifecycle = {
+    attach: async (input) => await attachTaskDriver(input, deps, ownerHeartbeatTimers),
     releaseAndFinalize: async (input) =>
-      await releaseTaskDriverAndFinalize(releaseDependencies(deps), {
+      await releaseTaskDriverAndFinalize(releaseDependencies(deps, ownerHeartbeatTimers), {
         taskId: input.taskId,
         controller: input.controller,
       }),
+    // RFC-711: the body of the removed process-wide `clearTaskDriverLifecycleForTesting`, over this port's table.
+    stop: () => {
+      for (const timer of ownerHeartbeatTimers.values()) timer.stop()
+      ownerHeartbeatTimers.clear()
+    },
   }
   return Object.freeze(port)
 }

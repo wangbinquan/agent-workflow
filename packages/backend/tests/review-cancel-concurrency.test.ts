@@ -61,10 +61,7 @@ import {
   updateReviewCommentText,
 } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
-import {
-  __hasTaskReviewMutationQueueForTesting,
-  withTaskReviewMutationLock,
-} from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboration/infrastructure/humanGateTerminalSweep'
@@ -288,7 +285,7 @@ async function settleInOrder<A, B>(
   const blocked = new Promise<void>((resolveBlocked) => {
     releaseHolder = resolveBlocked
   })
-  const holder = withTaskReviewMutationLock(taskId, async () => {
+  const holder = testReviewMutationQueue.run(taskId, async () => {
     markEntered()
     await blocked
   })
@@ -1039,8 +1036,8 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
       ) {
         return
       }
-      queuePresentAtBroadcast = __hasTaskReviewMutationQueueForTesting(h.taskId)
-      listenerReentry = withTaskReviewMutationLock(h.taskId, async () => {})
+      queuePresentAtBroadcast = testReviewMutationQueue.hasTask(h.taskId)
+      listenerReentry = testReviewMutationQueue.run(h.taskId, async () => {})
     })
     try {
       await cancelViaEngine(h.db, h.taskId)
@@ -1090,7 +1087,7 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
       'abort',
       () => {
         childAborted()
-        schedulerSettled = withTaskReviewMutationLock(childId, async () => {
+        schedulerSettled = testReviewMutationQueue.run(childId, async () => {
           await childMaySettle
           await trySetTaskStatus({
             db: h.db,
@@ -1110,7 +1107,7 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
     const cancel = cancelViaEngine(h.db, h.taskId)
     await childAbortSeen
     let parentProbeEntered = false
-    const parentProbe = withTaskReviewMutationLock(h.taskId, async () => {
+    const parentProbe = testReviewMutationQueue.run(h.taskId, async () => {
       parentProbeEntered = true
     })
     await Promise.resolve()

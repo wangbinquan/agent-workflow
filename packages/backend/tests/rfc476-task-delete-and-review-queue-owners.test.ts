@@ -20,11 +20,7 @@ import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, inboundBoundaryEdges, sourceUnit } from './architecture/census'
 import { BACKEND_PREFIX } from './architecture/rfc294Gates'
-import {
-  __hasTaskReviewMutationQueueForTesting,
-  reserveTaskReviewMutationSlot,
-  taskReviewMutationQueue,
-} from '@/modules/task-execution/infrastructure/reviewMutationQueue'
+import { createTaskReviewMutationQueue } from '@/modules/task-execution/infrastructure/reviewMutationQueue'
 import { recoverInterruptedTaskDeletes as composedRecovery } from '@/modules/task-execution/composition/bootRecovery'
 import { recoverInterruptedTaskDeletes } from '@/modules/task-execution/infrastructure/taskDeleteRecovery'
 import * as taskExecutionParticipants from '@/modules/task-execution/public/participants'
@@ -325,9 +321,10 @@ describe('RFC-476 —— R1 销账与方向', () => {
   test('队列在 task-execution、不取 collaboration；collaboration 只经 task-execution public 进队列；删除实现不取自己的 public', () => {
     expect(specifiersIn(read(QUEUE)).filter((s) => s.startsWith('@/modules/'))).toEqual([])
     expect(crossContextInternals(read(LOCK), 'collaboration')).toEqual([])
-    // Positive control: collaboration's adapter does take the participant from task-execution's public entry,
-    // and collaboration's review and collaborator writers go through the adapter.
-    expect(sourceOfName(LOCK, read(LOCK), 'taskReviewMutationQueue')).toBe(
+    // Positive control: collaboration's adapter does take the queue's contract type from task-execution's public entry
+    // (RFC-711: the instance arrives in the participant bindings), and collaboration's review and collaborator writers
+    // go through the adapter.
+    expect(sourceOfName(LOCK, read(LOCK), 'TaskReviewMutationQueue')).toBe(
       '@/modules/task-execution/public/participants',
     )
     // RFC-674: the collaborator writer (`application/taskMembership.ts`) takes the lock as a port, which the composition
@@ -412,18 +409,20 @@ describe('RFC-476 —— R1 销账与方向', () => {
 })
 
 describe('RFC-476 —— 合同与 public 收口', () => {
-  test('task-execution public 交出队列参与方（只交值，合同类型留在端口里）', () => {
-    expect(taskExecutionParticipants.taskReviewMutationQueue).toBe(taskReviewMutationQueue)
+  test('task-execution public 只交队列的合同类型（RFC-711：实例按应用构造，经参与者绑定交给 collaboration）', () => {
+    expect('taskReviewMutationQueue' in taskExecutionParticipants).toBe(false)
     expect(
       exportedNames(TE + 'public/participants.ts', read(TE + 'public/participants.ts')).filter(
         (name) => /^TaskReview|^taskReviewMutationQueue$/.test(name),
       ),
-    ).toEqual(['taskReviewMutationQueue'])
-    expect(Object.keys(taskReviewMutationQueue).sort()).toEqual([
+    ).toEqual(['TaskReviewMutationQueue'])
+    expect(Object.keys(createTaskReviewMutationQueue()).sort()).toEqual([
+      'hasTask',
+      'reserve',
+      'run',
       'serialize',
       'serializeAfterLookup',
     ])
-    expect(Object.isFrozen(taskReviewMutationQueue)).toBe(true)
   })
 
   test('task-execution public 不再交出只剩删除实现在取的符号', () => {
@@ -468,6 +467,10 @@ describe('RFC-476 —— 合同与 public 收口', () => {
 
 describe('RFC-476 —— 评审变更队列的行为', () => {
   let n = 0
+  // RFC-711: one queue per application; this suite drives one.
+  const taskReviewMutationQueue = createTaskReviewMutationQueue()
+  const reserveTaskReviewMutationSlot = taskReviewMutationQueue.reserve
+  const __hasTaskReviewMutationQueueForTesting = taskReviewMutationQueue.hasTask
   const taskId = () => `rfc476-task-${process.pid}-${++n}`
   const gate = () => {
     let open: () => void = () => {}

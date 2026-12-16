@@ -65,7 +65,7 @@ import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { submitReviewDecision, type SubmitReviewDecisionArgs } from './helpers/reviewUseCases'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
-import { __hasTaskReviewMutationQueueForTesting } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'
 import { taskMembershipFor } from './helpers/taskMembership'
 import { DomainError } from '../src/platform/errors/domainErrors'
@@ -787,7 +787,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
     // WebSocket revalidation with reason `task-members-changed`.
     const realtime = {
       async membersChanged() {
-        seen.push({ lockHeld: __hasTaskReviewMutationQueueForTesting(f.taskId) })
+        seen.push({ lockHeld: testReviewMutationQueue.hasTask(f.taskId) })
       },
       // RFC-671: the task list frame that follows (nothing reads it here).
       announceMembersChanged() {},

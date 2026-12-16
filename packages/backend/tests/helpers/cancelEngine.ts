@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 // RFC-359 AC-1（第 11 刀）—— `cancel` 的**唯一**测试装配点。
@@ -58,6 +59,8 @@ export async function cancelViaEngine(
       }),
       // ⚠️ 交的是**任务驱动**注册表（停机票据），不是 `platform/runtime-registry` 的运行时档案表。
       stop: taskExecutionModule.runtimeRegistry,
+      // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
+      reviewMutationQueue: testReviewMutationQueue,
     }),
     taskId,
     opts.cascadeFromParent === true

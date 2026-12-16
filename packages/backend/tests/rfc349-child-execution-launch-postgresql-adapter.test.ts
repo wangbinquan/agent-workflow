@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-349 — a node-launched child already owns an inherited workspace. This
@@ -241,6 +242,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
             async finalizeWorkspace() {
               trace.push('workspace:finalize')
             },
+            reviewMutationQueue: testReviewMutationQueue,
           }),
         ),
         workgroup: {
@@ -469,6 +471,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
           persistence,
           log: logger(),
           async finalizeWorkspace() {},
+          reviewMutationQueue: testReviewMutationQueue,
         }),
       ),
       workgroup: {

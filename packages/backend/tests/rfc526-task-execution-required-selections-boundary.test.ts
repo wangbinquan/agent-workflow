@@ -380,9 +380,16 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
     expect(provider[0]![0]).toContain(
       'operationConfiguration:createFileTaskOperationConfiguration(configPath)',
     )
-    // RFC-534: the session's terminal workspace prune policy is the closure's fourth argument.
+    // RFC-534: the session's terminal workspace prune policy is the closure's fourth argument; RFC-711: the application's
+    // review mutation queue its fifth.
     expect(callArguments(DAEMON_TE, text(DAEMON_TE), 'composeCrossContextClosure')).toEqual([
-      ['db', 'executionPermits', 'observation.workspacePresence', 'input.terminalWorkspacePrune'],
+      [
+        'db',
+        'executionPermits',
+        'observation.workspacePresence',
+        'input.terminalWorkspacePrune',
+        'reviewMutationQueue',
+      ],
     ])
     // RFC-530: the daemon's task get / cancel are its routes; the ports take only the database.
     expect(
@@ -393,6 +400,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'taskExecutionProvider.executionPermits',
         'input.selections.workspacePresence',
         'taskExecutionProvider.terminalWorkspacePrune',
+        'taskExecutionProvider.reviewMutationQueue',
       ],
     ])
     expect(
@@ -402,6 +410,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'runtime.taskExecutionModules.executionPermits',
         'input.workspacePresence',
         'runtime.taskExecutionModules.terminalWorkspacePrune',
+        'runtime.taskExecutionModules.reviewMutationQueue',
       ],
     ])
     for (const [path, holder] of [[CLARIFY, 'input']] as const) {
@@ -454,6 +463,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
         'createExecutionPermitRegistry()',
         'workspacePresence',
         'neverPruneTerminalWorkspaces',
+        'createTaskReviewMutationQueue()',
       ],
     ])
     const persistence = callArguments(WORKER, text(WORKER), 'createTaskExecutionPersistence')

@@ -40,7 +40,7 @@ import { addReviewComment } from './helpers/reviewUseCases'
 import { submitReviewDecision } from './helpers/reviewUseCases'
 // RFC-476: the queue is task-execution's; collaboration's scoped entry (spied below) is its review-lock adapter.
 import * as reviewMutationLock from '../src/modules/collaboration/infrastructure/reviewMutationLock'
-import { __hasTaskReviewMutationQueueForTesting } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { acquireWriterLease } from '../src/platform/persistence/writerLease'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -113,7 +113,7 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
     try {
       await new Promise<void>((resolve, reject) => {
         const inspect = (): void => {
-          if (__hasTaskReviewMutationQueueForTesting(taskId)) {
+          if (testReviewMutationQueue.hasTask(taskId)) {
             void callbackEntered.then(resolve, reject)
           } else immediate = setImmediate(inspect)
         }
@@ -141,7 +141,7 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
   ) {
     const started: Promise<unknown>[] = []
     try {
-      expect(__hasTaskReviewMutationQueueForTesting(h.taskId)).toBe(false)
+      expect(testReviewMutationQueue.hasTask(h.taskId)).toBe(false)
       let winnerSettled = false
       const first = winner()
       started.push(first)
@@ -157,7 +157,7 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
       const second = contender()
       started.push(second)
       const results = Promise.allSettled([first, second])
-      expect(__hasTaskReviewMutationQueueForTesting(h.taskId)).toBe(true)
+      expect(testReviewMutationQueue.hasTask(h.taskId)).toBe(true)
       expect(winnerSettled).toBe(false)
       await release()
       return await results
@@ -194,12 +194,9 @@ describeEachProvider('RFC-359 W25 review decision providers', (harness) => {
       nodeRunId: string,
       callback: () => Promise<T>,
     ): Promise<T> {
-      // RFC-485: the review writers pass `{ db, taskExecutionParticipants }` (or their args) as the lock source.
-      const pause =
-        firstCallback &&
-        !('findTaskId' in source) &&
-        source.db === h.db &&
-        nodeRunId === h.reviewRunId
+      // RFC-485: the review writers pass `{ db, taskExecutionParticipants }` (or their args) as the lock source
+      // (RFC-711: the only shape — the resolver arm had no caller and is gone).
+      const pause = firstCallback && source.db === h.db && nodeRunId === h.reviewRunId
       if (!pause) return original(source, nodeRunId, callback)
       firstCallback = false
       return original(source, nodeRunId, async () => {

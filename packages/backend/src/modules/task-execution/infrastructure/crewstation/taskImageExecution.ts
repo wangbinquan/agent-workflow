@@ -7,7 +7,7 @@ import type { ScriptLanguage } from '@agent-workflow/shared'
 import { requireWorkPath } from '@/platform/crewstation/workVolumePath'
 import { resolveScriptInterpreter } from '@/platform/execution/local/scriptInterpreter'
 import { runScriptProcess, type ScriptRunRequest } from '../local/scriptRun'
-import { ensureScriptDepsEnv } from '../local/scriptDepsEnv'
+import { createScriptDepsBuilds, ensureScriptDepsEnv } from '../local/scriptDepsEnv'
 import { createFilePortArtifactContent } from '../local/filePortArtifactContent'
 import { resolveNativePortContentDetailed } from '../local/filePortOutputValidation'
 import { createLocalScriptFixtureProcess } from '../local/localScriptFixtureProcess'
@@ -59,8 +59,9 @@ export async function executeTaskImageExecutionOperation(
       return resolveScriptInterpreter(input.language, input.overrides)
     }
     case 'script-dependencies': {
-      const input = value as Parameters<typeof ensureScriptDepsEnv>[0]
-      return ensureScriptDepsEnv({
+      const input = value as Parameters<typeof ensureScriptDepsEnv>[1]
+      // RFC-711: one command per process, so this command's own in-flight builds (as the empty module map was).
+      return ensureScriptDepsEnv(createScriptDepsBuilds(), {
         ...input,
         appHome: root,
         onLine: (stream, line) => {

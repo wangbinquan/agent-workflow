@@ -1184,16 +1184,15 @@ export function collectTransitiveBackendFrontendRefs(
 describe('RFC-631 backend shared batch purity & frontend-contract bidirectional invariants', () => {
   test('RFC-673 pool-safe files are ledgered with mutable state and carry a reason', () => {
     // CI batching reads this set: a ledger or pool-safe change that moves a file in or out of it must be deliberate
-    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 / RFC-696 pool-purity cases). 19 files
+    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 / RFC-696 pool-purity cases). 18 files
     // (RFC-696 T2c made `schemaFixture.ts` truly immutable & read-only via `PRAGMA query_only = ON`; RFC-698 made the
     // OIDC login flow table the daemon start's instance; RFC-699 made intent's turn activity the application's; RFC-706 made
-    // the agent-launch reservation the application's).
+    // the agent-launch reservation the application's; RFC-711 made the owner heartbeats the driver lifecycle port's).
     expect([...MUTABLE_SINGLETON_FILES].sort()).toEqual([
       'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
       'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
       'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
       'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',
-      'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
       'packages/backend/src/platform/configuration/fileConfiguration.ts',
       'packages/backend/src/platform/execution/local/process.ts',
       'packages/backend/src/platform/execution/local/win32Acl.ts',

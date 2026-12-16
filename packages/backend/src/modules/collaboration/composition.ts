@@ -136,7 +136,8 @@ export function composeTaskMembershipOperations(
     accounts,
     policy,
     realtime,
-    lock: createTaskReviewMutationLock(),
+    // RFC-711: the application's review mutation queue, from the participant bindings.
+    lock: createTaskReviewMutationLock(taskExecutionParticipants.reviewMutationQueue),
   })
   return composeTaskMembershipOperationsPort({
     canViewTask: (actor, task) => canViewTask(membership, actor, task),

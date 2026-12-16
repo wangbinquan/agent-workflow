@@ -1,4 +1,5 @@
 import { testExecutionPermits } from './helpers/executionPermits'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { createChildTaskBudgetRuntime } from '@/modules/task-execution/infrastructure/childBudget'
 import { createTaskTerminalWatch } from '@/modules/task-execution/infrastructure/executionWatch'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
@@ -25,7 +26,10 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 import { testDriveFactory } from './helpers/taskDriveCoordinatorFactory'
 import { composeLocalTaskAgentRunFamilyFor } from '@/modules/task-execution/composition/localTaskAgentRunFamily'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
-import { composeLocalTaskScriptRunFamily } from '@/modules/task-execution/composition/localTaskScriptRunFamily'
+import {
+  composeLocalTaskScriptRunFamily,
+  createScriptDepsBuilds,
+} from '@/modules/task-execution/composition/localTaskScriptRunFamily'
 import { composeLegacyTaskRunDriveBinding } from './helpers/legacyTaskRunDriveBinding'
 import { composeTaskWorkspaceExcludeProfilesFor } from './helpers/taskWorkspaceExcludeProfiles'
 import {
@@ -186,6 +190,8 @@ function sharedInput(
     realtime: testTaskRealtimeTopic(),
     memberAdmission: TEST_MEMBER_ADMISSION,
     executionPermits: testExecutionPermits,
+    // RFC-711: the application's review mutation queue is likewise a direct dependency the factory only hands on.
+    reviewMutationQueue: testReviewMutationQueue,
     createWorkflowExecutionQueries,
     // RFC-533: the session's child-task budget is a direct dependency the factory only hands on.
     childTaskBudget: createChildTaskBudgetRuntime(db),
@@ -197,7 +203,8 @@ function sharedInput(
     taskRunBinding: composeLegacyTaskRunDriveBinding({
       taskAgentRunsFor: (binding) =>
         composeLocalTaskAgentRunFamilyFor(binding, localTaskAgentRunProviders),
-      taskScriptRunsFor: composeLocalTaskScriptRunFamily,
+      taskScriptRunsFor: (request) =>
+        composeLocalTaskScriptRunFamily(createScriptDepsBuilds(), request),
       nodeRunPromptsFor: (appHome) =>
         composeNodeRunPromptOperations(createFileNodeRunPromptContent(join(appHome, 'runs'))),
       portArtifactsFor: (appHome) =>
@@ -268,6 +275,7 @@ function postgresqlParticipants(db: PersistenceDb): TaskExecutionRuntimeParticip
         persistence: input.persistence,
         log: passthrough('log'),
         finalizeWorkspace: async () => {},
+        reviewMutationQueue: testReviewMutationQueue,
       }),
     ),
     activity: Object.freeze({
@@ -657,7 +665,8 @@ test('第 12 刀 · 参与者已合一：仓里只剩一份实现，两个组合
   ).toBeLessThan(cancelBody.indexOf('await '))
   expect(cancelBody, '准入预检不得退回 bun:sqlite 的同步读').not.toContain('.all()[0]')
   const cancelStore = codeOnly(readFileSync(resolve(INFRASTRUCTURE, 'taskCancelStore.ts'), 'utf8'))
-  expect(cancelStore).toContain('slots: { reserve: reserveTaskReviewMutationSlot }')
+  // RFC-711: the reservation is the application's queue's (the participant hands it to the cancel store).
+  expect(cancelStore).toContain('slots: { reserve: input.reviewMutationQueue.reserve }')
   expect(cancelStore, '准入预检不得退回 bun:sqlite 的同步读').not.toContain('.all()[0]')
 })
 

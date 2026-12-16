@@ -53,7 +53,7 @@ import {
   type FusionDeps,
 } from '../src/modules/knowledge-evolution/application/fusionOrchestration'
 import { getTask } from './helpers/taskDetailRead'
-import { withTaskReviewMutationLock } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
+import type { TaskReviewMutationQueueInstance } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
 import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboration/infrastructure/humanGateTerminalSweep'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
@@ -65,7 +65,7 @@ import { getSkillVersionContent } from '../src/modules/resource-catalog/infrastr
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/composition'
 import { composeFusionOperationsFor } from '../src/modules/knowledge-evolution/composition/fusion'
-import { composeTestFusionTasks } from './helpers/fusionTaskBundle'
+import { composeTestFusionTaskBundle } from './helpers/fusionTaskBundle'
 import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/composition'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
@@ -188,6 +188,8 @@ interface H {
   db: DbClient
   appHome: string
   deps: TestFusionDeps
+  /** RFC-711: the review mutation queue of the application `deps` drives (the task-execution bundle's own). */
+  reviewMutationQueue: TaskReviewMutationQueueInstance
   /** RFC-370 §10 V20: the same harness with an injected workspace Git (seed fault tests). */
   withSeedGit: (
     git: Parameters<typeof createFileFusionWorkspaceEffects>[0]['git'],
@@ -213,36 +215,40 @@ async function build(): Promise<H> {
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
   const binaryOverride = makeClarifyStub(tmp)
-  const depsWith = (
-    git?: Parameters<typeof createFileFusionWorkspaceEffects>[0]['git'],
-  ): TestFusionDeps => ({
-    db,
-    operations: composeFusionOperationsFor({
-      createSkillRows: createFusionSkillRows,
-      ...TEST_SQLITE_FUSION_PARTICIPANTS,
+  const composeDeps = (git?: Parameters<typeof createFileFusionWorkspaceEffects>[0]['git']) => {
+    const tasks = composeTestFusionTaskBundle({
       db,
-      createWorkflowExecutionQueries,
       appHome,
-      memories: memoryCatalog,
-      tasks: composeTestFusionTasks({
-        db,
+      schedulerDriver,
+      binaryOverride,
+      defaultRuntime: VALID_OPENCODE_RUNTIME,
+      workspaces: createFileFusionWorkspaceEffects({
         appHome,
-        schedulerDriver,
-        binaryOverride,
-        defaultRuntime: VALID_OPENCODE_RUNTIME,
-        workspaces: createFileFusionWorkspaceEffects({
-          appHome,
-          ...(git === undefined ? {} : { git }),
-        }),
+        ...(git === undefined ? {} : { git }),
       }),
-    }),
-    completionMode: 'await-settle',
-  })
+    })
+    const deps: TestFusionDeps = {
+      db,
+      operations: composeFusionOperationsFor({
+        createSkillRows: createFusionSkillRows,
+        ...TEST_SQLITE_FUSION_PARTICIPANTS,
+        db,
+        createWorkflowExecutionQueries,
+        appHome,
+        memories: memoryCatalog,
+        tasks: tasks.fusion,
+      }),
+      completionMode: 'await-settle',
+    }
+    return { deps, reviewMutationQueue: tasks.reviewMutationQueue }
+  }
+  const main = composeDeps()
   return {
     db,
     appHome,
-    deps: depsWith(),
-    withSeedGit: depsWith,
+    deps: main.deps,
+    reviewMutationQueue: main.reviewMutationQueue,
+    withSeedGit: (git) => composeDeps(git).deps,
     cleanup: () => rmSync(tmp, { recursive: true, force: true }),
   }
 }
@@ -1196,7 +1202,8 @@ describe('RFC-170 T6 F12 — cancel is generation-safe + covers parked tasks', (
     const blocked = new Promise<void>((resolveBlocked) => {
       releaseHolder = resolveBlocked
     })
-    const holder = withTaskReviewMutationLock(taskId, async () => {
+    // RFC-711: the application's queue (the fusion's engine-task cancel takes its turn there).
+    const holder = h.reviewMutationQueue.run(taskId, async () => {
       markEntered()
       await blocked
     })

@@ -421,6 +421,7 @@ export async function composeDaemonSession(
     runtime.taskExecutionModules.executionPermits,
     input.workspacePresence,
     runtime.taskExecutionModules.terminalWorkspacePrune,
+    runtime.taskExecutionModules.reviewMutationQueue,
   )
   // RFC-669: the collaboration projector publishes on the application's task topic, as its lifecycle projector does.
   const committedEventProjectors = [

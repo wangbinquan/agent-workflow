@@ -13,7 +13,7 @@ import { createRepairEngine } from './helpers/repairEngine'
 import { isoWorktreePathFor } from '@/modules/source-control/infrastructure/local/nodeIsolation'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 
-import { withTaskReviewMutationLock } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import {
   buildHarness,
@@ -147,7 +147,7 @@ describeEachProvider('RFC-057 — S1.recreate-doc-version', (provider) => {
     const entered = new Promise<void>((resolveEntered) => {
       holderEntered = resolveEntered
     })
-    const holder = withTaskReviewMutationLock(h.taskId, async () => {
+    const holder = testReviewMutationQueue.run(h.taskId, async () => {
       holderEntered()
       await blocked
     })

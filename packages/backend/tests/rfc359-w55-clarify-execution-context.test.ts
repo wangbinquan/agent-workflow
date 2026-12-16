@@ -1,4 +1,5 @@
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { testExecutionPermits } from './helpers/executionPermits'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
 import { expect, test } from 'bun:test'
@@ -19,6 +20,7 @@ function unusedParticipant(): never {
 }
 const taskExecutionParticipants: TaskExecutionParticipantBindings = {
   executionPermits: testExecutionPermits,
+  reviewMutationQueue: testReviewMutationQueue,
   // RFC-526: the human-gate parks take the session's workspace presence (the local one in these tests).
   workspacePresence: createFileWorkspacePresenceQueries(),
   // RFC-534: and its terminal workspace prune policy (a park never reaches done / canceled).

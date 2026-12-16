@@ -86,6 +86,8 @@ function fixture(
         return { repaired: [], skipped: [] }
       },
     },
+    // RFC-711: no driver attaches here, so the driver lifecycle's heartbeat table is always empty.
+    driverLifecycle: { stop: () => undefined },
   })
   // RFC-438：一轮定时任务由 integration 提供，后台循环只收 `runDue`。
   const scheduleDependencies = composeScheduledTaskRunner({

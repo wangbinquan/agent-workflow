@@ -630,7 +630,10 @@ test('ordinary scheduler and repair dispatch use the selected factory; body read
   expect(review.text.replace(/\s+/g, ' ')).toContain(
     'return dependencies.lock.serialize(args.taskId, () => dispatchReviewNodeUnlocked(dependencies, args), )',
   )
-  expect(store.text).toContain('lock: createTaskReviewMutationLock(),')
+  // RFC-711: the lock enters the application's queue from the participant bindings.
+  expect(store.text).toContain(
+    'lock: createTaskReviewMutationLock(input.taskExecutionParticipants.reviewMutationQueue),',
+  )
   // RFC-526: the reader is a required selection — validated, never replaced by a local default.
   expect(store.text).toContain(
     'return selectPortArtifactReader(input.portArtifactReader).read(request)',

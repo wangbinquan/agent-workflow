@@ -314,6 +314,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     taskExecutionProvider.executionPermits,
     input.selections.workspacePresence,
     taskExecutionProvider.terminalWorkspacePrune,
+    taskExecutionProvider.reviewMutationQueue,
   )
   const collaborationTaskAccess = createCollaborationTaskAccessPort(
     input.db,

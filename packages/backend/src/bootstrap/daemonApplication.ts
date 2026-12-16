@@ -817,6 +817,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     identityAccess: integrationIdentityAccess,
     bindEventAutomationContexts: createEventAutomationDelegatedContextBinding,
     runtimeRegistry: taskExecutionProvider.executionModule.runtimeRegistry,
+    // RFC-711: the source termination takes each task's turn in the application's review mutation queue.
+    reviewMutationQueue: taskExecutionProvider.reviewMutationQueue,
     workspaceMaintenance,
     taskExecutions: taskExecutionProvider.trigger.taskExecutions,
     digitalEmployeeWorkStart,

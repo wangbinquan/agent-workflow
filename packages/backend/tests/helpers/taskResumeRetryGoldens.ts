@@ -84,6 +84,7 @@ import {
 import { dispatchedConnection, type DispatchedStatement } from './statementRecorder'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 import { testTaskCommandContext } from './taskCommandContext'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import type { ProviderHarness } from './eachProvider'
 import { dumpGoldenDb } from './goldenDbSnapshot'
 import { productionTaskSnapshot, clonedProductionStatement } from './productionTaskGolden'
@@ -545,11 +546,12 @@ function resumeDependencies(db: PersistenceDb) {
     coordinatorFactory: coordinatorFactory(),
   }
 }
-/** The `children` participant as both composition roots build it. */
+/** The `children` participant as both composition roots build it (RFC-711: with the application's review mutation queue). */
 function participant(db: PersistenceDb) {
   return createChildTaskLifecycleParticipant({
     ...resumeDependencies(db),
     stop: {} as never,
+    reviewMutationQueue: testReviewMutationQueue,
   } as never)
 }
 const TOPOLOGY = Object.freeze({ schedulerDriver: SCHEDULER })

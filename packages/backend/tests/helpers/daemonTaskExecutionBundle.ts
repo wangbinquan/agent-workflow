@@ -1,4 +1,6 @@
+import { trackTestDriverLifecycle } from './driverHeartbeatPorts'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
+import { createScriptDepsBuilds } from '@/modules/task-execution/composition/localTaskScriptRunFamily'
 import { testRealtimeTopics } from './realtimeTopics'
 import { createNodeRunQueries } from '@/modules/task-execution/composition'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
@@ -198,6 +200,8 @@ export function taskBundleInput(
           nodeRunPrompts,
           portArtifacts,
           taskAgentProviders: localTaskAgentRunProviders,
+          // RFC-711: this bundle's host in-flight dependency builds (production: the standalone profile's).
+          scriptDepsBuilds: createScriptDepsBuilds(),
         }),
       ).drive,
       workspaceExcludeProfilesFor: composeTaskWorkspaceExcludeProfilesFor(),
@@ -233,7 +237,12 @@ export function taskBundleInput(
     update(value: Partial<Config>) {
       config = { ...config, ...value }
     },
-    compose: () => composeDaemonTaskExecutionModules(input),
+    compose: () => {
+      const modules = composeDaemonTaskExecutionModules(input)
+      // RFC-711: the bundle's owner heartbeats are its port's; the shared pool's reset stops them (no dispose reaches them).
+      trackTestDriverLifecycle(modules.driverLifecycle)
+      return modules
+    },
     async waitForDrive(count: number) {
       if (driven.length >= count) return
       await new Promise<void>((resolve) => {

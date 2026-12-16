@@ -1,4 +1,5 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 // RFC-395 II-pre：扫描生产根 / 子启动事务；旧入口终止调用归零后以真实事务与反例保持扫描预言力。
 // RFC-359 W10 —— task-execution 剩余同步事务面（`dbTxSync` / `withOwnedTaskTx`）中立化之后的行为锁。
 //
@@ -220,6 +221,7 @@ async function applySourceTermination(
     db: h.db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
+    reviewMutationQueue: testReviewMutationQueue,
   })
   await participant.apply(mintSourceTerminationEffectCapability(input), input)
 }

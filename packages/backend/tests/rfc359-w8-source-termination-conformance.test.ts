@@ -1,4 +1,5 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 // RFC-359 W8 —— `SourceTerminationParticipant` 的**双引擎对拍**。
 //
 // W12 已将扫描、固定点重扫与收据投影合到 `sourceTerminationExecution` / `sourceTerminationTargets`，
@@ -102,6 +103,7 @@ function participantFor(harness: ProviderHarness): TaskSourceTerminationParticip
   return createTaskSourceTerminationParticipant({
     db: harness.db,
     runtimeRegistry: testTaskExecutionModule.runtimeRegistry,
+    reviewMutationQueue: testReviewMutationQueue,
     terminalWorkspacePrune: prunePolicyOf((row, to) => prune.decide(row, to)),
   })
 }

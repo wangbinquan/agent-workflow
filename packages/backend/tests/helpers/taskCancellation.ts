@@ -2,6 +2,7 @@
 // execution ports' `tasks` default that called this was always overridden by the daemon and is gone. Body as it was in
 // composition/taskCancellation.ts, over the tests' execution module (the process-level instance it read is gone).
 import type { TaskCommandContext } from '@/modules/task-execution/application/ports/taskCommandContext'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { o2Ports } from './o2Closure'
 import type { HumanGateOpenParticipantFactory } from '@/modules/task-execution/application/ports/humanGateOpenFactory'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
@@ -35,6 +36,10 @@ export function composeTaskCancellation(
   workspacePresence: TaskExecutionPersistenceDependencies['workspacePresence'],
   /** The driver registry to stop on — a composed session's own, or (default) the tests' shared module's. */
   stop: InMemoryTaskRuntimeRegistry = testTaskExecutionModule.runtimeRegistry,
+  /** RFC-711: the review mutation queue — a composed application's own, or (default) the legacy fixtures' shared one. */
+  reviewMutationQueue: Parameters<
+    typeof createTaskCancelDependencies
+  >[0]['reviewMutationQueue'] = testReviewMutationQueue,
 ): TaskCancellation {
   const dependencies = createTaskCancelDependencies({
     db,
@@ -48,6 +53,7 @@ export function composeTaskCancellation(
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     }),
     stop,
+    reviewMutationQueue,
   })
   return Object.freeze({
     async cancel(taskId: string, cause: TaskCancelCause = { kind: 'user' }): Promise<void> {

@@ -1,4 +1,5 @@
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { testExecutionPermits } from './executionPermits'
 import type { TaskExecutionParticipantBindings } from '@/modules/collaboration/infrastructure/taskExecutionParticipantBindings'
 import {
@@ -34,6 +35,8 @@ import { rollbackToSnapshot } from '@/modules/source-control/infrastructure/loca
 
 export const taskExecutionParticipants: TaskExecutionParticipantBindings = Object.freeze({
   executionPermits: testExecutionPermits,
+  // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
+  reviewMutationQueue: testReviewMutationQueue,
   // RFC-526: the human-gate parks take the session's workspace presence (the local one in these tests).
   workspacePresence: createFileWorkspacePresenceQueries(),
   // RFC-534: and its terminal workspace prune policy (a park never reaches done / canceled).

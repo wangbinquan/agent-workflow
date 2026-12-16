@@ -54,7 +54,7 @@ import { submitReviewDecision } from './helpers/reviewUseCases'
 import { ConflictError } from '../src/platform/errors/domainErrors'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { acquireWriterLease } from '../src/platform/persistence/writerLease'
-import { __hasTaskReviewMutationQueueForTesting } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
+import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -127,7 +127,7 @@ describeEachProvider('RFC-079 — review multi-document mode', (harness) => {
     try {
       await new Promise<void>((resolve, reject) => {
         const inspect = (): void => {
-          if (__hasTaskReviewMutationQueueForTesting(taskId)) resolve()
+          if (testReviewMutationQueue.hasTask(taskId)) resolve()
           else immediate = setImmediate(inspect)
         }
         // This bounds a broken fixture; progress depends on the real queue
@@ -151,7 +151,7 @@ describeEachProvider('RFC-079 — review multi-document mode', (harness) => {
     winner: () => Promise<Winner>,
     contender: () => Promise<Contender>,
   ) {
-    expect(__hasTaskReviewMutationQueueForTesting(taskId)).toBe(false)
+    expect(testReviewMutationQueue.hasTask(taskId)).toBe(false)
     const release = await holdReviewWrites(taskId, docVersionId)
     const started: Promise<unknown>[] = []
     try {
@@ -170,7 +170,7 @@ describeEachProvider('RFC-079 — review multi-document mode', (harness) => {
       const second = contender()
       started.push(second)
       const results = Promise.allSettled([first, second])
-      expect(__hasTaskReviewMutationQueueForTesting(taskId)).toBe(true)
+      expect(testReviewMutationQueue.hasTask(taskId)).toBe(true)
       expect(winnerSettled).toBe(false)
       await release()
       return await results

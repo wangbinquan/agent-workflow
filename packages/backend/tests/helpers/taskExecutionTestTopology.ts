@@ -12,7 +12,11 @@ import { workspaceMaintenanceForTest } from './workspaceMaintenance'
 import { testDriveFactory } from './taskDriveCoordinatorFactory'
 import { composeLocalTaskAgentRunFamilyFor } from '@/modules/task-execution/composition/localTaskAgentRunFamily'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
-import { composeLocalTaskScriptRunFamily } from '@/modules/task-execution/composition/localTaskScriptRunFamily'
+import {
+  composeLocalTaskScriptRunFamily,
+  createScriptDepsBuilds,
+} from '@/modules/task-execution/composition/localTaskScriptRunFamily'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 import { join } from 'node:path'
 import {
   composePortArtifactOperations,
@@ -162,6 +166,8 @@ export function singleProcessDeploymentPorts(
     workspacePresence: createFileWorkspacePresenceQueries(),
     taskDagCollaboration: createTaskDagCollaborationOperations(db, taskExecutionParticipants),
     executionPermits: testExecutionPermits,
+    // RFC-711: the legacy fixtures' shared review mutation queue, as the shared permit registry above.
+    reviewMutationQueue: testReviewMutationQueue,
     processConcurrencyScope: db,
     log,
     coordinatorFactory: testDriveFactory(
@@ -201,6 +207,8 @@ export function composeTaskExecutionTestRuntime(
   const realtime = options.realtime ?? testTaskRealtimeTopic()
   const identity = createTaskExecutionTestIdentity(db)
   const terminalWorkspacePrune = options.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces
+  // RFC-711: this runtime's host in-flight dependency builds (production: the standalone profile's).
+  const scriptDepsBuilds = createScriptDepsBuilds()
   const persistence = createTaskExecutionPersistence(db, {
     workspacePresence: createFileWorkspacePresenceQueries(),
     terminalWorkspacePrune,
@@ -221,7 +229,7 @@ export function composeTaskExecutionTestRuntime(
       taskRunBinding: composeLegacyTaskRunDriveBinding({
         taskAgentRunsFor: (binding) =>
           composeLocalTaskAgentRunFamilyFor(binding, localTaskAgentRunProviders),
-        taskScriptRunsFor: composeLocalTaskScriptRunFamily,
+        taskScriptRunsFor: (request) => composeLocalTaskScriptRunFamily(scriptDepsBuilds, request),
         nodeRunPromptsFor: (appHome) =>
           composeNodeRunPromptOperations(createFileNodeRunPromptContent(join(appHome, 'runs'))),
         portArtifactsFor: (appHome) =>
@@ -410,7 +418,10 @@ export function runTaskWithRealTestTopology(
       },
       localTaskAgentRunProviders,
     )
-  const taskScriptRuns = options.taskScriptRuns ?? composeLocalTaskScriptRunFamily(options)
+  // RFC-711: this drive's host in-flight dependency builds (production: the standalone profile's).
+  const scriptDepsBuilds = createScriptDepsBuilds()
+  const taskScriptRuns =
+    options.taskScriptRuns ?? composeLocalTaskScriptRunFamily(scriptDepsBuilds, options)
   const workspaceExcludeProfilesFor = composeTaskWorkspaceExcludeProfilesFor(
     options.workspaceExcludeProfiles,
   )
@@ -443,7 +454,7 @@ export function runTaskWithRealTestTopology(
           options.taskAgentRuns ??
           composeLocalTaskAgentRunFamilyFor(binding, localTaskAgentRunProviders),
         taskScriptRunsFor: (request) =>
-          options.taskScriptRuns ?? composeLocalTaskScriptRunFamily(request),
+          options.taskScriptRuns ?? composeLocalTaskScriptRunFamily(scriptDepsBuilds, request),
         nodeRunPromptsFor: () => nodeRunPrompts,
         portArtifactsFor: () => portArtifacts,
       }),
@@ -569,6 +580,7 @@ export function runTaskWithRealTestTopology(
         }),
       dynamicWorkflow,
       executionPermits: options.executionPermits ?? testExecutionPermits,
+      reviewMutationQueue: testReviewMutationQueue,
       childTaskBudget: testChildTaskBudget(persistence.childBudget),
       terminalWatch: testTaskTerminalWatch(options.db),
       processConcurrencyScope: options.processConcurrencyScope ?? options.db,

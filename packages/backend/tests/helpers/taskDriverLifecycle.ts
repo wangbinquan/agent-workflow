@@ -16,11 +16,10 @@ import {
   type TerminalWorkspacePrunePolicy,
 } from '@/modules/task-execution/infrastructure/terminalWorkspacePrune'
 import { ownershipTokenKey } from '@/modules/task-execution/domain/ownership'
-import {
-  clearTaskDriverLifecycleForTesting as clearOwnerHeartbeats,
-  createTaskDriverLifecyclePort,
-} from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
+import { createTaskDriverLifecyclePort } from '@/modules/task-execution/infrastructure/taskDriverLifecycle'
+import { stopTestDriverHeartbeats, trackTestDriverLifecycle } from './driverHeartbeatPorts'
 import { testTaskExecutionModule } from './taskExecutionModule'
+import { testReviewMutationQueue } from './reviewMutationQueue'
 
 export function activeTaskDriverController(taskId: string): AbortController | undefined {
   const registry = testTaskExecutionModule.runtimeRegistry
@@ -51,9 +50,12 @@ export async function awaitTaskDriverIdle(taskId: string): Promise<void> {
   }
 }
 
-/** Test isolation: the owner heartbeats and the tests' module registry. */
+/**
+ * Test isolation: the owner heartbeats of the ports these helpers built (RFC-711: each port holds its own; a test that
+ * clears the registry below without releasing its drivers would leave them running) and the tests' module registry.
+ */
 export function clearTaskDriverLifecycleForTesting(): void {
-  clearOwnerHeartbeats()
+  stopTestDriverHeartbeats()
   testTaskExecutionModule.runtimeRegistry.clearForTesting()
 }
 
@@ -70,21 +72,25 @@ export function createDatabaseTaskDriverLifecyclePort(options: {
   readonly log: TaskExecutionTopologyLogger
   readonly finalizeWorkspace: (taskId: string) => Promise<void>
 }): TaskDriverLifecyclePort {
-  return createTaskDriverLifecyclePort({
-    db: options.db,
-    module: testTaskExecutionModule,
-    claim: (intentId) => testTaskExecutionModule.claim({ db: options.db, intentId }),
-    persistence:
-      options.persistence ??
-      createTaskExecutionPersistence(options.db, {
-        ...options,
-        terminalWorkspacePrune: options.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces,
-        collaborationReads: o2Ports(options.db).collaborationReads,
-        activeUsers: o2Ports(options.db).memberAdmission.activeUsers,
-        recoveryEvents: o2Ports(options.db).recoveryEvents,
-      }),
-    log: options.log,
-    finalizeWorkspace: options.finalizeWorkspace,
-    legacyConnection: options.db,
-  })
+  return trackTestDriverLifecycle(
+    createTaskDriverLifecyclePort({
+      db: options.db,
+      module: testTaskExecutionModule,
+      claim: (intentId) => testTaskExecutionModule.claim({ db: options.db, intentId }),
+      persistence:
+        options.persistence ??
+        createTaskExecutionPersistence(options.db, {
+          ...options,
+          terminalWorkspacePrune: options.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces,
+          collaborationReads: o2Ports(options.db).collaborationReads,
+          activeUsers: o2Ports(options.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(options.db).recoveryEvents,
+        }),
+      log: options.log,
+      finalizeWorkspace: options.finalizeWorkspace,
+      legacyConnection: options.db,
+      // RFC-711: the legacy fixtures' shared review mutation queue (production: the application's).
+      reviewMutationQueue: testReviewMutationQueue,
+    }),
+  )
 }

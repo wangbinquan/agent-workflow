@@ -1,6 +1,7 @@
 import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import {
   createExecutionPermitRegistry,
+  createTaskReviewMutationQueue,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import type {
@@ -277,6 +278,8 @@ export const composeMaintenanceWorkerGraph = async (
     createExecutionPermitRegistry(),
     workspacePresence,
     neverPruneTerminalWorkspaces,
+    // RFC-711: the worker realm's own queue (it never shared the daemon's; the worker drives no task).
+    createTaskReviewMutationQueue(),
   )
   const { appHome } = input
   const store = createMaintenanceRunStore(client)

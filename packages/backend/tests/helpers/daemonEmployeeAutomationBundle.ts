@@ -110,6 +110,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     },
     bindEventAutomationContexts: createEventAutomationDelegatedContextBinding,
     runtimeRegistry: taskExecution.executionModule.runtimeRegistry,
+    reviewMutationQueue: taskExecution.reviewMutationQueue,
     workspaceMaintenance: composeWorkspaceMaintenanceCommand(
       withWorkspaceMaintenancePorts({
         db,
