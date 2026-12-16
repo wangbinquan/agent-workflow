@@ -48,8 +48,9 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
-## 2026-12-16 RFC-711 S20 第七族（收尾）：task-execution 的评审改写队列、驱动心跳与脚本依赖构建归实例（Draft；`design/RFC-711-task-execution-runtime-instances/`）
+## 2026-12-16 RFC-711 S20 第七族（收尾）：task-execution 的评审改写队列、驱动心跳与脚本依赖构建归实例（In Progress；`design/RFC-711-task-execution-runtime-instances/`）
 
+- **设计门**（2026-12-16，派生只读 subagent，只审功能；叠在 RFC-709 / 710 的候选上整批模拟）：通过。一个守护进程内两个引擎 0 差异，两个应用之间恰好是预期的差异，没有对象需要换归属。两条应改已并入：心跳表的停止挂在任务执行后台的终态停止 / 关闭、排空驱动之后（应用本身没有停止）；测试夹具搬迁后会泄漏心跳（应用池里活着的心跳 13 → 1,144、之后的无关测试里 103 条 fence 告警），改为 provider HTTP 应用的 dispose 与共享池的复位停它们造的端口。下一步：RFC-710 入库后在共享 main 上实施。
 - **本 RFC**：三个对象按 R35 分开判范围——评审改写队列按应用（提供方切换时源与候选写两个库，共享只会让候选排在源上注定作废的工作后面）；心跳计时器表归驱动生命周期端口（每个应用一个，按执行代次的令牌一个条目，随应用停止）；脚本依赖构建归宿主（共享应用 home 下的构建目录，按应用会让两次构建抢同一个目录；部署配置造、不进 `hostState`）。账本 `pending` 清空，S20 的退出门成立。
 - **调研**（只读 subagent，origin/main `ea4e0ec4a` 的后端代码）：76 个文件的模拟、相关 489 个文件 SQLite 全过（一处副本历史所致的 `rfc321`）、四个黄金 0 差异。叠在 RFC-709、RFC-710 之后。
 
