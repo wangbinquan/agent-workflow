@@ -1,6 +1,6 @@
 # RFC-709 workspace-insight 的调用图索引缓存归宿主实例（RFC-294 S20 第五族：workspace-insight）
 
-- **状态**：Draft（2026-12-16：调研完成〔只读 subagent，origin/main `94ed8f8cf` 的后端代码；关键事实本会话复核过源码〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：In Progress（2026-12-16：设计门通过〔整批模拟；一个守护进程内两个引擎对 HEAD 0 差异，一个配置交给两个应用与 HEAD 相同、两个分别组合的配置隔离；3 条应改与 8 条细项已并入，design §5；宿主状态组胜过平铺的键〕；待在共享 main 上实施）。Draft 时的记载：2026-12-16：调研完成〔只读 subagent，origin/main `94ed8f8cf` 的后端代码；关键事实本会话复核过源码〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S20（R35：组合根按 design §10.4 确定 owner 与生存期；“workspace-insight 按索引数据源判缓存范围”）。前四族：RFC-697（按应用）、
   RFC-698（按守护进程）、RFC-699（按应用）、RFC-706（按应用）。本 RFC 是第五族（workspace-insight）；第六族 platform/workspace 是 RFC-710，与本 RFC 共用 design §0 第 2 条立的宿主状态组。
@@ -20,7 +20,7 @@
 - **实例随宿主**：每个部署配置造一次（独立部署在 `standaloneSelections`、托管在 `composeCrewStationProfile`），放进部署选择的宿主状态组 `hostState`（design §0 第 2 条），失效的接线指向同一个实例；
   经部署选择交到应用与 HTTP 组合。同一个守护进程里源与候选两个提供方应用共用（与今天相同）；分别组合的配置（测试）各有各的。
 - **账本收口**：2 条 `pending` 删除、`workspace-insight-index` 族清零；`rfc546` 与分析器的池安全清单随之收紧。
-- **不变**：一个守护进程内每条语句、错误（404 `task-not-found`、404 `call-target-repo-unresolved`、410 `task-worktree-missing`、400 `call-target-method-required`）、应答与时序；去重与失败即删的语义。
+- **不变**：一个守护进程内每条语句、错误（404 `task-not-found`、404 `call-target-repo-unresolved`、410 `task-worktree-missing`、422 `call-target-method-required`（`ValidationError` 的 `validation` 类别映射到 422，设计门 S3））、应答与时序；去重与失败即删的语义。
 
 ## 3. 非目标
 
