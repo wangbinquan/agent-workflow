@@ -44,8 +44,9 @@
 - **裁定**：按应用（同 RFC-697），不按守护进程——没有在途的东西跨应用完成：源上的轮次写源库、候选启动时的 intent 恢复作业把复制过去的在途行结算掉，应用在请求里跑完；宿主级反而让候选的新轮次排在源上注定作废的孤儿轮次后面。能力影响：无（经候选取消不再提前停下源上的孤儿运行，它的产出本就被丢弃；“提供方会话退役时中止在途轮次”记为余项）。
 - **调研**（只读 subagent，HEAD `aca5b5b7d`；关键事实本会话复核过源码）：整批模拟两个引擎 intent 套件 1,151 / 0；与 RFC-698 在账本、`rfc546`、rfc629 四处相邻，后落地的一方重数。
 
-## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（In Progress；`design/RFC-698-oidc-login-flows-host-instance/`）
+## 2026-12-11 RFC-698 S20 第二族：OIDC 登录流程表归守护进程实例（Done；`33ada77f`；`design/RFC-698-oidc-login-flows-host-instance/`）
 
+- **CI**：CI：exact SHA `33ada77f` 的主 CI run 49687835880（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 49687835728 与 CI timing refresh 通过；同 SHA 的 maintenance-soak-nightly：推送触发的 run 49687835756 被随后按时排起的同 SHA run 49688086782 取代（cancelled），后者 Maintenance 100-client nightly 通过。RFC-698 Done：OIDC 登录流程表归守护进程实例，`pending` 30 → 25。三天的用量暂停后换基到 `c7888cd7` 复验（design §6）；实现门通过（补了回收边界、把旧名字的禁令收窄到流程表附近）。按 2026-12-13 的 RFC-294 修订（R35）补了 C14 的状态归属声明与 AC-15 证据的对照与缺口（design §8）。下一批：RFC-699（S20 第三族，intent）设计门进行中，resource-catalog 一族调研中。
 - **设计门**（2026-12-12，派生只读 subagent、只审功能）：通过——一个应用内两个引擎对 HEAD 0 差异，分别组合的两个应用不再共用、同一个宿主实例交给两个应用时切换中的登录照旧完成，28 个变异全在推送上被抓；6 条应改都在文档、已并入 design §0～§5（rfc305 登记 daemonStart、绑定名统一为 `oidcLoginFlows`、bootstrap 字段类型从作用域推出、守卫钉住两处路由调用的实参、“随应用启停”记为有意的偏离）。
 - **本 RFC**：identity-access 的 OIDC 登录流程表（`oidc/flow.ts` 的模块级 Map）改为工厂，每次守护进程启动造一次、作为宿主级服务（同 `secretBox`）交到起始与回调路由；`pending` 少 5 条。
 - **裁定**：不按应用造（调研的首选）——那会让 RFC-349 提供方切换中途的登录作废（以隔离为名收缩既有能力）；宿主级既消掉模块状态、又保留切换中的登录连续性。

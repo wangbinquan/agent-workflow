@@ -1,7 +1,6 @@
 # RFC-698 OIDC 登录流程表归守护进程实例（RFC-294 S20 第二族：identity-access）
 
-- **状态**：In Progress（2026-12-12：设计门通过〔整批模拟；一个应用内两个引擎 0 差异，分别组合的两个应用不再共用、同一个宿主实例交给两个应用时切换中的登录照旧完成；6 条应改都在文档、已并入，design §5〕；待集中验证与实现门）。Draft 时的记载：2026-12-11：调研完成〔只读 subagent，HEAD `aa9f2c573`〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为
-  已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能）。
+- **状态**：Done（2026-12-15；实现提交 `33ada77f`，换基到 `c7888cd7` 之上；设计门、集中验证与换基复验、实现门见 design §5–§7，CI 与 RFC-294 R35 的对照见 §8）。CI：exact SHA `33ada77f` 的主 CI run 49687835880（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 49687835728 与 CI timing refresh 通过；同 SHA 的 maintenance-soak-nightly：推送触发的 run 49687835756 被随后按时排起的同 SHA run 49688086782 取代（cancelled），后者 Maintenance 100-client nightly 通过。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S20（模块级服务状态归实例）。第一族是 RFC-697（collaboration 的追问在途表）；本 RFC 是第二族
   （identity-access）。
 
