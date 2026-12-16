@@ -1,7 +1,7 @@
 # RFC-294 实施路径：从散点 services 到分层 bounded contexts
 
 > **2026-12-13 当前入口 · In Progress**。本次修订 D11，新增 D21～D24、C14～C16、AC-15～AC-18。
-> S20 已于 2026-12-16 完成（RFC-711 收最后一族，R40 的普查口径 `43616370` 入库）；接着按 [§5](#5-依赖顺序) 的 P1 排期，按 [§7](#7-验证栈) 取证，按 [§8](#8-全计划完成判据) 关闭。
+> S20 已于 2026-12-16 完成（RFC-711 收最后一族，R40 的普查口径 `43616370` 入库）；P1 的切换丢写第一批 RFC-712 同日 Done（`da651cdf`），第二批 RFC-713；接着按 [§5](#5-依赖顺序) 的 P1 排期，按 [§7](#7-验证栈) 取证，按 [§8](#8-全计划完成判据) 关闭。
 > 已关闭后继及其证据保留在 §1.2。本次只修订目标，不重置 §0 第 10 条的对账周期。
 >
 > **2026-12-16 独立对账**（[review-2026-12-16](./review-2026-12-16.md)，第 20 个后继 RFC-710 收口时到期）：S17 Done 复核成立；S15 记 Done，恢复与维护一族裁定为效应恢复协议（R39）；
@@ -313,6 +313,7 @@
 | S20 第六族 | [RFC-710](../RFC-710-materializing-spaces-host-instance/proposal.md) | platform/workspace 的物化租约归宿主实例：`materializingSpaces.ts` 的模块级表改为工厂 `createMaterializingSpaces`，每个部署配置造一次、放进宿主状态组 `hostState.materializingSpaces`（RFC-709 立），配置自己的维护谓词用同一个实例；会话的维护快照、任务执行包（准备输入与路由工作区的两种准备）、source-control 的物化器 / 准备桥 / scratch 效果 / 仓库准备 / 托管工作区收实例，worker realm 各一张不写的表；同一个守护进程的源与候选共用（同一个应用 home）；`module-singleton-exceptions.json` 的 `pending` 8 → 7；实现 `6260c604`（集中验证在共享 main 上；exact SHA 的 CI 红在一处前端跨用例泄漏，不归本 RFC，见其 design §8） | `rfc710-materializing-spaces-host-instance-boundary`（只读源码；无模块状态、五处构造、每层必填无兜底、租约取放的位置、任务镜像的清理、表只以本名经 13 处锚定的交接流转、负对照，已登记 guard-manifest）、`rfc710-materializing-spaces-two-applications`（同宿主共用、分别组合的配置隔离、接管与 409、表的单元用例）、`rfc709-start-command-host-state`（经真实 `startCommand` 的提供方切换）；设计门与实现门在两个引擎上对 HEAD 对拍（一个守护进程内 0 差异），按应用会收窄保护、宿主级不加持久认领就够；覆盖：全仓——`rfc546`、RFC-673 普查、新守卫的交接计数；指定文件——两个测试；AC-15 的对照见其 design §8 |
 | — | **2026-12-16 对账**（[review-2026-12-16](./review-2026-12-16.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 | S20 第七族 | [RFC-711](../RFC-711-task-execution-runtime-instances/proposal.md) | task-execution 的三个模块级对象归实例：评审改写队列改为工厂 `createTaskReviewMutationQueue`，每个应用在任务执行包里紧挨执行许可登记表造一次（维护 worker 图自己一份），以 `reviewMutationQueue` 交到驱动接管、引擎的终态取消、取消槽、子任务生命周期、源终止与会话 / HTTP 的参与方绑定（collaboration 的评审锁）；属主心跳表收进 `createTaskDriverLifecyclePort`（每个应用一个端口），端口的 `stop` 由任务执行后台的终态停止 / 关闭在排空驱动之后调用；脚本依赖的在途构建表由 `standaloneSelections` 每个配置造一次、交给配置自己的运行选择（不进 `hostState`，R42），任务镜像每条命令一份；`module-singleton-exceptions.json` 的 `pending` 7 → 0、`rfc546` 的开放后继清空——**S20 完成**（R40 的普查口径 `43616370` 下普查与账本逐条相等）；实现 `b86b5040`（集中验证在共享 main 上；CI：exact SHA 的主 CI run 49804775764 第 1 次尝试 26 个作业通过，唯一未过的 macOS e2e 没分到 runner、0 步取消（环境类，R31，不归本 RFC，未重跑），汇总作业随之红；后继 `43616370` 的 run 49805749925 全绿（后继证据）） | `rfc711-task-execution-runtime-instance-boundary`（只读源码；无模块状态、恰好的构造点、每个使用方的交接锚点、心跳启停位置与端口 `stop` 只在排空之后、字段必填无兜底、换名与别名检查、负对照，已登记 guard-manifest）、`rfc711-task-execution-runtime-two-applications`（两个引擎：队列只挡本应用的评论 / 决定 / 取消 / 接管与引擎的终态取消、心跳各管各的且后台停止时全停、构建表按配置共享与隔离、队列与构建表的单元语义）、`rfc709-start-command-host-state`（经真实 `startCommand`：两个提供方会话同一个运行选择）；设计门与实现门在两个引擎上对 HEAD 对拍（一个守护进程内 0 差异、两个应用之间恰好三处预期差异），实现门 31 个变异修补后全在推送上被抓（`startCommand` 接错由启动测试抓）；覆盖：全仓——`rfc546`、RFC-673 普查（R40 口径）、新守卫的构造与交接计数；指定文件——两个测试；AC-15 的对照见其 design §8 |
+| P1 切换丢写（第一批） | [RFC-712](../RFC-712-provider-switch-after-reply-work/proposal.md) | 提供方切换的冻结覆盖应答之后仍写库的工作（review-2026-12-16 F52、R43）：每个应用一个工作准入（platform 原语，应用组合造），冻结改为拒新 → 关准入 → 同一期限里等业务请求与应用工作 → 暂停句柄（两段失败恢复）；MCP 工具执行与审计在准入里排空、`watch_task` 提前返回；webhook 入站拆准备与记账，冻结中（以及暂存非空时）验签后写进宿主级暂存、答 200 `deferred`，由提供服务的应用按到达顺序经正常入站重放（跳过限流、按投递 id 去重、记不了账的移进 `failed/`）；通知、`nudge`、端点最近投递与工作区收尾经准入；daemon 层中断时 `runScope` 等在途节点结算、代理节点记 `interrupted`；单一维护控制请求分类；实现 `da651cdf`（集中验证在共享 main 上；exact SHA 的 CI 红在一个导入闭包与改动无交集的 PostgreSQL 超时与 macOS 无 runner，环境类，见其 design §9） | `rfc712-application-work-admission`、`rfc712-provider-switch-after-reply-work`（两个引擎：语句记录器断言 `frozen` 之后源库 0 写，MCP / webhook / 通知 / 节点 / 收尾）、`rfc712-webhook-spool`（有序、写入在途、隔离、原子写）、`rfc712-mcp-tool-execution`、`rfc712-task-execution-drain`、`rfc712-application-work-guard`（已登记 guard-manifest）、`rfc712-real-provider-switch`（真实源应用与迁移准入，到达 `accepting-writes`；负对照以 `sqlite-source-mutated` 失败；迁移层）；设计门 27 个变异抓 26 个、实现门 59 个变异修补后全在推送上被抓；覆盖：指定文件；AC-15 的对照与缺口见其 design §9 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -1612,7 +1613,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 | 优先级 | 责任与范围 | 交付次序 |
 | --- | --- | --- |
 | P1（已完成） | S20 收口 | 2026-12-16 完成：RFC-711 Done（`b86b5040`），R40 的普查口径入库（`43616370`）；S15 已于同日对账记 Done（恢复与维护一族为效应恢复协议，R39） |
-| P1 | 提供方切换覆盖应答之后仍写库的工作（review-2026-12-16 F52、R43） | owner：system-operations 的提供方切换一族（RFC-349 线）的新后继。范围：HTTP 应答之后仍在跑、会写库的工作——流式 MCP 工具、webhook 派生、澄清追问生成、源上的 intent 轮次；先盘点，再逐项定排空、取消或交接。证据见 `docs/audit-backlog.md` 的切换丢写一条。它关闭前 AC-15 不整体核销（D24） |
+| P1 | 提供方切换覆盖应答之后仍写库的工作（review-2026-12-16 F52、R43） | owner：system-operations 的提供方切换一族（RFC-349 线）的新后继。范围：HTTP 应答之后仍在跑、会写库的工作——流式 MCP 工具、webhook 派生、澄清追问生成、源上的 intent 轮次；先盘点，再逐项定排空、取消或交接。证据见 `docs/audit-backlog.md` 的切换丢写一条。它关闭前 AC-15 不整体核销（D24）。2026-12-16：第一批 RFC-712 Done（`da651cdf`：工作准入、MCP、webhook 暂存与有序重放、通知、任务执行的节点结算与收尾）；第二批 RFC-713（请求发起的长工作、SQLite `query_only` 防线、切换后回滚的进程内重建） |
 | P1 | 事务重放、投递与外部动作恢复 | 先按 §7 复用 S16 / RFC-653、W3、S7 与任务执行已有证据，缺口由相应 owner 的后继补齐。W9-E 优先设计，生产切换避开发版窗口，托管部分与 RFC-370 对齐 |
 | P2 | W9-C2、S21、W5、W4-E5 / E8 | W9-C2 与 S21 避开共同入站文件。W5 与 E5 一起切换快照合同，E8 收编兼容岛。复杂用例随对应后继评估，不按文件另起搬迁波次 |
 | 收口 | W9-D | 前置全部通过再核销，含顶层目录去向、计数、兼容入口、code map、测试边界裁决和守卫退役证据 |
@@ -1771,7 +1772,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 | 物理恢复与诊断（AC-17，W9-E / W9-C2） | checkpoint、stage、replace、verify 分别中断，覆盖成功、失败、重启与接管 | 按 provider 能力核对恢复代次、可用数据与失败回退。未验证完成不能报恢复成功。由命令或作业追至失败阶段、实例、代次、动作和投递，区分重试与重复投递 |
 
 2026-12-16 对账（F52、R43）：S20 第一～六族的对象都在内存里，没有一族对“交接与停止”举证；RFC-711 的驱动心跳表补“后台停止时计时器全部停下”的证据（已补：`rfc711-task-execution-runtime-two-applications` 里 B 的后台终态停止停掉它端口持有的全部心跳——含一个从未释放的驱动——A 的照旧，两个引擎；端口的 `stop` 只在排空之后，由守卫 ④ 锁定）。“切库后失败”与
-“应答之后仍写库的工作”（切换丢写）由 §5 的 P1 新后继承接（§0 第 13 条），它关闭前 AC-15 不整体核销。
+“应答之后仍写库的工作”（切换丢写）由 §5 的 P1 新后继承接（§0 第 13 条），它关闭前 AC-15 不整体核销。第一批 RFC-712（`da651cdf`）已收 MCP、webhook、通知、节点结算与收尾：冻结之后源库 0 写（两个引擎），真实的两库切换到达 `accepting-writes`；第二批 RFC-713。
 
 共用业务用例在真实 SQLite 和 PostgreSQL 上比较最终可观察结果。针对可重试入口分别制造写争用或可重试事务冲突，
 保留 PostgreSQL 普通事务在会话层不自动重试的对照。共用行为另用可控回放验证首次尝试已执行到目标写点，不能仅证明开始事务前发生过等待。

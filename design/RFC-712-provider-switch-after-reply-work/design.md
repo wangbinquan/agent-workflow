@@ -229,3 +229,12 @@ applicationWork: {mcp-tool: 1}}` 的可重试失败、源重开；webhook → 20
 - **确定性**：6 个行为文件加真实切换在负载下（3 个并发运行加 4 个占满 CPU 的进程，10 核负载约 11）两个引擎重复 15 次 1,110 / 0；真实切换正向 4.9～6.6 秒到达 `accepting-writes`，负对照 15 / 15 以
   `sqlite-source-mutated` 失败。
 - **修补与复验**（本会话，共享 main）：施加实现门的补丁（7 个文件 +278 / −7：S-1、S-2、S-3、N-1，guard-manifest 随改）；N-4、N-5、N-6 本会话修（N-5 加两条用例）。按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫、RFC-712 的全部测试、webhook / MCP / watch / rfc349 套件与集中验证时失败过的四个文件，共 419 个文件（SQLite，`--isolate --randomize`）3,364 过 / 19 跳 / 0 败，真实 home 无残留；PostgreSQL（两个引擎）75 个文件 1,341 / 0（其中 PostgreSQL 用例 552 个，0 跳过）；tsgo、ESLint、prettier、`lint:promises`、池都过，guard-manifest 498 行与 `wc -l` 相符。
+
+## 9. CI 与 AC-15 的证据（2026-12-16）
+
+- **CI**：exact SHA `da651cdf` 的主 CI run 49859283147（完整档）第 1 次尝试**红**——25 个作业通过（后端四分片、迁移 7 / 8 个分片、真实 PostgreSQL、前端两分片、lint / 类型检查 / 格式、静态检查、ubuntu 与 windows 的二进制构建、Playwright e2e ubuntu 四分片与 windows 两分片）、3 个按档跳过、1 个失败、1 个取消，汇总作业 `CI required` 随之红。**都不归本 RFC**：迁移分片 5/8 的 `rfc602-code-history-index-upgrade`〔postgresql〕“version 3 upgrades to head…”超出 60 秒用例时限（61.4 秒；同文件 version 2 用了 43.4 秒，整文件 154.5 秒，计时表记 121 秒——runner 慢约 28%；其后“RFC-395 fixture connection is closed”是超时的连带），该用例的静态导入闭包（261 个后端文件）与本提交改动的 82 个后端文件无交集，属 `docs/audit-backlog.md` 环境性红格里“PostgreSQL / macOS 的时限类”；macOS Playwright e2e 没分到 runner（0 步、空 runner 名，17:27:37 排队、17:42:38 取消，整 15 分钟），属“macOS 作业没分到 runner”一类——两类的 owner 都未指定（RFC-294 review R31），已记入该条。未重跑、不以重跑转绿为据。本 RFC 的真实两库切换用例在迁移层通过（正向 7.1 秒、负对照 1.7 秒）。同 SHA 的 windows-platform run 49859283029、integration-opencode run 49859282666 与推送触发的 maintenance-soak-nightly run 49859282537 通过。后继证据：下一个完整档提交的 CI（届时补记）。
+- **AC-15**（RFC-294 plan §7.1）：
+  - 交接与停止（本批）：冻结之后源库 0 写——MCP 工具与审计排空、`watch_task` 提前返回；webhook 冻结中暂存，重开或接管之后恰好一次、按到达顺序重放（S1，含写入在途）；通知排空或交给事件中心恰好一次；脚本与代理节点在暂停返回前结算并记
+    `interrupted`；收尾经准入（两个引擎的行为用例，`rfc712-provider-switch-after-reply-work` 等）。真实的两库切换到达 `accepting-writes`，负对照以 `sqlite-source-mutated` 失败（`rfc712-real-provider-switch`，迁移层）。
+  - 切库后失败：不在本批——第二批 RFC-713（连同切换之后即时回滚的进程内重建）。
+  - **缺口**：请求发起的长工作（RFC-713）；排空超时的在途细节不进存下的失败（实现门 N-2）；提供方切换的暂停无上限（§5）。在它们关闭之前 AC-15 不整体核销（RFC-294 D24）。

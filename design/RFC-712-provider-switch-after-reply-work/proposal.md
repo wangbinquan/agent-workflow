@@ -1,6 +1,6 @@
 # RFC-712 提供方切换的冻结覆盖应答之后仍写库的工作（第一批：应用工作准入、MCP 与 webhook、任务执行的排空）（RFC-294 P1，R43 后继）
 
-- **状态**：In Progress（2026-12-16：设计门通过〔在 `6cc99293b` 上整批模拟；两个引擎上每一类写都不再落到冻结的源库，真实的 SQLite → PostgreSQL 切换走完、去掉准入则以 `sqlite-source-mutated` 失败；4 条应改〔暂存非空时它是唯一的有序写者、MCP 审计不受写窗口约束、重放跳过限流且只在记了账之后删除、两处分离写进准入〕与 9 条细项已并入，design §6〕）。Draft 时的记载：调研完成〔只读 subagent，origin/main `436163708` 的后端代码；MCP 与 webhook 的缺口在两个引擎上实测复现〕。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+- **状态**：Done（2026-12-16；实现提交 `da651cdf`；设计门、集中验证（共享 main）与实现门见 design §6–§8，CI 与 AC-15 的对照见 §9）。CI：exact SHA 的主 CI run 49859283147 第 1 次尝试 25 个作业通过，迁移分片 5/8 一个与本提交无关的 PostgreSQL 用例超时（导入闭包与改动无交集，环境类）、macOS e2e 没分到 runner（环境类，R31），未重跑。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §5 的 P1“提供方切换覆盖应答之后仍写库的工作”（review-2026-12-16 F52、R43；owner 为 system-operations 的提供方切换一族〔RFC-349 线〕的新后继）
   与 §7.1 AC-15 的“交接与停止”“切库后失败”；[RFC-349](../RFC-349-postgresql-provider-one-click-migration/design.md) design §11.2 与不变量 I6（冻结要排空 HTTP / MCP / worker / scheduler / outbox / apply / maintenance 的当前写）。
   证据：`docs/audit-backlog.md` 的“提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作”一条。本 RFC 是该后继的第一批，第二批为 RFC-713（§3）。

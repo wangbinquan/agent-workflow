@@ -51,7 +51,7 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
-2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。其后 RFC-711 提交 `b86b5040` 的 run 49804775764（完整档）：macOS Playwright e2e 分片 1/1 没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned、汇总作业 `CI required` 随之红，其余 26 个作业全过；未重跑，以后继提交的 CI 作后继证据。
+2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。其后 RFC-711 提交 `b86b5040` 的 run 49804775764（完整档）：macOS Playwright e2e 分片 1/1 没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned、汇总作业 `CI required` 随之红，其余 26 个作业全过；未重跑，以后继提交的 CI 作后继证据。RFC-712 提交 `da651cdf` 的 run 49859283147（完整档）：迁移分片 5/8 的 `rfc602-code-history-index-upgrade`〔postgresql〕“version 3 upgrades to head…”超出 60 秒用例时限（61.4 秒；同文件 version 2 用了 43.4 秒，整文件 154.5 秒，计时表记 121 秒——runner 慢约 28%；其后的“RFC-395 fixture connection is closed”是超时的连带），该用例的静态导入闭包（261 个后端文件）与该提交改动的 82 个后端文件无交集；同一 run 的 macOS Playwright e2e 没分到 runner（0 步、空 runner 名，17:27:37 排队、17:42:38 取消）。未重跑，以后继提交的 CI 作后继证据。
 
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
 
@@ -87,7 +87,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 待办：让在途值由 SQL 决定（例如 `in_flight_turn_id = CASE WHEN in_flight_turn_id = $turn THEN NULL ELSE in_flight_turn_id END`，预算同理按行内当前值计算），或在结算事务里锁会话行（`FOR UPDATE`）；补 PostgreSQL 上
   两次结算重叠的用例。
 
-## 提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作，冻结后它们仍可写源库（2026-12-15，RFC-706 设计门顺带发现，未修）
+## 提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作，冻结后它们仍可写源库（2026-12-15，RFC-706 设计门顺带发现；2026-12-16 RFC-712 修第一批，余项归 RFC-713）
 
 - 现象：迁移准入只把业务请求计到 `next()` 返回应答为止（`packages/backend/src/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts:312-320`）；`/api/mcp` 在工具跑完之前就返回流式应答
   （`platform/mcp/server.ts:249-256` 的注释写明 `handleRequest` 在应答头就绪时返回、正文是传输层还在写的流），工具经 `platform/operations/boundOperationInvoker.ts` 直接执行、不过会话的门
@@ -101,6 +101,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   **2026-12-16 定 owner**（RFC-294 对账 review-2026-12-16 F52、R43）：RFC-294 plan §5 的 P1 新后继（system-operations 的提供方切换一族），范围扩到“HTTP 应答之后仍在跑、会写库的工作”——流式 MCP 工具、webhook 派生、澄清追问的后台生成（`modules/collaboration/application/clarifyFollowup.ts:233`）、源上的 intent 轮次；先盘点再逐项定排空、取消或交接。它关闭前 AC-15 不整体核销；本条只作证据（plan §0 第 13 条）。
 - 待办：让冻结覆盖流式 MCP 工具与 webhook 入站派生的工作（例如计到工具与流结束、冻结期间拒收 `/webhooks/...` 或把通知延到恢复之后），补“冻结后无源库写入”的双引擎用例；运行时测试目录的键要能区分源与候选
   （或割接时由源侧先收尾）。
+- **2026-12-16 RFC-712（`da651cdf`）修了第一批**：MCP 工具执行与审计在应用工作准入里排空（`watch_task` 提前返回）；webhook 入站在冻结中验签后暂存、重开或切换之后按到达顺序重放；通知、端点最近投递与 `nudge` 经准入；任务执行的节点结算与工作区收尾在暂停返回之前，代理节点记 `interrupted`。两个引擎的用例与真实的两库切换用例证明冻结之后源库 0 写。余下：请求发起的长工作（intent 轮次、澄清追问、变更叙述、设计辅助、使命驱动与终态观察、批量导入、工作组延迟续跑、运行时测试与其目录的键、统计标记）与 SQLite `query_only` 防线——RFC-713（RFC-294 plan §5 P1）。
 
 ## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
 
