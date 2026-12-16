@@ -38,6 +38,12 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
+## 2026-12-15 RFC-706 S20 第四族：resource-catalog 的操作协调器、代理启动保留与资源包应用锁归应用实例（Draft；`design/RFC-706-resource-operations-instances/`）
+
+- **本 RFC**：四个对象按应用（MCP 协调器在 `composeDaemonApplication`，插件协调器与代理启动保留在资源目录包，应用锁进引擎）；`pending` 少 7 条、`resource-operations` 族清零。
+- **裁定**：按应用——持有者都是请求或作业节拍作用域、冻结时排空，那一刻对象为空，没有跨切换完成的东西；物理资源（插件代次目录、`mkdtemp`、按会话的运行时测试目录）不共享可变目标，资源包应用由持久认领互斥（RFC-294 design §10.4 “共享资源另判”）。能力影响：无（跨应用的耦合都落在两个独立的库上）。按 R35 写了 C14 的状态归属表与 AC-15 的正反场景。
+- **编号**：调研时暂用 RFC-700，三天暂停期间 RFC-700～705 被其他会话占用，改为 RFC-706。叠在 RFC-699 之后。
+
 ## 2026-12-12 RFC-699 S20 第三族：intent 的轮次状态与应用锁归应用实例（Draft；`design/RFC-699-intent-turn-activity-instance/`）
 
 - **本 RFC**：intent 的轮次并发信号量（名额 2）与中止表改为工厂、每个应用造一次，应用锁挪进引擎；`pending` 少 8 条（叠在 RFC-698 之后 25 → 17）。
