@@ -1,6 +1,6 @@
 # RFC-707 技术设计 · 任务执行与恢复的回归防护
 
-[提案](./proposal.md) · [实施计划](./plan.md) · [RFC-294 目标架构](../RFC-294-backend-layered-target-architecture/design.md)
+[提案](./proposal.md) · [实施计划](./plan.md) · [验收记录](./acceptance.md) · [RFC-294 目标架构](../RFC-294-backend-layered-target-architecture/design.md)
 
 ## 1. 设计原则和现有边界
 
@@ -8,7 +8,7 @@
 
 按 RFC-294 的 §4、§5、§10、§11，任务状态、继续执行意图、恢复选择和恢复历史仍由 `task-execution` 负责。`collaboration` 的人工门工作程序只接它能解释的请求，工作组通过已有事务参与者提交。装配沿用 bootstrap 和现有测试应用。生产链路仍为 TaskEngine → WrapperRuntime → NodeExecutor → ExecutionKernel。禁止为测试引入跨模块内部调用、服务定位器、新常驻进程或生产故障开关。
 
-唯一拟议的生产改动在任务执行模块的恢复读取端口、持久化投影和应用层事件写入。其他工作限于测试、测试夹具、能力账本和 CI 证据校验。测试时钟、收件文件、故障屏障与实例均由单条用例创建和释放。没有新增进程级状态、表、迁移、外部 API 或架构豁免。本次演进让恢复规则使用端口返回的任务事实，后续恢复调度策略仍归原模块。
+唯一的生产改动在任务执行模块的恢复读取端口、持久化投影和应用层事件写入。其他工作限于测试、测试夹具、能力账本和 CI 证据校验。测试时钟、收件文件、故障屏障与实例均由单条用例创建和释放。没有新增进程级状态、表、迁移、外部 API 或架构豁免。本次演进让恢复规则使用端口返回的任务事实，后续恢复调度策略仍归原模块。
 
 ## 2. AC-01 · 证明用例真的存在且执行
 
@@ -84,7 +84,7 @@ bun run e2e -- --project=chromium --workers=1 --retries=0 --reporter=list e2e/cl
 
 `infrastructure/taskRecoveryOperations.ts:704–741` 按任务 ID 合并两类候选。普通任务因服务重启而中断。另一类任务仍为 `awaiting_human`，已经回答的澄清继续节点为 `interrupted`。原投影未带任务状态。`application/recovery/autoResume.ts:147,178` 在准备重试和普通恢复两路都写固定前值。详情由 `GET /api/tasks/:id/recovery-events` 返回。原有 `rfc187-clarify-continuation-revival.test.ts:148–173` 检查选择，`rfc108-recovery-events.test.ts:74–84` 检查事件记录，两者尚未覆盖此次矛盾。
 
-提议将事件定义为**这一轮恢复选择依据的任务状态**。以任务 ID 去重保留下来的候选为准，不能拿节点状态代替任务，也不在回调结束后反查任务当前值。
+本次将事件定义为**这一轮恢复选择依据的任务状态**。以任务 ID 去重保留下来的候选为准，不能拿节点状态代替任务，也不在回调结束后反查任务当前值。
 
 1. `application/ports/taskRecoveryOperations.ts` 的 `TaskRecoveryAutoResumeCandidate` 增加只读任务状态，仅允许上述两种。持久化端口的两路查询一并带回任务状态，按类型收窄，不允许用默认 interrupted 掩盖缺失值。所有生产装配与测试替身同时更新。
 2. 准备和普通恢复成功处使用该次选定状态写入既有 `beforeJson.status`。保留当前 `after` 的派发目标含义、原因、时间及既有字段，避免把派发成功解释为实际执行完成。无返回值的 resume 端口无法证明事务提交瞬间的前值，本提案不宣称能还原该时刻。

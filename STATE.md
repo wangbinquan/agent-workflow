@@ -1,4 +1,7 @@
-## 2026-12-15 进行中 RFC · [RFC-707 任务执行与恢复的回归防护](design/RFC-707-task-recovery-regression-coverage/proposal.md)（Draft，设计门复核通过，待排期，未开始实现）
+## 2026-12-15 [RFC-707 任务执行与恢复的回归防护](design/RFC-707-task-recovery-regression-coverage/proposal.md)（Done）
+
+- 实现 `f88417f69` 按入选任务状态写入恢复事件，覆盖双库交接、范围与额度、重启六格和 G1 至 G4。`b9c2de8bb` 补齐 CI 接线并隔离后台测试调用。[完整 CI](https://github.com/wangbinquan/agent-workflow/actions/runs/49711238197) 通过，双库各 11 个业务用例、Chromium 21 个必跑场景均已核对，见[验收记录](design/RFC-707-task-recovery-regression-coverage/acceptance.md)。
+- 工作流分片澄清保留 `HUMAN-02` 欠项。服务存活时首次驱动失败后，三种工作组四个扫描周期未见接手，已[单独登记](design/RFC-707-task-recovery-regression-coverage/first-wake.md)。
 
 ## 2026-12-15 RFC-705 后 RFC-704 CI 第五波零防护降级二进制瘦身、全链路调度与深度用例合并（Done；`69b8b871a` / `1172cde2a`；`design/RFC-705-ci-wave5-binary-slim-scheduling-and-consolidation/`）
 
