@@ -33,7 +33,7 @@ export interface TaskQuestionSummary {
   sealed: boolean
 }
 
-export type DecisionBarrierKind = 'review' | 'clarify' | 'questions'
+export type DecisionBarrierKind = 'review' | 'clarify' | 'questions' | 'room'
 
 export interface DecisionBarrierMarker {
   kind: DecisionBarrierKind

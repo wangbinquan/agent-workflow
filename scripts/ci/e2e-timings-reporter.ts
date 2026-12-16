@@ -1,3 +1,4 @@
+import { capabilityScope, checkFullDiscovery, executionEvidence } from './e2e-capability-evidence'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type {
@@ -135,8 +136,11 @@ export default class E2ETimingsReporter implements Reporter {
   private readonly configuredRepoRoot: string | undefined
   private runtimeToCanonical = new Map<string, string>()
   private selectionError: string | undefined
+  private required = new Map<string, string>()
 
-  constructor(options: { planPath: string; repoRoot?: string }) {
+  private readonly capabilityTier: string | undefined
+  constructor(options: { planPath: string; repoRoot?: string; capabilityTier?: string }) {
+    this.capabilityTier = options.capabilityTier ?? process.env.AW_E2E_CAPABILITY_TIER
     this.plan = parseE2EShardPlan(JSON.parse(readFileSync(options.planPath, 'utf8')))
     this.collector = new E2ETimingCollector(selectedE2ETests(this.plan))
     this.configuredRepoRoot = options.repoRoot
@@ -156,6 +160,17 @@ export default class E2ETimingsReporter implements Reporter {
       })
       this.runtimeToCanonical = runtimeToCanonical
       assertE2ERuntimeSelection(this.plan, canonicalIds, config)
+      const scope = capabilityScope(this.capabilityTier, this.plan)
+      if (scope === 'pr') {
+        this.required = checkFullDiscovery(this.resolveRepoRoot(config), scope, this.plan.tests)
+        for (const test of suite.allTests()) {
+          const key = this.required.get(runtimeToCanonical.get(test.id)!)
+          if (!key) continue
+          const project = test.parent.project()?.name
+          if (!project || !/^chromium(?:-tier-[0-3])?$/.test(project))
+            throw new Error(key + ' unexpected project ' + project)
+        }
+      }
     } catch (error) {
       // Playwright catches reporter callback exceptions. Explicitly return a
       // failed result in onEnd so a missing/duplicate selection cannot go green.
@@ -177,8 +192,18 @@ export default class E2ETimingsReporter implements Reporter {
   }
   async onEnd(result: FullResult): Promise<{ status: 'failed' } | void> {
     const output = process.env.AW_E2E_TIMINGS_OUTPUT
+    const snapshot = this.collector.snapshot()
+    if (!this.selectionError && this.required.size) {
+      try {
+        const results = new Map(snapshot.tests.map((t) => [t.id, t.results]))
+        for (const line of executionEvidence(this.plan, this.required, results))
+          console.log('Required E2E passed: ' + line)
+      } catch (error) {
+        console.error('Required E2E evidence: ' + String(error))
+        return { status: 'failed' }
+      }
+    }
     if (output && !this.selectionError) {
-      const snapshot = this.collector.snapshot()
       try {
         writeFileSync(
           output,

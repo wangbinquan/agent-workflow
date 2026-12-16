@@ -86,6 +86,8 @@ export interface TaskRecoveryBootSnapshot {
 }
 
 export interface TaskRecoveryAutoResumeCandidate {
+  /** Task at selection time. An interrupted continuation need not mean an interrupted task. */
+  readonly status: 'interrupted' | 'awaiting_human'
   readonly id: string
   readonly workgroupId: string | null
   readonly workgroupConfig: TaskWorkgroupConfig | null

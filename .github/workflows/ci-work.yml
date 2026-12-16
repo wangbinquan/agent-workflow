@@ -1339,7 +1339,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dist/agent-workflow-e2e-*
-          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'e2e/fixtures/recoveryBarrier.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
 
       - name: Cache compiled production + e2e binaries (full build path)
         id: prod-and-e2e-cache
@@ -1349,7 +1349,7 @@ jobs:
           path: |
             dist/agent-workflow-*
             !dist/agent-workflow-cli-*
-          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'e2e/fixtures/recoveryBarrier.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
 
       - name: Cache bun package downloads (slim)
         if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable == 'true'
@@ -1501,6 +1501,7 @@ jobs:
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
       AW_E2E_TIER: pr-full
+      AW_E2E_CAPABILITY_TIER: pr
     steps: &e2e-steps
       - uses: actions/checkout@v5
 
@@ -1722,7 +1723,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: dist/agent-workflow-e2e-*
-          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'e2e/fixtures/recoveryBarrier.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
 
       - name: Cache compiled production + e2e binaries (full build path)
         id: prod-and-e2e-cache
@@ -1732,7 +1733,7 @@ jobs:
           path: |
             dist/agent-workflow-*
             !dist/agent-workflow-cli-*
-          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+          key: prod-and-e2e-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'e2e/fixtures/recoveryBarrier.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
 
       - name: Cache bun package downloads (slim)
         if: steps.frontend-dist-valid.outputs.usable == 'true'

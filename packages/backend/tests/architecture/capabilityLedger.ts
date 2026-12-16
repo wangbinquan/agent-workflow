@@ -28,6 +28,8 @@ export type CapabilityStatus = 'gap' | 'covered-unverified' | 'covered'
 export interface CapabilityEvidence {
   readonly file: string
   readonly test: string
+  /** RFC-707: describe titles followed by the complete runtime leaf, without project/file. */
+  readonly expectedTitlePaths?: readonly (readonly string[])[]
 }
 
 export interface CapabilityRow {
@@ -146,6 +148,23 @@ export function tierWiringMismatches(ledger: CapabilityLedger): string[] {
 export function statusShapeViolations(ledger: CapabilityLedger): string[] {
   const bad: string[] = []
   for (const row of ledger.rows) {
+    for (const ev of row.evidence ?? []) {
+      const paths = ev.expectedTitlePaths
+      if (
+        paths !== undefined &&
+        (!ev.file.startsWith('e2e/') ||
+          !Array.isArray(paths) ||
+          paths.length === 0 ||
+          paths.some(
+            (path) =>
+              !Array.isArray(path) ||
+              path.length === 0 ||
+              path.some((part: unknown) => typeof part !== 'string' || !part.trim()),
+          ) ||
+          new Set(paths.map((path) => JSON.stringify(path))).size !== paths.length)
+      )
+        bad.push(row.id + ' ' + ev.file + ': invalid expectedTitlePaths')
+    }
     const hasEvidence = (row.evidence ?? []).length > 0
     const hasProse = (row.proseEvidence ?? []).length > 0
     if (row.status === 'covered' && !hasEvidence) {

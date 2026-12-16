@@ -144,7 +144,7 @@ export async function autoResumeInterruptedTasks(
           taskId: t.id,
           kind: 'auto-resume',
           reason: 'autoResumeOnBoot:repo-prep',
-          before: { status: 'interrupted' },
+          before: { status: t.status },
           after: { status: 'pending' },
           now: now(),
         })
@@ -175,7 +175,7 @@ export async function autoResumeInterruptedTasks(
         taskId: t.id,
         kind: 'auto-resume',
         reason: 'autoResumeOnBoot',
-        before: { status: 'interrupted' },
+        before: { status: t.status },
         after: { status: 'pending' },
         now: now(),
       })

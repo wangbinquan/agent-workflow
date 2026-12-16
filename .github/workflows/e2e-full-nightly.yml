@@ -131,6 +131,7 @@ jobs:
     # 但仍远小于 Actions 的六小时默认值——挂死必须以超时收场，不能占着 runner。
     timeout-minutes: 60
     env:
+      AW_E2E_CAPABILITY_TIER: nightly
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
     steps:
       - uses: actions/checkout@v5

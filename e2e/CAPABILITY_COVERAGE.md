@@ -13,23 +13,15 @@
 >   `test.skip(!RUN_VISUAL_REGRESSION)` 里，PR CI 的 Playwright 腿从不执行它；
 >   而它还用 `page.route` 把被测响应整个换掉，后端计算一行都没跑过。
 >
-> **权威判据已移交三份机器账本**（都在 `architecture/`，都由 RFC-317 的高水位机制
-> 管「只减不增」）：
+> **RFC-707 复核**　能力账本 843 项中 842 项有具名证据，1 项欠缺，未归一项为 0。
+> 任务执行模块负责的 `HUMAN-02` 仍缺工作流分片澄清。旧 `agent-multi` 组整体跳过。
+> 只有提问分片等待，回答后兄弟不重跑、原父节点聚合，并在 PR 档实际通过，才能销项。
+> `HUMAN-15` 验证工作组分片的界面切换，不能证明此行为。
 >
-> | 账本                         | 问的问题                                                   | 守卫                               |
-> | ---------------------------- | ---------------------------------------------------------- | ---------------------------------- |
-> | `e2e-endpoint-coverage.json` | `allRouteMeta()` 声明的端点里，哪些一次都没被任何 e2e 打到 | `rfc319-endpoint-coverage.test.ts` |
-> | `e2e-route-coverage.json`    | `router.tsx` 的前端路由里，哪些从未被真实加载过            | `rfc319-route-coverage.test.ts`    |
-> | `e2e-capability-ledger.json` | 每条用户面能力各自被哪条**具名**用例守着（证据须逐字可达） | `rfc319-capability-ledger.test.ts` |
->
-> 前两份的分子来自**运行期实测**（`e2e/route-journal.ts` 从 daemon 请求日志采集，
-> 由 `e2e-full-nightly` 驱动全量对账），不是静态扫描。第三份把「哪条用例守着哪条能力」
-> 从散文变成 `{file, test}`——用例改名或被删就红。
->
-> **2026-08-26**：能力账本的 gap 已清零——840 条全部指向具名证据。这不意味着「产品
-> 没有缺陷」，只意味着**每条能力都有一条会红的用例**；账本守着的是「用例还在、
-> 标题还对得上」，守不了「用例断言得够不够狠」。后者靠的是逐条落地时的变异实证
-> （注入→红→撤销→绿），记录在 RFC-319 的 `plan.md` 变更记录里。
+> `architecture/e2e-endpoint-coverage.json` 与 `architecture/e2e-route-coverage.json`
+> 由全量夜跑对账。`architecture/e2e-capability-ledger.json` 保留静态标题检查，
+> 按 PR 与夜间档分别对照 Chromium 发现结果。模板和重名项逐项指定完整标题路径。
+> 后端 Bun 证据单列。发现结果只能说明能收集，RFC-707 必跑项还要核对所属分片的最终执行结果。
 >
 > 逐条审计依据：`design/RFC-319-user-facing-e2e-coverage-hardening/findings.md`。
 >

@@ -1,3 +1,4 @@
+import { autoResumeInterruptedTasks } from '@/modules/task-execution/application/recovery/autoResume'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { composeGateContinuationSupport } from '@/modules/collaboration/composition'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
@@ -622,6 +623,44 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
       expect(fixture.distillRequests).toHaveLength(2)
     })
   }
+
+  // RFC-707 AC-05. Race the selection with an actual admission, and distinguish a
+  // duplicate wake's void receipt from an engine execution.
+  test('RFC-707 selected task changed to pending is refused, a duplicate wake cannot drive twice', async () => {
+    const appHome = home(),
+      fixture = taskBundleInput(harness, appHome),
+      bundle = fixture.compose()
+    const { taskId } = await seedBundleTask(harness, appHome, 'interrupted', false)
+    const deps = resumeDependencies(bundle, fixture)
+    const input = { taskId, runtime: { runConfig: { appHome } } }
+    let refused: unknown
+    const result = await autoResumeInterruptedTasks({
+      operations: bundle.recovery,
+      breaker: { maxPerWindow: 3, windowMs: 1000 },
+      async resume(id) {
+        await patchTaskFixture(harness.db, { id }, { status: 'pending' })
+        try {
+          await prepareResumeTaskProjection(deps, input)
+        } catch (error) {
+          refused = error
+          throw error
+        }
+      },
+    })
+    expect(refused).toMatchObject({ code: 'task-not-resumable' })
+    expect(result).toEqual({ resumed: [], skipped: [taskId] })
+    expect(await bundle.recovery.listEventsForTask(taskId, 50)).toEqual([])
+    await patchTaskFixture(harness.db, { id: taskId }, { status: 'interrupted' })
+    const prepared = await prepareResumeTaskProjection(deps, input)
+    const drive = () =>
+      drivePreparedTaskResume(deps, input, { schedulerDriver: fixture.schedulerDriver }, prepared, {
+        completionMode: 'await-settle',
+      })
+    await drive()
+    expect(fixture.driven).toHaveLength(1)
+    expect(await drive()).toBeUndefined()
+    expect(fixture.driven).toHaveLength(1)
+  })
 
   test('root resume reads live session configuration after admission and preserves deferred recovery ordering', async () => {
     const appHome = home(),

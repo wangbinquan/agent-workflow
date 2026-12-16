@@ -572,6 +572,24 @@ async function buildDaemonBinary(input: {
     },
     compile: { outfile: input.outfile },
     files: { [generatedPath]: input.generatedContents },
+    // RFC-707. Only the E2E executable substitutes the two composition imports.
+    // The fixture delegates to the original factories with instrumented input ports.
+    plugins: input.e2e
+      ? [
+          {
+            name: 'room-commit-before-wake',
+            setup(build) {
+              build.onResolve(
+                {
+                  filter:
+                    /^\.\.\/application\/(drive\/roomContinuation|humanGateContinuationWorker)$/,
+                },
+                () => ({ path: join(repoRoot, 'e2e', 'fixtures', 'recoveryBarrier.ts') }),
+              )
+            },
+          },
+        ]
+      : [],
   })
   if (!result.success) {
     for (const log of result.logs) process.stderr.write(`${String(log)}\n`)

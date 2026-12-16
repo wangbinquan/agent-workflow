@@ -1,6 +1,21 @@
+import { openReadonlySqliteDatabase } from '@/platform/persistence/sqlite/readonlySqliteDatabase'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { __resetRecoveryCountersForTest } from '@/platform/health/recoveryCounters'
+import { createReviewDecisionCommand } from '@/modules/collaboration/infrastructure/reviewDecisionCommand'
+import { autoResumeInterruptedTasks } from '@/modules/task-execution/application/recovery/autoResume'
+import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
+import { buildActor } from './helpers/auth/actor'
+import { createTestDb } from './helpers/testDatabase'
+import { REVIEW_OWNER, seedReviewRound } from './helpers/reviewDecisionFixture'
+import { ROOM_GOLDEN_USERS, seedRoomGoldenWorld } from './helpers/workgroupTaskRoomGoldens'
+import { composeTestWorkgroupTaskRoom } from './helpers/workgroupTaskRoom'
+import { loadWorkgroupTaskState } from './helpers/legacyWorkgroupState'
+import { recovery } from './helpers/recoveryAdministration'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
-import { o2Ports } from './helpers/o2Closure'
+import { o2Ports, withO2Closure } from './helpers/o2Closure'
 // RFC-333/RFC-375 — pending continuations recover through the live managed worker.
 import { nodeRunFixture, readNodeRunFixtures, readTaskFixtures, taskFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -12,7 +27,7 @@ import {
 } from '@/modules/collaboration/application/humanGateContinuationWorker'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
@@ -288,4 +303,181 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
     ])
     expect(await db.select().from(taskExecutionIntents)).toEqual(before)
   })
+})
+
+// RFC-707 AC-02. Three committed decisions in one database have the same intent
+// kind. Recovery must preserve the review and retire the two request-owned wakes.
+afterEach(() => __resetRecoveryCountersForTest())
+
+function owner(id: string) {
+  const actor = buildActor({
+    source: 'session',
+    user: { id, username: id, displayName: id, role: 'user', status: 'active' },
+  })
+  return { ...actor, userId: id } as unknown as DirectAuthenticatedAuthority
+}
+
+const pending =
+  "SELECT i.id FROM task_execution_intents i JOIN tasks t ON t.id = i.task_id WHERE i.kind = 'gate-continuation' AND i.state = 'pending' AND t.status = 'pending'"
+
+async function handoff(db: PersistenceDb, readCommitted: () => Promise<string[]>) {
+  const operations = recovery(db)
+  const { taskExecutionIntents } = tablesOf(db)
+  const intents = () => db.select().from(taskExecutionIntents)
+  const task = async (id: string) => (await readTaskFixtures(db, { id }))[0]!
+  await seedRoomGoldenWorld(db)
+  const review = await seedReviewRound(db)
+  try {
+    const gate = 'task-gate',
+      graph = 'task-dw',
+      orphan = 'task-plain'
+    const committed = await createReviewDecisionCommand(
+      withO2Closure({ db, appHome: review.appHome }),
+    ).submit({
+      actor: owner(REVIEW_OWNER),
+      authorRole: 'owner',
+      nodeRunId: review.reviewRunId,
+      decision: 'approved',
+      expectedReviewIteration: 0,
+    })
+    expect(committed.taskId).toBe(review.taskId)
+    const wakes: { taskId: string; intentId: string }[] = []
+    const room = composeTestWorkgroupTaskRoom(db, {
+      continuation: {
+        async driveAfterCommit(command) {
+          wakes.push(command)
+        },
+      },
+    })
+    const actor = owner(ROOM_GOLDEN_USERS.owner)
+    const submission = { kind: 'json-body' as const, body: JSON.stringify({ decision: 'approve' }) }
+    expect(await room.commands.confirmGate(actor, { taskId: gate, submission })).toMatchObject({
+      decision: 'approve',
+    })
+    expect(
+      await room.commands.confirmDynamicWorkflow(actor, { taskId: graph, submission }),
+    ).toMatchObject({ decision: 'approve' })
+    expect(wakes.map((w) => w.taskId).sort()).toEqual([gate, graph].sort())
+    const before = await intents()
+    const human = before.find((row) => row.taskId === review.taskId)!
+    expect(human).toMatchObject({
+      kind: 'gate-continuation',
+      state: 'pending',
+      expectedTaskRevision: committed.receipt.taskRevision,
+    })
+    expect(JSON.parse(human.payloadJson)).toMatchObject({
+      operationId: committed.receipt.operationId,
+      gate: committed.receipt.gate,
+    })
+    const refs = [human.id, ...wakes.map((w) => w.intentId)].sort()
+    expect(await readCommitted()).toEqual(refs)
+    expect((await task(orphan)).status).toBe('running')
+    expect(before.some((row) => row.taskId === orphan)).toBe(false)
+    const snapshot = (await task(graph)).workflowSnapshot
+    expect(JSON.parse(snapshot).nodes.map((node: { id: string }) => node.id)).toEqual(['p1'])
+    expect((await loadWorkgroupTaskState(db, gate)).gateStatus).toBe('approved')
+    const graphState = (await loadWorkgroupTaskState(db, graph)).dwState
+    expect(graphState).toMatchObject({
+      phase: 'executing',
+      generatedDef: { nodes: [{ id: 'p1' }] },
+    })
+    const workerStore = new DrizzleTaskExecutionIntentPersistence(db)
+    const expected = [{ taskId: review.taskId, continuationRef: human.id }]
+    expect(await workerStore.listPendingGateContinuations()).toEqual(expected)
+    await reapOrphanRuns(operations)
+    const after = await intents()
+    expect(after.find((row) => row.id === human.id)).toEqual(human)
+    expect((await task(review.taskId)).status).toBe('pending')
+    for (const { taskId, intentId } of wakes) {
+      expect(after.find((row) => row.id === intentId)).toMatchObject({
+        taskId,
+        state: 'failed',
+        failureCode: 'daemon-restart',
+      })
+    }
+    const targets = [gate, graph, orphan]
+    for (const id of targets)
+      expect(await task(id)).toMatchObject({
+        status: 'interrupted',
+        errorSummary: 'daemon-restart',
+      })
+    const resumed: string[] = []
+    const result = await autoResumeInterruptedTasks({
+      operations,
+      taskIds: [...targets, review.taskId],
+      breaker: { maxPerWindow: 2, windowMs: 1000 },
+      async resume(id) {
+        resumed.push(id)
+      },
+    })
+    expect(resumed.sort()).toEqual([...targets].sort())
+    expect(result.resumed.sort()).toEqual([...targets].sort())
+    const driven: PendingHumanGateContinuation[] = []
+    const worker = createHumanGateContinuationWorkerDefinition({
+      listPending: () => workerStore.listPendingGateContinuations(),
+      async drive(command) {
+        driven.push(command)
+      },
+    })
+    expect(await worker.runCycle()).toEqual({ attempted: 1, completed: 1, failed: 0 })
+    expect(driven).toEqual(expected)
+    expect((await task(graph)).workflowSnapshot).toBe(snapshot)
+    expect((await loadWorkgroupTaskState(db, graph)).dwState).toEqual(graphState)
+    expect((await loadWorkgroupTaskState(db, gate)).gateStatus).toBe('approved')
+    for (const id of [
+      review.reviewRunId,
+      review.agentRunId,
+      'run-task-gate-lead-1',
+      'run-task-gate-lead-2',
+      'run-task-gate-holder-1',
+      'run-task-gate-holder-2',
+      'run-task-dw-holder',
+    ]) {
+      expect((await readNodeRunFixtures(db, { id }))[0]?.status).toBe('done')
+    }
+  } finally {
+    review.cleanup()
+  }
+}
+
+describeEachProvider('RFC-707 AC-02 continuation owners', (harness) => {
+  test('a committed review, a room, a graph and a plain orphan survive one shared boot', async () => {
+    const binding = harness.applicationBinding
+    if (binding.provider === 'postgresql') {
+      // A different pool cannot see uncommitted decisions in the application pool.
+      const reader = await binding.runtime.providerPool('migration').reserve()
+      try {
+        await handoff(harness.db, async () =>
+          [...(await reader.unsafe(pending))].map((row) => String(row.id)).sort(),
+        )
+      } finally {
+        reader.release()
+      }
+    } else {
+      // A file gives the observer a genuinely separate connection, unlike :memory:.
+      const dir = mkdtempSync(join(tmpdir(), 'aw-707-handoff-'))
+      const filename = join(dir, 'handoff.sqlite')
+      try {
+        const writer = await createTestDb({ provider: 'sqlite', filename })
+        try {
+          const reader = openReadonlySqliteDatabase(filename)
+          try {
+            await handoff(writer.db, async () =>
+              reader
+                .query<{ id: string }, []>(pending)
+                .all()
+                .map((row) => row.id)
+                .sort(),
+            )
+          } finally {
+            reader.close()
+          }
+        } finally {
+          await writer.close()
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  }, 30000)
 })

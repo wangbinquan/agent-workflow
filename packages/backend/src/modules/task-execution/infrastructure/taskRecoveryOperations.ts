@@ -707,6 +707,7 @@ export function createTaskRecoveryOperations(
       const { tasks } = tablesOf(db)
       const projection = {
         id: tasks.id,
+        status: tasks.status,
         workgroupId: taskReadColumns(db).workgroupId,
         workgroupConfig: taskWorkgroupConfigSelection(db),
         worktreePath: taskReadColumns(db).worktreePath,
@@ -734,9 +735,13 @@ export function createTaskRecoveryOperations(
           ),
         )
       const byId = new Map<string, TaskRecoveryAutoResumeCandidate>()
-      for (const row of interrupted) byId.set(row.id, Object.freeze({ ...row }))
-      for (const row of wedged) {
-        if (!byId.has(row.id)) byId.set(row.id, Object.freeze({ ...row }))
+      for (const row of [...interrupted, ...wedged]) {
+        if (byId.has(row.id)) continue
+        const { status } = row
+        if (status !== 'interrupted' && status !== 'awaiting_human') {
+          throw new Error('Unexpected task status in auto-resume selection')
+        }
+        byId.set(row.id, Object.freeze({ ...row, status }))
       }
       return Object.freeze([...byId.values()])
     },

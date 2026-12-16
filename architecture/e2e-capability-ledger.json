@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "RFC-319 R3 能力账本。三种状态：gap（无 e2e 防护，只减不增）、covered-unverified（审计判定有防护但证据仍是散文，只减不增，**存量专用**，新增行不许用）、covered（证据是 {file, test} 且守卫每次验证 test 标题逐字存在）。判定与守卫共用 packages/backend/tests/architecture/capabilityLedger.ts；逐条依据见 design/RFC-319-user-facing-e2e-coverage-hardening/findings.md。 另带 gapIds / unverifiedIds 两个显式数组：既有的高水位机制按**数组长度**清点（census.ts 的 ledgerEntryCount），派生出来的计数它数不到；守卫钉死这两个数组与 rows 里派生的集合逐条相等，所以冗余不会漂移。",
+  "note": "RFC-319 R3 能力账本。三种状态：gap（无 e2e 防护，只减不增）、covered-unverified（审计判定有防护但证据仍是散文，只减不增，**存量专用**，新增行不许用）、covered（证据是 {file, test} 且核验源码与本档 Chromium 发现，模板另列 expectedTitlePaths）。判定与守卫共用 packages/backend/tests/architecture/capabilityLedger.ts；逐条依据见 design/RFC-319-user-facing-e2e-coverage-hardening/findings.md。 另带 gapIds / unverifiedIds 两个显式数组：守卫钉死这两个数组与 rows 里派生的集合逐条相等，所以冗余不会漂移。",
   "recordedAtSha": "a652a282db06d410f6d4430b2b081c7d07b099c8",
   "rows": [
     {
@@ -2115,7 +2115,15 @@
       "evidence": [
         {
           "file": "e2e/rfc250-task-wizard-recovery.spec.ts",
-          "test": "${viewport.label}: deep-link draft blocks Stay/Discard and restores after reload"
+          "test": "${viewport.label}: deep-link draft blocks Stay/Discard and restores after reload",
+          "expectedTitlePaths": [
+            [
+              "desktop: deep-link draft blocks Stay/Discard and restores after reload"
+            ],
+            [
+              "390px: deep-link draft blocks Stay/Discard and restores after reload"
+            ]
+          ]
         }
       ]
     },
@@ -2129,7 +2137,15 @@
       "evidence": [
         {
           "file": "e2e/rfc250-task-wizard-recovery.spec.ts",
-          "test": "${viewport.label}: credentialed repository URL is redacted and requires re-entry"
+          "test": "${viewport.label}: credentialed repository URL is redacted and requires re-entry",
+          "expectedTitlePaths": [
+            [
+              "desktop: credentialed repository URL is redacted and requires re-entry"
+            ],
+            [
+              "390px: credentialed repository URL is redacted and requires re-entry"
+            ]
+          ]
         }
       ]
     },
@@ -2533,7 +2549,15 @@
         },
         {
           "file": "e2e/rfc250-task-wizard-recovery.spec.ts",
-          "test": ": deep-link draft blocks Stay/Discard and restores after reload"
+          "test": ": deep-link draft blocks Stay/Discard and restores after reload",
+          "expectedTitlePaths": [
+            [
+              "desktop: deep-link draft blocks Stay/Discard and restores after reload"
+            ],
+            [
+              "390px: deep-link draft blocks Stay/Discard and restores after reload"
+            ]
+          ]
         }
       ]
     },
@@ -4224,7 +4248,45 @@
       "evidence": [
         {
           "file": "e2e/rfc298-webhook-task-source-link.spec.ts",
-          "test": "source matrix: ${sourceCase.key} projects and renders ${sourceCase.expected?.kind ?? 'no link'}"
+          "test": "source matrix: ${sourceCase.key} projects and renders ${sourceCase.expected?.kind ?? 'no link'}",
+          "expectedTitlePaths": [
+            [
+              "source matrix: note-comment projects and renders comment"
+            ],
+            [
+              "source matrix: note-mr-fallback projects and renders merge_request"
+            ],
+            [
+              "source matrix: note-project-fallback projects and renders project"
+            ],
+            [
+              "source matrix: mr-direct projects and renders merge_request"
+            ],
+            [
+              "source matrix: mr-project-fallback projects and renders project"
+            ],
+            [
+              "source matrix: pipeline-direct projects and renders pipeline"
+            ],
+            [
+              "source matrix: pipeline-mr-fallback projects and renders merge_request"
+            ],
+            [
+              "source matrix: pipeline-project-fallback projects and renders project"
+            ],
+            [
+              "source matrix: github-push-commit projects and renders commit"
+            ],
+            [
+              "source matrix: gitlab-tag-commit projects and renders commit"
+            ],
+            [
+              "source matrix: push-project-fallback projects and renders project"
+            ],
+            [
+              "source matrix: all-invalid projects and renders no link"
+            ]
+          ]
         },
         {
           "file": "e2e/rfc298-webhook-task-source-link.spec.ts",
@@ -4322,13 +4384,8 @@
       "title": "fanout 分片内的澄清：只有提问的那一片停在 awaiting_human，作答后父节点聚合",
       "risk": "P2",
       "tier": "pr",
-      "status": "covered",
-      "evidence": [
-        {
-          "file": "e2e/clarify.spec.ts",
-          "test": "only the b/x.md shard parks awaiting_human; answering it lets the parent aggregate"
-        }
-      ]
+      "status": "gap",
+      "gapSince": "RFC-707"
     },
     {
       "id": "HUMAN-03",
@@ -7905,7 +7962,18 @@
       "evidence": [
         {
           "file": "e2e/workflow-matrix.spec.ts",
-          "test": "${scenario.file}: exits after two iterations and promotes the terminal port"
+          "test": "${scenario.file}: exits after two iterations and promotes the terminal port",
+          "expectedTitlePaths": [
+            [
+              "wrapper-loop-port-empty.yaml: exits after two iterations and promotes the terminal port"
+            ],
+            [
+              "wrapper-loop-port-equals.yaml: exits after two iterations and promotes the terminal port"
+            ],
+            [
+              "wrapper-loop-port-count-lt.yaml: exits after two iterations and promotes the terminal port"
+            ]
+          ]
         },
         {
           "file": "e2e/workflow-matrix.spec.ts",
@@ -12860,6 +12928,8 @@
       ]
     }
   ],
-  "gapIds": [],
+  "gapIds": [
+    "HUMAN-02"
+  ],
   "unverifiedIds": []
 }

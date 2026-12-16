@@ -1,9 +1,9 @@
 // RFC-611: duration planning must never omit, duplicate or split a discovered spec.
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { FullConfig, Suite } from '@playwright/test/reporter'
+import type { FullConfig, Suite, TestCase, TestResult } from '@playwright/test/reporter'
 import {
   assertE2ESelection,
   assertE2ERuntimeSelection,
@@ -22,6 +22,13 @@ import {
   type DiscoveredE2ETest,
   type E2ETimings,
 } from '../../../scripts/ci/e2e-shards'
+import {
+  capabilityScope,
+  checkCapabilityDiscovery,
+  executionEvidence,
+  recoveryScenarios,
+} from '../../../scripts/ci/e2e-capability-evidence'
+import type { CapabilityLedger, CapabilityEvidence } from './architecture/capabilityLedger'
 import E2ETimingsReporter, { E2ETimingCollector } from '../../../scripts/ci/e2e-timings-reporter'
 
 const discovered = (file: string, id = file, expectedStatus = 'passed'): DiscoveredE2ETest => ({
@@ -393,5 +400,196 @@ describe('RFC-629 OS-core E2E tiering', () => {
     expect(() =>
       parseE2EShardPlan({ ...JSON.parse(JSON.stringify(plan)), tier: 'nightly' }),
     ).toThrow('Unknown E2E tier')
+  })
+})
+
+describe('RFC-707 Chromium coverage and required recovery outcomes', () => {
+  const empty: CapabilityLedger = {
+    schemaVersion: 1,
+    recordedAtSha: 'sample',
+    note: 'fixture',
+    rows: [],
+  }
+  const a = { ...discovered('a'), titlePath: ['group', 'leaf'] }
+  const b = { ...discovered('a', 'b'), titlePath: ['other', 'leaf'] }
+  const ledger = (
+    ev: Partial<CapabilityEvidence> = {},
+    id = 'TEST-01',
+    tier: 'pr' | 'nightly' = 'pr',
+  ): CapabilityLedger => ({
+    ...empty,
+    rows: [
+      {
+        id,
+        domain: 'TEST',
+        risk: 'P1',
+        title: 'test',
+        tier,
+        status: 'covered',
+        evidence: [{ file: a.file, test: 'leaf', ...ev }],
+      },
+    ],
+  })
+  const cases = recoveryScenarios.map(({ key, file, titlePath }) => ({
+    id: 'id-' + key,
+    file,
+    expectedStatus: 'passed',
+    titlePath,
+  }))
+  test('the AC matrix remains complete and dropping any required case or file fails discovery', () => {
+    const keys = [
+      'AC02.parked',
+      'AC02.review-clarify',
+      'AC02.questions',
+      'AC06.G2.done',
+      'AC06.G2.failed',
+      'AC06.G2.report',
+      'AC06.G3',
+    ]
+    for (const room of ['free', 'leader', 'graph'])
+      for (const policy of ['manual', 'auto']) keys.push('AC02.' + room + '.' + policy)
+    for (const node of ['A', 'B'])
+      for (const dep of ['independent', 'connected']) keys.push('AC06.G1.' + node + '.' + dep)
+    for (const cut of ['before', 'after'])
+      for (const receiver of ['append', 'keyed']) keys.push('AC06.G4.' + cut + '.' + receiver)
+    expect([...checkCapabilityDiscovery('pr', cases, empty).required.values()].sort()).toEqual(
+      keys.sort(),
+    )
+    for (const missing of cases)
+      expect(() =>
+        checkCapabilityDiscovery(
+          'pr',
+          cases.filter((c) => c !== missing),
+          empty,
+        ),
+      ).toThrow(missing.id.slice(3))
+    expect(() =>
+      checkCapabilityDiscovery(
+        'pr',
+        cases.filter((c) => c.file !== cases[0]!.file),
+        empty,
+      ),
+    ).toThrow()
+  })
+  test('a comment, parent skip/fixme, expected failure, partial match or ambiguous leaf cannot prove coverage', () => {
+    const check = (tests: DiscoveredE2ETest[]) =>
+      checkCapabilityDiscovery('pr', tests, ledger(), [])
+    expect(check([a]).browser).toBe(1)
+    expect(() => check([])).toThrow('matches=0')
+    expect(() => check([{ ...a, titlePath: ['leaf extra'] }])).toThrow('matches=0')
+    expect(() => check([a, b])).toThrow('matches=2')
+    for (const status of ['skipped', 'failed']) {
+      const report = nativeReport()
+      const spec = report.suites[0]!.suites[0]!.specs[0]!
+      Object.assign(spec, { title: 'leaf' })
+      spec.tests[0]!.expectedStatus = status
+      expect(() => check(parseE2EDiscovery(report, '/repo'))).toThrow('expectedStatus=' + status)
+    }
+  })
+  test('template expansions must match every complete path including the group', () => {
+    const paths = [a.titlePath, b.titlePath]
+    const check = (tests: DiscoveredE2ETest[], expectedTitlePaths: string[][]) =>
+      checkCapabilityDiscovery('pr', tests, ledger({ test: 'template', expectedTitlePaths }), [])
+    expect(check([a, b], paths).browser).toBe(2)
+    expect(() => check([a], paths)).toThrow('matches=0')
+    for (const invalid of [[], [[]], [[' ']], [a.titlePath, a.titlePath], [['leaf']]])
+      expect(() => check([a, b], invalid)).toThrow()
+  })
+  test('only the complete requested tier applies and Bun references never substitute for HUMAN-02', () => {
+    const plan = planE2EShards([a], timingInput(), 'linux', 1, 1)
+    expect(capabilityScope(undefined, plan)).toBeUndefined()
+    expect(capabilityScope('pr', plan)).toBe('pr')
+    expect(capabilityScope('nightly', { ...plan, tier: 'nightly-full' })).toBe('nightly')
+    expect(() => capabilityScope('nightly', plan)).toThrow()
+    expect(() => capabilityScope('pr', { ...plan, tier: 'os-core' })).toThrow()
+    expect(() => capabilityScope('pr', { ...plan, platform: 'macos' })).toThrow()
+    expect(() => capabilityScope('pr', { ...plan, project: 'webkit' })).toThrow()
+    const nightly = ledger({ test: 'leaf @nightly' }, 'TEST-02', 'nightly')
+    expect(checkCapabilityDiscovery('pr', [], nightly, []).browser).toBe(0)
+    expect(() => checkCapabilityDiscovery('nightly', [], nightly)).toThrow()
+    expect(
+      checkCapabilityDiscovery('nightly', [{ ...a, titlePath: ['leaf @nightly'] }], nightly)
+        .browser,
+    ).toBe(1)
+    expect(() =>
+      checkCapabilityDiscovery('pr', [{ ...a, titlePath: ['@nightly', 'leaf'] }], ledger(), []),
+    ).toThrow('wrong tier')
+    const backend = { file: 'packages/backend/tests/a.test.ts' }
+    expect(checkCapabilityDiscovery('pr', [], ledger(backend), [])).toMatchObject({
+      browser: 0,
+      bun: 1,
+    })
+    expect(() => checkCapabilityDiscovery('pr', [], ledger(backend, 'HUMAN-02'), [])).toThrow()
+    expect(checkCapabilityDiscovery('pr', [a], ledger({}, 'HUMAN-02'), []).required.get(a.id)).toBe(
+      'HUMAN-02',
+    )
+  })
+  test('require one owner, actual final pass and visible retries only on that shard', () => {
+    const plan = planE2EShards([a, discovered('z')], timingInput(), 'linux', 1, 2)
+    const required = new Map([[a.id, 'AC02.free.auto']])
+    expect(plan.assignments[0]).toContain(a.file)
+    expect(
+      executionEvidence({ ...plan, shard: { current: 2, total: 2 } }, required, new Map()),
+    ).toEqual([])
+    for (const assignments of [
+      [[], []],
+      [[a.file], [a.file]],
+    ])
+      expect(() => executionEvidence({ ...plan, assignments }, required, new Map())).toThrow(
+        'exactly one',
+      )
+    for (const status of ['skipped', 'failed', 'timedOut', 'interrupted'])
+      expect(() =>
+        executionEvidence(plan, required, new Map([[a.id, [{ status, retry: 0 }]]])),
+      ).toThrow('Missing final pass')
+    expect(() => executionEvidence(plan, required, new Map())).toThrow('Missing final pass')
+    const attempts = [
+      { status: 'failed', retry: 0 },
+      { status: 'passed', retry: 1 },
+    ]
+    expect(executionEvidence(plan, required, new Map([[a.id, attempts]]))[0]).toContain(
+      JSON.stringify(attempts),
+    )
+  })
+  test('onEnd vetoes a clean timing sample for a dynamically skipped mandatory case', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'aw-evidence-'))
+    try {
+      mkdirSync(join(root, 'architecture'))
+      writeFileSync(join(root, 'architecture/e2e-capability-ledger.json'), JSON.stringify(empty))
+      const planPath = join(root, 'plan.json')
+      const plan = planE2EShards([...cases, a], timingInput(), 'linux', 1, 1)
+      writeFileSync(planPath, JSON.stringify(plan))
+      const runtime = plan.tests.map(
+        (c) =>
+          ({
+            id: 'runtime-' + c.id,
+            location: { file: join(root, c.file) },
+            parent: { project: () => ({ name: 'chromium-tier-0' }) },
+            titlePath: () => ['', 'chromium-tier-0', c.file, ...c.titlePath!],
+          }) as unknown as TestCase,
+      )
+      for (const skip of [false, true]) {
+        const reporter = new E2ETimingsReporter({ planPath, repoRoot: root, capabilityTier: 'pr' })
+        reporter.onBegin(
+          { shard: null, workers: EXPECTED_E2E_WORKERS.linux, fullyParallel: false } as FullConfig,
+          { allTests: () => runtime } as unknown as Suite,
+        )
+        for (const t of runtime) {
+          reporter.onTestBegin(t)
+          reporter.onTestEnd(t, {
+            retry: 0,
+            status:
+              t.id === 'runtime-a' || (skip && t.id === 'runtime-' + cases[0]!.id)
+                ? 'skipped'
+                : 'passed',
+          } as TestResult)
+        }
+        expect(
+          await reporter.onEnd({ status: 'passed', startTime: new Date(), duration: 1 }),
+        ).toEqual(skip ? { status: 'failed' } : undefined)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

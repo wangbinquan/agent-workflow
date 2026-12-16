@@ -1,3 +1,4 @@
+import { capabilityScope, checkFullDiscovery } from './e2e-capability-evidence'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -86,6 +87,12 @@ if (import.meta.main) {
     repoRoot,
     project ?? 'chromium',
   )
+  const scope = capabilityScope(process.env.AW_E2E_CAPABILITY_TIER, {
+    platform: e2ePlatform(required('--platform')),
+    tier,
+    project: project ?? 'chromium',
+  })
+  if (scope) checkFullDiscovery(repoRoot, scope, discovered)
   const tests = filterE2EDiscoveryByTier(discovered, tier)
   const timings = parseE2ETimings(
     JSON.parse(

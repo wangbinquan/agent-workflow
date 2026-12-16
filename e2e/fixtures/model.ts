@@ -565,6 +565,14 @@ export function patchWorkgroupPauseReasonFixtureSql(taskId: string, reason: stri
 export function readWorkgroupPauseReasonFixtureSql(taskId: string): string {
   return `SELECT pause_reason FROM workgroup_task_state WHERE task_id = ${literal(taskId)};`
 }
+// RFC-707. Bind the task and durable continuation IDs on the observer connection.
+export function roomContinuationSnapshotSql(): string {
+  return `SELECT t.status,i.state,w.gate_status AS gate,w.dw_state_json AS dw
+     FROM tasks t JOIN task_execution_intents i ON t.id=i.task_id
+     JOIN workgroup_task_state w ON w.task_id=t.id
+     WHERE t.id=? AND i.id=? AND i.kind='gate-continuation'`
+}
+
 /** Corrupt the frozen launch document, independently of editable runtime state. */
 export function corruptWorkgroupLaunchFixtureSql(taskId: string): string {
   return `UPDATE task_definitions SET workgroup_config_json = '{not json at all' WHERE task_id = ${literal(taskId)};`
