@@ -51,6 +51,16 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
+## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
+
+- **现象**：RFC-710 提交 `6260c604` 的 run 49775192988，Frontend tests（ubuntu 分片 1/2）唯一的失败：`packages/frontend/tests/skills-detail-save-channels.test.tsx` 的“response loss stops the pipeline and stable reconciliation marks an
+  applied intent clean”在 afterEach 抛 `Unexpected network request(s) escaped test mocks: - PUT http://daemon.test/api/clarify/nr_clarify/draft`（`packages/frontend/tests/setup.ts:247-250` 的守卫；4,240 个用例 1 败）。
+- **证据**：该提交不改前端；`a9c14f97` 的 run 49753892262 在同一棵前端树上两个前端分片都通过——与代码无关、看调度。泄漏的路径正是 `packages/frontend/tests/rfc490-clarify-route.test.tsx` 驱动的澄清草稿保存（路由
+  `/clarify/nr_clarify`，`:182`；它断言 `PUT /api/clarify/nr_clarify/draft`，`:407`）；守卫在每个用例的 afterEach 收集请求，所以这次请求是在 rfc490 那个用例结束之后才发出、落到同一个 dom-shared worker 里下一个用例的窗口里。
+  该测试文件最近一次改动在 RFC-704 第 4 波的合并提交 `6730ff03a`。
+- **待办**（owner 待定：前端 dom-shared 池与 rfc490 澄清路由测试的维护方；按 RFC-294 12-09 R31，环境性 / 调度性红格的 owner 由用户指定）：让 rfc490 的用例在结束前等草稿保存结算（或在卸载时取消挂起的保存），再按随机顺序复跑 dom-shared 池确认不再泄漏；
+  修好之前，同一形态的红按本条归因，不以重跑转绿作为通过依据。
+
 ## intent `settleTurn` 读后写会话行：PostgreSQL 上两次结算重叠时把已结束的轮次写回“在途”（2026-12-16，RFC-699 实现门顺带发现，未修）
 
 - 现象：`settleTurn` 在事务里先以普通 SELECT 读会话（`packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts:1189`，`loadSession` 在 `:442-457`），再按读到的快照写回

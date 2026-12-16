@@ -740,7 +740,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-707](./RFC-707-task-recovery-regression-coverage/proposal.md) | 任务执行与恢复的回归防护。核对用例实际执行，补人工门与工作组交接、恢复范围和窗口边界、重试与版本对照，修正新恢复事件的任务前值。[实施后复查 T8 至 T11](./RFC-707-task-recovery-regression-coverage/follow-up.md) 已交付。 | Done |
 | [RFC-708](./RFC-708-room-continuation-wake/proposal.md) | 工作组决定提交后的在线接手。承接 RFC-707 T10，限制补偿次数，核对迟到驱动与原请求，提供中断处置入口。[三种工作组验收](./RFC-708-room-continuation-wake/acceptance.md) | Done |
 | [RFC-709](./RFC-709-call-graph-index-host-instance/proposal.md) | workspace-insight 的调用图索引缓存归宿主实例（RFC-294 S20 第五族：workspace-insight）：`callTargets.ts` 的模块级缓存改为同一文件里的工厂，每个部署配置造一次、放进部署选择新立的宿主状态组 `hostState`，失效的接线指向同一个实例；同一个守护进程的源与候选照旧共用，分别组合的配置各用各的；`module-singleton-exceptions.json` 的 `pending` 少 2 条。无用户可见变化。 | Done |
-| [RFC-710](./RFC-710-materializing-spaces-host-instance/proposal.md) | platform/workspace 的物化租约归宿主实例（RFC-294 S20 第六族：platform/workspace）：`materializingSpaces.ts` 的模块级租约表改为工厂，每个部署配置造一次、放进宿主状态组，任务执行与 source-control 的写者、守护进程的维护快照与配置的谓词用同一个实例；按应用会收窄同一应用 home 上的保护，故归宿主；`pending` 少 1 条。无用户可见变化。 | In Progress |
+| [RFC-710](./RFC-710-materializing-spaces-host-instance/proposal.md) | platform/workspace 的物化租约归宿主实例（RFC-294 S20 第六族：platform/workspace）：`materializingSpaces.ts` 的模块级租约表改为工厂，每个部署配置造一次、放进宿主状态组，任务执行与 source-control 的写者、守护进程的维护快照与配置的谓词用同一个实例；按应用会收窄同一应用 home 上的保护，故归宿主；`pending` 少 1 条。无用户可见变化。 | Done |
 | [RFC-711](./RFC-711-task-execution-runtime-instances/proposal.md) | task-execution 的评审改写队列、驱动心跳与脚本依赖构建归实例（RFC-294 S20 第七族，S20 收尾）：评审改写队列按应用（任务执行包造、紧挨执行许可登记表），驱动心跳的计时器表归驱动生命周期端口（任务执行后台的终态停止 / 关闭在排空驱动后停它），脚本依赖构建归宿主（部署配置造、交给它自己的运行选择）；`module-singleton-exceptions.json` 的 `pending` 清空、`rfc546` 关闭 S20 后继。无用户可见变化。 | In Progress |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：

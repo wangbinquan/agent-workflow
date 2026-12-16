@@ -1,7 +1,6 @@
 # RFC-710 platform/workspace 的物化租约归宿主实例（RFC-294 S20 第六族：platform/workspace）
 
-- **状态**：In Progress（2026-12-16：设计门通过〔整批模拟、叠在 RFC-709 的候选上；一个守护进程内 12 个场景两个引擎 0 差异，按应用会收窄保护（超过 24 小时的准备会在途被补偿、其启动 409）；4 条应改与 6 条细项已并入，design §5〕；叠在 RFC-709 之后实施）。Draft 时的记载：2026-12-16：调研完成〔只读 subagent，origin/main `94ed8f8cf` 的后端代码；关键事实本会话复核过源码〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
-  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能）。
+- **状态**：Done（2026-12-16；实现提交 `6260c604`；设计门、集中验证（共享 main）与实现门见 design §5–§7，CI 与 AC-15 的对照见 §8）。CI：exact SHA `6260c604` 的主 CI run 49775192988（完整档）第 1 次尝试**红**——26 个作业通过、3 个按档跳过、2 个失败：Frontend tests（ubuntu 分片 1/2）里 `skills-detail-save-channels.test.tsx` 的“response loss stops the pipeline and stable reconciliation marks an applied intent clean”在 afterEach 报 `PUT http://daemon.test/api/clarify/nr_clarify/draft` 逃出了 mock（4,240 个用例里唯一的失败），以及随之红的汇总作业 `CI required`。**不归本 RFC**：本 RFC 不改前端（`a9c14f97..6260c604` 的 `packages/frontend` 差异为空），`a9c14f97`（RFC-709）的 run 49753892262 在同一棵前端树上两个前端分片都通过；泄漏的请求是 `rfc490-clarify-route.test.tsx`（路由 `nr_clarify`）驱动的澄清草稿保存，从它的用例逃到同一个 dom-shared worker 里的下一个用例——证据与待办入 `docs/audit-backlog.md`（归属待定）。未重跑、不以重跑转绿为据。同 SHA 的 windows-platform run 49775192797 与推送触发的 maintenance-soak-nightly run 49775192692 通过（CI timing refresh run 49777442189 跳过）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S20（R35：“platform/workspace 按物化目标判互斥范围”；design §10.4“共享资源另判”）。本 RFC 是第六族，沿用 RFC-709 立的部署选择
   宿主状态组 `hostState`，叠在 RFC-709 之后。
 
