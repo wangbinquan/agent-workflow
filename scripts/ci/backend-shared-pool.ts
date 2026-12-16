@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (826 files). */
+/** Pure read-only core backend tests (827 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -749,6 +749,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts',
   'packages/backend/tests/rfc699-intent-turn-activity-instance-boundary.test.ts',
   'packages/backend/tests/rfc703-paired-evaluation.test.ts',
+  'packages/backend/tests/rfc706-resource-operations-instance-boundary.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -833,7 +834,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (177 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (178 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -1011,6 +1012,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
   'packages/backend/tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts',
   'packages/backend/tests/rfc699-intent-turn-activity-instance-boundary.test.ts',
+  'packages/backend/tests/rfc706-resource-operations-instance-boundary.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
 
@@ -1102,7 +1104,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (403 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (404 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1436,6 +1438,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc418-port-bindings.test.ts',
   'packages/backend/tests/rfc419-port-bindings.test.ts',
   'packages/backend/tests/rfc423-port-bindings.test.ts',
+  'packages/backend/tests/rfc459-resource-catalog-owner-name-and-launch-reservation.test.ts',
   'packages/backend/tests/rfc468-node-run-mint-split.test.ts',
   'packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts',
   'packages/backend/tests/rfc480-te-collaboration-public-lock.test.ts',
@@ -1509,10 +1512,11 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/transition-cas-route-409.test.ts',
 ] as const)
 
-/** RFC-704 T2a: Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (19 files). */
+/** RFC-704 T2a: Subset of SQLITE_INMEMORY_BATCH_POOL_FILES reading the shared TS/file corpus (20 files). */
 export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
   'packages/backend/tests/architecture/rfc379-daemon-lifecycle-guard.test.ts',
+  'packages/backend/tests/rfc459-resource-catalog-owner-name-and-launch-reservation.test.ts',
   'packages/backend/tests/rfc468-node-run-mint-split.test.ts',
   'packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts',
   'packages/backend/tests/rfc480-te-collaboration-public-lock.test.ts',
@@ -2715,7 +2719,6 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc453-workspace-insight-module.test.ts',
   'packages/backend/tests/rfc454-services-one-hop-facade-sweep.test.ts',
   'packages/backend/tests/rfc456-services-single-owner-placement.test.ts',
-  'packages/backend/tests/rfc459-resource-catalog-owner-name-and-launch-reservation.test.ts',
   'packages/backend/tests/rfc461-application-ws-push-through-ports.test.ts',
   'packages/backend/tests/rfc463-startup-observation-judgments-to-shared.test.ts',
   'packages/backend/tests/rfc467-injection-oracle-relocation.test.ts',
@@ -2834,6 +2837,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc703-hosted-material.test.ts',
   'packages/backend/tests/rfc703-workflow-evaluations.test.ts',
   'packages/backend/tests/rfc704-ci-wave4-consolidation.test.ts',
+  'packages/backend/tests/rfc706-resource-operations-two-applications.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -2970,7 +2974,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (81 files). */
+/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (80 files). */
 export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
   'packages/backend/tests/rfc305-architecture-lock.test.ts',
@@ -2989,7 +2993,6 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc453-workspace-insight-module.test.ts',
   'packages/backend/tests/rfc454-services-one-hop-facade-sweep.test.ts',
   'packages/backend/tests/rfc456-services-single-owner-placement.test.ts',
-  'packages/backend/tests/rfc459-resource-catalog-owner-name-and-launch-reservation.test.ts',
   'packages/backend/tests/rfc461-application-ws-push-through-ports.test.ts',
   'packages/backend/tests/rfc463-startup-observation-judgments-to-shared.test.ts',
   'packages/backend/tests/rfc467-injection-oracle-relocation.test.ts',

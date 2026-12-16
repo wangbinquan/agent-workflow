@@ -54,7 +54,7 @@ task-execution 的 `application/launch/taskLaunchArms.ts`（启动臂收实例�
 - **新守卫** `tests/rfc706-resource-operations-instance-boundary.test.ts`：三个文件无模块状态（普查同判据外加 let / 集合 / 值检查）；协调器文件只导出工厂、保留文件只导出工厂与类型；`createAtomicApplyLock()`
   只在引擎的函数体里；`createResourceOperationCoordinator(` 在 `src` 里恰好两处（`composeDaemonApplication` 里的 `const mcpOperationCoordinator`、资源目录包里的 `const pluginOperationCoordinator`），
   `createAgentLaunchReservation(` 恰好一处（资源目录包里的 `const agentLaunches`），`new ResourceOperationCoordinator(` 只在工厂里；`composition.ts` 两行普通转出；旧导出名与模块级声明不再出现；
-  从构造到每个消费点的锚点与必填字段，连同位置（删除检查是删除事务的第一条语句；取保留紧挨 `try`、放在 `finally`；写时钟的实参；应用锁的键；每个工厂的调用方；绑定的值；public 只转出类型）；不用
+  从构造到每个消费点的锚点与必填字段，连同位置（删除事务钩子 `assertDeleteInTransaction` 的第一条语句是引用检查、引用检查的第一项是启动保留〔实现门应改：此前只钉了后半〕；取保留紧挨 `try`、放在 `finally`；写时钟的实参；应用锁的键；每个工厂的调用方；绑定的值；public 只转出类型）；不用
   `Bun.sleep` 与计时器（设计门 N4：否则进内存池而不是只读池与语料簇）；负对照（提到 bootstrap 模块作用域——普查跳过 bootstrap 文件、第二处构造、某个消费点拿到新实例、可选字段加默认值、记忆包装）。
 - **两个应用的测试** `tests/rfc706-resource-operations-two-applications.test.ts`（两个引擎，不登记 manifest；按 plan §7 AC-15 第一行）：同一应用两个入口共用（两个启动臂各自持有时本应用的删除 409；
   按住本应用的 MCP 协调器挡住本应用的诊断查询、`PUT /api/mcps/:id` 与探测读，不挡另一个应用的）；同宿主两个应用隔离——**两个库、复制的行**（`describeEachProvider(..., { databaseCount: 2 })`，设计门 S2：
@@ -109,3 +109,38 @@ S20 第四族：resource-catalog 的模块级服务状态清零（按应用的�
 - **变异**（28 个，抓手都在推送上，没有只在夜间、没有漏网）：只有守卫抓的 M13（写时钟用了插件协调器）、M20（`Object.freeze`）、M23（取保留挪到复核之后）、M24（删除检查挪到引用查询之后）、M25（应用锁的键
   只剩用户）、M27（插件目录用 MCP 协调器）；M19（去重键丢了哈希）由 `rfc201-mcp-exact-operation` 超时抓到；其余由守卫、两个应用的测试、rfc546、rfc448、rfc459、rfc380、rfc364、rfc504、rfc165 等抓。
 - **补丁**：`rfc706-gate-sim.patch`（对 `00081870`，48 个文件 +2,327 / −192，生产 17 个文件 +108 / −57）。
+
+## 6. 集中验证（2026-12-16；按 RFC-294 plan §0 第 7 条在共享 main 的工作树上，不建临时副本）
+
+- **实施**：RFC-699（`2ee1e774c`）先落地；设计门补丁里不冲突的 41 个文件原样落在共享工作树上，与 RFC-699 相邻的 7 个文件按本 RFC 的意图在 RFC-699 的版本上逐处重做——账本删去 7 条
+  `resource-operations`（17 → 10、族 4 → 3）、`rfc546`（`MAX_PENDING` 10、去掉该族、注释）、分析器（池安全清单两项、手工清单与可复位 / 安全清单各一项）、rfc629（19 项与注释）、rfc700（13 / 19 与注释）、
+  guard-manifest（新守卫一行，rfc504、rfc550 两行的 `lines`）、池文件重生成（只读 827、语料簇 178、内存 404、内存语料 20、应用 1,434、应用语料 80，`rfc459` 应用池 → 内存池）。冻结的候选补丁
+  `r706/rfc706-cand.patch`（48 个文件）供实现门按路径审。
+- **静态**：tsgo、改动的 45 个文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,119 个模块 0 违例）、池 `--check` 都过；`architecture:report --gates` 在共享树上只会复查 HEAD，本地不跑
+  （设计门在提交后的整批模拟上跑过，确切提交以托管 CI 为准）。
+- **后端全量**（SQLite，`--isolate --randomize`，三条线加两个内存重的架构文件；清单取自文件系统，两个新测试在内）：3,358 个文件，29,039 过 / 142 跳 / 0 败；真实 home 无残留。覆盖范围说明：按 `git ls-files`
+  取语料的用例看不到两个未提交的新测试文件。
+- **PostgreSQL**（两个引擎，54 个文件 741 过 / 8 跳 / 0 败）：资源目录、MCP、插件、代理启动、资源包与诊断相关套件，两个新测试，`rfc165`、`rfc201`、`rfc364`、`rfc380`、`rfc448`、`rfc459`、`rfc504`、
+  `rfc520`、`rfc546`、`rfc550`、`rfc700` 等。
+
+## 7. 实现门（2026-12-16；派生只读 subagent，只审功能；按路径审冻结的候选补丁，基线为 `00081870` 加 origin/main 之后的后端改动〔RFC-699、RFC-707〕）
+
+- **结论**：通过，生产代码无问题，1 条应改（守卫的锚点，补丁已施加）与 4 条细项：
+  - 应改：守卫只钉了 `assertNotReferenced(...)` 调用的实参与“启动检查是它的第一项”，没钉这次调用是删除事务钩子 `assertDeleteInTransaction` 的第一条语句（`agentPersistenceSemantics.ts:201-210`）——把工作流引用的拒绝或
+    任何读挪到它前面（变异 N02），既在启动又被引用的代理删除就答 409 `agent-in-use` 而不是 `agent-launching`，引用查询也先于内存检查，38 个抓手文件全绿、推送与夜间都绿。修：加“删除事务钩子先跑引用检查”的锚点与
+    两个负对照（伪造语料、真实源码的改写），guard-manifest 的 `lines` 1394 → 1434；修后守卫 11 / 11、抓到 N02。
+  - 细项：proposal §1 与 design §2 的“删除事务的第一条”措辞已改（仓储事务先载入行并做 fence 检查，`agentRepository.ts:124-135`）；部分回归以用例超时而不是断言失败的形态出现（共享协调器下 B 的探测、模块级锁下 B 的
+    提交会挂住），仍在 CI 的 15 秒内被抓，未改；两个应用的测试在 `finally` 里先删应用目录、再由生命周期的 `afterEach` 释放应用，未见影响，未改；§5 的 `crossContextImports` 与 `moduleSymbolOwners` 是在 `00081870`
+    上量的，RFC-699 之后为 8,488 → 8,486、37,223 → 37,219，增减相同。
+- **对拍**（复用设计门的记录器并加两个场景：W6 按住包的 MCP 协调器时诊断、探测读、探测、ACL 更新、更新与改名都排在后面；W7 按住插件更新时 ACL 更新、检查更新、升级与删除都排在后面）：一个应用内 W1～W7 每个引擎
+  78 步，SQLite 718 条、PostgreSQL 827 条语句，147 / 148 次协调器 / 保留 / 锁调用——**两个引擎都 0 差异**；每个场景里所有调用都落在同一个实例上。两个应用 X1～X4 每个引擎 28 步里 17 步不同、两个引擎同样、都出自预期。
+- **落位与门**：普查 220 → 213（三个文件 7 → 0）；账本 203 / 17 → 10 / 4 → 3，RFC-699 的删除完好；`rfc546` 10 / 3 族；构造在 `daemonApplication.ts:494`（MCP 协调器）、`daemonModules/resourceCatalog.ts:91`（插件协调器）与
+  `:92`（保留），`new` 只在 `resourceOperationCoordinators.ts:9`，锁在 `resourcePackageAtomicApply.ts:628`、键在 `:808`；两行普通转出；CLI 与维护 worker 的根都不造（CLI 在 `commandBootstraps.ts:152` 组合自己的资源包
+  运行时）；`architecture-report --gates` 两边退出 0、基线除 SHA 行外相同；模块分层、value-SCC 0；RFC-653 / 662 / 624 不变；depcheck 0 违例；池、分析器清单与 guard-manifest 同设计；静态检查都过。
+- **变异**（34 个：M01～M28 加 N01、N02、N08、N15、N16、N17）：都在推送的核心层被抓，没有只在夜间的；修补前漏网的只有 N02（修后被抓）。只有守卫抓的 M13、M20、M23、M24、M25、M27、N08；只有两个应用的测试抓的
+  N01（`try` 里提前释放）；守卫漏掉、行为测试抓到的 N01、N17（`try` 里再取一次）。
+- **确定性**：两个应用的测试 PostgreSQL 12 个种子 108 / 108、SQLite 8 个种子 72 / 72、两个引擎 18 / 18；在推送 CI 的应用池单元（与 49 个文件同进程）与夜间 PostgreSQL 共享批（13 个文件）里都过；没有 PostgreSQL 独有的
+  重叠。改过的助手的 170 个使用方 SQLite 全过，PostgreSQL 抽样 27 个文件 509 / 509。
+- **CI 的池**：守卫在推送 2 号分片 `shared-readonly-1`、两个应用的测试在 2 号分片 `shared-sqlite-app-4`、`rfc459` 在 4 号分片 `shared-sqlite-inmemory-1`；按 CI 的方式跑 12 个推送单元（610 个文件）全绿（一处
+  `test-suite-policy` 的失败是克隆里缺 `e2e/fixtures/recoveryBarrier.ts`——基线补丁只带后端文件，克隆所致）。
+- **修补复验**（本会话，共享 main）：tsgo、eslint、prettier 无问题，池同步；按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫与两个新测试，183 个文件 1,932 过 / 4 跳 / 0 败。

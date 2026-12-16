@@ -49,7 +49,7 @@ export function composeMcpProbeOperations(input: {
   readonly queries: McpQueries
   readonly aclIdentity: McpAclIdentityParticipant
   readonly store: McpProbeStore
-  /** The shared process-wide MCP operation coordinator. */
+  /** RFC-706: the application's MCP operation coordinator (the one its MCP writes and runtime tests use). */
   readonly coordinator: McpProbeCoordinatorPort
   /** Where the deployment runs its Agents' MCP servers (standalone: `createInProcessMcpProbeRunner(environment)`). */
   readonly probeRunner: McpProbeRunner

@@ -8,7 +8,7 @@
 ## 1. 背景（调研于 HEAD `33ada77fd`）
 
 - **四个对象**（账本 `architecture/module-singleton-exceptions.json` 族 `resource-operations` 的 7 条 `pending`）：
-  - 代理启动保留（`application/agents/agentLaunchReservation.ts`，按代理 id 计数的 Map）：任务启动从解析代理到插入任务行期间持有（`taskLaunchArms.ts`，`finally` 释放）；代理删除在事务里第一步检查，
+  - 代理启动保留（`application/agents/agentLaunchReservation.ts`，按代理 id 计数的 Map）：任务启动从解析代理到插入任务行期间持有（`taskLaunchArms.ts`，`finally` 释放）；代理删除语义的第一项检查（在仓储事务载入行与 fence 检查之后，实现门细项），
     持有中即 409 `agent-launching`；
   - MCP 与插件两个操作协调器（`composition/resourceOperationCoordinators.ts` 的两个模块级实例，bootstrap 取用）：按资源 id 的先进先出锁、同 id 同哈希的去重、代次与逻辑时钟，id 空闲即删；
   - 资源包应用锁（`infrastructure/resourcePackageAtomicApply.ts` 的模块级 `createAtomicApplyLock()`，按“用户:预览令牌”排队；进程内排队只省重复工作，journal 的持久唯一键决定认领）。

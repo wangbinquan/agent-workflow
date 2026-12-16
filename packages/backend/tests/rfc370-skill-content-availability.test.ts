@@ -13,6 +13,7 @@ import { CreateAgentSchema, CreateWorkflowSchema, type Skill } from '@agent-work
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import type { SkillVersionPresenceQueries } from '@/modules/resource-catalog/application/skills/contentAvailability'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeSkillContentAvailability } from '@/modules/resource-catalog/composition/workflowOperations'
 import {
@@ -92,6 +93,8 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
+      // RFC-706: the application's agent-launch reservation.
+      agentLaunches: createAgentLaunchReservation(),
       db: harness.db,
       appHome: fallbackHome,
       resourceCatalog: composeResourceCatalogFor({

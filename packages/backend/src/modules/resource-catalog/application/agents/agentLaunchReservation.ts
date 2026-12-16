@@ -17,24 +17,36 @@
 // window would reopen — so the key is removed only when the LAST holder
 // releases. Agent delete refuses (`agent-launching` 409, `agentPersistenceSemantics.ts`)
 // while any launch holds the agent's id.
+//
+// RFC-706 (RFC-294 S20): the table is one application's, not the module's. The application's resource-catalog bundle
+// builds one with `createAgentLaunchReservation()` and hands the same instance to the agent delete check and to
+// TaskExecution's single-agent launch arm (a launch and a delete only meet on the same application's database).
 
-/** agent id → number of in-flight launches currently holding it. */
-const launchingAgentIds = new Map<string, number>()
-
-/** Register one in-flight launch of `agentId`. Pair with `releaseAgentLaunch` in a `finally`. */
-export function acquireAgentLaunch(agentId: string): void {
-  launchingAgentIds.set(agentId, (launchingAgentIds.get(agentId) ?? 0) + 1)
+/** The in-flight single-agent launches of one application, keyed by agent id. */
+export interface AgentLaunchReservation {
+  /** Register one in-flight launch of `agentId`. Pair with `release` in a `finally`. */
+  acquire(agentId: string): void
+  /** Release one in-flight launch of `agentId`; the id is dropped when the count hits 0. */
+  release(agentId: string): void
+  /** True while at least one launch holds `agentId` (delete must refuse). */
+  isLaunching(agentId: string): boolean
 }
 
-/** Release one in-flight launch of `agentId`; the id is dropped when the count hits 0. */
-export function releaseAgentLaunch(agentId: string): void {
-  const n = launchingAgentIds.get(agentId)
-  if (n === undefined) return
-  if (n <= 1) launchingAgentIds.delete(agentId)
-  else launchingAgentIds.set(agentId, n - 1)
-}
-
-/** True while at least one launch holds `agentId` (delete/rename must refuse). */
-export function isAgentLaunching(agentId: string): boolean {
-  return (launchingAgentIds.get(agentId) ?? 0) > 0
+export function createAgentLaunchReservation(): AgentLaunchReservation {
+  /** agent id → number of in-flight launches currently holding it. */
+  const launchingAgentIds = new Map<string, number>()
+  return {
+    acquire(agentId: string): void {
+      launchingAgentIds.set(agentId, (launchingAgentIds.get(agentId) ?? 0) + 1)
+    },
+    release(agentId: string): void {
+      const n = launchingAgentIds.get(agentId)
+      if (n === undefined) return
+      if (n <= 1) launchingAgentIds.delete(agentId)
+      else launchingAgentIds.set(agentId, n - 1)
+    },
+    isLaunching(agentId: string): boolean {
+      return (launchingAgentIds.get(agentId) ?? 0) > 0
+    },
+  }
 }

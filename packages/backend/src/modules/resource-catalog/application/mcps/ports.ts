@@ -66,8 +66,8 @@ export interface McpOperationCoordinatorPort {
   runExclusive<T>(resourceId: string, task: () => Promise<T>): Promise<T>
 }
 
-/** RFC-448: the coordinator surface the probe use cases need; the shared
- * process-wide MCP instance provides it. */
+/** RFC-448: the coordinator surface the probe use cases need; the application's
+ * MCP instance provides it (RFC-706). */
 export interface McpProbeCoordinatorPort extends McpOperationCoordinatorPort {
   runDeduplicatedOperation<T>(
     resourceId: string,

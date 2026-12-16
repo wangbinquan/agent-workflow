@@ -12,6 +12,10 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgentPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/agentPersistenceSemantics'
+import {
+  createAgentLaunchReservation,
+  type AgentLaunchReservation,
+} from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
 import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'
@@ -66,6 +70,8 @@ export async function deleteAgent(
   id: string,
   actor: Actor,
   fence?: { expectedUpdatedAt: number; expectedAclRevision: number },
+  /** RFC-706: the application's agent-launch reservation (default: a fresh one no launch holds). */
+  agentLaunches: AgentLaunchReservation = createAgentLaunchReservation(),
 ): Promise<void> {
   const current = await getAgentById(db, id)
   if (current === null) throw new NotFoundError('agent-not-found', 'agent not found')
@@ -90,6 +96,7 @@ export async function deleteAgent(
       authorization: catalog.authorization,
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
+      agentLaunches,
     }),
     runtimes: { get: async () => null },
   })

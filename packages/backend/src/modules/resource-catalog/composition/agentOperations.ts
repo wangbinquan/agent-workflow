@@ -12,6 +12,7 @@ import {
   type AgentPersistenceSemantics,
 } from '../infrastructure/agentRepository'
 import { createAgentPersistenceSemantics } from '../infrastructure/agentPersistenceSemantics'
+import type { AgentLaunchReservation } from '../application/agents/agentLaunchReservation'
 import type { AgentRuntimeProfileLookup } from '../infrastructure/agentMutationParticipant'
 import { createAgentOperationDescriptors } from './catalogOperationDescriptors'
 import type { AgentOperationContext } from '../public/participants'
@@ -122,6 +123,8 @@ export function composeDatabaseAgentCatalog(input: {
   readonly importQueries: AgentImportQueries
   readonly resourceIntegrityQueries: AgentResourceIntegrityQueries
   readonly aclChangeNotice: ResourceAclChangeNotice
+  /** RFC-706: the application's agent-launch reservation, read by the agent delete check. */
+  readonly agentLaunches: AgentLaunchReservation
 }): AgentCatalogModule {
   return composeAgentCatalog({
     db: input.db,
@@ -130,6 +133,7 @@ export function composeDatabaseAgentCatalog(input: {
       scheduleReferences: input.scheduleReferences,
       db: input.db,
       authorization: input.resourceCatalog.authorization,
+      agentLaunches: input.agentLaunches,
     }),
     runtimeProfiles: input.runtimeProfiles,
     resourceCatalog: input.resourceCatalog,

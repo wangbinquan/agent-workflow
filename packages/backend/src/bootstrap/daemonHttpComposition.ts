@@ -113,7 +113,6 @@ import {
   createWorkflowExecutionQueries,
   createWorkgroupRoomAgentVisibility,
   createWorkgroupTaskRoomDynamicWorkflow,
-  mcpOperationCoordinator,
   mountAclEndpoints,
 } from '@/modules/resource-catalog/composition'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
@@ -252,6 +251,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     mcpCatalog,
     mcpProbeStore,
     mcpProbe,
+    mcpOperationCoordinator,
     pluginCatalog,
     workgroupCatalog,
     digitalEmployeeAgentTemplates,
@@ -668,7 +668,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     mcps: Object.freeze({
       queries: mcpCatalog.queries,
       operations: mcpCatalog.operations,
-      // RFC-448: the probe use cases, bound to the shared MCP coordinator and the deployment's probe.
+      // RFC-448: the probe use cases, bound to the application's MCP coordinator (RFC-706) and the deployment's probe.
       probes: composeMcpProbeOperations({
         queries: mcpCatalog.queries,
         aclIdentity: mcpCatalog.participants.aclIdentity,

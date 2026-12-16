@@ -26,6 +26,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DbClient } from '../../src/db/client'
 import type { SchedulerDriverPort } from '../../src/modules/task-execution/public/commands'
 import { composeAgentLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
+import { createAgentLaunchReservation } from '../../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/workgroupLaunchResources'
 import { composeDeferredRepositoryPreparation } from '../../src/modules/task-execution/composition/deferredRepositoryPreparation'
 import { createTaskExecutionLaunchParticipant } from '../../src/modules/task-execution/composition/taskRouteLaunch'
@@ -105,6 +106,8 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     agent: {
       resources: composeAgentLaunchResourceOperations({ db: input.db }),
       integrity,
+      // RFC-706: one reservation per composed participant (an application's own).
+      agentLaunches: createAgentLaunchReservation(),
     },
     workgroup: composeWorkgroupLaunchResourceOperations({ db: input.db, integrity }),
     workspace: createTaskRouteWorkspaceParticipant({

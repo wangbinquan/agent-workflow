@@ -10,7 +10,6 @@ import { composeSystemAgentObservations } from '@/modules/task-execution/composi
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { type LocalMcpDiagnosticRunFixture } from '@/modules/task-execution/composition/localMcpDiagnosticRunner'
 import { composeLocalMcpDiagnosticRunnerSelection } from '../runFamilyProviders'
-import { mcpOperationCoordinator } from '@/modules/resource-catalog/composition'
 import type { McpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
 import type { DeploymentSelections } from '../deploymentProfile'
 import { type DaemonProviderCore } from './providerCore'
@@ -32,6 +31,10 @@ export interface DaemonObservationInput {
   readonly mcpCatalog: () => McpCatalogModule
   /** RFC-538: the application's MCP probe environment (the in-process probe reads its options). */
   readonly mcpProbe: McpProbeEnvironment
+  /** RFC-706: the application's MCP operation coordinator (the MCP catalog and the probe use cases share it). */
+  readonly mcpOperationCoordinator: Parameters<
+    DaemonObservationAdapters['mcpDiagnostics']
+  >[0]['coordinator']
   /** RFC-668: the application's `/ws/mcp-runtime-tests` topic (either diagnostics family publishes session updates). */
   readonly mcpRuntimeTestUpdates: Parameters<
     DaemonObservationAdapters['mcpDiagnostics']
@@ -55,7 +58,7 @@ export interface DaemonObservationInput {
 }
 
 export function composeDaemonObservationModules(input: DaemonObservationInput) {
-  const { identityAccess, runtimeRegistry } = input
+  const { identityAccess, runtimeRegistry, mcpOperationCoordinator } = input
   const observationCalls = composeRunObservationCalls(input.db, Date.now, input.processFactChanges)
   const systemAgentObservations = composeSystemAgentObservations({ calls: observationCalls })
   const family = () =>

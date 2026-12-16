@@ -68,6 +68,7 @@ import { composeRepositoryPreparation } from '@/modules/source-control/compositi
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
+import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeDatabaseAgentResourceIntegrity } from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
@@ -129,6 +130,8 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
     agent: Object.freeze({
       resources: composeAgentLaunchResourceOperations({ db }),
       integrity: integrity.launch,
+      // RFC-706: the participant's own reservation (an application's own).
+      agentLaunches: createAgentLaunchReservation(),
     }),
     workgroup: composeWorkgroupLaunchResourceOperations({ db, integrity: integrity.launch }),
     workspace: createTaskRouteWorkspaceParticipant({

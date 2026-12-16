@@ -150,7 +150,7 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
   >
   readonly resources: Pick<
     DaemonResourceCatalogModules,
-    'agentResourceIntegrity' | 'agentCatalog' | 'workflowCatalog'
+    'agentResourceIntegrity' | 'agentCatalog' | 'workflowCatalog' | 'agentLaunches'
   > & {
     readonly owners: Parameters<typeof composeTaskExecutionCatalogSources>[1]
   }
@@ -299,6 +299,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   const agentLaunchResources = Object.freeze({
     resources: composeAgentLaunchResourceOperations({ db }),
     integrity: input.resources.agentResourceIntegrity.launch,
+    // RFC-706: the resource-catalog bundle's reservation — the agent delete check of this application reads it.
+    agentLaunches: input.resources.agentLaunches,
   })
   const resourceAuthorityFor = (actor: Actor) =>
     Object.freeze({

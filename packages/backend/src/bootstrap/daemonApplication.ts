@@ -169,6 +169,7 @@ import {
   createMcpProbeEnvironment,
   type McpProbeOptions,
 } from '@/modules/resource-catalog/composition/mcpProbeOperations'
+import { createResourceOperationCoordinator } from '@/modules/resource-catalog/composition'
 import type {
   LocalMcpDiagnosticRunFixture,
   SystemAgentRunOptions,
@@ -488,6 +489,9 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   // RFC-538: one MCP probe environment per application — the in-process probe, the probe use cases and the MCP
   // write clock all read it.
   const mcpProbe = createMcpProbeEnvironment(input.testSeams?.mcpProbeOptions)
+  // RFC-706 (RFC-294 S20): one MCP operation coordinator per application — the MCP catalog and its write clock, the
+  // probe use cases and the runtime tests linearize through it (the diagnostics are composed before the catalogs).
+  const mcpOperationCoordinator = createResourceOperationCoordinator()
   const observationModules = composeDaemonObservationModules({
     db: input.db,
     appHome: input.appHome,
@@ -498,6 +502,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     runtimeRegistry: core.runtimeRegistry,
     mcpCatalog: () => mcpCatalog,
     mcpProbe,
+    mcpOperationCoordinator,
     mcpRuntimeTestUpdates: realtimeTopics.mcpRuntimeTests,
     adapters: {
       systemAgentRunFamily: input.systemAgentRunFamily,
@@ -529,6 +534,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       reconcileDurableIntents: () => mcpRuntimeTests.reconcileDurableIntents(),
     },
     mcpProbe,
+    mcpOperationCoordinator,
     aclChangeNotice: { aclChanged: () => realtimeRevalidation.revoked('resource-acl-changed') },
     realtime: { workflows: realtimeTopics.workflows, workgroups: realtimeTopics.workgroups },
   })

@@ -59,20 +59,19 @@ export function composeCollaborationTaskRolePolicy() {
 // RFC-399 B1: bootstrap's maintenance job table takes these handlers via composition.
 export { createResourceCatalogMaintenanceJobHandlers } from './application/maintenanceJobs'
 
-// RFC-448: MCP probe use cases, the shared process-wide operation coordinators, and the
-// probe-record read the MCP write clock needs. RFC-538: the probe options and clock are one
-// application's probe environment.
+// RFC-448: MCP probe use cases, the operation coordinators, and the probe-record read the MCP write clock needs.
+// RFC-538: the probe options and clock are one application's probe environment. RFC-706: so are the coordinators —
+// bootstrap builds each application's MCP and plugin coordinator with this factory.
 export {
   composeMcpProbeOperations,
   createMcpProbeEnvironment,
   type McpProbeEnvironment,
   type McpProbeOptions,
 } from './composition/mcpProbeOperations'
-export {
-  mcpOperationCoordinator,
-  pluginOperationCoordinator,
-} from './composition/resourceOperationCoordinators'
+export { createResourceOperationCoordinator } from './composition/resourceOperationCoordinators'
 export { getProbeByMcpId } from './application/mcps/probeRecords'
+// RFC-706: each application's resource-catalog bundle builds its agent-launch reservation with this factory.
+export { createAgentLaunchReservation } from './application/agents/agentLaunchReservation'
 
 // RFC-504: the built-in workflow catalog lives in infrastructure; bootstrap takes it via composition.
 export { createBuiltinWorkflowCatalog } from './infrastructure/builtinWorkflowCatalog'

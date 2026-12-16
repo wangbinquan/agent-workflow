@@ -39,7 +39,6 @@ const CATEGORIES = new Set([
 ])
 /** RFC-673: the families of live service state still to move, one per owner. */
 const FAMILIES = new Set([
-  'resource-operations',
   'task-execution-runtime',
   'workspace-insight-index',
   'workspace-materialization',
@@ -59,10 +58,11 @@ const KINDS = new Set([
  * The list sizes when RFC-673 landed. Lower them as entries go; raising either needs an RFC. RFC-697 (RFC-294 S20,
  * collaboration): the follow-up registry is the application's, 32 → 30. RFC-698 (S20, identity-access): the OIDC login
  * flow table is the daemon start's instance, 30 → 25. RFC-699 (S20, intent): the turn activity is the application's and
- * the apply lock the apply engine's, 25 → 17.
+ * the apply lock the apply engine's, 25 → 17. RFC-706 (S20, resource-catalog): the agent-launch reservation, the MCP /
+ * plugin operation coordinators and the package apply lock are the application's, 17 → 10.
  */
 const MAX_EXCEPTIONS = 203
-const MAX_PENDING = 17
+const MAX_PENDING = 10
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {

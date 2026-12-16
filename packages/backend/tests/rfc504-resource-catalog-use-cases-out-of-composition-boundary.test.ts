@@ -138,13 +138,15 @@ const PRODUCTION_CALLERS: Readonly<Record<string, string>> = {
 const BOOTSTRAP_TAKES: Readonly<Record<string, readonly string[]>> = {
   // RFC-641: the same import also takes resource-catalog's ACL endpoint mount (moved out of routes/).
   'bootstrap/daemonModules/resourceCatalog': [
-    `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog, getProbeByMcpId, mcpOperationCoordinator, mountAclEndpoints, McpProbeEnvironment, pluginOperationCoordinator, WorkflowsRealtimeTopic, WorkgroupsRealtimeTopic`,
+    // RFC-706: the module-level coordinators left; the bundle builds the plugin coordinator and the launch reservation.
+    `import ${MODULE_COMPOSITION}: createAgentLaunchReservation, createBuiltinWorkflowCatalog, createResourceOperationCoordinator, getProbeByMcpId, mountAclEndpoints, McpProbeEnvironment, WorkflowsRealtimeTopic, WorkgroupsRealtimeTopic`,
   ],
   // RFC-678: the room's assembly and active-user directory from task-execution, resource-catalog's two parts of the room
   // from its module composition.
   'bootstrap/daemonHttpComposition': [
     `import ${TE}/composition/workgroupTaskRoom: composeWorkgroupTaskRoom, createWorkgroupTaskRoomActiveUsers`,
-    `import ${MODULE_COMPOSITION}: composeMcpProbeOperations, createAgentExecutionQueries, createWorkflowExecutionQueries, createWorkgroupRoomAgentVisibility, createWorkgroupTaskRoomDynamicWorkflow, mcpOperationCoordinator, mountAclEndpoints`,
+    // RFC-706: the probe use cases take the application's MCP coordinator from the resource-catalog bundle.
+    `import ${MODULE_COMPOSITION}: composeMcpProbeOperations, createAgentExecutionQueries, createWorkflowExecutionQueries, createWorkgroupRoomAgentVisibility, createWorkgroupTaskRoomDynamicWorkflow, mountAclEndpoints`,
   ],
 }
 /** Edges whose source is one of the RFC-504 locations (other pre-existing edges of the same file are not on this RFC's list). */

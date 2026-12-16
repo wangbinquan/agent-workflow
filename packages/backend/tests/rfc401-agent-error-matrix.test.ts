@@ -29,6 +29,7 @@ import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/pub
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgentPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/agentPersistenceSemantics'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -211,6 +212,8 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
         }).authorization,
         taskReferences: composeSubjectTaskReferencePort,
         scheduleReferences: createScheduledTaskReferenceFacts,
+        // RFC-706: a fresh reservation (no launch holds it here).
+        agentLaunches: createAgentLaunchReservation(),
       }),
     })
   }

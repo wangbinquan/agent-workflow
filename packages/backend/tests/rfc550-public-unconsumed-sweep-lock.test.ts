@@ -351,7 +351,8 @@ describe('RFC-550 —— 未消费符号撤出十个 context 的 public', () => 
       ['modules/memory/public/types.ts', 'MemoryScopeRef', false],
       // RFC-589: AgentOperationDescriptors left with the agent HTTP binding; the MCP descriptors stay.
       [RC + 'public/operations.ts', 'McpOperationDescriptors', false],
-      [RC + 'public/participants.ts', 'acquireAgentLaunch', true],
+      // RFC-706: the launch reservation became the application's instance; its contract (a type) is what stays here.
+      [RC + 'public/participants.ts', 'AgentLaunchReservation', false],
       [RC + 'public/types.ts', 'DISABLED_RESOURCE_POLICY', true],
       ['modules/runtime-management/public/participants.ts', 'objectOf', true],
       [SO + 'public/commands.ts', 'ActivateLocalRestoreCommand', false],

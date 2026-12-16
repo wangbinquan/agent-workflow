@@ -1425,62 +1425,6 @@
   ],
   "pending": [
     {
-      "file": "packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts",
-      "symbol": "acquireAgentLaunch",
-      "kind": "exported-state-mutator",
-      "family": "resource-operations",
-      "reason": "Writes launchingAgentIds above; moves with that state.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts",
-      "symbol": "launchingAgentIds",
-      "kind": "module-instance",
-      "family": "resource-operations",
-      "reason": "In-flight launches per agent id (agent delete refuses while held); live service state of one application.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts",
-      "symbol": "releaseAgentLaunch",
-      "kind": "exported-state-mutator",
-      "family": "resource-operations",
-      "reason": "Writes launchingAgentIds above; moves with that state.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/composition/resourceOperationCoordinators.ts",
-      "symbol": "mcpOperationCoordinator",
-      "kind": "exported-mutable-instance",
-      "family": "resource-operations",
-      "reason": "The MCP operation coordinator (locks, operation de-duplication, logical clocks), built at import time and imported by bootstrap.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/composition/resourceOperationCoordinators.ts",
-      "symbol": "pluginOperationCoordinator",
-      "kind": "exported-mutable-instance",
-      "family": "resource-operations",
-      "reason": "The plugin operation coordinator, built at import time and imported by bootstrap.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts",
-      "symbol": "applyLock",
-      "kind": "module-instance",
-      "family": "resource-operations",
-      "reason": "Apply lock keyed by user and preview token (an atomic-apply lock); live service state of one application.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts",
-      "symbol": "createResourcePackageAtomicApplyOperations",
-      "kind": "exported-state-mutator",
-      "family": "resource-operations",
-      "reason": "Writes applyLock above; moves with that state.",
-      "removeWhen": "RFC-294 S20（resource-catalog）"
-    },
-    {
       "file": "packages/backend/src/modules/task-execution/infrastructure/local/scriptDepsEnv.ts",
       "symbol": "ensureScriptDepsEnv",
       "kind": "exported-state-mutator",

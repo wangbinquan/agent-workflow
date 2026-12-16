@@ -4,7 +4,7 @@
 // ① 位置与引用：三个 `services/` 文件不存在，源码里没有文件 import 它们（census AST，别名与相对路径都认，带负对照）；
 //    路由不 import `services/`、对 resource-catalog 只经 public；探测用例与记录读写不 import infrastructure / composition / legacy；
 //    装配根不再 import 路由。
-// ② 两个进程级协调器实例只在 composition 声明一次。
+// ② 协调器只在 composition 的工厂里构造（RFC-706：不再有进程级实例，每个应用由组合根各造一个 MCP 与一个插件协调器）。
 // ③ 探测用例的外部行为：404 区分、配置变化 409、禁用 422（都不探测）、成功写入并带回 configHashUsed、同一配置并发只探测一次、
 //    列表只给可见 MCP 的记录。
 // ④ 装配：有 `probeRunner` 时探测交给它；探测的开始时间取交进来的时钟（RFC-538：应用的 MCP 探测环境，不再是进程级的测试接缝）。
@@ -15,8 +15,7 @@ import { createMcpProbeOperations } from '@/modules/resource-catalog/application
 import {
   composeMcpProbeOperations,
   createMcpProbeEnvironment,
-  mcpOperationCoordinator,
-  pluginOperationCoordinator,
+  createResourceOperationCoordinator,
 } from '@/modules/resource-catalog/composition'
 import { ResourceOperationCoordinator } from '@/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
 import type {
@@ -247,7 +246,7 @@ describe('RFC-448 —— 位置与引用', () => {
     }
   })
 
-  test('两个进程级协调器实例只在 composition 声明一次', () => {
+  test('协调器只在 composition 的工厂里构造，每次调用一个新实例（RFC-706）', () => {
     const declaring = walk(SRC)
       .map((path) => ({
         path: srcRelative(path),
@@ -256,10 +255,11 @@ describe('RFC-448 —— 位置与引用', () => {
       }))
       .filter((entry) => entry.count > 0)
     expect(declaring).toEqual([
-      { path: `${RC}/composition/resourceOperationCoordinators.ts`, count: 2 },
+      { path: `${RC}/composition/resourceOperationCoordinators.ts`, count: 1 },
     ])
-    expect(mcpOperationCoordinator).toBeInstanceOf(ResourceOperationCoordinator)
-    expect(pluginOperationCoordinator).not.toBe(mcpOperationCoordinator)
+    const first = createResourceOperationCoordinator()
+    expect(first).toBeInstanceOf(ResourceOperationCoordinator)
+    expect(createResourceOperationCoordinator()).not.toBe(first)
   })
 })
 

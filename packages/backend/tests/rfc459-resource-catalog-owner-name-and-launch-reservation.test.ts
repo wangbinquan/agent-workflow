@@ -4,8 +4,8 @@
 // ① 三个 `services/` 文件与 identity-access 的两份 owner 名实现都不在了，新位置都在；`src/`、用例、仓库根 `tests/` 与脚本零 import
 //    旧路径（census AST，带负对照）。
 // ② owner 名的谓词、冲突判定与两个兼容名只在 resource-catalog 定义一份；identity-access 不再从 composition / public 再导出它们。
-// ③ 代理启动保留只有一张进程内表：resource-catalog `public/participants` 给 task-execution 的 acquire / release 就是 application 那一份，
-//    删除守卫读到的是同一张表；task-execution 只经 public 取它。
+// ③ 代理启动保留（RFC-706：归应用实例）：resource-catalog `public/participants` 只给 task-execution 保留表的类型，值不再从模块转出；
+//    同一个实例上 acquire 的启动，删除守卫读得到，两个实例互不相干；task-execution 只经 public 取它的合同。
 // ④ 只剩用例在用的身份门面住在用例 helper 里，生产代码不再有它。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -140,24 +140,30 @@ describe('RFC-459 —— owner 作用域名只在 resource-catalog', () => {
   })
 })
 
-describe('RFC-459 —— 代理启动保留只有一张进程内表', () => {
-  test('public/participants 给出的就是 application 那一份', () => {
-    expect(rcParticipants.acquireAgentLaunch).toBe(reservation.acquireAgentLaunch)
-    expect(rcParticipants.releaseAgentLaunch).toBe(reservation.releaseAgentLaunch)
+describe('RFC-459 —— 代理启动保留（RFC-706：每个应用一张表）', () => {
+  test('public/participants 不再转出保留表的值；application 只给工厂', () => {
+    expect('acquireAgentLaunch' in rcParticipants).toBe(false)
+    expect('releaseAgentLaunch' in rcParticipants).toBe(false)
+    expect(Object.keys(reservation).sort()).toEqual(['createAgentLaunchReservation'])
   })
 
-  test('经 public 持有的启动，删除守卫读得到；引用计数到 0 才放开', () => {
+  test('同一个实例上持有的启动，删除守卫读得到；引用计数到 0 才放开；另一个实例不受影响', () => {
     const agentId = 'rfc459-reservation-probe'
-    expect(reservation.isAgentLaunching(agentId)).toBe(false)
-    rcParticipants.acquireAgentLaunch(agentId)
-    rcParticipants.acquireAgentLaunch(agentId)
-    expect(reservation.isAgentLaunching(agentId)).toBe(true)
-    rcParticipants.releaseAgentLaunch(agentId)
-    expect(reservation.isAgentLaunching(agentId)).toBe(true)
-    rcParticipants.releaseAgentLaunch(agentId)
-    expect(reservation.isAgentLaunching(agentId)).toBe(false)
-    rcParticipants.releaseAgentLaunch(agentId)
-    expect(reservation.isAgentLaunching(agentId)).toBe(false)
+    const launches = reservation.createAgentLaunchReservation()
+    const other = reservation.createAgentLaunchReservation()
+    expect(launches.isLaunching(agentId)).toBe(false)
+    launches.acquire(agentId)
+    launches.acquire(agentId)
+    expect(launches.isLaunching(agentId)).toBe(true)
+    expect(other.isLaunching(agentId)).toBe(false)
+    launches.release(agentId)
+    expect(launches.isLaunching(agentId)).toBe(true)
+    other.release(agentId)
+    expect(launches.isLaunching(agentId)).toBe(true)
+    launches.release(agentId)
+    expect(launches.isLaunching(agentId)).toBe(false)
+    launches.release(agentId)
+    expect(launches.isLaunching(agentId)).toBe(false)
   })
 
   test('task-execution 只经 resource-catalog public 取保留表', () => {

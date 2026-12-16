@@ -45,6 +45,7 @@ import { workflowBroadcastEvents } from '@/modules/resource-catalog/composition/
 import type { AgentRuntimeProfileLookup } from '@/modules/resource-catalog/infrastructure/agentBranchPorts'
 import { createAgentMutationParticipant } from '@/modules/resource-catalog/infrastructure/agentMutationParticipant'
 import { createAgentPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/agentPersistenceSemantics'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
 import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
 import { getWorkflow } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
@@ -140,6 +141,8 @@ function agentCatalogFor(db: PersistenceDb) {
         authorization: resourceCatalog.authorization,
       }),
     ).queries,
+    // RFC-706: a fresh reservation per catalog (no launch holds it here).
+    agentLaunches: createAgentLaunchReservation(),
   })
 }
 
@@ -156,6 +159,8 @@ function agentRepositoryFor(db: PersistenceDb) {
       scheduleReferences: createScheduledTaskReferenceFacts,
       db,
       authorization: resourceCatalog.authorization,
+      // RFC-706: a fresh reservation per repository (no launch holds it here).
+      agentLaunches: createAgentLaunchReservation(),
     }),
     runtimes: runtimeProfiles(db),
   })

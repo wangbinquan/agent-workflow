@@ -69,11 +69,7 @@ import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
-import {
-  acquireAgentLaunch,
-  isAgentLaunching,
-  releaseAgentLaunch,
-} from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
+import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { getAgentById } from '../src/modules/resource-catalog/infrastructure/legacy/agent'
 
 import {
@@ -461,6 +457,8 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
   test('A5 F17: agent deleted between production reads fails atomically before preparation', async () => {
     const solo = await createAgent(db, { ...AGENT_FIELDS, name: 'solo' })
     const resources = composeAgentLaunchResourceOperations({ db })
+    // RFC-706: the application's reservation; the failed launch must leave it released.
+    const agentLaunches = createAgentLaunchReservation()
     let reads = 0,
       preparations = 0,
       drives = 0
@@ -492,6 +490,7 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
             db,
           }).authorization,
         }).launch,
+        agentLaunches,
       },
       gitCommitIdentity: {
         async execute() {
@@ -524,7 +523,7 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
     expect(preparations).toBe(0)
     expect(drives).toBe(0)
     expect(await readTaskFixtures(db)).toHaveLength(0)
-    expect(isAgentLaunching(solo.id)).toBe(false)
+    expect(agentLaunches.isLaunching(solo.id)).toBe(false)
   })
 
   test('A8 delete: live task 409s; display rename is id-stable; terminal delete proceeds', async () => {
@@ -1038,16 +1037,20 @@ describe('RFC-175 §2e — agent relaunch identity guard + launch reservation', 
 
   test('reservation blocks delete until all holders release; display rename remains safe', async () => {
     const agentId = (await createAgent(db, { ...AGENT_FIELDS, name: 'solo' })).id
+    // RFC-706: the application's reservation — the launches hold it and its delete check reads it.
+    const agentLaunches = createAgentLaunchReservation()
 
-    expect(isAgentLaunching(agentId)).toBe(false)
+    expect(agentLaunches.isLaunching(agentId)).toBe(false)
     // Two concurrent same-agent launches hold the shared id.
-    acquireAgentLaunch(agentId)
-    acquireAgentLaunch(agentId)
-    expect(isAgentLaunching(agentId)).toBe(true)
+    agentLaunches.acquire(agentId)
+    agentLaunches.acquire(agentId)
+    expect(agentLaunches.isLaunching(agentId)).toBe(true)
 
     // Delete refuses while a launch is in flight. Rename is display-only now:
     // it keeps the exact id targeted by both launch holders.
-    await expect(deleteAgent(db, agentId, T6_ACTOR)).rejects.toMatchObject({
+    await expect(
+      deleteAgent(db, agentId, T6_ACTOR, undefined, agentLaunches),
+    ).rejects.toMatchObject({
       code: 'agent-launching',
     })
     expect(await renameAgent(db, agentId, { newName: 'solo2' })).toMatchObject({
@@ -1057,16 +1060,18 @@ describe('RFC-175 §2e — agent relaunch identity guard + launch reservation', 
 
     // R11-F1: the FIRST holder releasing must NOT free the shared key while the
     // OTHER launch is still materializing — delete stays blocked.
-    releaseAgentLaunch(agentId)
-    expect(isAgentLaunching(agentId)).toBe(true)
-    await expect(deleteAgent(db, agentId, T6_ACTOR)).rejects.toMatchObject({
+    agentLaunches.release(agentId)
+    expect(agentLaunches.isLaunching(agentId)).toBe(true)
+    await expect(
+      deleteAgent(db, agentId, T6_ACTOR, undefined, agentLaunches),
+    ).rejects.toMatchObject({
       code: 'agent-launching',
     })
 
     // Only after the LAST holder releases does delete proceed.
-    releaseAgentLaunch(agentId)
-    expect(isAgentLaunching(agentId)).toBe(false)
-    await deleteAgent(db, agentId, T6_ACTOR)
+    agentLaunches.release(agentId)
+    expect(agentLaunches.isLaunching(agentId)).toBe(false)
+    await deleteAgent(db, agentId, T6_ACTOR, undefined, agentLaunches)
     expect(await getAgentById(db, agentId)).toBeNull()
   })
 })

@@ -31,6 +31,7 @@ import { describeEachProvider, type ProviderApplicationBinding } from './helpers
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createLocalPluginInstaller } from '@/modules/resource-catalog/composition/pluginOperations'
 import { createMcpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
+import { createResourceOperationCoordinator } from '@/modules/resource-catalog/composition/resourceOperationCoordinators'
 import { defaultDistillPolicy } from './helpers/memoryDistill'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
@@ -88,6 +89,8 @@ function graph(
   })
   // RFC-538: one MCP probe environment for this application, shared by the diagnostics and the catalogs.
   const mcpProbe = createMcpProbeEnvironment()
+  // RFC-706: one MCP operation coordinator for this application, shared by the diagnostics and the catalogs.
+  const mcpOperationCoordinator = createResourceOperationCoordinator()
   // RFC-668: the application's realtime topics (built once, like the composition root does).
   const realtime = testRealtimeTopics()
   const observationModules = composeDaemonObservationModules({
@@ -101,6 +104,7 @@ function graph(
     runtimeRegistry: core.runtimeRegistry,
     mcpCatalog: () => resourceCatalogModules.mcpCatalog,
     mcpProbe,
+    mcpOperationCoordinator,
     adapters: {
       systemAgentRunFamily: standalone.systemAgentRunFamily,
       runtimeManagement: standalone.runtimeManagement,
@@ -124,6 +128,7 @@ function graph(
       reconcileDurableIntents: () => observationModules.mcpRuntimeTests.reconcileDurableIntents(),
     },
     mcpProbe,
+    mcpOperationCoordinator,
     realtime: { workflows: realtime.workflows, workgroups: realtime.workgroups },
   })
   const developmentPurposeRoot = composeDevelopmentPurposeRoot({
@@ -190,6 +195,10 @@ describeEachProvider('RFC-380 passive module bundles', (harness) => {
       expect(sessions[0]!.observationModules.mcpRuntimeTests).not.toBe(
         sessions[1]!.observationModules.mcpRuntimeTests,
       )
+      // RFC-706: each session's resource-catalog bundle builds its own agent-launch reservation.
+      expect(sessions[0]!.resourceCatalogModules.agentLaunches).not.toBe(
+        sessions[1]!.resourceCatalogModules.agentLaunches,
+      )
       for (const session of sessions) {
         for (const name of [
           'core',
@@ -207,9 +216,13 @@ describeEachProvider('RFC-380 passive module bundles', (harness) => {
             'resourceCatalog',
             'classicCatalogs',
             'agentResourceIntegrity',
+            // RFC-706: the application's agent-launch reservation (TaskExecution's agent arm holds the same one).
+            'agentLaunches',
             'skillCatalogBoot',
             'mcpProbeStore',
             'mcpProbe',
+            // RFC-706: the application's MCP operation coordinator, handed on to the probe use cases.
+            'mcpOperationCoordinator',
             'mcpTransactionLifecycle',
             'mcpCatalog',
             'agentCatalog',

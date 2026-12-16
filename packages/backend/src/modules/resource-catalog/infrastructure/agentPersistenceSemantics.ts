@@ -12,7 +12,7 @@ import { inArray } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { ConflictError } from '@/platform/errors/domainErrors'
-import { isAgentLaunching } from '../application/agents/agentLaunchReservation'
+import type { AgentLaunchReservation } from '../application/agents/agentLaunchReservation'
 import { scheduledRowsReferencing } from '../domain/scheduledTaskRefs'
 
 import type { ResourceAuthorizationApplication } from '../application/resourceAuthorization'
@@ -49,10 +49,12 @@ async function assertNotReferenced(
   current: Agent,
   taskReferences: SubjectTaskReferencePort,
   scheduleReferences: SubjectScheduleReferencePort,
+  agentLaunches: AgentLaunchReservation,
 ): Promise<void> {
   // RFC-175 §2e：单代理启动正握着这个 id 时先拒。启动按**名字**从冻结快照里解析代理，
   // 删掉再同名重建会让任务跑上另一个代理（ABA）。同进程内存预订，与删除同一笔事务里查。
-  if (isAgentLaunching(current.id)) {
+  // RFC-706：预订表是本应用的实例（与启动臂拿到的是同一个）。
+  if (agentLaunches.isLaunching(current.id)) {
     throw new ConflictError(
       'agent-launching',
       `agent '${current.name}' has a task launch in progress; retry after it completes`,
@@ -132,6 +134,8 @@ export function createAgentPersistenceSemantics(input: {
   readonly taskReferences: SubjectTaskReferencePort
   /** RFC-660: integration's scheduled tasks (bootstrap binds the factory). */
   readonly scheduleReferences: SubjectScheduleReferencePort
+  /** RFC-706: the application's agent-launch reservation (the single-agent launch arm holds the same instance). */
+  readonly agentLaunches: AgentLaunchReservation
 }): AgentPersistenceSemantics {
   const labels = async (
     authority: AgentOperationContext,
@@ -201,6 +205,7 @@ export function createAgentPersistenceSemantics(input: {
         current,
         input.taskReferences,
         input.scheduleReferences,
+        input.agentLaunches,
       )
     },
     referenceLabels: labels,

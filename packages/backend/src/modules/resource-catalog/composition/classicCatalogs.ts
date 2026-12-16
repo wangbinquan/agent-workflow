@@ -3,6 +3,7 @@ import type { ResourceCatalogAccountReadsFactory } from '../application/ports/ac
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { createAgentPersistenceSemantics } from '../infrastructure/agentPersistenceSemantics'
+import type { AgentLaunchReservation } from '../application/agents/agentLaunchReservation'
 import type { AgentRuntimeProfileLookup } from '../infrastructure/agentMutationParticipant'
 import type {
   SkillContentAvailability,
@@ -65,6 +66,8 @@ export interface ClassicCatalogCompositionDependencies extends Omit<
   readonly versionPresence: SkillVersionPresenceQueries
   /** RFC-668: the application's `/ws/workflows` topic (the workflow catalog's change frames). */
   readonly workflowsRealtime: WorkflowsRealtimeTopic
+  /** RFC-706: the application's agent-launch reservation, read by the agent delete check. */
+  readonly agentLaunches: AgentLaunchReservation
 }
 
 export function composeClassicCatalogs(
@@ -86,6 +89,7 @@ export function composeClassicCatalogs(
       scheduleReferences: input.scheduleReferences,
       db: input.db,
       authorization: input.resourceCatalog.authorization,
+      agentLaunches: input.agentLaunches,
     }),
     runtimeProfiles: input.runtimeProfiles,
     resourceCatalog: input.resourceCatalog,

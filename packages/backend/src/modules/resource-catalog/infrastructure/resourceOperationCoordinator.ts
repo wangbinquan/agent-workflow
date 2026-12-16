@@ -3,8 +3,9 @@
 // storage-agnostic: routes/services reload and authorize while holding the
 // stable-id lock, then may release it for external I/O and reacquire to settle.
 //
-// RFC-448: moved from services/resourceOperationCoordinator.ts unchanged; the
-// two process-wide instances live in composition/resourceOperationCoordinators.ts.
+// RFC-448: moved from services/resourceOperationCoordinator.ts unchanged. RFC-706: each
+// application's MCP and plugin instances are built by its composition root
+// (composition/resourceOperationCoordinators.ts has the factory).
 
 interface LockState {
   tail: Promise<void>

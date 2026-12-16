@@ -18,10 +18,9 @@ import {
   buildAgentHostSnapshot,
   validateAgentLaunchShape,
 } from '../../domain/agentHostWorkflow'
-import {
-  acquireAgentLaunch,
-  releaseAgentLaunch,
-  type AgentLaunchResourceIntegrityParticipant,
+import type {
+  AgentLaunchReservation,
+  AgentLaunchResourceIntegrityParticipant,
 } from '@/modules/resource-catalog/public/participants'
 import { buildDynamicWorkflowGenerateSnapshot } from '../../domain/dynamicWorkflowOrchestrator'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
@@ -71,6 +70,8 @@ export interface AgentRouteLaunchDependencies extends RootTaskLaunchDependencies
   readonly agent: Readonly<{
     resources: AgentLaunchResourceOperations
     integrity: AgentLaunchResourceIntegrityParticipant
+    /** RFC-706: the application's agent-launch reservation (its agent delete check reads the same instance). */
+    agentLaunches: AgentLaunchReservation
   }>
 }
 
@@ -156,7 +157,7 @@ export function createAgentRouteLaunch(
       )
     }
 
-    acquireAgentLaunch(agent.id)
+    dependencies.agent.agentLaunches.acquire(agent.id)
     try {
       const recheck = await dependencies.agent.resources.loadVisibleAgent(actor, agent.id)
       if (recheck === null) {
@@ -251,7 +252,7 @@ export function createAgentRouteLaunch(
             }),
       })
     } finally {
-      releaseAgentLaunch(agent.id)
+      dependencies.agent.agentLaunches.release(agent.id)
     }
   }
 }

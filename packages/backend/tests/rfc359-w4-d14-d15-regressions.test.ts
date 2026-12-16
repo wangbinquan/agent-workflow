@@ -26,8 +26,8 @@ import { createAgentRepository } from '@/modules/resource-catalog/infrastructure
 import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/workflowPersistenceSemantics'
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'
 import {
-  acquireAgentLaunch,
-  releaseAgentLaunch,
+  createAgentLaunchReservation,
+  type AgentLaunchReservation,
 } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { recordingAclChangeNotice } from './helpers/webSocketRevalidation'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -63,7 +63,11 @@ function agentInput(name: string, overrides: Partial<CreateAgent> = {}): CreateA
   return { ...CreateAgentSchema.parse({ name }), ...overrides }
 }
 
-function agentRepositoryFor(db: PersistenceDb) {
+function agentRepositoryFor(
+  db: PersistenceDb,
+  // RFC-706: the application's agent-launch reservation (default: a fresh one no launch holds).
+  agentLaunches: AgentLaunchReservation = createAgentLaunchReservation(),
+) {
   const catalog = composeResourceCatalogFor({
     aclContributions: composeResourceAclContributions(),
     accounts: createAccountDirectoryReads,
@@ -74,6 +78,7 @@ function agentRepositoryFor(db: PersistenceDb) {
     scheduleReferences: createScheduledTaskReferenceFacts,
     db,
     authorization: catalog.authorization,
+    agentLaunches,
   })
   return createAgentRepository({
     db,
@@ -188,7 +193,9 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
   // 2026-09-06 起连红十三晚。这一条把四档拒绝**连 details 一起**锁在推送档里，两引擎各跑一遍。
   test('③ 删除前的四档引用拒绝各自回到自己的 code，并带上能让用户下手的 details', async () => {
     const db = harness.db
-    const repository = agentRepositoryFor(db)
+    // RFC-706: the repository's delete check reads this application's reservation.
+    const agentLaunches = createAgentLaunchReservation()
+    const repository = agentRepositoryFor(db, agentLaunches)
     const name = () => `agent-${ulid().slice(-6).toLowerCase()}`
     const { id: ownerId, authority: owner } = await seedUser(db)
 
@@ -199,14 +206,14 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
     // (0) 启动占用中 ⇒ agent-launching。RFC-175 §2e 的 ABA 闸：启动按**名字**从冻结快照
     // 里解析代理，删了再同名重建会让任务跑上另一个代理。引用计数由最后一个持有者释放。
     const launching = await repository.create(owner, agentInput(name()))
-    acquireAgentLaunch(launching.id)
+    agentLaunches.acquire(launching.id)
     try {
       const refused = await errorOf(() =>
         repository.delete(owner, launching.id, fenceOf(launching)),
       )
       expect(refused.code).toBe('agent-launching')
     } finally {
-      releaseAgentLaunch(launching.id)
+      agentLaunches.release(launching.id)
     }
     // 放开之后同一笔删除必须放行，否则这条闸等于永久锁死。
     await repository.delete(owner, launching.id, fenceOf(launching))

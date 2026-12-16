@@ -20,6 +20,7 @@ import { composeAgentImportQueries } from '@/modules/resource-catalog/compositio
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgentImportReferenceReadPort } from '@/modules/resource-catalog/infrastructure/agentImportQueries'
 import { createAgentPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/agentPersistenceSemantics'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -66,6 +67,8 @@ function repositoryFor(db: PersistenceDb) {
     scheduleReferences: createScheduledTaskReferenceFacts,
     db,
     authorization: catalog.authorization,
+    // RFC-706: a fresh reservation (no launch holds it here).
+    agentLaunches: createAgentLaunchReservation(),
   })
   return createAgentRepository({
     db,

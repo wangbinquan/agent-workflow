@@ -143,14 +143,6 @@ export const POOL_SAFE_SINGLETON_FILES: ReadonlyMap<string, string> = new Map([
     'seed publication queue keyed by the seed root path; each entry is removed when its run settles',
   ],
   [
-    'packages/backend/src/modules/resource-catalog/composition/resourceOperationCoordinators.ts',
-    'coordinator locks, operations and clocks are keyed by resource ids minted per test; locks release on settle',
-  ],
-  [
-    'packages/backend/src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts',
-    'apply lock keyed by user and preview token; each key is released when its apply settles',
-  ],
-  [
     'packages/backend/src/modules/runtime-management/infrastructure/runtimeProbeFence.ts',
     'probe fence queue keyed by config path; each entry is removed when its run settles',
   ],
@@ -191,7 +183,6 @@ export const MUTABLE_SINGLETON_HAND_FILES = [
   'packages/backend/src/platform/health/recoveryCounters.ts',
   'packages/backend/src/platform/configuration/fileConfiguration.ts',
   'packages/backend/src/platform/execution/local/process.ts',
-  'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
   'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
   'packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts',
@@ -3317,7 +3308,6 @@ export const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/platform/persistence/archive.ts',
   'packages/backend/src/platform/workspace/local/gitVersion.ts',
   'packages/backend/src/platform/execution/local/win32Acl.ts',
-  'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
   'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',

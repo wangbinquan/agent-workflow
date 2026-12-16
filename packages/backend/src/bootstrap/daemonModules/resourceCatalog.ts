@@ -44,12 +44,12 @@ import { composeWorkgroupCatalog } from '@/modules/resource-catalog/composition/
 import { type McpCatalogModule } from '@/modules/resource-catalog/public/operations'
 import { type SkillCatalogBootParticipant } from '@/modules/resource-catalog/public/participants'
 import {
+  createAgentLaunchReservation,
   createBuiltinWorkflowCatalog,
+  createResourceOperationCoordinator,
   getProbeByMcpId,
-  mcpOperationCoordinator,
   mountAclEndpoints,
   type McpProbeEnvironment,
-  pluginOperationCoordinator,
   type WorkflowsRealtimeTopic,
   type WorkgroupsRealtimeTopic,
 } from '@/modules/resource-catalog/composition'
@@ -73,6 +73,8 @@ export function composeDaemonResourceCatalogModules(input: {
   readonly mcpRuntime: Parameters<typeof composeMcpCatalog>[0]['runtime']
   /** RFC-538: the application's MCP probe environment; MCP writes read its clock (one timeline with the probes). */
   readonly mcpProbe: McpProbeEnvironment
+  /** RFC-706: the application's MCP operation coordinator (built beside the probe environment; the runtime tests share it). */
+  readonly mcpOperationCoordinator: ReturnType<typeof createResourceOperationCoordinator>
   /** RFC-649: the application's WebSocket revalidation, bound as resource-catalog's ACL change notice. */
   readonly aclChangeNotice: Parameters<typeof composeOwnedResourceAclEndpoints>[1]
   /** RFC-668: the application's `/ws/workflows` and `/ws/workgroups` topics. */
@@ -84,6 +86,10 @@ export function composeDaemonResourceCatalogModules(input: {
   const aclChangeNotice = input.aclChangeNotice
   const db = input.db
   const accounts = input.accounts
+  const mcpOperationCoordinator = input.mcpOperationCoordinator
+  // RFC-706 (RFC-294 S20): this application's plugin operation coordinator and agent-launch reservation, built once here.
+  const pluginOperationCoordinator = createResourceOperationCoordinator()
+  const agentLaunches = createAgentLaunchReservation()
   const resourceCatalog = composeResourceCatalogFor({
     db,
     accounts,
@@ -108,6 +114,7 @@ export function composeDaemonResourceCatalogModules(input: {
     resourceCatalog,
     aclChangeNotice,
     workflowsRealtime: input.realtime.workflows,
+    agentLaunches,
   })
   // RFC-668: the built-in workflow catalog (digital employee's graph resources) announces on the same workflows topic.
   const builtinWorkflowCatalog = createBuiltinWorkflowCatalog(db, input.realtime.workflows)
@@ -288,9 +295,13 @@ export function composeDaemonResourceCatalogModules(input: {
     resourceCatalog,
     classicCatalogs,
     agentResourceIntegrity: classicCatalogs.agentResourceIntegrity,
+    // RFC-706: TaskExecution's single-agent launch arm holds the same reservation the agent delete check reads.
+    agentLaunches,
     skillCatalogBoot,
     mcpProbeStore,
     mcpProbe: input.mcpProbe,
+    // RFC-706: the probe use cases (HTTP composition) take the application's MCP coordinator from here.
+    mcpOperationCoordinator,
     mcpTransactionLifecycle,
     mcpCatalog,
     agentCatalog,

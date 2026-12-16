@@ -31,6 +31,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { agentLaunchResourceIntegrityParticipantBrand } from '@/modules/resource-catalog/domain/participantBrands'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import type { AgentLaunchResourceIntegrityParticipant } from '@/modules/resource-catalog/public/participants'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import type { TaskExecutionResourceAuthority } from '@/modules/task-execution/application/ports/taskExecutionResourceSnapshots'
 import type { AgentLaunchResourceOperations } from '@/modules/task-execution/application/ports/agentLaunchResourceOperations'
 import type { TaskDriveSubmission } from '@/modules/task-execution/application/drive/taskDriveTypes'
@@ -493,6 +494,8 @@ async function harness(input: {
         },
       }),
       integrity: integrity(integrityCalls),
+      // RFC-706: the fixture application's own reservation.
+      agentLaunches: createAgentLaunchReservation(),
     },
     workgroup: Object.freeze({
       async loadVisible(_actor: Actor, workgroupId: string) {

@@ -40,6 +40,7 @@ import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/in
 import { admitTransferredWorkspace } from '@/modules/task-execution/infrastructure/transferredWorkspaceAdmission'
 import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createChildExecutionLaunchOperations } from './childFusionLaunch'
 import type { ChildWorkflowLaunchRequest } from '@/modules/task-execution/application/ports/childExecutionLaunchOperations'
@@ -446,6 +447,8 @@ export async function launchTestTask(
       agent: {
         resources: composeAgentLaunchResourceOperations({ db }),
         integrity: undefined as never,
+        // RFC-706: the participant's own reservation (an application's own).
+        agentLaunches: createAgentLaunchReservation(),
       },
       workgroup: undefined as never,
     })

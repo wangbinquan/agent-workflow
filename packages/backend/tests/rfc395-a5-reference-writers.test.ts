@@ -20,6 +20,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
 import { createAgentPersistenceSemantics } from '@/modules/resource-catalog/infrastructure/agentPersistenceSemantics'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createDigitalEmployeeAgentTemplateRepository } from '@/modules/resource-catalog/infrastructure/digitalEmployeeAgentTemplateCatalog'
 import { createDemoResourceCatalogSeedPersistence } from '@/modules/resource-catalog/infrastructure/demoResourceCatalogSeed'
@@ -172,6 +173,8 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
           scheduleReferences: createScheduledTaskReferenceFacts,
           db: harness.db,
           authorization: catalog.authorization,
+          // RFC-706: a fresh reservation (no launch holds it here).
+          agentLaunches: createAgentLaunchReservation(),
         }),
         runtimes: {
           async get() {

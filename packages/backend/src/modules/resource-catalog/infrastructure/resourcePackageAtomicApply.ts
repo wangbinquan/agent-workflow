@@ -620,11 +620,12 @@ async function resolveRoot(
   })
 }
 
-const applyLock = createAtomicApplyLock()
-
 export function createResourcePackageAtomicApplyOperations(
   dependencies: ResourcePackageAtomicApplyDependencies,
 ): ResourcePackageAtomicApplyOperations {
+  // RFC-706 (RFC-294 S20): the engine's own apply queue (one engine per application: RFC-520's one resource-package
+  // graph per composition). Same user + preview token applies wait in line; the durable claim decides the receipt.
+  const applyLock = createAtomicApplyLock()
   const now = dependencies.now ?? Date.now
   const log = dependencies.log ?? createLogger('postgresqlResourcePackageApply')
   const machine = createAtomicApply({

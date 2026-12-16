@@ -61,6 +61,7 @@ import {
 } from '@agent-workflow/shared'
 import { validateWorkflowDef } from '@/modules/resource-catalog/domain/workflowValidator'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import { eq } from 'drizzle-orm'
 import { join } from 'node:path'
@@ -448,6 +449,8 @@ export async function createEachProviderTaskExecution(
             // 此前这一格是「一碰就炸」的桩，于是本 harness 上的 sync 一调用就撞桩。
             resources: composeAgentLaunchResourceOperations({ db }),
             integrity: unusedCapability('agent route launch integrity'),
+            // RFC-706: the harness's own reservation (the agent arm is not driven here).
+            agentLaunches: createAgentLaunchReservation(),
           },
           resourceAuthorityFor: () => launchResources,
           coordinator: { submit: () => unavailable('agent route coordinator') },
@@ -652,6 +655,8 @@ export async function createEachProviderTaskExecution(
           // RFC-359 AC-1（第 13 刀下）：与 SQLite 泳道**同一份**——`syncWorkflow` 的静态校验门。
           resources: composeAgentLaunchResourceOperations({ db }),
           integrity: unusedCapability('agent route integrity'),
+          // RFC-706: the harness's own reservation (the agent arm is not driven here).
+          agentLaunches: createAgentLaunchReservation(),
         },
         workgroup: unusedCapability('workgroup route resources'),
       },

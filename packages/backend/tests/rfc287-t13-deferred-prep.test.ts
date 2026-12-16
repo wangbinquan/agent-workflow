@@ -68,6 +68,7 @@ import {
 import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { composeAgentLaunchResourceOperations } from '../src/modules/resource-catalog/composition/agentLaunchResources'
+import { createAgentLaunchReservation } from '../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeDatabaseAgentResourceIntegrity } from '../src/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
@@ -1239,6 +1240,8 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
           agent: Object.freeze({
             resources: composeAgentLaunchResourceOperations({ db: db2 }),
             integrity: agentIntegrity.launch,
+            // RFC-706: the restarted application's own reservation.
+            agentLaunches: createAgentLaunchReservation(),
           }),
           workgroup: composeWorkgroupLaunchResourceOperations({
             db: db2,

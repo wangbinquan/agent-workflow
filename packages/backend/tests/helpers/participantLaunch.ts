@@ -18,6 +18,7 @@ import type { DbClient } from '../../src/db/client'
 import type { StartAgentTask, StartWorkgroupTask, Task } from '@agent-workflow/shared'
 import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
 import { composeAgentLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
+import { createAgentLaunchReservation } from '../../src/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeWorkgroupLaunchResourceOperations } from '../../src/modules/resource-catalog/composition/workgroupLaunchResources'
 import { createTaskExecutionLaunchParticipant } from '../../src/modules/task-execution/composition/taskRouteLaunch'
 import { createTaskExecutionPersistence } from '../../src/modules/task-execution/composition/taskExecutionPersistence'
@@ -154,7 +155,12 @@ export function createTestTaskExecutionLaunchParticipant(
     }),
     gitCommitIdentity: composeIdentityAccess(input.db, composeDisabledOwnerRuntimeTests())
       .getUserGitCommitIdentity,
-    agent: { resources: composeAgentLaunchResourceOperations({ db: input.db }), integrity },
+    agent: {
+      resources: composeAgentLaunchResourceOperations({ db: input.db }),
+      integrity,
+      // RFC-706: one reservation per composed participant (an application's own).
+      agentLaunches: createAgentLaunchReservation(),
+    },
     workgroup: composeWorkgroupLaunchResourceOperations({ db: input.db, integrity }),
     workspace: createTaskRouteWorkspaceParticipant({
       db: input.db,

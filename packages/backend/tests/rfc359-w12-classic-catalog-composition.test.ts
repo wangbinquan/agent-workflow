@@ -18,6 +18,7 @@ import { AuthorityClaimRegistry } from '@/modules/identity-access/application/op
 import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/composition'
 import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution/public/participants'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
+import { createAgentLaunchReservation } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
@@ -64,6 +65,8 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       versionPresence: standaloneSkillVersionPresence(home),
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
+      // RFC-706: the application's agent-launch reservation.
+      agentLaunches: createAgentLaunchReservation(),
       db: harness.db,
       appHome: home,
       resourceCatalog: composeResourceCatalogFor({
@@ -182,6 +185,8 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
         versionPresence: standaloneSkillVersionPresence(appHome),
         taskReferences: composeSubjectTaskReferencePort,
         scheduleReferences: createScheduledTaskReferenceFacts,
+        // RFC-706: the application's agent-launch reservation.
+        agentLaunches: createAgentLaunchReservation(),
         db: harness.db,
         appHome,
         runtimeProfiles: { get: async () => ({ enabled: true }) },

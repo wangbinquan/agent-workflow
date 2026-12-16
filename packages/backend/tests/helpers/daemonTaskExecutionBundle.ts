@@ -8,6 +8,7 @@ import { readTaskFixtures, taskFixture, workflowFixture } from './model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createMcpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
+import { createResourceOperationCoordinator } from '@/modules/resource-catalog/composition/resourceOperationCoordinators'
 import {
   admitDaemonIdentity,
   actorOfDirectAuthority,
@@ -111,6 +112,8 @@ export function taskBundleInput(
     mcpRuntime: { prepareDelete: async () => {}, reconcileDurableIntents: async () => {} },
     // RFC-538: the application's MCP probe environment (no test options here).
     mcpProbe: createMcpProbeEnvironment(),
+    // RFC-706: the application's MCP operation coordinator (built beside the probe environment, as the root does).
+    mcpOperationCoordinator: createResourceOperationCoordinator(),
   })
   const standalone = standaloneSelections({ appHome })
   const nodeRunPrompts = composeNodeRunPromptOperations(
