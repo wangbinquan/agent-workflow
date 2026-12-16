@@ -51,7 +51,7 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
-2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。
+2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。其后 RFC-711 提交 `b86b5040` 的 run 49804775764（完整档）：macOS Playwright e2e 分片 1/1 没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned、汇总作业 `CI required` 随之红，其余 26 个作业全过；未重跑，以后继提交的 CI 作后继证据。
 
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
 
@@ -62,6 +62,19 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   该测试文件最近一次改动在 RFC-704 第 4 波的合并提交 `6730ff03a`。同一棵前端树在子提交 `712a0a6d7`（只改文档）的 run 49778322651 两个前端分片都通过——同一形态的红看调度，修好之前出现时按本条归因。
 - **待办**（owner 待定：前端 dom-shared 池与 rfc490 澄清路由测试的维护方；按 RFC-294 12-09 R31，环境性 / 调度性红格的 owner 由用户指定）：让 rfc490 的用例在结束前等草稿保存结算（或在卸载时取消挂起的保存），再按随机顺序复跑 dom-shared 池确认不再泄漏；
   修好之前，同一形态的红按本条归因，不以重跑转绿作为通过依据。
+
+## 后端应用池：托管备份目录的操作声明跨文件残留，之后在作用域里复位路由再组合的用例闭合检查失败（2026-12-16，RFC-711 实现门顺带发现，归属待定，未修）
+
+- **现象**：按推送 CI 的应用池单元跑（不隔离、`AW_TEST_SHARED_APP_POOL=1`），3 号分片单元 8（49 个文件，种子 711）里 `tests/rfc247-api-docs.test.ts` 的 AC-22 两个用例（“changing a route’s permission changes what the docs
+  say it needs”“adding a route declaration adds it to the docs”）在组合应用时抛 `system-operations.hosted-backup-catalog.v1: declared operation has no mounted binding`（`packages/backend/src/platform/operations/catalog.ts:733`
+  的闭合检查）；自拼的 413 个文件的池清单（同种子）里换成 `tests/rfc305-architecture-lock.test.ts`（“route and MCP authorization expose a single permission axis”）或 `tests/rfc359-w5-*` 组合根路由面的一个用例。
+- **证据**：未改动的 `712a0a6d7`（RFC-711 之前的 HEAD）上同一单元、同一种子同样失败，RFC-711 的候选与修补后相同——与 RFC-711 无关、看顺序。CI 的种子是 `run_number × 10 + 分片`（`.github/workflows/ci-work.yml:376`），
+  推送 CI 偶尔会排出这个顺序。**机制（读码确认；留下声明的是哪个文件未二分）**：描述符路由经 `declareHttpOperation` 把声明放进模块级的 `DECLARED_BY_ID`，只有旧式路由派生的声明记进 `ROUTE_DERIVED_DECLARATION_IDS`
+  （`catalog.ts:259`、`:280`）；`useScopedRouteRegistry` 的 `reset()` → `resetRouteMetaRegistry()` → `resetOperationRouteProjections()`（`packages/backend/tests/helpers/scopedRouteRegistry.ts:57`、
+  `packages/backend/src/platform/http/routeRegistry.ts:470-473`、`catalog.ts:753-763`）清掉路由与路由派生的声明，留下描述符声明。同一 worker 里先前不在作用域里组合的托管部署应用（有备份目录，例如
+  `tests/rfc370-m3-backup-http.test.ts:47` 组合的那种，不用作用域快照）留下 `hosted-backup-catalog` 的声明；其后在作用域里复位再组合不带备份目录的应用（rfc247 的 `:51`、`:70`）时，这条声明没有路由，闭合检查失败。
+- **待办**（owner 待定：操作目录的作用域恢复〔RFC-696 T2c〕或托管备份 HTTP 测试的维护方；按 RFC-294 12-09 R31，调度性红格的 owner 由用户指定）：先按上面的单元与种子二分出留下声明的文件，再让它在作用域快照里组合
+  （或让作用域的 `reset()` 回到不含先前文件描述符声明的目录）；修好之前，推送 CI 出现同一形态的红按本条归因，不以重跑转绿作为通过依据。
 
 ## intent `settleTurn` 读后写会话行：PostgreSQL 上两次结算重叠时把已结束的轮次写回“在途”（2026-12-16，RFC-699 实现门顺带发现，未修）
 

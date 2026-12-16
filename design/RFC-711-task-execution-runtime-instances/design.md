@@ -145,3 +145,16 @@ binding`），**HEAD `712a0a6d7` 上同样失败**；自拼的 413 个文件的�
   pending, Received settled”）。按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫、RFC-709 / 710 / 711 的测试、rfc408 / 410 / 526 / 673 与改过的助手的 40 个使用方共 232 个文件（SQLite，
   `--isolate --randomize`）2,407 过 / 4 跳 / 0 败，真实 home 无残留；PostgreSQL（两个引擎）：改过的助手里带提供方矩阵的 37 个使用方、两个应用的测试与启动测试 39 个文件 725 / 0（其中 PostgreSQL 用例 345 个），两个应用的测试另两遍各 10 / 10；tsgo、ESLint、
   prettier 都过，guard-manifest 行数相符（复跑时工作树里另有 RFC-294 2026-12-16 对账 R40 / R41 / R45 未提交的测试改动，另行提交）。
+
+## 8. CI 与 AC-15 的证据（2026-12-16）
+
+- **CI**：exact SHA `b86b5040` 的主 CI run 49804775764（完整档）第 1 次尝试**红**——26 个作业通过（后端四分片、迁移八分片、真实 PostgreSQL、前端两分片、lint / 类型检查 / 格式、静态检查、ubuntu 与 windows 的二进制构建、Playwright e2e ubuntu 四分片与 windows 两分片）、3 个按档跳过、1 个取消：Playwright e2e（macos-latest 分片 1/1）没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned，汇总作业 `CI required` 随之红。**不归本 RFC**：该作业没有执行任何步骤，属 `docs/audit-backlog.md` 环境性红格里“macOS 作业没分到 runner、0 步取消”一类（owner 未指定，RFC-294 review R31），已记入该条；未重跑、不以重跑转绿为据。同 SHA 的 windows-platform run 49804775803 与推送触发的 maintenance-soak-nightly run 49804775699 通过。**后继证据**（不是本提交的 CI，按 CLAUDE.md 标明）：`43616370`（`b86b5040` 的子提交，只改 5 个测试与账本文件，生产代码与本 RFC 的测试逐字保留）的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过，macOS e2e 在内。
+- **AC-15**（RFC-294 plan §7.1）：
+  - 同范围共享与隔离：一个应用的评论（HTTP）、决定、取消、驱动接管与引擎的终态取消（真实 bash 驱动被停）都在该应用的队列里排，另一个应用同一任务 id 上的同样入口不受影响；心跳按应用各刷各的属主行，围栏只中止
+    本应用的驱动；一个配置交给两个应用（同一 home）时同一哈希只装一次，两个配置两个 home 各装一次（`rfc711-task-execution-runtime-two-applications`，两个引擎，推送跑 SQLite 半边、夜间跑 PostgreSQL 半边）。经真实
+    `startCommand` 的提供方切换：两个提供方会话拿到配置的同一个 `taskRunSelection`（脚本构建随它共享）、同一个配置再启动保留、另一个配置各一个（`rfc709-start-command-host-state`）。
+  - 交接与停止（review-2026-12-16 R43）：应用 B 的任务执行后台终态停止停掉 B 的端口仍持有的全部心跳（含一个从未释放的驱动），A 活着的心跳照旧；A 的停止中止 A 的驱动、释放后心跳停（同一测试）；端口的 `stop`
+    只在后台排空驱动之后调用（守卫 ④）。这是 S20 第一个有停止义务的对象的证据。
+  - 物理资源：构建目录在应用 home 下，同一 home 上的配置一张在途表（合并在途构建），分别组合的配置各一张（两个 home）。C14 的状态归属表见 §0 第 4 条。
+  - **缺口**：同一 home 上分别组合的两个配置各一张表（构建目录可能撞名，§0 第 3 条；生产里造不出来）；A1 在 PostgreSQL 上取消与评审写的先后不定（HEAD 上同样）；切库后仍写库的工作（切换丢写）不属本 RFC，由 RFC-294
+    plan §5 的 P1 新后继承接（R43）。
