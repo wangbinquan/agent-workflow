@@ -634,8 +634,11 @@ describe('RFC-181 C — 源级契约锁', () => {
     // 遣散最后一个人类成员后的补跑：立刻一次 + 2.5s 后一次，接住慢一拍才提交的 park。
     expect(route).toContain('const continueIfStillParked')
     // RFC-713: the 2.5 s beat runs as the application's admitted work (a provider switch's freeze cuts the wait and
-    // kicks before the freeze completes); its wait's timer still never holds the process open.
+    // kicks before the freeze completes). HEAD unref'd its fire-and-forget timer so it never held the process; the
+    // admitted wait settles a promise, which RFC-254 forbids unref'ing — instead it is `abortOnClose`, so closing the
+    // admission (a provider switch or a daemon shutdown) aborts the wait at once.
     expect(route).toContain('WORKGROUP_LATE_KICK_WORK_KIND')
-    expect(route).toContain('timer.unref?.()')
+    expect(route).not.toContain('timer.unref')
+    expect(route).toMatch(/WORKGROUP_LATE_KICK_WORK_KIND,[\s\S]{0,800}?\{ abortOnClose: true \}/)
   })
 })

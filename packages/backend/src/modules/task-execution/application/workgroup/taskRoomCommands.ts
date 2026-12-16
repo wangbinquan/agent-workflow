@@ -55,9 +55,10 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
       signal.removeEventListener('abort', done)
       resolve()
     }
+    // Not unref'd: this timer settles an awaited promise (RFC-254 bans unref'ing such a deadline — on Windows Bun it can
+    // wedge the process). A shutdown does not wait for it either: the late kick is `abortOnClose` work, so closing the
+    // application's work admission aborts the wait.
     const timer = setTimeout(done, ms)
-    // Like HEAD's late-kick timer: the wait never holds the process open (RFC-181's lock).
-    timer.unref?.()
     signal.addEventListener('abort', done, { once: true })
   })
 }
