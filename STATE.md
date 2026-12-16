@@ -48,6 +48,11 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
+## 2026-12-16 RFC-711 S20 第七族（收尾）：task-execution 的评审改写队列、驱动心跳与脚本依赖构建归实例（Draft；`design/RFC-711-task-execution-runtime-instances/`）
+
+- **本 RFC**：三个对象按 R35 分开判范围——评审改写队列按应用（提供方切换时源与候选写两个库，共享只会让候选排在源上注定作废的工作后面）；心跳计时器表归驱动生命周期端口（每个应用一个，按执行代次的令牌一个条目，随应用停止）；脚本依赖构建归宿主（共享应用 home 下的构建目录，按应用会让两次构建抢同一个目录；部署配置造、不进 `hostState`）。账本 `pending` 清空，S20 的退出门成立。
+- **调研**（只读 subagent，origin/main `ea4e0ec4a` 的后端代码）：76 个文件的模拟、相关 489 个文件 SQLite 全过（一处副本历史所致的 `rfc321`）、四个黄金 0 差异。叠在 RFC-709、RFC-710 之后。
+
 ## 2026-12-16 RFC-709 / RFC-710 S20 第五、六族：调用图索引缓存与物化租约归宿主实例（Draft；`design/RFC-709-call-graph-index-host-instance/`、`design/RFC-710-materializing-spaces-host-instance/`）
 
 - **本批**：workspace-insight 的调用图索引缓存（RFC-709，`pending` −2）与 platform/workspace 的物化租约（RFC-710，`pending` −1）都归宿主——由部署配置每个进程造一次，放进部署选择新立的宿主状态组 `hostState`（RFC-709 立、RFC-710 沿用）。
