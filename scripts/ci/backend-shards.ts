@@ -174,6 +174,10 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-680: the development adapter definition rows' handle and serializable-transaction probes see the ACL identity's
   // handles only on PostgreSQL (on SQLite the root handle and the transaction share one connection).
   'packages/backend/tests/rfc680-development-adapter-definition-rows-boundary.test.ts',
+  // RFC-707: core shards run SQLite. Exercise the same recovery paths on real PostgreSQL.
+  'packages/backend/tests/rfc108-auto-resume.test.ts',
+  'packages/backend/tests/rfc333-human-gate-continuation-recovery.test.ts',
+  'packages/backend/tests/rfc386-task-drive-coordinator-factory.test.ts',
 ] as const)
 
 /**

@@ -141,6 +141,9 @@ async function scenario(mode: Mode, policy: 'manual' | 'automatic' | 'online') {
       home,
       stubMode: 'workgroup-matrix',
       configOverrides: {
+        // The distiller invokes the same stub after a task finishes. Keep the
+        // invocation log exclusive to the workgroup on both daemon starts.
+        memoryDistillerEnabled: false,
         autoResumeOnBoot: policy === 'automatic',
         defaultNodeRetries: 1,
         sessionRestartBudget: 0,

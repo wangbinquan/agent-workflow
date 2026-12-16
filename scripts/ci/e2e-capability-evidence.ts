@@ -14,7 +14,7 @@ import {
 } from './e2e-shards'
 
 type Scope = 'pr' | 'nightly'
-type Scenario = { key: string; file: string; titlePath: readonly string[] }
+type Scenario = { scenarioId: string; file: string; titlePath: readonly string[] }
 const restart = 'e2e/rfc707-room-restart.spec.ts'
 const execution = 'e2e/rfc707-execution.spec.ts'
 const gates = 'e2e/rfc294-human-gate-restart-review.spec.ts'
@@ -22,48 +22,88 @@ const gates = 'e2e/rfc294-human-gate-restart-review.spec.ts'
 // Deliberately independent of Playwright discovery, the spec loops and LPT.
 export const recoveryScenarios: readonly Scenario[] = [
   {
-    key: 'AC02.parked',
+    scenarioId: 'AC02.parked',
     file: 'e2e/rfc294-human-gate-restart.spec.ts',
     titlePath: ['clarify and review keep their durable identities across separate daemon crashes'],
   },
   {
-    key: 'AC02.review-clarify',
+    scenarioId: 'AC02.review-clarify',
     file: gates,
     titlePath: [
       'clarify and review continuations recover when SIGKILL lands after commit but before wake',
     ],
   },
   {
-    key: 'AC02.questions',
+    scenarioId: 'AC02.questions',
     file: gates,
     titlePath: ['question dispatch recovers the committed continuation after SIGKILL before wake'],
   },
-  { key: 'AC02.free.manual', file: restart, titlePath: ['RFC-707 restart freeCollab manual'] },
-  { key: 'AC02.free.auto', file: restart, titlePath: ['RFC-707 restart freeCollab automatic'] },
-  { key: 'AC02.leader.manual', file: restart, titlePath: ['RFC-707 restart leaderWorker manual'] },
-  { key: 'AC02.leader.auto', file: restart, titlePath: ['RFC-707 restart leaderWorker automatic'] },
   {
-    key: 'AC02.graph.manual',
+    scenarioId: 'AC02.free.manual',
+    file: restart,
+    titlePath: ['RFC-707 restart freeCollab manual'],
+  },
+  {
+    scenarioId: 'AC02.free.auto',
+    file: restart,
+    titlePath: ['RFC-707 restart freeCollab automatic'],
+  },
+  {
+    scenarioId: 'AC02.leader.manual',
+    file: restart,
+    titlePath: ['RFC-707 restart leaderWorker manual'],
+  },
+  {
+    scenarioId: 'AC02.leader.auto',
+    file: restart,
+    titlePath: ['RFC-707 restart leaderWorker automatic'],
+  },
+  {
+    scenarioId: 'AC02.graph.manual',
     file: restart,
     titlePath: ['RFC-707 restart dynamicWorkflow manual'],
   },
   {
-    key: 'AC02.graph.auto',
+    scenarioId: 'AC02.graph.auto',
     file: restart,
     titlePath: ['RFC-707 restart dynamicWorkflow automatic'],
   },
-  { key: 'AC06.G1.A.independent', file: execution, titlePath: ['RFC-707 G1 retry A independent'] },
-  { key: 'AC06.G1.A.connected', file: execution, titlePath: ['RFC-707 G1 retry A connected'] },
-  { key: 'AC06.G1.B.independent', file: execution, titlePath: ['RFC-707 G1 retry B independent'] },
-  { key: 'AC06.G1.B.connected', file: execution, titlePath: ['RFC-707 G1 retry B connected'] },
-  { key: 'AC06.G2.done', file: execution, titlePath: ['RFC-707 G2 sync done'] },
-  { key: 'AC06.G2.failed', file: execution, titlePath: ['RFC-707 G2 sync failed'] },
-  { key: 'AC06.G2.report', file: execution, titlePath: ['RFC-707 G2 change producer then report'] },
-  { key: 'AC06.G3', file: execution, titlePath: ['RFC-707 G3 retry a frozen call after restart'] },
-  { key: 'AC06.G4.before.append', file: execution, titlePath: ['RFC-707 G4 before append'] },
-  { key: 'AC06.G4.after.append', file: execution, titlePath: ['RFC-707 G4 after append'] },
-  { key: 'AC06.G4.before.keyed', file: execution, titlePath: ['RFC-707 G4 before keyed'] },
-  { key: 'AC06.G4.after.keyed', file: execution, titlePath: ['RFC-707 G4 after keyed'] },
+  {
+    scenarioId: 'AC06.G1.A.independent',
+    file: execution,
+    titlePath: ['RFC-707 G1 retry A independent'],
+  },
+  {
+    scenarioId: 'AC06.G1.A.connected',
+    file: execution,
+    titlePath: ['RFC-707 G1 retry A connected'],
+  },
+  {
+    scenarioId: 'AC06.G1.B.independent',
+    file: execution,
+    titlePath: ['RFC-707 G1 retry B independent'],
+  },
+  {
+    scenarioId: 'AC06.G1.B.connected',
+    file: execution,
+    titlePath: ['RFC-707 G1 retry B connected'],
+  },
+  { scenarioId: 'AC06.G2.done', file: execution, titlePath: ['RFC-707 G2 sync done'] },
+  { scenarioId: 'AC06.G2.failed', file: execution, titlePath: ['RFC-707 G2 sync failed'] },
+  {
+    scenarioId: 'AC06.G2.report',
+    file: execution,
+    titlePath: ['RFC-707 G2 change producer then report'],
+  },
+  {
+    scenarioId: 'AC06.G3',
+    file: execution,
+    titlePath: ['RFC-707 G3 retry a frozen call after restart'],
+  },
+  { scenarioId: 'AC06.G4.before.append', file: execution, titlePath: ['RFC-707 G4 before append'] },
+  { scenarioId: 'AC06.G4.after.append', file: execution, titlePath: ['RFC-707 G4 after append'] },
+  { scenarioId: 'AC06.G4.before.keyed', file: execution, titlePath: ['RFC-707 G4 before keyed'] },
+  { scenarioId: 'AC06.G4.after.keyed', file: execution, titlePath: ['RFC-707 G4 after keyed'] },
 ]
 
 export function checkCapabilityDiscovery(
@@ -123,11 +163,11 @@ export function checkCapabilityDiscovery(
   if (scope === 'pr') {
     const keys = new Set<string>()
     for (const scenario of scenarios) {
-      const id = match(scenario.key, scenario.file, scenario.titlePath)
-      if (keys.has(scenario.key) || required.has(id))
-        throw new Error('Duplicate mandatory scenario ' + scenario.key)
-      required.set(id, scenario.key)
-      keys.add(scenario.key)
+      const id = match(scenario.scenarioId, scenario.file, scenario.titlePath)
+      if (keys.has(scenario.scenarioId) || required.has(id))
+        throw new Error('Duplicate mandatory scenario ' + scenario.scenarioId)
+      required.set(id, scenario.scenarioId)
+      keys.add(scenario.scenarioId)
     }
   }
   return { required, browser, bun }

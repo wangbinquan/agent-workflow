@@ -131,3 +131,13 @@ cc81d09c4931b85cd3151e97684ef76e8d8b835b:packages/backend/tests/fixtures/release
 # RFC-635 — Playwright worker fixture TypeScript property name in visual-regression.spec.ts
 # triggered generic-api-key; renamed in the follow-up commit. Exempt only the published fingerprint.
 c66acf6041de0874599013dcb72657e958b841fa:e2e/visual-regression.spec.ts:generic-api-key:96
+# RFC-707. These eight published strings identify mandatory Playwright scenarios.
+# The current manifest calls the field scenarioId. Scope each entry to the original line.
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:37
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:55
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:57
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:60
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:63
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:64
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:65
+f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:66

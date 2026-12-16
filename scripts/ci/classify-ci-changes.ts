@@ -154,6 +154,7 @@ export const STANDARD_ONLY_NON_MIGRATION_WORKFLOWS = Object.freeze([
 export const STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS = Object.freeze([
   'scripts/ci/check-design-links.ts',
   'scripts/ci/compose-backend-timings.ts',
+  'scripts/ci/e2e-capability-evidence.ts',
   'scripts/ci/e2e-shards.ts',
   'scripts/ci/e2e-timings-reporter.ts',
   'scripts/ci/plan-e2e-shards.ts',

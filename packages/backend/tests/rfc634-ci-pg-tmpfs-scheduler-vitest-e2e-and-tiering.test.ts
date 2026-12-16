@@ -733,9 +733,9 @@ describe('RFC-634 Track A9 + Track B1–B3: change classification & dual fail-cl
   test('B3: every scripts/ci/* file is classified with dual fail-closed semantics (unknown -> full + runFrontendFull)', () => {
     const fullCiScripts = FULL_TRIGGER_EXACT_PATHS.filter((p) => p.startsWith('scripts/ci/'))
     expect(fullCiScripts).toHaveLength(8)
-    expect(STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS).toHaveLength(9)
+    expect(STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS).toHaveLength(10)
     expect(STANDARD_ONLY_FRONTEND_CI_SCRIPTS).toHaveLength(3)
-    expect(STANDARD_ONLY_CI_SCRIPTS).toHaveLength(12)
+    expect(STANDARD_ONLY_CI_SCRIPTS).toHaveLength(13)
 
     const diskCiScripts = readdirSync(resolve(ROOT, 'scripts/ci'))
       .filter((name) => name.endsWith('.ts'))
@@ -745,6 +745,14 @@ describe('RFC-634 Track A9 + Track B1–B3: change classification & dual fail-cl
       (a, b) => a.localeCompare(b),
     )
     expect(classifiedCiScripts).toEqual(diskCiScripts)
+    // RFC-707: edits to any evidence input must still exercise Linux Chromium.
+    for (const source of [
+      'scripts/ci/e2e-capability-evidence.ts',
+      'packages/backend/tests/architecture/capabilityLedger.ts',
+      'architecture/e2e-capability-ledger.json',
+    ]) {
+      expect(classifyChangedPaths([source]).runE2e, source).toBe(true)
+    }
 
     for (const script of STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS) {
       expect(existsSync(resolve(ROOT, script)), script).toBe(true)

@@ -430,8 +430,8 @@ describe('RFC-707 Chromium coverage and required recovery outcomes', () => {
       },
     ],
   })
-  const cases = recoveryScenarios.map(({ key, file, titlePath }) => ({
-    id: 'id-' + key,
+  const cases = recoveryScenarios.map(({ scenarioId, file, titlePath }) => ({
+    id: 'id-' + scenarioId,
     file,
     expectedStatus: 'passed',
     titlePath,
