@@ -159,5 +159,6 @@ S20 第一族：collaboration 的模块级服务状态清零；`pending` 32 → 
 - **修复 `aca5b5b7`**：守卫每个文件只解析打印一次（以文件对象为键的 WeakMap 记忆；负对照改过的文件是新对象，照旧重新打印），读全语料的五条用例都带 CORPUS_TIMEOUT，另加一条自检（解析守卫自身：
   读 `PRODUCTION` 或 `walk(…)` 的用例必须带 CORPUS_TIMEOUT，带伪造负对照）；本机交替各三遍（`--timeout=15000`）守卫合计 16.9 秒 → 5.5 秒、片段用例 7 秒 → 0.03 秒；两个变异（去掉超时、
   记忆改按路径）分别被自检与片段用例的负对照抓到。其余 S15 / S20 守卫里 CI 上 ≥ 1.5 秒又走默认超时的用例只有这两条。`aca5b5b7` 的 CI run 48953856766：后端四个 SQLite 分片与真实 PostgreSQL 都过（修过的守卫最慢一条 5.5 秒、片段用例 43 毫秒），红的只有迁移层四个分片——另一会话 RFC-696 新加的夹具模板代码报 `SQLITE_LOCKED`（同 `8797e337`），它在 `30ab33f5` 自修；后继 `30ab33f5`（祖先含 `db1fdafb` 与 `aca5b5b7`，其上只改了 `releaseUpgrade/build.ts`）的 run 48954106937 后端四分片、迁移八分片与真实 PostgreSQL 全过，只剩前端 1 / 2 分片一条 `workgroup-studio-panel` 用例红（RFC-696 改过并归入 dom-shared 池的文件，`8797e337` 与 `aca5b5b7` 的 run 上都过，归 RFC-696）。
+- **后继证据**（2026-12-16 对账补记，review-2026-12-16 §9）：第一个全绿的后继是 `8687ecb0f`（另一会话 RFC-696 的自修，祖先含 `db1fdafb` 与 `aca5b5b7`）——主 CI run 48956060402 第 1 次尝试全绿。
 - **另一会话**：RFC-696（`8797e337`，落在本 RFC 之上）的 CI run 48952818757 红在迁移层四个分片——`releaseUpgrade/build.ts:1229` 的 `PRAGMA wal_checkpoint(TRUNCATE)` 报 `SQLITE_LOCKED`，
   出自 RFC-696 新加的夹具模板代码（`db1fdafb` 上迁移八分片都过）；归它自己修，本会话未动。

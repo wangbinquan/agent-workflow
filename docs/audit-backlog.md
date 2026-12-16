@@ -51,13 +51,15 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
+2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。
+
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
 
 - **现象**：RFC-710 提交 `6260c604` 的 run 49775192988，Frontend tests（ubuntu 分片 1/2）唯一的失败：`packages/frontend/tests/skills-detail-save-channels.test.tsx` 的“response loss stops the pipeline and stable reconciliation marks an
   applied intent clean”在 afterEach 抛 `Unexpected network request(s) escaped test mocks: - PUT http://daemon.test/api/clarify/nr_clarify/draft`（`packages/frontend/tests/setup.ts:247-250` 的守卫；4,240 个用例 1 败）。
 - **证据**：该提交不改前端；`a9c14f97` 的 run 49753892262 在同一棵前端树上两个前端分片都通过——与代码无关、看调度。泄漏的路径正是 `packages/frontend/tests/rfc490-clarify-route.test.tsx` 驱动的澄清草稿保存（路由
   `/clarify/nr_clarify`，`:182`；它断言 `PUT /api/clarify/nr_clarify/draft`，`:407`）；守卫在每个用例的 afterEach 收集请求，所以这次请求是在 rfc490 那个用例结束之后才发出、落到同一个 dom-shared worker 里下一个用例的窗口里。
-  该测试文件最近一次改动在 RFC-704 第 4 波的合并提交 `6730ff03a`。
+  该测试文件最近一次改动在 RFC-704 第 4 波的合并提交 `6730ff03a`。同一棵前端树在子提交 `712a0a6d7`（只改文档）的 run 49778322651 两个前端分片都通过——同一形态的红看调度，修好之前出现时按本条归因。
 - **待办**（owner 待定：前端 dom-shared 池与 rfc490 澄清路由测试的维护方；按 RFC-294 12-09 R31，环境性 / 调度性红格的 owner 由用户指定）：让 rfc490 的用例在结束前等草稿保存结算（或在卸载时取消挂起的保存），再按随机顺序复跑 dom-shared 池确认不再泄漏；
   修好之前，同一形态的红按本条归因，不以重跑转绿作为通过依据。
 
@@ -83,6 +85,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 同一窗口里的物理资源：MCP 运行时测试的目录按会话 id（`mcp-runtime-tests/{sessionId}`，`modules/resource-catalog/infrastructure/local/mcpDiagnosticsEffects.ts:116`），迁移后的库带同样的会话 id；割接后
   源上的轮次（暂停预算 30 秒，`runtimeDiagnostics.ts:182-189`）与候选的恢复可能动同一个目录（RFC-294 design §10.4“共享资源另判”）。
 - 归属：功能问题，HEAD 行为，与 RFC-706 的改动无关（RFC-706 design §3 记为范围外）。owner：system-operations 的迁移准入（RFC-349 一族）或下一个改提供方切换的 RFC，或用户指定。
+  **2026-12-16 定 owner**（RFC-294 对账 review-2026-12-16 F52、R43）：RFC-294 plan §5 的 P1 新后继（system-operations 的提供方切换一族），范围扩到“HTTP 应答之后仍在跑、会写库的工作”——流式 MCP 工具、webhook 派生、澄清追问的后台生成（`modules/collaboration/application/clarifyFollowup.ts:233`）、源上的 intent 轮次；先盘点再逐项定排空、取消或交接。它关闭前 AC-15 不整体核销；本条只作证据（plan §0 第 13 条）。
 - 待办：让冻结覆盖流式 MCP 工具与 webhook 入站派生的工作（例如计到工具与流结束、冻结期间拒收 `/webhooks/...` 或把通知延到恢复之后），补“冻结后无源库写入”的双引擎用例；运行时测试目录的键要能区分源与候选
   （或割接时由源侧先收尾）。
 

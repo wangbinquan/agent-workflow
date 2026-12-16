@@ -122,6 +122,7 @@ S20 第六族：platform/workspace 的模块级服务状态清零（宿主实例
 ## 8. CI 与 AC-15 的证据（2026-12-16）
 
 - **CI**：CI：exact SHA `6260c604` 的主 CI run 49775192988（完整档）第 1 次尝试**红**——26 个作业通过、3 个按档跳过、2 个失败：Frontend tests（ubuntu 分片 1/2）里 `skills-detail-save-channels.test.tsx` 的“response loss stops the pipeline and stable reconciliation marks an applied intent clean”在 afterEach 报 `PUT http://daemon.test/api/clarify/nr_clarify/draft` 逃出了 mock（4,240 个用例里唯一的失败），以及随之红的汇总作业 `CI required`。**不归本 RFC**：本 RFC 不改前端（`a9c14f97..6260c604` 的 `packages/frontend` 差异为空），`a9c14f97`（RFC-709）的 run 49753892262 在同一棵前端树上两个前端分片都通过；泄漏的请求是 `rfc490-clarify-route.test.tsx`（路由 `nr_clarify`）驱动的澄清草稿保存，从它的用例逃到同一个 dom-shared worker 里的下一个用例——证据与待办入 `docs/audit-backlog.md`（归属待定）。未重跑、不以重跑转绿为据。同 SHA 的 windows-platform run 49775192797 与推送触发的 maintenance-soak-nightly run 49775192692 通过（CI timing refresh run 49777442189 跳过）。
+- **后继证据**（不是本提交的 CI，按 CLAUDE.md 标明）：`712a0a6d7`（`6260c604` 的子提交，只改 6 个文档，代码逐字保留）的主 CI run 49778322651（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过，两个前端分片都通过，与上面那格红是同一棵前端树，再次说明它看调度。
 - **AC-15**（RFC-294 plan §7.1 物理资源一行）：同宿主（同一个配置、同一个应用 home）两个应用共用一张租约表——A 在途的租约在 B 的维护快照里、B 的清理（worker 的 GC 与 B 自己的谓词）跳过它，提交后表为空；分别组合的配置与 home 隔离；
   接管——重启的配置表为空、24 小时下限保住年轻的工作、一天后持久认领补偿、过期持有者 409（`rfc710-materializing-spaces-two-applications`，两个引擎，推送跑 SQLite 半边、夜间跑 PostgreSQL 半边）；经真实 `startCommand` 的提供方切换——
   两个会话拿到配置的同一张表、同一个配置再启动保留、另一个配置各一张（`rfc709-start-command-host-state`）。C14 的状态归属表见 §0 第 4 条。**缺口**：同一 home 上分别组合的两个配置各一张表（N6，生产里造不出来）；仓库启动失败路径的释放没有行为用例（实现门 N4，由守卫兜住）；

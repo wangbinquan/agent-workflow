@@ -3,6 +3,9 @@
 > **2026-12-13 当前入口 · In Progress**。本次修订 D11，新增 D21～D24、C14～C16、AC-15～AC-18。
 > 继续 S20，按 [§5](#5-依赖顺序) 排期，按 [§7](#7-验证栈) 取证，按 [§8](#8-全计划完成判据) 关闭。
 > 已关闭后继及其证据保留在 §1.2。本次只修订目标，不重置 §0 第 10 条的对账周期。
+>
+> **2026-12-16 独立对账**（[review-2026-12-16](./review-2026-12-16.md)，第 20 个后继 RFC-710 收口时到期）：S17 Done 复核成立；S15 记 Done，恢复与维护一族裁定为效应恢复协议（R39）；
+> S20 余 RFC-711，宣告 Done 以补口径后的普查为准（R40）。采纳 R39～R47：§0 第 9、13 条，§3 S15 / S20，§5 P1，§6，§7.1，§8；下一次不晚于 2026-12-30。
 
 <details>
 <summary>历次修订与对账（截至 2026-12-09）</summary>
@@ -56,17 +59,22 @@
 7. 开发、测试与验证纪律服从 CLAUDE.md 文首硬规则：先完成后继的全部实现与用例，再集中验证；CI 以 GitHub Actions 为准。集中验证与 CI 对齐
    （后端全量、`--randomize`；按 `git ls-files` 取语料的用例在共享 main 标明实际覆盖范围，确切提交以托管 CI 为准，不建临时副本）；门检视之后补的用例或修复，至少复跑
    `tests/architecture/` 与扫测试树的守卫（review-2026-12-09 R30）。
+   （2026-12-13 就地改写 R30，2026-12-16 对账 F56 补记：原文“按 `git ls-files` 取语料的用例在已提交的临时副本里跑” → 今文“在共享 main 标明实际覆盖范围，确切提交以托管
+   CI 为准，不建临时副本”；理由：CLAUDE.md 禁用开发用 worktree 与临时副本，确切提交的证据由托管 CI 在干净检出上给出。）
 8. （2026-11-09）搬迁类余项按 owner 族成批立 RFC，一个 RFC 可以含多步；不再一文件一 RFC（proposal D17，§4.7）。进度以结构规则
    与 design §14 的不变量报告，不以文件数或 `R1` 条数为主口径。
 9. （2026-11-09）后继以结构锁证明退出门时，在其 plan 与本文的记录里写明锁覆盖的是全仓还是指定模块；收口时把所触及的减速带
-   上限收紧到实测值（proposal C12、C13）。
+   上限收紧到实测值（proposal C12、C13）。（2026-12-16）非 RFC-294 后继的改动抬高了下限类计数的实测值（例如 RFC-653 的事务回调数）时，由下一个触及该门的
+   后继或 dated review 收紧；dated review 在其 §5 列出落后的阈值（review-2026-12-16 F50、R41）。
 10. （2026-11-09；2026-12-04 修订）距上一次 dated review 满 14 天或其后已关闭 20 个后继（以先到者为准），做一次独立对账（design §13.5）。
     任何会话开工新的后继前先看这两个条件；到期时由没有实施被抽查后继的会话自行执行，不等用户指派。实施者本人不能执行时，可以派生
     只读 subagent：它在独立上下文里拿到源码与问题，不拿作者的结论；主会话逐条复核其结论后落档（proposal D17 修订）。下一次不晚于
-    2026-12-23（2026-12-09 对账）；计数以 §1.2 最近一条对账分隔行之后关闭的后继为准，立新后继的 Draft 前先数一遍（review-2026-12-06 R24）。
+    2026-12-30（2026-12-16 对账）；计数以 §1.2 最近一条对账分隔行之后关闭的后继为准，立新后继的 Draft 前先数一遍（review-2026-12-06 R24）。
 11. （2026-12-04）后继收口时在 §1.2 追加一行，写明锁与覆盖范围；只写在后继自己的三件套与 `STATE.md` 不算（review-2026-12-04 F20）。
     §1.2 与后继的状态行记实现提交的 exact SHA，修复提交另列；Done 之后发现的问题与修复补进同一行（review-2026-12-09 R30）。
 12. （2026-12-09）后继改写本文某节的退出门时，在该节就地写“原文 → 新文、理由、RFC”；dated review 逐条复核（review-2026-12-09 F40、R29）。
+13. （2026-12-16）设计门、实现门或对账发现的、违反既定合同的问题（例如提供方切换后丢写），收口时在本文的对应节写下 owner；`docs/audit-backlog.md` 只作证据
+    （review-2026-12-16 F52、R43：12-04 F22、12-06 F28、12-09 F41 之后第四次同形）。
 
 ## 1. 当前基线与量化口径
 
@@ -294,7 +302,7 @@
 | S15 第十一批 | [RFC-693](../RFC-693-clarify-remainder-application/proposal.md) | collaboration 的澄清余部进 application：快捷决定的重放与准备 `application/clarify/clarifyDecision.ts`（读端口两条、8 个成员的会话在落定事务上开——决定参与者在内联的 `acceptTx` 里、过时检查之后经 `session(sealed.tx)`），终态人工门清扫 `application/humanGateTerminalSweep.ts`（读之后造人工门参与者、总是提交后发布），草稿保存 `application/clarify/clarifyDraft.ts`（持轮次、读轮次、4 个拒绝、写入；答案写入端口的 `saveDraft` 从问题咨询锁起逐字在调用方事务上；路由适配只这一处延迟载入 `clarifyDraftEntry`），追问存储的判定 `application/clarify/clarifyFollowupStore.ts`，工作组反问许可 `isWorkgroupClarifyAskAllowed`（照旧取 task-execution 公开的领导节点 id）；`infrastructure/clarifyDecision.ts` 删除 | `rfc693-clarify-remainder-application-boundary`（落位、分层、语句只在存储与写入协议、每个会话与依赖工厂绑定的句柄、决定会话在落定事务上开、运行器与发布、时钟 / id / 错误点、RFC-633 提示、许可规则与领导节点 id，负对照，已登记 guard-manifest）、`rfc693-clarify-remainder-goldens`（两个引擎的入库黄金：25 个场景、每个引擎 71 次调用、HEAD 录、候选重放；S05 在随后的重放修复 `3667c39b` 后重录）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异、实现门 62 个变异 61 个在推送上被抓（余 1 个等价）；覆盖：全仓——`rfc624`（登记 RFC-693 规则）；指定文件——新守卫与入库黄金 |
 | S15 第八批 | [RFC-692](../RFC-692-task-cancel-delete-application/proposal.md) | task-execution 的任务取消与删除进 application：取消 `application/taskCancel.ts`（预约在第一个 await 之前同步、外层最多 8 次的重试循环与预算、只在 `task-cancel-raced` 上重试、停止等待与级联在释放之后、跨尝试的闭包状态照 HEAD；10 个成员的事务内会话、运行器内联转交 `withSerializableTaskExecution`；参与者的 `cancel` 改调用例），删除 `application/taskDeletion.ts`（写信号量 finally 释放、认领、一笔事务、清理、帧；4 个成员的会话、参与者整体交回），清理计划类型进 `domain/taskDeleteCleanupPlan.ts`；语句在 `infrastructure/taskCancelStore.ts` 与 `taskDeletionStore.ts`；`taskDelete.ts` 删除 | `rfc692-task-cancel-delete-application-boundary`（落位、分层、语句只在存储、运行器一处转交、预约第一条且同步、重试循环与预算、跨尝试的闭包状态、次序锚点、按调用计数、时钟与计时器、按函数的错误点、信号量 finally、清理之后的帧、参与者与组合的绑定，负对照，已登记 guard-manifest）、`rfc692-task-cancel-delete-goldens`（两个引擎的入库黄金：21 个场景、每个引擎 46 次调用、HEAD 录、候选重放；实现门补的 D07 在建受众之后注入写争用）；RFC-328 账本给取消存储一个显式块保持 HEAD 的分类；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异（含 HTTP 与 MCP）、实现门 40 个变异全部在推送上被抓；覆盖：全仓——`rfc624`（登记 RFC-692 规则）；指定文件——新守卫与入库黄金 |
 | S15 第十批 | [RFC-695](../RFC-695-child-fusion-launch-application/proposal.md) | task-execution 的子任务与融合启动进 application：`application/launch/childTaskLaunch.ts` 与 `fusionEngineTasks.ts`（工厂名照旧），一个可串行化运行器（内联转交 `withSerializableTaskExecution`）、13 个成员的事务内会话、3 个成员的融合读端口（根句柄）；祖先链在回调里算、锁去重排序后在准入之前、取号在事务之前、清理状态在发布之前、发布在提交之前，逐字；仓库挂载的编解码移入 `domain/taskRepositoryCodec.ts`，子任务里宿主快照的副本删除；两处接线取 `createX(createXDependencies(…))`；语句在 `infrastructure/taskLaunchStore.ts`；三个 infrastructure 文件删除 | `rfc695-child-fusion-launch-application-boundary`（落位、接线、分层、存储形状、子任务与融合的次序、取号、回调不碰清理状态、按函数的错误点，负对照，已登记 guard-manifest）、`rfc695-child-fusion-launch-goldens`（两个引擎的入库黄金：25 个场景、每个引擎 64 次调用、HEAD 录、候选重放）；RFC-328 账本给启动存储一个显式块；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异（含融合路由）、实现门 48 个变异全部在推送上被抓；覆盖：全仓——`rfc624`（登记 RFC-695 规则）；指定文件——新守卫与入库黄金 |
-| S15 第九批 | [RFC-694](../RFC-694-task-resume-retry-application/proposal.md) | task-execution 的任务续跑、repo 准备重试与 RFC-681 留下的两个守卫进 application：续跑 `application/taskResume.ts`（名字照旧）、重试 `application/repositoryPreparationRetry.ts`、历史可执行检查 `application/taskHistoryExecutable.ts`、触发器预检只在 `taskRouteGates.ts`；一个运行器（可串行化与快照读各内联转交一次）、续跑与重试共用的准入会话（历史片段六个成员只实现一次、也组进 RFC-681 的会话，第一个是限制提供方的绑定检查）、以续跑自己的日志器造的效果、惰性依赖工厂；语句在 `infrastructure/taskContinuationStore.ts`；删除从无调用方的持久续跑命令（RFC-662 `resume-command-conflict` 6 → 5）；`repositoryPreparationRetryCommand.ts` 与 `frozenTaskTriggerPreflight.ts` 删除 | `rfc694-task-resume-retry-application-boundary`（落位、分层、语句只在存储、历史检查第一条且每个片段成员恰好一次、回调次序与两个 409、取号、效果的日志器、按函数的错误点，负对照，已登记 guard-manifest）、`rfc694-task-resume-retry-goldens`（两个引擎的入库黄金：18 个场景、每个引擎 78 次调用、HEAD 录、候选重放）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异（实现门另加 5 个场景、每个引擎 85 次调用）、实现门 50 个变异，设计门留下的 M35 由补上的守卫锚点抓到；覆盖：全仓——`rfc624`（登记 RFC-694 规则）；指定文件——新守卫与入库黄金 |
+| S15 第九批 | [RFC-694](../RFC-694-task-resume-retry-application/proposal.md) | task-execution 的任务续跑、repo 准备重试与 RFC-681 留下的两个守卫进 application：续跑 `application/taskResume.ts`（名字照旧）、重试 `application/repositoryPreparationRetry.ts`、历史可执行检查 `application/taskHistoryExecutable.ts`、触发器预检只在 `taskRouteGates.ts`；一个运行器（可串行化与快照读各内联转交一次）、续跑与重试共用的准入会话（历史片段六个成员只实现一次、也组进 RFC-681 的会话，第一个是限制提供方的绑定检查）、以续跑自己的日志器造的效果、惰性依赖工厂；语句在 `infrastructure/taskContinuationStore.ts`；删除从无调用方的持久续跑命令（RFC-662 `resume-command-conflict` 6 → 5）；`repositoryPreparationRetryCommand.ts` 与 `frozenTaskTriggerPreflight.ts` 删除 | `rfc694-task-resume-retry-application-boundary`（落位、分层、语句只在存储、历史检查第一条且每个片段成员恰好一次、回调次序与两个 409、取号、效果的日志器、按函数的错误点，负对照，已登记 guard-manifest）、`rfc694-task-resume-retry-goldens`（两个引擎的入库黄金：18 个场景、每个引擎 78 次调用、HEAD 录、候选重放）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异（实现门另加 5 个场景、每个引擎 85 次调用）、实现门 50 个变异，设计门留下的 M35 由补上的守卫锚点抓到；覆盖：全仓——`rfc624`（登记 RFC-694 规则）；指定文件——新守卫与入库黄金。Done 之后（review-2026-12-16 F54 补记）：新守卫读全语料的用例没带 `CORPUS_TIMEOUT`、逐用例重解析，在下一个后继（RFC-697）的 run 上超时，由 `aca5b5b7d` 修（按文件的解析备忘、全部读语料的用例带 `CORPUS_TIMEOUT` 并加自检） |
 | S15 第七批之一 | [RFC-688](../RFC-688-question-board-application/proposal.md) | collaboration 的提问看板与手动提问的打开进 application：`application/questions/taskQuestionBoard.ts`（列表——GET 里逐轮懒对账、确认、改派、移入 / 移出待下发、新建手动提问、`taskNodeHasRun`），`ManualQuestionOpenCreation` 成为用例（可串行化回调内联），任务是否接受提问的规则进 domain（`taskQuestionAdmission.ts`）；看板的四笔事务与打开事务取事务内会话（运行器内联转交 HEAD 的 `transaction` 与 `serializable`，会话成员各为 HEAD 的一次调用），根句柄上的读取 12 个成员的读端口，对账 upsert 与已落定问题读作为写入协议留在 `infrastructure/questions/taskQuestionEntries.ts`（落定与自动派发共用）；路由适配只延迟 import 一个入口（`taskQuestionBoardEntry.ts`）；`taskQuestions.ts` 删除，打开写入只剩存储实现，没有生产调用方的停靠预言里按角色的两个移入测试助手 | `rfc688-question-board-application-boundary`（落位、分层、语句只在存储、事务形状与 HEAD 次序、锁 B、时钟与 id、错误构造点、单一延迟 import 与入口绑定、不发 RFC-633 提示，负对照，已登记 guard-manifest）、`rfc688-question-board-goldens`（两个引擎的入库黄金：17 个场景、HEAD 录、候选重放）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异；覆盖：全仓——`rfc624`（登记 RFC-688 规则）；指定文件——新守卫与入库黄金 |
 | S15 第七批之二 | [RFC-689](../RFC-689-question-dispatch-application/proposal.md) | collaboration 的问题派发进 application：`application/questions/questionDispatch.ts`（决定、自动、延后三个入口，锁 B 里的管线、选批与前置检查、准备决定与遗留门修订种子、一笔提交事务、前沿铸造计划、分片解析、借壳），纯助手逐字进 `domain/questionDispatchPlan.ts`；提交取事务内会话（运行器内联转交 HEAD 的 `databaseSessionFor(db).transaction`，会话 21 个成员各为 HEAD 的一次调用，决定日志经会话成员，铸造参与者在 HEAD 的位置造一次），三个 409 在回调里、三个哨兵在运行器外映射，根句柄上的读取 19 个成员的读端口，屏障与提交后发布为依赖成员；语句在 `infrastructure/questions/questionDispatchStore.ts`，RFC-683 的两个派发依赖成员改调用例；五处适配各只延迟 import 一个入口（决定命令、借壳、RFC-683 的澄清决定、调度节拍与路由的作答落定——RFC-683 的三处两段延迟 import 收口）；`taskQuestionDispatch.ts` 删除 | `rfc689-question-dispatch-application-boundary`（落位、五处适配的单入口与入口绑定、分层、语句只在存储、提交回调内联且不引用依赖、锁 B 三处、HEAD 次序、时钟与 id、错误构造点、不发 RFC-633 提示，负对照，已登记 guard-manifest）、`rfc689-question-dispatch-goldens`（两个引擎的入库黄金：32 个场景、每个引擎 53 次调用、HEAD 录、候选重放）；设计门与实现门在两个引擎上对 HEAD 完整对拍 0 差异；覆盖：全仓——`rfc624`（登记 RFC-689 规则）；指定文件——新守卫与入库黄金 |
 | S20 第一族 | [RFC-697](../RFC-697-clarify-followup-activity-instance/proposal.md) | collaboration 的澄清追问在途表归应用实例：`infrastructure/clarifyFollowupActivity.ts` 的模块级 Map 改为同一文件里的工厂 `createClarifyFollowupActivity`（状态在闭包里，三处忙碌文案逐字），每个应用在 `composeDaemonTaskExecutionModules` 里造一次，作为必填依赖交到追问操作、路由封存、快捷决定命令、续跑支持与收敛；一个进程里的两个应用（测试的应用池、RFC-349 切换的源与候选）不再共用；`module-singleton-exceptions.json` 的 `pending` 32 → 30 | `rfc697-clarify-followup-activity-instance-boundary`（无模块状态、工厂只在包的函数体里造一次、collaboration 的 `composition` 只是一行普通转出、通向封存的工厂调用方、交接锚点、负对照，已登记 guard-manifest）、`rfc697-clarify-followup-two-applications`（两个引擎：两个应用不串、跨应用取消隔离、忙碌文案）；设计门与实现门在两个引擎上对 HEAD 对拍（一个应用内 0 差异、两个应用之间只有预期的差异），实现门 38 个变异全在推送上被抓；覆盖：全仓——`rfc546`（账本上限与族）、RFC-673 普查；指定文件——新守卫与两个应用的测试 |
@@ -303,6 +311,7 @@
 | S20 第四族 | [RFC-706](../RFC-706-resource-operations-instances/proposal.md) | resource-catalog 的操作协调器、代理启动保留与资源包应用锁归应用实例：代理启动保留（`createAgentLaunchReservation`）与插件操作协调器在 `composeDaemonResourceCatalogModules` 里、MCP 操作协调器在 `composeDaemonApplication` 里（紧挨 `mcpProbe`）各造一次，资源包应用锁挪进引擎；一个绑定名一以贯之地交到两个启动臂与删除语义、诊断与 MCP 目录和写时钟、HTTP 探测用例；`module-singleton-exceptions.json` 的 `pending` 17 → 10、`resource-operations` 族清零；实现 `855f9af2`（集中验证在共享 main 上；设计门改正了“切换时全部排空”的前提） | `rfc706-resource-operations-instance-boundary`（无模块状态、唯一构造与两行转出、调用方、删除事务钩子先跑引用检查、取放的位置、写时钟实参、应用锁键、负对照，已登记 guard-manifest）、`rfc706-resource-operations-two-applications`（两个引擎：两个库的复制行上保留 / 探测 / 插件 / 资源包隔离，一个库上持久认领）；设计门与实现门在两个引擎上对 HEAD 对拍（一个应用内 0 差异、两个应用之间只有预期的差异），实现门 34 个变异补齐后全在推送上被抓；覆盖：全仓——`rfc546`（账本上限与族）、RFC-673 普查；指定文件——新守卫与两个应用的测试；AC-15 的对照与缺口见其 design §8 |
 | S20 第五族 | [RFC-709](../RFC-709-call-graph-index-host-instance/proposal.md) | workspace-insight 的调用图索引缓存归宿主实例：`callTargets.ts` 的模块级表改为工厂 `createCallGraphIndexCache`，每个部署配置造一次（`standaloneSelections`、`composeCrewStationProfile`），放进部署选择新立的必填宿主状态组 `hostState`（`DeploymentHostState`）；独立部署的维护文件系统失效同一个实例，经应用与 HTTP 组合交到调用目标路由；同一个守护进程的源与候选共用；`module-singleton-exceptions.json` 的 `pending` 10 → 8；实现 `a9c14f97`（集中验证在共享 main 上） | `rfc709-call-graph-index-host-instance-boundary`（只读源码；无模块状态、两处构造、失效与路由同一个实例、`hostState` 处处必填且无兜底、按成员匹配的锚点、负对照，已登记 guard-manifest）、`rfc709-call-graph-index-two-applications`（两个应用共用一个配置的整份选择、分别组合的配置隔离、缓存的单元用例）、`rfc709-start-command-host-state`（经真实 `startCommand` 的提供方切换：宿主状态与 RFC-698 的登录流程表）；设计门与实现门在两个引擎上对 HEAD 对拍（一个守护进程内 0 差异），宿主状态组胜过平铺的键；覆盖：全仓——`rfc546`、RFC-673 普查、`rfc359-w5-t19c` 的启动调用点表；指定文件——新守卫与两个测试；AC-15 的对照见其 design §8 |
 | S20 第六族 | [RFC-710](../RFC-710-materializing-spaces-host-instance/proposal.md) | platform/workspace 的物化租约归宿主实例：`materializingSpaces.ts` 的模块级表改为工厂 `createMaterializingSpaces`，每个部署配置造一次、放进宿主状态组 `hostState.materializingSpaces`（RFC-709 立），配置自己的维护谓词用同一个实例；会话的维护快照、任务执行包（准备输入与路由工作区的两种准备）、source-control 的物化器 / 准备桥 / scratch 效果 / 仓库准备 / 托管工作区收实例，worker realm 各一张不写的表；同一个守护进程的源与候选共用（同一个应用 home）；`module-singleton-exceptions.json` 的 `pending` 8 → 7；实现 `6260c604`（集中验证在共享 main 上；exact SHA 的 CI 红在一处前端跨用例泄漏，不归本 RFC，见其 design §8） | `rfc710-materializing-spaces-host-instance-boundary`（只读源码；无模块状态、五处构造、每层必填无兜底、租约取放的位置、任务镜像的清理、表只以本名经 13 处锚定的交接流转、负对照，已登记 guard-manifest）、`rfc710-materializing-spaces-two-applications`（同宿主共用、分别组合的配置隔离、接管与 409、表的单元用例）、`rfc709-start-command-host-state`（经真实 `startCommand` 的提供方切换）；设计门与实现门在两个引擎上对 HEAD 对拍（一个守护进程内 0 差异），按应用会收窄保护、宿主级不加持久认领就够；覆盖：全仓——`rfc546`、RFC-673 普查、新守卫的交接计数；指定文件——两个测试；AC-15 的对照见其 design §8 |
+| — | **2026-12-16 对账**（[review-2026-12-16](./review-2026-12-16.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -324,6 +333,8 @@ design §14 的历史对账值（不折算为整体进度）：原有 17 条判�
 未达的 5 条（跨 context 内部 import、模块级可变单例、`services/` 业务实现、public 类型污染、`public/operations` 的导出）全部属 S14，
 无度量的一条（事务内外发事件）由 S16 给出精确门；新增的一行（跨 context 表访问）由 S17 清偿。**2026-12-09**（[review-2026-12-09](./review-2026-12-09.md) §3）：23 条中 21 条达标；
 未达的 2 条是跨 context 表访问（6 条：S15 清单内 2 条、S17 第十三批 4 条）与模块级可变单例（RFC-673 扩大普查口径后待迁 32 条，归 S20；同一新口径下本窗口 250 → 235、没有新增）。
+**2026-12-16**（[review-2026-12-16](./review-2026-12-16.md) §3）：23 条中 21 条达标；跨 context 表访问到 0；未达的 2 条是模块级可变单例（待迁 7，RFC-711 在制；普查看漏冻结的工厂结果，R40 补口径）
+与减速带上限（RFC-653 的三个下限落后实测，来自非后继提交，R41 收紧）。
 结构阶段“完成”指上表所列后继各自的退出门成立，不等于相关的全仓判据都已成立，读者留意三处：
 
 - S6 的退出门本就限定 task-execution；design §14 的全仓判据“composition 内实现 = 0”由 S10 承接。
@@ -1001,6 +1012,11 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   理由：原清单随 RFC-687 迁完，但收口盘点发现任务路由的取消、续跑、删除与 repo 准备重试仍整段在 infrastructure——正在 D19 所说的“task-execution 的路由操作”之内，只因工厂早已把它们转交给 infrastructure 的端口，RFC-681 / 682 没看到；RFC：RFC-687 收口时记，RFC-692、693 起实施。）
 - **新代码的落点**（2026-12-09 对账 F45、R33）：S15 迁完之前，新的编排不再加进清单内的 infrastructure 文件（本窗口 `taskRouteOperations.ts` 因 RFC-663、676 增 114 行）；
   确需加的，在该 RFC 的 design 里写明随 S15 一起搬。
+- **定段与关闭**（2026-12-16 对账 F53、R39，主会话裁定）：清单与 2026-12-11 补项按源码迁出、原位置不留转出，**S15 记 Done**。恢复与维护一族裁定为**效应恢复协议**，留在
+  infrastructure：它们由生命周期程序的启动步、作业与工作者驱动，不是入站操作或 public command（design §3 常驻规则 10 的判据不覆盖）；正确性由 AC-17（§7.1 的“外部动作”“物理恢复与诊断”两行）
+  证明，不靠搬文件；其中不做 IO 的纯判定（活性证据链的判断、删除清理计划的解析等）随触及它们的后继顺带进 domain（D14 的第三路），W9-E 与触及这些文件的后继在设计里写明本条。
+  （就地改写，§0 第 12 条：原文“恢复与维护一族由 2026-12-23 的对账定段” → 新文“已定段为效应恢复协议，S15 以清单关闭”；理由与 RFC：review-2026-12-16 R39。）
+  用例绑定留在 infrastructure 的 `*Entry.ts`（11 个）按 design §3 矩阵的补注定性（R44），数目进 dated review 的跟踪表。
 - **前置 / 冲突**：在 S14 与 W9-C 之后；与 collaboration、task-execution 的其他在制改动逐文件避让；规模与 S6 相当，按 owner 族成批；与 S20 的 4 个文件逐文件避让（§6）。
 - **能力影响**：无。以现有评审、提问、澄清与任务路由的用例和 e2e 对拍。
 
@@ -1143,6 +1159,12 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第三族 [RFC-699](../RFC-699-intent-turn-activity-instance/proposal.md)（Done，2026-12-16，`2ee1e774`）——intent 的并发名额、中止表按应用、应用锁归引擎（`pending` 25 → 17）。退役时主动中止源上在途轮次仍是余项（行为未改）。第四族 [RFC-706](../RFC-706-resource-operations-instances/proposal.md)（Done，2026-12-16，`855f9af2`）——resource-catalog 的四个对象按应用、应用锁归引擎（`pending` 17 → 10）。第五族 [RFC-709](../RFC-709-call-graph-index-host-instance/proposal.md)（Done，2026-12-16，`a9c14f97`）——workspace-insight 的调用图索引缓存归宿主（部署配置造、经部署选择新立的宿主状态组 `hostState`；`pending` 10 → 8）。第六族 [RFC-710](../RFC-710-materializing-spaces-host-instance/proposal.md)（Done，2026-12-16，`6260c604`）——platform/workspace 的物化租约归宿主（同一个宿主状态组；`pending` 8 → 7）。第七族 [RFC-711](../RFC-711-task-execution-runtime-instances/proposal.md)（task-execution，S20 收尾）进行中。
 > 剩余四族先核对共享对象。resource-catalog 区分应用内协调与持久 claim，task-execution 区分驱动代次、改写队列和依赖目录，
 > workspace-insight 按索引数据源判缓存范围，platform/workspace 按物化目标判互斥范围。确切键和恢复协议在各族后继中确定。
+>
+> 2026-12-16 对账（F49、F51、R40、R42，主会话裁定）：退出门“`pending` 为空”由单例普查证明，而普查此前看漏工厂返回的 `Object.freeze(<对象字面量>)`——R40 已补（只改测试，随 RFC-711 之后单独提交），
+> 补后的普查在真实语料上与账本逐条相等；它同时把 Worker / 子进程入口（`BINARY_ENTRIES`）里由工厂建出的那一个实例认作该 realm 的组合根（RFC-540、RFC-633 的处理器），入口的 `let`、被写的容器与
+> 导出改写者照算。**S20 的 Done 以补口径后的普查为准。** 宿主范围有两种创建者（R42，design §10.4 分两行）：部署配置（每进程一次；`hostState` 收两种部署都必填的成员，只有一种部署有的留在该配置
+> 自己的选择里，例 RFC-711 的脚本依赖构建）与守护进程启动（每次启动，经会话输入，例 RFC-698 的登录流程表）；不把登录流程表并入 `hostState`（生产里两者都是每进程一次，改它只动
+> RFC-698 的生产代码、没有收益）。余项：登录流程表从会话交到应用那一段只有静态锚（变异 M02），运行期断言的 owner 是下一个改会话装配或 identity-access 组合的后继（W9-C2 先到则归它）。
 
 ### S21 platform 去业务词汇第二轮（2026-12-09 新增）
 
@@ -1587,7 +1609,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 
 | 优先级 | 责任与范围 | 交付次序 |
 | --- | --- | --- |
-| P1 | S20 生命周期、S15 恢复与维护定段 | 继续 RFC-698、699 与余下四族。S15 已迁完原清单和补项，下一次独立对账裁定恢复与维护一族，避免与 S20 同文件并改 |
+| P1 | S20 收口 | RFC-711 收 S20 最后一族（评审改写队列、驱动心跳、脚本依赖构建）；R40 的普查补口径先于宣告 S20 Done。S15 已于 2026-12-16 对账记 Done（恢复与维护一族为效应恢复协议，R39） |
+| P1 | 提供方切换覆盖应答之后仍写库的工作（review-2026-12-16 F52、R43） | owner：system-operations 的提供方切换一族（RFC-349 线）的新后继。范围：HTTP 应答之后仍在跑、会写库的工作——流式 MCP 工具、webhook 派生、澄清追问生成、源上的 intent 轮次；先盘点，再逐项定排空、取消或交接。证据见 `docs/audit-backlog.md` 的切换丢写一条。它关闭前 AC-15 不整体核销（D24） |
 | P1 | 事务重放、投递与外部动作恢复 | 先按 §7 复用 S16 / RFC-653、W3、S7 与任务执行已有证据，缺口由相应 owner 的后继补齐。W9-E 优先设计，生产切换避开发版窗口，托管部分与 RFC-370 对齐 |
 | P2 | W9-C2、S21、W5、W4-E5 / E8 | W9-C2 与 S21 避开共同入站文件。W5 与 E5 一起切换快照合同，E8 收编兼容岛。复杂用例随对应后继评估，不按文件另起搬迁波次 |
 | 收口 | W9-D | 前置全部通过再核销，含顶层目录去向、计数、兼容入口、code map、测试边界裁决和守卫退役证据 |
@@ -1703,9 +1726,11 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 | `platform/errors/*` 与全部入站适配器的错误映射（2026-12-04）                                         | W9-C 独占                                      | 横跨约 160 个构造点，单批串行                  |
 | collaboration 与 task-execution 的 infrastructure 用例文件（2026-12-04）                             | S15 内部逐文件串行；在 S14、W9-C 之后          | 与这两个模块的功能 RFC 逐文件避让              |
 | `tests/fixtures/rfc395-*-table-ownership-debt.json`（2026-12-04）                                    | S14、S15、S17 与同批减条目的后继               | 精确账本只减不增，同一文件同批只允许一个后继改 |
-| S15 清单内的 infrastructure 文件与 S20 的 `clarifyFollowupActivity.ts`、`reviewMutationQueue.ts`、`taskDriverLifecycle.ts`、`local/scriptDepsEnv.ts`（2026-12-09） | S15 ↔ S20 逐文件串行 | 新编排不再加进 S15 清单内的 infrastructure 文件（review-2026-12-09 R33） |
+| S15 清单内的 infrastructure 文件与 S20 的 `clarifyFollowupActivity.ts`、`reviewMutationQueue.ts`、`taskDriverLifecycle.ts`、`local/scriptDepsEnv.ts`（2026-12-09） | S15 ↔ S20 逐文件串行 | 新编排不再加进 S15 清单内的 infrastructure 文件（review-2026-12-09 R33）。2026-12-16：S15 已迁完，S20 一侧只剩 RFC-711 的三个文件 |
+| `architecture/module-singleton-exceptions.json` 与 `tests/architecture/rfc546-module-singleton-exceptions.test.ts`（2026-12-16） | S20 各族与改普查口径的提交逐个串行 | 每族都改账本与 `rfc546` 的上限、族与开放后继 |
+| 部署选择的键与 `hostState`（`DEPLOYMENT_SELECTION_KEYS`、`rfc394`、`rfc431`、分区助手；2026-12-16） | 改部署配置或宿主状态组的后继逐个串行 | RFC-709 / 710 / 711 都动过；新成员只进两种部署都必填的状态 |
+| `tests/architecture/*`、S15 / S20 守卫、单例与表归属账本 ↔ CI 提速 RFC（RFC-690 一线；2026-12-16） | CI 提速 RFC 与改同一守卫的 RFC-294 后继逐个串行 | CI 提速 RFC 改写 RFC-294 守卫时，在其设计里列出被改的守卫并复跑它们的负对照（review-2026-12-16 F55、R45） |
 | integration 的开发适配器存储与 development-automation 的定义表（2026-12-09） | S17 第十三批（RFC-680 Done） | 改账本与快照时与同批改账本的 S15 批次避让 |
-| `task-execution/infrastructure/taskRouteOperations.ts`（2026-12-09） | S15 的任务路由批 ↔ W9-C2 | 同一批只允许一个 |
 | `platform/operations/*`、`platform/websocket/*` 与兼容操作 id（2026-12-09） | S21 | 与 W9-C2 的入站请求 id 逐文件避让 |
 
 发现同文件并发在制改动时停止该切片，在当前会话说明，不 stash / reset / checkout 他人改动，也不向其他 session 发消息。
@@ -1743,6 +1768,9 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 | 外部动作（AC-17，S7 / W5） | 资源应用或工作区清理在意图提交前后、动作生效后、结果写回后中断，包含结果不可判定与失权 | 对拍 design §4.3.3 各分支。能补记的动作不重复执行，未知且非幂等的动作保留恢复依据并报告，不误报成功 |
 | 物理恢复与诊断（AC-17，W9-E / W9-C2） | checkpoint、stage、replace、verify 分别中断，覆盖成功、失败、重启与接管 | 按 provider 能力核对恢复代次、可用数据与失败回退。未验证完成不能报恢复成功。由命令或作业追至失败阶段、实例、代次、动作和投递，区分重试与重复投递 |
 
+2026-12-16 对账（F52、R43）：S20 第一～六族的对象都在内存里，没有一族对“交接与停止”举证；RFC-711 的驱动心跳表补“后台停止时计时器全部停下”的证据。“切库后失败”与
+“应答之后仍写库的工作”（切换丢写）由 §5 的 P1 新后继承接（§0 第 13 条），它关闭前 AC-15 不整体核销。
+
 共用业务用例在真实 SQLite 和 PostgreSQL 上比较最终可观察结果。针对可重试入口分别制造写争用或可重试事务冲突，
 保留 PostgreSQL 普通事务在会话层不自动重试的对照。共用行为另用可控回放验证首次尝试已执行到目标写点，不能仅证明开始事务前发生过等待。
 涉及部署差异时按实际支持的 profile 验证，不适用项附能力依据。日志与测试桩均不能单独证明持久恢复。
@@ -1766,8 +1794,8 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - [x] S9～S13 Done（2026-11-09 新增，见 §3；S11（11-10）、S13（11-13）、S10（11-19）关闭，S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭）；
 - [x] S14、S16（12-05）、S19（12-06）、S18（12-09）、S17（12-10，RFC-680 清偿第十三批、RFC-683 清偿最后一条，两份表归属账本皆空）；
 - [x] W7 余项（10-31）、W4-E9 / E10（12-04）、W9-C（12-09）按原范围核销；
-- [ ] S15 完成。16 批已迁完原清单和 12-11 补项，恢复与维护一族须在下一次独立对账定段（不晚于 2026-12-23，先满 20 个后继则提前）；
-- [ ] S20 七族分别满足 §3 退出门（RFC-697、698、699、706、709、710 Done，RFC-711 进行中），S21 业务规则归位；
+- [x] S15 完成（2026-12-16 对账：清单与 12-11 补项迁完、原位置不留转出；恢复与维护一族裁定为效应恢复协议，留在 infrastructure，正确性由 AC-17 证明，R39）；
+- [ ] S20 七族分别满足 §3 退出门（RFC-697、698、699、706、709、710 Done，RFC-711 进行中；Done 以补口径后的普查为准，review-2026-12-16 R40），S21 业务规则归位；
 - [ ] W4-E5 / E8、W5、W9-C2、W9-E 余项完成，再完成 W9-D 最终收口。W8 仍为另行批准的可选能力；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
 - [ ] AC-15～AC-17 的 §7.1 场景逐项有证据，未覆盖的失败分支明确留作缺口；
