@@ -30,7 +30,10 @@ import type {
 } from '@/modules/source-control/public/participants'
 import { getTaskStructuralDiff } from '@/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
 import { getTaskFileContent } from '@/modules/workspace-insight/application/fileContent'
-import { getCallTargets } from '@/modules/workspace-insight/application/callGraph/callTargets'
+import {
+  createCallGraphIndexCache,
+  getCallTargets,
+} from '@/modules/workspace-insight/application/callGraph/callTargets'
 import {
   createChangeNarrativeState,
   getChangeNarrativeStatus,
@@ -287,15 +290,16 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
     const readModel = {
       find: async () => ({ taskId: TASK, worktreePath: REF, repos: [] }),
     }
+    const callGraphIndex = createCallGraphIndexCache()
     const absent = hostedContent({ presence: 'absent' })
     await expect(
-      getCallTargets(readModel, TASK, 'src/a.ts#alphaValue', absent.factory),
+      getCallTargets(callGraphIndex, readModel, TASK, 'src/a.ts#alphaValue', absent.factory),
     ).rejects.toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
     const content = hostedContent({
       worktree: { 'src/a.ts': { kind: 'text', content: NEW, size: NEW.length } },
     })
-    await getCallTargets(readModel, TASK, 'src/a.ts#betaValue', content.factory)
-    await getCallTargets(readModel, TASK, 'src/a.ts#betaValue', content.factory)
+    await getCallTargets(callGraphIndex, readModel, TASK, 'src/a.ts#betaValue', content.factory)
+    await getCallTargets(callGraphIndex, readModel, TASK, 'src/a.ts#betaValue', content.factory)
     expect(content.calls.filter((call) => call === 'class-index')).toHaveLength(1)
     expect(content.calls).toContain('worktree:src/a.ts')
   })

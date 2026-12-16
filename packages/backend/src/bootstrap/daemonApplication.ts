@@ -987,6 +987,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       runtimeInventoryContent: input.runtimeInventoryContent,
       repositoryRevisionContent: input.repositoryRevisionContent,
       codeReviewArtifacts: input.codeReviewArtifacts,
+      hostState: input.hostState,
       repositoryMirrors: input.repositoryMirrors,
       workspacePresence: input.workspacePresence,
     },

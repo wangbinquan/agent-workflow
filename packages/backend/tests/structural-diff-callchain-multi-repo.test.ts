@@ -19,9 +19,9 @@ import { tmpdir } from 'node:os'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { removeTempDirSync } from './fixtures/tempDir'
 import {
+  createCallGraphIndexCache,
   getCallTargets,
   splitRepoRef,
-  invalidateCallGraphIndex,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
 import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { launchTestTask } from './helpers/productionTaskLaunch'
@@ -130,10 +130,13 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
       join(wtA, 'src', 'OrderService.java'),
       'class OrderService {\n  void charge() {}\n}\n',
     )
-    invalidateCallGraphIndex(wtA)
-
     const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
-    const out = await getCallTargets(readModel, task.id, `${dirA}/src/A.java#A.run`)
+    const out = await getCallTargets(
+      createCallGraphIndexCache(),
+      readModel,
+      task.id,
+      `${dirA}/src/A.java#A.run`,
+    )
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({
       label: 'charge()',
@@ -148,8 +151,8 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
     h = await buildHarness()
     const task = await twoRepoTask(h)
     const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
-    await expect(getCallTargets(readModel, task.id, 'nope/src/A.java#A.run')).rejects.toThrow(
-      /does not match any repo/,
-    )
+    await expect(
+      getCallTargets(createCallGraphIndexCache(), readModel, task.id, 'nope/src/A.java#A.run'),
+    ).rejects.toThrow(/does not match any repo/)
   }, 60_000)
 })

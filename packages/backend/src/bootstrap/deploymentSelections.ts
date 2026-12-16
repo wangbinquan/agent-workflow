@@ -49,6 +49,7 @@ export const DEPLOYMENT_SELECTION_KEYS = {
   scratchWorkspaceEffects: true,
   fusionWorkspaceEffects: true,
   workspaceMaintenanceFilesystem: true,
+  hostState: true,
   workspacePresence: true,
   initializeExecution: true,
   recoveredExecutionTaskIds: true,

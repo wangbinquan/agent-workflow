@@ -6,8 +6,8 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  createCallGraphIndexCache,
   worktreeExpandCtx,
-  invalidateCallGraphIndex,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
 import { expandMethod } from '../src/modules/workspace-insight/engine/callGraph/expandMethod'
 
@@ -36,8 +36,7 @@ describe('worktreeExpandCtx', () => {
       'class OrderService {}\n',
     )
 
-    invalidateCallGraphIndex(root)
-    const ctx = await worktreeExpandCtx(root)
+    const ctx = await worktreeExpandCtx(createCallGraphIndexCache(), root)
     const out = await expandMethod('src/A.java#A.run', ctx)
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({
@@ -51,7 +50,7 @@ describe('worktreeExpandCtx', () => {
     const root = await mkdtemp(join(tmpdir(), 'rfc085-'))
     dirs.push(root)
     await writeFile(join(root, 'x.ts'), 'export class X {}\n')
-    const ctx = await worktreeExpandCtx(root)
+    const ctx = await worktreeExpandCtx(createCallGraphIndexCache(), root)
     expect(await ctx.readFile('../../../etc/hosts')).toBeNull()
     expect(await ctx.readFile('x.ts')).toContain('class X')
   })

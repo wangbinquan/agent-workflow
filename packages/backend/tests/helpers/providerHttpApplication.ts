@@ -40,6 +40,7 @@ import type { DatabaseRuntimeTelemetry } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
 import { composeLocalMcpDiagnostics } from '@/modules/resource-catalog/composition/localMcpDiagnostics'
 import { standaloneSelections } from '@/bootstrap/standalone'
+import type { DeploymentSelections } from '@/bootstrap/deploymentProfile'
 import { composeLocalDevelopmentPurposes } from '@/bootstrap/developmentPurposeRoot'
 import type { McpDiagnosticsRuntime } from '@/modules/resource-catalog/composition/mcpDiagnostics'
 import type { ProviderDatabaseHarness, ProviderApplicationBinding } from './eachProvider'
@@ -86,6 +87,13 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
     readonly resourcePackageSkillArtifacts?: ReturnType<
       DaemonApplicationInput['resourcePackageSkillArtifacts']
     >
+    /**
+     * RFC-709: the profile selections the application starts from. A case hands one profile's selections to several
+     * applications — the shape of a daemon's source and candidate sessions, which spread the same `profile.selections`
+     * and so share its host state (`hostState`) and the adapters that close over it; otherwise each application states
+     * its own `standaloneSelections` (a profile per application).
+     */
+    readonly deploymentSelections?: DeploymentSelections
     /** A case may select single purposes; the others stay local, over the case's evidence store. */
     readonly developmentPurposes?: Partial<DaemonApplicationInput['developmentPurposes']>
     readonly requiredProvider?: DaemonApplicationInput['requiredProvider']
@@ -330,9 +338,10 @@ export async function createProviderHttpApplicationFromBinding(
       reviewArtifacts,
       resourcePackageSkillArtifacts,
       oidcLoginFlows,
+      deploymentSelections,
       ...selections
     } = input
-    const standalone = standaloneSelections({ appHome })
+    const standalone = deploymentSelections ?? standaloneSelections({ appHome })
     // A case that selects its own evidence store stands for a deployment with a single store, as the
     // hosted profile is: the local purposes stage into it and graph-development artifacts share it.
     const localPurposes =

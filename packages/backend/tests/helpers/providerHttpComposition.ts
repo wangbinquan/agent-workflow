@@ -75,6 +75,8 @@ export async function createProviderHttpCompositionFixture(
     ...application,
     compose(overrides: Partial<ProviderAppOwnerInput<DatabaseProvider>['modules']>) {
       const modules = { ...application.modules, ...overrides }
+      // RFC-709 (design N6): a profile of its own per composed graph — its call-graph index cache is not the one the
+      // application's workspace maintenance invalidates. None of this fixture's users drives call targets.
       const standalone = standaloneSelections({ appHome: application.appHome })
       const http = composeProviderAppComposition({
         workspaceQueries: application.runtime.workspaceQueries,

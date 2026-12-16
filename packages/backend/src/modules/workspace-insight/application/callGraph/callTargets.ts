@@ -22,27 +22,38 @@ import { expandMethod, type ExpandCtx } from '../../engine/callGraph/expandMetho
 
 const MAX_FILE_BYTES = 2_000_000
 
-const _indexCache = new Map<string, Promise<RepositoryClassIndex>>()
-
-/** Build (and cache per worktree) the class→file index by shallow-scanning every
- *  source file's declaration lines. A failed build is not cached. */
-function classIndexFor(
-  root: string,
-  content: RepositoryRevisionContent,
-): Promise<RepositoryClassIndex> {
-  const cached = _indexCache.get(root)
-  if (cached !== undefined) return cached
-  const built = content.classIndex()
-  _indexCache.set(root, built)
-  built.catch(() => {
-    if (_indexCache.get(root) === built) _indexCache.delete(root)
-  })
-  return built
+/**
+ * RFC-709 (RFC-294 S20, workspace-insight): the class→file index per worktree root. Its data source is the worktree
+ * itself (the files under the app home, or a hosted task volume), so each deployment profile builds one instance and
+ * states it in its host state (`DeploymentSelections.hostState`): the source and candidate provider applications of one
+ * daemon read the same worktrees and share it, and the profile's own workspace maintenance filesystem invalidates it
+ * when it removes a worktree. Profiles composed separately (tests) each have their own.
+ */
+export interface CallGraphIndexCache {
+  /** Build (and cache per worktree) the class→file index by shallow-scanning every
+   *  source file's declaration lines. A failed build is not cached. */
+  classIndexFor(root: string, content: RepositoryRevisionContent): Promise<RepositoryClassIndex>
+  /** Drop a worktree's cached index (e.g. after it changes/GCs). */
+  invalidate(root: string): void
 }
 
-/** Drop a worktree's cached index (e.g. after it changes/GCs). */
-export function invalidateCallGraphIndex(root: string): void {
-  _indexCache.delete(root)
+export function createCallGraphIndexCache(): CallGraphIndexCache {
+  const indexes = new Map<string, Promise<RepositoryClassIndex>>()
+  return {
+    classIndexFor(root, content) {
+      const cached = indexes.get(root)
+      if (cached !== undefined) return cached
+      const built = content.classIndex()
+      indexes.set(root, built)
+      built.catch(() => {
+        if (indexes.get(root) === built) indexes.delete(root)
+      })
+      return built
+    },
+    invalidate(root) {
+      indexes.delete(root)
+    },
+  }
 }
 
 /** Path-safe reader: only text files inside the worktree. */
@@ -55,12 +66,13 @@ function makeReader(content: RepositoryRevisionContent): (p: string) => Promise<
 
 /** Build an ExpandCtx over a worktree directory (testable seam). */
 export async function worktreeExpandCtx(
+  callGraphIndex: CallGraphIndexCache,
   root: string,
   content: RepositoryRevisionContent = composeLocalRepositoryRevisionContent().bind(root),
 ): Promise<ExpandCtx> {
   return {
     readFile: makeReader(content),
-    classIndex: await classIndexFor(root, content),
+    classIndex: await callGraphIndex.classIndexFor(root, content),
     grammarFor: resolveLang,
     maxBytes: MAX_FILE_BYTES,
   }
@@ -106,6 +118,7 @@ function reprefixTarget(label: string, t: CallTarget): CallTarget {
 
 /** Resolve the task's worktree + expand one method's direct callees. */
 export async function getCallTargets(
+  callGraphIndex: CallGraphIndexCache,
   workspaceReadModel: TaskCallGraphWorkspaceReadModel,
   taskId: string,
   methodRef: string,
@@ -147,7 +160,7 @@ export async function getCallTargets(
       'gone',
     )
   }
-  const ctx = await worktreeExpandCtx(worktreePath, content)
+  const ctx = await worktreeExpandCtx(callGraphIndex, worktreePath, content)
   const targets = await expandMethod(innerRef, ctx)
   return label === null ? targets : targets.map((t) => reprefixTarget(label, t))
 }

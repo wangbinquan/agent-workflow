@@ -83,8 +83,8 @@ import {
 } from '@/modules/task-execution/infrastructure/nodeRollback'
 import { getTaskStructuralDiff } from '@/modules/workspace-insight/application/structuralDiff/taskStructuralDiff'
 import {
+  createCallGraphIndexCache,
   getCallTargets,
-  invalidateCallGraphIndex,
 } from '@/modules/workspace-insight/application/callGraph/callTargets'
 import { getTaskFileContent } from '@/modules/workspace-insight/application/fileContent'
 import { createLogger } from '@/platform/logging/logger'
@@ -120,6 +120,8 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
   let tmp: string
   let appHome: string
   const cleanup: Array<() => void | Promise<void>> = []
+  // RFC-709: the class index cache is an instance now; one per suite, invalidated per written chain as before.
+  const callGraphIndex = createCallGraphIndexCache()
   const env = useScopedEnv()
   beforeAll(startGitHttpRemote, TIMEOUT)
   afterAll(disposeSingleMemberTemplateRepo)
@@ -163,8 +165,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       join(worktreePath, 'src/OrderService.java'),
       'class OrderService {\n  void charge() {}\n}\n',
     )
-    invalidateCallGraphIndex(worktreePath)
-    cleanup.push(() => invalidateCallGraphIndex(worktreePath))
+    callGraphIndex.invalidate(worktreePath)
   }
   function storedDiff(taskId: string): StructuralDiff {
     return {
@@ -228,7 +229,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       expect(workspace.repos.map((repo) => repo.mountPath)).toEqual([''])
       // The port also allows repos: []; retain the same fallback for such callers.
       for (const reads of [readModel, { find: async () => ({ ...workspace, repos: [] }) }]) {
-        const targets = await getCallTargets(reads, legacyId, 'src/A.java#A.run')
+        const targets = await getCallTargets(callGraphIndex, reads, legacyId, 'src/A.java#A.run')
         expect(targets).toHaveLength(1)
         expect(targets[0]).toMatchObject({
           label: 'charge()',
@@ -239,6 +240,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       for (const worktreePath of [tmp, join(tmp, 'missing-worktree')]) {
         await expect(
           getCallTargets(
+            callGraphIndex,
             { find: async () => ({ ...workspace, worktreePath, repos: [] }) },
             legacyId,
             'src/A.java#A.run',
@@ -505,7 +507,12 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         const readModel = createTaskExecutionOwnReadModels(harness.db).callGraphWorkspace
         for (const mount of shape.mounts) {
           const prefix = shape.scalar ? '' : `${mount}/`
-          const targets = await getCallTargets(readModel, task.id, `${prefix}src/A.java#A.run`)
+          const targets = await getCallTargets(
+            callGraphIndex,
+            readModel,
+            task.id,
+            `${prefix}src/A.java#A.run`,
+          )
           expect(targets).toHaveLength(1)
           expect(targets[0]).toMatchObject({
             label: 'charge()',
@@ -516,7 +523,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         }
         if (!shape.scalar) {
           await expect(
-            getCallTargets(readModel, task.id, 'src/A.java#A.run'),
+            getCallTargets(callGraphIndex, readModel, task.id, 'src/A.java#A.run'),
           ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', category: 'not-found' })
         }
       },

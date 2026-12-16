@@ -472,7 +472,7 @@ describe('RFC-527 ③ 装配处的显式构造', () => {
       'constpreparationInput={taskPorts:composeRepositoryWorkspacePorts(db),db,appHome}',
       'scratch:composeLocalScratchWorkspaceEffects(preparationInput)',
       'preparation:composeLocalRepositoryPreparationEffects(preparationInput)',
-      'createNodeWorkspaceMaintenanceFilesystem({appHome,isMaterializingTask,invalidateWorkspacePath:invalidateCallGraphIndex})',
+      'createNodeWorkspaceMaintenanceFilesystem({appHome,isMaterializingTask,invalidateWorkspacePath:()=>undefined})',
     ])
       expect(standalone).toContain(expected)
   })

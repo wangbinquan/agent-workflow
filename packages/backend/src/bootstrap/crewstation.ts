@@ -34,7 +34,10 @@ import {
 } from '@/modules/integration/composition/crewstationEvents'
 import { composeCrewStationDevelopmentAdapters } from '@/modules/integration/composition'
 import { composeCrewStationReviewArtifacts } from '@/modules/collaboration/composition/crewstationReviewArtifacts'
-import { composeCrewStationCodeReviewArtifacts } from '@/modules/workspace-insight/composition'
+import {
+  composeCrewStationCodeReviewArtifacts,
+  createCallGraphIndexCache,
+} from '@/modules/workspace-insight/composition'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { composeCrewStationMaintenanceDescriptor } from './crewstationMaintenance'
 import {
@@ -284,6 +287,8 @@ export async function composeCrewStationProfile(
     secretKey: environment.secretKey,
   }).backup
   const intentArtifacts = composeCrewStationIntentArtifacts(resourceArtifacts.intent)
+  // RFC-709: the host's call-graph index cache over the task volumes; hosted maintenance never invalidates it (as before).
+  const callGraphIndex = createCallGraphIndexCache()
   return {
     kind: 'crewstation',
     frontendMarker: 'crewstation',
@@ -367,6 +372,7 @@ export async function composeCrewStationProfile(
       // §10 V16: structural diffs and change narratives as object publications;
       // the code-review reads themselves arrive with the workspace selections.
       codeReviewArtifacts: composeCrewStationCodeReviewArtifacts({ objects, publications }),
+      hostState: { callGraphIndex },
       taskArchive: composeCrewStationTaskArchive({
         db,
         fence,

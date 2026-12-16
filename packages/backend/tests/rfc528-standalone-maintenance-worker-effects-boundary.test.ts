@@ -55,7 +55,7 @@ const LOCAL_CONSTRUCTIONS: Readonly<Record<string, readonly string[]>> = {
   composeLocalScratchWorkspaceEffects: ['preparationInput'],
   composeLocalRepositoryPreparationEffects: ['preparationInput'],
   createNodeWorkspaceMaintenanceFilesystem: [
-    '{appHome,isMaterializingTask,invalidateWorkspacePath:invalidateCallGraphIndex}',
+    '{appHome,isMaterializingTask,invalidateWorkspacePath:()=>undefined}',
   ],
   createPluginGenerationFilesystemGcPort: ["join(appHome,'plugins')"],
   composeLocalIntentScratch: ['{appHome}'],

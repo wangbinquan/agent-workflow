@@ -73,6 +73,7 @@ import type {
 import type { ScriptFixtureProcess } from '@/modules/task-execution/composition/programTools'
 import type { ActionWorkspaceEntries } from '@/modules/task-execution/composition/actionExecutionEnvironment'
 import type { CodeReviewArtifactStore } from '@/modules/workspace-insight/public/types'
+import type { CallGraphIndexCache } from '@/modules/workspace-insight/composition'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'
 import type { Config } from '@agent-workflow/shared'
@@ -116,6 +117,18 @@ export interface DeploymentSessionStorage {
 }
 
 /**
+ * RFC-709 (RFC-294 S20): the host-scoped state a deployment profile builds once per process and shares by reference —
+ * not an adapter, but state the profile's own adapters reference (its workspace maintenance filesystem invalidates the
+ * call-graph index) that also reaches the applications through the selections. The source and candidate provider
+ * sessions of one daemon spread the same `profile.selections`, so they share every member (RFC-294 design §10.4, the
+ * host row); profiles composed separately (tests) each build their own. RFC-710 adds the materialization leases.
+ */
+export interface DeploymentHostState {
+  /** RFC-709: the class→file index per worktree root (workspace-insight's call-graph targets read it). */
+  readonly callGraphIndex: CallGraphIndexCache
+}
+
+/**
  * RFC-431: every deployment states each selection. The standalone profile builds its values in
  * `standaloneSelections` (`./standalone.ts`), the hosted profile in `./crewstation.ts`; consumers never
  * substitute a default. Three groups:
@@ -140,6 +153,8 @@ export interface DeploymentSelections {
   /** RFC-370 §10 V20 — hosted: the fusion engine task's volume workspace. */
   readonly fusionWorkspaceEffects: FusionWorkspaceEffects
   readonly workspaceMaintenanceFilesystem: WorkspaceMaintenanceFilesystem
+  /** RFC-709: the profile's host state, built once with the profile (see `DeploymentHostState`). */
+  readonly hostState: DeploymentHostState
   workspaceExcludeProfiles: WorkspaceExcludeProfileFactory
   employeeCaseWorkspaceEffects: EmployeeCaseWorkspaceEffectsFactory
   /**

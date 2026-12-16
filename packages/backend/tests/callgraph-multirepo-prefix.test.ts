@@ -31,9 +31,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import {
+  createCallGraphIndexCache,
   getCallTargets,
   splitRepoRef,
-  invalidateCallGraphIndex,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
 import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { launchTestTask } from './helpers/productionTaskLaunch'
@@ -155,9 +155,8 @@ describe('getCallTargets — multi-repo external ownerClass re-prefix (RFC-089 P
       join(wtA, 'src', 'OrderService.java'),
       'class OrderService {\n  void bill() {}\n}\n',
     )
-    invalidateCallGraphIndex(wtA)
-
     const out = await getCallTargets(
+      createCallGraphIndexCache(),
       createTaskExecutionOwnReadModels(h.db).callGraphWorkspace,
       task.id,
       `${dirA}/src/A.java#A.run`,

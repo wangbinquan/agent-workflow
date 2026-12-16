@@ -11,7 +11,10 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import type { SchedulerDriverPort } from '../src/modules/task-execution/public/commands'
-import { getCallTargets } from '../src/modules/workspace-insight/application/callGraph/callTargets'
+import {
+  createCallGraphIndexCache,
+  getCallTargets,
+} from '../src/modules/workspace-insight/application/callGraph/callTargets'
 import { backendUnits, importEdges, sourceUnit, type SourceUnit } from './architecture/census'
 import {
   createNoopSchedulerDriver,
@@ -245,11 +248,17 @@ describeEachProvider('RFC-331 purpose-specific read models', (harness) => {
 describe('RFC-331 purpose-specific read models', () => {
   test('call-graph keeps task-missing first and multi-repo unresolved behavior', async () => {
     await expect(
-      getCallTargets({ find: async () => null }, 'missing', 'src/A.ts#A.run'),
+      getCallTargets(
+        createCallGraphIndexCache(),
+        { find: async () => null },
+        'missing',
+        'src/A.ts#A.run',
+      ),
     ).rejects.toMatchObject({ code: 'task-not-found', category: 'not-found' })
 
     await expect(
       getCallTargets(
+        createCallGraphIndexCache(),
         {
           find: async () => ({
             taskId: 'multi',

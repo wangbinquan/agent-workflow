@@ -108,6 +108,9 @@ const STARTUP_SEQUENCE_CALL_SITES: readonly string[] = [
   'serveDaemon @ packages/backend/tests/rfc370-daemon-host-lifecycle.test.ts: 1',
   'startCommand @ packages/backend/src/main.ts: 1',
   'startCommand @ packages/backend/tests/rfc394-start-sequence.test.ts: 1',
+  // RFC-709: a fixture drives the same sole start sequence through the provider-switch candidate composition to check the
+  // host-scoped state both provider sessions share (RFC-698's login flows, RFC-709's index cache); no second boot sequence.
+  'startCommand @ packages/backend/tests/rfc709-start-command-host-state.test.ts: 1',
 ]
 
 /** RFC-394: the neutral session composer is imported directly by startup.

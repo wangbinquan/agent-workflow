@@ -13,7 +13,6 @@ import {
   composeLocalScratchWorkspaceEffects,
 } from '@/modules/source-control/composition/repositoryPreparation'
 import { createNodeWorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
-import { invalidateCallGraphIndex } from '@/modules/workspace-insight/composition'
 import { composeLocalIntentArtifactContent } from '@/modules/intent/composition/apply'
 import { composePostgresqlSkillArtifactCompensation } from '@/modules/resource-catalog/composition/intentApply'
 import { composeLocalIntentScratch } from '@/modules/intent/composition/maintenance'
@@ -36,11 +35,13 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
       return Object.freeze({
         scratch: composeLocalScratchWorkspaceEffects(preparationInput),
         preparation: composeLocalRepositoryPreparationEffects(preparationInput),
+        // RFC-709: the call-graph index cache is the daemon profile's host state; a Worker realm never builds an index,
+        // so its removals have nothing to invalidate (before, the call cleared the Worker realm's own empty table).
         filesystem: (isMaterializingTask: (taskId: string) => boolean) =>
           createNodeWorkspaceMaintenanceFilesystem({
             appHome,
             isMaterializingTask,
-            invalidateWorkspacePath: invalidateCallGraphIndex,
+            invalidateWorkspacePath: () => undefined,
           }),
       })
     },

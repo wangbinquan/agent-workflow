@@ -35,7 +35,7 @@ import {
 import { composeLocalRepositoryRevisionContent } from '@/modules/source-control/composition/repositoryRevisionContent'
 import {
   composeLocalCodeReviewArtifacts,
-  invalidateCallGraphIndex,
+  createCallGraphIndexCache,
 } from '@/modules/workspace-insight/composition'
 import { composeLocalTaskRunSelection } from '@/modules/task-execution/composition/localTaskRunSelection'
 import {
@@ -107,6 +107,8 @@ import { composeLocalDaemonDatabaseInstallation } from '@/modules/system-operati
 export function standaloneSelections(input: { readonly appHome: string }): DeploymentSelections {
   const { appHome } = input
   const evidenceArtifacts = createLocalEvidenceArtifactPort(appHome)
+  // RFC-709: the host's call-graph index cache — the maintenance filesystem below invalidates the one the routes read.
+  const callGraphIndex = createCallGraphIndexCache()
   return {
     applicationConfiguration: composeApplicationConfigurationBinding({
       kind: 'file',
@@ -122,8 +124,9 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
     workspaceMaintenanceFilesystem: createNodeWorkspaceMaintenanceFilesystem({
       appHome,
       isMaterializingTask: (taskId) => materializingSpaces.has(taskId),
-      invalidateWorkspacePath: invalidateCallGraphIndex,
+      invalidateWorkspacePath: (path) => callGraphIndex.invalidate(path),
     }),
+    hostState: { callGraphIndex },
     workspaceExcludeProfiles: composeLocalWorkspaceExcludeProfiles({ appHome }),
     employeeCaseWorkspaceEffects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     // RFC-527: the local candidate steps (their pushes open the local fixture session) and conflict-merge effects the

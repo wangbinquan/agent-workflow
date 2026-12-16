@@ -11,8 +11,8 @@
    缓存与它的失效者放在同一个范围——部署配置每个进程造一次（`main.ts` 在启动前 `selectDeployment(...).profile()` 一次），即今天模块级状态的生存期，生产里就是守护进程宿主（design §10.4 的“宿主”一行）。
    - **宿主状态组**（本 RFC 立、RFC-710 沿用）：部署选择（`DeploymentSelections`）今天装的是部署选定的适配器；宿主范围的共享状态不是适配器，但要被配置自己的适配器闭包引用、又要随选择交到应用。新增一个必填的
      选择键 `hostState: DeploymentHostState`，把这类实例收在一处、写明其范围（C14 的创建者 = 部署配置），而不是把它们混成平铺的“选择”；本 RFC 放 `callGraphIndex`，RFC-710 加 `materializingSpaces`。
-     选择的键清单（`DEPLOYMENT_SELECTION_KEYS`、rfc394、rfc431）多一个键。设计门比较了调研的平铺键：只看本 RFC 两者改动量相同，但有组时 RFC-710 只加一个成员、不再动 rfc394 / rfc431 / 分区助手 / 键表
-     这些共享锁（平铺要再改一轮 63 → 65），组也把“宿主范围的状态”单独命名、范围只写一次——采用组。代价：只看顶层选择名的锁（rfc431 的“无默认值”）看不见组里的成员，守卫要钉构造点与读法（设计门 N3）。
+     选择的键清单（`DEPLOYMENT_SELECTION_KEYS`、rfc394、rfc431）多一个键。设计门比较了调研的平铺键：只看本 RFC 两者改动量相同，但有组时 RFC-710 只加一个成员、不再动 rfc431 / 分区助手 / 键表的计数
+     （平铺要再改一轮 63 → 65；rfc394 托管用例的成员清单 `Object.keys(hostState)` 是逐字的，RFC-710 照样要改它——实现门细项），组也把“宿主范围的状态”单独命名、范围只写一次——采用组。代价：只看顶层选择名的锁（rfc431 的“无默认值”）看不见组里的成员，守卫要钉构造点与读法（设计门 N3）。
      形状（设计门定稿）：`interface DeploymentHostState { readonly callGraphIndex: CallGraphIndexCache }` 在 `bootstrap/deploymentProfile.ts`（RFC-394 要求该文件只放类型）；`DeploymentSelections` 的必填组里
      `readonly hostState: DeploymentHostState`（不可空、不是工厂）；`DEPLOYMENT_SELECTION_KEYS.hostState: true`（`satisfies` 强制）；`deploymentSelectionsOf` 不变、按引用复制这个组；会话选择、会话输入与
      `DaemonApplicationInput` 继承它、不另写（rfc394 的架构锁只许 `secretBox`）；`ProviderAppOwnerInput.selections` 挑出 `'hostState'`。
@@ -85,3 +85,35 @@ S20 第五族：workspace-insight 的模块级服务状态清零（宿主实例�
 - **变异**（29 个，全在推送上被抓）：只有守卫抓的 M08（切换的候选会话拿到新的宿主状态）与 M24（`getCallTargets` 自带默认缓存）；M10、M11、M15～M17（失败即删、并发去重、只删一个根、迟到的失败）只有新的
   缓存语义用例抓——今天没有任何测试覆盖去重、驱逐或按根失效；其余由守卫、两个应用的测试、rfc546、rfc394、rfc431、rfc453、rfc527 / rfc528、rfc370-v16 与类型检查抓。
 - **补丁**：`rfc709-gate-sim.patch`（31 个文件，对设计门的基线）。
+
+## 6. 集中验证（2026-12-16；按 RFC-294 plan §0 第 7 条在共享 main 的工作树上，不建临时副本）
+
+- **实施**：设计门的整批补丁（31 个文件）原样落在共享工作树上（设计门的基线与 origin/main 的后端逐 blob 相同；其后 origin 只有文档提交），与其他会话的在制改动不相交。冻结的候选补丁 `r709/rfc709-cand.patch` 供实现门按路径审。
+- **静态**：tsgo、改动的 28 个文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,121 个模块 0 违例）、池 `--check`（只读 828、语料簇 179、应用 1,435，与设计相同）都过；`architecture:report --gates`
+  在共享树上只会复查 HEAD，本地不跑（设计门在提交后的整批模拟上跑过，确切提交以托管 CI 为准）。
+- **后端全量**（SQLite，`--isolate --randomize`，三条线加两个内存重的架构文件；清单取自文件系统，两个新测试在内）：3,360 个文件，29,063 过 / 142 跳 / 0 败；真实 home 无残留。覆盖范围说明：按 `git ls-files`
+  取语料的用例看不到两个未提交的新测试文件。
+- **PostgreSQL**（两个引擎，61 个文件 753 / 0）：调用图、workspace-insight、部署配置、维护与 scratch 相关套件，两个新测试，`rfc394`、`rfc431`、`rfc453`、`rfc527`、`rfc528`、`rfc546`，以及用到改过助手的 RFC-698 / 706
+  两个应用的测试。
+
+## 7. 实现门（2026-12-16；派生只读 subagent，只审功能；按路径审冻结的候选补丁，基线为 `00081870` 加 origin/main 的后端代码）
+
+- **结论**：通过，只有细项：
+  - `tests/helpers/providerHttpComposition.ts` 缺 §2 说的注释（每次 `compose()` 新造 `standaloneSelections`，它的缓存应用的维护从不失效；五个使用方都不请求调用目标，无害）——补了（实现门补丁）。
+  - §0 第 2 条高估了组为 RFC-710 省下的改动：rfc394 托管用例逐字断言 `Object.keys(hostState)`、守卫的一个真实源码负对照删的是字面量 `hostState: { callGraphIndex },`——前者照旧由 RFC-710 改（措辞已改），后者本 RFC 改成
+    按成员匹配（RFC-710 加成员不必再改本守卫，兑现 §2 的说法）。
+  - 守卫的两处锚点比 §2 的意图松：启动锚点只拒绝**具名**的 `hostState` / `callGraphIndex` 属性，之后再展开一份替换整个组的对象能过（变异 N01：编译与 lint 都过、变异清单里 24 个测试全过，只有实现门经真实
+    `startCommand` 的探针红）——把探针入库为 `tests/rfc709-start-command-host-state.test.ts`（见下）；`TARGETS_SPECIFIER` 认不出同目录的 `'./callTargets'`——补上。
+- **对拍**：设计门的探针加实现门自己的三个场景，SQLite 13 个场景 11 个相同、两个引擎 26 条记录 22 条相同——不同的只有 T2、T4（两个分别组合的配置），正是预期；四条守护进程 realm 的失效路径（任务收尾、webhook 终态收尾、
+  修剪推动、启动恢复）都经同一个按配置的文件系统组装的 `workspaceMaintenance`。**经真实的 `startCommand`**（夹具仿 rfc394 的启动序列，模拟的引导同时调初始组合与 `sessionFactory.create`）：两个会话的输入与
+  各自的 `deploymentSelectionsOf` 输出都持有配置的那个 `hostState` 与 `callGraphIndex`、同一个维护文件系统；候选会话的 `removeWorkspace` 删掉真实目录后源会话下一次 `classIndexFor` 重建（1 → 2 次）；同一个配置
+  再启动保留缓存、另一个配置有自己的；M08、N01 下这个探针 0 / 2。
+- **落位与门**：普查 213 → 211；账本 10 → 8、族 3 → 2；池安全 8 → 7；生产里恰好两处构造（`standalone.ts:111`、`crewstation.ts:291`）；一个实例贯穿失效与路由；worker 自己的空操作；`hostState` 处处必填、`src` 里没有 `?.` /
+  `??`；`architecture-report --gates` 除提交头外相同；分层、value-SCC、RFC-653 / 662 / 624、rfc305 都过；静态检查都过；池同步；guard-manifest 行数相符；选择键 64、必填 57。
+- **变异**（34 个：设计门的 M01～M28、M14b 加 N01～N03、N06、N07）：33 个在推送上被抓，没有只在夜间的；漏网的只有 N01（M08 的变体，候选会话展开一份新的独立部署配置）——由入库的启动测试补上。
+- **确定性与助手**：两个应用的测试两个引擎随机种子 5 遍 60 / 0；`providerHttpApplication` 的 261 个使用方、`deploymentSelectionPartition` 的 20 个、分析器的 4 个，SQLite 278 个文件 3,012 过 / 4 跳 / 0 败，PostgreSQL 抽样
+  12 个文件 320 / 0。按 CI 的规划与环境跑：守卫在推送 2 号分片的只读池单元（89 个文件 1,025 / 0）、两个应用的测试在 3 号分片的应用池单元（49 个文件 391 / 0），夜间的 PostgreSQL 共享批 179 / 0。
+- **修补与复验**（本会话，共享 main）：施加实现门的注释补丁；守卫的真实源码负对照改为按成员匹配、`TARGETS_SPECIFIER` 加同目录；新增 `tests/rfc709-start-command-host-state.test.ts`——实现门的启动探针入库，
+  另加 RFC-698 的断言（一次守护进程启动、两个会话同一张登录流程表；同一个配置再启动时缓存保留、登录流程表新建——两种宿主范围），由此也补上 RFC-698 design §8 记的缺口；它调 `startCommand`，按
+  `rfc359-w5-t19c-startup-sequence` 的规矩在启动序列调用点表里登记一行并写明理由（夹具驱动同一条启动序列、不是第二条启动路径），池同步（新测试进 SQLite 应用池）。按 RFC-294 plan §0 第 7 条复跑
+  `tests/architecture/` 全部、扫测试树的守卫与 RFC-709 的测试共 186 个文件：一处失败正是上面那张调用点表（登记后连同新测试、rfc394 的启动序列与 rfc317 账本 53 / 0），其余全过。

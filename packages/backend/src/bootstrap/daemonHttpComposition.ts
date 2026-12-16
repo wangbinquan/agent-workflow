@@ -202,6 +202,7 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
       | 'runtimeInventoryContent'
       | 'repositoryRevisionContent'
       | 'codeReviewArtifacts'
+      | 'hostState'
       | 'repositoryMirrors'
       | 'workspacePresence'
     > & {
@@ -358,6 +359,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       artifacts: input.selections.codeReviewArtifacts,
       worktrees: createTaskWorktreeLocator(input.db),
       callGraphWorkspace: taskExecutionProvider.readModels.callGraphWorkspace,
+      // RFC-709: the profile's host-scoped index cache (the source and candidate applications of one daemon share it).
+      callGraphIndex: input.selections.hostState.callGraphIndex,
       narrative: {
         resolveRuntime: ({
           runtimeName,

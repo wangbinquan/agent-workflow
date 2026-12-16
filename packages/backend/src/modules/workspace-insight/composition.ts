@@ -1,8 +1,10 @@
 // RFC-453 — the workspace-insight composition entry (only the composition roots import it): the tasks route's
 // surface, the code-review artifact store selections and their hosted sweep, the deep indexing binding, and the
-// call-graph index invalidation the workspace maintenance runs after it rewrites a worktree.
+// call-graph index cache factory (RFC-709: each deployment profile builds one for its host state; its workspace
+// maintenance filesystem invalidates it after it removes a worktree).
 
-export { invalidateCallGraphIndex } from './application/callGraph/callTargets'
+export { createCallGraphIndexCache } from './application/callGraph/callTargets'
+export type { CallGraphIndexCache } from './application/callGraph/callTargets'
 export { composeLocalCodeReviewArtifacts } from './composition/codeReviewArtifacts'
 export {
   composeCrewStationCodeReviewArtifacts,

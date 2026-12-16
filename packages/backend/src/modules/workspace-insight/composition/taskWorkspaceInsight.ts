@@ -1,7 +1,8 @@
 // RFC-453 — assembles the workspace-insight surface the tasks route reaches. The structural diff, symbols, code
 // intel and narrative read through one set of code-review reads (the task workspace, the selected revision content
 // and artifact store, this module's deep indexing); file content reads the task worktrees and call targets the
-// call-graph read model. Every dependency is a required parameter (RFC-359 W1-T1), so this file only binds.
+// call-graph read model and the host's index cache (RFC-709). Every dependency is a required parameter (RFC-359 W1-T1),
+// so this file only binds.
 
 import type {
   TaskCallGraphWorkspaceReadModel,
@@ -9,7 +10,7 @@ import type {
 } from '@/modules/task-execution/public/types'
 import type { TaskWorktreeLocator } from '@/modules/task-execution/public/queries'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
-import { getCallTargets } from '../application/callGraph/callTargets'
+import { getCallTargets, type CallGraphIndexCache } from '../application/callGraph/callTargets'
 import {
   createChangeNarrativeState,
   getChangeNarrativeStatus,
@@ -33,6 +34,8 @@ export function composeTaskWorkspaceInsight(input: {
   readonly artifacts: CodeReviewArtifactStore
   readonly worktrees: TaskWorktreeLocator
   readonly callGraphWorkspace: TaskCallGraphWorkspaceReadModel
+  /** RFC-709: the host's call-graph index cache (its deployment profile builds it). */
+  readonly callGraphIndex: CallGraphIndexCache
   readonly narrative: Pick<ChangeNarrativeDeps, 'resolveRuntime' | 'systemAgents'>
 }): TaskWorkspaceInsight {
   const reads: CodeReviewReads = {
@@ -65,7 +68,13 @@ export function composeTaskWorkspaceInsight(input: {
     fileSymbols: (taskId, query) => getTaskFileSymbols(reads, taskId, query),
     codeIntel: (taskId, query) => getCodeIntel(reads, taskId, query),
     callTargets: (taskId, methodRef) =>
-      getCallTargets(input.callGraphWorkspace, taskId, methodRef, input.content),
+      getCallTargets(
+        input.callGraphIndex,
+        input.callGraphWorkspace,
+        taskId,
+        methodRef,
+        input.content,
+      ),
   }
   return Object.freeze(insight)
 }

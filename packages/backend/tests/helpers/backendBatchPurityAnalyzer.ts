@@ -163,10 +163,6 @@ export const POOL_SAFE_SINGLETON_FILES: ReadonlyMap<string, string> = new Map([
     'per-task queue tails and in-flight lookups are deleted when each awaited mutation settles',
   ],
   [
-    'packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts',
-    'class index keyed by per-test worktree roots',
-  ],
-  [
     'packages/backend/src/platform/workspace/materializingSpaces.ts',
     'materialization leases keyed by task ids minted per test, released when preparation ends',
   ],

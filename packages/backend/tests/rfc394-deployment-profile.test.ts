@@ -55,6 +55,8 @@ const HOSTED_SELECTION_KEYS = [
   'fusionWorkspaceEffects',
   // RFC-431: graph-development artifacts are a selection (hosted: the evidence store itself).
   'graphDevelopmentArtifacts',
+  // RFC-709: the profile's host-scoped state (the call-graph index cache).
+  'hostState',
   'hostedBackgroundOwners',
   'humanGateArtifactRecovery',
   'initializeExecution',
@@ -160,8 +162,8 @@ test('selection projection preserves all receivers and excludes session-only fie
   expect('requiredProvider' in selected).toBe(false)
   // RFC-428: four dead / shadowed selections retired (72 → 68); RFC-429: the evidence group (68 → 64);
   // RFC-430: three derivable selections (64 → 61); RFC-431: graph-development artifacts (61 → 62); RFC-531: the nullable
-  // repository remote became the mirrors and their refresh (62 → 63).
-  expect(Object.keys(DEPLOYMENT_SELECTION_KEYS)).toHaveLength(63)
+  // repository remote became the mirrors and their refresh (62 → 63); RFC-709: the host state group (63 → 64).
+  expect(Object.keys(DEPLOYMENT_SELECTION_KEYS)).toHaveLength(64)
 })
 for (const version of ['git version 2.37.9', null])
   test('incompatible standalone git returns the unchanged fatal message: ' + version, async () => {
@@ -317,6 +319,7 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
     const f = probeInput('claude-code')
     const detect = scopedSpies.spy(git, 'detectGitCapabilities')
     const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
+    const indexes: unknown[] = []
     try {
       for (const factory of [
         composeCrewStationProfile,
@@ -324,6 +327,9 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
       ]) {
         order.length = 0
         const profile = await factory(env)
+        // RFC-709: each composed profile builds its own host state (the call-graph index cache).
+        expect(Object.keys(profile.selections.hostState)).toEqual(['callGraphIndex'])
+        indexes.push(profile.selections.hostState.callGraphIndex)
         expect(order).toEqual(['verify-database', 'compose-system', 'read-capabilities'])
         expect(profile.kind).toBe('crewstation')
         expect(profile.requiredProvider).toBe('postgresql')
@@ -341,8 +347,8 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
         // RFC-428: the shadowed portArtifactContentEffects left the hosted selections (69 → 68);
         // RFC-429: the evidence group collapsed into evidenceArtifacts (68 → 64);
         // RFC-430: three derivable selections left (64 → 61); RFC-431: graph-development artifacts (62); RFC-531: the
-        // remote became the mirrors and their refresh (63).
-        expect(HOSTED_SELECTION_KEYS).toHaveLength(63)
+        // remote became the mirrors and their refresh (63); RFC-709: the host state group (64).
+        expect(HOSTED_SELECTION_KEYS).toHaveLength(64)
         expect(profile.selections.graphDevelopmentArtifacts).toBe(
           profile.selections.evidenceArtifacts,
         )
@@ -394,6 +400,8 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
         expect(probe).not.toHaveBeenCalled()
         await profile.selections.executionAuthority.close()
       }
+      expect(indexes).toHaveLength(2)
+      expect(indexes[0]).not.toBe(indexes[1])
     } finally {
       probe.mockRestore()
       detect.mockRestore()

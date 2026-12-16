@@ -23,6 +23,7 @@ import {
 import {
   composeStructuralDeepIndexing,
   composeTaskWorkspaceInsight,
+  createCallGraphIndexCache,
 } from '@/modules/workspace-insight/composition'
 import { EXT_RESOLUTION, resolveLang } from '@/modules/workspace-insight/domain/lang/languages'
 import { ScipIndexCache } from '@/modules/workspace-insight/infrastructure/deep/scipIndexCache'
@@ -277,6 +278,7 @@ function fakeInputs() {
       artifacts,
       worktrees,
       callGraphWorkspace,
+      callGraphIndex: createCallGraphIndexCache(),
       narrative: narrativeDeps,
     },
   }
@@ -288,14 +290,17 @@ describe('RFC-453 —— 合同装配', () => {
     const complete: Parameters<typeof composeTaskWorkspaceInsight>[0] = input
     const { artifacts: _artifacts, ...withoutArtifacts } = complete
     const { callGraphWorkspace: _callGraph, ...withoutCallGraph } = complete
+    const { callGraphIndex: _callGraphIndex, ...withoutCallGraphIndex } = complete
     // @ts-expect-error the artifact store is required
     const missingArtifacts: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutArtifacts
     // @ts-expect-error the call-graph read model is required
     const missingCallGraph: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutCallGraph
-    expect([missingArtifacts, missingCallGraph].map((value) => 'workspace' in value)).toEqual([
-      true,
-      true,
-    ])
+    // RFC-709: so is the host's call-graph index cache — the route never falls back to a cache of its own.
+    // @ts-expect-error the call-graph index cache is required
+    const missingIndex: Parameters<typeof composeTaskWorkspaceInsight>[0] = withoutCallGraphIndex
+    expect(
+      [missingArtifacts, missingCallGraph, missingIndex].map((value) => 'workspace' in value),
+    ).toEqual([true, true, true])
     expect(Object.isFrozen(composeTaskWorkspaceInsight(complete))).toBe(true)
   })
 

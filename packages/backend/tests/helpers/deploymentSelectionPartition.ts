@@ -14,6 +14,8 @@ export const REQUIRED_SELECTIONS = [
   'workspacePresence',
   'fusionWorkspaceEffects',
   'workspaceMaintenanceFilesystem',
+  // RFC-709: the profile's host-scoped state (the call-graph index cache; RFC-710 adds the materialization leases).
+  'hostState',
   'workspaceExcludeProfiles',
   'employeeCaseWorkspaceEffects',
   // RFC-527: standalone selects the local candidate and conflict-merge effects.

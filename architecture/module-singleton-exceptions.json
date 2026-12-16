@@ -1481,22 +1481,6 @@
       "removeWhen": "RFC-294 S20（task-execution）"
     },
     {
-      "file": "packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts",
-      "symbol": "_indexCache",
-      "kind": "module-instance",
-      "family": "workspace-insight-index",
-      "reason": "Class index per worktree root, invalidated by maintenance; RFC-547 moved the SCIP index cache of the same kind into a composition-built instance.",
-      "removeWhen": "RFC-294 S20（workspace-insight）"
-    },
-    {
-      "file": "packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts",
-      "symbol": "invalidateCallGraphIndex",
-      "kind": "exported-state-mutator",
-      "family": "workspace-insight-index",
-      "reason": "Writes _indexCache above; moves with that state.",
-      "removeWhen": "RFC-294 S20（workspace-insight）"
-    },
-    {
       "file": "packages/backend/src/platform/workspace/materializingSpaces.ts",
       "symbol": "materializingSpaces",
       "kind": "exported-mutable-instance",

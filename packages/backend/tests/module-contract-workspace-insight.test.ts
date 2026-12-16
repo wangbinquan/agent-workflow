@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { composeTaskWorkspaceInsight } from '@/modules/workspace-insight/composition'
+import {
+  composeTaskWorkspaceInsight,
+  createCallGraphIndexCache,
+} from '@/modules/workspace-insight/composition'
 import { FILE_CONTENT_MAX_BYTES } from '@/modules/workspace-insight/application/fileContent'
 import type {
   RepositoryRevisionContent,
@@ -47,6 +50,7 @@ function setup() {
       },
     },
     callGraphWorkspace: { find: unused },
+    callGraphIndex: createCallGraphIndexCache(),
     narrative: {
       resolveRuntime: unused,
       systemAgents: {
