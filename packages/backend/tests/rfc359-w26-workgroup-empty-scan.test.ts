@@ -58,7 +58,9 @@ import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 // RFC-678: the room moved into task-execution, so the participant's interfaces left `public/commands` for the room's
 // ports (`../application/ports/workgroupTaskRoom`; only the clarify half stays public) and the header comment names the
 // room as task-execution's (outside the probe; no statement changed). Reversing that hunk restores 90b744fa….
-const ORIGINAL_SOURCE_HASH = '8c8851084bd98460d80daff5cb4fffb266ed2cd21aa0910947ee70579f394d2b'
+// RFC-708: only the comment naming the owner of a committed gate-continuation changed.
+// Reversing that comment restores 8c885108… with the same probe inverse and identical statements.
+const ORIGINAL_SOURCE_HASH = '4b694b76d32c595dad955ccfe44c6e4f9444e8d0f523df22d2a2dbd2eb70a96d'
 const SOURCE_PATH = resolve(
   import.meta.dir,
   '../src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',

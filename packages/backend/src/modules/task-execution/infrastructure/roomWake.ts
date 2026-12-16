@@ -1,5 +1,4 @@
 import { and, eq } from 'drizzle-orm'
-import { ConflictError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { RoomWakePersistence, RoomWakeRef } from '../application/ports/roomWake'
@@ -7,6 +6,10 @@ import { isLegacyTaskGateContinuationPayload } from '../domain/humanGateContinua
 import type { DrizzleTaskRuntimeLifecyclePersistence } from './taskRuntimeLifecyclePersistence'
 
 const failure = 'room-wake-exhausted'
+
+// A stale intent aborts the local transaction, including when its task is
+// pending again for a successor. It is not an error for the room caller.
+class RoomIntentNoLongerPending extends Error {}
 
 // Match the exact admission written by workgroupTaskRoomTaskParticipant.
 function pendingIntent(db: PersistenceDb, ref: RoomWakeRef) {
@@ -41,38 +44,40 @@ export function createRoomWakePersistence(
     },
     async interruptPending(ref) {
       const now = Date.now()
-      return lifecycle.trySetWithGuard(
-        {
-          taskId: ref.taskId,
-          to: 'interrupted',
-          allowedFrom: ['pending'],
-          extra: {
-            finishedAt: now,
-            errorSummary: failure,
-            errorMessage: 'The room change was saved but execution did not start.',
+      try {
+        return await lifecycle.trySetWithGuard(
+          {
+            taskId: ref.taskId,
+            to: 'interrupted',
+            allowedFrom: ['pending'],
+            extra: {
+              finishedAt: now,
+              errorSummary: failure,
+              errorMessage: 'The room change was saved but execution did not start.',
+            },
+            now,
+            reason: failure,
           },
-          now,
-          reason: failure,
-        },
-        async (tx) => {
-          const { taskExecutionIntents: intents } = tablesOf(tx)
-          const payload = await pendingPayload(tx, ref)
-          if (payload !== null) {
-            // A late claim can win after the read. Losing this update must
-            // also roll back the task transition. Never settle a successor.
-            const changed = await tx
-              .update(intents)
-              .set({ state: 'failed', failureCode: failure, completedAt: now, updatedAt: now })
-              .where(and(pendingIntent(tx, ref), eq(intents.payloadJson, payload)))
-              .returning({ id: intents.id })
-            if (changed.length === 1) return
-          }
-          throw new ConflictError(
-            'illegal-task-transition',
-            'room continuation is no longer pending',
-          )
-        },
-      )
+          async (tx) => {
+            const { taskExecutionIntents: intents } = tablesOf(tx)
+            const payload = await pendingPayload(tx, ref)
+            if (payload !== null) {
+              // A late claim can win after the read. Losing this update must
+              // also roll back the task transition. Never settle a successor.
+              const changed = await tx
+                .update(intents)
+                .set({ state: 'failed', failureCode: failure, completedAt: now, updatedAt: now })
+                .where(and(pendingIntent(tx, ref), eq(intents.payloadJson, payload)))
+                .returning({ id: intents.id })
+              if (changed.length === 1) return
+            }
+            throw new RoomIntentNoLongerPending()
+          },
+        )
+      } catch (error) {
+        if (error instanceof RoomIntentNoLongerPending) return false
+        throw error
+      }
     },
   }
 }
