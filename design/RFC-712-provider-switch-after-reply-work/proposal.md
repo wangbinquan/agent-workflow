@@ -1,7 +1,6 @@
 # RFC-712 提供方切换的冻结覆盖应答之后仍写库的工作（第一批：应用工作准入、MCP 与 webhook、任务执行的排空）（RFC-294 P1，R43 后继）
 
-- **状态**：Draft（2026-12-16：调研完成〔只读 subagent，origin/main `436163708` 的后端代码；MCP 与 webhook 的缺口在两个引擎上实测复现〕，待设计门）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
-  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+- **状态**：In Progress（2026-12-16：设计门通过〔在 `6cc99293b` 上整批模拟；两个引擎上每一类写都不再落到冻结的源库，真实的 SQLite → PostgreSQL 切换走完、去掉准入则以 `sqlite-source-mutated` 失败；4 条应改〔暂存非空时它是唯一的有序写者、MCP 审计不受写窗口约束、重放跳过限流且只在记了账之后删除、两处分离写进准入〕与 9 条细项已并入，design §6〕）。Draft 时的记载：调研完成〔只读 subagent，origin/main `436163708` 的后端代码；MCP 与 webhook 的缺口在两个引擎上实测复现〕。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §5 的 P1“提供方切换覆盖应答之后仍写库的工作”（review-2026-12-16 F52、R43；owner 为 system-operations 的提供方切换一族〔RFC-349 线〕的新后继）
   与 §7.1 AC-15 的“交接与停止”“切库后失败”；[RFC-349](../RFC-349-postgresql-provider-one-click-migration/design.md) design §11.2 与不变量 I6（冻结要排空 HTTP / MCP / worker / scheduler / outbox / apply / maintenance 的当前写）。
   证据：`docs/audit-backlog.md` 的“提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作”一条。本 RFC 是该后继的第一批，第二批为 RFC-713（§3）。
@@ -51,8 +50,8 @@ development-automation 的持久重新唤醒；SQLite 冻结连接的 `query_onl
 - **AC-1 应用工作准入**：准入、拒绝、中止、排空超时、重开、幂等关闭与按类计数的单元用例。
 - **AC-2 冻结顺序与失败**：先拒新、关准入，再在同一时限里等请求与应用工作，最后暂停句柄；超时以 `database-admission-drain-timeout` 失败、列出在途的类，源库与准入重开；在途的 HTTP 启动照常认领。
 - **AC-3 MCP**（两个引擎）：冻结时在途的写工具排空后，`frozen` 之后 0 条写；超出时限则切换失败可重试、源库重开；冻结中新的工具调用得维护错误；`watch_task` 提前返回；审计在排空之内。
-- **AC-4 webhook**（两个引擎）：冻结中到达的投递答 200 `deferred`，`frozen` 之后 0 条写；重开或切到另一个应用之后恰好重放一次（一条投递、一个事件、一次触发）；在途的通知排空；准入关闭时的通知由事件中心接手，恰好一次启动。
+- **AC-4 webhook**（两个引擎）：冻结中到达的投递答 200 `deferred`，`frozen` 之后 0 条写；重开或切到另一个应用之后恰好重放一次（一条投递、一个事件、一次触发），且不被重开之后的实时投递越过（同一 MR 流的顺序与到达顺序一致）；在途的通知排空；准入关闭时的通知由事件中心接手，恰好一次启动。
 - **AC-5 任务执行**（两个引擎）：切换暂停时在跑的脚本与代理节点在暂停返回前结算（之后 0 条写），代理节点记 `interrupted`；工作区收尾不在冻结之后写。
 - **AC-6**：collaboration 的消费者等写完；`resource-reverify` 在暂停时等完。
-- **AC-7 AC-15**：plan §7.1“交接与停止”的本批证据（各类 0 写、一条不丢）；真实两库切换用例（若设计门判定可行）。
+- **AC-7 AC-15**：plan §7.1“交接与停止”的本批证据（各类 0 写、一条不丢）；真实的两库切换用例（真实源应用与迁移准入，到达 `accepting-writes`；负对照以 `sqlite-source-mutated` 失败）。
 - **AC-8**：推送后 exact SHA 的 GitHub Actions 全绿（他人引入的红按归因单列）。

@@ -13,12 +13,16 @@
    今天先暂停、后排空，在途的 HTTP 启动因此撞上已暂停的认领门（I-15）；先排空请求与应用工作，它们就能照常完成（含认领），句柄随后由暂停排空。
 4. **webhook 冻结期间暂存，不拒绝**。拒绝（503）让窗口内的投递丢失：发送方不自动重投，GitLab 对 4xx / 5xx 累计自动停用 hook，RFC-257 约定 5xx 只给真内部错误。暂存归 integration，宿主级（应用 home 下的目录，
    源与候选共享，与 RFC-698 的登录流程表同为“跨源与候选”）；重放由提供服务的应用的运行时句柄经正常入站做，按投递 id（`eventUuid`，迁移 0138 的部分唯一索引）去重。
+   **暂存非空时它是唯一的有序写者**（设计门 S1）：暂存里还有条目、或本应用有暂存写入在途时，验证过的投递也追加进暂存、答 `deferred`——否则重开之后的实时投递会越过暂存里更早的投递
+   （MR 状态按到达顺序线性化，`verifiedWebhookDeliveryPersistence.ts:167`）。代价是一条始终记不了账的条目会挡住其后所有投递，故加上限：连续 5 次记不了账（内部错误、抛错、超长）的条目移进
+   `webhook-spool/failed/` 并记错误日志，其后的照常重放；准入关闭造成的未记账不计次。
 5. **通知**经准入；准入关闭时不跑，持久投递由提供服务的应用的事件中心句柄接手（不加新机制）。
 6. **任务执行**：只在 daemon 层中断（`isDaemonInterruptionAbortReason`）时让 `runScope` 等在途节点结算，用户取消保留硬短路；代理节点的持久状态用同一判据；工作区收尾经准入（不可中止；准入关闭时跳过，
    留给持久的修剪认领与 GC）。
 7. **一份请求分类**：迁移准入与会话 HTTP 闸各有一份“控制请求”的判断（`databaseMigrationDaemonAdmission.ts:73-86`、`bootstrap/daemonSession.ts:110-123`），合成 system-operations 公开合同里的一份；
    `/webhooks/` 仍放行到处理器（由工作准入与暂存处理）。
-8. **源库写窗口的合同**（`DatabaseSourceWriteWindow`，今天在 `modules/identity-access/application/ports/authPersistence.ts:162-169`）移到 `platform/contracts`：它已有 identity-access 之外的使用方，MCP 的审计也要用。
+8. **源库写窗口的合同**（`DatabaseSourceWriteWindow`，今天在 `modules/identity-access/application/ports/authPersistence.ts:162-169`）移到 `platform/contracts`：它已有 identity-access 之外的使用方。
+   MCP 的审计**不**用它（设计门 S2）：窗口从 `draining` 起就关，正是排空等工具的时候，用它会丢掉每个被排空调用的审计；准入本身就是窗口——准入的工作在 `frozen` 之前结束，被拒的工作不审计。
 9. **排空时限共用一个**（`drainTimeoutMs`，默认 30 秒）；失败细节列出仍在途的业务请求数与按类的应用工作数（RFC-294 design §10.4“超时和未移交工作必须可观察”）。
 
 ## 1. 盘点（编号沿用调研）
@@ -86,32 +90,40 @@ export interface ApplicationWorkControl {
 - 迁移准入（`databaseMigrationDaemonAdmission.ts`，每次守护进程启动一个）的生命周期端口加 `closeApplicationWork()`、`drainApplicationWork(deadline)`、`reopenApplicationWork()`；会话控制器
   （`bootstrap/daemonProviderSession.ts`）转给当前会话，会话（`bootstrap/daemonProviderRuntimeSession.ts`）持有本应用的 `ApplicationWorkControl`，在写者、WebSocket 两对准入旁边成第三对；`resume` 重开它。
 - `freezeAndDrain`：`draining` → `closeApplicationWork()` → `Promise.all([waitForBusinessDrain(deadline), drainApplicationWork(deadline)])` → `pauseBackgroundWriters` → `frozen`。超时抛
-  `database-admission-drain-timeout`，消息与细节列出在途的业务请求数与按类的工作数；失败恢复：暂停之前失败只重开准入与阶段（不调句柄的 `resume`），暂停之后失败按今天的路径恢复源会话（`restoreOpenAfterFailedFreeze`）。
+  `database-admission-drain-timeout`，消息与细节列出在途的业务请求数与按类的工作数；失败恢复：暂停之前失败只重开准入与阶段（`reopenAfterFailedDrain`；此时调 `resume` 会因“没有暂停”而以 `daemon-provider-session-operation-conflict` 失败、掩盖排空超时），暂停之后失败按今天的路径恢复源会话
+  （`restoreOpenAfterFailedFreeze`，`resume` 重开准入）。会话持有准入作第三对：创建时关着（候选在 `openPostgresqlAdmission` → `resume` 之前不准入任何工作），暂停与关闭时关，`resume` 在句柄全部启动之后、
+  WebSocket 与 HTTP 之间重开；排空期限是绝对时间，与 `Date.now()` 比。
 - 单一请求分类：`isDatabaseMaintenanceControlRequest`（system-operations `public/types`）替换两份副本，判据不变（`/api/database*`、`/api/health`、`/api/maintenance/status`、`/api/` 与 `/ws/` 之外）。
 
 ### 2.3 MCP（platform/mcp）
 
 - MCP 传输必填 `work: ApplicationWork`（由 `src/server.ts` 交入）：每次工具执行 `work.run('mcp-tool', …)`；只读长轮询工具（今天只有 `watch_task`，由 task-execution 在工具声明里标出）用
   `work.run('mcp-long-poll', …, { abortOnClose: true })`，关闭时中止、按它既有的信号路径提前返回。未准入时工具返回维护错误（文案同 REST 的 `database-maintenance`）。
-- 令牌审计在准入的工作里等写完（不再 `void`），并与 REST 一样只在写窗口打开时写（`DatabaseSourceWriteWindow`，§0 第 8 条）。
+- 令牌审计在准入的工作里等写完（不再 `void`），不受写窗口约束（§0 第 8 条）；审计写失败只记日志，不改变工具的应答（否则一次审计失败会变成失败的工具应答外加第二条审计）。
+- `watch_task` 由它的 owner 在工具声明里标 `longPoll: true`；中止时返回最新快照与 `stillRunning: true`（与 240 秒上限同一形状），不报错。
 
 ### 2.4 webhook 暂存与重放（integration）
 
 - 入站命令（`receiveCodeHostWebhook`）拆成只读的准备（端点查找、限流、读体、取允许的头、解封密钥、验签）与记账两段。准备照常（冻结中也只读）；签名不对照今天答 401（冻结中不记拒绝行）；
   其余在 `work.run('webhook-ingress', …)` 里记账与处理。未准入时把准备好的投递 `{ endpointId, provider, urlToken, 允许的头, 体, receivedAt }` 原子地写进 `{appHome}/webhook-spool/<ulid>.json`
-  （临时文件 + fsync + rename），答 200 `{ "status": "deferred" }`。重放经正常入站（重新准备与验签，结果照常记账）。
-- 重放：integration 的运行时句柄 `webhook-spool-replay`（随应用的句柄启动、暂停时排空），启动时与之后每隔一段时间按文件名顺序把每条暂存经正常入站跑一遍，成功（含忽略、拒绝等记账的结果）后删除文件；入站抛错则保留、
-  下次再试并记告警。去重靠 `eventUuid` 的唯一索引（崩在入站提交与删文件之间时第二次是重复）。
+  （点开头的临时文件以 `wx` 打开、fsync、rename、目录 fsync），答 200 `{ "status": "deferred" }`。重放经正常入站重新准备与验签，但不再过限流（到达时已计过，设计门 S3a），结果照常记账。
+- 冻结期间的应答：未知令牌 404、限流 429、体超过 1 MiB 413、解封失败 500、签名不对 401（不记行），其余验证过的投递（含将被忽略的与非 JSON 的）一律 200 `deferred`；忽略类结果在重放时记账。
+- 有序（§0 第 4 条）：`receive` 在暂存有条目或本应用有暂存写入在途时，验证过的投递追加进暂存、答 `deferred`；重放把暂存清空之后实时投递才直接记账。
+- 重放：integration 的运行时句柄 `webhook-spool-replay`（随应用的句柄启动、暂停时排空，每秒一轮），按文件名顺序每条一次准入的工作（`webhook-spool-replay`）。记了账（接受含重复、忽略、非 JSON、签名不对、
+  端点已删〔记告警后丢弃〕）才删除条目；限流、内部错误、超长、`deferred`（本轮中途准入关了）与抛错都不记账，条目保留、本轮停在这里，后面的不越过它（设计门 S3b）；连续 5 次记不了账的移进 `failed/`
+  （§0 第 4 条）。去重靠 `eventUuid` 的唯一索引（崩在入站提交与删文件之间时第二次是重复）。
 - 暂存目录在应用 home 下、源与候选共享；即时回滚（PostgreSQL 冻结、SQLite 重开）走同一条路。托管部署从不冻结，暂存永远为空。
 
 ### 2.5 通知（integration、event-center）
 
-- 入站与重放之后的 `void deps.events.notify(…)` 改为 `void work.run('event-notify', () => deps.events.notify(…))`；未准入时不跑。`void deps.events.nudge()` 补 `.catch`。
-- 前提（设计门复核）：未认领的持久投递由事件中心句柄再投；准入关闭时跳过的通知在提供服务的应用上恰好被消费一次。
+- 入站与重放之后的 `void deps.events.notify(…)` 改为 `void work.run('event-notify', () => deps.events.notify(…))`；未准入时不跑。记账里另两处分离写——`deps.events.nudge()`（改观察者行）与
+  `touchEndpointLastDelivery`（改 `webhook_endpoints`）——同样作为准入的分离工作并补 `.catch`（设计门 S4：只补 `.catch` 时排空可能先于它们结算）。
+- 前提（设计门复核成立）：跳过的通知留下 `pending` 的 `event_deliveries` 行，提供服务的应用的事件中心句柄（每秒一轮、`resume` 时立即一轮）以比较交换认领，恰好投递一次（两个应用竞争时 1 次分派）。
 
 ### 2.6 任务执行
 
-- `runScope`：中止原因属 daemon 层中断时，先等在途节点的承诺结算（它们各自的中止路径在子进程退出后落终态，受既有的 TERM → KILL 升级约束）再返回 `canceled`；用户取消保留硬短路。
+- `runScope`：中止原因属 daemon 层中断时，先等在途节点的承诺结算（含节点拒绝的路径；它们各自的中止路径在子进程退出后落终态，受既有的 TERM → KILL 升级约束）再返回 `canceled`；用户取消保留硬短路。
+  daemon 关机也因此等在途节点的中止路径（仍在既有的 30 秒上限内）。
 - `taskAgentRun.ts` 的两处判据改为 `isDaemonInterruptionAbortReason`；错误信息按原因说明是 daemon 关机还是会话暂停 / 关闭。
 - 工作区收尾经 `work.run('workspace-finalization', …)`；未准入时跳过（持久的修剪认领由 nudge 消费者或 GC 收尾）。
 - 冻结顺序改变（§2.2）之后，在途的 HTTP 启动在暂停之前完成认领；认领门的暂停时机不变（仍在任务执行句柄的暂停里）。
@@ -119,7 +131,7 @@ export interface ApplicationWorkControl {
 ### 2.7 两处小漏
 
 - `collaborationCommittedEventConsumers.ts:82-86` 等 `events.observe`。
-- 会话的暂停等就绪后分离的步骤（`resource-reverify`）完成再返回（今天只在 `beforeClose` 等）。
+- 会话的暂停等就绪后分离的步骤（`resource-reverify`）完成再返回（今天只在 `beforeClose` 等）；只等正在执行的，还在等 `whenActive` 的不等（否则托管部署的暂停会挂住）。
 
 ## 3. 测试策略
 
@@ -133,7 +145,11 @@ export interface ApplicationWorkControl {
   - I-18、I-19 的等待。
 - **真实两库切换**（若设计门判定可行）：在协调器的集成测试上接真实的源应用与准入，在冻结中注入 MCP 写、webhook 与在跑节点，断言到达 `accepting-writes`、目标库有排空的效果、没有 `sqlite-source-mutated`；
   负对照：关掉准入则复现丢写或 `sqlite-source-mutated`。
-- **守卫**：MCP 传输与 webhook 入站的 `work` 必填；两份请求分类不得复活；本批的分离写（MCP 审计、通知、收尾）只经准入。
+- **设计门补的用例**：S1 的有序（实时 MR 打开 → 冻结 → 关闭进暂存 → 重开 → 再打开的实时投递排在暂存之后 → 流的终态是打开）；连续记不了账的条目移进 `failed/`、其后的照常重放；暂存写的原子性
+  （写到一半失败时 `list` 与“有条目”都看不见它，设计门 M07 原本无人抓）；MCP 审计在应答之前落库（行为用例，M03 原本只有守卫抓）；审计写失败不改变工具应答。
+- **真实两库切换**（设计门已写，`tests/rfc712-real-provider-switch.integration.test.ts`，约 5 秒）：真实协调器路径、真实 SQLite 源应用、真实迁移准入，到达 `accepting-writes`、排空的插件与审计行在目标库、
+  冻结窗口的 webhook 进暂存、冻结期间源库 0 写；负对照（准入不关不排）以 `source-integrity / sqlite-source-mutated.data-version` 失败。候选侧重放由同库两个应用的用例覆盖。
+- **守卫**：MCP 传输与 webhook 入站的 `work` 必填；两份请求分类不得复活；本批的分离写（MCP 审计、通知、`nudge`、端点最近投递、收尾）只经准入。
 
 ## 4. RFC-294 演进
 
@@ -145,4 +161,30 @@ export interface ApplicationWorkControl {
 ## 5. 偏离与余项
 
 - 余项见 §1“归 RFC-713”；两批都关闭之前 AC-15 不整体核销。
-- 冻结窗口里签名错的投递照常答 401，但不记拒绝行（今天会记一条 `rejected`）；端点停用、不支持的事件等照常暂存，重放时记成忽略。
+- 冻结窗口里签名错的投递照常答 401，但不记拒绝行（今天会记一条 `rejected`）；端点停用、不支持的事件等照常暂存，重放时记成忽略；验证过但非 JSON 的投递答 200 `deferred`（开着时是 400），
+  重放时记成 `ignored / parse-failed`；暂存投递的 `received_at` 是重放时间；`rejected` 与 `failed` 行不占去重索引位（迁移 0138:61-62），没有投递 id 头的投递不去重。
+- 冻结时排空中结束的任务跳过工作区收尾（准入已关）：接管后候选的启动步骤 `workspace-maintenance-recovery` 收尾，源重开时等 nudge 消费者或下次启动。
+- 后台写者在排空期间（至多 30 秒）照常跑：其间由定时或 webhook 派生的启动会被创建、随后被暂停中断（任务可续跑）；以前暂停在先，它们不会被启动。
+- 提供方切换的暂停仍无上限（只有 `daemon-shutdown` 有，`daemonProviderRuntimeSession.ts:288`），本 RFC 让它等节点结算；实践中节点在 TERM → KILL 内结算（设计门实测捕获 TERM 的节点 0.7～0.8 秒），
+  杀不掉的子进程走既有的 `childUnkillable → interrupted`。暂停若永不返回，准入停在 `draining`（业务请求一律 503）直到重启——残余风险，按剩余期限给暂停设上限并以可重试失败收场留作 RFC-713 的一项。
+- 重放句柄在托管部署上也注册（每秒一次空目录读取）：托管从不冻结，暂存总为空；不为它加装配期的部署分支。
+
+## 6. 设计门（2026-12-16；派生只读 subagent，只审功能；在 `6cc99293b` 上整批模拟）
+
+- **结论**：通过，4 条应改、9 条细项；不需要重新设计。模拟（81 个文件 +3,594 / −322，`rfc712-gate-sim.patch`，在 `6cc99293b` 上干净施加）在两个引擎上让每一类写都不再落到冻结的源库；真实的 SQLite →
+  PostgreSQL 切换（真实源应用）走完，去掉准入则以 `sqlite-source-mutated` 失败；27 个计划的变异抓到 26 个（加 M28），漏的是 M07（暂存写的原子性）。
+- **应改**（已并入 §0、§2、§3）：S1 暂存重放会让 MR 流乱序（实测：实时打开 → 冻结 → 关闭进暂存 → 重开 → 实时再打开记成第 2 版 → 重放把关闭记成第 3 版，流终态 `closed@3` 并生成 `fence-closed`，
+  而代码主机最后的事件是再打开）→ 暂存非空时它是唯一的有序写者（另加连续 5 次记不了账移进 `failed/` 的上限，否则一条毒条目会挡住其后所有投递）；S2 MCP 审计受写窗口约束会丢掉每个被排空调用的审计
+  （变异 M28 实测）→ 在准入的工作里无条件写；S3 重放再过一次限流会把冻结里攒下的投递变成 429，而限流、内部错误、`deferred` 都不记账、删掉就丢 → 重放跳过限流、只在记了账之后删除、否则保留并停本轮；
+  S4 `nudge` 与端点最近投递两处分离写不在排空里 → 作为准入的分离工作。
+- **细项**（并入 §2、§5）：暂停无上限的残余风险；`watch_task` 中止时返回 `stillRunning` 而不报错；审计写失败只记日志；§5 的偏离补全（非 JSON 答 `deferred`、`received_at`、`rejected` 不去重、无投递 id 不去重）；
+  测试缺口（M07、M03 只有守卫）；收尾在关闭期间跳过的去向；排空期间后台写者照跑；排空期限按墙钟；真实切换用例的分层（模拟放在核心层，每次推送的 PostgreSQL 一线约 5.7 秒；协调器的集成用例在迁移层——
+  本 RFC 的关键证据放核心层，每次推送都跑）与托管上的重放句柄。
+- **落位与门**（模拟实测）：tsgo、ESLint、prettier、`lint:promises`、depcheck（5,121 → 5,128 个模块）通过；`architecture-report --gates` 的 59 个门计数不变、value-SCC 仍空（+1 后台作业、+7 个文件、
+  +1 公开面、+3 个改写入口）；单例普查与账本通过（原语不加模块状态）；池重新生成（只读 830 → 828）；guard-manifest 497 → 498（`rfc712-application-work-guard`）；`tests/architecture/` 150 个文件 1,554 / 0
+  （分离 promise 的账本 14 → 12）。
+- **行为**：切换之外两个引擎对 HEAD 只有预期的差异——会话暂停 / 关闭下代理节点记 `interrupted`、MCP 应答多等几毫秒的审计写、collaboration 的 `observe` 失败改为重投、`nudge` 失败记日志而不是未处理的拒绝、
+  被中止的 `watch_task` 返回 `stillRunning`、关机等在途节点的中止路径（30 秒上限内）；用户取消不变。切换中（两个引擎）：MCP 写在排空中放开 → 约 200 毫秒后 `frozen`、之后 0 写；超时 → `{business: 0,
+applicationWork: {mcp-tool: 1}}` 的可重试失败、源重开；webhook → 200 `deferred`、0 写、重放 1 条投递 1 次分派；两个脚本节点 → 冻结 686 / 783 毫秒、都 `interrupted`、0 写（HEAD 上冻结之后仍有属主行更新）。
+- **模拟相对设计的偏离**（采纳）：S2～S4 如上；长轮询中止返回 `stillRunning`；审计失败记日志；重放每条一次准入的工作、每秒一轮的后台作业；会话暴露三个方法而不是控制对象；`beforePause` 只等正在执行的分离步骤；
+  请求分类在 `system-operations/domain/maintenanceControlRequest.ts`、经 `public/types` 转出；I-15（在途的 HTTP 启动照常认领）只在准入层验证；真实切换用例只覆盖源侧。
