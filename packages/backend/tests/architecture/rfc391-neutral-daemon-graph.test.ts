@@ -138,8 +138,9 @@ test('complete production corpus has one graph pair, one lifecycle and the exact
   const session = units.find((unit) => unit.path === SESSION)!.text
   expect(application).toContain('DAEMON_BOOT_STEPS.find')
   expect(application).toContain('!declaration.providers.includes(provider)')
-  expect(session).toContain(
-    'snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds)',
+  // RFC-710: the session hands the profile's lease table (its host state) beside its drivers.
+  expect(session.replace(/\s+/g, '')).toContain(
+    'snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds,input.hostState.materializingSpaces,)',
   )
   expect(session).toContain('...materializingSpaces.keys()')
   // 48.2 s on the macOS nightly (run 46898864471, shard 2/6) against the 30 s this had; the whole

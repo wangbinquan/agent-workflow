@@ -7,6 +7,10 @@ import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import {
+  createMaterializingSpaces,
+  type MaterializingSpaces,
+} from '@/platform/workspace/materializingSpaces'
 import type {
   TaskDriveCompletionMode,
   TaskDriveCoordinator,
@@ -33,15 +37,19 @@ export function createTestHostTaskLaunchKernel(input: {
   readonly coordinator?: TaskDriveCoordinator
   readonly db: PersistenceDb
   readonly appHome: string
+  /** RFC-710: the lease table the default route workspace and its binding share (default: a fresh one). */
+  readonly materializingSpaces?: MaterializingSpaces
   readonly gitCommitIdentity: RootTaskLaunchDependencies['gitCommitIdentity']
   readonly coordinatorDeps: TaskDriveCoordinatorDependencies
   readonly persistence: Pick<TaskExecutionPersistence, 'runtimeLifecycle'>
   readonly completionMode: TaskDriveCompletionMode
 }): RootTaskLaunchKernel {
+  const materializingSpaces = input.materializingSpaces ?? createMaterializingSpaces()
   const drive = createTestTaskDriveCoordinator({
     humanGateOpen: input.humanGateOpen,
     deps: input.coordinatorDeps,
     appHome: input.appHome,
+    materializingSpaces,
     engineFailureMessage: 'host task drive threw',
     failureReporter: {
       async report({ taskId, error, execution }) {
@@ -81,6 +89,7 @@ export function createTestHostTaskLaunchKernel(input: {
       createTaskRouteWorkspaceParticipant({
         db: input.db,
         appHome: input.appHome,
+        materializingSpaces,
         sourceContexts: createIdentityAccessRuntime({
           runtimeTests: composeDisabledOwnerRuntimeTests(),
           db: input.db,
@@ -89,6 +98,7 @@ export function createTestHostTaskLaunchKernel(input: {
           withLocalRepositoryPreparation({
             db: input.db,
             appHome: input.appHome,
+            materializingSpaces,
           }),
         ),
       }),

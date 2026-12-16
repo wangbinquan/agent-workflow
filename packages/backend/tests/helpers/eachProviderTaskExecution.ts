@@ -1,4 +1,5 @@
 import { testExecutionPermits } from './executionPermits'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { testChildTaskBudget } from './childTaskBudget'
 import { testTaskTerminalWatch } from './taskTerminalWatch'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
@@ -276,6 +277,8 @@ export async function createEachProviderTaskExecution(
   const dynamicWorkflow = createTestDynamicWorkflowOperations(db)
   const appHome = runConfig.appHome
   const configPath = join(appHome, 'config.json')
+  // RFC-710: the harness's lease table — its route workspace and preparation binding share it, as the host does.
+  const materializingSpaces = createMaterializingSpaces()
   // RFC-669: one task topic for the composition (mechanics, provider runtime) — the application's role.
   const realtime = testTaskRealtimeTopic()
   // RFC-671: and one tasks-list topic (the provider runtime's projector, deletion and alert notices).
@@ -459,8 +462,9 @@ export async function createEachProviderTaskExecution(
         routeWorkspace: {
           sourceContexts: identityAccess.taskPreparationContext,
           appHome,
+          materializingSpaces,
           repositoryPreparation: composeRepositoryPreparation(
-            withLocalRepositoryPreparation({ db, appHome }),
+            withLocalRepositoryPreparation({ db, appHome, materializingSpaces }),
           ),
         },
         // RFC-359 AC-1（第 13 刀下）：`startDepsFor` 整格消失——`syncWorkflow` 是这条路上
@@ -498,6 +502,8 @@ export async function createEachProviderTaskExecution(
       provider,
       actor,
       identityAccess,
+      // RFC-710: the harness's lease table (what its route workspace and binding write).
+      materializingSpaces,
       launchResources,
       persistence: provider.persistence,
       composeLegacyMissionLaunchers(options: LegacyMissionActionLauncherOptions) {
@@ -512,6 +518,7 @@ export async function createEachProviderTaskExecution(
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             db: sqlite,
             appHome,
+            materializingSpaces,
             gitCommitIdentity: identityAccess.getUserGitCommitIdentity,
             coordinatorDeps: {
               db: sqlite,
@@ -663,8 +670,9 @@ export async function createEachProviderTaskExecution(
       routeWorkspace: {
         sourceContexts: identityAccess.taskPreparationContext,
         appHome,
+        materializingSpaces,
         repositoryPreparation: composeRepositoryPreparation(
-          withLocalRepositoryPreparation({ db, appHome }),
+          withLocalRepositoryPreparation({ db, appHome, materializingSpaces }),
         ),
       },
       routes: () => ({
@@ -731,6 +739,8 @@ export async function createEachProviderTaskExecution(
     provider,
     actor,
     identityAccess,
+    // RFC-710: the harness's lease table (what its route workspace and binding write).
+    materializingSpaces,
     launchResources,
     persistence: provider.persistence,
     composeLegacyMissionLaunchers(options: LegacyMissionActionLauncherOptions) {

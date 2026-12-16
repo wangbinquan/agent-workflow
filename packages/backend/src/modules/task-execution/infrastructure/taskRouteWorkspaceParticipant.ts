@@ -25,6 +25,7 @@ import { taskReadColumns } from './taskRepositorySql'
 export { loadFrozenSpaceLayout } from './frozenWorkspaceLayout'
 
 import type { SecretBox } from '@/platform/contracts/secretBox'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type {
   MaterializedRepo,
   WorkspaceCleanupHookEvent,
@@ -41,6 +42,8 @@ export interface TaskRouteWorkspaceDependencies {
   readonly db: PersistenceDb
   readonly repositoryPreparation: TaskRepositoryPreparationBinding
   readonly appHome: string
+  /** RFC-710: the host's materialization leases (the deployment profile builds them; the bundle hands them in). */
+  readonly materializingSpaces: MaterializingSpaces
   readonly secretBox?: SecretBox
   readonly cloneTimeoutMs?: number
   readonly workspaceCleanupHook?: (event: WorkspaceCleanupHookEvent) => void | Promise<void>
@@ -232,6 +235,7 @@ export function createTaskWorkspaceMaterializer(
               db: dependencies.db,
               binding: dependencies.repositoryPreparation,
               appHome: dependencies.appHome,
+              materializingSpaces: dependencies.materializingSpaces,
               taskId: input.taskId,
               gitCommitIdentity: input.gitCommitIdentity,
               signal: input.sourceTerminationSignal ?? new AbortController().signal,
@@ -244,6 +248,7 @@ export function createTaskWorkspaceMaterializer(
                 authority: input.authority,
                 taskId: input.taskId,
                 appHome: dependencies.appHome,
+                materializingSpaces: dependencies.materializingSpaces,
                 cachedRepoId: synchronous?.cachedRepoId ?? null,
                 repoGroupId: synchronous?.repoGroupId ?? null,
                 base: synchronous?.baseBranch ?? '',

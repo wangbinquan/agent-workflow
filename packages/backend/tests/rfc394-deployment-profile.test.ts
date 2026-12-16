@@ -320,6 +320,7 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
     const detect = scopedSpies.spy(git, 'detectGitCapabilities')
     const probe = scopedSpies.spy(getRuntimeDriver('claude-code'), 'probe')
     const indexes: unknown[] = []
+    const leaseTables: unknown[] = []
     try {
       for (const factory of [
         composeCrewStationProfile,
@@ -327,9 +328,20 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
       ]) {
         order.length = 0
         const profile = await factory(env)
-        // RFC-709: each composed profile builds its own host state (the call-graph index cache).
-        expect(Object.keys(profile.selections.hostState)).toEqual(['callGraphIndex'])
+        // RFC-709: each composed profile builds its own host state (the call-graph index cache); RFC-710: and the
+        // materialization leases, which the hosted workspace binding's maintenance predicate reads.
+        expect(Object.keys(profile.selections.hostState)).toEqual([
+          'callGraphIndex',
+          'materializingSpaces',
+        ])
         indexes.push(profile.selections.hostState.callGraphIndex)
+        const leases = profile.selections.hostState.materializingSpaces
+        leaseTables.push(leases)
+        const filesystem = profile.selections.workspaceMaintenanceFilesystem
+        expect(await filesystem.isMaterializingTask('rfc710-task')).toBe(false)
+        leases.set('rfc710-task', { dir: '/work', startedAt: 1 })
+        expect(await filesystem.isMaterializingTask('rfc710-task')).toBe(true)
+        leases.delete('rfc710-task')
         expect(order).toEqual(['verify-database', 'compose-system', 'read-capabilities'])
         expect(profile.kind).toBe('crewstation')
         expect(profile.requiredProvider).toBe('postgresql')
@@ -402,6 +414,8 @@ describeEachProvider('RFC-394 hosted factory with provider-owned storage', (harn
       }
       expect(indexes).toHaveLength(2)
       expect(indexes[0]).not.toBe(indexes[1])
+      expect(leaseTables).toHaveLength(2)
+      expect(leaseTables[0]).not.toBe(leaseTables[1])
     } finally {
       probe.mockRestore()
       detect.mockRestore()

@@ -45,7 +45,7 @@ import {
 } from '../local/localIsolationWorkspace'
 import { createNodeWorkspaceMaintenanceFilesystem } from '../nodeWorkspaceMaintenanceFilesystem'
 import {
-  cleanupMaterializedSpace,
+  cleanupMaterializedSpaceLease,
   decodeMaterializedSpace,
   materializeGroupSpace,
   materializeWorktree,
@@ -478,7 +478,8 @@ export async function executeTaskImageWorkspaceOperation(
       return materializeGroupSpace({ ...input, appHome: root, signal })
     }
     case 'cleanup-space':
-      return cleanupMaterializedSpace(decodeMaterializedSpace(value))
+      // RFC-710: a task image never takes a materialization lease (the daemon profile's table holds them).
+      return cleanupMaterializedSpaceLease(decodeMaterializedSpace(value).cleanup)
     case 'scratch': {
       const input = value as { taskId: string; gitCommitIdentity: GitCommitIdentity | null }
       const path = workPath(join(root, 'scratch', input.taskId))

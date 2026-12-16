@@ -2,6 +2,7 @@ import type { RepositoryWorkspaceTaskPorts } from '../../composition/required-po
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { join } from 'node:path'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type { ScratchWorkspaceEffects } from '../../application/ports/scratchWorkspaceEffects'
 import type { WorkspaceCleanupHookEvent } from '../../application/workspaceMaterialization'
 import { composeRepositoryWorkspaceStore } from '../repositoryWorkspaceStore'
@@ -15,6 +16,8 @@ export function createFileScratchWorkspaceEffects(input: {
   readonly taskPorts: RepositoryWorkspaceTaskPorts
   readonly db: PersistenceDb
   readonly appHome: string
+  /** RFC-710: the host's materialization leases — a scratch materialization holds one until commit or cleanup. */
+  readonly materializingSpaces: MaterializingSpaces
   readonly workspaceCleanupHook?: (event: WorkspaceCleanupHookEvent) => void | Promise<void>
 }) {
   return Object.freeze({
@@ -23,6 +26,7 @@ export function createFileScratchWorkspaceEffects(input: {
         { scratch: true },
         {
           appHome: input.appHome,
+          materializingSpaces: input.materializingSpaces,
           repositoryWorkspace: composeRepositoryWorkspaceStore(input.db, input.taskPorts),
           gitCommitIdentity: request.gitCommitIdentity,
           sourceTerminationLaunchSignal: request.signal,

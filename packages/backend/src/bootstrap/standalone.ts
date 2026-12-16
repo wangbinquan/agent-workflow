@@ -10,7 +10,7 @@ import {
 } from '@/platform/workspace/local/gitVersion'
 import { composeDefaultRuntimeBinaryProbe } from '@/modules/runtime-management/composition/defaultRuntimeBinaryProbe'
 import { createResourcePackagePluginInstaller } from '@/modules/resource-catalog/composition/resourcePackagePluginInstaller'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { createFileArchivedEventsReader } from '@/platform/background/eventsArchiveReader'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
@@ -109,6 +109,9 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
   const evidenceArtifacts = createLocalEvidenceArtifactPort(appHome)
   // RFC-709: the host's call-graph index cache — the maintenance filesystem below invalidates the one the routes read.
   const callGraphIndex = createCallGraphIndexCache()
+  // RFC-710: the host's materialization leases — the applications' writers and the sessions' maintenance snapshots take
+  // them through the host state; the maintenance filesystem below reads the same table.
+  const materializingSpaces = createMaterializingSpaces()
   return {
     applicationConfiguration: composeApplicationConfigurationBinding({
       kind: 'file',
@@ -126,7 +129,7 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
       isMaterializingTask: (taskId) => materializingSpaces.has(taskId),
       invalidateWorkspacePath: (path) => callGraphIndex.invalidate(path),
     }),
-    hostState: { callGraphIndex },
+    hostState: { callGraphIndex, materializingSpaces },
     workspaceExcludeProfiles: composeLocalWorkspaceExcludeProfiles({ appHome }),
     employeeCaseWorkspaceEffects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     // RFC-527: the local candidate steps (their pushes open the local fixture session) and conflict-merge effects the

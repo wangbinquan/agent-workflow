@@ -142,6 +142,8 @@ export function taskBundleInput(
     db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     appHome,
+    // RFC-710: the profile's lease table, as the application hands it down.
+    materializingSpaces: standalone.hostState.materializingSpaces,
     configPath: join(appHome, 'config.json'),
     adapters,
     taskLaunchConfiguration: configuration,

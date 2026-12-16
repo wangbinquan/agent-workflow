@@ -74,6 +74,7 @@ import type { ScriptFixtureProcess } from '@/modules/task-execution/composition/
 import type { ActionWorkspaceEntries } from '@/modules/task-execution/composition/actionExecutionEnvironment'
 import type { CodeReviewArtifactStore } from '@/modules/workspace-insight/public/types'
 import type { CallGraphIndexCache } from '@/modules/workspace-insight/composition'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type { RepositoryRevisionContentFactory } from '@/modules/source-control/public/participants'
 import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'
 import type { Config } from '@agent-workflow/shared'
@@ -126,6 +127,12 @@ export interface DeploymentSessionStorage {
 export interface DeploymentHostState {
   /** RFC-709: the class→file index per worktree root (workspace-insight's call-graph targets read it). */
   readonly callGraphIndex: CallGraphIndexCache
+  /**
+   * RFC-710: the materialization leases over this deployment's application home (keyed by task) — the writers (task
+   * execution's preparations, source control's materializer and effects), the session's maintenance snapshot and the
+   * profile's own maintenance predicate share them.
+   */
+  readonly materializingSpaces: MaterializingSpaces
 }
 
 /**

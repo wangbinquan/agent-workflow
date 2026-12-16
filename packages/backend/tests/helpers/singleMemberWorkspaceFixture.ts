@@ -171,9 +171,15 @@ export async function singleMemberWorkspaceFixture(
     workspace: createTaskRouteWorkspaceParticipant({
       db,
       appHome,
+      // RFC-710: the harness's lease table (its route workspace and binding share it, as the host does).
+      materializingSpaces: execution.materializingSpaces,
       sourceContexts: execution.identityAccess.taskPreparationContext,
       repositoryPreparation: composeRepositoryPreparation(
-        withLocalRepositoryPreparation({ db, appHome }),
+        withLocalRepositoryPreparation({
+          db,
+          appHome,
+          materializingSpaces: execution.materializingSpaces,
+        }),
       ),
     }),
     coordinator: {

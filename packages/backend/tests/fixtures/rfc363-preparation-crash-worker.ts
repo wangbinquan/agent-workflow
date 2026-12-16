@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { openDb } from '@/db/client'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
@@ -117,6 +118,8 @@ try {
   const effects = createRepositoryPreparationEffects({
     taskId: input.taskId,
     appHome,
+    // RFC-710: this process's own lease table (a repository preparation takes no lease).
+    materializingSpaces: createMaterializingSpaces(),
     repositoryWorkspace: store,
     gitCommitIdentity: null,
     ...(input.workingBranch === undefined ? {} : { workingBranch: input.workingBranch }),

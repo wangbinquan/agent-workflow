@@ -122,6 +122,7 @@ export function createRepositoryPreparationBridge(
           request.task,
           {
             appHome: input.appHome,
+            materializingSpaces: input.materializingSpaces,
             repositoryWorkspace: composeRepositoryWorkspaceStore(input.db, input.taskPorts),
             loadFrozenSpaceLayout: request.loadFrozenSpaceLayout,
             gitCommitIdentity: request.gitCommitIdentity,
@@ -146,11 +147,18 @@ export function createRepositoryPreparationBridge(
           request.taskId,
         )
       },
-      commit: commitMaterializedSpace,
+      // RFC-710: the lease table is the host's, handed in with the preparation input.
+      commit: (space: MaterializedSpace) =>
+        commitMaterializedSpace(space, input.materializingSpaces),
       cleanup: (
         space: MaterializedSpace,
         hook?: (event: WorkspaceCleanupHookEvent) => void | Promise<void>,
-      ) => cleanupMaterializedSpace(space, hook ?? input.workspaceCleanupHook),
+      ) =>
+        cleanupMaterializedSpace(
+          space,
+          input.materializingSpaces,
+          hook ?? input.workspaceCleanupHook,
+        ),
     },
     async prepareScratch(request: {
       taskId: string

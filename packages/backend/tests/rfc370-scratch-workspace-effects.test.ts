@@ -12,7 +12,7 @@ import {
   prepareScratchWorkspace,
 } from '@/modules/task-execution/infrastructure/scratchWorkspacePreparation'
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { describeEachProvider } from './helpers/eachProvider'
 
 function space(taskId: string): MaterializedSpace {
@@ -41,6 +41,8 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
   for (const receiver of ['object', 'prototype'] as const) {
     test(`${receiver} preparation and restoration ACK precede the original journal transitions`, async () => {
       const taskId = ulid()
+      // RFC-710: one host's lease table for the binding and the preparation.
+      const materializingSpaces = createMaterializingSpaces()
       const value = space(taskId)
       const entered = Promise.withResolvers<void>()
       const release = Promise.withResolvers<void>()
@@ -81,6 +83,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
         withLocalRepositoryPreparation({
           db: harness.db,
           appHome: 'installation:selected',
+          materializingSpaces,
           scratchEffects: selected,
         }),
       )
@@ -88,6 +91,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
         db: harness.db,
         binding,
         appHome: 'installation:selected',
+        materializingSpaces,
         taskId,
         gitCommitIdentity: null,
         signal,
@@ -139,6 +143,8 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
 
   test('cleanup ACK retains the same compensation claim and incomplete cleanup is retried', async () => {
     const taskId = ulid()
+    // RFC-710: one host's lease table for the binding and the preparation.
+    const materializingSpaces = createMaterializingSpaces()
     const journal = createWorkspacePreparationJournal(harness.db)
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -165,6 +171,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
       withLocalRepositoryPreparation({
         db: harness.db,
         appHome: 'installation:selected',
+        materializingSpaces,
         scratchEffects: selected,
       }),
     )
@@ -172,6 +179,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
       db: harness.db,
       binding,
       appHome: 'installation:selected',
+      materializingSpaces,
       taskId,
       gitCommitIdentity: null,
       signal: new AbortController().signal,
@@ -205,6 +213,8 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
   // CrewStation parent behind; the compensation now releases it.
   test('a compensated preparation releases its platform workspace before it is recorded cleaned', async () => {
     const taskId = ulid()
+    // RFC-710: one host's lease table for the binding and the preparation.
+    const materializingSpaces = createMaterializingSpaces()
     const journal = createWorkspacePreparationJournal(harness.db)
     const releases: string[] = []
     let cleanupComplete = false
@@ -229,6 +239,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
       withLocalRepositoryPreparation({
         db: harness.db,
         appHome: 'installation:selected',
+        materializingSpaces,
         scratchEffects: selected,
       }),
     )
@@ -236,6 +247,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
       db: harness.db,
       binding,
       appHome: 'installation:selected',
+      materializingSpaces,
       taskId,
       gitCommitIdentity: null,
       signal: new AbortController().signal,
@@ -261,12 +273,15 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
 
   test('selected preparation failure keeps the original error and compensates without a file fallback', async () => {
     const taskId = ulid()
+    // RFC-710: one host's lease table for the binding and the preparation.
+    const materializingSpaces = createMaterializingSpaces()
     const failure = new Error('selected-prepare-failed')
     let cleanups = 0
     const binding = composeRepositoryPreparation(
       withLocalRepositoryPreparation({
         db: harness.db,
         appHome: 'installation:selected',
+        materializingSpaces,
         scratchEffects: {
           async prepare() {
             throw failure
@@ -287,6 +302,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
         db: harness.db,
         binding,
         appHome: 'installation:selected',
+        materializingSpaces,
         taskId,
         gitCommitIdentity: null,
         signal: new AbortController().signal,
@@ -301,12 +317,15 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
 
   test('selected restoration rejection reaches the caller and uses the original compensation', async () => {
     const taskId = ulid()
+    // RFC-710: one host's lease table for the binding and the preparation.
+    const materializingSpaces = createMaterializingSpaces()
     const failure = new Error('selected-restore-failed')
     let cleanups = 0
     const binding = composeRepositoryPreparation(
       withLocalRepositoryPreparation({
         db: harness.db,
         appHome: 'installation:selected',
+        materializingSpaces,
         scratchEffects: {
           async prepare() {
             return space(taskId)
@@ -325,6 +344,7 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
       db: harness.db,
       binding,
       appHome: 'installation:selected',
+      materializingSpaces,
       taskId,
       gitCommitIdentity: null,
       signal: new AbortController().signal,
@@ -340,11 +360,14 @@ describeEachProvider('RFC-370 selected scratch workspace effects', (harness) => 
 
   test('the owner validates version, Task and kind before a selected restoration', async () => {
     const taskId = ulid()
+    // RFC-710: one host's lease table for the binding and the preparation.
+    const materializingSpaces = createMaterializingSpaces()
     let restorations = 0
     const binding = composeRepositoryPreparation(
       withLocalRepositoryPreparation({
         db: harness.db,
         appHome: 'installation:selected',
+        materializingSpaces,
         scratchEffects: {
           async prepare() {
             return space(taskId)

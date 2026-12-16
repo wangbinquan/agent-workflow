@@ -3,6 +3,7 @@ import {
   createFileWorkspaceUploadContentFactory,
 } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
@@ -65,6 +66,8 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
   readonly terminalWorkspacePrune?: TerminalWorkspacePrunePolicy
 }): WebhookTaskExecutionParticipant<TaskExecutionResourceAuthority, ExecutionInvoker> {
   const appHome = Paths.root
+  // RFC-710: the participant's lease table (an application's host state): the route workspace and both bindings share it.
+  const materializingSpaces = createMaterializingSpaces()
   const terminalWorkspacePrune = input.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces
   const resourceCatalog = composeResourceCatalogFor({
     aclContributions: composeResourceAclContributions(),
@@ -113,10 +116,12 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     workspace: createTaskRouteWorkspaceParticipant({
       db: input.db,
       sourceContexts: input.identityAccess.taskPreparationContext,
+      materializingSpaces,
       repositoryPreparation: composeRepositoryPreparation(
         withLocalRepositoryPreparation({
           db: input.db,
           appHome: appHome,
+          materializingSpaces,
           secretBox: input.secretBox,
         }),
       ),
@@ -167,6 +172,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
           withLocalRepositoryPreparation({
             db: input.db,
             appHome: appHome,
+            materializingSpaces,
             secretBox: input.secretBox,
           }),
         ),

@@ -1,7 +1,7 @@
 import type { RepositoryWorkspaceTaskPorts } from '../../composition/required-ports'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { BusinessEnvironmentValue } from '@/platform/crewstation/nativeMaterial'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type { Logger } from '@/platform/logging/logger'
 import { createHostedRepositoryPublicationTransport } from './publicationTransport'
 import type { MaterializedSpace } from '../../application/workspaceMaterialization'
@@ -172,7 +172,8 @@ export function composeCrewStationWorkspaceOwner(
         relative === undefined ? reference : joinHostedWorkspaceReference(reference, relative),
       )
     },
-    bind() {
+    /** RFC-710: `materializingSpaces` is the deployment profile's lease table (a Worker realm hands its own, never written). */
+    bind(materializingSpaces: MaterializingSpaces) {
       const workspaceMaintenanceFilesystem = createHostedWorkspaceMaintenance({
         helper,
         workspaces,

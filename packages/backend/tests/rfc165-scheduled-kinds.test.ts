@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import {
   composeRepositoryPreparationLookup,
   createFileWorkspaceUploadContentFactory,
@@ -117,6 +118,8 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
     db,
   })
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
+  // RFC-710: one application's lease table — its route workspace and both bindings share it, as the host does.
+  const materializingSpaces = createMaterializingSpaces()
   const launches = createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
       memberTaskIds: taskMembershipSubquery,
@@ -138,9 +141,10 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
       db,
       sourceContexts: identityAccess.taskPreparationContext,
       repositoryPreparation: composeRepositoryPreparation(
-        withLocalRepositoryPreparation({ db, appHome }),
+        withLocalRepositoryPreparation({ db, appHome, materializingSpaces }),
       ),
       appHome,
+      materializingSpaces,
     }),
     coordinator: createTestTaskDriveCoordinator({
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
@@ -149,7 +153,7 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
       repositoryPreparation: composeDeferredRepositoryPreparation({
         repositoryPreparationLookup: composeRepositoryPreparationLookup(db),
         repositoryPreparation: composeRepositoryPreparation(
-          withLocalRepositoryPreparation({ db, appHome }),
+          withLocalRepositoryPreparation({ db, appHome, materializingSpaces }),
         ),
         db,
         createWorkflowExecutionQueries,

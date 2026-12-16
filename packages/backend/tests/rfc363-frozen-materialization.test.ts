@@ -14,6 +14,7 @@ import {
   type ResolvedRepoSource,
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 
 const roots: string[] = []
 afterEach(() => {
@@ -65,6 +66,8 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
       'later',
     )
     const events: string[] = []
+    // RFC-710: one host's lease table (a repository materialization takes none).
+    const materializingSpaces = createMaterializingSpaces()
     const space = await materializeSpaceWithProvider(
       StartTaskSchema.parse({
         workflowId: 'workflow',
@@ -74,6 +77,7 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
       }),
       {
         appHome: join(f.root, 'home'),
+        materializingSpaces,
         repositoryWorkspace: composeRepositoryWorkspaceStore(
           harness.db,
           composeRepositoryWorkspacePorts(harness.db),
@@ -97,7 +101,7 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
       expect(events).toContain('before-worktree-add')
       expect(events).toContain('post-add-before-submodules')
     } finally {
-      await cleanupMaterializedSpace(space)
+      await cleanupMaterializedSpace(space, materializingSpaces)
     }
   })
 
@@ -118,8 +122,11 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
       name: 'frozen group',
       repoGroupId: 'deleted-group',
     })
+    // RFC-710: one host's lease table (a repository materialization takes none).
+    const materializingSpaces = createMaterializingSpaces()
     const dependencies = {
       appHome: join(f.root, 'home'),
+      materializingSpaces,
       repositoryWorkspace: composeRepositoryWorkspaceStore(
         harness.db,
         composeRepositoryWorkspacePorts(harness.db),
@@ -143,7 +150,7 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
       expect(readFileSync(join(space.worktreePath, 'second', 'a.txt'), 'utf8')).toBe('second mount')
       expect(space.nodePaths).toContain('empty')
     } finally {
-      await cleanupMaterializedSpace(space)
+      await cleanupMaterializedSpace(space, materializingSpaces)
     }
     await expect(
       materializeSpaceWithProvider(

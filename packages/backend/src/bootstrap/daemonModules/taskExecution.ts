@@ -103,7 +103,7 @@ import type {
 } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 
 type ProviderDependencies = TaskExecutionProviderRuntimeDependencies
-import type { DeploymentSelections } from '../deploymentProfile'
+import type { DeploymentHostState, DeploymentSelections } from '../deploymentProfile'
 type RouteInputs = ReturnType<ProviderDependencies['routes']>
 type ReviewInputs = Parameters<typeof createReviewDecisionCommand>[0]
 
@@ -132,6 +132,8 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
   readonly historyRestrictions: HistoryRestrictionPort
   readonly db: PersistenceDb
   readonly appHome: string
+  /** RFC-710: the deployment profile's materialization leases (`hostState`): the preparations and effects write them. */
+  readonly materializingSpaces: DeploymentHostState['materializingSpaces']
   readonly configPath: string
   readonly secretBox?: SecretBox
   readonly adapters: DaemonTaskExecutionAdapters<P>
@@ -211,6 +213,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   const {
     db,
     appHome,
+    materializingSpaces,
     configPath,
     secretBox,
     taskLaunchConfiguration,
@@ -332,6 +335,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     taskPorts: composeRepositoryWorkspacePorts(db),
     db,
     appHome,
+    materializingSpaces,
     secretBox,
     preparationConfiguration: {
       async read() {
@@ -481,6 +485,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     routeWorkspace: {
       sourceContexts: core.identityAccess.taskPreparationContext,
       appHome,
+      materializingSpaces,
       secretBox,
       repositoryPreparation,
     },

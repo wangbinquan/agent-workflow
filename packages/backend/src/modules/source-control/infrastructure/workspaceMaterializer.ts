@@ -2,7 +2,7 @@ import { z } from 'zod'
 // RFC-363: existing Git/FS materialization and compensation, owned by Source Control.
 // Task admission/row writes remain at the caller; this mechanism receives no DB client.
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import { listAvailableRefs, resolveCachedRepo } from './local/repositoryMirrorCache'
 import { unsealRepoUrl } from './repositoryUrlSealing'
@@ -483,9 +483,11 @@ export async function cleanupMaterializedSpaceLease(
   return report
 }
 
-/** Multipart route cleanup before startTask accepts the ownership handoff. */
+/** Multipart route cleanup before startTask accepts the ownership handoff. RFC-710: `materializingSpaces` is the
+ * host's lease table (the deployment profile builds it); the lease is released after the cleanup, as before. */
 export async function cleanupMaterializedSpace(
   space: MaterializedSpace,
+  materializingSpaces: MaterializingSpaces,
   hook?: (event: WorkspaceCleanupHookEvent) => void | Promise<void>,
 ): Promise<WorkspaceCleanupReport> {
   try {
@@ -497,8 +499,11 @@ export async function cleanupMaterializedSpace(
 
 /** Consume a successfully persisted materialization lease. Idempotent and
  * intentionally non-throwing so a committed task can never be rolled back by
- * post-commit workspace bookkeeping. */
-export function commitMaterializedSpace(space: MaterializedSpace): void {
+ * post-commit workspace bookkeeping. RFC-710: the lease is released from the host's table. */
+export function commitMaterializedSpace(
+  space: MaterializedSpace,
+  materializingSpaces: MaterializingSpaces,
+): void {
   if (space.cleanup.state === 'owned') space.cleanup.state = 'committed'
   materializingSpaces.delete(space.taskId)
 }
@@ -808,7 +813,10 @@ export async function materializeGroupSpace(opts: {
 
 export async function materializeSpaceWithProvider(
   input: StartTask | WorkspaceMaterializationRequest,
-  deps: WorkspaceMaterializationDependencies,
+  deps: WorkspaceMaterializationDependencies & {
+    /** RFC-710: the host's materialization leases (a scratch materialization holds one until commit or cleanup). */
+    readonly materializingSpaces: MaterializingSpaces
+  },
   /**
    * RFC-287 G7 第一刀：让调用方能**先定 id、后物化**。
    *
@@ -821,6 +829,7 @@ export async function materializeSpaceWithProvider(
   presetTaskId?: string,
 ): Promise<MaterializedSpace> {
   const appHome = deps.appHome
+  const materializingSpaces = deps.materializingSpaces
   const taskId = presetTaskId ?? ulid()
 
   // RFC-165 (F4): the internal local-path face is mutually exclusive with

@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
@@ -164,15 +165,18 @@ describeEachProvider('RFC-363 real-provider scratch rollback lease', (harness) =
   test('production workspace materializer returns a real rollback lease', async () => {
     const appHome = await mkdtemp(join(tmpdir(), 'rfc349-workspace-pg-'))
     try {
+      // RFC-710: one lease table for the materializer and its binding (as one host's).
+      const materializingSpaces = createMaterializingSpaces()
       const materializer = createTaskWorkspaceMaterializer({
         sourceContexts: () => {
           throw new Error('legacy materializer must not seal a request source')
         },
         repositoryPreparation: composeRepositoryPreparation(
-          withLocalRepositoryPreparation({ db: harness.db, appHome: appHome }),
+          withLocalRepositoryPreparation({ db: harness.db, appHome: appHome, materializingSpaces }),
         ),
         db: harness.db,
         appHome,
+        materializingSpaces,
       })
       const prepared = await materializer.prepare({
         taskId: 'task-scratch',

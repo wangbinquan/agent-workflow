@@ -1,4 +1,5 @@
 import { withLocalRepositoryPreparation } from '../helpers/sourceControlTaskPorts'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 // Hosted real-process oracle: kill a production Task launch before its row is committed.
 
 import { readTaskFixtures, workflowFixture } from '../helpers/model'
@@ -90,10 +91,15 @@ try {
   if (identity === null) throw new Error('daemon identity missing')
   const actor = actorOfDirectAuthority(identity)
   const appHome = join(input.root, 'home')
-  const binding = composeRepositoryPreparation(withLocalRepositoryPreparation({ db, appHome }))
+  // RFC-710: this process's lease table — the participant and its binding share it, as one daemon's host does.
+  const materializingSpaces = createMaterializingSpaces()
+  const binding = composeRepositoryPreparation(
+    withLocalRepositoryPreparation({ db, appHome, materializingSpaces }),
+  )
   const participant = createTaskRouteWorkspaceParticipant({
     db,
     appHome,
+    materializingSpaces,
     sourceContexts: identityAccess.taskPreparationContext,
     repositoryPreparation: {
       ...binding,

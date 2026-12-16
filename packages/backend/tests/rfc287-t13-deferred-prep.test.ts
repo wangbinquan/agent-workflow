@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { testExecutionPermits } from './helpers/executionPermits'
 import {
@@ -1225,6 +1226,8 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
       db: db2,
       driver: 'real',
     }).schedulerDriver
+    // RFC-710: the restarted application's lease table — its route workspace and both bindings share it.
+    const materializingSpaces2 = createMaterializingSpaces()
     const scheduleLaunch = createBuildScheduleLaunch(
       createTaskExecutionTriggerParticipant({
         launches: createTaskExecutionLaunchParticipant({
@@ -1251,9 +1254,14 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
             db: db2,
             sourceContexts: identityAccess2.taskPreparationContext,
             repositoryPreparation: composeRepositoryPreparation(
-              withLocalRepositoryPreparation({ db: db2, appHome: home }),
+              withLocalRepositoryPreparation({
+                db: db2,
+                appHome: home,
+                materializingSpaces: materializingSpaces2,
+              }),
             ),
             appHome: home,
+            materializingSpaces: materializingSpaces2,
           }),
           coordinator: createTestTaskDriveCoordinator({
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
@@ -1265,6 +1273,7 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
                 withLocalRepositoryPreparation({
                   db: db2,
                   appHome: home,
+                  materializingSpaces: materializingSpaces2,
                   cloneTimeoutMs: 3000,
                 }),
               ),

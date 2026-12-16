@@ -1479,14 +1479,6 @@
       "family": "task-execution-runtime",
       "reason": "Owner heartbeat timers of running task drivers; live service state of one application.",
       "removeWhen": "RFC-294 S20（task-execution）"
-    },
-    {
-      "file": "packages/backend/src/platform/workspace/materializingSpaces.ts",
-      "symbol": "materializingSpaces",
-      "kind": "exported-mutable-instance",
-      "family": "workspace-materialization",
-      "reason": "Materialization leases written by source-control and task-execution and read by the maintenance scan; one shared mutable instance exported from platform.",
-      "removeWhen": "RFC-294 S20（platform/workspace）"
     }
   ]
 }

@@ -106,7 +106,11 @@ describe('RFC-395 II-pre deletion locks', () => {
     ])
       expect(existsSync(join(BACKEND, 'src', path))).toBe(false)
     const lease = readSource('platform/workspace/materializingSpaces.ts')
-    expect(lease).toContain('export const materializingSpaces = new Map')
+    // RFC-710 (RFC-294 S20): the lease table is a factory the deployment profile calls (host state), not a module map.
+    expect(lease).toContain(
+      'export function createMaterializingSpaces(): MaterializingSpaces {\n  return new Map<string, MaterializingSpace>()\n}',
+    )
+    expect(lease).not.toContain('export const materializingSpaces')
     expect(lease).not.toMatch(/\bimport\b/)
     expect(readSource('modules/source-control/application/workspaceMaintenance.ts')).toContain(
       'createWorkspaceMaintenanceCommand',

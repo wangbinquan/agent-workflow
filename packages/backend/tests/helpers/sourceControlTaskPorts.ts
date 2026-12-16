@@ -4,6 +4,10 @@
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
+  createMaterializingSpaces,
+  type MaterializingSpaces,
+} from '@/platform/workspace/materializingSpaces'
+import {
   type composeWorkspaceMaintenanceCommand,
   createNodeWorkspaceMaintenanceFilesystem,
 } from '@/modules/source-control/composition'
@@ -21,14 +25,25 @@ export function withSourceControlTaskPorts<T extends { readonly db: PersistenceD
 
 type PreparationInput = Parameters<typeof composeRepositoryPreparation>[0]
 
-/** The preparation input with the Task-owned ports and, for each effect a test did not give, the local effect. */
+/**
+ * The preparation input with the Task-owned ports and, for each effect a test did not give, the local effect. RFC-710:
+ * the materialization lease table is the test's when it gives one (a test that observes leases shares it with the route
+ * participant it builds), else a fresh one — the local effects get the same table as the binding.
+ */
 export function withLocalRepositoryPreparation<
-  T extends Omit<PreparationInput, 'taskPorts' | 'preparationEffects' | 'scratchEffects'> & {
+  T extends Omit<
+    PreparationInput,
+    'taskPorts' | 'preparationEffects' | 'scratchEffects' | 'materializingSpaces'
+  > & {
     readonly preparationEffects?: PreparationInput['preparationEffects']
     readonly scratchEffects?: PreparationInput['scratchEffects']
+    readonly materializingSpaces?: MaterializingSpaces
   },
 >(input: T): NoInfer<T> & PreparationInput {
-  const ported = withSourceControlTaskPorts(input)
+  const ported = {
+    ...withSourceControlTaskPorts(input),
+    materializingSpaces: input.materializingSpaces ?? createMaterializingSpaces(),
+  }
   return {
     ...ported,
     scratchEffects: input.scratchEffects ?? composeLocalScratchWorkspaceEffects(ported),

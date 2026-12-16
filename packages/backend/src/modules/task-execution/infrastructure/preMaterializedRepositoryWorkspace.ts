@@ -2,7 +2,7 @@ import type { RequestAuthority } from '@/modules/identity-access/public/particip
 import type { SealedPublicRepositorySourceRef } from '@/modules/source-control/public/types'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { GitCommitIdentity } from '@agent-workflow/shared'
@@ -125,6 +125,8 @@ export async function preparePreMaterializedRepository(input: {
   authority: RequestAuthority
   taskId: string
   appHome: string
+  /** RFC-710: the host's materialization leases (the deployment profile builds them). */
+  materializingSpaces: MaterializingSpaces
   cachedRepoId: string | null
   repoGroupId: string | null
   base: string
@@ -141,6 +143,7 @@ export async function preparePreMaterializedRepository(input: {
 }> {
   // Reuse the existing preparation lease. The maintenance worker receives its
   // task ID through the session maintenance payload; there is no new timer or scheduler.
+  const { materializingSpaces } = input
   materializingSpaces.set(input.taskId, { dir: input.appHome, startedAt: Date.now() })
   let operationRef: string | undefined
   try {

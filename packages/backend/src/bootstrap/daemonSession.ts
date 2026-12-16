@@ -33,7 +33,7 @@ import { reconcileRunningFusions } from '@/modules/knowledge-evolution/compositi
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/taskIdleTimeout'
 import { startBatchImportGc } from '@/modules/source-control/composition'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
 import type { ObservationRealtimeTopic } from '@/modules/runtime-management/composition'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -315,7 +315,12 @@ export async function composeDaemonSession(
     configApplied: input.applicationConfiguration.listeners,
     loadConfig: () => maintenanceConfiguration,
     payloadSources: Object.freeze({
-      activeTaskIds: () => snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds),
+      // RFC-710: the profile's lease table (the host state): the candidate of a provider switch sees the source's leases.
+      activeTaskIds: () =>
+        snapshotMaintenanceTaskIds(
+          runtime.taskExecutionModules.activeTaskIds,
+          input.hostState.materializingSpaces,
+        ),
       activeIntentApplyJournalIds: intentModules.maintenance.activeApplyJournalIds,
       activeResourceBundleApplyIds: runtime.resourcePackageActivity.activeApplyIds,
       bootIntentTurnIds: intentModules.maintenance.bootTurnIds,
@@ -931,8 +936,11 @@ export async function composeDaemonSession(
   return Object.freeze({ application, session })
 }
 
-/** RFC-391: both providers protect live drivers and workspace materializations. */
-export function snapshotMaintenanceTaskIds(activeTaskIds: () => readonly string[]): string[] {
+/** RFC-391: both providers protect live drivers and workspace materializations (RFC-710: the host's lease table). */
+export function snapshotMaintenanceTaskIds(
+  activeTaskIds: () => readonly string[],
+  materializingSpaces: MaterializingSpaces,
+): string[] {
   return [...new Set([...activeTaskIds(), ...materializingSpaces.keys()])]
 }
 

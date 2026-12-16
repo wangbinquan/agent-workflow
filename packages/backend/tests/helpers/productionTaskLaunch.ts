@@ -32,7 +32,10 @@ import {
   type ResolvedRepoSource,
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import {
+  createMaterializingSpaces,
+  type MaterializingSpaces,
+} from '@/platform/workspace/materializingSpaces'
 import { createTaskExecutionLaunchParticipant } from '@/modules/task-execution/application/launch/taskExecutionLaunchParticipant'
 import { type RootTaskLaunchRequest } from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import { type TaskRouteWorkspaceParticipant } from '@/modules/task-execution/application/ports/taskRouteLaunch'
@@ -79,6 +82,11 @@ export interface TestTaskLaunchOptions extends Omit<
   readonly platformInputPaths?: readonly string[]
   readonly digitalEmployeeLaunch?: { actionRunId: string; caseId?: string; snapshotJson?: string }
   readonly materializedSpace?: MaterializedSpace
+  /**
+   * RFC-710: the materialization lease table of this launch (the host's in production) — the route workspace, its
+   * preparation binding and a handed-over materialization share it; a test that observes leases passes its own.
+   */
+  readonly materializingSpaces?: MaterializingSpaces
   readonly preResolvedSource?: ResolvedRepoSource
   readonly identityAccess?: ReturnType<typeof createIdentityAccessRuntime>
   readonly gitCommitIdentity?: GitCommitIdentity | null
@@ -126,6 +134,7 @@ async function fixtureActor(options: TestTaskLaunchOptions): Promise<Actor> {
 function transferredWorkspace(
   options: TestTaskLaunchOptions,
   appHome: string,
+  materializingSpaces: MaterializingSpaces,
 ): TaskRouteWorkspaceParticipant {
   return {
     async prepare(request) {
@@ -137,6 +146,7 @@ function transferredWorkspace(
               request.task,
               {
                 appHome,
+                materializingSpaces,
                 repositoryWorkspace:
                   options.repositoryWorkspace ??
                   composeSqliteRepositoryWorkspaceStore(
@@ -322,12 +332,14 @@ export async function launchTestTask(
     } satisfies ChildWorkflowLaunchRequest)
     return (await getTask(db, options.materializedSpace.taskId))!
   }
+  const materializingSpaces = options.materializingSpaces ?? createMaterializingSpaces()
   const repositoryPreparation =
     options.repositoryPreparation ??
     composeRepositoryPreparation(
       withLocalRepositoryPreparation({
         db,
         appHome,
+        materializingSpaces,
         secretBox: options.secretBox,
         cloneTimeoutMs: options.cloneTimeoutMs,
       }),
@@ -336,10 +348,11 @@ export async function launchTestTask(
     options.internalSource !== undefined ||
     options.materializedSpace !== undefined ||
     options.preCreatedWorktree !== undefined
-      ? transferredWorkspace(options, appHome)
+      ? transferredWorkspace(options, appHome, materializingSpaces)
       : createTaskRouteWorkspaceParticipant({
           db,
           appHome,
+          materializingSpaces,
           sourceContexts: identity.taskPreparationContext,
           repositoryPreparation,
           secretBox: options.secretBox,
@@ -362,6 +375,7 @@ export async function launchTestTask(
     humanGateOpen,
     deps: options,
     appHome,
+    materializingSpaces,
     persistence,
     repositoryPreparation: preparation,
   })

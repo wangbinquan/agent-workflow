@@ -2,7 +2,7 @@
 
 落点：`platform/workspace/materializingSpaces.ts`（工厂与类型）；task-execution 的 `scratchWorkspacePreparation.ts`、`preMaterializedRepositoryWorkspace.ts` 与路由工作区参与者（收实例）；source-control 的
 `workspaceMaterializer.ts`、准备桥与 scratch 效果、`local/repositoryPreparation.ts`、`fileRepositoryPreparationEffects.ts`、`crewstation/crewstationWorkspace.ts`（`bind(materializingSpaces)`）与
-`taskImageWorkspace.ts`（收实例；设计门 S3）；bootstrap 的 `deploymentProfile.ts`（宿主状态组加成员）；bootstrap 的宿主状态组（RFC-709 立）、两个部署配置与 worker 组合、`daemonSession.ts`（维护快照）、`daemonApplication.ts` 与任务执行包（交下去）。
+`taskImageWorkspace.ts`（不收表：它的清理从不持有租约，改调只消费清理账的 `cleanupMaterializedSpaceLease`；设计门 S3，实现门 N3 订正措辞）；bootstrap 的 `deploymentProfile.ts`（宿主状态组加成员）；bootstrap 的宿主状态组（RFC-709 立）、两个部署配置与 worker 组合、`daemonSession.ts`（维护快照）、`daemonApplication.ts` 与任务执行包（交下去）。
 RFC-294 S20 第六族。
 
 ## 0. 本次裁定（按用户 2026-12-04 授权；设计门按整批模拟定稿）
@@ -86,3 +86,35 @@ S20 第六族：platform/workspace 的模块级服务状态清零（宿主实例
 - **变异**（28 个，全在推送上被抓，新守卫抓每一个）：只有守卫抓的 M09（提交前就释放）、M14（路由依赖可选加兜底）、M18（任务镜像改回 `cleanupMaterializedSpace`）、M19（提交不释放）、M22（在 journal 行之后才取租约）、
   M27（遗留清理用新表）、M28（准备输入拿到新表）；M24、M04 在补了进入时的断言后由行为抓到；其余由两个应用的测试、rfc165、rfc199、rfc363、rfc382、rfc391、rfc394、rfc395-ii-pre、rfc431、rfc527 与类型检查抓。
 - **补丁**：`rfc710-gate-sim.patch`（60 个文件 +2,004 / −120，对 RFC-709 的候选）。
+
+## 6. 集中验证（2026-12-16；按 RFC-294 plan §0 第 7 条在共享 main 的工作树上，不建临时副本）
+
+- **实施**：设计门的整批补丁（60 个文件，对 RFC-709 的候选）落在共享工作树上，叠在已提交的 RFC-709（`a9c14f97`）之上；与其他会话的在制改动不相交。三处与 RFC-709 入库时的修补相撞，按意图重做而非照抄：
+  guard-manifest（新守卫一行，rfc391、rfc546、rfc395-ii-pre、rfc527 与新守卫重数）、池文件（重新同步）；RFC-709 守卫的真实源码负对照在 RFC-709 实施时已改为按成员匹配，本 RFC **不再改它**（设计门补丁里那一处丢弃）。
+  RFC-709 入库的启动测试 `rfc709-start-command-host-state` 加三条断言：两个提供方会话拿到配置的同一张租约表、同一个配置再启动保留、另一个配置有自己的。冻结的候选补丁 `r710/rfc710-cand.patch`（60 个文件）在 `26688ffe7` 上干净施加，供实现门按路径审。
+- **静态**：tsgo、改动与新增的 57 个后端文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,121 个模块 0 违例）、池 `--check`（只读 829、语料簇 180、应用 1,437——应用池比 §2 的预期多 1，是 RFC-709
+  入库的启动测试）都过；guard-manifest 496 行。
+- **后端全量**（SQLite，`--isolate --randomize`，三条线加两个内存重的架构文件；清单取自文件系统，两个新测试在内）：3,363 个文件，29,076 过 / 142 跳 / 0 败；真实 home 无残留。覆盖范围说明：按 `git ls-files`
+  取语料的用例看不到两个未提交的新测试文件。
+- **PostgreSQL**（两个引擎，50 个文件 576 / 0，其中 PostgreSQL 用例 261 个）：改动的测试里带提供方矩阵的 15 个、文件名涉及物化 / scratch / 准备 / 维护 / 任务镜像的套件、RFC-709 的两个应用与启动测试。
+
+## 7. 实现门（2026-12-16；派生只读 subagent，只审功能；按路径审冻结的候选补丁，基线为 `26688ffe7`〔已含 RFC-709〕）
+
+- **结论**：通过，1 条应改与 5 条细项：
+  - **S1 守卫只认得叫 `materializingSpaces` 的表**：④“每处租约在 HEAD 取放的位置”只记接收者以 `materializingSpaces` 结尾的调用，没有别名检查、也不数交接（不像 RFC-709 的 `BOUND` / `SHORTHANDS`）——变异 N18
+    （`admit()` 开头 `const leases = materializingSpaces; leases.delete(input.taskId)`，在启动事务里、任务行提交之前就释放）过了 tsgo、ESLint 与 258 个文件的测试（2,253 / 0）；46 个变异里 12 个只有守卫抓，其中
+    M09、N11（准入时释放）、M22（journal 行之后才取租约）、N02（同步的仓库启动失败后租约留到重启）是真实的时序或泄漏变化。**修补**：守卫加 ⑥——不许别名（变量、解构、以 `MaterializingSpaces` 为类型而换了名的参数）、
+    `materializingSpaces` 的交接恰好 13 处、表作为调用实参只在锚定的 4 处；三个负对照（准入时别名释放、多一处 `new Map()` 交接、换名的助手参数）与一处既有负对照随改；guard-manifest 行数 1092 → 1205。
+  - 细项：N1 两个应用的测试里“B 的维护快照”用的是测试交进去的表，抓不到会话接错表（M06 由守卫、rfc382、rfc391 的文本与 AST 锁抓）——注释改为说清它检查什么；N2 `await held.gate.entered` 在启动于到达 scratch
+    效果之前就失败时永不结算、只能等单测超时——改为与启动竞速（新助手 `reached`，启动先结算就带着应答失败）；N3 design 开头说 `taskImageWorkspace.ts` “收实例”，其实它不收表——措辞订正；N4（信息）仓库启动的失败路径释放
+    与释放时序没有行为测试——行为用例要挂 git-HTTP 夹具（进 git-HTTP 池，§2 已说明不在本测试里），由守卫 ④ 的位置锚点与新的 ⑥ 兜住，不另加；N5（信息）两个应用的测试推送只跑 SQLite 半边、PostgreSQL 半边在夜间（与 RFC-709 相同）。
+- **对拍**：设计门的探针 1 原样重跑，HEAD 与候选 SQLite 12 条、两个引擎 24 条记录，规整端口与仓库哈希后 **0 差异**（每个引擎 64 次租约表操作，加应答、任务行、journal 状态与 GC 回执）；探针 2：一个配置与 home——与 HEAD
+  相同；分别组合的配置与 home——HEAD 共享、候选隔离（预期）；同一 home 上分别组合的两个配置（N6，只有测试造得出）——B 的 GC 删掉 A 在途的 scratch 目录，即 §0 第 4 条记的形状。**经真实的 `startCommand`**：
+  `rfc709-start-command-host-state` 2 / 2；候选会话拿到新表（M17）、初始会话拿到新表（N06）都让它变红。
+- **落位与门**：`materializingSpaces.ts` 无模块状态（一个接口、一个类型与工厂）；生产里恰好五处构造、都在函数里；每层字段必填、`src` 里没有 `?.` / `??` 兜底；15 处登记 / 删除 / 读的位置逐文件、按顺序与 HEAD 相同；
+  普查 211 → 210，账本 8 → 7、族 2 → 1，池安全 7 → 6；`architecture-report --gates` 除提交头外相同，清单变化恰如 §0 第 5 条；分层、value-SCC、RFC-653 / 662 / 624、depcheck、池、guard-manifest（496 行）都过。
+- **变异**（46 个：设计门的 M01～M28 加 N01～N18）：除 N18 外全在推送上被抓、没有只在夜间的；N18 由修补后的守卫抓（另：N16 会话以 `new Map()` 重述 `hostState`，原来只有 RFC-709 守卫与 rfc394 抓，修补后本守卫也抓）。
+- **确定性与助手**：两个应用的测试两个引擎随机种子 6 遍各 9 / 9；改过的助手的 217 个使用方 SQLite 1,516 / 0，PostgreSQL 抽样 25 个文件 364 / 0（169 个 PostgreSQL 用例）。按 CI 的规划与环境跑：守卫在推送 2 号分片的只读池单元
+  （754 / 0）、两个应用的测试在 2 号分片的应用池单元（489 / 0）、启动测试在 4 号分片的应用池单元（425 / 0），夜间的 PostgreSQL 共享批 178 / 0。
+- **修补与复验**（本会话，共享 main）：施加实现门的守卫补丁（S1）；两个应用的测试改 N1 注释、N2 竞速；design 开头订正 N3。按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫与 RFC-709 / 710 的
+  测试共 186 个文件 1,946 个用例 0 败；两个应用的测试 PostgreSQL 两个引擎 9 / 9；tsgo、ESLint、prettier 都过，guard-manifest 行数相符。

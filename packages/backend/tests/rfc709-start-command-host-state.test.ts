@@ -2,7 +2,8 @@
 //
 // Why this test exists: RFC-698 and RFC-709 keep host-scoped state the source and candidate provider applications of one
 // daemon share — RFC-698's OIDC login flow table (built once per daemon start in `startCommand`, threaded through the
-// session input) and RFC-709's call-graph index cache (built once per deployment profile, in `hostState`). Their guards pin
+// session input) and RFC-709's call-graph index cache and RFC-710's materialization leases (built once per deployment
+// profile, in `hostState`). Their guards pin
 // the wiring statically (both `composeDaemonSession` calls spread one frozen session input), but nothing drove the real
 // start sequence: RFC-698 design §8 recorded that as a gap, and RFC-709's implementation gate found a spread that replaces
 // the group (mutation N01) getting past every committed test. This drives `startCommand` (a fixture shaped like the
@@ -177,6 +178,9 @@ test('both provider sessions receive the profile host state and the daemon start
   expect(received[1]!.hostState).toBe(host)
   expect(received[0]!.hostState.callGraphIndex).toBe(host.callGraphIndex)
   expect(received[1]!.hostState.callGraphIndex).toBe(host.callGraphIndex)
+  // RFC-710: the materialization leases are the profile's too — one registry for both provider sessions.
+  expect(received[0]!.hostState.materializingSpaces).toBe(host.materializingSpaces)
+  expect(received[1]!.hostState.materializingSpaces).toBe(host.materializingSpaces)
   expect(received[1]!.workspaceMaintenanceFilesystem).toBe(
     received[0]!.workspaceMaintenanceFilesystem,
   )
@@ -228,10 +232,12 @@ test('the same profile started twice keeps its cache but builds a new login flow
   const again = await runOnce(profileA)
   const other = await runOnce(standaloneProfile(dirB))
   expect(again[0]!.hostState.callGraphIndex).toBe(first[0]!.hostState.callGraphIndex)
+  expect(again[0]!.hostState.materializingSpaces).toBe(first[0]!.hostState.materializingSpaces)
   // The login flow table is the daemon start's (RFC-698), the cache the profile's (RFC-709): a restart keeps one, not the other.
   expect(again[0]!.oidcLoginFlows).not.toBe(first[0]!.oidcLoginFlows)
   expect(again[1]!.oidcLoginFlows).toBe(again[0]!.oidcLoginFlows)
   expect(again[1]!.hostState.callGraphIndex).toBe(first[1]!.hostState.callGraphIndex)
   expect(other[0]!.hostState.callGraphIndex).not.toBe(first[0]!.hostState.callGraphIndex)
+  expect(other[0]!.hostState.materializingSpaces).not.toBe(first[0]!.hostState.materializingSpaces)
   expect(other[1]!.hostState.callGraphIndex).toBe(other[0]!.hostState.callGraphIndex)
 })

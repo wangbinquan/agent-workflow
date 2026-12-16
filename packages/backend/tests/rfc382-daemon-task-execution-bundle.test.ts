@@ -300,8 +300,9 @@ describeEachProvider('RFC-382 session task execution bundle', (harness) => {
       expect(bundle.activeTaskIds()).toContain(seeded.taskId)
       expect(bundle.isTaskActive(seeded.taskId)).toBe(true)
       const source = readDaemonGraphSource()
-      expect(source).toContain(
-        'activeTaskIds: () => snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds)',
+      // RFC-710: the snapshot also reads the profile's lease table (its host state).
+      expect(source.replace(/\s+/g, '')).toContain(
+        'activeTaskIds:()=>snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds,input.hostState.materializingSpaces,)',
       )
       expect(source).toContain('runtime.taskExecutionModules.isTaskActive(taskId)')
     } finally {

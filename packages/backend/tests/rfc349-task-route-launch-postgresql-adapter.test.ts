@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
@@ -266,14 +267,17 @@ async function workspaceParticipant(input: {
 }): Promise<TaskRouteWorkspaceParticipant> {
   const root = await mkdtemp(join(tmpdir(), 'rfc349-task-route-launch-'))
   temporaryRoots.push(root)
+  // RFC-710: one lease table for the participant and its binding (as one host's).
+  const materializingSpaces = createMaterializingSpaces()
   const real =
     input.db === undefined
       ? null
       : createTaskRouteWorkspaceParticipant({
           db: input.db,
           appHome: root,
+          materializingSpaces,
           repositoryPreparation: composeRepositoryPreparation(
-            withLocalRepositoryPreparation({ db: input.db, appHome: root }),
+            withLocalRepositoryPreparation({ db: input.db, appHome: root, materializingSpaces }),
           ),
           sourceContexts: () => {
             throw new Error('scratch launch has no source seal')

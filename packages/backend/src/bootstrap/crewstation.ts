@@ -11,6 +11,7 @@ import { composeHumanGateTaskLockPort } from '@/modules/task-execution/compositi
 import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import { createCrewStationMcpDiagnostics } from '@/modules/resource-catalog/composition/crewstationMcpDiagnostics'
 import { createLogger } from '@/platform/logging/logger'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { composeCrewStationRecovery } from '@/modules/task-execution/composition/crewstationRecovery'
 import { createHostedScriptFixtureProcess } from '@/modules/task-execution/composition/programTools'
 import {
@@ -256,6 +257,9 @@ export async function composeCrewStationProfile(
     transports: { object: createObjectContentTransport(objects) },
     objectPublicationEpoch: () => fence.current().epoch,
   })
+  // RFC-710: the host's materialization leases — the workspace binding's maintenance predicate reads the same table the
+  // applications' writers and the sessions' maintenance snapshots take through the host state.
+  const materializingSpaces = createMaterializingSpaces()
   // RFC-432: the four session-scoped workspace selections are stated as closures over the objects built here.
   const {
     repositoryPublicationTransport,
@@ -264,7 +268,7 @@ export async function composeCrewStationProfile(
     scratchWorkspaceEffects,
     repositoryRemote,
     ...workspaceSelections
-  } = workspace.bind()
+  } = workspace.bind(materializingSpaces)
   const developmentWorkspaces = composeCrewStationDevelopmentWorkspaces({
     helper: execution.helper,
     applicationRootReference: workspace.reference('development:shared', '/work'),
@@ -372,7 +376,7 @@ export async function composeCrewStationProfile(
       // §10 V16: structural diffs and change narratives as object publications;
       // the code-review reads themselves arrive with the workspace selections.
       codeReviewArtifacts: composeCrewStationCodeReviewArtifacts({ objects, publications }),
-      hostState: { callGraphIndex },
+      hostState: { callGraphIndex, materializingSpaces },
       taskArchive: composeCrewStationTaskArchive({
         db,
         fence,

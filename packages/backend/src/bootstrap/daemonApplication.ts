@@ -612,6 +612,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     realtime: realtimeTopics.task,
     tasksList: realtimeTopics.tasksList,
     appHome: input.appHome,
+    // RFC-710: the profile's lease table (the host state); the source and candidate applications share it.
+    materializingSpaces: input.hostState.materializingSpaces,
     configPath: input.configPath,
     secretBox: input.secretBox,
     taskLaunchConfiguration,

@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 // RFC-370: selected upload ACKs must precede the real journal receipt and Task admission in both providers.
 import { readTaskFixtures, workflowFixture } from './helpers/model'
@@ -217,12 +218,15 @@ describeEachProvider('RFC-370 selected upload journal and launch bindings', (har
         name: workflowId,
         definition: JSON.stringify(definition),
       })
+      // RFC-710: one lease table for the participant and its binding (as one host's).
+      const materializingSpaces = createMaterializingSpaces()
       const workspace = createTaskRouteWorkspaceParticipant({
         db: harness.db,
         appHome: home,
+        materializingSpaces,
         sourceContexts: identityAccess.taskPreparationContext,
         repositoryPreparation: composeRepositoryPreparation(
-          withLocalRepositoryPreparation({ db: harness.db, appHome: home }),
+          withLocalRepositoryPreparation({ db: harness.db, appHome: home, materializingSpaces }),
         ),
       })
       const content = Object.freeze(

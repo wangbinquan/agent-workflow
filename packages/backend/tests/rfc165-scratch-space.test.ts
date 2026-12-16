@@ -43,7 +43,7 @@ import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { materializeSpace } from './helpers/legacyTaskWorkspace'
 
 import { WORKSPACE_ORPHAN_MIN_AGE_MS } from '@/modules/source-control/application/workspaceMaintenance'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { useScopedEnv } from './helpers/scopedEnv'
@@ -200,10 +200,13 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     h = await buildHarness()
     // Force mkdir to fail: occupy {appHome}/scratch with a FILE.
     writeFileSync(join(h.appHome, 'scratch'), 'not a dir')
+    // RFC-710: the launch's lease table (the host's in production), observed below.
+    const materializingSpaces = createMaterializingSpaces()
 
     const task = await launchTestTask(
       { ...BODY },
       {
+        materializingSpaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: h.db,
         schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
@@ -236,11 +239,14 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     const previousTemplate = process.env.GIT_TEMPLATE_DIR
     scopedEnv.set('GIT_TEMPLATE_DIR', template)
 
+    // RFC-710: the materialization's lease table, observed below.
+    const materializingSpaces = createMaterializingSpaces()
     let thrown: unknown
     try {
       await materializeSpace(
         { ...BODY },
         {
+          materializingSpaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: h.db,
           schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
@@ -294,9 +300,12 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
   test('S5 lease released on success', async () => {
     // (recent_repos retired entirely by RFC-165 — nothing to pollute.)
     h = await buildHarness()
+    // RFC-710: the launch's lease table (the host's in production), observed below.
+    const materializingSpaces = createMaterializingSpaces()
     const task = await launchTestTask(
       { ...BODY },
       {
+        materializingSpaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: h.db,
         schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
@@ -341,10 +350,13 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
       },
     }) as DbClient
 
+    // RFC-710: the launch's lease table (the host's in production), observed below.
+    const materializingSpaces = createMaterializingSpaces()
     await expect(
       launchTestTask(
         { ...BODY },
         {
+          materializingSpaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           db: poisoned,
           schedulerDriver: createTaskExecutionTestTopology({ db: poisoned, driver: 'real' })
@@ -366,9 +378,12 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
 
   test('S7 materializedSpace success handoff: launchTestTask consumes verbatim (F3)', async () => {
     h = await buildHarness()
+    // RFC-710: one lease table for the materialization and the launch that consumes it (one host's).
+    const materializingSpaces = createMaterializingSpaces()
     const space = await materializeSpace(
       { ...BODY },
       {
+        materializingSpaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: h.db,
         schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
@@ -388,6 +403,7 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     const task = await launchTestTask(
       { ...BODY },
       {
+        materializingSpaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: h.db,
         schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
@@ -407,9 +423,12 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
   test('S8 materializedSpace failure handoff: ONE failed row, no re-materialize (F3)', async () => {
     h = await buildHarness()
     writeFileSync(join(h.appHome, 'scratch'), 'not a dir') // force mkdir failure
+    // RFC-710: one lease table for the materialization and the launch that consumes it (one host's).
+    const materializingSpaces = createMaterializingSpaces()
     const space = await materializeSpace(
       { ...BODY },
       {
+        materializingSpaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: h.db,
         schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })
@@ -423,6 +442,7 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
     const task = await launchTestTask(
       { ...BODY },
       {
+        materializingSpaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         db: h.db,
         schedulerDriver: createTaskExecutionTestTopology({ db: h.db, driver: 'real' })

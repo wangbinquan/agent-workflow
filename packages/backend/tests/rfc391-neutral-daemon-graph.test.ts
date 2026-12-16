@@ -36,7 +36,6 @@ import {
   createFileDatabaseConfiguration,
 } from '@/modules/system-operations/composition/databaseMigration'
 import { createFileDaemonRuntimeQueries } from '@/modules/system-operations/infrastructure/local/fileDaemonRuntimeQueries'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { composeUnstartedApplication } from './helpers/providerHttpApplication'
@@ -294,18 +293,22 @@ describeEachProvider('RFC-391 neutral application and session behavior', (harnes
       application.runtime.taskExecution.executionModule,
       'rfc391-driving',
     )
+    // RFC-710: the profile's lease table (the host state the application and its session read).
+    const materializingSpaces = f.input.hostState.materializingSpaces
     materializingSpaces.set('rfc391-materializing', { dir: f.input.appHome, startedAt: Date.now() })
     materializingSpaces.set('rfc391-driving', { dir: f.input.appHome, startedAt: Date.now() })
     try {
       const formerWiring = application.runtime.taskExecutionModules.activeTaskIds
       expect(formerWiring()).toContain('rfc391-driving')
       expect(formerWiring()).not.toContain('rfc391-materializing')
-      expect(snapshotMaintenanceTaskIds(formerWiring).sort()).toEqual([
+      expect(snapshotMaintenanceTaskIds(formerWiring, materializingSpaces).sort()).toEqual([
         'rfc391-driving',
         'rfc391-materializing',
       ])
       materializingSpaces.delete('rfc391-materializing')
-      expect(snapshotMaintenanceTaskIds(formerWiring)).toEqual(['rfc391-driving'])
+      expect(snapshotMaintenanceTaskIds(formerWiring, materializingSpaces)).toEqual([
+        'rfc391-driving',
+      ])
       const adapter = DAEMON_SESSION_ADAPTERS[harness.applicationBinding.provider]
       expect(adapter.recoveryProofGeneration(f.input.provider as never)).toBe(
         harness.applicationBinding.provider === 'sqlite'

@@ -469,7 +469,8 @@ describe('RFC-527 ③ 装配处的显式构造', () => {
     const standalone = squash(text(at('bootstrap', 'standaloneMaintenanceWorker.ts')))
     for (const expected of [
       // RFC-660: the store's ports record also carries integration's schedules and memory's group memories.
-      'constpreparationInput={taskPorts:composeRepositoryWorkspacePorts(db),db,appHome}',
+      // RFC-710: a Worker realm's own lease table that nothing writes.
+      'constpreparationInput={taskPorts:composeRepositoryWorkspacePorts(db),db,appHome,materializingSpaces:createMaterializingSpaces()}',
       'scratch:composeLocalScratchWorkspaceEffects(preparationInput)',
       'preparation:composeLocalRepositoryPreparationEffects(preparationInput)',
       'createNodeWorkspaceMaintenanceFilesystem({appHome,isMaterializingTask,invalidateWorkspacePath:()=>undefined})',

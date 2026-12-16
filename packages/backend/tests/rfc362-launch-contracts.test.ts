@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -311,16 +312,20 @@ describeEachProvider('RFC-362 real source snapshot and existing Git mechanisms',
   })
   test('current materializer keeps repository deferral distinct from pre-materialized scratch', async () => {
     const f = await fixture()
+    // RFC-710: one lease table for the materializer and its binding (as one host's).
+    const materializingSpaces = createMaterializingSpaces()
     const materializer = createTaskWorkspaceMaterializer({
       sourceContexts: f.runtime.taskPreparationContext,
       repositoryPreparation: composeRepositoryPreparation(
         withLocalRepositoryPreparation({
           db: harness.db,
           appHome: f.options.appHome,
+          materializingSpaces,
         }),
       ),
       db: harness.db,
       appHome: f.options.appHome,
+      materializingSpaces,
     })
     const deferred = await materializer.prepare({
       authority: f.identity.authority,

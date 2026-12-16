@@ -1,6 +1,6 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type { GitCommitIdentity } from '@agent-workflow/shared'
@@ -99,10 +99,13 @@ export async function prepareScratchWorkspace(input: {
   db: PersistenceDb
   binding: TaskRepositoryPreparationBinding
   appHome: string
+  /** RFC-710: the host's materialization leases (the deployment profile builds them). */
+  materializingSpaces: MaterializingSpaces
   taskId: string
   gitCommitIdentity: GitCommitIdentity | null
   signal: AbortSignal
 }) {
+  const { materializingSpaces } = input
   materializingSpaces.set(input.taskId, { dir: input.appHome, startedAt: Date.now() })
   let prepared = false
   try {

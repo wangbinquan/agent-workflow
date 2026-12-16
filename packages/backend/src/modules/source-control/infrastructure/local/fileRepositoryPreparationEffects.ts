@@ -6,6 +6,7 @@ import {
 import type { GitCommitIdentity } from '@agent-workflow/shared'
 import { z } from 'zod'
 import type { SecretBox } from '@/platform/contracts/secretBox'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { DomainError, ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 import { type WorktreeLifecycleHookEvent } from '@/modules/source-control/infrastructure/local/gitRepository'
@@ -56,6 +57,8 @@ export const RepositoryMaterializationPlanSchema = z
 export function createFileRepositoryPreparationEffects(input: {
   readonly taskId: string
   readonly appHome: string
+  /** RFC-710: the host's materialization leases (a repository materialization takes none; the materializer needs it). */
+  readonly materializingSpaces: MaterializingSpaces
   readonly repositoryWorkspace: RepositoryWorkspaceStore
   readonly secretBox?: SecretBox
   readonly cloneTimeoutMs?: number
@@ -68,6 +71,7 @@ export function createFileRepositoryPreparationEffects(input: {
 }): RepositoryPreparationEffects & RepositoryPreparationCleanupEffects {
   const dependencies = {
     appHome: input.appHome,
+    materializingSpaces: input.materializingSpaces,
     repositoryWorkspace: input.repositoryWorkspace,
     ...(input.secretBox === undefined ? {} : { secretBox: input.secretBox }),
     ...(input.cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs: input.cloneTimeoutMs }),

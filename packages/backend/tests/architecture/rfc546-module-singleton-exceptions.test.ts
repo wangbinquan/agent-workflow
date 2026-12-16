@@ -38,7 +38,7 @@ const CATEGORIES = new Set([
   'process-gauge',
 ])
 /** RFC-673: the families of live service state still to move, one per owner. */
-const FAMILIES = new Set(['task-execution-runtime', 'workspace-materialization'])
+const FAMILIES = new Set(['task-execution-runtime'])
 /**
  * RFC-673: the successors still open for `pending`. Each entry's `removeWhen` starts with exactly one of them and each is
  * named by at least one entry, so the change that clears a successor's last entry deletes it here.
@@ -56,10 +56,11 @@ const KINDS = new Set([
  * flow table is the daemon start's instance, 30 → 25. RFC-699 (S20, intent): the turn activity is the application's and
  * the apply lock the apply engine's, 25 → 17. RFC-706 (S20, resource-catalog): the agent-launch reservation, the MCP /
  * plugin operation coordinators and the package apply lock are the application's, 17 → 10. RFC-709 (S20,
- * workspace-insight): the call-graph class index cache is the deployment profile's host state, 10 → 8.
+ * workspace-insight): the call-graph class index cache is the deployment profile's host state, 10 → 8. RFC-710 (S20,
+ * platform/workspace): the materialization leases are the deployment profile's host state, 8 → 7.
  */
 const MAX_EXCEPTIONS = 203
-const MAX_PENDING = 8
+const MAX_PENDING = 7
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {

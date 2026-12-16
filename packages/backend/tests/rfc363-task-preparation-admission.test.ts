@@ -10,7 +10,10 @@ import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
 import { composeWorkspacePreparationMaintenance } from '@/modules/task-execution/composition/workspacePreparationMaintenance'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import {
+  createMaterializingSpaces,
+  type MaterializingSpaces,
+} from '@/platform/workspace/materializingSpaces'
 import { snapshotMaintenanceTaskIds } from '@/bootstrap/daemonSession'
 import { compensatePreMaterializedRepository } from '@/modules/task-execution/infrastructure/preMaterializedRepositoryWorkspace'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -164,6 +167,8 @@ function registerAdmissionSuite(
       workspace: ReturnType<typeof createTaskRouteWorkspaceParticipant>
       binding: ReturnType<typeof composeRepositoryPreparation>
       identityAccess: ReturnType<typeof createIdentityAccessRuntime>
+      /** RFC-710: the fixture's lease table (one host's): its workspace and every binding share it. */
+      materializingSpaces: MaterializingSpaces
     }) => Promise<T>,
   ): Promise<T> {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'rfc363-task-admission-')))
@@ -188,13 +193,15 @@ function registerAdmissionSuite(
         name: workflowId,
         definition: JSON.stringify(definition),
       })
+      const materializingSpaces = createMaterializingSpaces()
       const binding = composeRepositoryPreparation(
-        withLocalRepositoryPreparation({ db: env.db, appHome }),
+        withLocalRepositoryPreparation({ db: env.db, appHome, materializingSpaces }),
       )
       const workspace = createTaskRouteWorkspaceParticipant({
         sourceContexts: identityAccess.taskPreparationContext,
         db: env.db,
         appHome,
+        materializingSpaces,
         repositoryPreparation: binding,
       })
       const submitted: string[] = []
@@ -262,7 +269,7 @@ function registerAdmissionSuite(
         return {
           db: env.db,
           binding: composeRepositoryPreparation(
-            withLocalRepositoryPreparation({ db: env.db, appHome }),
+            withLocalRepositoryPreparation({ db: env.db, appHome, materializingSpaces }),
           ),
           taskId,
           gitCommitIdentity: null as null,
@@ -278,6 +285,7 @@ function registerAdmissionSuite(
         workspace,
         binding,
         identityAccess,
+        materializingSpaces,
       })
     } finally {
       rmSync(home, { recursive: true, force: true })
@@ -484,7 +492,7 @@ function registerAdmissionSuite(
           state: 'admitted',
           admittedTaskId: task.id,
         })
-        expect(materializingSpaces.has(task.id)).toBe(false)
+        expect(f.materializingSpaces.has(task.id)).toBe(false)
         await expect(
           compensatePreMaterializedRepository({
             db: env.db,
@@ -545,14 +553,19 @@ function registerAdmissionSuite(
           lane: 'pre-materialized',
           admittedTaskId: null,
         })
-        expect(snapshotMaintenanceTaskIds(() => [])).toContain(taskId)
+        expect(snapshotMaintenanceTaskIds(() => [], f.materializingSpaces)).toContain(taskId)
         writeFileSync(join(first.worktreePath, 'uploaded.txt'), 'before admission')
         const rebound = createTaskRouteWorkspaceParticipant({
           sourceContexts: f.identityAccess.taskPreparationContext,
           db: env.db,
           appHome: f.appHome,
+          materializingSpaces: f.materializingSpaces,
           repositoryPreparation: composeRepositoryPreparation(
-            withLocalRepositoryPreparation({ db: env.db, appHome: f.appHome }),
+            withLocalRepositoryPreparation({
+              db: env.db,
+              appHome: f.appHome,
+              materializingSpaces: f.materializingSpaces,
+            }),
           ),
         })
         const replay = await rebound.prepare(input)
@@ -575,7 +588,11 @@ function registerAdmissionSuite(
           db: env.db,
           appHome: f.appHome,
           repositoryPreparation: composeRepositoryPreparation(
-            withLocalRepositoryPreparation({ db: env.db, appHome: f.appHome }),
+            withLocalRepositoryPreparation({
+              db: env.db,
+              appHome: f.appHome,
+              materializingSpaces: f.materializingSpaces,
+            }),
           ),
           maintenance: {
             async runGcPhase(request) {
@@ -596,7 +613,7 @@ function registerAdmissionSuite(
         }
         expect((await maintenance.runGcPhase(gc)).removed).toBe(0)
         expect(existsSync(first.worktreePath)).toBe(true)
-        materializingSpaces.delete(taskId) // The original process no longer owns a preparation lease.
+        f.materializingSpaces.delete(taskId) // The original process no longer owns a preparation lease.
         expect((await maintenance.runGcPhase({ ...gc, activeTaskIds: [] })).removed).toBe(1)
         expect(existsSync(first.worktreePath)).toBe(false)
         expect((await createWorkspacePreparationJournal(env.db).read(taskId))?.state).toBe(
@@ -645,7 +662,7 @@ function registerAdmissionSuite(
         expect((await createWorkspacePreparationJournal(env.db).forTask(task.id))?.state).toBe(
           'admitted',
         )
-        expect(materializingSpaces.has(task.id)).toBe(false)
+        expect(f.materializingSpaces.has(task.id)).toBe(false)
       })
     },
     60_000,
@@ -801,7 +818,7 @@ function registerAdmissionSuite(
         }
         expect((await maintenance.runGcPhase(request)).removed).toBe(0)
         expect(existsSync(prepared.worktreePath)).toBe(true)
-        materializingSpaces.delete(taskId)
+        f.materializingSpaces.delete(taskId)
         expect((await maintenance.runGcPhase({ ...request, activeTaskIds: [] })).removed).toBe(1)
         expect(existsSync(prepared.worktreePath)).toBe(false)
         expect((await maintenance.runGcPhase({ ...request, activeTaskIds: [] })).removed).toBe(0)
@@ -822,7 +839,11 @@ function registerAdmissionSuite(
         })
         writeFileSync(join(first.worktreePath, 'upload.txt'), 'retained')
         const rebound = composeRepositoryPreparation(
-          withLocalRepositoryPreparation({ db: env.db, appHome: f.appHome }),
+          withLocalRepositoryPreparation({
+            db: env.db,
+            appHome: f.appHome,
+            materializingSpaces: f.materializingSpaces,
+          }),
         )
         const second = await rebound.prepareScratch({
           taskId,
@@ -834,7 +855,7 @@ function registerAdmissionSuite(
         expect(git('-C', second.worktreePath, 'rev-list', '--count', 'HEAD')).toBe('1')
         expect(readFileSync(join(second.worktreePath, 'upload.txt'), 'utf8')).toBe('retained')
         await rebound.cleanupScratch({ taskId, assertCurrent: async () => {} })
-        materializingSpaces.delete(taskId)
+        f.materializingSpaces.delete(taskId)
       })
     },
     60_000,

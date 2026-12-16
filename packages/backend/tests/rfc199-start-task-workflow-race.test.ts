@@ -34,7 +34,10 @@ import {
   type MaterializedSpace,
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import {
+  createMaterializingSpaces,
+  type MaterializingSpaces,
+} from '@/platform/workspace/materializingSpaces'
 import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { ulid } from 'ulid'
@@ -68,6 +71,8 @@ interface Harness {
   appHome: string
   db: DbClient
   sourcePaths: string[]
+  /** RFC-710: the harness's lease table (one host's): its materializations, launches and cleanups share it. */
+  materializingSpaces: MaterializingSpaces
 }
 
 async function buildHarness(sourceCount: number): Promise<Harness> {
@@ -90,7 +95,13 @@ async function buildHarness(sourceCount: number): Promise<Harness> {
     expect((await runGit(repoPath, ['commit', '-q', '-m', 'init'])).exitCode).toBe(0)
     sourcePaths.push(repoPath)
   }
-  return { tmp, appHome, db: createInMemoryDb(), sourcePaths }
+  return {
+    tmp,
+    appHome,
+    db: createInMemoryDb(),
+    sourcePaths,
+    materializingSpaces: createMaterializingSpaces(),
+  }
 }
 
 const SYSTEM: WorkflowWritePrincipal = { kind: 'system', reason: 'rfc199-launch-race-test' }
@@ -108,6 +119,7 @@ function launch(harness: Harness, request: StartTask) {
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     db: harness.db,
     appHome: harness.appHome,
+    materializingSpaces: harness.materializingSpaces,
     schedulerDriver: { async drive() {} },
     coordinator: {
       async submit({ taskId }) {
@@ -118,7 +130,11 @@ function launch(harness: Harness, request: StartTask) {
 }
 function prepare(harness: Harness, task: StartTask) {
   return composeRepositoryPreparation(
-    withLocalRepositoryPreparation({ db: harness.db, appHome: harness.appHome }),
+    withLocalRepositoryPreparation({
+      db: harness.db,
+      appHome: harness.appHome,
+      materializingSpaces: harness.materializingSpaces,
+    }),
   ).legacy.prepare({
     task,
     taskId: ulid(),
@@ -131,6 +147,7 @@ function prepareLocal(harness: Harness, workingBranch?: string) {
     { workingBranch },
     {
       appHome: harness.appHome,
+      materializingSpaces: harness.materializingSpaces,
       repositoryWorkspace: composeSqliteRepositoryWorkspaceStore(
         harness.db,
         composeRepositoryWorkspacePorts(harness.db),
@@ -200,7 +217,10 @@ describe('RFC-199 production materialization cleanup', () => {
     })
     // 生产 participant 在准备前拒绝版本；已由调用方物化的资源仍由其持有的 SC 租约清理。
     // 不把这两条生产合同包装成已不存在的「插入事务二次版本检查」。
-    expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
+    expect(await cleanupMaterializedSpace(space, harness.materializingSpaces)).toMatchObject({
+      complete: true,
+      failures: [],
+    })
     const { cachedRepos } = tablesOf(harness.db)
     expect(await readTaskFixtures(harness.db)).toHaveLength(0)
     expect((await getWorkflow(harness.db, workflow.id))?.version).toBe(workflow.version + 1)
@@ -220,7 +240,7 @@ describe('RFC-199 production materialization cleanup', () => {
     }
     const space = await prepare(harness, request)
     expect(existsSync(space.worktreePath)).toBe(true)
-    expect(materializingSpaces.has(space.taskId)).toBe(true)
+    expect(harness.materializingSpaces.has(space.taskId)).toBe(true)
     await deleteWorkflow(
       harness.db,
       workflow.id,
@@ -235,9 +255,12 @@ describe('RFC-199 production materialization cleanup', () => {
       code: 'workflow-not-found',
       category: 'not-found',
     })
-    expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
+    expect(await cleanupMaterializedSpace(space, harness.materializingSpaces)).toMatchObject({
+      complete: true,
+      failures: [],
+    })
     expect(existsSync(space.worktreePath)).toBe(false)
-    expect(materializingSpaces.has(space.taskId)).toBe(false)
+    expect(harness.materializingSpaces.has(space.taskId)).toBe(false)
     expect(await getWorkflow(harness.db, workflow.id)).toBeNull()
     expect(await readTaskFixtures(harness.db)).toHaveLength(0)
   }, 60_000)
@@ -289,7 +312,10 @@ describe('RFC-199 production materialization cleanup', () => {
       code: 'workflow-not-found',
       category: 'not-found',
     })
-    expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
+    expect(await cleanupMaterializedSpace(space, harness.materializingSpaces)).toMatchObject({
+      complete: true,
+      failures: [],
+    })
     expect(existsSync(space.worktreePath)).toBe(false)
     const { cachedRepos } = tablesOf(harness.db)
     expect(await readTaskFixtures(harness.db)).toHaveLength(0)
@@ -306,7 +332,10 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(
       (await runGit(repo.repoPath, ['rev-parse', `refs/heads/${workingBranch}`])).stdout.trim(),
     ).toBe(repo.baseCommit!)
-    expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
+    expect(await cleanupMaterializedSpace(space, harness.materializingSpaces)).toMatchObject({
+      complete: true,
+      failures: [],
+    })
     expect(existsSync(repo.worktreePath)).toBe(false)
     expect(
       (
@@ -337,7 +366,10 @@ describe('RFC-199 production materialization cleanup', () => {
     expect((await runGit(source, ['rev-parse', `refs/heads/${workingBranch}`])).stdout.trim()).toBe(
       mainAfter,
     )
-    expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
+    expect(await cleanupMaterializedSpace(space, harness.materializingSpaces)).toMatchObject({
+      complete: true,
+      failures: [],
+    })
     expect(existsSync(space.repos[0]!.worktreePath)).toBe(false)
     expect((await runGit(source, ['rev-parse', `refs/heads/${workingBranch}`])).stdout.trim()).toBe(
       before,
@@ -417,7 +449,7 @@ describe('RFC-199 production materialization cleanup', () => {
     const space = await prepareLocal(harness)
     const repo = space.repos[0]!
     expect(
-      await cleanupMaterializedSpace(space, (event) => {
+      await cleanupMaterializedSpace(space, harness.materializingSpaces, (event) => {
         if (event.stage === 'worktree-remove') throw new Error('injected remove failure')
       }),
     ).toMatchObject({
@@ -438,7 +470,7 @@ describe('RFC-199 production materialization cleanup', () => {
     const space = await prepareLocal(harness)
     const repo = space.repos[0]!
     expect(
-      await cleanupMaterializedSpace(space, (event) => {
+      await cleanupMaterializedSpace(space, harness.materializingSpaces, (event) => {
         if (event.stage === 'branch-restore') throw new Error('injected ref failure')
       }),
     ).toMatchObject({
@@ -483,7 +515,7 @@ describe('RFC-199 production materialization cleanup', () => {
         ])
       ).exitCode,
     ).toBe(0)
-    expect(await cleanupMaterializedSpace(space)).toMatchObject({
+    expect(await cleanupMaterializedSpace(space, harness.materializingSpaces)).toMatchObject({
       complete: false,
       failures: [{ stage: 'branch-restore' }],
     })

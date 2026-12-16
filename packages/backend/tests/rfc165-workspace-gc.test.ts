@@ -51,7 +51,7 @@ import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { DrizzleTerminalMaintenancePersistence } from '../src/modules/task-execution/infrastructure/terminalMaintenancePersistence'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { WORKSPACE_PRUNING_LEASE_MS } from '@/modules/source-control/application/workspaceMaintenance'
 import { setTaskStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { runGit } from '../src/platform/execution/local/gitProcess'
@@ -131,7 +131,6 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
     seedFixture(harness)
   })
   afterEach(() => {
-    materializingSpaces.clear()
     h?.cleanup()
   })
 
@@ -401,13 +400,15 @@ describeEachProvider('RFC-165 工作区墓碑 + 复活闸（双引擎）', (harn
       const anchoredId = await seedTask(h, { status: 'running' })
       const anchored = mkDir(h, 'scratch', anchoredId)
       const leased = mkDir(h, 'scratch', 'LEASED0000000000000000000')
+      // RFC-710: the lease table the maintenance filesystem below reads (the host's in production).
+      const materializingSpaces = createMaterializingSpaces()
       materializingSpaces.set('LEASED0000000000000000000', { dir: leased, startedAt: Date.now() })
       const young = mkDir(h, 'scratch', 'YOUNG00000000000000000000')
       const old = mkDir(h, 'scratch', 'OLD0000000000000000000000')
       const past = new Date(Date.now() - 25 * 60 * 60 * 1000)
       utimesSync(old, past, past)
 
-      const r = await workspaceMaintenanceForTest(h.db, h.appHome).runGcPhase({
+      const r = await workspaceMaintenanceForTest(h.db, h.appHome, materializingSpaces).runGcPhase({
         phase: 'scratch',
         activeTaskIds: [],
         gitCloneTimeoutMs: 30 * 60 * 1000,

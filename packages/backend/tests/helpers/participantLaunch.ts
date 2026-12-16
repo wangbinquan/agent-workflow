@@ -2,6 +2,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { o2Ports } from './o2Closure'
 import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 // RFC-395 II-pre：生产启动 / 延续依赖及工作区租约改接线，保留既有断言。
 // RFC-359 AC-1（plan §5hn 批次二 ⑧）—— 测试侧的**启动参与者**装配，和生产同形。
 //
@@ -115,6 +116,8 @@ export function createTestTaskExecutionLaunchParticipant(
     recoveryEvents: o2Ports(input.db).recoveryEvents,
   })
   const completionMode = input.completionMode ?? 'await-settle'
+  // RFC-710: the participant's lease table (an application's host state): its route workspace and binding share it.
+  const materializingSpaces = createMaterializingSpaces()
   const drive = createTestTaskDriveCoordinator({
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     deps: {
@@ -166,10 +169,12 @@ export function createTestTaskExecutionLaunchParticipant(
       db: input.db,
       sourceContexts: composeIdentityAccess(input.db, composeDisabledOwnerRuntimeTests())
         .taskPreparationContext,
+      materializingSpaces,
       repositoryPreparation: composeRepositoryPreparation(
         withLocalRepositoryPreparation({
           db: input.db,
           appHome: input.appHome,
+          materializingSpaces,
           ...(input.secretBox === undefined ? {} : { secretBox: input.secretBox }),
         }),
       ),

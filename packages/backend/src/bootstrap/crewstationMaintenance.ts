@@ -11,6 +11,7 @@ import { composeCrewStationDatabaseBackups } from '@/modules/system-operations/c
 import { composeCrewStationObjectPublications } from '@/modules/system-operations/composition/crewstationObjectPublications'
 import { z } from 'zod'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import {
   composeCrewStationReviewArtifacts,
   composeCrewStationReviewObjectSweep,
@@ -160,7 +161,9 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
       helper,
       workspaces: workspace.workspaces,
     })
-    const workspaceEffects = workspace.bind()
+    // RFC-710: a Worker realm takes no materialization lease — its maintenance predicate below answers from the job's
+    // admission snapshot — so the binding gets a table of its own that nothing writes.
+    const workspaceEffects = workspace.bind(createMaterializingSpaces())
     const resources = composeCrewStationResourceArtifacts({
       db,
       fence,

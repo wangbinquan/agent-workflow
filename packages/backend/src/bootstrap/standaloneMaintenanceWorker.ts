@@ -13,6 +13,7 @@ import {
   composeLocalScratchWorkspaceEffects,
 } from '@/modules/source-control/composition/repositoryPreparation'
 import { createNodeWorkspaceMaintenanceFilesystem } from '@/modules/source-control/composition'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { composeLocalIntentArtifactContent } from '@/modules/intent/composition/apply'
 import { composePostgresqlSkillArtifactCompensation } from '@/modules/resource-catalog/composition/intentApply'
 import { composeLocalIntentScratch } from '@/modules/intent/composition/maintenance'
@@ -30,8 +31,15 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
         log,
       }),
     workspaceMaintenance: ({ db, appHome }) => {
-      // The task ports are thin stores over the database client, as in the preparation the graph builds.
-      const preparationInput = { taskPorts: composeRepositoryWorkspacePorts(db), db, appHome }
+      // The task ports are thin stores over the database client, as in the preparation the graph builds. RFC-710: a
+      // Worker realm only compensates and takes no materialization lease (the job's admission snapshot protects), so the
+      // effects get a table of their own that nothing writes.
+      const preparationInput = {
+        taskPorts: composeRepositoryWorkspacePorts(db),
+        db,
+        appHome,
+        materializingSpaces: createMaterializingSpaces(),
+      }
       return Object.freeze({
         scratch: composeLocalScratchWorkspaceEffects(preparationInput),
         preparation: composeLocalRepositoryPreparationEffects(preparationInput),

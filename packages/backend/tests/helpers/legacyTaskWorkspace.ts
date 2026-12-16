@@ -6,6 +6,7 @@ import type { TestTaskLaunchOptions } from './productionTaskLaunch'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
 import { loadFrozenSpaceLayout } from '@/modules/task-execution/infrastructure/frozenWorkspaceLayout'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import {
   materializeSpaceWithProvider,
   resolveRepoSourceSingleWithProvider,
@@ -55,6 +56,8 @@ export async function materializeSpace(
     input,
     {
       appHome,
+      // RFC-710: a scratch materialization holds its lease in the test's table (hand the same one to the launch).
+      materializingSpaces: deps.materializingSpaces ?? createMaterializingSpaces(),
       repositoryWorkspace: repositoryWorkspaceFor(deps),
       loadFrozenSpaceLayout: async (sourceTaskId) =>
         await loadFrozenSpaceLayout(deps.db, sourceTaskId),

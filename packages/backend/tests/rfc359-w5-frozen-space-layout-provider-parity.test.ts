@@ -1,3 +1,4 @@
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 // RFC-359 AC-6 —— 「从源任务重放」这条路在两个引擎上必须给出同一种拒绝。
@@ -47,6 +48,8 @@ describeEachProvider('RFC-359 —— 冻结空间布局的重放拒绝在两个�
   test('源任务没有冻结仓快照时，抛的是 source-task-not-replayable 而不是 TypeError', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-frozen-layout-'))
     roots.push(appHome)
+    // RFC-710: one lease table for the materializer and its binding (as one host's).
+    const materializingSpaces = createMaterializingSpaces()
     const materializer = createTaskWorkspaceMaterializer({
       sourceContexts: () => {
         throw new Error('legacy materializer must not seal a request source')
@@ -55,10 +58,12 @@ describeEachProvider('RFC-359 —— 冻结空间布局的重放拒绝在两个�
         withLocalRepositoryPreparation({
           db: harness.db as never,
           appHome: appHome,
+          materializingSpaces,
         }),
       ),
       db: harness.db as never,
       appHome,
+      materializingSpaces,
     })
 
     const attempt = materializer.prepare({

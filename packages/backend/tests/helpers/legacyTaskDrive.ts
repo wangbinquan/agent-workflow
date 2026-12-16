@@ -49,7 +49,10 @@ import {
 } from '@/modules/source-control/composition'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
+import {
+  createMaterializingSpaces,
+  type MaterializingSpaces,
+} from '@/platform/workspace/materializingSpaces'
 import { getTask } from './taskDetailRead'
 import { runtimeConfigOpts } from '@/modules/task-execution/composition/taskDriveRuntimeOptions'
 import type { TaskContinuationDependencies } from './taskContinuationDependencies'
@@ -155,6 +158,8 @@ export function composeTestTaskDriveFactory(input: {
   readonly historyRestrictions: HistoryRestrictionPort
   readonly deps: TaskDriveCoordinatorDependencies
   readonly appHome: string
+  /** RFC-710: the lease table the drive's maintenance filesystem reads (default: a fresh one; the drive only finalizes). */
+  readonly materializingSpaces?: MaterializingSpaces
   readonly persistence?: ReturnType<typeof createTaskExecutionPersistence>
   readonly repositoryPreparation?: RepositoryPreparationStep
   readonly gateContinuationPreDrive?: GateContinuationPreDriveStep
@@ -175,6 +180,7 @@ export function composeTestTaskDriveFactory(input: {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     })
   // RFC-527: the filesystem is required; the local one is what the command built from these arguments.
+  const materializingSpaces = input.materializingSpaces ?? createMaterializingSpaces()
   const maintenance = composeWorkspaceMaintenanceCommand({
     ...composeSourceControlTaskPorts(input.deps.db),
     terminalMaintenance: persistence.terminalMaintenance,

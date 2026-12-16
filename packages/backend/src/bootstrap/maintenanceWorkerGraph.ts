@@ -40,6 +40,7 @@ import {
   createSkillContentLocationQuery,
 } from '@/modules/resource-catalog/composition/intentApply'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
+import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type { AtomicApplyRecoveryScene } from '@/platform/contracts/atomicApply'
 import { composeIntentMaintenanceCommandsForDatabase } from '@/modules/intent/composition/maintenance'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
@@ -311,6 +312,9 @@ export const composeMaintenanceWorkerGraph = async (
         taskPorts: composeRepositoryWorkspacePorts(client),
         db: client,
         appHome,
+        // RFC-710: the Worker realm's binding only compensates and takes no lease (the payload snapshot protects); a
+        // table of its own that nothing writes.
+        materializingSpaces: createMaterializingSpaces(),
       }
       return composeWorkspacePreparationMaintenance({
         db: client,

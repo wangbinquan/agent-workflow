@@ -2,6 +2,7 @@
 // composition/repositoryPreparation.ts; the hosted pair is infrastructure/crewstation/repositoryPreparation.ts.
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { MaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import type { RepositoryPreparationEffectFactory } from '../../application/ports/repositoryPreparationEffects'
 import type { ScratchWorkspaceEffects } from '../../application/ports/scratchWorkspaceEffects'
 import { createFileRepositoryPreparationEffects } from './fileRepositoryPreparationEffects'
@@ -15,6 +16,8 @@ export interface RepositoryPreparationInput {
   readonly taskPorts: RepositoryWorkspaceTaskPorts
   readonly db: PersistenceDb
   readonly appHome: string
+  /** RFC-710: the host's materialization leases (the deployment profile builds them; a Worker realm its own). */
+  readonly materializingSpaces: MaterializingSpaces
   readonly secretBox?: SecretBox | undefined
   readonly workspaceCleanupHook?: (event: WorkspaceCleanupHookEvent) => void | Promise<void>
   readonly cloneTimeoutMs?: number | undefined
@@ -36,6 +39,7 @@ export function composeLocalRepositoryPreparationEffects(
       return createFileRepositoryPreparationEffects({
         taskId: request.taskId,
         appHome: input.appHome,
+        materializingSpaces: input.materializingSpaces,
         repositoryWorkspace: composeRepositoryWorkspaceStore(input.db, input.taskPorts),
         ...(input.secretBox === undefined ? {} : { secretBox: input.secretBox }),
         ...(cloneTimeoutMs === undefined ? {} : { cloneTimeoutMs }),
