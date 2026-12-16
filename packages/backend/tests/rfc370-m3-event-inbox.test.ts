@@ -15,6 +15,8 @@
 //   cannot receive; a hosted deployment has no direct webhook ingress.
 // - Completing a target re-implemented the direct ingress' delivery outcome;
 //   both now share `webhookDeliveryOutcome`.
+import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -911,6 +913,8 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
       secretBox: createSecretBoxFromKey(Buffer.alloc(32, 3)),
       digitalEmployeeEventCenter: eventCenter,
       webhookDispatcher: { dispatch: async () => {}, dispatchSubscription: async () => {} },
+      work: createApplicationWork().work,
+      spool: memoryWebhookDeliverySpool(),
     }
     const hosted = composeWebhookIngressTransport({
       ...common,

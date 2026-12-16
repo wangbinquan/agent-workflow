@@ -54,10 +54,11 @@ import {
   composeDaemonTaskExecutionModules,
   type DaemonTaskExecutionModules,
 } from '@/bootstrap/daemonModules/taskExecution'
-import {
-  createEventAutomationDelegatedContextBinding,
-  type DatabaseSourceWriteWindow,
-} from '@/modules/identity-access/composition'
+import { createEventAutomationDelegatedContextBinding } from '@/modules/identity-access/composition'
+import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
+import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
+import { createApplicationWork } from '@/platform/background/applicationWork'
+import { composeLocalWebhookDeliverySpool } from '@/modules/integration/composition/webhookIngress'
 import {
   composeDaemonScheduledTaskModules,
   type DaemonScheduledTaskModules,
@@ -293,6 +294,11 @@ export interface DaemonApplication<P extends DatabaseProvider = DatabaseProvider
    */
   readonly realtimeTopics: RealtimeWebSocketTopics
   readonly runtime: DaemonApplicationRuntime<P>
+  /**
+   * RFC-712: the lifecycle half of this application's work admission. The runtime session holds it as its third
+   * admission pair (closed while frozen, reopened by `resume`); the provider-switch freeze closes and drains it.
+   */
+  readonly applicationWork: ApplicationWorkControl
 }
 
 /**
@@ -331,6 +337,8 @@ export interface DaemonApplicationRuntime<P extends DatabaseProvider = DatabaseP
   readonly taskIdleTimeout: TaskIdleTimeoutOperations
   /** RFC-548: the daemon's one set of batch imports — the session's GC ticker evicts completed batches from it. */
   readonly repositoryBatchImports: RepositoryBatchImports
+  /** RFC-712: the host-level webhook spool's replay through this application's ingress (`webhook-spool-replay`). */
+  readonly webhookSpoolReplay: ProviderAppComposition<P>['webhookSpoolReplay']
   readonly mcpRuntimeTests: McpDiagnosticsRuntime
   readonly webhookTerminalControl: ReturnType<typeof composeMrTerminalControl>
   readonly workspaceMaintenance: ReturnType<typeof composeWorkspaceMaintenanceCommand>
@@ -404,6 +412,13 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   // RFC-548: the daemon's one set of batch imports — the HTTP operations start and read batches on it, the realtime
   // policy looks up a batch's owner on it, and the session's GC ticker evicts completed ones from it.
   const repositoryBatchImports = createRepositoryBatchImports()
+  // RFC-712 (RFC-294 S20 direction): the application's work admission — one per application, never module state.
+  // Its consumer half goes to the work that outlives a response (MCP tools, webhook recording, event notifications,
+  // workspace finalisation); its control half to the runtime session the provider-switch freeze drives.
+  const applicationWork = createApplicationWork()
+  // RFC-712: the host-level webhook spool (the application home's `webhook-spool/`, shared by a switch's source and
+  // candidate applications).
+  const webhookSpool = composeLocalWebhookDeliverySpool(input.appHome)
   // RFC-633: run observation reads every owner's facts and is composed in `http` below, while the
   // owners need its sink, deletion and archive halves now. Lexical closures over `http` (passive
   // composition: nothing invokes them before `http` is assigned) break the cycle with no nullable
@@ -646,7 +661,14 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       recoverySelection: input.taskRecovery === null ? null : input.taskRecovery(identityAccess),
       fusionWorkspaces: input.fusionWorkspaceEffects,
     },
-    finalizeWorkspace: (taskId) => workspaceMaintenance.finalizeClaimedWorkspace(taskId),
+    // RFC-712 (I-14): admitted, so the freeze drains it; while closed it is skipped and the durable prune claim stays
+    // for the nudge consumer or the GC.
+    finalizeWorkspace: async (taskId) => {
+      await applicationWork.work.run(
+        'workspace-finalization',
+        async () => await workspaceMaintenance.finalizeClaimedWorkspace(taskId),
+      )
+    },
     statistics: {
       factChanges: statistics.factChanges,
       deletion: statistics.deletion,
@@ -940,6 +962,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   })
   const http = composeProviderAppComposition({
     historyRestrictions: gateHistoryRestrictions,
+    applicationWork: applicationWork.work,
+    webhookSpool,
     workspaceQueries,
     reviewRuns,
     reviewChecks,
@@ -1229,6 +1253,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     workflowEvaluations,
     collaborationContext: boundCollaborationContext,
     repositoryBatchImports,
+    webhookSpoolReplay: http.webhookSpoolReplay,
     scheduledTasks: scheduledTaskRuntime,
     scheduledTaskIdentityAccess: integrationIdentityAccess,
     memory: memoryOperations,
@@ -1262,6 +1287,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     webSocket,
     realtimeTopics,
     runtime,
+    applicationWork: applicationWork.control,
     lifecycleSteps,
     modules: Object.freeze({
       core,

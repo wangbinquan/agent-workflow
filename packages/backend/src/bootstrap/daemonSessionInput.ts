@@ -1,7 +1,8 @@
 // RFC-393: type-only contracts shared by the daemon startup sequence and session graph.
 import type { DeploymentKind, DeploymentSessionSelections } from './deploymentProfile'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
-import type { AuthRuntime, DatabaseSourceWriteWindow } from '@/modules/identity-access/composition'
+import type { AuthRuntime } from '@/modules/identity-access/composition'
+import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
 import type { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import type { SecretBox } from '@/platform/contracts/secretBox'

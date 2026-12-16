@@ -16,7 +16,12 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first, rawExec } from '@/platform/persistence/queryHelpers'
-import type { Agent } from '@agent-workflow/shared'
+import {
+  DAEMON_SHUTDOWN_ABORT_REASON,
+  PROVIDER_SESSION_CLOSE_ABORT_REASON,
+  PROVIDER_SESSION_PAUSE_ABORT_REASON,
+  type Agent,
+} from '@agent-workflow/shared'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { eq, sql } from 'drizzle-orm'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -942,6 +947,52 @@ describeEachProvider('runNode', (harness) => {
     expect(result.status).toBe('canceled')
     expect(result.errorMessage).toContain('aborted')
   })
+
+  // RFC-712: every daemon-level interruption persists the agent node `interrupted` (resume rolls it back to its pre-run
+  // snapshot); only a user cancel stays `canceled`. Before RFC-712 only `daemon-shutdown` did, so a provider switch's
+  // session pause (`provider-session-paused`) left the node `canceled` and resume revived it over its partial writes.
+  for (const [reason, persisted] of [
+    [PROVIDER_SESSION_PAUSE_ABORT_REASON, 'interrupted'],
+    [PROVIDER_SESSION_CLOSE_ABORT_REASON, 'interrupted'],
+    [DAEMON_SHUTDOWN_ABORT_REASON, 'interrupted'],
+    [undefined, 'canceled'],
+  ] as const) {
+    test(`abort reason ${reason ?? '(user cancel)'} persists ${persisted}`, async () => {
+      const agent = makeAgent()
+      const nodeRunId = await insertNodeRun(h.db, h.taskId)
+      const controller = new AbortController()
+      setTimeout(() => (reason === undefined ? controller.abort() : controller.abort(reason)), 100)
+      const result = await withEnv(
+        {
+          MOCK_OPENCODE_DELAY_MS: '2000',
+          MOCK_OPENCODE_OUTPUTS: JSON.stringify({ summary: 'unreachable' }),
+        },
+        () =>
+          runNode({
+            memorySnapshots: composeTaskMemorySnapshotPort(),
+            taskId: h.taskId,
+            nodeRunId,
+            nodeId: 'node1',
+            agent,
+            inputs: {},
+            worktreePath: h.worktreePath,
+            templateMeta: { repoPath: '/tmp/repo', baseBranch: 'main', taskId: h.taskId },
+            skills: [],
+            appHome: h.appHome,
+            binaryOverride: ['bun', 'run', MOCK_OPENCODE],
+            db: h.db,
+            signal: controller.signal,
+          }),
+      )
+      // Control flow is unchanged: the scope sees a canceled node either way.
+      expect(result.status).toBe('canceled')
+      const { nodeRuns } = tablesOf(h.db)
+      const row = await first(h.db.select().from(nodeRuns).where(eq(nodeRuns.id, nodeRunId)))
+      expect(row?.status).toBe(persisted)
+      if (reason === undefined) expect(row?.errorMessage).toBe('aborted by signal')
+      else expect(row?.errorMessage).toStartWith(`${reason}: node interrupted mid-run`)
+    })
+  }
 
   test('managed skill is copied + project skill skipped', async () => {
     // Set up a managed-skill source dir on disk.

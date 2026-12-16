@@ -1,3 +1,4 @@
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
 import { createDaemonProviderBootstrap } from '../src/bootstrap/daemonProviderBootstrap'
@@ -81,6 +82,7 @@ async function session(input: {
     generationId: input.generationId,
     runtime,
     admission,
+    applicationWork: createApplicationWork().control,
     shutdownIdentity() {
       input.lifecycleEvents.push(`${input.runtimeId}:identity:shutdown`)
     },

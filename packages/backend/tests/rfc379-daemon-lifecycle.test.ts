@@ -62,6 +62,8 @@ test('the canonical program declares every step, phase, failure policy and profi
     'memory-distill',
     'digital-employee-os',
     'event-center',
+    // RFC-712: the webhook spool's replay (the deliveries a provider switch's freeze deferred).
+    'webhook-spool-replay',
     'fusion-reconcile',
     'resource-limits',
     'task-idle-timeout',

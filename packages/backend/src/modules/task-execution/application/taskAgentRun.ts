@@ -42,8 +42,8 @@ import type {
   StartupObservation,
 } from '@agent-workflow/shared'
 import {
-  DAEMON_SHUTDOWN_ABORT_REASON,
   isAgentNodeKind,
+  isDaemonInterruptionAbortReason,
   clarifyDispositionFor,
   composePerParsedKindRepairBlocks,
   normalizeKindString,
@@ -1608,11 +1608,12 @@ export async function runNode(
       // canceled propagation stay untouched); the PERSISTED row branches below
       // to 'interrupted' so resume's rollback-target selection (failed /
       // interrupted only) rolls this node back before re-running it.
+      // RFC-712: every daemon-level interruption — shutdown, provider-session pause (a provider switch) or close —
+      // persists `interrupted`, as the script node does; only a user cancel is `canceled`.
       status = 'canceled'
-      errorMessage =
-        opts.signal?.reason === DAEMON_SHUTDOWN_ABORT_REASON
-          ? 'daemon-shutdown: node interrupted mid-run; resume re-runs it from its pre-run snapshot'
-          : 'aborted by signal'
+      errorMessage = isDaemonInterruptionAbortReason(opts.signal?.reason)
+        ? `${String(opts.signal?.reason)}: node interrupted mid-run; resume re-runs it from its pre-run snapshot`
+        : 'aborted by signal'
     } else if (timedOut) {
       status = 'failed'
       errorMessage = `node-timeout: exceeded ${opts.timeoutMs ?? 0}ms`
@@ -2164,7 +2165,7 @@ export async function runNode(
     // `extra`. Two writes: status via CAS helper, then the columns lifecycle
     // doesn't know about (inventory / token usage / portValidation / etc.).
     const persistedStatus =
-      status === 'canceled' && opts.signal?.reason === DAEMON_SHUTDOWN_ABORT_REASON
+      status === 'canceled' && isDaemonInterruptionAbortReason(opts.signal?.reason)
         ? 'interrupted'
         : status
     await finishCall(childUnkillable ? 'interrupted' : persistedStatus, processEndedAt)

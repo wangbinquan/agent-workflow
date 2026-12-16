@@ -28,6 +28,8 @@ export interface WebhookDeliveryReplayDependencies {
   readonly events: Pick<VerifiedWebhookIngressDependencies['events'], 'observe' | 'notify'>
   readonly wakeTerminalControl: (effectId: string | null) => void
   readonly now: () => number
+  /** RFC-712: the replay's event notifications run through the application's work admission. */
+  readonly work: VerifiedWebhookIngressDependencies['work']
 }
 
 export function createWebhookDeliveryReplay(
@@ -132,7 +134,10 @@ export function createWebhookDeliveryReplay(
         }),
       })
       for (const eventDeliveryId of published.deliveryIds) {
-        void deps.events.notify(eventDeliveryId).catch(() => {})
+        // RFC-712: admitted (drained by a provider switch); skipped while closed, delivered by the event center.
+        void deps.work
+          .run('event-notify', async () => await deps.events.notify(eventDeliveryId))
+          .catch(() => {})
       }
       return { deliveryId, replayedFrom: row.id, status: 'received' }
     },

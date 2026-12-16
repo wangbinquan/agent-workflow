@@ -1,4 +1,5 @@
 // RFC-379: complete fake provider records exercise the real lifecycle program.
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import {
   DAEMON_BOOT_STEPS,
   DAEMON_INSTANCE_JOBS,
@@ -104,6 +105,8 @@ export function runtimeSession(input: Partial<CreateDaemonProviderRuntimeSession
     },
     shutdownIdentity() {},
     closeProvider() {},
+    // RFC-712: the application's work admission (the session's third admission pair).
+    applicationWork: input.applicationWork ?? createApplicationWork().control,
     ...input,
   })
 }

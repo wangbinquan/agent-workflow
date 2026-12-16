@@ -9,6 +9,7 @@
 // statement is target-shaped SQL against the source client. The cutover now
 // drains in-flight listener calls after arming the barrier and before composing
 // — with an upper bound, because a stuck request must never strand a migration.
+import { fakeSessionApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -125,6 +126,7 @@ describe('RFC-349 the cutover drains the listener before composing', () => {
     return Object.freeze({
       provider,
       generationId,
+      ...fakeSessionApplicationWork(),
       async pause() {
         order.push(`pause:${provider}`)
       },

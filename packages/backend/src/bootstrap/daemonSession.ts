@@ -16,6 +16,8 @@ import {
 import { composeDaemonLifecycle, type DaemonLifecycle } from '@/bootstrap/daemonLifecycleProgram'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
+import { isDatabaseMaintenanceControlRequest } from '@/modules/system-operations/public/types'
+import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 
 // RFC-366: the stored budget may carry only the RFC-044 pair; the resolver is the
 // single place the newer per-source caps get their defaults.
@@ -107,21 +109,6 @@ interface DaemonProviderHttpAdmission {
   readonly run: (request: Request, next: () => Promise<Response>) => Promise<Response>
 }
 
-function isProviderControlRequest(request: Request): boolean {
-  const path = new URL(request.url).pathname
-  return (
-    path === '/api/database' ||
-    path.startsWith('/api/database/') ||
-    path === '/api/health' ||
-    // The endpoint an operator (and the RFC-349 evidence run) watches a
-    // migration through. It reads an in-memory maintenance projection plus
-    // in-memory pool telemetry — no database work of its own — so refusing it
-    // only blinds the caller during the exact window it exists to describe.
-    path === '/api/maintenance/status' ||
-    (!path.startsWith('/api/') && !path.startsWith('/ws/'))
-  )
-}
-
 /**
  * Provider-session HTTP fence. It is deliberately independent from the
  * migration state machine: the runtime session closes this gate before it
@@ -141,7 +128,8 @@ function createDaemonProviderHttpAdmission(): DaemonProviderHttpAdmission {
       },
     }),
     async run(request: Request, next: () => Promise<Response>) {
-      if (open || isProviderControlRequest(request)) return await next()
+      // RFC-712: the same classification as the migration admission (one copy, system-operations' public types).
+      if (open || isDatabaseMaintenanceControlRequest(request)) return await next()
       return new Response(
         JSON.stringify({
           ok: false,
@@ -159,6 +147,8 @@ interface DaemonProviderRuntimeComposition {
   readonly generationId: string
   readonly app: Pick<ReturnType<typeof createComposedApp>, 'fetch'>
   readonly webSocket: ReturnType<typeof buildWebSocketAdapter>
+  /** RFC-712: the application's work admission — the session's third admission pair. */
+  readonly applicationWork: ApplicationWorkControl
   readonly lifecycle: DaemonLifecycle
   readonly readyOnResume?: boolean
   readonly shutdownIdentity: () => void | Promise<void>
@@ -220,6 +210,7 @@ async function _createComposedDaemonProviderRuntimeSession(
       closeWebSocketAdmission: input.webSocket.admission.close,
       openWebSocketAdmission: input.webSocket.admission.open,
     }),
+    applicationWork: input.applicationWork,
     ...input.lifecycle.sessionOptions(input.execution),
     readyOnResume: input.readyOnResume,
     shutdownIdentity: input.shutdownIdentity,
@@ -630,6 +621,24 @@ export async function composeDaemonSession(
       })
     },
   })
+  // RFC-712 (design §2.4): replay the host-level webhook spool through this application's ingress. Each pass runs
+  // inside the application's work admission, so a pass that meets a closed admission stops and the next one (after
+  // the reopen or on the application that takes over) replays.
+  const webhookSpoolReplayRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
+    id: 'webhook-spool-replay',
+    intervalMs: DAEMON_CADENCE.webhookSpoolReplay,
+    runImmediately: true,
+    async run() {
+      const result = await runtime.webhookSpoolReplay.replay()
+      if (result.replayed > 0 || result.quarantined > 0)
+        input.log.info('webhook spool replay pass', { ...result })
+    },
+    onError(error) {
+      input.log.warn('webhook spool replay failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    },
+  })
   const fusionRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'fusion-reconcile',
     intervalMs: DAEMON_CADENCE.fusionReconcile,
@@ -890,6 +899,7 @@ export async function composeDaemonSession(
       'memory-distill': memoryDistillRuntimeFactory,
       'digital-employee-os': digitalEmployeeRuntimeFactory,
       'event-center': eventCenterRuntimeFactory,
+      'webhook-spool-replay': webhookSpoolReplayRuntimeFactory,
       'fusion-reconcile': fusionRuntimeFactory,
       'resource-limits': limitsRuntimeFactory,
       'task-idle-timeout': idleTimeoutRuntimeFactory,
@@ -929,6 +939,7 @@ export async function composeDaemonSession(
     ...executionActivationOf(input),
     app: application.app,
     webSocket: application.webSocket,
+    applicationWork: application.applicationWork,
     lifecycle: lifecycleProgram,
     readyOnResume: input.lifecycle.operationId !== 'daemon-start',
     shutdownIdentity: () => application.core.identityAccess.shutdown(),

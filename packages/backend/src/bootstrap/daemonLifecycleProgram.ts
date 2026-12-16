@@ -102,6 +102,13 @@ export const DAEMON_BACKGROUND_JOBS = [
   { id: 'memory-distill', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'digital-employee-os', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'event-center', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
+  // RFC-712: the webhook spool's replay (the deliveries a provider switch's freeze deferred).
+  {
+    id: 'webhook-spool-replay',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 10000,
+  },
   { id: 'fusion-reconcile', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'resource-limits', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'task-idle-timeout', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
@@ -285,6 +292,8 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
   let initialization: Promise<void> | undefined
   const phases = new Map<DaemonPhase, Promise<void>>()
   const detached = new Set<Promise<void>>()
+  /** RFC-712 (I-19): the detached steps whose implementation is running now (past any authority wait). */
+  const executingDetached = new Set<Promise<void>>()
   let closed = false
   let authority: Pick<ExecutionAuthorityPort, 'current' | 'whenActive'> | undefined
   const record = (
@@ -325,7 +334,14 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
           const work = Promise.resolve()
             .then(async () => {
               if (step.id === 'resource-reverify') await authority?.whenActive()
-              if (!closed) await implementation()
+              if (closed) return
+              const executing = Promise.resolve().then(implementation)
+              executingDetached.add(executing)
+              try {
+                await executing
+              } finally {
+                executingDetached.delete(executing)
+              }
             })
             .then(
               () => {
@@ -429,6 +445,11 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
         runtimeFactories: [...instanceFactories, ...runtimeFactories.map(gate)],
         backgroundWriterFactories: backgroundWriterFactories.map(gate),
         providerCloseParticipants,
+        // RFC-712 (I-19): a provider-switch pause waits for a running detached step (`resource-reverify` writes
+        // `skills.version_state`); it does not close the program, so a resume keeps it.
+        beforePause: async () => {
+          await Promise.allSettled([...executingDetached])
+        },
         beforeClose: drain,
         bootSteps: () => receipts.map((receipt) => ({ ...receipt })),
         postReady: () => runPhase('post-ready'),

@@ -1,3 +1,4 @@
+import { fakeSessionApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -31,6 +32,7 @@ function session(
   const result = Object.freeze<TestSession>({
     provider,
     generationId,
+    ...fakeSessionApplicationWork(),
     state: () => ({ phase, activeHandleIds: [], jobs: [], steps: [] }),
     postReady: async () => {},
     runtime: Object.freeze({
@@ -398,6 +400,11 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
     const incomplete: ComposeDaemonProviderBootstrapInput<object> = { initial, sessionFactory }
     void incomplete
     const partialLifecycle = {
+      closeApplicationWork() {},
+      async drainApplicationWork() {
+        return { drained: true } as const
+      },
+      reopenApplicationWork() {},
       async pauseBackgroundWriters() {},
       async switchProviderComposition() {},
       async resumeBackgroundWriters() {},

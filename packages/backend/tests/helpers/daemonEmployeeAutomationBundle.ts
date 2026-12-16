@@ -3,7 +3,7 @@ import { testRealtimeTopics } from './realtimeTopics'
 import { withWorkspaceMaintenancePorts } from './sourceControlTaskPorts'
 // RFC-383: real session bundles on each provider; no daemon, timers or external services.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeDaemonProviderCore } from '@/bootstrap/daemonModules/providerCore'

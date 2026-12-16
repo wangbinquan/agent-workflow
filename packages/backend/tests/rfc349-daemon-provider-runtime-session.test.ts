@@ -1,3 +1,4 @@
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
 import type { DaemonProviderSessionLifecycleInput } from '../src/bootstrap/daemonProviderSession'
@@ -88,6 +89,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
           closeWebSocketAdmission: append(events, 'admission:ws:close'),
           openWebSocketAdmission: () => undefined,
         },
+        applicationWork: createApplicationWork().control,
         providerCloseParticipants: [
           {
             id: 'runtime-close',
@@ -114,6 +116,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       generationId: 'sqlite-1',
       runtime: runtimePayload(),
       admission: admission(events),
+      applicationWork: createApplicationWork().control,
       runtimeFactories: [recordingFactory('runtime', events)],
       backgroundWriterFactories: [recordingFactory('background', events)],
       shutdownIdentity: append(events, 'identity:shutdown'),
@@ -188,6 +191,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       generationId: 'sqlite-1',
       runtime: runtimePayload(),
       admission: admission(events),
+      applicationWork: createApplicationWork().control,
       runtimeFactories: [recordingFactory('runtime', events)],
       backgroundWriterFactories: [second],
       shutdownIdentity: () => undefined,
@@ -250,6 +254,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       generationId: 'sqlite-1',
       runtime: runtimePayload(),
       admission: admission(events),
+      applicationWork: createApplicationWork().control,
       runtimeFactories: [recordingFactory('runtime', events)],
       providerCloseParticipants: closeParticipants,
       shutdownIdentity: append(events, 'identity:shutdown'),
@@ -326,6 +331,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       generationId: 'sqlite-1',
       runtime: runtimePayload(),
       admission: admission(events),
+      applicationWork: createApplicationWork().control,
       runtimeFactories: [factory],
       shutdownIdentity: append(events, 'identity:shutdown'),
       closeProvider: append(events, 'provider:close'),
@@ -359,6 +365,7 @@ describe('RFC-349 concrete daemon provider runtime session', () => {
       generationId: 'sqlite-1',
       runtime: runtimePayload(),
       admission: admission([]),
+      applicationWork: createApplicationWork().control,
       shutdownIdentity: () => undefined,
       closeProvider: () => undefined,
     })

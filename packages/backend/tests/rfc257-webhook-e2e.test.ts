@@ -1,3 +1,5 @@
+import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { testReviewMutationQueue } from './helpers/reviewMutationQueue'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -209,6 +211,8 @@ async function seedFixture(providerHarness: ProviderHarness) {
   mountWebhookIngressRoutes(
     app,
     composeWebhookIngressTransport({
+      work: createApplicationWork().work,
+      spool: memoryWebhookDeliverySpool(),
       webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
       crewStationEvents: null,
       secretBox: box,

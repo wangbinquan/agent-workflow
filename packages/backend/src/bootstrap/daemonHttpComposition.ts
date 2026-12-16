@@ -3,6 +3,7 @@ import { composeTaskExecutionParticipantBindings } from './crossContextClosure'
 import { composeMcpToolSurface } from './mcpToolContributions'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { createLogger } from '@/platform/logging/logger'
 import type { CodeHistoryQueryReader as ImportedCodeHistoryReader } from '@/modules/code-capability/composition/historyQueries'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
@@ -141,6 +142,13 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
   readonly codeHistory: ImportedCodeHistoryReader
   readonly db: PersistenceDb
   readonly token: string
+  /**
+   * RFC-712: the application's work admission — the MCP tool executions, the webhook recording and the event
+   * notifications run through it.
+   */
+  readonly applicationWork: ApplicationWork
+  /** RFC-712: the host-level webhook spool (the application home's `webhook-spool/`). */
+  readonly webhookSpool: Parameters<typeof composeWebhookIngressTransport>[0]['spool']
   /** RFC-698: the host's OIDC login flow table; the login start and callback routes share it. */
   readonly oidcLoginFlows: ProviderAppCompositionInput<
     SelectedDaemonProviderCore<P>
@@ -464,6 +472,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         digitalEmployeeEventCenter: eventCenter,
         webhookDispatcher,
         webhookTerminalControl,
+        work: input.applicationWork,
       }),
     }),
   })
@@ -549,6 +558,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         digitalEmployeeEventCenter: eventCenter,
         webhookDispatcher,
         webhookTerminalControl,
+        work: input.applicationWork,
+        spool: input.webhookSpool,
       }),
     })
 
@@ -908,9 +919,11 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     frontendMarker: input.frontendMarker,
     // RFC-672: the MCP tool surface, assembled from its owners once per application.
     mcpTools: composeMcpToolSurface(),
+    applicationWork: input.applicationWork,
   })
   return Object.freeze({
     composition,
+    webhookSpoolReplay: publicRoutes.webhookIngress.spoolReplay,
     resourcePackageApplyActivity: resourcePackageBinding.applyActivity,
     processInsights: observability.insights,
     observationProjection: observability.projection,
@@ -975,6 +988,8 @@ function composeConfigConcurrencyHotApply(
 }
 export interface ProviderAppComposition<P extends DatabaseProvider> {
   readonly composition: ProviderAppCompositionInput<SelectedDaemonProviderCore<P>>
+  /** RFC-712: the webhook spool's replay through this application's ingress (its `webhook-spool-replay` handle). */
+  readonly webhookSpoolReplay: ReturnType<typeof composeWebhookIngressTransport>['spoolReplay']
   readonly resourcePackageApplyActivity: ResourcePackageApplyActivityQuery
   /** RFC-616: the queue of text-theme analyses, worked by the session's background job. */
   readonly processInsights: RunObservation['insights']

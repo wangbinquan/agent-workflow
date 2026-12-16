@@ -50,10 +50,11 @@ import {
 } from '@/modules/identity-access/composition/routes'
 import {
   type AuthRuntime,
-  type DatabaseSourceWriteWindow,
   type IdentityAccessRuntime,
   type TokenCallAuditParticipant,
 } from '@/modules/identity-access/composition'
+import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'
 import { executionStatusOf } from '@/modules/system-operations/composition'
 import { SYSTEM_OPERATION_ALIASES } from '@/modules/system-operations/public/operations'
@@ -256,6 +257,8 @@ export interface ComposedAppDeps<TCore extends AppHttpProviderCore = AppHttpProv
   readonly frontendMarker: string | null
   /** RFC-672: the MCP tool surface, assembled by bootstrap from its owners (one per application). */
   readonly mcpTools: McpToolSurface
+  /** RFC-712: the application's work admission; every MCP tool execution runs through it. */
+  readonly applicationWork: ApplicationWork
 }
 
 export type ProviderComposedAppDeps<TCore extends AppHttpProviderCore = AppHttpProviderCore> =
@@ -455,6 +458,8 @@ export interface ProviderAppCompositionInput<
   readonly frontendMarker: string | null
   /** RFC-672: the MCP tool surface, assembled by bootstrap from its owners (one per application). */
   readonly mcpTools: McpToolSurface
+  /** RFC-712: the application's work admission; every MCP tool execution runs through it. */
+  readonly applicationWork: ApplicationWork
 }
 
 export type SqliteAppCompositionInput = ProviderAppCompositionInput<
@@ -480,6 +485,7 @@ function freezeComposedAppDeps<TCore extends AppHttpProviderCore>(
     deploymentKind: input.deploymentKind,
     frontendMarker: input.frontendMarker,
     mcpTools: input.mcpTools,
+    applicationWork: input.applicationWork,
   })
 }
 
@@ -659,6 +665,7 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
     deploymentKind: input.deploymentKind,
     frontendMarker: input.frontendMarker,
     mcpTools: input.mcpTools,
+    applicationWork: input.applicationWork,
     publicRoutes,
     apiRoutes,
   })
@@ -856,6 +863,9 @@ export function createComposedApp(deps: ComposedAppDeps): Hono {
         // RFC-672: the tool surface bootstrap assembled from its owners for this application.
         tools: deps.mcpTools,
         tokenCallAudit: deps.core.tokenCallAudit,
+        // RFC-712: tool executions outlive the response headers; the application's work admission drains them (their
+        // audit rows included).
+        work: deps.applicationWork,
         configuration: deps.configuration,
         operationInvokerFor: (actor) =>
           createBoundOperationInvoker(

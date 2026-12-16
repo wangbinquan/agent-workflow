@@ -19,6 +19,8 @@
 // 的整套复位：code-hosts / pipeline / approval / faults / 请求流水）并**另开一个 `root`**，
 // 让两遍看到的外部世界与第一遍完全同形——判据一条都不放宽。
 
+import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
@@ -412,6 +414,8 @@ async function runDigitalEmployeeSystemMockJourney(
   mountWebhookIngressRoutes(
     webhookApp,
     composeWebhookIngressTransport({
+      work: createApplicationWork().work,
+      spool: memoryWebhookDeliverySpool(),
       webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
       crewStationEvents: null,
       secretBox: webhookSecretBox,

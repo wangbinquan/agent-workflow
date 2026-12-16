@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { actorOf } from './helpers/auth/actor'
 import { createTokenCallAudit } from '@/modules/identity-access/composition'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { createHttpRequestApp } from '@/server'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {

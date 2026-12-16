@@ -38,6 +38,12 @@ const REAL: WatchDeps = {
   now: () => Date.now(),
   sleep: (ms, signal) =>
     new Promise((resolve, reject) => {
+      // An `abort` listener added to an already-aborted signal never fires: without this check the sleep would run its
+      // full length and the watch would keep polling after its signal was aborted.
+      if (signal.aborted) {
+        reject(new Error('aborted'))
+        return
+      }
       const timer = setTimeout(() => {
         signal.removeEventListener('abort', onAbort)
         resolve()
@@ -93,9 +99,25 @@ export async function watchUntilSettled<T>(input: WatchInput<T>): Promise<WatchO
       await input.progress(input.heartbeat(value, elapsed))
     }
 
+    // RFC-712: the signal may have been aborted while the read or the heartbeat was in flight (a provider switch
+    // closing the application's work admission, or the client going away). The abort event has already fired, so a
+    // sleep would not see it: end now, like the cap.
+    if (input.signal.aborted) {
+      return { value, stillRunning: true, waitedMs: deps.now() - started }
+    }
+
     // Never sleep past the cap — otherwise a 2s poll on a 239s-old watch would
     // return at 241s and the "≤240s" promise would be approximate.
     const remaining = WATCH_MAX_MS - (deps.now() - started)
-    await deps.sleep(Math.min(WATCH_POLL_MS, Math.max(remaining, 0)), input.signal)
+    try {
+      await deps.sleep(Math.min(WATCH_POLL_MS, Math.max(remaining, 0)), input.signal)
+    } catch (error) {
+      // RFC-712: an aborted watch (a provider switch closing the application's work admission, or the client going
+      // away) ends like the cap — the latest snapshot and `stillRunning`, not an error; the caller may watch again.
+      if (input.signal.aborted) {
+        return { value, stillRunning: true, waitedMs: deps.now() - started }
+      }
+      throw error
+    }
   }
 }

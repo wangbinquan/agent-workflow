@@ -142,6 +142,11 @@ export const DAEMON_CADENCE = {
   fusionReconcile: MINUTE_MS,
   /** 资源上限检查 1Hz（task-execution `application/resourceLimitEnforcement.ts`）。 */
   resourceLimits: 1_000,
+  /**
+   * RFC-712：webhook 暂存的重放（integration `application/webhookSpoolReplay.ts`）。暂存只在提供方切换的冻结窗口里
+   * 写入，平时目录不存在、一拍只是一次 readdir；与事件中心同一拍，重开或接管之后一秒内重放。
+   */
+  webhookSpoolReplay: 1_000,
   /** intent 协议失败 scratch 保留 GC（cli/start.ts；RFC-273）。 */
   intentScratchGc: HOUR_MS,
   /** token 审计日志 GC（cli/start.ts）。 */

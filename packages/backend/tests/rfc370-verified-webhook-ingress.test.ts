@@ -1,3 +1,4 @@
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 import { createVerifiedWebhookIngress } from '@/modules/integration/application/verifiedWebhookIngress'
 import type { VerifiedWebhookIngressDependencies } from '@/modules/integration/application/ports/verifiedWebhookIngress'
@@ -74,6 +75,7 @@ function setup(
       steps.push(`wake:${effectId ?? 'none'}`)
     },
     now: () => 123,
+    work: createApplicationWork().work,
   }
   return { deps, steps, observations, marks, application: createVerifiedWebhookIngress(deps) }
 }

@@ -716,14 +716,14 @@ test('第 12 刀 · 引擎差异只剩三个端口：认领策略 / 活跃度 / 
   )
   // RFC-387: production uses the common finalizer; RFC-389 owns the HTTP fixture fallback.
   const graph = readDaemonGraphSource()
-  expect(graph).toContain(
-    'finalizeWorkspace: (taskId) => workspaceMaintenance.finalizeClaimedWorkspace(taskId)',
+  // RFC-712 (design §2.6): the common finalizer runs as admitted application work (a provider switch's freeze drains
+  // it; while the admission is closed the durable prune claim stays for the nudge consumer or the GC).
+  expect(graph).toMatch(
+    /finalizeWorkspace: async \(taskId\) => \{\s*await applicationWork\.work\.run\(\s*'workspace-finalization',\s*async \(\) => await workspaceMaintenance\.finalizeClaimedWorkspace\(taskId\),/,
   )
   expect(graph).not.toContain('finishClaimedWebhookWorkspacePrune')
   expect(
-    graph.match(
-      /finalizeWorkspace: \(taskId\) => workspaceMaintenance\.finalizeClaimedWorkspace\(taskId\)/g,
-    ),
+    graph.match(/async \(\) => await workspaceMaintenance\.finalizeClaimedWorkspace\(taskId\)/g),
   ).toHaveLength(1)
   const binding = readFileSync(
     resolve(import.meta.dir, '../src/modules/task-execution/composition/taskExecutionBinding.ts'),

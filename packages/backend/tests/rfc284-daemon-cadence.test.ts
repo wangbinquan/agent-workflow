@@ -22,6 +22,8 @@ describe('RFC-284 T22 — DAEMON_CADENCE 数值锁', () => {
       worktreeGc: 3_600_000,
       fusionReconcile: 60_000,
       resourceLimits: 1_000,
+      // RFC-712 新增（非调参）：webhook 暂存重放的拍，与事件中心同一秒。
+      webhookSpoolReplay: 1_000,
       intentScratchGc: 3_600_000,
       tokenAuditGc: 3_600_000,
       // RFC-310 上传 TTL 回收；未接线的 wake sweep 已退役。

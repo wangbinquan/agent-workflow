@@ -4,6 +4,7 @@
 // platform subject maps to exactly one aw account created on first sight
 // (least-privileged default role, configured administrators, never merged by
 // email); a disabled account is refused; HTTP and WebSocket admit identically.
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeAll, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
@@ -187,6 +188,7 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
     const app = new Hono()
     app.use('/api/*', composeHttpAuthenticationMiddleware(http))
     mountMcpTransport(app, {
+      work: createApplicationWork().work,
       tools: MCP_TOOL_SURFACE,
       tokenCallAudit: createTokenCallAudit(harness.db),
       configuration: { read: () => ({ ...DEFAULT_CONFIG, mcpSurfaceEnabled: true }) },

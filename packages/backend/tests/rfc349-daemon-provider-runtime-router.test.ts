@@ -1,3 +1,4 @@
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -64,6 +65,7 @@ async function testSession(
     generationId,
     runtime,
     admission: noOpAdmission,
+    applicationWork: createApplicationWork().control,
     shutdownIdentity() {},
     closeProvider() {},
   })

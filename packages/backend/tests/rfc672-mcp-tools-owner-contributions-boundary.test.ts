@@ -32,6 +32,7 @@
 // 覆盖范围（C12）：①② 扫 `packages/backend/src` 全部源文件（语料下限 3000）；③④⑤ 用组合根的汇总，不建数据库、不挂路由；
 // 线上的真实分派（真实路由、经绑定调用器、PAT 用途门）由 RFC-672 实现时的一次性对拍与 `rfc247-mcp-*` 覆盖。
 
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -588,6 +589,7 @@ function stubTransport(
     await next()
   })
   mountMcpTransport(app, {
+    work: createApplicationWork().work,
     tools: SURFACE,
     tokenCallAudit: {
       record: (record) => {

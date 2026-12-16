@@ -1,3 +1,5 @@
+import { memoryWebhookDeliverySpool } from './applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { memoryRealtimeOf, testRealtimeTopics } from './realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
@@ -23,7 +25,7 @@ import { createExecutionContractProgramFixtureAdapter } from '@/modules/task-exe
 // Construction completes before callers time app.request and consume its response.
 import type { Hono } from 'hono'
 
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createDatabaseHealthIdentity } from '@/platform/persistence/databaseHealthIdentity'
@@ -290,7 +292,12 @@ export async function createProductionPerformanceApplication(
       webhookIngress: (app) =>
         mountWebhookIngressRoutes(
           app,
-          composeWebhookIngressTransport({ webhookIngressPersistence, crewStationEvents: null }),
+          composeWebhookIngressTransport({
+            work: createApplicationWork().work,
+            spool: memoryWebhookDeliverySpool(),
+            webhookIngressPersistence,
+            crewStationEvents: null,
+          }),
         ),
     },
     frontendMarker: null,

@@ -5,6 +5,7 @@
 // webhook ingress. These lock the two pure decisions the application now owns
 // — what a frozen target becomes, and a delivery's audit outcome — and that the
 // direct ingress finalizes through the same outcome.
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 import type { CodeHostEvent } from '@agent-workflow/shared'
 import { decideCrewStationTarget } from '@/modules/integration/application/crewStationEventIngress'
@@ -132,6 +133,7 @@ describe('RFC-370 v3 one delivery outcome for every transport', () => {
     ] as const) {
       const marks: unknown[] = []
       const ingress = createVerifiedWebhookIngress({
+        work: createApplicationWork().work,
         persistence: {
           accept: async () => ({
             kind: 'inserted',

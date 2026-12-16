@@ -34,6 +34,10 @@ import type { OperationInvoker } from '@/platform/operations/contracts'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
 import { redactSensitiveString } from '@/platform/logging/redact'
 import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainErrors'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
+import { createLogger } from '@/platform/logging/logger'
+
+const log = createLogger('mcp')
 
 /** Advertised to clients on initialize. */
 const SERVER_INFO = { name: 'agent-workflow', version: '1' } as const
@@ -70,13 +74,37 @@ export interface McpSurfaceSettings {
   read(): Pick<Config, 'mcpSurfaceEnabled'> | Promise<Pick<Config, 'mcpSurfaceEnabled'>>
 }
 
+/**
+ * RFC-712 — how a tool call reaches the application's work admission. A tool executes on its own response stream,
+ * after `handleRequest` has handed the response headers back, so the HTTP gates of a provider switch never see it; the
+ * admission does. A read-only long poll (a tool declaring `longPoll`) is aborted when the admission closes and returns
+ * early; every other tool is drained.
+ */
+export interface McpToolExecution {
+  readonly work: ApplicationWork
+  /** Awaited inside the admitted work, so a drained call's audit row lands before the freeze completes. */
+  readonly audit?: (record: McpToolCallAuditRecord) => Promise<void>
+}
+
+/** RFC-712: the answer to a tool call that arrived while the admission was closed (the REST 503's code and text). */
+const MAINTENANCE_TOOL_RESULT = Object.freeze({
+  isError: true as const,
+  content: [
+    {
+      type: 'text' as const,
+      text: 'database-maintenance: database migration maintenance is in progress',
+    },
+  ],
+})
+
 export function buildMcpServer(
   surface: McpToolSurface,
   actor: McpPrincipal,
   operationInvoker: OperationInvoker,
-  audit?: (record: McpToolCallAuditRecord) => void,
+  execution: McpToolExecution,
 ): McpServer {
   const server = new McpServer(SERVER_INFO)
+  const audit = execution.audit
 
   for (const tool of surface.toolsFor(actor)) {
     server.registerTool(
@@ -90,64 +118,88 @@ export function buildMcpServer(
       // is heterogeneous by construction, so the shape is re-widened here and
       // the zod schema above is what actually validates the arguments.
       (async (args: Record<string, unknown>, extra: ToolExtra) => {
-        // The snapshot a delete route captured rides back on the dispatch
-        // result; hold the most recent one so the audit below can carry it.
-        let deletedSnapshot: unknown
-        const ctx: McpToolContext = {
-          actor,
-          operations: createBoundMcpOperationHandles({
-            binding: tool.binding,
-            operations: tool.operations,
-            invoke: operationInvoker,
-            observe(result) {
-              if (result.auditSnapshot !== undefined) {
-                deletedSnapshot = result.auditSnapshot
+        const longPoll = tool.longPoll === true
+        const outcome = await execution.work.run(
+          longPoll ? 'mcp-long-poll' : 'mcp-tool',
+          async (workSignal) => {
+            // The snapshot a delete route captured rides back on the dispatch
+            // result; hold the most recent one so the audit below can carry it.
+            let deletedSnapshot: unknown
+            const ctx: McpToolContext = {
+              actor,
+              operations: createBoundMcpOperationHandles({
+                binding: tool.binding,
+                operations: tool.operations,
+                invoke: operationInvoker,
+                observe(result) {
+                  if (result.auditSnapshot !== undefined) {
+                    deletedSnapshot = result.auditSnapshot
+                  }
+                },
+              }),
+              progress: async (message) => {
+                const token = extra._meta?.progressToken
+                // D9 / F9 — no progressToken means the client did not ask to be
+                // kept informed. Skipping silently is correct; the call's blocking
+                // and timeout behaviour must not change either way.
+                if (token === undefined) return
+                await extra.sendNotification({
+                  method: 'notifications/progress',
+                  params: { progressToken: token, message },
+                })
+              },
+              // RFC-712: a long poll also stops when the admission closes (the work signal); other tools never see it
+              // aborted, they are drained.
+              signal: longPoll ? AbortSignal.any([extra.signal, workSignal]) : extra.signal,
+            }
+            // RFC-326 (P7): a tool may declare what its audit row names; the
+            // converged tools keep reading `kind` / `id` from their arguments.
+            const identity = tool.audit?.(args)
+            const resourceKind = identity?.kind ?? stringArg(args.kind)
+            const resourceId = identity?.id ?? stringArg(args.id)
+            // RFC-712: an audit row that fails to write is logged, never turned into the tool's answer (it used to
+            // be a detached `void`; awaiting it must not make a completed call read as failed).
+            const recordAudit = async (record: McpToolCallAuditRecord): Promise<void> => {
+              try {
+                await audit?.(record)
+              } catch (error) {
+                log.warn('mcp token call audit failed', {
+                  toolName: tool.name,
+                  error: error instanceof Error ? error.message : String(error),
+                })
               }
-            },
-          }),
-          progress: async (message) => {
-            const token = extra._meta?.progressToken
-            // D9 / F9 — no progressToken means the client did not ask to be
-            // kept informed. Skipping silently is correct; the call's blocking
-            // and timeout behaviour must not change either way.
-            if (token === undefined) return
-            await extra.sendNotification({
-              method: 'notifications/progress',
-              params: { progressToken: token, message },
+            }
+            let result: unknown
+            try {
+              result = await tool.handler(args, ctx)
+            } catch (err) {
+              await recordAudit({
+                toolName: tool.name,
+                resourceKind,
+                resourceId,
+                statusCode: err instanceof McpCallError ? err.status : 400,
+              })
+              return toolError(err)
+            }
+            // Audited per TOOL, not per HTTP request: every MCP call is the same
+            // `POST /api/mcp`, so the request line carries no information an
+            // operator can use. The tool name and its arguments' resource
+            // identity do.
+            await recordAudit({
+              toolName: tool.name,
+              resourceKind,
+              resourceId,
+              statusCode: 200,
+              deletedSnapshot,
             })
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
+            }
           },
-          signal: extra.signal,
-        }
-        // RFC-326 (P7): a tool may declare what its audit row names; the
-        // converged tools keep reading `kind` / `id` from their arguments.
-        const identity = tool.audit?.(args)
-        const resourceKind = identity?.kind ?? stringArg(args.kind)
-        const resourceId = identity?.id ?? stringArg(args.id)
-        try {
-          const result = await tool.handler(args, ctx)
-          // Audited per TOOL, not per HTTP request: every MCP call is the same
-          // `POST /api/mcp`, so the request line carries no information an
-          // operator can use. The tool name and its arguments' resource
-          // identity do.
-          audit?.({
-            toolName: tool.name,
-            resourceKind,
-            resourceId,
-            statusCode: 200,
-            deletedSnapshot,
-          })
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
-          }
-        } catch (err) {
-          audit?.({
-            toolName: tool.name,
-            resourceKind,
-            resourceId,
-            statusCode: err instanceof McpCallError ? err.status : 400,
-          })
-          return toolError(err)
-        }
+          { abortOnClose: longPoll },
+        )
+        // RFC-712: not admitted — a provider switch is freezing the database. Nothing ran, so nothing is audited.
+        return outcome.admitted ? outcome.value : MAINTENANCE_TOOL_RESULT
       }) as never,
     )
   }
@@ -200,6 +252,12 @@ export interface McpTransportDeps<P extends McpPrincipal> {
   readonly tokenCallAudit: McpTokenCallAudit<P>
   readonly configuration: McpSurfaceSettings
   readonly operationInvokerFor: (actor: P) => OperationInvoker
+  /**
+   * RFC-712 — the application's work admission; every tool execution, its audit row included, runs through it. The
+   * admission is the audit's write window: a call it admitted finishes before a freeze completes (or the freeze fails
+   * and the source reopens), and a call it refused runs and records nothing.
+   */
+  readonly work: ApplicationWork
 }
 
 export function mountMcpTransport<P extends McpPrincipal>(
@@ -236,8 +294,13 @@ export function mountMcpTransport<P extends McpPrincipal>(
       throw new UnauthorizedError('the MCP endpoint accepts personal access tokens only')
     }
 
-    const server = buildMcpServer(deps.tools, actor, deps.operationInvokerFor(actor), (record) => {
-      void deps.tokenCallAudit.record({ ...record, actor, channel: 'mcp' })
+    const server = buildMcpServer(deps.tools, actor, deps.operationInvokerFor(actor), {
+      work: deps.work,
+      // RFC-712: awaited inside the admitted tool execution (no longer `void`): the drain counts the call until its
+      // audit row has landed.
+      async audit(record) {
+        await deps.tokenCallAudit.record({ ...record, actor, channel: 'mcp' })
+      },
     })
     const transport = new WebStandardStreamableHTTPServerTransport({
       // Stateless: no session id, no server-side conversation state. A blocking

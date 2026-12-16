@@ -9,6 +9,8 @@
 //    通知失败被吞、重放事件不带去重 UUID、重放链指回根投递。
 // ④ 重放可用性：缺事件中心或分发器不支持事件中心投递时 composition 不构造用例，绑定先于读投递报 409；
 //    生产应用里重放已接线，Webhook 管理面路由的元数据不变。
+import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -300,6 +302,8 @@ function receiverFixture(
   } as unknown as WebhookIngressPersistence
   const lim = opts.limiters ?? limiters()
   const receiver = createCodeHostWebhookReceiver({
+    work: createApplicationWork().work,
+    spool: memoryWebhookDeliverySpool(),
     persistence,
     unseal: (secretEnc) => {
       unsealed.push(secretEnc)
@@ -511,6 +515,7 @@ describe('RFC-437 —— 入站绑定的结果映射', () => {
             seen = request
             return outcome
           },
+          replaySpooled: async () => ({ kind: 'not-found' }),
         },
       })
       const res = await app.request('/webhooks/gitlab/aw_whk_tok', {
@@ -537,6 +542,7 @@ describe('RFC-437 —— 入站绑定的结果映射', () => {
           results.push(await request.readBody(limit))
           return { kind: 'not-found' }
         },
+        replaySpooled: async () => ({ kind: 'not-found' }),
       },
     })
     await app.request('/webhooks/gitlab/t', { method: 'POST', body: 'hello' })
@@ -560,6 +566,8 @@ describe('RFC-437 —— 入站绑定的结果映射', () => {
     const persistence = {} as unknown as WebhookIngressPersistence
     expect(
       composeWebhookIngressTransport({
+        work: createApplicationWork().work,
+        spool: memoryWebhookDeliverySpool(),
         webhookIngressPersistence: persistence,
         crewStationEvents: null,
       }).receiver,
@@ -637,6 +645,7 @@ function replayFixture(
     },
   } as unknown as WebhookDeliveryRuntime
   const replay = createWebhookDeliveryReplay({
+    work: createApplicationWork().work,
     runtime,
     events: {
       async observe(observation) {
@@ -803,18 +812,21 @@ describe('RFC-437 —— 重放可用性', () => {
     } as unknown as WebhookDispatcher
     expect(
       composeWebhookDeliveryReplay({
+        work: createApplicationWork().work,
         webhookDeliveryRuntime: RUNTIME,
         webhookDispatcher: eventCenterCapable,
       }),
     ).toBeUndefined()
     expect(
       composeWebhookDeliveryReplay({
+        work: createApplicationWork().work,
         webhookDeliveryRuntime: RUNTIME,
         digitalEmployeeEventCenter: EVENT_CENTER,
       }),
     ).toBeUndefined()
     expect(
       composeWebhookDeliveryReplay({
+        work: createApplicationWork().work,
         webhookDeliveryRuntime: RUNTIME,
         digitalEmployeeEventCenter: EVENT_CENTER,
         webhookDispatcher: legacyOnly,
@@ -822,6 +834,7 @@ describe('RFC-437 —— 重放可用性', () => {
     ).toBeUndefined()
     expect(
       composeWebhookDeliveryReplay({
+        work: createApplicationWork().work,
         webhookDeliveryRuntime: RUNTIME,
         digitalEmployeeEventCenter: EVENT_CENTER,
         webhookDispatcher: eventCenterCapable,

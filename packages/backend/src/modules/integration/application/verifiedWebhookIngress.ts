@@ -44,13 +44,17 @@ export function createVerifiedWebhookIngress(
         throw error
       }
       for (const eventDeliveryId of published.deliveryIds) {
-        void deps.events.notify(eventDeliveryId).catch((error: unknown) => {
-          log.error('event notification delivery failed', {
-            deliveryId,
-            eventDeliveryId,
-            error: String(error),
+        // RFC-712: admitted, so a provider switch drains it; skipped while closed (the row stays pending and the
+        // serving application's event-center handle delivers it).
+        void deps.work
+          .run('event-notify', async () => await deps.events.notify(eventDeliveryId))
+          .catch((error: unknown) => {
+            log.error('event notification delivery failed', {
+              deliveryId,
+              eventDeliveryId,
+              error: String(error),
+            })
           })
-        })
       }
       await deps.audit.mark({
         deliveryId,
@@ -63,16 +67,24 @@ export function createVerifiedWebhookIngress(
         return { deliveryId, status: 'duplicate', attemptCount: insert.attemptCount }
       }
       if (input.event.mrIid !== undefined) {
-        try {
-          void deps.events.nudge()
-        } catch (error) {
-          log.warn('digital employee event observer nudge failed', {
-            deliveryId,
-            error: String(error),
+        // RFC-712: the nudge writes the observer's next run; admitted like the notifications, and no longer an
+        // unhandled rejection when it fails.
+        void deps.work
+          .run('event-notify', async () => await deps.events.nudge())
+          .catch((error: unknown) => {
+            log.warn('digital employee event observer nudge failed', {
+              deliveryId,
+              error: String(error),
+            })
           })
-        }
       }
-      void deps.audit.touchEndpointLastDelivery(input.endpointId, deps.now()).catch(() => {})
+      const touchedAt = deps.now()
+      void deps.work
+        .run(
+          'webhook-ingress',
+          async () => await deps.audit.touchEndpointLastDelivery(input.endpointId, touchedAt),
+        )
+        .catch(() => {})
       return { deliveryId, status: 'received' }
     },
   } satisfies VerifiedWebhookIngressCommands)

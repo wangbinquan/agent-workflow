@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
 import {
   composeDaemonApplication,
@@ -109,6 +109,8 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
     >['workflowExactOperationHook']
     /** Configuration fields written before finite application initialization. */
     readonly config?: Readonly<Record<string, unknown>>
+    /** RFC-712: the source write window a provider-switch case wires to its migration admission. */
+    readonly sourceWriteWindow?: DaemonApplicationInput['sourceWriteWindow']
   }
 
 export interface ProviderHttpApplication extends Pick<
@@ -121,6 +123,7 @@ export interface ProviderHttpApplication extends Pick<
   | 'lifecycleSteps'
   | 'webSocket'
   | 'realtimeTopics'
+  | 'applicationWork'
 > {
   readonly appHome: string
   readonly secretBox: SecretBox
@@ -394,7 +397,7 @@ export async function createProviderHttpApplicationFromBinding(
       log: createLogger('daemon'),
       applicationConfiguration,
       taskLaunchConfiguration,
-      sourceWriteWindow: ALWAYS_WRITABLE_DATABASE_SOURCE,
+      sourceWriteWindow: input.sourceWriteWindow ?? ALWAYS_WRITABLE_DATABASE_SOURCE,
       testSeams: {
         buildScheduleLaunch,
         schedulerDriver,
@@ -422,6 +425,8 @@ export async function createProviderHttpApplicationFromBinding(
       webSocket: application.webSocket,
       // RFC-668: the application's realtime topics (its publishers and its channel table share them).
       realtimeTopics: application.realtimeTopics,
+      // RFC-712: the application's work admission (a provider-switch case closes and drains it).
+      applicationWork: application.applicationWork,
       appHome,
       secretBox,
       core,

@@ -100,6 +100,11 @@ export function mountWebhookIngressRoutes(
           return c.json({ deliveryId: outcome.deliveryId, status: 'ignored' })
         case 'accepted':
           return c.json(outcome.receipt)
+        case 'deferred':
+          // RFC-712: a provider switch is freezing the database; the verified delivery is spooled and recorded once
+          // an application serves again. 200, like every "the platform decided" answer: a code host does not
+          // redeliver, and GitLab disables a hook that keeps answering 4xx / 5xx.
+          return c.json({ status: 'deferred' })
       }
     },
   )

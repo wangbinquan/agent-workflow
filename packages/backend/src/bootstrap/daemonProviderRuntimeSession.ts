@@ -11,6 +11,7 @@ import type {
 } from './daemonProviderSession'
 
 import { createLogger } from '@/platform/logging/logger'
+import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 
 const log = createLogger('daemon-runtime')
 
@@ -124,6 +125,11 @@ export interface CreateDaemonProviderRuntimeSessionInput<
   readonly generationId: string
   readonly runtime: DaemonProviderRuntimePayload<UpgradeServer, WebSocketHandlers>
   readonly admission: DaemonProviderRuntimeAdmission
+  /**
+   * RFC-712: the application's work admission — the third admission pair beside writers and WebSockets. Closed with
+   * them (at creation, on pause and close), reopened by `resume` after every handle has started.
+   */
+  readonly applicationWork: ApplicationWorkControl
   /** Started first and stopped after all background writers. */
   readonly runtimeFactories?: readonly DaemonProviderRuntimeHandleFactory[]
   /** Started after runtime services and therefore stopped first. */
@@ -131,6 +137,8 @@ export interface CreateDaemonProviderRuntimeSessionInput<
   /** Executed in declaration order after every handle has drained. */
   readonly providerCloseParticipants?: readonly DaemonProviderCloseParticipant[]
   readonly readyOnResume?: boolean
+  /** RFC-712 (I-19): awaited by `pause` before it freezes — the detached boot steps' writes settle first. */
+  readonly beforePause?: () => MaybePromise<void>
   readonly beforeClose?: (reason: 'provider-switch' | 'daemon-shutdown') => MaybePromise<void>
   readonly bootSteps?: () => readonly DaemonBootStepReceipt[]
   readonly postReady?: () => Promise<void>
@@ -243,6 +251,8 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
 
   const closeAdmissions = async (): Promise<unknown[]> => {
     const failures: unknown[] = []
+    // RFC-712: synchronous and idempotent; the provider-switch freeze has usually closed it already.
+    input.applicationWork.close()
     if (writerAdmissionMayBeOpen) {
       try {
         await input.admission.closeWriterAdmission()
@@ -427,6 +437,19 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
         ? Promise.resolve()
         : (input.postReady?.() ?? Promise.resolve()),
 
+    closeApplicationWork() {
+      input.applicationWork.close()
+    },
+
+    drainApplicationWork(deadline) {
+      return input.applicationWork.drain(deadline)
+    },
+
+    reopenApplicationWork() {
+      // Only a running session admits work; a frozen one reopens it in `resume`, after its handles start.
+      if (phase === 'running') input.applicationWork.reopen()
+    },
+
     pause(lifecycleInput) {
       return serialize(async () => {
         assertLifecycleMatches(lifecycleInput)
@@ -436,6 +459,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
             `cannot pause daemon provider runtime while ${phase}`,
           )
         }
+        await input.beforePause?.()
         const failures = await freezeRuntime()
         phase = 'frozen'
         if (failures.length > 0) {
@@ -483,6 +507,8 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
           }
           webSocketAdmissionMayBeOpen = true
           await input.admission.openWebSocketAdmission()
+          // RFC-712: before the HTTP gate, so the first admitted request's after-response work is admitted too.
+          input.applicationWork.reopen()
           writerAdmissionMayBeOpen = true
           await input.admission.openWriterAdmission()
           phase = 'running'

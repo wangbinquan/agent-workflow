@@ -14,6 +14,7 @@
 //
 // Two layers are locked here: the gate's own seal/pause algebra, and the
 // consequence at the session boundary (the provider still closes).
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -112,6 +113,7 @@ describe('RFC-349 shutdown seals task execution before the provider session clos
         websocketHandlers: Object.freeze({ open: () => undefined }),
       },
       admission: admission(),
+      applicationWork: createApplicationWork().control,
       backgroundWriterFactories: [taskExecutionHandle],
       providerCloseParticipants: [closeParticipant],
       shutdownIdentity: () => {

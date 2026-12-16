@@ -4,6 +4,8 @@
 // createWebhookDispatcher），只在 launch 处注入 fake（落真 tasks 行）。
 // 锁「HTTP 入站（HMAC 验签 + 事件头判别）→ 真 dispatcher → 任务归属列」
 // 这条 GitHub 形态的接线，含同 PR 二发 supersede。
+import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -148,6 +150,8 @@ async function seedFixture(providerHarness: ProviderHarness) {
   mountWebhookIngressRoutes(
     app,
     composeWebhookIngressTransport({
+      work: createApplicationWork().work,
+      spool: memoryWebhookDeliverySpool(),
       webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
       crewStationEvents: null,
       secretBox: box,

@@ -94,6 +94,11 @@ export interface McpToolDef<N extends string = string> {
   readonly operations: McpOperationRefs
   /** RFC-344 — the closed set of operations the tool may invoke; derived from `operations` for a named tool. */
   readonly binding: McpOperationBinding
+  /**
+   * RFC-712 — a read-only long poll (`watch_task`): the application's work admission aborts its signal when a provider
+   * switch closes it, and the tool returns early. Every other tool is drained instead.
+   */
+  readonly longPoll?: true
 }
 
 /** RFC-672 — what an owner writes for one named tool. */
@@ -112,6 +117,8 @@ export interface McpToolSpec<N extends string, R extends McpOperationRefs> {
   /** The owner's operation refs, keyed by the handle names the handler calls. */
   readonly operations: R
   readonly handler: (args: Record<string, unknown>, ctx: McpToolContext<R>) => Promise<unknown>
+  /** RFC-712 — see `McpToolDef.longPoll`; only a read-only tool that honours `ctx.signal` may declare it. */
+  readonly longPoll?: true
 }
 
 /** RFC-672 — one named tool from its owner's spec; the binding is derived from the refs it names. */
@@ -138,6 +145,7 @@ export function defineMcpTool<const N extends string, const R extends McpOperati
     operations: Object.freeze({ ...spec.operations }),
     binding,
     handler: spec.handler as McpToolDef['handler'],
+    ...(spec.longPoll === true ? { longPoll: true as const } : {}),
   })
 }
 

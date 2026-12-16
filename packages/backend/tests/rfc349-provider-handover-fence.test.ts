@@ -21,6 +21,8 @@
 //   3. `/api/maintenance/status` 是运维盯迁移用的端点，必须豁免维护门——它自己
 //      不碰数据库，拦了只是让调用方在最需要看的窗口里瞎掉。
 
+import { fakeAdmissionApplicationWork } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -68,6 +70,7 @@ async function testSession(
       websocketHandlers,
     },
     admission: noOpAdmission,
+    applicationWork: createApplicationWork().control,
     shutdownIdentity() {},
     closeProvider() {},
   })
@@ -188,6 +191,7 @@ describe('RFC-349 provider handover fence', () => {
 
   test('the maintenance status endpoint stays reachable while the source is frozen', async () => {
     const admission = createDatabaseMigrationDaemonAdmission({
+      ...fakeAdmissionApplicationWork(),
       pauseBackgroundWriters: async () => {},
       switchProviderComposition: async () => {},
       resumeBackgroundWriters: async () => {},

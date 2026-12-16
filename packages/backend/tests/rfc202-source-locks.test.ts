@@ -45,7 +45,12 @@ describe('RFC-202 source locks', () => {
 
   test('runner persists shutdown-aborted node_runs as interrupted (resume rollback eligibility)', () => {
     const src = readTaskAgentSources()
-    expect(src).toContain('DAEMON_SHUTDOWN_ABORT_REASON')
+    // RFC-712: every daemon-level interruption (shutdown, provider-session pause or close) — the script node's
+    // criterion; before it only `daemon-shutdown` was, and a provider switch left agent nodes `canceled`.
+    expect(src).toContain(
+      "status === 'canceled' && isDaemonInterruptionAbortReason(opts.signal?.reason)",
+    )
+    expect(src).not.toContain('opts.signal?.reason === DAEMON_SHUTDOWN_ABORT_REASON')
     expect(src).toMatch(/persistedStatus\s*=/)
     // resume's rollback-target selection only covers failed/interrupted; a
     // 'canceled' row would be revived WITHOUT rollback (dirty worktree).

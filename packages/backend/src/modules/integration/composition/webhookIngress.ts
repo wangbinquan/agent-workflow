@@ -25,8 +25,18 @@ import { createWebhookDeliveryPersistence } from '../infrastructure/webhookDeliv
 import { createWebhookDeliveryQueries } from '../infrastructure/webhookDeliveryQueries'
 import { createWebhookEndpointAdministration } from '../infrastructure/webhookEndpointAdministration'
 import type { MrTerminalControl } from '../application/ports/mrTerminalControl'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
+import type { WebhookDeliverySpool } from '../application/ports/webhookDeliverySpool'
+import { createWebhookSpoolReplay } from '../application/webhookSpoolReplay'
+import { createLocalWebhookDeliverySpool } from '../infrastructure/local/webhookDeliverySpool'
 
 export type { WebhookDeliveryRuntime }
+export type { WebhookSpoolReplay } from '../application/webhookSpoolReplay'
+
+/** RFC-712: the host-level webhook spool under the application home (the switch's source and candidate share it). */
+export function composeLocalWebhookDeliverySpool(appHome: string): WebhookDeliverySpool {
+  return createLocalWebhookDeliverySpool(appHome)
+}
 
 export function composeWebhookIngressPersistence(
   persistence: WebhookIngressPersistence,
@@ -76,6 +86,10 @@ export function composeWebhookIngressTransport(input: {
   readonly webhookTerminalControl?: MrTerminalControl
   /** RFC-437：入站接收的限流器；缺省按两档默认速率新建（用例注入假时钟时传入）。 */
   readonly limiters?: WebhookRateLimiters
+  /** RFC-712: the application's work admission — the recording and its detached effects run through it. */
+  readonly work: ApplicationWork
+  /** RFC-712: where a verified delivery waits while the admission is closed. */
+  readonly spool: WebhookDeliverySpool
 }) {
   const eventCenter = input.digitalEmployeeEventCenter
   const enabled =
@@ -100,24 +114,30 @@ export function composeWebhookIngressTransport(input: {
           },
           wakeTerminalControl: (effectId) => input.webhookTerminalControl?.wake(effectId),
           now: () => Date.now(),
+          work: input.work,
         })
   const secretBox = input.secretBox
+  // RFC-437：入站接收用例。装配缺件（无密钥箱或无已验证接收）时不构造，绑定随之不挂载入站面——
+  // 对齐 OIDC 的自我跳过惯例：管理面会以显式错误提示，而不是留一个必 500 的公开路由。
+  const receiver =
+    secretBox === undefined || verifiedIngress === undefined
+      ? undefined
+      : createCodeHostWebhookReceiver({
+          persistence: input.webhookIngressPersistence,
+          unseal: (secretEnc) => secretBox.unseal(secretEnc),
+          verifiedIngress,
+          limiters: input.limiters ?? createWebhookRateLimiters(),
+          work: input.work,
+          spool: input.spool,
+        })
   return Object.freeze({
     webhookIngressPersistence: input.webhookIngressPersistence,
     crewStationEvents: input.crewStationEvents,
     secretBox,
     verifiedIngress,
-    // RFC-437：入站接收用例。装配缺件（无密钥箱或无已验证接收）时不构造，绑定随之不挂载入站面——
-    // 对齐 OIDC 的自我跳过惯例：管理面会以显式错误提示，而不是留一个必 500 的公开路由。
-    receiver:
-      secretBox === undefined || verifiedIngress === undefined
-        ? undefined
-        : createCodeHostWebhookReceiver({
-            persistence: input.webhookIngressPersistence,
-            unseal: (secretEnc) => secretBox.unseal(secretEnc),
-            verifiedIngress,
-            limiters: input.limiters ?? createWebhookRateLimiters(),
-          }),
+    receiver,
+    // RFC-712: the spool's replay through this ingress, run by the application's `webhook-spool-replay` handle.
+    spoolReplay: createWebhookSpoolReplay({ spool: input.spool, receiver, work: input.work }),
   })
 }
 
@@ -130,6 +150,8 @@ export function composeWebhookDeliveryReplay(input: {
   readonly digitalEmployeeEventCenter?: WebhookIngressEventCenter
   readonly webhookDispatcher?: WebhookDispatcher
   readonly webhookTerminalControl?: MrTerminalControl
+  /** RFC-712: the replay's event notifications run through the application's work admission. */
+  readonly work: ApplicationWork
 }): WebhookDeliveryReplay | undefined {
   const eventCenter = input.digitalEmployeeEventCenter
   if (
@@ -147,5 +169,6 @@ export function composeWebhookDeliveryReplay(input: {
     },
     wakeTerminalControl: (effectId) => input.webhookTerminalControl?.wake(effectId),
     now: () => Date.now(),
+    work: input.work,
   })
 }

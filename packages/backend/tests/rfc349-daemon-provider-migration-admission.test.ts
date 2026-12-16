@@ -1,3 +1,4 @@
+import { fakeSessionApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 
 import { createDaemonProviderMigrationAdmission } from '../src/bootstrap/daemonProviderMigrationAdmission'
@@ -31,6 +32,7 @@ function session(
   return Object.freeze({
     provider,
     generationId,
+    ...fakeSessionApplicationWork(),
     async pause(lifecycleInput: DaemonProviderSessionLifecycleInput) {
       events.push(`pause:${provider}:${lifecycleInput.operationId}`)
       input.onPause?.()
@@ -162,11 +164,8 @@ describe('RFC-349 daemon provider migration admission bridge', () => {
 
   test('drains admitted business work and returns 503 to new work while frozen', async () => {
     const events: string[] = []
-    const pauseObserved = deferred<void>()
     const active = deferred<Response>()
-    const sqlite = session('sqlite', 'sqlite-1', events, {
-      onPause: () => pauseObserved.resolve(),
-    })
+    const sqlite = session('sqlite', 'sqlite-1', events)
     const controller = createDaemonProviderSessionController({
       initial: sqlite,
       factory: { create: async (input) => session(input.provider, input.generationId, events) },
@@ -182,8 +181,10 @@ describe('RFC-349 daemon provider migration admission bridge', () => {
       sourceGenerationId: 'sqlite-1',
       timeoutMs: 1_000,
     })
-    await pauseObserved.promise
+    await Promise.resolve()
     expect(bridge.live()).toMatchObject({ phase: 'draining', activeBusinessRequests: 1 })
+    // RFC-712: the background writers pause only after the admitted requests have drained.
+    expect(events).toEqual([])
 
     const rejected = await bridge.runBusinessRequest(
       new Request('http://localhost/api/tasks/new', { method: 'POST' }),
@@ -203,6 +204,7 @@ describe('RFC-349 daemon provider migration admission bridge', () => {
     expect((await activeRequest).status).toBe(200)
     await freezing
     expect(bridge.live()).toMatchObject({ phase: 'frozen', activeBusinessRequests: 0 })
+    expect(events).toEqual(['pause:sqlite:op-1'])
 
     await bridge.migration.reopenSqlite({
       operationId: 'op-1',
@@ -253,6 +255,7 @@ describe('RFC-349 daemon provider migration admission bridge', () => {
     const sqlite: TestSession = Object.freeze({
       provider: 'sqlite',
       generationId: 'sqlite-1',
+      ...fakeSessionApplicationWork(),
       async pause() {},
       async resume() {},
       async close() {

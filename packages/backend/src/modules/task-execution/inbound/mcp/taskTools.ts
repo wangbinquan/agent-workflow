@@ -199,6 +199,8 @@ const TASK_TOOLS = [
     inputSchema: { id: taskId },
     binding: 'composite',
     operations: { taskGet: TASK_OPERATION_REFS.taskGet },
+    // RFC-712: read-only; a provider switch's freeze aborts it and it returns the latest snapshot early.
+    longPoll: true,
     handler: async (args, ctx) => watchTask(String(args.id), ctx),
   }),
   defineMcpTool({

@@ -1,4 +1,5 @@
 import type { EventObservationInput } from '@/modules/event-center/public/types'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { VerifiedWebhookDeliveryInput } from '../acceptVerifiedWebhookDelivery'
 import type { VerifiedWebhookDeliveryPersistencePort } from './verifiedWebhookDeliveryPersistence'
 import type { WebhookDeliveryPersistencePort } from './webhookDeliveryPersistence'
@@ -16,6 +17,12 @@ export interface VerifiedWebhookIngressDependencies {
   }
   readonly wakeTerminalControl: (effectId: string | null) => void
   readonly now: () => number
+  /**
+   * RFC-712: the application's work admission. The detached effects after the recording (the event notifications,
+   * the observer nudge, the endpoint's last-delivery stamp) run through it, so a provider switch drains them; while it
+   * is closed they are skipped (the event center's handle delivers the durable notification rows).
+   */
+  readonly work: ApplicationWork
 }
 
 export type VerifiedWebhookIngressReceipt =

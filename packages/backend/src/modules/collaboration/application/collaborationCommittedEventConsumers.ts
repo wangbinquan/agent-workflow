@@ -79,8 +79,10 @@ export function createCollaborationDurableConsumerDefinitions(input: {
       eventTypes: COLLABORATION_COMMITTED_EVENT_TYPES,
       deliveryClass: 'critical',
       settle: 'durable-effect-recorded',
-      handle(value) {
-        input.events.observe(
+      async handle(value) {
+        // RFC-712 (I-18): awaited — `durable-effect-recorded` promises the observation row exists when the
+        // dispatcher accepts, and a provider switch's pause drains the dispatcher only up to that accept.
+        await input.events.observe(
           collaborationCommittedObservation(decodeCollaborationCommittedEvent(value)),
         )
       },

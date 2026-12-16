@@ -23,7 +23,13 @@ export interface DaemonProviderMigrationAdmission {
 
 export type DaemonProviderMigrationLifecycle = Pick<
   DaemonProviderSessionController<ManagedDaemonProviderSession>,
-  'pauseBackgroundWriters' | 'switchProviderComposition' | 'resumeBackgroundWriters' | 'stop'
+  | 'closeApplicationWork'
+  | 'drainApplicationWork'
+  | 'reopenApplicationWork'
+  | 'pauseBackgroundWriters'
+  | 'switchProviderComposition'
+  | 'resumeBackgroundWriters'
+  | 'stop'
 >
 
 export interface DaemonProviderMigrationInitialGeneration {
@@ -67,6 +73,12 @@ export function createDaemonProviderMigrationAdmission<
   const admission = (input.createAdmission ?? createDatabaseMigrationDaemonAdmission)({
     initialProvider: initial.provider,
     initialGenerationId: initial.generationId,
+    // RFC-712: the serving application's work admission — closed and drained before the background writers pause.
+    closeApplicationWork: (lifecycleInput) => input.controller.closeApplicationWork(lifecycleInput),
+    drainApplicationWork: ({ deadline, ...lifecycleInput }) =>
+      input.controller.drainApplicationWork(lifecycleInput, deadline),
+    reopenApplicationWork: (lifecycleInput) =>
+      input.controller.reopenApplicationWork(lifecycleInput),
     pauseBackgroundWriters: (lifecycleInput) =>
       input.controller.pauseBackgroundWriters(lifecycleInput),
     switchProviderComposition: (lifecycleInput) =>

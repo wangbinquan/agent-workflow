@@ -1,3 +1,4 @@
+import { fakeSessionApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -23,6 +24,7 @@ function session(
     provider,
     generationId,
     events,
+    ...fakeSessionApplicationWork(),
     async pause(lifecycleInput: DaemonProviderSessionLifecycleInput) {
       events.push(`pause:${provider}:${lifecycleInput.operationId}`)
     },

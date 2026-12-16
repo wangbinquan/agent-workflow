@@ -1,5 +1,25 @@
 import { describe, expect, test } from 'bun:test'
 import { createDatabaseMigrationDaemonAdmission } from '@/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission'
+import { createApplicationWork } from '@/platform/background/applicationWork'
+
+/**
+ * RFC-712: the application work steps of the freeze, recorded beside the writer callbacks. `work` is the serving
+ * application's admission (a fresh one per case unless the case wants to hold work in it).
+ */
+function applicationWorkSteps(calls: string[], work = createApplicationWork()) {
+  return {
+    closeApplicationWork: () => {
+      calls.push('close-work')
+      work.control.close()
+    },
+    drainApplicationWork: ({ deadline }: { readonly deadline: number }) =>
+      work.control.drain(deadline),
+    reopenApplicationWork: () => {
+      calls.push('reopen-work')
+      work.control.reopen()
+    },
+  }
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -15,6 +35,7 @@ describe('RFC-349 daemon database admission', () => {
     const controller = createDatabaseMigrationDaemonAdmission({
       initialProvider: 'sqlite',
       initialGenerationId: 'dbg_sqlite_01',
+      ...applicationWorkSteps(calls),
       pauseBackgroundWriters: async ({ provider }) => {
         calls.push(`pause:${provider}`)
       },
@@ -74,6 +95,7 @@ describe('RFC-349 daemon database admission', () => {
       operationId: null,
     })
     expect(calls).toEqual([
+      'close-work',
       'pause:sqlite',
       'switch:postgresql:dbg_postgresql_01',
       'resume:postgresql',
@@ -85,6 +107,7 @@ describe('RFC-349 daemon database admission', () => {
     const controller = createDatabaseMigrationDaemonAdmission({
       initialProvider: 'postgresql',
       initialGenerationId: 'dbg_postgresql_02',
+      ...applicationWorkSteps(calls),
       pauseBackgroundWriters: async ({ provider }) => {
         calls.push(`pause:${provider}`)
       },
@@ -110,7 +133,12 @@ describe('RFC-349 daemon database admission', () => {
       provider: 'sqlite',
       generationId: 'dbg_sqlite_02',
     })
-    expect(calls).toEqual(['pause:postgresql', 'switch:sqlite:dbg_sqlite_02', 'resume:sqlite'])
+    expect(calls).toEqual([
+      'close-work',
+      'pause:postgresql',
+      'switch:sqlite:dbg_sqlite_02',
+      'resume:sqlite',
+    ])
   })
 
   test('a partially successful provider switch is conservatively rebuilt as SQLite', async () => {
@@ -119,6 +147,7 @@ describe('RFC-349 daemon database admission', () => {
     const controller = createDatabaseMigrationDaemonAdmission({
       initialProvider: 'sqlite',
       initialGenerationId: 'dbg_sqlite_partial_01',
+      ...applicationWorkSteps(calls),
       pauseBackgroundWriters: async ({ provider }) => {
         calls.push(`pause:${provider}`)
       },
@@ -161,6 +190,7 @@ describe('RFC-349 daemon database admission', () => {
       generationId: 'dbg_sqlite_partial_01',
     })
     expect(calls).toEqual([
+      'close-work',
       'pause:sqlite',
       'switch:postgresql:dbg_postgresql_partial_01',
       'switch:sqlite:dbg_sqlite_partial_01',
@@ -173,6 +203,7 @@ describe('RFC-349 daemon database admission', () => {
     const controller = createDatabaseMigrationDaemonAdmission({
       initialProvider: 'sqlite',
       initialGenerationId: 'dbg_sqlite_03',
+      ...applicationWorkSteps(calls),
       pauseBackgroundWriters: async () => {
         calls.push('pause')
       },
@@ -195,9 +226,13 @@ describe('RFC-349 daemon database admission', () => {
         sourceGenerationId: 'dbg_sqlite_03',
         timeoutMs: 5,
       }),
-    ).rejects.toMatchObject({ code: 'database-admission-drain-timeout' })
+    ).rejects.toMatchObject({
+      code: 'database-admission-drain-timeout',
+      details: { activeBusinessRequests: 1, applicationWork: {} },
+    })
     expect(controller.live()).toMatchObject({ phase: 'open', provider: 'sqlite' })
-    expect(calls).toEqual(['pause', 'resume'])
+    // RFC-712: the drain failed before anything paused — the work admission reopens, no session resume runs.
+    expect(calls).toEqual(['close-work', 'reopen-work'])
     active.resolve(new Response('complete'))
     await request
   })
@@ -206,6 +241,7 @@ describe('RFC-349 daemon database admission', () => {
     const controller = createDatabaseMigrationDaemonAdmission({
       initialProvider: 'sqlite',
       initialGenerationId: 'dbg_sqlite_04',
+      ...applicationWorkSteps([]),
       pauseBackgroundWriters: async () => undefined,
       switchProviderComposition: async () => undefined,
       resumeBackgroundWriters: async () => undefined,
@@ -235,6 +271,7 @@ describe('RFC-349 daemon database admission', () => {
     const controller = createDatabaseMigrationDaemonAdmission({
       initialProvider: 'sqlite',
       initialGenerationId: 'dbg_sqlite_05',
+      ...applicationWorkSteps(calls),
       pauseBackgroundWriters: async () => {
         calls.push('pause')
       },
@@ -259,7 +296,8 @@ describe('RFC-349 daemon database admission', () => {
     controller.stop()
     await expect(freezing).rejects.toMatchObject({ code: 'database-admission-stopped' })
     expect(controller.live().phase).toBe('stopped')
-    expect(calls).toEqual(['pause'])
+    // RFC-712: the drain runs before the pause, so a stop during it pauses nothing and reopens nothing.
+    expect(calls).toEqual(['close-work'])
     active.resolve(new Response('complete'))
     await request
   })

@@ -11,10 +11,10 @@ import {
   createIdentityAccessRuntime,
   createTokenCallAudit,
   type AuthRuntime,
-  type DatabaseSourceWriteWindow,
   type IdentityAccessRuntime,
   type TokenCallAuditParticipant,
 } from '@/modules/identity-access/composition'
+import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,

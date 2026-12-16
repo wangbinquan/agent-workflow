@@ -5,7 +5,9 @@ import { supportsProviderMove } from '@/platform/persistence/migrationSupport'
 // while this state machine owns the no-new-work + bounded-drain invariant.
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
+import type { ApplicationWorkDrain } from '@/platform/contracts/applicationWork'
 import type { DatabaseMigrationAdmissionPort } from '../application/databaseMigrationRunner'
+import { isDatabaseMaintenanceControlRequest } from '../domain/maintenanceControlRequest'
 
 export type DatabaseAdmissionProvider = DatabaseProvider
 export type DatabaseAdmissionPhase =
@@ -24,9 +26,26 @@ export interface DatabaseMigrationDaemonAdmissionLiveState {
   readonly activeBusinessRequests: number
 }
 
+export interface DatabaseAdmissionLifecycleInput {
+  readonly operationId: string
+  readonly provider: DatabaseAdmissionProvider
+  readonly generationId: string
+}
+
 export interface DatabaseMigrationDaemonAdmissionOptions {
   readonly initialProvider: DatabaseAdmissionProvider
   readonly initialGenerationId: string
+  /**
+   * RFC-712: refuse new work on the serving application's work admission and abort its abortable kinds (read-only
+   * long polls). Called right after new business requests are refused, before anything drains.
+   */
+  readonly closeApplicationWork: (input: DatabaseAdmissionLifecycleInput) => void | Promise<void>
+  /** RFC-712: wait for the work that admission admitted, until the freeze's one drain deadline. */
+  readonly drainApplicationWork: (
+    input: DatabaseAdmissionLifecycleInput & { readonly deadline: number },
+  ) => Promise<ApplicationWorkDrain>
+  /** RFC-712: admit application work again — a freeze that failed before any background writer was paused. */
+  readonly reopenApplicationWork: (input: DatabaseAdmissionLifecycleInput) => void | Promise<void>
   /** Fence and drain scheduler/worker/outbox/apply/WS writers. */
   readonly pauseBackgroundWriters: (input: {
     readonly operationId: string
@@ -47,6 +66,14 @@ export interface DatabaseMigrationDaemonAdmissionOptions {
   }) => Promise<void>
   readonly setTimer?: (fn: () => void, ms: number) => unknown
   readonly clearTimer?: (handle: unknown) => void
+  /** Epoch milliseconds; the freeze's drain deadline is `now() + timeoutMs`. */
+  readonly now?: () => number
+}
+
+/** RFC-712: what was still in flight when the freeze's drain deadline passed. */
+export interface DatabaseAdmissionDrainTimeoutDetails {
+  readonly activeBusinessRequests: number
+  readonly applicationWork: Readonly<Record<string, number>>
 }
 
 export interface DatabaseMigrationDaemonAdmission {
@@ -64,25 +91,19 @@ export class DatabaseMigrationDaemonAdmissionError extends Error {
       | 'database-admission-drain-timeout'
       | 'database-admission-stopped',
     message: string,
+    /** RFC-712: present on `database-admission-drain-timeout`. */
+    public readonly details?: DatabaseAdmissionDrainTimeoutDetails,
   ) {
     super(message)
     this.name = 'DatabaseMigrationDaemonAdmissionError'
   }
 }
 
-function isMigrationControlRequest(request: Request): boolean {
-  const path = new URL(request.url).pathname
-  return (
-    path === '/api/database' ||
-    path.startsWith('/api/database/') ||
-    path === '/api/health' ||
-    // The endpoint an operator (and the RFC-349 evidence run) watches a
-    // migration through. It reads an in-memory maintenance projection plus
-    // in-memory pool telemetry — no database work of its own — so refusing it
-    // only blinds the caller during the exact window it exists to describe.
-    path === '/api/maintenance/status' ||
-    (!path.startsWith('/api/') && !path.startsWith('/ws/'))
-  )
+function describeInFlight(details: DatabaseAdmissionDrainTimeoutDetails): string {
+  const work = Object.entries(details.applicationWork)
+    .map(([kind, count]) => `${kind}=${count}`)
+    .join(', ')
+  return `${details.activeBusinessRequests} business request(s), application work {${work}}`
 }
 
 function maintenanceResponse(): Response {
@@ -102,6 +123,7 @@ export function createDatabaseMigrationDaemonAdmission(
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer =
     options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  const now = options.now ?? Date.now
 
   let phase: DatabaseAdmissionPhase = 'open'
   let stopped = false
@@ -134,24 +156,23 @@ export function createDatabaseMigrationDaemonAdmission(
     }
   }
 
-  const waitForBusinessDrain = async (timeoutMs: number): Promise<void> => {
-    if (activeBusinessRequests === 0) return
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimer(() => {
-        if (drainResolve === finish) drainResolve = null
-        drainAbort = null
-        reject(
-          new DatabaseMigrationDaemonAdmissionError(
-            'database-admission-drain-timeout',
-            `database business request drain exceeded ${timeoutMs}ms`,
-          ),
-        )
-      }, timeoutMs)
+  /** Resolves `true` once no admitted business request is in flight, `false` at the deadline. */
+  const waitForBusinessDrain = async (deadline: number): Promise<boolean> => {
+    if (activeBusinessRequests === 0) return true
+    return await new Promise<boolean>((resolve, reject) => {
+      const timer = setTimer(
+        () => {
+          if (drainResolve === finish) drainResolve = null
+          drainAbort = null
+          resolve(activeBusinessRequests === 0)
+        },
+        Math.max(0, deadline - now()),
+      )
       const finish = (): void => {
         clearTimer(timer)
         if (drainResolve === finish) drainResolve = null
         drainAbort = null
-        resolve()
+        resolve(true)
       }
       drainAbort = (error) => {
         clearTimer(timer)
@@ -167,6 +188,24 @@ export function createDatabaseMigrationDaemonAdmission(
     phase = 'recovering'
     try {
       await options.resumeBackgroundWriters({
+        operationId: candidateOperationId,
+        provider,
+        generationId,
+      })
+    } finally {
+      phase = 'open'
+      operationId = null
+    }
+  }
+
+  /**
+   * RFC-712: the drain failed before any background writer was paused. Nothing stopped, so nothing is resumed (a
+   * session `resume` would restart handles that are still running); only the application work admission reopens.
+   */
+  const reopenAfterFailedDrain = async (candidateOperationId: string): Promise<void> => {
+    phase = 'recovering'
+    try {
+      await options.reopenApplicationWork({
         operationId: candidateOperationId,
         provider,
         generationId,
@@ -200,21 +239,46 @@ export function createDatabaseMigrationDaemonAdmission(
       )
     }
 
+    // RFC-712 (design §2.2): refuse new business requests (phase `draining`), close the application's work admission,
+    // wait for the admitted requests and work within ONE deadline, and only then pause the background handles. The
+    // old order paused first, so a launch request still in flight hit the paused claim gate after committing its task.
     phase = 'draining'
     operationId = input.operationId
+    const lifecycle: DatabaseAdmissionLifecycleInput = Object.freeze({
+      operationId: input.operationId,
+      provider,
+      generationId,
+    })
     const perform = (async (): Promise<void> => {
+      let pausing = false
       try {
-        await options.pauseBackgroundWriters({
-          operationId: input.operationId,
-          provider,
-          generationId,
-        })
-        await waitForBusinessDrain(input.timeoutMs)
+        await options.closeApplicationWork(lifecycle)
+        const deadline = now() + input.timeoutMs
+        const [businessDrained, work] = await Promise.all([
+          waitForBusinessDrain(deadline),
+          options.drainApplicationWork({ ...lifecycle, deadline }),
+        ])
+        if (!businessDrained || !work.drained) {
+          const details: DatabaseAdmissionDrainTimeoutDetails = Object.freeze({
+            activeBusinessRequests,
+            applicationWork: work.drained ? Object.freeze({}) : work.inFlight,
+          })
+          throw new DatabaseMigrationDaemonAdmissionError(
+            'database-admission-drain-timeout',
+            `database drain exceeded ${input.timeoutMs}ms: ${describeInFlight(details)}`,
+            details,
+          )
+        }
+        assertOperation(input.operationId)
+        // From here a failure may have paused some handles: recovery resumes the session.
+        pausing = true
+        await options.pauseBackgroundWriters(lifecycle)
         assertOperation(input.operationId)
         phase = 'frozen'
       } catch (error) {
         if (stopped) throw error
-        await restoreOpenAfterFailedFreeze(input.operationId)
+        if (pausing) await restoreOpenAfterFailedFreeze(input.operationId)
+        else await reopenAfterFailedDrain(input.operationId)
         throw error
       }
     })()
@@ -310,7 +374,7 @@ export function createDatabaseMigrationDaemonAdmission(
   return Object.freeze({
     migration,
     async runBusinessRequest(request: Request, next: () => Promise<Response>) {
-      if (isMigrationControlRequest(request)) return await next()
+      if (isDatabaseMaintenanceControlRequest(request)) return await next()
       if (phase !== 'open') return maintenanceResponse()
       activeBusinessRequests += 1
       try {

@@ -4,10 +4,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createAuthRuntime, type AuthRuntime } from './application/authRuntime'
-import type {
-  AuthRuntimeOptions,
-  DatabaseSourceWriteWindow,
-} from './application/ports/authPersistence'
+import type { AuthRuntimeOptions } from './application/ports/authPersistence'
+import type { DatabaseSourceWriteWindow } from '@/platform/contracts/databaseSourceWriteWindow'
 import {
   createTokenCallAuditParticipant,
   type TokenCallAuditParticipant,
@@ -345,7 +343,6 @@ export function createOidcProvidersFor(input: {
 }
 
 export type { AuthRuntime } from './application/authRuntime'
-export type { DatabaseSourceWriteWindow } from './application/ports/authPersistence'
 export type { TokenCallAuditParticipant } from './application/tokenCallAudit'
 export { createTokenAuditMaintenanceJobHandlers } from './application/tokenAuditMaintenanceJobs'
 export { hashPassword } from './infrastructure/passwords'

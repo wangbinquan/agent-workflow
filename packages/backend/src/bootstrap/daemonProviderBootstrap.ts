@@ -169,6 +169,19 @@ export async function composeDaemonProviderBootstrap<
     const admission = createDaemonProviderMigrationAdmission({
       initial: input.initial,
       controller: Object.freeze({
+        // RFC-712: the serving session's application work admission (closed and drained before any pause).
+        closeApplicationWork(lifecycle: DaemonProviderSessionLifecycleInput) {
+          readyController().closeApplicationWork(lifecycle)
+        },
+        async drainApplicationWork(
+          lifecycle: DaemonProviderSessionLifecycleInput,
+          deadline: number,
+        ) {
+          return await readyController().drainApplicationWork(lifecycle, deadline)
+        },
+        reopenApplicationWork(lifecycle: DaemonProviderSessionLifecycleInput) {
+          readyController().reopenApplicationWork(lifecycle)
+        },
         async pauseBackgroundWriters(lifecycle: DaemonProviderSessionLifecycleInput) {
           await readyController().pauseBackgroundWriters(lifecycle)
         },

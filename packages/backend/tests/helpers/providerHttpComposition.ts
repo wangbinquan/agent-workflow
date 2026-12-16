@@ -1,3 +1,5 @@
+import { memoryWebhookDeliverySpool } from './applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import {
@@ -79,6 +81,9 @@ export async function createProviderHttpCompositionFixture(
       // application's workspace maintenance invalidates. None of this fixture's users drives call targets.
       const standalone = standaloneSelections({ appHome: application.appHome })
       const http = composeProviderAppComposition({
+        // RFC-712: a work admission and spool of this composed graph's own (none of its users freezes it).
+        applicationWork: createApplicationWork().work,
+        webhookSpool: memoryWebhookDeliverySpool(),
         workspaceQueries: application.runtime.workspaceQueries,
         reviewRuns: application.runtime.reviewRuns,
         reviewChecks: application.runtime.reviewChecks,

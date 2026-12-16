@@ -1,4 +1,5 @@
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
+import type { ApplicationWorkDrain } from '@/platform/contracts/applicationWork'
 // RFC-349 — bootstrap-only lifecycle for a live provider composition.
 //
 // A session is created in a frozen state: HTTP/WS/background writers are not
@@ -17,6 +18,15 @@ export interface DaemonProviderSessionLifecycleInput {
 export interface ManagedDaemonProviderSession {
   readonly provider: DaemonProviderKind
   readonly generationId: string
+  /**
+   * RFC-712: refuse new work on this application's work admission and abort its abortable kinds. Idempotent; the
+   * freeze calls it before anything drains, and `pause` closes it too.
+   */
+  closeApplicationWork(): void
+  /** RFC-712: wait for the work this application's admission admitted, until `deadline` (epoch milliseconds). */
+  drainApplicationWork(deadline: number): Promise<ApplicationWorkDrain>
+  /** RFC-712: admit application work again after a freeze failed before the pause; only while the session runs. */
+  reopenApplicationWork(): void
   /** Stop accepting/producing background work and wait for its writers to drain. */
   pause(input: DaemonProviderSessionLifecycleInput): Promise<void>
   /** Start this already-composed session's background writers. */
@@ -45,6 +55,13 @@ export interface DaemonProviderSessionController<Session extends ManagedDaemonPr
    * the difference between a slightly slow control-plane poll and a 500.
    */
   handover(): Promise<void> | null
+  /** RFC-712: the current session's application work admission (the freeze's first step after refusing requests). */
+  closeApplicationWork(input: DaemonProviderSessionLifecycleInput): void
+  drainApplicationWork(
+    input: DaemonProviderSessionLifecycleInput,
+    deadline: number,
+  ): Promise<ApplicationWorkDrain>
+  reopenApplicationWork(input: DaemonProviderSessionLifecycleInput): void
   pauseBackgroundWriters(input: DaemonProviderSessionLifecycleInput): Promise<void>
   switchProviderComposition(input: DaemonProviderSessionLifecycleInput): Promise<void>
   resumeBackgroundWriters(input: DaemonProviderSessionLifecycleInput): Promise<void>
@@ -173,9 +190,32 @@ export function createDaemonProviderSessionController<
     }
   }
 
+  /** RFC-712: the application work steps run on the serving session before any pause, for this operation only. */
+  const workSession = (lifecycleInput: DaemonProviderSessionLifecycleInput): Session => {
+    assertLive()
+    if (pausedByOperationId !== null) assertOperation(lifecycleInput.operationId)
+    assertSessionMatches(current, lifecycleInput)
+    return current
+  }
+
   return Object.freeze({
     current: () => current,
     handover: () => handoverBarrier,
+
+    closeApplicationWork(lifecycleInput: DaemonProviderSessionLifecycleInput) {
+      workSession(lifecycleInput).closeApplicationWork()
+    },
+
+    async drainApplicationWork(
+      lifecycleInput: DaemonProviderSessionLifecycleInput,
+      deadline: number,
+    ) {
+      return await workSession(lifecycleInput).drainApplicationWork(deadline)
+    },
+
+    reopenApplicationWork(lifecycleInput: DaemonProviderSessionLifecycleInput) {
+      workSession(lifecycleInput).reopenApplicationWork()
+    },
 
     async pauseBackgroundWriters(lifecycleInput: DaemonProviderSessionLifecycleInput) {
       assertLive()

@@ -17,6 +17,7 @@
 //
 // 覆盖范围（C12）：② 的声明扫描覆盖 `packages/backend/src` 全部源文件的顶层声明；依赖面判据覆盖 `platform/mcp/` 的全部文件；
 // ④ 只在桩依赖上判定。
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, normalize, relative, resolve } from 'node:path'
@@ -202,6 +203,7 @@ describe('RFC-644 ④ —— 行为', () => {
       await next()
     })
     mountMcpTransport(app, {
+      work: createApplicationWork().work,
       tools: MCP_TOOL_SURFACE,
       tokenCallAudit: {
         record: (record) => {

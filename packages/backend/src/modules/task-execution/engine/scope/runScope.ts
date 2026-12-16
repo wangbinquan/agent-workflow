@@ -1,3 +1,4 @@
+import { isDaemonInterruptionAbortReason } from '@agent-workflow/shared'
 import type { DagNodeOutcome, DagScopeArgs, DagScopePorts } from '../../application/ports/dagScope'
 import { TaskScopeHandoffSignal, type TaskScopeOutcome } from '../../domain/taskEngine'
 import { deriveFrontier } from './dagFrontier'
@@ -207,6 +208,19 @@ export async function runScope(
     startCommitPush(node)
   }
 
+  // RFC-712 (I-13): a daemon-level interruption (shutdown, provider-session pause or close) waits for every in-flight
+  // node to settle before the scope returns. Each node's abort path writes its terminal row and process-effect
+  // settlement after its child exits (bounded by the TERM → KILL escalation); returning first let the driver settle —
+  // and a provider switch's pause complete — while those writes were still to come. A user cancel keeps the hard
+  // short-circuit.
+  const daemonInterrupted = (): boolean =>
+    ports.signal?.aborted === true && isDaemonInterruptionAbortReason(ports.signal.reason)
+  const settleInFlightOnInterruption = async (): Promise<void> => {
+    if (!daemonInterrupted()) return
+    await Promise.allSettled(inFlight.values())
+    inFlight.clear()
+  }
+
   while (true) {
     if (ports.signal?.aborted === true) {
       // Cancel is a hard short-circuit: the abort already fired, so every live
@@ -214,6 +228,7 @@ export async function runScope(
       // without draining in-flight NODE promises — but commit&push synthetics
       // must be drained (see drainCommitPush above).
       await drainCommitPush()
+      await settleInFlightOnInterruption()
       return { kind: 'canceled', detail: { summary: 'task canceled', message: 'signal aborted' } }
     }
 
@@ -311,7 +326,8 @@ export async function runScope(
       async (error: unknown) => {
         // Once control has been handed off, every admitted operation must ACK
         // before this invocation leaves, including when a sibling rejects.
-        if (handoffRequested) await Promise.allSettled(inFlight.values())
+        // RFC-712: so must the siblings of a daemon-level interruption.
+        if (handoffRequested || daemonInterrupted()) await Promise.allSettled(inFlight.values())
         throw error
       },
     )
@@ -342,7 +358,9 @@ export async function runScope(
     if (result.kind === 'canceled') {
       // Hard short-circuit (user-tripped signal): no point draining the rest
       // of the NODE promises; commit&push synthetics are drained (revision #2).
+      // RFC-712: a daemon-level interruption drains them all.
       await drainCommitPush()
+      await settleInFlightOnInterruption()
       return {
         kind: 'canceled',
         detail: { summary: result.summary, message: result.message, nodeId },

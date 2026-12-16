@@ -14,7 +14,7 @@ import {
 } from '@agent-workflow/shared'
 import { hashAuthToken } from '../domain/authToken'
 import { DomainError, ForbiddenError } from '@/platform/errors/domainErrors'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from './ports/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
 import type {
   ActiveAuthPat,
   ActiveAuthSession,

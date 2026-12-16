@@ -80,8 +80,9 @@ export function countBareTransactions(source: ts.SourceFile, checker: ts.TypeChe
 export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
   // RFC-383: the two terminal callbacks move from both roots into one session bundle.
   'bootstrap/daemonModules/developmentAutomation.ts: 2',
-  // RFC-370 H8: the existing observer nudge moved out of the HTTP transport unchanged.
-  'modules/integration/application/verifiedWebhookIngress.ts: 1',
+  // RFC-712: the observer nudge of `verifiedWebhookIngress.ts` (RFC-370 H8) and the MCP token audit of
+  // `platform/mcp/server.ts` (RFC-644) left the ledger — the first runs through the work admission with a `.catch`,
+  // the second is awaited inside the admitted tool execution.
   'modules/intent/application/dispatcher.ts: 3',
   'modules/intent/inbound/intentSessionRoutes.ts: 10',
   // RFC-451: moved unchanged from services/repoBatchImport.ts.
@@ -96,8 +97,6 @@ export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
   // RFC-456: moved unchanged from services/controlListener.ts.
   'platform/execution/local/controlListener.ts: 1',
   'platform/execution/local/managedProcess.ts: 4',
-  // RFC-644: the MCP transport moved from mcp/ into platform/mcp unchanged.
-  'platform/mcp/server.ts: 1',
   // RFC-392 removes the unused SQLite test initialization fallback.
   'server.ts: 1',
 ]

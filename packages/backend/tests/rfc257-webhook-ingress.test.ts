@@ -1,3 +1,5 @@
+import { memoryWebhookDeliverySpool } from './helpers/applicationWorkFixture'
+import { createApplicationWork } from '@/platform/background/applicationWork'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
@@ -108,6 +110,8 @@ async function harness(opts?: {
   mountWebhookIngressRoutes(
     app,
     composeWebhookIngressTransport({
+      work: createApplicationWork().work,
+      spool: memoryWebhookDeliverySpool(),
       webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
       crewStationEvents: null,
       secretBox: box,
@@ -444,6 +448,8 @@ describeEachProvider('RFC-257 T5 · webhook 入站（双引擎）', (providerHar
         mountWebhookIngressRoutes(
           app,
           composeWebhookIngressTransport({
+            work: createApplicationWork().work,
+            spool: memoryWebhookDeliverySpool(),
             webhookIngressPersistence: composeWebhookIngressPersistenceFor(db),
             crewStationEvents: null,
             secretBox: box,
