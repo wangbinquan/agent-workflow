@@ -73,7 +73,7 @@
     "ip-address": "10.4.0",
     "js-yaml": "4.3.2",
     "browserslist": "4.28.8",
-    "vite": "6.4.4",
+    "vite": "6.4.6",
     "ws": "8.23.0",
     "cross-spawn": "7.1.1",
     "proxy-addr": "2.0.8",
