@@ -50,6 +50,7 @@ import {
   INBOUND_PERSISTENCE_SOURCE,
   TRANSPORT_PERSISTENCE_SOURCE,
   resolveImport,
+  BINARY_ENTRIES,
   type GateCorpus,
 } from './rfc294Gates'
 type TargetOwner = RegisteredTargetOwner | 'unregistered'
@@ -2717,6 +2718,23 @@ function peel(node: ts.Expression): ts.Expression {
     node = node.expression
   return node
 }
+/**
+ * The value under `Object.freeze(…)` (and the wrappers `peel` strips): a factory returning a frozen object literal still
+ * hands out an instance whose members write its closure (RFC-294 2026-12-16 review F49 / R40 — the census used to miss it).
+ */
+function unfreeze(node: ts.Expression): ts.Expression {
+  let current = peel(node)
+  while (
+    ts.isCallExpression(current) &&
+    current.arguments.length === 1 &&
+    ts.isPropertyAccessExpression(current.expression) &&
+    ts.isIdentifier(current.expression.expression) &&
+    current.expression.expression.text === 'Object' &&
+    current.expression.name.text === 'freeze'
+  )
+    current = peel(current.arguments[0]!)
+  return current
+}
 /** The expression an access chain starts from, and the member read straight off it. */
 function accessRoot(node: ts.Expression): { root: ts.Expression; member: string | null } {
   let current = peel(node),
@@ -3050,7 +3068,8 @@ interface Located {
  * `CONTAINER_MUTATORS` call, an `OBJECT_WRITERS` call on it, or a call of a mutating member of a stateful instance — reached
  * by lexical scope directly or through a local alias, a `for … of` variable or an iteration callback parameter. A stateful
  * instance is `new C()` of a backend class with a member that writes `this` (closed over `this.m()` calls), or `F()` of a
- * backend factory returning an object literal with a member that writes the factory's closure. Reads, local state and
+ * backend factory returning an object literal — frozen or not (RFC-294 2026-12-16 review R40) — with a member that writes
+ * the factory's closure. Reads, local state and
  * shadowing names are not writes. Bootstrap / CLI / entry files and the registry files are not censused; their writes to
  * other files' state still count.
  */
@@ -3143,7 +3162,7 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
     }
     return writes
   }
-  /** Members of the object literal a factory returns that write the factory's closure. */
+  /** Members of the object literal a factory returns (frozen or not) that write the factory's closure. */
   const factoryMutators = (factory: FunctionScope): ReadonlySet<string> => {
     const cached = mutatorCache.get(factory)
     if (cached !== undefined) return cached
@@ -3163,7 +3182,7 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
       ts.forEachChild(factory.body, visit)
     }
     for (const expression of returned) {
-      const value = peel(expression)
+      const value = unfreeze(expression)
       if (!ts.isObjectLiteralExpression(value)) continue
       for (const property of value.properties) {
         let member: ts.Node | undefined
@@ -3399,10 +3418,25 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
       })
   }
   for (const [binding, { file, crossFile }] of instances) {
+    if (!crossFile && realmEntryComposition(file, binding)) continue
     const kind = crossFile ? 'exported-mutable-instance' : 'module-instance'
     entries.push({ id: `${file}#${binding.name}#${kind}#1`, file, symbol: binding.name, kind })
   }
   return entries.sort((a, b) => a.id.localeCompare(b.id))
+}
+/**
+ * A Worker's or child process's entry file (`BINARY_ENTRIES`) is the composition root of its own realm: a top-level
+ * `const` built by a factory call there is that realm's one instance (RFC-540's request handler, RFC-633's statistics
+ * reader), evaluated once per Worker, like the bootstrap files the census skips. Its `let`s, written containers and
+ * exported mutators still count. Made explicit when the census started to see frozen factory results (RFC-294
+ * 2026-12-16 review R40), which made the two Worker handlers visible.
+ */
+function realmEntryComposition(file: string, binding: ModuleBinding): boolean {
+  if (!(BINARY_ENTRIES as readonly string[]).includes(file)) return false
+  const declaration = binding.declaration
+  if (!ts.isVariableDeclaration(declaration) || binding.isLet) return false
+  const initializer = declaration.initializer
+  return initializer !== undefined && ts.isCallExpression(peel(initializer))
 }
 function nearestCallable(node: ts.Node): string | undefined {
   let cursor: ts.Node | undefined = node.parent

@@ -140,9 +140,14 @@ const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 // scopes became four) and each member forwards inline to its primitive (`withSerializableTaskExecution`,
 // `databaseSessionFor(db).snapshotRead`: two more scopes, two forwarders, six entry declarations: 621 -> 621,
 // 222 -> 228, 87 -> 89; unresolved callbacks unchanged).
-const SCOPES_FLOOR = 621
-const ENTRY_DECLARATIONS_FLOOR = 228
-const FORWARDERS_FLOOR = 89
+// RFC-294 dated review 2026-12-16 (F50 / R41): the floors had fallen behind the measured counts — feature work that is not
+// an RFC-294 successor added transaction callbacks without tightening them (RFC-701～703 `87c8b09b1` +27 scopes,
+// +8 entry declarations, +5 forwarders; their later fixes with RFC-704 / 705 +2 / +1 / 0; RFC-707 / 708 `82e3b5f13` +1
+// scope; per the review's per-commit scan), so a scanner that lost 30 callbacks would still have passed. Measured
+// 2026-12-16 on `712a0a6d7` and again with RFC-711 applied: 621 -> 651, 228 -> 237, 89 -> 94; unresolved callbacks 25.
+const SCOPES_FLOOR = 651
+const ENTRY_DECLARATIONS_FLOOR = 237
+const FORWARDERS_FLOOR = 94
 const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {

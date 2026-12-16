@@ -327,6 +327,66 @@ describe('RFC-673 ① 判据的每种形状（伪造源码）', () => {
     ])
   })
 
+  test('工厂返回冻结的对象字面量也算有状态的实例（RFC-294 2026-12-16 对账 F49 / R40；之前普查看漏）', () => {
+    // The same instance with and without `Object.freeze` (and through `as const`): the census used to see only the unfrozen
+    // one, so a module-level `const queue = createQueue()` of a frozen factory was not state (the shape S20's guards dodged).
+    expect(
+      shapes({
+        'platform/contracts/frozen.ts': [
+          'export function createFrozen() { const tails = new Map<string, number>(); return Object.freeze({ run(k: string) { tails.set(k, 1) }, size: () => tails.size }) }',
+          'export function createAsConst() { let n = 0; return Object.freeze({ next: () => ++n } as const) }',
+          'export function createPlain() { const tails = new Map<string, number>(); return { run(k: string) { tails.set(k, 1) } } }',
+          'export function createReadOnly() { const fixed = new Map<string, number>(); return Object.freeze({ get: (k: string) => fixed.get(k) }) }',
+        ].join('\n'),
+        'modules/d/infrastructure/use.ts': [
+          "import { createAsConst, createFrozen, createPlain, createReadOnly } from '@/platform/contracts/frozen'",
+          'const frozen = createFrozen()',
+          'const counter = createAsConst()',
+          'const plain = createPlain()',
+          'const lookup = createReadOnly()',
+          'export function admit() { frozen.run("a") }',
+          'export function nextId() { return counter.next() }',
+          'export function admitPlain() { plain.run("a") }',
+          'export function read() { return lookup.get("a") }',
+        ].join('\n'),
+      }),
+    ).toEqual([
+      'modules/d/infrastructure/use.ts#admit:exported-state-mutator',
+      'modules/d/infrastructure/use.ts#admitPlain:exported-state-mutator',
+      'modules/d/infrastructure/use.ts#counter:module-instance',
+      'modules/d/infrastructure/use.ts#frozen:module-instance',
+      'modules/d/infrastructure/use.ts#nextId:exported-state-mutator',
+      'modules/d/infrastructure/use.ts#plain:module-instance',
+    ])
+  })
+
+  test('Worker 与子进程的入口文件：顶层由工厂建出的那一个实例是该 realm 的组合根，不算；它的 let 与被写的容器照算（R40）', () => {
+    // The same text in a realm entry (`BINARY_ENTRIES`) and in an ordinary module: only the module's instance is state.
+    const handlerFactory = [
+      'export function createHandler() { let source: string | null = null; return Object.freeze({ handle(v: string) { source = v } }) }',
+    ].join('\n')
+    const entry = [
+      "import { createHandler } from '@/platform/contracts/workerHandler'",
+      'let initialised = false',
+      'const seen = new Set<string>()',
+      'const handler = createHandler()',
+      'self.onmessage = (event: MessageEvent<string>) => { initialised = true; seen.add(event.data); handler.handle(event.data) }',
+    ].join('\n')
+    expect(
+      shapes({
+        'platform/contracts/workerHandler.ts': handlerFactory,
+        'platform/persistence/sqliteLogicalSourceWorker.ts': entry,
+        'modules/e/infrastructure/notAnEntry.ts': entry,
+      }),
+    ).toEqual([
+      'modules/e/infrastructure/notAnEntry.ts#initialised:top-level-let',
+      'modules/e/infrastructure/notAnEntry.ts#handler:module-instance',
+      'modules/e/infrastructure/notAnEntry.ts#seen:module-instance',
+      'platform/persistence/sqliteLogicalSourceWorker.ts#initialised:top-level-let',
+      'platform/persistence/sqliteLogicalSourceWorker.ts#seen:module-instance',
+    ])
+  })
+
   test('被别的文件写或按值取用的导出实例（含 bootstrap 的写）记为导出可变实例', () => {
     expect(
       shapes({

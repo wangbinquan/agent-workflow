@@ -80,6 +80,8 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-661 (RFC-294 S19; review-2026-12-06 F30): the snapshot is the current ledger's hash set (RFC-395 II-a opened it with
 // 199; RFC-654 to RFC-660 cleared 150 without tightening it, so a cleared key could come back with its ledger entry alone).
 // It equals the ledger (`snapshotDelta`): every clearance deletes the entry and its hash here in the same change.
+// RFC-664 (S17 batch 8) deleted eleven (digital-employee persistence back to its owner, repository locations through
+// source-control, the doctor's sealed URL through system-operations; this line added by the 2026-12-16 dated review R45).
 // RFC-665 (S17 batch 9) deleted five (recovery events in task execution, maintenance state in development automation).
 // RFC-666 (S17 batch 10) deleted eight (the single crossings: runtime tests, memory scope, plugin path, runtimes, fusion skills).
 // RFC-667 (S17 batch 11) deleted seven (the ACL roster: other contexts' tables answered by their owners).
