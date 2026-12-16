@@ -58,6 +58,12 @@
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
 - **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；按 review §8 的顺序，P1 的切换丢写后继（R43）与 W9-E 的设计，再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
+## 2026-12-16 RFC-712 提供方切换的冻结覆盖应答之后仍写库的工作（第一批）（Draft；`design/RFC-712-provider-switch-after-reply-work/`）
+
+- **来由**：RFC-294 plan §5 的 P1（review-2026-12-16 F52、R43）：冻结只计 `/api/`、`/ws/` 请求且只计到交出响应，MCP 工具在响应头之后执行、`/webhooks/` 不计不拒、任务执行的暂停在节点结算之前返回——冻结后的写要么让切换以 `sqlite-source-mutated` 失败（不可重试），要么静默丢失。
+- **调研**（只读 subagent，origin/main `436163708` 的后端代码）：MCP 与 webhook 的缺口在两个引擎上实测复现；原型把 MCP 工具执行计入排空后 `frozen` 之后 0 条写。盘点 19 类“应答之后仍写库的工作”，按“每次切换都会碰到或已实测”分两批：本 RFC（工作准入原语与冻结步骤、MCP、webhook 暂存与通知、任务执行排空完整、两处小漏）与 RFC-713（请求发起的长工作、development-automation 的持久唤醒、SQLite 防线、切换后回滚）。顺带发现：代理节点被切换中止时记成 `canceled`（续跑不回滚它），归本 RFC。
+- **裁定**（design §0）：准入按应用；冻结顺序改为拒新 → 关准入 → 同一时限等请求与工作 → 暂停句柄；webhook 冻结中验签后暂存、重放去重（拒绝会让窗口内的投递丢失）。待设计门。
+
 ## 2026-12-16 RFC-711 S20 第七族（收尾）：task-execution 的评审改写队列、驱动心跳与脚本依赖构建归实例（Done；`b86b5040`；`design/RFC-711-task-execution-runtime-instances/`）
 
 - **CI**：exact SHA `b86b5040` 的主 CI run 49804775764（完整档）第 1 次尝试**红**——26 个作业通过（后端四分片、迁移八分片、真实 PostgreSQL、前端两分片、lint / 类型检查 / 格式、静态检查、ubuntu 与 windows 的二进制构建、Playwright e2e ubuntu 四分片与 windows 两分片）、3 个按档跳过、1 个取消：Playwright e2e（macos-latest 分片 1/1）没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned，汇总作业 `CI required` 随之红。**不归本 RFC**：该作业没有执行任何步骤，属 `docs/audit-backlog.md` 环境性红格里“macOS 作业没分到 runner、0 步取消”一类（owner 未指定，RFC-294 review R31），已记入该条；未重跑、不以重跑转绿为据。同 SHA 的 windows-platform run 49804775803 与推送触发的 maintenance-soak-nightly run 49804775699 通过。**后继证据**（不是本提交的 CI，按 CLAUDE.md 标明）：`43616370`（`b86b5040` 的子提交，只改 5 个测试与账本文件，生产代码与本 RFC 的测试逐字保留）的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过，macOS e2e 在内。 RFC-711 Done：`pending` 7 → 0，**S20 完成**（R40 的普查口径 `43616370` 下普查与账本逐条相等）。
