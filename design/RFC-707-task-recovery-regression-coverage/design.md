@@ -1,6 +1,6 @@
 # RFC-707 技术设计 · 任务执行与恢复的回归防护
 
-[提案](./proposal.md) · [实施计划](./plan.md) · [验收记录](./acceptance.md) · [RFC-294 目标架构](../RFC-294-backend-layered-target-architecture/design.md)
+[提案](./proposal.md) · [实施计划](./plan.md) · [验收记录](./acceptance.md) · [RFC-294 目标架构](../RFC-294-backend-layered-target-architecture/design.md) · [实施后新增反例与候选测试](./follow-up.md)
 
 ## 1. 设计原则和现有边界
 

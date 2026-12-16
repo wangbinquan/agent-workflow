@@ -1,6 +1,6 @@
 # RFC-707 任务执行与恢复验收记录
 
-[提案](./proposal.md) · [设计与故障定义](./design.md) · [计划](./plan.md) · [在线唤醒问题](./first-wake.md)
+[提案](./proposal.md) · [设计与故障定义](./design.md) · [计划](./plan.md) · [在线唤醒问题](./first-wake.md) · [实施后复查与双库故障对照](./follow-up.md)
 
 **候选与环境**　实现提交 `f88417f692122ba99a18b3a5a7a16009930788ef`，CI 接线与测试隔离修正 `b9c2de8bbc3c0445452b88322d80a46b6d187b11`。本地在共享主树的 macOS arm64、Bun 1.4.3、SQLite、独立 PostgreSQL 17.12 测试库执行。进程用例由 Chromium 项目启动 E2E 二进制、真实任务调度及本地替身，未调用外部收件系统。托管结果单列，分片编号不沿用本地重现编号。
 
