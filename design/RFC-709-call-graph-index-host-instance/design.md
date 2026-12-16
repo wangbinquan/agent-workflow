@@ -117,3 +117,10 @@ S20 第五族：workspace-insight 的模块级服务状态清零（宿主实例�
   另加 RFC-698 的断言（一次守护进程启动、两个会话同一张登录流程表；同一个配置再启动时缓存保留、登录流程表新建——两种宿主范围），由此也补上 RFC-698 design §8 记的缺口；它调 `startCommand`，按
   `rfc359-w5-t19c-startup-sequence` 的规矩在启动序列调用点表里登记一行并写明理由（夹具驱动同一条启动序列、不是第二条启动路径），池同步（新测试进 SQLite 应用池）。按 RFC-294 plan §0 第 7 条复跑
   `tests/architecture/` 全部、扫测试树的守卫与 RFC-709 的测试共 186 个文件：一处失败正是上面那张调用点表（登记后连同新测试、rfc394 的启动序列与 rfc317 账本 53 / 0），其余全过。
+
+## 8. CI 与 AC-15 的证据（2026-12-16）
+
+- **CI**：CI：exact SHA `a9c14f97` 的主 CI run 49753892262（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 49753892704、推送触发的 maintenance-soak-nightly run 49753891802 与 CI timing refresh run 49756781847 通过。
+- **AC-15**（RFC-294 plan §7.1 第一行）：同宿主两个应用共用一份缓存、一个应用的清理对另一个生效（`rfc709-call-graph-index-two-applications`，两个引擎，推送跑 SQLite 半边、夜间跑 PostgreSQL 半边）；分别组合的配置（独立宿主）隔离；
+  经真实 `startCommand` 的提供方切换——两个会话拿到配置的同一个 `hostState`、候选的维护失效源的缓存、同一个配置再启动保留缓存（`rfc709-start-command-host-state`，同时补上 RFC-698 的切换连续性断言）。C14 的
+  状态归属表见 §0 第 4 条。**缺口**：维护 worker 的清理不失效守护进程的缓存、托管从不失效、缓存无上限（既有，§3 的余项）。

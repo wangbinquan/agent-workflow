@@ -53,8 +53,9 @@
 - **本 RFC**：三个对象按 R35 分开判范围——评审改写队列按应用（提供方切换时源与候选写两个库，共享只会让候选排在源上注定作废的工作后面）；心跳计时器表归驱动生命周期端口（每个应用一个，按执行代次的令牌一个条目，随应用停止）；脚本依赖构建归宿主（共享应用 home 下的构建目录，按应用会让两次构建抢同一个目录；部署配置造、不进 `hostState`）。账本 `pending` 清空，S20 的退出门成立。
 - **调研**（只读 subagent，origin/main `ea4e0ec4a` 的后端代码）：76 个文件的模拟、相关 489 个文件 SQLite 全过（一处副本历史所致的 `rfc321`）、四个黄金 0 差异。叠在 RFC-709、RFC-710 之后。
 
-## 2026-12-16 RFC-709 / RFC-710 S20 第五、六族：调用图索引缓存与物化租约归宿主实例（Draft；`design/RFC-709-call-graph-index-host-instance/`、`design/RFC-710-materializing-spaces-host-instance/`）
+## 2026-12-16 RFC-709 / RFC-710 S20 第五、六族：调用图索引缓存与物化租约归宿主实例（RFC-709 Done、RFC-710 In Progress；`design/RFC-709-call-graph-index-host-instance/`、`design/RFC-710-materializing-spaces-host-instance/`）
 
+- **RFC-709 CI**：CI：exact SHA `a9c14f97` 的主 CI run 49753892262（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 49753892704、推送触发的 maintenance-soak-nightly run 49753891802 与 CI timing refresh run 49756781847 通过。RFC-709 Done：调用图索引缓存归宿主（部署配置造、宿主状态组），`pending` 10 → 8。实施与集中验证在共享 main 上；实现门经真实 `startCommand` 确认两个会话共用，其探针入库为 `rfc709-start-command-host-state`（同时补上 RFC-698 的切换连续性断言）。下一步：RFC-710 在共享 main 上集中验证，RFC-711 设计门进行中。
 - **本批**：workspace-insight 的调用图索引缓存（RFC-709，`pending` −2）与 platform/workspace 的物化租约（RFC-710，`pending` −1）都归宿主——由部署配置每个进程造一次，放进部署选择新立的宿主状态组 `hostState`（RFC-709 立、RFC-710 沿用）。
 - **裁定**：按 R35 与 RFC-294 design §10.4——缓存的数据源是工作区文件、失效者是配置自己的维护文件系统适配器；租约保护应用 home 下的目录，提供方切换时源与候选共用，按应用造就是同一物理目标上的两把独立内存锁、收窄今天的保护。能力影响：无（同一个守护进程内语义不变）。租约不改成持久认领（行为变化，另立）。
 - **调研**（一个只读 subagent 覆盖两族，origin/main `94ed8f8cf` 的后端代码；关键事实本会话复核过源码）。编号：RFC-708 已被另一会话占用。叠在 RFC-706 之后，RFC-709 先于 RFC-710。
