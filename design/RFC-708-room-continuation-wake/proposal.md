@@ -1,6 +1,6 @@
 # RFC-708 工作组决定提交后的在线接手
 
-**状态**　In Progress · 2026-12-15 · 承接 [RFC-707 T10](../RFC-707-task-recovery-regression-coverage/first-wake.md)，已单独获批实施和推送。
+**状态**　Done · 2026-12-15 · 承接 [RFC-707 T10](../RFC-707-task-recovery-regression-coverage/first-wake.md)，已单独获批并实施。三种模式的实测与复验见[验收记录](./acceptance.md)。
 
 [技术设计](./design.md) · [实施与验收](./plan.md)
 

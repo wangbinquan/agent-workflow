@@ -1,12 +1,12 @@
-## 2026-12-15 [RFC-708 工作组决定提交后的在线接手](design/RFC-708-room-continuation-wake/proposal.md)（In Progress）
+## 2026-12-15 [RFC-708 工作组决定提交后的在线接手](design/RFC-708-room-continuation-wake/proposal.md)（Done）
 
-- RFC-707 T10 单独评审。服务保持运行时，按原请求身份接手首次唤醒失败，明确上限、迟到驱动处理和中断后的操作。
+- RFC-707 T10 单独获批，见[验收记录](design/RFC-708-room-continuation-wake/acceptance.md)。`f3b2fc4e3` 在首次唤醒失败或迟到时按原请求最多补偿 3 次。健康条件下 10 秒内认领或中断。回合制可发普通消息继续，动态图可点击“继续任务”。三种模式均检验已批准版本、已完成成员和实际产物。
+- `82e3b5f13` 修正房间事务竞争处理及注释指纹。[标准 CI](https://github.com/wangbinquan/agent-workflow/actions/runs/49728072865) 20 个作业通过，4 个按档跳过。SQLite 和 PostgreSQL 各 18 个业务用例逐项匹配，Chromium 30 个必跑场景均首次通过。
 
 ## 2026-12-15 [RFC-707 任务执行与恢复的回归防护](design/RFC-707-task-recovery-regression-coverage/proposal.md)（Done）
 
 - 实现 `f88417f69` 按入选任务状态写入恢复事件，覆盖双库交接、范围与额度、重启六格和 G1 至 G4。`b9c2de8bb` 补齐 CI 接线并隔离后台测试调用。[完整 CI](https://github.com/wangbinquan/agent-workflow/actions/runs/49711238197) 通过，双库各 11 个业务用例、Chromium 21 个必跑场景均已核对，见[验收记录](design/RFC-707-task-recovery-regression-coverage/acceptance.md)。
-- 工作流分片澄清保留 `HUMAN-02` 欠项。服务存活时首次驱动失败后，三种工作组四个扫描周期未见接手，已[单独登记](design/RFC-707-task-recovery-regression-coverage/first-wake.md)。
-- [实施后复查与待办](design/RFC-707-task-recovery-regression-coverage/follow-up.md)（`c6fd7c651`）。原五个反例均能检出。指定恢复范围的两种特殊任务及两笔同类请求跨重启仍有测试盲点，两个候选用例经双库对照有效，未纳入 CI。在线首次唤醒问题再次复现。[T8 至 T11](design/RFC-707-task-recovery-regression-coverage/plan.md#6-实施后复查待办) 待分派。
+- [T8 至 T11](design/RFC-707-task-recovery-regression-coverage/plan.md#6-实施后复查待办) 已交付。指定恢复范围与特殊任务、两笔人工门跨启动、同批部分失败后再启动均已补[双库回归与故障对照](design/RFC-707-task-recovery-regression-coverage/follow-up.md#5-补测与独立查漏)。[在线首次唤醒问题](design/RFC-707-task-recovery-regression-coverage/first-wake.md) 由 RFC-708 修复。工作流分片澄清仍保留 `HUMAN-02` 欠项。
 
 ## 2026-12-15 RFC-705 后 RFC-704 CI 第五波零防护降级二进制瘦身、全链路调度与深度用例合并（Done；`69b8b871a` / `1172cde2a`；`design/RFC-705-ci-wave5-binary-slim-scheduling-and-consolidation/`）
 

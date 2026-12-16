@@ -1,8 +1,8 @@
-# RFC-707 实施后复查与待办
+# RFC-707 实施后复查与补测
 
 [提案](./proposal.md) · [分工与验收](./plan.md) · [首轮验收](./acceptance.md) · [首次唤醒记录](./first-wake.md)
 
-**2026-12-15，待分派。** 原版上的运行风险是工作组首次唤醒失败后未见接手。另有三种人为引入的错误逃过选测，两条候选测试在双库均可拦截。原 AC-01 至 AC-07 的完成记录保留。本页的候选用例尚未进入测试目录，在线重试策略也尚未确定。
+**2026-12-15，复查基线。** 原版上的运行风险是工作组首次唤醒失败后未见接手。另有三种人为引入的错误逃过选测，两条候选测试在双库均可拦截。原 AC-01 至 AC-07 的完成记录保留。第 1 至 4 节描述复查时的证据，后续交付见[第 5 节](#5-补测与独立查漏)及 [RFC-708](../RFC-708-room-continuation-wake/proposal.md)。
 
 | 计划项 | 维护者从哪里开始 | 成功的判据 |
 |---|---|---|
@@ -45,7 +45,7 @@
 - 扩展到 28 文件，311 条执行、3 条跳过。N2、N4、N6 各自仍无失败。实际加载范围判断的有 10 文件，加载启动回收目标的有 26 文件。另有一份进程治理测试在受限环境连基线也失败，未计入。单独复测原版和 N4 各 5 条通过。未对整个托管 CI 注入故障。
 - 三份仓内恢复测试双库共 93 条通过。独立探针共 29 条通过，含 SQLite HTTP。两库普通任务与已答澄清的恢复前值分别为 `interrupted` 和 `awaiting_human`，HTTP 读取的已答澄清前值也正确。各组有交集。
 
-**只取 T8、T9 对应的两个文件进行双库对照。** 两个候选用例仅在测试进程中加载，每个用例在两个数据库各运行一次。CI 尚未包含它们。
+**只取 T8、T9 对应的两个文件进行双库对照。** 复查时两个候选用例仅在测试进程中加载，每个用例在两个数据库各运行一次，当时 CI 尚未包含它们。
 
 | 同一组测试 | 原实现 | 两个等价改写各自 | N2 | N4 | N6 |
 |---|---:|---:|---:|---:|---:|
@@ -56,7 +56,7 @@
 
 ## 3. 两条已试跑的候选用例
 
-以下片段只供补测时使用。放入现有 `describeEachProvider` 组，沿用当前文件的导入和夹具。T8、T9 完整写齐后集中验证，在本节回填实际提交、两库标题、故障对照和对应 CI，再按[计划](./plan.md)勾选。不要把示例或本次进程内实验计为已入库防护。
+以下片段保留为复查时的候选样本。正式用例补充了历史内容、任务状态与请求载荷的约束。实际提交、双库标题、故障对照和日常 CI 见[第 5 节](#5-补测与独立查漏)。
 
 ### T8 · rfc108-auto-resume.test.ts
 
@@ -161,3 +161,43 @@
 - **分片澄清。** [能力账本](../../architecture/e2e-capability-ledger.json) 共 843 项，842 项标记 covered，`HUMAN-02` 仍为 gap。原[旧分片标题](../../e2e/clarify.spec.ts) 实跑 1 条跳过、0 通过。保留原归属与销项条件。
 - **G4 · 投递。** [本地接收方对照](../../e2e/rfc707-execution.spec.ts) 在发送前和发送后中断，两种切点均执行两次，工作区均留一行。普通追加分别收到 1、2 份，按业务键去重均收到 1 份。未接触真实外部收件方。是否要求端到端单次交付仍待集成负责人确认。
 - **T11 · 下一轮。** 建议先固定 T8、T9，再独立变化一项条件。例如两笔接手中一笔失败再重启，或迟到的首次驱动与补偿并发。记录原请求归属、实际驱动次数、用户可见结果与外部效果。遇到没有约定的结果，交产品裁定后再决定断言。三种漏检细化了适用条件，不能由此推断全模块业务行为已经穷尽。
+
+## 5. 补测与独立查漏
+
+[`f3b2fc4e3`](https://github.com/wangbinquan/agent-workflow/commit/f3b2fc4e31fa463f65d31e62e0e3a201f66226fb) 包含下列三条防护，均在原有 `describeEachProvider` 组中执行。原版的在线唤醒问题归 [RFC-708](../RFC-708-room-continuation-wake/acceptance.md)，经单独批准后修复。复查中 N2、N4、N6 的错误来自受控改动，原实现通过健康对照。
+
+| 任务 | 文件与双库共用标题 | 断言 |
+|---|---|---|
+| T8 | [rfc108-auto-resume](../../packages/backend/tests/rfc108-auto-resume.test.ts) · `AC-03 targeted recovery leaves answered and preparing tasks alone until selected` | 选 A 和空集时逐项比较 B、C 的状态、额度、窗口、暂停和全部事件。选 B、C 后分别走普通恢复和准备重试，前值为 awaiting_human 和 interrupted。 |
+| T9 | [rfc333-human-gate-continuation-recovery](../../packages/backend/tests/rfc333-human-gate-continuation-recovery.test.ts) · `AC-02 two pending human gates keep their original owners across one boot` | 同时刻两笔评审请求在同库回收后仍各有 pending 任务。普通恢复没有接手，工作程序一次扫描收到原来的两对身份，次序不限。 |
+| T11 | [同一文件](../../packages/backend/tests/rfc333-human-gate-continuation-recovery.test.ts) · `T11 only the unclaimed gate survives a partial failure and the next boot` | 将故障移到第一笔认领之前。第二笔实际认领，任务从 pending 经 running 到 done 并释放归属。同库执行启动回收和普通扫描后，新工作程序只驱动首笔。 |
+
+**T11 现象与边界**　首轮尝试两次，一次失败，一次完成。下一轮只尝试未认领的原请求一次。最终两任务均 done，两笔原请求均 completed，成功驱动标记各一次。记录来自真实持久化、受控驱动回调和同库重建工作程序。这里没有重启操作系统进程，也没有请求外部收件方。原请求在认领之前失败的行为已有依据，认领后发生结果不明的外部投递仍按 G4 单独判定。
+
+**验证方法**　macOS arm64、Bun 1.4.3、SQLite 与独立 PostgreSQL 17.12。在仓根设置独立测试库的 `AW_TEST_POSTGRESQL_URL` 后执行下面命令。
+
+```sh
+AW_TEST_PROVIDERS=sqlite,postgresql bun test --isolate --preload ./packages/backend/tests/setup.ts \
+  ./packages/backend/tests/{rfc108-auto-resume,rfc333-human-gate-continuation-recovery}.test.ts
+```
+
+按首轮验收的方式在独立 Bun 进程加载临时 preload，每次只改一处。对照源码唯一匹配、模块加载和表达式实际执行标记，逐项比较用例标题和引擎。N7 在 [人工门工作程序](../../packages/backend/src/modules/collaboration/application/humanGateContinuationWorker.ts) 的失败回调后退出本轮循环，以检验第一笔失败会不会遗漏另一笔。Q1 合并筛选和映射，Q2 用可选 includes 严格等于 false 判断范围。故障不会写回生产文件或进入常规 CI。
+
+独立实现检视后补充 T9 的任务状态校验。首轮 T11 夹具直接拼接执行上下文，释放时沿用认领版本，实际生命周期拒绝了两种写法。改用已有上下文工厂和本次结算时的归属版本，区分预期的首次异常和所有其他错误。夹具失败不计入检出。
+
+**双库结果**　补上 T8、T9 和 T11 后，两个文件共 41 项。加入 RFC-708 的四条双库用例后为 49 项。对 `f3b2fc4e3` 的实现重新对照全部 49 项，逐个标题及数据库一致，未跳过。表中的两条失败均为同一条用例在两个数据库各一次。
+
+| 版本 | 通过 / 失败 | 实际差异 |
+|---|---|---|
+| 健康实现 | 49 / 0 | T8、T9、T11 在 SQLite 和 PostgreSQL 均实际通过 |
+| N2 | 47 / 2 | T8 只选 A 却额外派发已答澄清 B |
+| N4 | 47 / 2 | T9 有一笔原请求落到普通恢复 |
+| N6 | 47 / 2 | T8 只选 A 却额外重试仓库准备 C |
+| N7 | 47 / 2 | T11 第一笔失败后未完成同批另一笔，实际完成 0，预期 1 |
+| Q1 和 Q2 分别执行 | 49 / 0 | 两个等价改写均通过 |
+
+以上对照未发现新的漏检，未覆盖的问题归属仍见第 4 节。工作流分片澄清 `HUMAN-02` 继续由任务执行模块跟进。外部投递策略由集成负责人裁定。
+
+**后续修正**　[首轮 CI](https://github.com/wangbinquan/agent-workflow/actions/runs/49726749567) 两个后端分片失败，原因与处理见 [RFC-708 验收第 5 节](../RFC-708-room-continuation-wake/acceptance.md#5-托管验证)。修正 `82e3b5f13` 仅涉及房间中断时事务内的竞争处理和一处注释对应的测试指纹。三个故障注入位置及其测试未变，健康实现复验的 49 个标题与引擎和上表逐一相同。
+
+**日常 CI**　[`82e3b5f13` 标准档](https://github.com/wangbinquan/agent-workflow/actions/runs/49728072865) 通过。根据作业日志中的实际通过行核对，T8 见 [SQLite 核心 1/4](https://github.com/wangbinquan/agent-workflow/actions/runs/49728072865/job/153187401673)，T9、T11 见 [SQLite 核心 3/4](https://github.com/wangbinquan/agent-workflow/actions/runs/49728072865/job/153187401583)。[真实 PostgreSQL](https://github.com/wangbinquan/agent-workflow/actions/runs/49728072865/job/153187401596) 同时通过三项。另含[核心 2/4](https://github.com/wangbinquan/agent-workflow/actions/runs/49728072865/job/153187401560) 的原准入对照，两个数据库各有 14 项 RFC-707 业务用例和 4 项 RFC-708 业务用例。去掉引擎标记与耗时后，18 个标题逐一相同。单独的 SQLite HTTP 用例不计入这个数字。

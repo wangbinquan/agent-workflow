@@ -2,6 +2,8 @@
 
 [提案](./proposal.md) · [设计与故障定义](./design.md) · [计划](./plan.md) · [在线唤醒问题](./first-wake.md) · [实施后复查与双库故障对照](./follow-up.md)
 
+**后续交付**　[`f3b2fc4e3`](https://github.com/wangbinquan/agent-workflow/commit/f3b2fc4e31fa463f65d31e62e0e3a201f66226fb) 补充 [T8、T9、T11 的双库证据](./follow-up.md#5-补测与独立查漏)。T10 见 [RFC-708 验收](../RFC-708-room-continuation-wake/acceptance.md)。下文保留首次交付时的版本、观察与故障记录。
+
 **候选与环境**　实现提交 `f88417f692122ba99a18b3a5a7a16009930788ef`，CI 接线与测试隔离修正 `b9c2de8bbc3c0445452b88322d80a46b6d187b11`。本地在共享主树的 macOS arm64、Bun 1.4.3、SQLite、独立 PostgreSQL 17.12 测试库执行。进程用例由 Chromium 项目启动 E2E 二进制、真实任务调度及本地替身，未调用外部收件系统。托管结果单列，分片编号不沿用本地重现编号。
 
 ## AC-01　能力与实际执行
