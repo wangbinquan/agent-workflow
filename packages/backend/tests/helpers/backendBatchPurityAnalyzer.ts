@@ -192,7 +192,6 @@ export const REGISTRY_SINGLETON_FILES = [
 export const MUTABLE_SINGLETON_HAND_FILES = [
   ...REGISTRY_SINGLETON_FILES,
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
-  'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
   'packages/backend/src/platform/health/recoveryCounters.ts',
   'packages/backend/src/platform/configuration/fileConfiguration.ts',
   'packages/backend/src/platform/execution/local/process.ts',
@@ -3316,7 +3315,6 @@ export const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
-  'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
   'packages/backend/src/platform/health/recoveryCounters.ts',
   'packages/backend/src/platform/configuration/fileConfiguration.ts',
   'packages/backend/src/platform/execution/local/process.ts',

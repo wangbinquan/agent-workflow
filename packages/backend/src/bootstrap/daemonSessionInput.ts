@@ -13,6 +13,7 @@ import type { composeDatabaseMigrationModule } from '@/modules/system-operations
 import type { DaemonProviderListenerRuntimeSession } from './daemonProviderRuntimeRouter'
 import type { DaemonProviderSessionLifecycleInput } from './daemonProviderSession'
 import type { DaemonRuntimeQueries } from '@/modules/system-operations/public/queries'
+import type { DaemonApplicationInput } from './daemonApplication'
 
 type DatabaseMigrationAdmission = Parameters<typeof composeDatabaseMigrationModule>[0]['admission']
 
@@ -30,6 +31,8 @@ export interface DaemonProviderSessionComposeInput extends DeploymentSessionSele
   readonly daemonRuntime: DaemonRuntimeQueries
   readonly token: string
   readonly secretBox: SecretBox
+  /** RFC-698: the daemon's OIDC login flow table; both provider sessions of one daemon start receive the same one. */
+  readonly oidcLoginFlows: DaemonApplicationInput['oidcLoginFlows']
   /** Reported when a background handle fails to start on activation. */
   readonly onExecutionActivationFailure?: (error: unknown) => void
   readonly dbVersion: number

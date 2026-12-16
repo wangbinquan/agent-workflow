@@ -376,6 +376,8 @@ describe('RFC-639 ② —— 新文件按层', () => {
     const routes = IA + 'composition/routes.ts'
     expect(nonReexportStatements(routes, read(routes))).toEqual([])
     expect(exportedNames(routes, read(routes))).toEqual([
+      // RFC-698: the OIDC login flow table's factory, which the daemon start builds once.
+      'createOidcLoginFlows',
       'createOidcProviderProbe',
       'mountAuthRoutes',
       'mountOidcAuthRoutes',

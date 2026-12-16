@@ -8,7 +8,7 @@ import type { OidcProvider } from '@agent-workflow/shared'
 import { publicOriginOf } from '@/platform/http/publicOrigin'
 import { resolveEndpoints } from '../../infrastructure/oidc/endpoints'
 import { acquireIdentityClaims, resolveOidcProfileNames } from '../../infrastructure/oidc/identity'
-import { consumeFlow, startFlow } from '../../infrastructure/oidc/flow'
+import type { OidcLoginFlows } from '../../infrastructure/oidc/flow'
 import { OidcTokenError, exchangeCodeForTokens } from '../../infrastructure/oidc/tokens'
 import type { AuthRuntime } from '../../application/authRuntime'
 import {
@@ -86,6 +86,11 @@ export interface OidcAuthRouteBindings {
     readonly resolveClientSecret: (id: string) => Promise<string | null>
   }
   readonly identities: OidcAuthIdentityBindings
+  /**
+   * RFC-698 (RFC-294 S20): the daemon's OIDC login flow table — built once per daemon start and shared by both routes
+   * below (and by both provider applications of one daemon, so a login in flight across a provider switch completes).
+   */
+  readonly oidcLoginFlows: OidcLoginFlows
 }
 
 export function mountOidcAuthRoutes(
@@ -93,7 +98,7 @@ export function mountOidcAuthRoutes(
   deps: { readonly configuration: AuthenticationConfigurationReads },
   bindings: OidcAuthRouteBindings,
 ): void {
-  const { auth, identities, providers } = bindings
+  const { auth, identities, providers, oidcLoginFlows } = bindings
   registerRoute(
     app,
     {
@@ -148,7 +153,7 @@ export function mountOidcAuthRoutes(
           503,
         )
       }
-      const flow = startFlow(provider.id, {
+      const flow = oidcLoginFlows.start(provider.id, {
         redirectUri,
         ...(postLoginRedirect ? { postLoginRedirect } : {}),
       })
@@ -182,7 +187,7 @@ export function mountOidcAuthRoutes(
       const code = c.req.query('code')
       const state = c.req.query('state')
       if (!code || !state) return c.html(friendly('invalid-callback'), 400)
-      const flow = consumeFlow(state)
+      const flow = oidcLoginFlows.consume(state)
       if (!flow) return c.html(friendly('state-expired'), 400)
 
       const provider = await providers.findById(flow.providerId)

@@ -300,7 +300,8 @@ describe('RFC-305 identity-access architecture', () => {
       // lookup the task list uses and hands it to run-observability's identity port.
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/ownerIdentityQueries',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/providerOperations',
-      // RFC-639: the route mounts and the OIDC probe adapter are offered from composition/routes.ts (HTTP only).
+      // RFC-639: the route mounts and the OIDC probe adapter are offered from composition/routes.ts (HTTP only; RFC-698 adds
+      // the daemon start, which takes the OIDC login flow table's factory from it).
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/routes',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/userOperations',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/public/participants',
@@ -311,6 +312,9 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/bootstrap/daemonSessionInput.ts -> @/modules/identity-access/composition',
       'packages/backend/src/bootstrap/daemonStart.ts -> @/modules/identity-access/composition',
+      // RFC-698: the daemon start builds the OIDC login flow table once (a host-level service, as the secret box) and takes
+      // its factory from composition/routes.ts.
+      'packages/backend/src/bootstrap/daemonStart.ts -> @/modules/identity-access/composition/routes',
       // RFC-359 AC-1（plan §5hn 之后的盘点，第 3 刀）：`bootstrap/daemonStart.ts` 是 SQLite 的**第三个
       // 组合根**（`server.ts` / `postgresqlDaemonApplication.ts` 早就在这张表上），列表行的
       // owner 身份投影在这里装配后注入任务路由——与另外两个根同形。

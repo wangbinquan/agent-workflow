@@ -33,6 +33,7 @@ import {
   type ProviderHttpApplicationInput,
 } from './providerHttpApplication'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
+import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
 
 export async function createProviderHttpCompositionFixture(
   harness: ProviderDatabaseHarness,
@@ -89,6 +90,8 @@ export async function createProviderHttpCompositionFixture(
         taskRealtime: application.realtimeTopics.task,
         db: harness.db,
         token: input.token,
+        // RFC-698: each composed HTTP graph gets its own OIDC login flow table.
+        oidcLoginFlows: createOidcLoginFlows(),
         appHome: application.appHome,
         secretBox: application.secretBox,
         dbVersion: input.dbVersion,

@@ -26,7 +26,6 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { clearEndpointCaches } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
-import { clearPendingFlows } from '../src/modules/identity-access/infrastructure/oidc/flow'
 import { setOidcDefaultRole } from './helpers/auth/loginPolicy'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 // Nothing listens here — discovery probes fail with an instant connection
@@ -94,7 +93,8 @@ async function buildHarness(
   overrides?: Record<string, unknown>,
 ): Promise<Harness> {
   clearEndpointCaches()
-  clearPendingFlows()
+  // RFC-698: no flow table to clear — each application `scope.open()` composes brings its own, and its start and
+  // callback routes share it (this file is the route-level proof).
   const db = scope.harness.db
   // 必须用**应用实际装进去的那个盒子**：provider 的 client secret 是加密列，另起一个新钥匙的
   // 盒子写进去，回调链上应用那侧解出来就是乱码（迁移当天两个引擎一起红）。

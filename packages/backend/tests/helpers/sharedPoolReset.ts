@@ -4,7 +4,6 @@
 // RFC-670: no MCP binding preload — the routes a tool binds declare their own operation ids.
 
 import { clearEndpointCaches } from '@/modules/identity-access/infrastructure/oidc/endpoints'
-import { clearPendingFlows } from '@/modules/identity-access/infrastructure/oidc/flow'
 import { resetNpmProbeCacheForTests } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { clearOpencodeModelsCache } from '@/modules/runtime-management/infrastructure/drivers/opencode/models'
 import { resetOpencodeBinaryVersionsForTests } from '@/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry'
@@ -17,7 +16,6 @@ import { resetTarProbeForTests } from '@/platform/persistence/archive'
 /** Reset all audited process-global mutable singletons between tests in shared app pool runs. */
 export function resetBackendSharedPoolSingletons(): void {
   clearEndpointCaches()
-  clearPendingFlows()
   clearOpencodeModelsCache()
   clearTaskDriverLifecycleForTesting()
   resetLoggerForTest()

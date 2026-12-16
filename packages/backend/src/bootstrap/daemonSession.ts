@@ -275,6 +275,7 @@ export async function composeDaemonSession(
       daemonRuntime: input.daemonRuntime,
       daemonStartupLease: input.lock,
       token: input.token,
+      oidcLoginFlows: input.oidcLoginFlows,
       appHome: Paths.root,
       digitalEmployeeTypePackageDriftPolicy: input.digitalEmployeeTypePackageDriftPolicy,
       configPath: Paths.config,

@@ -17,7 +17,7 @@
    - 否决“守护进程之外的进程级持有者”或改记为账本例外：那样分别组合的两个应用（测试）又会共用，S20 的退出门不成立。
 3. **注入**：每一层都是必填字段、同一个名字 `oidcLoginFlows`（会话输入、应用输入、HTTP 组合的输入、路由绑定；路由里调 `oidcLoginFlows.start(` / `.consume(`；守卫据此锚定并禁旧标识符）。端口类型
    `OidcLoginFlows` 只在 `flow.ts` 声明、不转出；bootstrap 各层的字段类型从已在作用域里的类型推出（会话输入取 `DaemonApplicationInput['oidcLoginFlows']`，应用输入取
-   `ProviderAppOwnerInput<P>['oidcLoginFlows']`，HTTP 组合取 `ProviderAppCompositionInput<…>['identity']['oidcAuth']['bindings']['oidcLoginFlows']`），不再多出类型边（设计门 S4：从
+   `ProviderAppOwnerInput<P>['oidcLoginFlows']`，HTTP 组合取 `ProviderAppCompositionInput<…>['identity']['oidcAuth']['bindings']['oidcLoginFlows']`），不再多出跨 context 的类型边（设计门 S4：从
    `composition/routes` 取类型会多两条跨 context 的类型边、rfc305 还要再登记一行）。`composeProviderAppComposition` 直接收这个顶层字段（与 `token`、`secretBox` 同样平铺，没有宿主服务对象）；会话
    把它与 `token` 并列交给应用，不经 `deploymentSelectionsOf`（它不是部署选择）。测试夹具：`helpers/providerHttpApplication.ts` 新增可选输入、默认每个应用新造一个（也覆盖
    `createProviderHttpApplication`、`registerProviderHttpApplicationLifetime` 与应用作用域的助手），`helpers/providerHttpComposition.ts` 每次 `compose()` 新造一个，
@@ -37,7 +37,8 @@
 ## 2. 测试策略
 
 - **新守卫** `tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts`：① `flow.ts` 无模块状态（普查同判据外加 let / 集合 / 值检查，只留 `TTL_MS` 常量）、只导出工厂与
-  `sanitizePostLoginRedirect`、工厂返回普通对象字面量、`src` 里无旧的四个函数名、生产代码不调 `oidcLoginFlows.sweepExpired(`；② 工厂在 `src` 里恰好调一次，以 `const oidcLoginFlows` 在
+  `sanitizePostLoginRedirect`、工厂返回普通对象字面量、identity-access、bootstrap 与引用流程文件的文件里无旧的四个函数名（实现门 N4：名字通用，别的模块可以有自己的
+  `startFlow`）、生产代码不调 `oidcLoginFlows.sweepExpired(`；② 工厂在 `src` 里恰好调一次，以 `const oidcLoginFlows` 在
   `daemonStart.ts` 的启动函数体里、从 `composition/routes` 按值取（普查跳过 bootstrap 文件，模块作用域的构造只有守卫能拦）；`flow.ts` 只被 `composition/routes`（转出）与路由（只取类型）引用，
   模块根不出现工厂名；③ 从构造到消费的锚点（会话输入、两次组合会话、会话交给应用、应用交给 HTTP 组合、路由绑定、路由的两处调用），连同两处调用的实参——`start(provider.id, { redirectUri, …有条件的
 postLoginRedirect })` 与 `consume(state)`（设计门 S5：只锚 `.start(` / `.consume(` 时改调用处的时钟谁都抓不到，M30 起始把 `now` 提前一小时推送全过）；四个接口上的字段必填；五个文件里每个
@@ -121,3 +122,32 @@ S20 第二族：identity-access 的模块级服务状态清零（宿主级实例
   钉了 `MUTABLE_SINGLETON_HAND_FILES` 的长度与 `MUTABLE_SINGLETON_FILES` 的大小（全量里唯一由本 RFC 引起的红），随本 RFC 改为 15 与 21（`f27e46a0`）。复验：静态检查全过（depcheck 5,119 个模块
   0 违例）；后端全量 SQLite 3,354 个文件 28,983 过 / 142 跳 / 3 败——`rfc321` 的可达历史用例（同上，环境所致）、上述 `rfc700` 计数（已改，连同 rfc629 与 rfc546 43 / 0）、`rfc632` Track B1
   的零产物判定用例在全量负载下越过 15 秒（单独跑基线与候选都是 10.5 秒、相差不到 0.1 秒，另一会话的慢用例，与本 RFC 无关）；PostgreSQL 两个引擎同样 36 个文件 418 / 0。
+
+## 7. 实现门（2026-12-15；派生只读 subagent，只审功能；候选 `ff8c9f4a`，行为的 HEAD 是 `59effe57`〔origin/main `30ab33f5d` 的代码〕；中途因用量上限停了三天，续跑时候选的功能改动不变）
+
+- **结论**：通过，没有阻断与应改，5 条细项：
+  - N1：守卫 ④ 没钉回收的边界——把 `flow.ts` 回收里的 `<` 改成 `<=`（M47）所有测试都过，而 `consume` 在边界上仍算有效；今天回收无生产调用方、影响为零，但 ④ 说“各自保持 HEAD 的语义”。补了一条恰在
+    回收时刻到期的流程（保留，同 `consume` 的边界）；修补后 M47 只让这一条红（本会话复验）。
+  - N2：`helpers/providerHttpComposition.ts` 每次 `compose()` 新造的表没有用户观察到（它的五个使用方都不驱动 OIDC），M24b（改成共用一张模块级表）存活；无害，不改。
+  - N3：rfc305、rfc629 两个守卫的 manifest `lines` 漂移（HEAD 上就有）；换基时已按新基线重数（§6）。
+  - N4：守卫在整个 `src` 里禁旧的四个函数名，而 `startFlow` 在工作流产品里是通用名，将来无关的模块有自己的 `startFlow` 会被误拦——收窄到 identity-access、bootstrap 与引用流程文件的
+    文件，加了负对照（无关模块的 `startFlow` 不报、同名出现在 identity-access 或引用流程文件的文件里照报）。
+  - N5：“不多类型 import”不严格成立——`daemonSessionInput.ts` 多一条 bootstrap 内部的类型 import（取 `DaemonApplicationInput`，不跨 context、无环）；§0 第 3 条改写为“不再多出跨 context 的类型边”。
+- **对拍**：一个应用内 28 步（提供方列表；起始的未知 slug 404、停用 404、无端点 503、成功、绝对重定向被净化、相对重定向保留、非字符串重定向、空正文；回调缺 code / 缺 state / 都缺、未知 state、
+  有效 state 走到对 1 号端口的交换授权码、重放、两种重定向、在另一个 slug 的路径上用 state；起始后停用提供方再重放；TTL + 1 毫秒过期再重放；恰在 TTL 仍有效再重放），记录状态、内容类型、`location`、
+  头名、正文、规整后的每条语句（SQLite 55、PostgreSQL 56）与 21 次表调用——**两个引擎都 0 差异**。两个应用每个场景 14 步：HEAD 分别组合 vs 候选把一张表交给两个应用 0 差异；候选分别组合 vs HEAD
+  恰好 8 步不同，都是跨应用的回调（“交换授权码失败”与“已过期”互换，语句数 3 与 1 互换），别无差异。经真实的 `startCommand`（形如 rfc394 的启动序列夹具，模拟的引导同时调初始组合与切换的
+  `sessionFactory.create`）：初始与候选会话收到同一张表、源上开始的登录可在候选的表里消费、第二次守护进程启动造新表。开发热重载不受影响（`bun --hot` 每次重载都重新求值未改的模块，HEAD 的模块级表
+  同样每次重载丢失）。
+- **落位与接线**：`flow.ts` 的普查点 5 → 0；普查 233 → 228；账本 203 / 30 / 6 → 203 / 25 / 5；rfc546 30 / 6 → 25 / 5；生产里恰好一处构造（`daemonStart.ts` 的 `startCommand` 里，运行期确认每次启动一个、
+  两个会话同一个）；CLI 与维护 worker 的根不造；路由只取类型、两处调用实参同 HEAD；`crossContextImports` 8,389 → 8,390（唯一新边是 `daemonStart.ts` → `composition/routes`）；`ambientWiring` /
+  `moduleSymbolOwners` / `mutationEntrypoints` 233 → 228 / 36,538 → 36,535 / 2,679 不变；`architecture-report --gates` 两边退出 0、基线除 SHA 行外相同；模块分层与 `backend-value-scc` 0；RFC-653 /
+  662 / 624 不变；depcheck 0 违例；池与清单同设计门；rfc305 / 390 / 639 / 546 / 629 都过。
+- **变异**（40 个，加 2 个对照与一次干净运行；每个跑 tsgo、改动文件的 eslint 与 36 个检测文件）：除 M24b（N2）与修补前的 M47（N1）外都被抓，**全在推送 CI 上**（静态作业与核心层）；只有守卫抓的
+  M03、M07、M07b、M15b、M20、M29、M30、M46；只有两个应用的测试抓的 M12、M13、M14、M24、M28；对照 V1（rfc390 选项）、D1（漏登 rfc305）各让对应的锁红。
+- **确定性与助手**：两个应用的测试两个引擎都确定（1 号端口立刻拒绝；没有计时器；每例之后释放应用，SQLite 每例新库、PostgreSQL 快照恢复；SQLite 五个种子各 4 / 4、两个引擎三个种子各 18 / 18）；
+  `providerHttpApplication.ts` / `providerHttpComposition.ts` 的 253 个核心层传递使用方 SQLite 2,740 过 / 4 跳 / 0 败，OIDC 25 个文件两个引擎 284 / 0，PostgreSQL 抽样 17 个文件 277 / 0。
+- **CI 的池**（按 `run-backend-shard.ts` 规划，4 个 worker）：守卫在推送 2 / 4 `shared-readonly`、两个应用的测试在推送 2 / 4 的应用池、`oidc-login-chain` 在推送 3 / 4 的内存池、`oidc-redirect-sanitize`
+  在推送 4 / 4 `shared-readonly`、rfc220 回调路由隔离；七个单元按 CI 的命令与环境整单元跑，4,010 条 0 败。
+- **修补复验**（本会话，换基后的候选 `00081870`）：tsgo、eslint、prettier 无问题；守卫（加 N4 的负对照）、`oidc-login-chain`、rfc317 的三个 manifest 校验、两个 rfc390 文件与 rfc639 共 116 / 0；
+  M47 只让守卫 ④ 的回收用例红。

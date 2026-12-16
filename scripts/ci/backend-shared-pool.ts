@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (823 files). */
+/** Pure read-only core backend tests (825 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -212,6 +212,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/multiplicity-pure-cross-coverage.test.ts',
   'packages/backend/tests/no-nul-bytes-in-source.test.ts',
   'packages/backend/tests/node-kind-behavior-table.test.ts',
+  'packages/backend/tests/oidc-redirect-sanitize.test.ts',
   'packages/backend/tests/opencode-integration-path-coverage.test.ts',
   'packages/backend/tests/opencode-recording-coverage.test.ts',
   'packages/backend/tests/opencode-recording-parser.test.ts',
@@ -745,6 +746,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
   'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
   'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
+  'packages/backend/tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts',
   'packages/backend/tests/rfc703-paired-evaluation.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
@@ -830,7 +832,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (175 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (176 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -1006,6 +1008,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc694-task-resume-retry-application-boundary.test.ts',
   'packages/backend/tests/rfc695-child-fusion-launch-application-boundary.test.ts',
   'packages/backend/tests/rfc697-clarify-followup-activity-instance-boundary.test.ts',
+  'packages/backend/tests/rfc698-oidc-login-flows-host-instance-boundary.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
 
@@ -1097,7 +1100,7 @@ export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
 ] as const)
 
-/** AST-verified in-memory SQLite / dual-engine unit batch pool (402 files). */
+/** AST-verified in-memory SQLite / dual-engine unit batch pool (403 files). */
 export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-acl-column-enrolment-guard.test.ts',
   'packages/backend/tests/architecture/rfc317-registry-reverse-completeness.test.ts',
@@ -1119,6 +1122,7 @@ export const SQLITE_INMEMORY_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/module-contract-resource-catalog.test.ts',
   'packages/backend/tests/module-contract-task-execution.test.ts',
   'packages/backend/tests/node-run-mint.test.ts',
+  'packages/backend/tests/oidc-login-chain.test.ts',
   'packages/backend/tests/pats.test.ts',
   'packages/backend/tests/rerun-prior-output-injection.test.ts',
   'packages/backend/tests/resolve-upstream-inputs-picker-baseline.test.ts',
@@ -1526,7 +1530,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1434 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1433 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1690,9 +1694,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/module-contract-system-operations.test.ts',
   'packages/backend/tests/module-contract-task-catalog.test.ts',
   'packages/backend/tests/module-contract-workspace-insight.test.ts',
-  'packages/backend/tests/oidc-login-chain.test.ts',
   'packages/backend/tests/oidc-providers-service.test.ts',
-  'packages/backend/tests/oidc-redirect-sanitize.test.ts',
   'packages/backend/tests/opencode-auto-flag-compat.test.ts',
   'packages/backend/tests/opencode-models.test.ts',
   'packages/backend/tests/opencode-session-walk.test.ts',
@@ -2823,6 +2825,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc682-task-route-read-goldens.test.ts',
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
   'packages/backend/tests/rfc697-clarify-followup-two-applications.test.ts',
+  'packages/backend/tests/rfc698-oidc-login-flows-two-applications.test.ts',
   'packages/backend/tests/rfc701-acceptance-review.test.ts',
   'packages/backend/tests/rfc702-review-http.test.ts',
   'packages/backend/tests/rfc703-hosted-material.test.ts',
@@ -3049,7 +3052,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (629 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (628 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3114,7 +3117,6 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/module-contract-task-catalog.test.ts',
   'packages/backend/tests/module-contract-workspace-insight.test.ts',
   'packages/backend/tests/oidc-login-chain.test.ts',
-  'packages/backend/tests/oidc-redirect-sanitize.test.ts',
   'packages/backend/tests/opencode-auto-flag-compat.test.ts',
   'packages/backend/tests/opencode-models.test.ts',
   'packages/backend/tests/opencode-session-walk.test.ts',

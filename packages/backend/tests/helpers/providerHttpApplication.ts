@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
+import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
 import {
   composeDaemonApplication,
   type DaemonApplication,
@@ -70,6 +71,8 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
       | 'daemonRuntime'
       | 'maintenanceStatus'
       | 'executionAuthority'
+      // RFC-698: a case hands one table to two applications (the provider-switch shape); otherwise each gets its own.
+      | 'oidcLoginFlows'
     >
   > &
   Omit<DaemonApplicationTestSeams, 'workflowRuntime'> & {
@@ -326,6 +329,7 @@ export async function createProviderHttpApplicationFromBinding(
       skillContent,
       reviewArtifacts,
       resourcePackageSkillArtifacts,
+      oidcLoginFlows,
       ...selections
     } = input
     const standalone = standaloneSelections({ appHome })
@@ -363,6 +367,8 @@ export async function createProviderHttpApplicationFromBinding(
       provider,
       config,
       secretBox,
+      // RFC-698: as the daemon start does, one OIDC login flow table per daemon — here, per application.
+      oidcLoginFlows: oidcLoginFlows ?? createOidcLoginFlows(),
       databaseMigration,
       appHome,
       configPath,

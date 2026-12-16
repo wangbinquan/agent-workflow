@@ -1425,46 +1425,6 @@
   ],
   "pending": [
     {
-      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
-      "symbol": "clearPendingFlows",
-      "kind": "exported-state-mutator",
-      "family": "identity-login-flows",
-      "reason": "Writes pending above; moves with that state.",
-      "removeWhen": "RFC-294 S20（identity-access）"
-    },
-    {
-      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
-      "symbol": "consumeFlow",
-      "kind": "exported-state-mutator",
-      "family": "identity-login-flows",
-      "reason": "Writes pending above; moves with that state.",
-      "removeWhen": "RFC-294 S20（identity-access）"
-    },
-    {
-      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
-      "symbol": "pending",
-      "kind": "module-instance",
-      "family": "identity-login-flows",
-      "reason": "Login flows started and not yet consumed, by state parameter; live service state of one application.",
-      "removeWhen": "RFC-294 S20（identity-access）"
-    },
-    {
-      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
-      "symbol": "startFlow",
-      "kind": "exported-state-mutator",
-      "family": "identity-login-flows",
-      "reason": "Writes pending above; moves with that state.",
-      "removeWhen": "RFC-294 S20（identity-access）"
-    },
-    {
-      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
-      "symbol": "sweepExpiredFlows",
-      "kind": "exported-state-mutator",
-      "family": "identity-login-flows",
-      "reason": "Writes pending above; moves with that state.",
-      "removeWhen": "RFC-294 S20（identity-access）"
-    },
-    {
       "file": "packages/backend/src/modules/intent/application/turnEngine.ts",
       "symbol": "abortIntentTurn",
       "kind": "exported-state-mutator",

@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
+import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
 import {
   composeDaemonApplication,
   type DaemonApplicationInput,
@@ -101,6 +102,7 @@ function fixture(harness: ProviderDatabaseHarness) {
       database: binding.provider === 'sqlite' ? { provider: 'sqlite' } : binding.databaseConfig,
     },
     token: 'rfc391-token',
+    oidcLoginFlows: createOidcLoginFlows(),
     appHome,
     configPath,
     daemonRuntime: createFileDaemonRuntimeQueries({ infoPath: join(appHome, '.daemon.info') }),

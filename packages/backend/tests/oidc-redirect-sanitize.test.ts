@@ -4,15 +4,15 @@
 // postLoginRedirect came straight from the PUBLIC login/start body with NO
 // validation. An attacker could set postLoginRedirect=https://evil.com and,
 // after luring a victim through the flow, exfiltrate the victim's session
-// token from evil.com's location.hash → account takeover. startFlow now
+// token from evil.com's location.hash → account takeover. The flow table's start (startFlow before RFC-698) now
 // sanitizes postLoginRedirect down to a same-origin relative path (mirrors the
 // frontend safeInternalRedirect in routes/auth.tsx). If this goes red, the
 // open-redirect re-opened.
 
 import { describe, expect, test } from 'bun:test'
 import {
+  createOidcLoginFlows,
   sanitizePostLoginRedirect,
-  startFlow,
 } from '../src/modules/identity-access/infrastructure/oidc/flow'
 
 describe('sanitizePostLoginRedirect', () => {
@@ -42,9 +42,9 @@ describe('sanitizePostLoginRedirect', () => {
   })
 })
 
-describe('startFlow sanitizes postLoginRedirect at the source', () => {
+describe('the flow table’s start sanitizes postLoginRedirect at the source', () => {
   test('an absolute URL never reaches the pending flow', () => {
-    const flow = startFlow('provider-1', {
+    const flow = createOidcLoginFlows().start('provider-1', {
       redirectUri: 'https://app.example/callback',
       postLoginRedirect: 'https://evil.com',
     })
@@ -52,7 +52,7 @@ describe('startFlow sanitizes postLoginRedirect at the source', () => {
   })
 
   test('a safe relative path is preserved', () => {
-    const flow = startFlow('provider-1', {
+    const flow = createOidcLoginFlows().start('provider-1', {
       redirectUri: 'https://app.example/callback',
       postLoginRedirect: '/account?linked=github',
     })

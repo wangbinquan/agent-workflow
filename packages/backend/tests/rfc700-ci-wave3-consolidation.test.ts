@@ -1001,8 +1001,9 @@ describe('RFC-700 Wave 3 — Core Tail Pooling, Hotspots & Frontend Corpus (T3a�
     expect(SQLITE_GIT_SUBPROCESS_BATCH_POOL_FILES).not.toContain(
       'packages/backend/tests/architecture/rfc376-report.test.ts',
     )
-    expect(MUTABLE_SINGLETON_HAND_FILES).toHaveLength(16)
-    expect(MUTABLE_SINGLETON_FILES.size).toBe(22)
+    // RFC-698 (RFC-294 S20): the OIDC login flow table became the daemon start's instance (16 → 15, 22 → 21).
+    expect(MUTABLE_SINGLETON_HAND_FILES).toHaveLength(15)
+    expect(MUTABLE_SINGLETON_FILES.size).toBe(21)
 
     const allPools = [
       SHARED_BATCH_POOL_FILES,

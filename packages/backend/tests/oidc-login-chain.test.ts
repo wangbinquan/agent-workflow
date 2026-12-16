@@ -28,10 +28,8 @@ import { createHash } from 'node:crypto'
 import { SignJWT, generateKeyPair, type CryptoKey } from 'jose'
 import { fetchDiscoveryDocument } from '../src/modules/identity-access/infrastructure/oidc/discovery'
 import {
-  clearPendingFlows,
-  consumeFlow,
-  startFlow,
-  sweepExpiredFlows,
+  createOidcLoginFlows,
+  type OidcLoginFlows,
 } from '../src/modules/identity-access/infrastructure/oidc/flow'
 import {
   OidcTokenError,
@@ -287,12 +285,14 @@ describe('OIDC id_token verification', () => {
 })
 
 describe('OIDC pending-flow state', () => {
+  // RFC-698: the table is an instance (one per daemon start); each case gets a fresh one.
+  let flows: OidcLoginFlows
   beforeEach(() => {
-    clearPendingFlows()
+    flows = createOidcLoginFlows()
   })
 
   const start = (now?: number) =>
-    startFlow('provider-1', {
+    flows.start('provider-1', {
       redirectUri: 'https://app.example.com/cb',
       ...(now === undefined ? {} : { now }),
     })
@@ -323,35 +323,35 @@ describe('OIDC pending-flow state', () => {
     }
   })
 
-  test('consumeFlow is one-shot: a replayed callback finds nothing', () => {
+  test('consume is one-shot: a replayed callback finds nothing', () => {
     // The authorization code lands in a URL that ends up in browser history,
     // referrer headers and server logs. One-shot consumption is what stops the
     // same callback URL from being replayed into a second session.
     const flow = start()
-    expect(consumeFlow(flow.state)?.providerId).toBe('provider-1')
-    expect(consumeFlow(flow.state)).toBeNull()
+    expect(flows.consume(flow.state)?.providerId).toBe('provider-1')
+    expect(flows.consume(flow.state)).toBeNull()
   })
 
   test('an expired flow is refused AND dropped, not just refused', () => {
     const t0 = 1_000_000
-    const flow = startFlow('provider-1', { redirectUri: 'https://app.example.com/cb', now: t0 })
+    const flow = flows.start('provider-1', { redirectUri: 'https://app.example.com/cb', now: t0 })
     const afterTtl = t0 + 5 * 60 * 1000 + 1
-    expect(consumeFlow(flow.state, afterTtl)).toBeNull()
+    expect(flows.consume(flow.state, afterTtl)).toBeNull()
     // Deleted on the way out, so a later clock skew cannot resurrect it.
-    expect(consumeFlow(flow.state, t0)).toBeNull()
+    expect(flows.consume(flow.state, t0)).toBeNull()
   })
 
   test('an unknown state is a miss, not a crash', () => {
-    expect(consumeFlow('state-that-never-existed')).toBeNull()
+    expect(flows.consume('state-that-never-existed')).toBeNull()
   })
 
-  test('sweepExpiredFlows removes only what has actually expired', () => {
+  test('sweepExpired removes only what has actually expired', () => {
     const t0 = 2_000_000
-    const stale = startFlow('p', { redirectUri: 'https://a/cb', now: t0 })
-    const fresh = startFlow('p', { redirectUri: 'https://a/cb', now: t0 + 5 * 60 * 1000 })
-    expect(sweepExpiredFlows(t0 + 5 * 60 * 1000 + 1)).toBe(1)
-    expect(consumeFlow(stale.state, t0 + 5 * 60 * 1000 + 1)).toBeNull()
-    expect(consumeFlow(fresh.state, t0 + 5 * 60 * 1000 + 1)?.providerId).toBe('p')
+    const stale = flows.start('p', { redirectUri: 'https://a/cb', now: t0 })
+    const fresh = flows.start('p', { redirectUri: 'https://a/cb', now: t0 + 5 * 60 * 1000 })
+    expect(flows.sweepExpired(t0 + 5 * 60 * 1000 + 1)).toBe(1)
+    expect(flows.consume(stale.state, t0 + 5 * 60 * 1000 + 1)).toBeNull()
+    expect(flows.consume(fresh.state, t0 + 5 * 60 * 1000 + 1)?.providerId).toBe('p')
   })
 })
 

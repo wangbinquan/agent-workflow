@@ -39,7 +39,6 @@ const CATEGORIES = new Set([
 ])
 /** RFC-673: the families of live service state still to move, one per owner. */
 const FAMILIES = new Set([
-  'identity-login-flows',
   'intent-turns',
   'resource-operations',
   'task-execution-runtime',
@@ -59,10 +58,11 @@ const KINDS = new Set([
 ])
 /**
  * The list sizes when RFC-673 landed. Lower them as entries go; raising either needs an RFC. RFC-697 (RFC-294 S20,
- * collaboration): the follow-up registry is the application's, 32 → 30.
+ * collaboration): the follow-up registry is the application's, 32 → 30. RFC-698 (S20, identity-access): the OIDC login
+ * flow table is the daemon start's instance, 30 → 25.
  */
 const MAX_EXCEPTIONS = 203
-const MAX_PENDING = 30
+const MAX_PENDING = 25
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {

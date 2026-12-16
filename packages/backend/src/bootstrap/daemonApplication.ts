@@ -217,6 +217,8 @@ export interface DaemonApplicationInput<
   readonly log: ReturnType<typeof createLogger>
   readonly dbPath?: string
   readonly token: string
+  /** RFC-698: the host's OIDC login flow table (the daemon start builds it; tests build one per application). */
+  readonly oidcLoginFlows: ProviderAppOwnerInput<P>['oidcLoginFlows']
   readonly appHome: string
   readonly configPath: string
   readonly taskLaunchConfiguration: ReturnType<typeof composeTaskLaunchConfiguration>
@@ -938,6 +940,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     taskRealtime: realtimeTopics.task,
     db: input.db,
     token: input.token,
+    oidcLoginFlows: input.oidcLoginFlows,
     appHome: input.appHome,
     secretBox: input.secretBox,
     dbVersion: input.dbVersion,

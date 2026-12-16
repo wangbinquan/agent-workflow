@@ -142,6 +142,10 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
   readonly codeHistory: ImportedCodeHistoryReader
   readonly db: PersistenceDb
   readonly token: string
+  /** RFC-698: the host's OIDC login flow table; the login start and callback routes share it. */
+  readonly oidcLoginFlows: ProviderAppCompositionInput<
+    SelectedDaemonProviderCore<P>
+  >['identity']['oidcAuth']['bindings']['oidcLoginFlows']
   readonly appHome: string
   readonly secretBox: SecretBox
   /** RFC-548: the daemon's one set of batch imports; the cached-repository operations start and read batches on it. */
@@ -849,6 +853,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
           auth: core.authRuntime,
           providers: oidcProviders,
           identities: oidcIdentities,
+          oidcLoginFlows: input.oidcLoginFlows,
         }),
       }),
       oidc: Object.freeze({ auth: core.authRuntime, providers: oidcProviders }),

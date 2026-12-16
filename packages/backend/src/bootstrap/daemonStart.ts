@@ -4,6 +4,7 @@ import type { DeploymentProfile } from './deploymentProfile'
 import { developmentListenPort, portIsFree, type DevelopmentOverlay } from './developmentReload'
 import { composeDaemonSession } from './daemonSession'
 import type { AuthRuntime } from '@/modules/identity-access/composition'
+import { createOidcLoginFlows } from '@/modules/identity-access/composition/routes'
 import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
@@ -263,6 +264,10 @@ export async function startCommand(
     log.info('secret box ready', { deployment: profile.kind })
     const token = ensureTokenFile(Paths.tokenFile)
     log.info('token ready', { tokenFile: Paths.tokenFile })
+    // RFC-698 (RFC-294 S20): the OIDC login flows started and not yet consumed, one table per daemon start. The source
+    // and candidate provider applications below both receive it, so a login started before a provider switch still
+    // completes on the candidate (as it did when the table was module state).
+    const oidcLoginFlows = createOidcLoginFlows()
     // RFC-370 v2 §3.2 — crash-only execution authority: leaving active, or a
     // background set that fails to activate, drains and exits non-zero so the
     // platform restarts this instance as standby. Standalone never loses it.
@@ -344,6 +349,7 @@ export async function startCommand(
       daemonRuntime: daemonHost,
       token,
       secretBox,
+      oidcLoginFlows,
       onExecutionActivationFailure(error: unknown) {
         log.error('background activation failed', {
           error: error instanceof Error ? error.message : String(error),
