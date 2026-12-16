@@ -51,6 +51,20 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
+## 提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作，冻结后它们仍可写源库（2026-12-15，RFC-706 设计门顺带发现，未修）
+
+- 现象：迁移准入只把业务请求计到 `next()` 返回应答为止（`packages/backend/src/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts:312-320`）；`/api/mcp` 在工具跑完之前就返回流式应答
+  （`platform/mcp/server.ts:249-256` 的注释写明 `handleRequest` 在应答头就绪时返回、正文是传输层还在写的流），工具经 `platform/operations/boundOperationInvoker.ts` 直接执行、不过会话的门
+  （`bootstrap/daemonSession.ts:213-214` 只包 `app.fetch`）；`/webhooks/...` 不在 `/api/`、`/ws/` 下，冻结时放行也不计数（同文件 `:84`），入站与重放的事件通知 `void deps.events.notify(...)` 不等
+  （`modules/integration/application/verifiedWebhookIngress.ts:47`、`replayWebhookDelivery.ts:135`），通知派生的代理启动随之在冻结之后跑。RFC-706 设计门在 HEAD 上两个引擎实测：MCP `resource_write` 的插件创建
+  挂在安装里时 `freezeAndDrain` 照样完成（阶段 frozen、在途请求 0），放开后插件写进了已冻结的源库；同样的创建走 `POST /api/plugins` 被计数，排空超时 `database-admission-drain-timeout`。
+- 后果：冻结之后落到源库的写，若在复制快照之后，候选库里没有，割接后丢失。
+- 同一窗口里的物理资源：MCP 运行时测试的目录按会话 id（`mcp-runtime-tests/{sessionId}`，`modules/resource-catalog/infrastructure/local/mcpDiagnosticsEffects.ts:116`），迁移后的库带同样的会话 id；割接后
+  源上的轮次（暂停预算 30 秒，`runtimeDiagnostics.ts:182-189`）与候选的恢复可能动同一个目录（RFC-294 design §10.4“共享资源另判”）。
+- 归属：功能问题，HEAD 行为，与 RFC-706 的改动无关（RFC-706 design §3 记为范围外）。owner：system-operations 的迁移准入（RFC-349 一族）或下一个改提供方切换的 RFC，或用户指定。
+- 待办：让冻结覆盖流式 MCP 工具与 webhook 入站派生的工作（例如计到工具与流结束、冻结期间拒收 `/webhooks/...` 或把通知延到恢复之后），补“冻结后无源库写入”的双引擎用例；运行时测试目录的键要能区分源与候选
+  （或割接时由源侧先收尾）。
+
 ## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
 
 - 现象：迭代（重跑）前的工作区回滚计划发现快照不在时，`prepareWorkspaceRollbackPlan` 抛 `HumanGateOperationError('human-gate-operation-manifest-invalid', 'workspace rollback snapshot is missing for …')`
