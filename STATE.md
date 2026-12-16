@@ -48,6 +48,12 @@
 - **CI**：exact SHA `8687ecb0f` 的托管 Full CI run `48956060402` 全绿（28/28 适用作业通过，3 个按档跳过），活跃墙钟总时长 `11m38s → 9m14s`（-20.6%）：Real PostgreSQL Gate `6m55s → 2m13s`（-68% / 3.1×）、Playwright E2E macOS `7m44s → 2m22s`（-69% / 3.3×）、Linux max/4 `7m14s → 3m37s`（-50% / 2.0×）、Windows max/2 `6m30s → 3m39s`（-44% / 1.8×）、Frontend max/2 `3m14s → 2m13s`（-31%）、Backend Core max/4 `7m20s → 5m52s`（-20%）、Backend Migration max/8 `11m38s → 8m58s`（-23%，中位 `6m47s`）；`windows-platform` run `48952818638`（`2m46s`）与 `ci-timings` run `48957377609` 均绿。功能设计门 v2 与实现门均 PASS，`acceptance.md` 已落档。
 - **本 RFC**：四线 12 项零防护降级优化全部交付——Track 1：`eachProvider` 共享 PG 批跑新鲜 `DatabaseHandleContext`、`pgIsolated` 工作窃取、16 GiB 内存重型非独占拆分、`transactionEffects`/`rfc629` 加速、`source-manifest` 进程内深冻结缓存、PG Gate 缓存与 `.github/frontend-test-timings.json`（915 份）自动闭环及 19 处前端防抖改造；Track 2：88 份 Migration V2/V3/626 共享 PG 批跑池、`release-upgrade-matrix` 负控并行与双 SQLite 模板缓存、借 `scopedSpy`/`scopedRouteRegistry`/只读 `schemaFixture`/26 份 `SQLITE_GIT_HTTP_BATCH_POOL_FILES` 收回 Core 隔离池；Track 3：E2E 门控节拍接线、`OS_CORE` 队首并发、4 份重型 spec 拆分与 `sharedBasicTest` 扩至 88 份（`a11y` 保持隔离）；Track 4：PG Gate 7 文件共享批跑、前端 `setup.ts` 跳首轮恢复与 25 份 `dom-isolated → dom-shared`（129→104）、`rfc630`/`rfc633` 热点瘦身。
 
+## 2026-12-16 RFC-709 / RFC-710 S20 第五、六族：调用图索引缓存与物化租约归宿主实例（Draft；`design/RFC-709-call-graph-index-host-instance/`、`design/RFC-710-materializing-spaces-host-instance/`）
+
+- **本批**：workspace-insight 的调用图索引缓存（RFC-709，`pending` −2）与 platform/workspace 的物化租约（RFC-710，`pending` −1）都归宿主——由部署配置每个进程造一次，放进部署选择新立的宿主状态组 `hostState`（RFC-709 立、RFC-710 沿用）。
+- **裁定**：按 R35 与 RFC-294 design §10.4——缓存的数据源是工作区文件、失效者是配置自己的维护文件系统适配器；租约保护应用 home 下的目录，提供方切换时源与候选共用，按应用造就是同一物理目标上的两把独立内存锁、收窄今天的保护。能力影响：无（同一个守护进程内语义不变）。租约不改成持久认领（行为变化，另立）。
+- **调研**（一个只读 subagent 覆盖两族，origin/main `94ed8f8cf` 的后端代码；关键事实本会话复核过源码）。编号：RFC-708 已被另一会话占用。叠在 RFC-706 之后，RFC-709 先于 RFC-710。
+
 ## 2026-12-15 RFC-706 S20 第四族：resource-catalog 的操作协调器、代理启动保留与资源包应用锁归应用实例（In Progress；`design/RFC-706-resource-operations-instances/`）
 
 - **设计门**（2026-12-16，派生只读 subagent、只审功能）：通过——一个应用内两个引擎 45 步对 HEAD 0 差异，两个应用之间只有预期的差异，28 个变异全在推送上被抓；2 条应改（“全部排空”的前提不成立——MCP 工具调用与 webhook 入站派生的工作排不空，按应用的裁定仍成立、改写了论证；两个应用的测试要两个库与各启动臂的挂住点）与 8 条细项已并入 design §0～§5。顺带发现的既有问题（冻结后 MCP 工具与 webhook 入站仍可写源库、运行时测试目录按会话 id 跨源与候选共享）登记在 `docs/audit-backlog.md`，不归本 RFC。叠在 RFC-699 之后实施。
