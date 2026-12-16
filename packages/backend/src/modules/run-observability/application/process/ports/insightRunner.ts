@@ -9,6 +9,8 @@ export interface InsightRunRequest {
   /** Who asked; null for a scheduled analysis. */
   readonly ownerUserId: string | null
   readonly subjectName: string
+  /** RFC-713: aborts the model call (the process-insight handle stops for a provider switch). */
+  readonly signal?: AbortSignal
 }
 
 export type InsightRunResult =

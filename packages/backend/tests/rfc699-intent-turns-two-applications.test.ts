@@ -16,6 +16,7 @@
 //   mutation then returns its receipt, another mutation 409s), in another engine it does not wait;
 // · runtime anchors: one bundle hands the same instance to its routes and its dispatcher, another bundle another.
 // The wiring guard (and the per-instance unit cases) is `rfc699-intent-turn-activity-instance-boundary.test.ts`.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { afterEach, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -150,6 +151,7 @@ function setup(harness: ProviderDatabaseHarness) {
   const input: DaemonIntentInput = {
     db: harness.db,
     realtime: createIntentSessionsRealtimeTopic(),
+    applicationWork: openApplicationWork(),
     appHome,
     configuration: { read: () => config },
     log: { warn: () => {} },

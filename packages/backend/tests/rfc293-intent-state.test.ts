@@ -1,4 +1,5 @@
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, describe, expect, test } from 'bun:test'
@@ -565,29 +566,32 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
       }
     }
     expect(
-      await resumeQueuedIntentWorkingSets({
-        persistence,
-        events: { publish: () => {} },
-        ownerAdmission: composeDurableWorkOwnerAdmission(
-          createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
-        ),
-        appHome: '/tmp',
-        configSnapshot: DEFAULT_CONFIG,
-        runtimeResolver: composeIntentTurnRuntimeResolver(persistence),
-        dumpAuxiliary: composeIntentDumpAuxiliaryQueries({
-          configuration: { read: () => ({}) },
+      (
+        await resumeQueuedIntentWorkingSets({
           persistence,
-          platformInventory: Object.freeze({
-            async listRows() {
-              return []
-            },
+          events: { publish: () => {} },
+          work: openApplicationWork(),
+          ownerAdmission: composeDurableWorkOwnerAdmission(
+            createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+          ),
+          appHome: '/tmp',
+          configSnapshot: DEFAULT_CONFIG,
+          runtimeResolver: composeIntentTurnRuntimeResolver(persistence),
+          dumpAuxiliary: composeIntentDumpAuxiliaryQueries({
+            configuration: { read: () => ({}) },
+            persistence,
+            platformInventory: Object.freeze({
+              async listRows() {
+                return []
+              },
+            }),
           }),
-        }),
-        // RFC-358: 与生产装配一致——boot 恢复起的轮次同样跑工作流图校验。
-        graphValidation: intentGraphValidationForTest(db),
-        resourceCatalogFor: (candidate) => intentResourceCatalogBinding(db, candidate),
-        runFn,
-      }),
+          // RFC-358: 与生产装配一致——boot 恢复起的轮次同样跑工作流图校验。
+          graphValidation: intentGraphValidationForTest(db),
+          resourceCatalogFor: (candidate) => intentResourceCatalogBinding(db, candidate),
+          runFn,
+        })
+      ).resumed,
     ).toBe(1)
     for (let i = 0; i < 100; i++) {
       const fresh = (

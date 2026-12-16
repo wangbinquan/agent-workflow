@@ -405,6 +405,7 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
         return { drained: true } as const
       },
       reopenApplicationWork() {},
+      pendingBackgroundWriters: () => [],
       async pauseBackgroundWriters() {},
       async switchProviderComposition() {},
       async resumeBackgroundWriters() {},

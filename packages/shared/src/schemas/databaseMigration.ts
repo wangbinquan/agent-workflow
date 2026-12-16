@@ -288,6 +288,20 @@ export const databaseMigrationStatusViewSchema = z
         failedAt: z.number().int().nonnegative(),
         retryCount: z.number().int().nonnegative(),
         nextRetryAt: z.number().int().nonnegative().nullable(),
+        /**
+         * RFC-713: what the provider switch's freeze still had in flight when it timed out — business requests,
+         * application work by kind, and the background writer the pause was still waiting on. Kept beside the
+         * operation's manifest (never in it), so a binary rolled back to an older version reads its manifests as
+         * before; present only on the failure the record belongs to.
+         */
+        inFlight: z
+          .object({
+            businessRequests: z.number().int().nonnegative(),
+            applicationWork: z.record(z.string(), z.number().int().positive()),
+            backgroundWriters: z.array(z.string()),
+          })
+          .strict()
+          .optional(),
       })
       .strict()
       .nullable(),

@@ -19,7 +19,7 @@
 //    engine per application (`composeIntentApplyOperations` once, in the bundle);
 // ③ the same binding reaches every consumer: bundle → dispatch dependencies and route dependencies (shorthand, no other
 //    value) → the queued-resumption job spreads the dispatch dependencies → the dispatcher's run, its start-failure
-//    settle and its follow-up launches; routes → the one `dispatchIntentTurn` in `fireTurn` and both cancels; the turn
+//    settle and its follow-up launches; routes → the one `launchReservedIntentTurn` (RFC-713) in `fireTurn` and both cancels; the turn
 //    engine takes its slot, registers, and drops the controller at the three places of HEAD (two unconditional, the
 //    `finally` one only while it is still that controller), in HEAD's statement order; every layer's field is required;
 // ④ two activities share nothing and each keeps HEAD's semantics (a FIFO cap of 2, abort, the conditional drop);
@@ -266,7 +266,9 @@ export const ANCHORS: readonly Anchor[] = [
     id: 'routes: fireTurn hands the route dependencies’ instance to the dispatcher',
     file: ROUTES,
     count: 1,
-    match: prop(BINDING, `deps.${BINDING}`, 'dispatchIntentTurn', 'fireTurn'),
+    // RFC-713: the route launches through the application's work admission (`launchReservedIntentTurn`, which runs
+    // `dispatchIntentTurn` with the same dependencies).
+    match: prop(BINDING, `deps.${BINDING}`, 'launchReservedIntentTurn', 'fireTurn'),
   },
   {
     id: 'routes: the working-set interrupt and cancel-turn cancel through it',
@@ -843,7 +845,7 @@ const FORGED: Readonly<Record<string, string>> = {
     '}',
     'export function mountIntentSessionRoutes(app, deps) {',
     '  function fireTurn(sessionId, actor, configSnapshot, reservation) {',
-    '    return dispatchIntentTurn({ persistence: deps.intentPersistence, turnActivity: deps.turnActivity }, sessionId, actor, reservation)',
+    '    return launchReservedIntentTurn({ persistence: deps.intentPersistence, turnActivity: deps.turnActivity }, sessionId, actor, reservation)',
     '  }',
     '  registerRoute(app, {}, async (c) => {',
     '    await cancelIntentTurn(deps.turnActivity, deps.intentPersistence, actor, sessionId)',

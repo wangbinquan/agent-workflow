@@ -3,6 +3,7 @@
 // RFC-285 B6②：本频道自此有升级门（发起者 ∨ 资源管理员；缺行同形拒绝）——
 // 正向用例先 seed 真批次（stub resolver，不触网），门矩阵见文件末 describe。
 
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -74,6 +75,7 @@ function seedBatch(db: PersistenceDb, ownerUserId: string): string {
   const result = startBatchImport(
     imports,
     {
+      work: openApplicationWork(),
       store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       resolveCachedRepo: () => new Promise(() => {}) as never,
       // RFC-668: the resolver never settles, so the seeded batch never reports progress.

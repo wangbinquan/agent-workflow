@@ -2,8 +2,24 @@ import type { Config } from '@agent-workflow/shared'
 
 export interface QueuedIntentResumptionDependencies {
   readonly readConfiguration: () => Config | Promise<Config>
-  readonly resume: (sessionIds: readonly string[], config: Config) => Promise<void>
+  /**
+   * Resume the sessions' queued working-set changes. RFC-713: may resolve with the sessions the application's closed
+   * work admission deferred (their changes stay queued); the resumption retries those while its handle runs, and keeps
+   * them for its next start when stopped.
+   */
+  readonly resume: (
+    sessionIds: readonly string[],
+    config: Config,
+  ) => Promise<readonly string[] | void>
+  /**
+   * RFC-713: list the sessions that still have a queued working-set change. When present, a restarted handle (a source
+   * reopened after a failed provider switch) admits them: the changes a freeze left queued are resumed there, not only
+   * at the next boot. The first start relies on the boot recovery's notification, as before.
+   */
+  readonly relist?: () => Promise<readonly string[]>
   readonly onError: (error: unknown) => void | Promise<void>
+  /** RFC-713: the pause between retries of deferred sessions (default 1 s). */
+  readonly retryMs?: number
 }
 
 interface ResumptionBatch {
@@ -16,14 +32,35 @@ interface ResumptionLifetime {
   stopped: boolean
   readonly batches: Set<ResumptionBatch>
   readonly reportingFailures: unknown[]
+  /** RFC-713: wakes a batch waiting to retry deferred sessions (on stop). */
+  readonly wakers: Set<() => void>
 }
+
+const DEFAULT_RETRY_MS = 1_000
 
 /** Own only queued admission, not the subsequently dispatched Intent turns. */
 export function createQueuedIntentResumption(input: QueuedIntentResumptionDependencies) {
   const pending = new Set<string>()
   let current: ResumptionLifetime | null = null
+  let starts = 0
+  const retryMs = input.retryMs ?? DEFAULT_RETRY_MS
 
-  const admit = (lifetime: ResumptionLifetime, sessionIds: readonly string[]): void => {
+  const pause = (lifetime: ResumptionLifetime): Promise<void> =>
+    new Promise<void>((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer)
+        lifetime.wakers.delete(wake)
+        resolve()
+      }
+      const timer = setTimeout(wake, retryMs)
+      lifetime.wakers.add(wake)
+    })
+
+  const admit = (
+    lifetime: ResumptionLifetime,
+    sessionIds: readonly string[],
+    relist?: () => Promise<readonly string[]>,
+  ): void => {
     const ids = Object.freeze([...sessionIds])
     const batch: ResumptionBatch = {
       sessionIds: ids,
@@ -36,7 +73,28 @@ export function createQueuedIntentResumption(input: QueuedIntentResumptionDepend
           const config = await input.readConfiguration()
           if (lifetime.stopped) return
           batch.admitted = true
-          await input.resume(ids, config)
+          let targets: readonly string[] = ids
+          if (relist !== undefined) {
+            const listed = await relist()
+            targets = Object.freeze([...new Set([...ids, ...listed])])
+            if (targets.length === 0) return
+          }
+          let deferred = (await input.resume(targets, config)) ?? []
+          // RFC-713: the application's work admission refused these (it is closed for a freeze, or not yet reopened
+          // on a starting session); their changes are still queued. Retry while this handle runs; once stopped, keep
+          // them for the next start.
+          while (deferred.length > 0) {
+            if (lifetime.stopped) {
+              for (const sessionId of deferred) pending.add(sessionId)
+              return
+            }
+            await pause(lifetime)
+            if (lifetime.stopped) {
+              for (const sessionId of deferred) pending.add(sessionId)
+              return
+            }
+            deferred = (await input.resume(deferred, await input.readConfiguration())) ?? []
+          }
         })
         .catch(async (error: unknown) => {
           try {
@@ -67,12 +125,15 @@ export function createQueuedIntentResumption(input: QueuedIntentResumptionDepend
         stopped: false,
         batches: new Set(),
         reportingFailures: [],
+        wakers: new Set(),
       }
       current = lifetime
+      starts += 1
       const handle = Object.freeze({
         stop(): void {
           if (lifetime.stopped) return
           lifetime.stopped = true
+          for (const wake of [...lifetime.wakers]) wake()
           // Retain unread/unadmitted IDs for this same composition's rollback.
           // Already admitted work settles against its original provider.
           for (const batch of lifetime.batches) {
@@ -93,10 +154,12 @@ export function createQueuedIntentResumption(input: QueuedIntentResumptionDepend
           if (current === lifetime) current = null
         },
       })
-      if (pending.size > 0) {
+      // RFC-713: a restart lists what is still queued (the first start has the boot recovery's notification).
+      const relist = starts > 1 ? input.relist : undefined
+      if (pending.size > 0 || relist !== undefined) {
         const sessionIds = [...pending]
         pending.clear()
-        admit(lifetime, sessionIds)
+        admit(lifetime, sessionIds, relist)
       }
       return handle
     },

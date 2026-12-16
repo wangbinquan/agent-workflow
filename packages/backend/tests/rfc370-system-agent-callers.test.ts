@@ -1,6 +1,7 @@
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-370: the actual Intent and Memory algorithms must consume the selected
 // System family and opaque runtime/content references on both database engines.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { workflowFixture, taskFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -310,6 +311,7 @@ describeEachProvider('RFC-370 selected System family through actual callers', (h
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       directAuthority: identityAccess.directAuthority,
       intentPersistence: persistence,
+      work: openApplicationWork(),
       intentApply: {
         async apply() {
           throw new Error('questions must not commit resources')

@@ -17,6 +17,7 @@
 //    publishers reach the topics the application hands out (memory catalog, scheduled tasks, and presence through the
 //    root's projection of a real session lease);
 // ④ negative controls: forged vocabulary, a second construction and a mis-wired publisher are reported.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -644,6 +645,7 @@ describe('RFC-668 ③ frames through the real topics and table are HEAD-identica
     })
     let registrations = 0
     const operations = composeCachedRepositoryOperations({
+      work: openApplicationWork(),
       store: {} as never,
       mirrors: {
         registration: {

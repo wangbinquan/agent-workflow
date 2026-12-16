@@ -378,6 +378,8 @@ export interface DistillTickOptions {
    * Omitted → runDistill's DEFAULT_TIMEOUT_MS (1 hour).
    */
   timeoutMs?: number
+  /** RFC-713: a provider switch's stop of the distill handle (see `MemoryDistillWorkerOptions.signal`). */
+  signal?: AbortSignal
   /** Default = Date.now; tests pump time forward via a mock. */
   now?: () => number
 }
@@ -421,7 +423,11 @@ export async function distillTick(options: DistillTickOptions): Promise<{
     deprecatedModel: options.model,
     defaultRuntime: options.defaultRuntime,
   })
+  // RFC-713: read afresh each time (the signal aborts while a run is in flight).
+  const stopped = (): boolean => options.signal?.aborted === true
   for (const head of heads) {
+    // RFC-713: a provider switch's stop takes no further batch (the remaining heads stay pending).
+    if (stopped()) break
     // Pull every pending sibling sharing this debounce_key in one shot.
     const siblings = await options.store.listPendingSiblings(head.debounceKey)
     const ids = siblings.map((s) => s.id)
@@ -442,6 +448,7 @@ export async function distillTick(options: DistillTickOptions): Promise<{
         ...(rt.observationIdentity ? { runtimeObservationIdentity: rt.observationIdentity } : {}),
         sourceContextBudget: options.sourceContextBudget,
         timeoutMs: options.timeoutMs,
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
       })
       await options.store.markDone(ids, (options.now ?? Date.now)())
       publish(options.store, {
@@ -453,6 +460,15 @@ export async function distillTick(options: DistillTickOptions): Promise<{
       candidatesCreated += result.candidatesCreated
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
+      if (stopped()) {
+        // RFC-713: stopped by a provider switch — not a failed attempt. The stopped batch goes back to pending here,
+        // inside the handle's drain (before the source is frozen): a job left `running` would be rewritten by the
+        // session's `memory-distill-recover-running` close participant into the frozen source after `frozen` — when the
+        // controller retires the source after a successful switch, or when the daemon shuts down mid-switch.
+        await options.store.recoverRunning()
+        log.info('distill stopped by a provider switch', { jobId: head.id })
+        break
+      }
       log.warn('distill failed', { jobId: head.id, error: message })
       const attempts = head.attempts + 1
       if (attempts >= DISTILL_MAX_ATTEMPTS) {

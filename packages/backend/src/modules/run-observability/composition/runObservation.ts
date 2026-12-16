@@ -13,6 +13,7 @@
 // and frames, and the statistic jobs of custom windows. The in-memory engine stays for one unit's
 // detail and its calls.
 
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
@@ -72,7 +73,11 @@ import {
   HINTS_MAX_STALE_MS,
   type CachedHints,
 } from '../application/statistics/summary'
-import { createStatisticJobs, type StatisticJobs } from '../application/statistics/statisticJobs'
+import {
+  createStatisticJobMarkFence,
+  createStatisticJobs,
+  type StatisticJobs,
+} from '../application/statistics/statisticJobs'
 import { createProjectedLists } from '../application/statistics/lists/lists'
 import type { StatisticsReadWorkerDatabase } from '../infrastructure/statistics/readWorker/protocol'
 export type { StatisticsReadWorkerDatabase }
@@ -151,6 +156,11 @@ export interface RunObservationInput {
    * (used by daemon sessions so composition stays passive and respects database freeze windows).
    */
   readonly statisticsReadersPaused?: boolean
+  /**
+   * RFC-713: the application's work admission — a task deletion's and an archive's follow-up projection writes run as
+   * its detached work (a provider switch's freeze drains them).
+   */
+  readonly work: ApplicationWork
 }
 
 /** This process, for the claims of the projection and of statistic jobs. */
@@ -234,7 +244,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
 
   // RFC-633: the statistics projection's store, and where its statistics are read (D6): the page's
   // reads and the statistic jobs' reads apart, off the main thread on SQLite.
-  const projectionStore = createProjectionStore(input.db, { report })
+  const projectionStore = createProjectionStore(input.db, { report, afterCommitWork: input.work })
   const readers = createStatisticsReaders({
     db: input.db,
     sqliteFile: input.statisticsDatabase ?? null,
@@ -296,23 +306,29 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
   })
   // RFC-633 §8.5–§8.8: the five lists over the projection. Actual spend asks for the tasks it
   // cannot place yet to be projected first (design §6).
-  const listsOf = (ports: StatisticsReadPorts) =>
+  const readMarks = createReadMarks({
+    // The projection is composed after the lists: its sink is read when a mark is made.
+    changes: { changed: (change) => projection.factChanges.changed(change) },
+    store: projectionStore,
+    clock,
+  })
+  // RFC-713 (I-17): the statistic jobs' marks go through the jobs' fence (no mark once the jobs stopped).
+  const jobMarks = createStatisticJobMarkFence()
+  const listsOf = (ports: StatisticsReadPorts, markForProjection: typeof readMarks) =>
     createProjectedLists({
       sources,
       loader,
       queries: listQueriesOf(ports),
       coverage,
-      markForProjection: createReadMarks({
-        // The projection is composed after the lists: its sink is read when a mark is made.
-        changes: { changed: (change) => projection.factChanges.changed(change) },
-        store: projectionStore,
-        clock,
-      }),
+      markForProjection,
       clock,
     })
-  const lists = listsOf(readers.page)
-  const jobLists = listsOf(readers.jobs)
+  const lists = listsOf(readers.page, readMarks)
+  const jobLists = listsOf(readers.jobs, (taskIds, when) =>
+    jobMarks.mark(() => readMarks(taskIds, when)),
+  )
   const jobs = createStatisticJobs({
+    marks: jobMarks,
     store: createStatisticJobStore(input.db),
     queries: readers.page.jobs,
     summary: summaryNow,
@@ -364,6 +380,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     owner,
     report,
     jobFrames: jobs.frames,
+    work: input.work,
   })
   // One unit's detail and its calls are read from its live facts (the in-memory engine).
   const queries: ObservationQueries = {

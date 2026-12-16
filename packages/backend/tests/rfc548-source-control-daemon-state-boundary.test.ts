@@ -6,6 +6,7 @@
 // ② 行为：两份批量导入的批次、发起者与并发名额各算各的；同一个库上的存储共用切面代次与在途页读取，另一个库互不影响；按库状态在库与它的
 //    事务上是同一份、不同键各一份、没有 provider 绑定过的对象报错。
 // 负对照只喂伪造的源码，不碰真实语料。
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
@@ -120,6 +121,7 @@ describe('RFC-548 ② 批量导入各算各的', () => {
     store: {} as never,
     resolveCachedRepo: held,
     emit: () => undefined,
+    work: openApplicationWork(),
     ...input,
   })
   const statusOf = (imports: RepositoryBatchImports, batchId: string) =>

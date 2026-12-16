@@ -83,8 +83,8 @@ export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
   // RFC-712: the observer nudge of `verifiedWebhookIngress.ts` (RFC-370 H8) and the MCP token audit of
   // `platform/mcp/server.ts` (RFC-644) left the ledger — the first runs through the work admission with a `.catch`,
   // the second is awaited inside the admitted tool execution.
-  'modules/intent/application/dispatcher.ts: 3',
-  'modules/intent/inbound/intentSessionRoutes.ts: 10',
+  // RFC-713: the Intent turns left the ledger — every route launch (`await fireTurn`, 10) and every chained launch of the
+  // dispatcher (3) runs through the application's work admission (`launch`), its settled promise attended.
   // RFC-451: moved unchanged from services/repoBatchImport.ts.
   'modules/source-control/infrastructure/local/repositoryBatchImport.ts: 2',
   // RFC-476: moved unchanged from services/reviewMutationCoordinator.ts (the in-flight lookup registration).

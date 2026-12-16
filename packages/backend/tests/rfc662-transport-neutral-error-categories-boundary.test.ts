@@ -164,8 +164,9 @@ describe('AC-1: platform/errors is free of Hono and DomainError of HTTP statuses
   })
 
   test('no file under platform/errors imports hono', () => {
-    // domainErrors, publicError and the category vocabulary (errorCategory).
-    expect([...SOURCES.keys()].filter((path) => path.startsWith('platform/errors/')).length).toBe(3)
+    // domainErrors, publicError, the category vocabulary (errorCategory) and RFC-713's maintenance answer for a request
+    // the application's work admission refused (databaseMaintenance).
+    expect([...SOURCES.keys()].filter((path) => path.startsWith('platform/errors/')).length).toBe(4)
     expect(honoImports(SOURCES, 'platform/errors/')).toEqual([])
   })
 

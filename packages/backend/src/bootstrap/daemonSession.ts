@@ -350,7 +350,10 @@ export async function composeDaemonSession(
       await runtime.mcpRuntimeTests.resume()
     },
     service: {
-      pause: () => runtime.mcpRuntimeTests.pause(),
+      // RFC-713: a provider switch's pause waits for every aborted turn (no own 30 s cap); the switch's pause budget
+      // bounds it. A shutdown keeps the 30 s cap.
+      pause: (reason) =>
+        runtime.mcpRuntimeTests.pause(reason === 'daemon-shutdown' ? undefined : null),
       resume: () => runtime.mcpRuntimeTests.resume(),
       stop: () => runtime.mcpRuntimeTests.stop(),
     },
@@ -557,7 +560,7 @@ export async function composeDaemonSession(
     id: 'memory-distill',
     intervalMs: 1_000,
     beforeStart: () => runtime.memory.distillWorker.recoverRunning().then(() => undefined),
-    async run() {
+    async run(_lifecycle, signal) {
       const current = await input.configuration.read()
       if (current.memoryDistillerEnabled === false) return
       await runtime.memory.distillWorker.tick({
@@ -566,6 +569,8 @@ export async function composeDaemonSession(
         model: current.memoryDistillModel ?? null,
         sourceContextBudget: resolveSourceContextBudget(current.memoryDistillSourceContext),
         timeoutMs: current.memoryDistillTimeoutMs,
+        // RFC-713: a provider switch's pause aborts the distill run; the tick puts its batch back to pending first.
+        signal,
       })
     },
     onError(error) {
@@ -776,7 +781,8 @@ export async function composeDaemonSession(
     id: 'process-insight',
     intervalMs: DAEMON_CADENCE.processInsight,
     beforeStart: () => runtime.processInsights.repairInterrupted().then(() => undefined),
-    run: () => runtime.processInsights.tick(),
+    // RFC-713: a provider switch's pause aborts the analysis's model run; it stays `running` for `repairInterrupted()`.
+    run: (_lifecycle, signal) => runtime.processInsights.tick(signal),
     onError(error) {
       input.log.warn('process insight tick failed', {
         error: error instanceof Error ? error.message : String(error),

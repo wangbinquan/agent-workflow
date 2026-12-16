@@ -206,6 +206,48 @@ export interface StatisticJobsDeps {
   readonly report: (error: unknown) => void
   /** How long the actual-spend step waits between its attempts (`STATISTIC_JOB_ACTUAL_WAIT_MS`). */
   readonly actualWaitMs?: number
+  /**
+   * RFC-713 (I-17): the fence of the projection marks the jobs' reads ask for. `start` opens it; `stop` closes it after
+   * the grace and waits for a mark being written — a job still running past the grace writes no mark into a frozen
+   * database.
+   */
+  readonly marks: StatisticJobMarkFence
+}
+
+/**
+ * RFC-713 (I-17): a stop flag and an in-flight count over the projection marks the statistic jobs ask for. The jobs'
+ * own writes are fenced by their claims; their reads' marks (`markForProjection`) were not.
+ */
+export interface StatisticJobMarkFence {
+  /** Write a mark a job's read asked for — skipped while the jobs are stopped. */
+  mark(write: () => Promise<void>): Promise<void>
+  open(): void
+  /** Refuse further marks and wait for the ones being written. */
+  close(): Promise<void>
+}
+
+export function createStatisticJobMarkFence(): StatisticJobMarkFence {
+  let open = true
+  const inFlight = new Set<Promise<void>>()
+  return Object.freeze({
+    async mark(write: () => Promise<void>) {
+      if (!open) return
+      const run = write()
+      inFlight.add(run)
+      try {
+        await run
+      } finally {
+        inFlight.delete(run)
+      }
+    },
+    open() {
+      open = true
+    },
+    async close() {
+      open = false
+      await Promise.allSettled([...inFlight])
+    },
+  })
 }
 
 const viewerKeyOf = (viewer: { readonly userId: string; readonly canReadAll: boolean }) =>
@@ -616,6 +658,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     start() {
       if (running) return
       running = true
+      deps.marks.open()
       generation += 1
       const mine = generation
       loop = (async () => {
@@ -660,11 +703,17 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     },
     async stop() {
       running = false
+      // RFC-713 (I-17): from here a job's read writes no projection mark (a job past the grace below would write it
+      // into a frozen database); the marks being written are waited for before `stop` resolves.
+      const marksSettled = deps.marks.close()
       wakeUp?.()
       for (const done of [...waits]) done()
       await loop
       loop = null
-      if (active.size === 0) return
+      if (active.size === 0) {
+        await marksSettled
+        return
+      }
       // Design §12 — pausable: a job in progress is handed back (pending) and runs again with the
       // next start, instead of making a database freeze or a shutdown wait for a computation that
       // may take minutes. The jobs notice at their next step and write nothing more.
@@ -681,6 +730,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
         }),
       ])
       clearTimeout(grace)
+      await marksSettled
     },
     wake() {
       wakeUp?.()

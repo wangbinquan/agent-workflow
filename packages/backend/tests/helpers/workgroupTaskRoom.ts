@@ -1,3 +1,4 @@
+import { openApplicationWork } from './applicationWorkFixture'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 // RFC-359 W4-D19b —— 测试侧装配工作组任务房的唯一入口。
 //
@@ -40,6 +41,7 @@ export function composeTestWorkgroupTaskRoom(
 ): WorkgroupTaskRoomModule {
   const broadcasts = options.broadcasts
   return composeWorkgroupTaskRoom({
+    work: openApplicationWork(),
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
       memberTaskIds: taskMembershipSubquery,

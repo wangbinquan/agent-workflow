@@ -304,6 +304,8 @@ export interface IntentTurnLifecyclePersistence {
     readonly turnId: string
     readonly envelopeNonce: string
     readonly detail: string
+    /** RFC-713: the error code the reservation settles with (default `intent-runtime-config-unavailable`). */
+    readonly code?: IntentReservedTurnSettleCode
     readonly now: number
   }): Promise<boolean>
   refreshTurnManifest(input: {
@@ -484,6 +486,15 @@ export interface IntentTurnEventPersistence {
     readonly events: readonly IntentTurnEventRecord[]
   } | null>
 }
+
+/**
+ * RFC-713: the codes a reserved turn settles with without running — its runtime configuration could not be resolved,
+ * or the application's work admission refused or stopped it (a provider switch; the daemon's shutdown).
+ */
+export type IntentReservedTurnSettleCode =
+  | 'intent-runtime-config-unavailable'
+  | 'intent-run-provider-switch'
+  | 'intent-run-daemon-restart'
 
 export interface IntentPersistence
   extends

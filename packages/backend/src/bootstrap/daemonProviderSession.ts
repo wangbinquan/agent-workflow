@@ -27,6 +27,11 @@ export interface ManagedDaemonProviderSession {
   drainApplicationWork(deadline: number): Promise<ApplicationWorkDrain>
   /** RFC-712: admit application work again after a freeze failed before the pause; only while the session runs. */
   reopenApplicationWork(): void
+  /**
+   * RFC-713: what a pause is waiting on right now (a handle id, or `before-pause`) — the detail a pause timeout names.
+   * Optional: a session without handles has nothing to report.
+   */
+  pendingBackgroundWriters?(): readonly string[]
   /** Stop accepting/producing background work and wait for its writers to drain. */
   pause(input: DaemonProviderSessionLifecycleInput): Promise<void>
   /** Start this already-composed session's background writers. */
@@ -62,6 +67,8 @@ export interface DaemonProviderSessionController<Session extends ManagedDaemonPr
     deadline: number,
   ): Promise<ApplicationWorkDrain>
   reopenApplicationWork(input: DaemonProviderSessionLifecycleInput): void
+  /** RFC-713: what the current session's pause is waiting on (empty when nothing is pending). */
+  pendingBackgroundWriters(input: DaemonProviderSessionLifecycleInput): readonly string[]
   pauseBackgroundWriters(input: DaemonProviderSessionLifecycleInput): Promise<void>
   switchProviderComposition(input: DaemonProviderSessionLifecycleInput): Promise<void>
   resumeBackgroundWriters(input: DaemonProviderSessionLifecycleInput): Promise<void>
@@ -217,6 +224,12 @@ export function createDaemonProviderSessionController<
       workSession(lifecycleInput).reopenApplicationWork()
     },
 
+    pendingBackgroundWriters(lifecycleInput: DaemonProviderSessionLifecycleInput) {
+      if (stopped || current.provider !== lifecycleInput.provider) return []
+      if (current.generationId !== lifecycleInput.generationId) return []
+      return current.pendingBackgroundWriters?.() ?? []
+    },
+
     async pauseBackgroundWriters(lifecycleInput: DaemonProviderSessionLifecycleInput) {
       assertLive()
       if (pausedByOperationId !== null) {
@@ -224,8 +237,12 @@ export function createDaemonProviderSessionController<
         return
       }
       assertSessionMatches(current, lifecycleInput)
-      await current.pause(lifecycleInput)
+      // RFC-713: the pause belongs to this operation from its first step. A pause that fails or outlives its budget
+      // leaves the session partly frozen, and the recovery (`resumeBackgroundWriters` for the same operation) must own
+      // it — recorded only after a successful pause, the recovery failed with `operation-conflict` and the source stayed
+      // frozen until a restart.
       pausedByOperationId = lifecycleInput.operationId
+      await current.pause(lifecycleInput)
     },
 
     async switchProviderComposition(lifecycleInput: DaemonProviderSessionLifecycleInput) {

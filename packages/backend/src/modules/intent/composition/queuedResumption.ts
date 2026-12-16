@@ -12,7 +12,9 @@ export function composeIntentQueuedResumption(
   const resumption = createQueuedIntentResumption({
     readConfiguration: () => input.configuration.read(),
     resume: (sessionIds, config) => input.resume(sessionIds, config),
+    ...(input.relist === undefined ? {} : { relist: input.relist }),
     onError: (error) => input.onError(error),
+    ...(input.retryMs === undefined ? {} : { retryMs: input.retryMs }),
   })
   return Object.freeze({
     enqueue: resumption.enqueue,

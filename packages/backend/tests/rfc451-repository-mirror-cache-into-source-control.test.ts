@@ -6,6 +6,7 @@
 // ② 子模块参数解析归平台之后，平台仍不 import 任何模块（平台 → 模块的文件对为 0）。
 // ③ 镜像管理合同：托管登记存在时刷新走远端、不读配置；否则读配置后本地刷新。
 // ④ 合同的删除与快照沿用镜像缓存 / 批量导入的语义（未知镜像 404、未知批次为 null）。
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
 import { existsSync } from 'node:fs'
@@ -92,6 +93,7 @@ function operations(input: {
     findCachedRepoById: async () => null,
   } as unknown as RepositoryWorkspaceStore
   return composeCachedRepositoryOperations({
+    work: openApplicationWork(),
     realtime: createRepoImportRealtimeTopic(),
     store,
     batchImports: createRepositoryBatchImports(),

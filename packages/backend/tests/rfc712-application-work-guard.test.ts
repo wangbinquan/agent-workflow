@@ -81,7 +81,8 @@ describe('RFC-712 application work admission wiring', () => {
       'await options.closeApplicationWork(lifecycle)',
       'waitForBusinessDrain(deadline)',
       'options.drainApplicationWork({ ...lifecycle, deadline })',
-      'await options.pauseBackgroundWriters(lifecycle)',
+      // RFC-713: the pause runs within its own budget (`pauseWithinBudget` calls `pauseBackgroundWriters`).
+      'await pauseWithinBudget(lifecycle, deadline)',
       "phase = 'frozen'",
     ].map((needle) => freeze.indexOf(needle))
     expect(order.every((index) => index >= 0)).toBe(true)
@@ -108,7 +109,9 @@ describe('RFC-712 application work admission wiring', () => {
     const topLevel = primitive
       .split('\n')
       .filter((line) => /^(let|var|const)\s/.test(line))
+      // RFC-713: the frozen refusal outcomes (`run`'s and `launch`'s) are constants, not state.
       .filter((line) => !line.startsWith('const NOT_ADMITTED'))
+      .filter((line) => !line.startsWith('const NOT_LAUNCHED'))
     expect(topLevel).toEqual([])
   })
 })

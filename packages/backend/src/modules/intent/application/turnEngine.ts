@@ -56,9 +56,31 @@ import type {
   IntentTurnResolvedRuntime,
   IntentTurnRuntimeResolver,
 } from '@/modules/intent/application/ports/intentAuxiliaryQueries'
-import type { IntentPersistence } from '@/modules/intent/application/ports/intentPersistence'
+import type {
+  IntentPersistence,
+  IntentReservedTurnSettleCode,
+} from '@/modules/intent/application/ports/intentPersistence'
+import { applicationWorkAbortCause } from '@/platform/contracts/applicationWork'
 
 export const INTENT_BUILDER_AGENT_NAME = 'aw-intent-builder'
+
+/**
+ * RFC-713: the error a turn settles with when the application's work admission stopped it — a provider switch's freeze
+ * (the turn is retryable once the database is serving again), or the daemon's shutdown (the code its next boot
+ * recovery would record anyway). Null when the admission did not stop it.
+ */
+export function intentTurnAdmissionStopCode(
+  signal: AbortSignal | undefined,
+): IntentReservedTurnSettleCode | null {
+  switch (applicationWorkAbortCause(signal)) {
+    case 'provider-switch':
+      return 'intent-run-provider-switch'
+    case 'daemon-shutdown':
+      return 'intent-run-daemon-restart'
+    default:
+      return null
+  }
+}
 export { INTENT_SCRATCH_DIRNAME } from '../domain/scratchDirectory'
 
 /** Frozen in source (distiller precedent — memoryDistiller.ts DISTILLER_SYSTEM_PROMPT).
@@ -237,6 +259,8 @@ export async function settleReservedIntentTurnStartFailure(
     actor: Actor
     reservation: ReservedIntentTurn
     detail: string
+    /** RFC-713: the error code (default `intent-runtime-config-unavailable`). */
+    code?: IntentReservedTurnSettleCode
   },
 ): Promise<boolean> {
   const detail = maskDiagnosticsText(input.detail).slice(0, 2048)
@@ -246,6 +270,7 @@ export async function settleReservedIntentTurnStartFailure(
     turnId: input.reservation.turnId,
     envelopeNonce: input.reservation.envelopeNonce,
     detail,
+    ...(input.code === undefined ? {} : { code: input.code }),
     now: Date.now(),
   })
   if (settled) turnActivity.unregister(input.sessionId)
@@ -254,7 +279,16 @@ export async function settleReservedIntentTurnStartFailure(
 
 export async function runIntentTurn(
   deps: RunIntentTurnDeps,
-  input: { sessionId: string; actor: Actor; reservation?: ReservedIntentTurn },
+  input: {
+    sessionId: string
+    actor: Actor
+    reservation?: ReservedIntentTurn
+    /**
+     * RFC-713: the application work admission's signal. Aborted when a provider switch (or the daemon's shutdown)
+     * closes the admission: the turn stops its run and settles before the freeze can complete.
+     */
+    signal?: AbortSignal
+  },
 ): Promise<IntentTurnOutcome> {
   const log = deps.log ?? createLogger('intentTurn')
   const systemAgents = deps.systemAgents
@@ -286,6 +320,11 @@ export async function runIntentTurn(
   const launchRevision = minted.session.contextRevision
   const controller = new AbortController()
   deps.turnActivity.register(input.sessionId, controller)
+  // RFC-713: the admission's abort stops this turn's run like a user cancel, and is told apart by its reason.
+  const admissionSignal = input.signal
+  const abortOnAdmission = (): void => controller.abort(admissionSignal?.reason)
+  if (admissionSignal?.aborted === true) abortOnAdmission()
+  else admissionSignal?.addEventListener('abort', abortOnAdmission, { once: true })
   const sessionEventSink = new IntentTurnSessionEventSink(deps.persistence, turnId, (eventSeq) => {
     deps.onSessionEvent?.({
       type: 'intent.turn.execution.updated',
@@ -474,6 +513,14 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
         ? INTENT_BUILDER_SYSTEM_PROMPT
         : `${INTENT_BUILDER_SYSTEM_PROMPT}\n\n## Administrator instructions\n\n${deps.config.extraInstructions}`
 
+    // RFC-713: stopped by the admission while the turn was being assembled: settle now instead of spawning a runtime only
+    // to kill it (a turn stopped while it waits for a runtime slot runs with the aborted signal and settles the same way).
+    const stoppedBeforeRun = intentTurnAdmissionStopCode(admissionSignal)
+    if (stoppedBeforeRun !== null) {
+      await markSessionCapture('complete')
+      return settle('error', { code: stoppedBeforeRun })
+    }
+
     // ── run ──
     const releaseSlot = await deps.turnActivity.acquireRunSlot()
     let result: SystemAgentRunResult
@@ -560,10 +607,14 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
       runMeta = buildRunMeta()
     }
     if (result.status !== 'ok') {
+      // RFC-713: a run the admission aborted settles with the admission's code (`intent-run-provider-switch` during a
+      // switch), not as a user cancel (`intent-run-aborted`).
+      const stoppedByAdmission =
+        result.status === 'aborted' ? intentTurnAdmissionStopCode(admissionSignal) : null
       return settle(
         'error',
         {
-          code: `intent-run-${result.status}`,
+          code: stoppedByAdmission ?? `intent-run-${result.status}`,
         },
         { runMeta, scratchRetained: result.scratchRetained },
       )
@@ -801,6 +852,7 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
     })
   } finally {
     deps.turnActivity.unregister(input.sessionId, controller)
+    admissionSignal?.removeEventListener('abort', abortOnAdmission)
     try {
       forgetRetainedContents?.()
     } catch (error) {

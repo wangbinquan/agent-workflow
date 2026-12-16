@@ -138,6 +138,8 @@ export interface RunDistillOptions {
   runtimeBinding?: Parameters<SystemAgentRunFamily['run']>[0]['runtimeBinding']
   /** Model from the resolved runtime profile; null → the runtime's own default. */
   model?: string | null
+  /** RFC-713: aborts the distill run (a provider switch's stop of the distill handle). */
+  signal?: AbortSignal
   /** RFC-276: opt-in Claude CLI compatibility marker. */
   isSandbox?: boolean
   runtimeObservationIdentity?: Parameters<
@@ -1182,6 +1184,8 @@ export async function runDistill(options: RunDistillOptions): Promise<DistillRes
     for (let round = 0; round <= DEFAULT_PROTOCOL_RETRY_BUDGET; round += 1) {
       const remainingMs = deadline - Date.now()
       if (remainingMs <= 0) throw new Error(`distiller timeout after ${timeoutMs}ms`)
+      // RFC-713: stopped (a provider switch) — no further follow-up round is spawned.
+      if (options.signal?.aborted === true) throw new Error('distiller run aborted')
 
       const prompt =
         round === 0 || lastFailure === undefined
@@ -1214,6 +1218,7 @@ export async function runDistill(options: RunDistillOptions): Promise<DistillRes
         isSandbox: options.isSandbox === true,
         workspaceScope,
         timeoutMs: remainingMs,
+        ...(options.signal === undefined ? {} : { abortSignal: options.signal }),
         // 链未结束前不许删 scratch（claude 的 --resume 依赖同一 cwd-slug）。
         retainScratchOnSuccess: true,
         ...(eventSink === undefined ? {} : { eventSink }),

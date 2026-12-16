@@ -11,6 +11,10 @@ import {
 } from '@agent-workflow/shared'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import {
+  applicationWorkAbortCause,
+  type ApplicationWork,
+} from '@/platform/contracts/applicationWork'
+import {
   graphContentRefs,
   graphDigest,
   invalidateGraphViews,
@@ -71,11 +75,24 @@ export function graphDesignAssistPrompt(request: Parameters<GraphDesignAssistPor
   })
 }
 
+/** RFC-713: the application work admission's kind for one design-assist generation. */
+export const GRAPH_DESIGN_ASSIST_WORK_KIND = 'design-assist'
+
+/** RFC-713: what an action the admission stopped or refused records (it stays retryable as `interrupted`). */
+const ADMISSION_STOPPED =
+  'the application stopped admitting work (a database provider switch or shutdown)'
+
 export function createGraphViewPlanning(deps: {
   readonly commands: GraphDesignCommands
   readonly store: GraphDesignStore
   readonly artifacts?: GraphDesignArtifacts
   readonly assist: GraphDesignAssistPort
+  /**
+   * RFC-713: the application's work admission. A generation runs as its abortable work: a provider switch's freeze
+   * aborts it and records the action `interrupted` (retryable, as a restart would) instead of `canceled`; a refused
+   * launch records it `interrupted` inside the request.
+   */
+  readonly work: ApplicationWork
   readonly budget?: GraphPlanningBudget
   readonly now?: () => number
   readonly changed?: (caseId: string) => void
@@ -131,7 +148,11 @@ export function createGraphViewPlanning(deps: {
         readSet: scope.readSet,
       })
       const key = keyOf(id, request.requestId)
-      const promise = (async () => {
+      const generateProposal = async (admission: AbortSignal): Promise<void> => {
+        // RFC-713: the admission's abort stops the generation; its reason tells it from a user's cancel.
+        const stop = (): void => controller.abort(admission.reason)
+        if (admission.aborted) stop()
+        else admission.addEventListener('abort', stop, { once: true })
         try {
           const readSet = scope.readSet
           // Let the agent read the original watch contract. Keep the captured
@@ -147,7 +168,8 @@ export function createGraphViewPlanning(deps: {
             planningBudget: budget,
             signal: controller.signal,
           })
-          if (controller.signal.aborted) return
+          // A cancel already settled the record; an admission stop records `interrupted` below.
+          if (controller.signal.aborted) throw new Error('graph-assist-aborted')
           const current = await deps.store.record(id, running.id)
           if (current?.status !== 'running' || current.version !== running.version) return
           const output = GraphAssistOutputSchema.parse(JSON.parse(result.outputJson))
@@ -201,15 +223,35 @@ export function createGraphViewPlanning(deps: {
             proposalStatus: saved.status,
           })
         } catch (error) {
-          await update(running, controller.signal.aborted ? 'canceled' : 'failed', {
-            request,
-            error: error instanceof Error ? error.message : String(error),
-          })
+          const stoppedByAdmission = applicationWorkAbortCause(controller.signal) !== null
+          await update(
+            running,
+            stoppedByAdmission ? 'interrupted' : controller.signal.aborted ? 'canceled' : 'failed',
+            {
+              request,
+              error: stoppedByAdmission
+                ? ADMISSION_STOPPED
+                : error instanceof Error
+                  ? error.message
+                  : String(error),
+            },
+          )
         } finally {
+          admission.removeEventListener('abort', stop)
           if (active.get(key)?.controller === controller) active.delete(key)
           deps.changed?.(document.caseId)
         }
-      })()
+      }
+      const launched = deps.work.launch(GRAPH_DESIGN_ASSIST_WORK_KIND, generateProposal, {
+        abortOnClose: true,
+      })
+      if (!launched.admitted) {
+        // RFC-713: refused while closed — settle the running record inside this request, retryable.
+        await update(running, 'interrupted', { request, error: ADMISSION_STOPPED })
+        deps.changed?.(document.caseId)
+        return (await deps.store.record(id, running.id)) ?? running
+      }
+      const promise = launched.settled
       // Keep an interrupted persistence update observable through settled(), without an unhandled rejection.
       void promise.catch(() => undefined)
       active.set(key, { controller, promise })

@@ -2,6 +2,7 @@
 // RFC-285 B6②：startBatchImport 增 owner 第三参（ownership 落 BatchRecord），
 // 本文件既有用例统一以 u_batch_owner 发起；门矩阵见 ws-repo-imports 套件。
 
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -89,6 +90,7 @@ async function waitForBatchCompleted(batchId: string, timeoutMs = 2000): Promise
 
 function deps(db: PersistenceDb, resolver: Resolver): RepoBatchImportDeps {
   return {
+    work: openApplicationWork(),
     store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
     resolveCachedRepo: resolver,
     emit: () => {},
@@ -228,6 +230,7 @@ describeEachProvider('retryBatchRow (RFC-033-T2)', (harness) => {
     const db = harness.db
     const events: string[] = []
     const myDeps: RepoBatchImportDeps = {
+      work: openApplicationWork(),
       store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       resolveCachedRepo: happyResolver(),
       emit: (_b, msg) => {

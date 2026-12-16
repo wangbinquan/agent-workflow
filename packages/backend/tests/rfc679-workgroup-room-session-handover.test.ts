@@ -13,6 +13,7 @@
 // (the goldens hash only the room's own statements, not what Task Execution's participant is asked): a post continuing a
 // parked or interrupted room from the status it read and as its author, and the dismissed-humans kick continuing from the
 // status it reads fresh and as the system user. They are pinned here too.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import {
   buildBatchShardKey,
@@ -129,6 +130,7 @@ function fakeRoom(
   let sequence = 0
   const commands = createWorkgroupTaskRoomCommands(
     {
+      work: openApplicationWork(),
       continuation: { assertResumable: async () => {}, driveAfterCommit: async () => {} },
       activeUsers: { findActiveUserIds: async (ids) => new Set(ids) },
       dynamicWorkflow: {

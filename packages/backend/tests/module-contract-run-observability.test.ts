@@ -15,6 +15,7 @@
 //
 // The other contexts' facts are in-memory fakes here: platform calls belong to no task, and
 // the real fact implementations have their own dual-provider tests.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ObservationSummaryQuerySchema, type ObservationSummary } from '@agent-workflow/shared'
@@ -67,6 +68,7 @@ describeEachProvider('run-observability assembled write and query contract', (ha
   function compose() {
     const { sources } = fakeProcessSources()
     return composeRunObservation({
+      work: openApplicationWork(),
       db: harness.db,
       runtimes: {
         async directory() {

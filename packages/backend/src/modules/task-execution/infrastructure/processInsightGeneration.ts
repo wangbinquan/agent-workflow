@@ -71,6 +71,8 @@ export function createProcessInsightGeneration(input: {
           : {}),
         workspaceScope: input.family.workspaces.capture({ namespace: 'shared' }),
         timeoutMs: DEFAULT_TIMEOUT_MS,
+        // RFC-713: a provider switch's stop of the process-insight handle aborts the call.
+        ...(request.signal === undefined ? {} : { abortSignal: request.signal }),
         log,
       })
       try {

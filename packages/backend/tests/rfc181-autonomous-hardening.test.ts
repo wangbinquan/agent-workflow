@@ -633,6 +633,9 @@ describe('RFC-181 C — 源级契约锁', () => {
     expect(route).toContain("loaded.config.mode !== 'dynamic_workflow'")
     // 遣散最后一个人类成员后的补跑：立刻一次 + 2.5s 后一次，接住慢一拍才提交的 park。
     expect(route).toContain('const continueIfStillParked')
-    expect(route).toContain('late.unref?.()')
+    // RFC-713: the 2.5 s beat runs as the application's admitted work (a provider switch's freeze cuts the wait and
+    // kicks before the freeze completes); its wait's timer still never holds the process open.
+    expect(route).toContain('WORKGROUP_LATE_KICK_WORK_KIND')
+    expect(route).toContain('timer.unref?.()')
   })
 })

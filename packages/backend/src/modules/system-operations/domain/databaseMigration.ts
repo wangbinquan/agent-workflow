@@ -808,3 +808,65 @@ export function databaseRollbackEligibility(
 export function serializeDatabaseMigrationManifest(manifest: DatabaseMigrationManifest): string {
   return canonicalSchemaJson(verifyDatabaseMigrationManifest(manifest))
 }
+
+/**
+ * RFC-713 — what was still in flight when a provider switch's freeze timed out (the business requests and the
+ * application work by kind when the drain deadline passed; the handle step the pause was still waiting on when its own
+ * budget passed). Recorded beside the operation's manifest (`failure-detail.json`), never inside it: the manifest's
+ * failure schema is `.strict()`, so a binary rolled back to an older version would refuse every manifest carrying a new
+ * field. The record names the failure it belongs to (`failedAt` and `detailCode`); readers show it only while that
+ * failure is the manifest's current one, and an older binary never reads it.
+ */
+export const DatabaseMigrationFailureInFlightSchema = z
+  .object({
+    businessRequests: z.number().int().nonnegative(),
+    applicationWork: z.record(
+      z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+      z.number().int().positive(),
+    ),
+    backgroundWriters: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)).max(64),
+  })
+  .strict()
+
+export type DatabaseMigrationFailureInFlight = z.infer<
+  typeof DatabaseMigrationFailureInFlightSchema
+>
+
+export const DatabaseMigrationFailureDetailSchema = z
+  .object({
+    version: z.literal(1),
+    operationId: OperationIdSchema,
+    failedAt: z.number().int().nonnegative(),
+    detailCode: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/),
+    inFlight: DatabaseMigrationFailureInFlightSchema,
+  })
+  .strict()
+
+export type DatabaseMigrationFailureDetail = z.infer<typeof DatabaseMigrationFailureDetailSchema>
+
+/** The refusal of a retry while the source is still recovering from a timed-out pause (design gate S6). */
+const RECOVERING_DETAIL_CODE = 'database-admission-recovering'
+/** The timed-out pause whose recovery a refused retry waits for — the only record a refusal keeps showing. */
+const PAUSE_TIMEOUT_DETAIL_CODE = 'database-admission-pause-timeout'
+
+/**
+ * RFC-713: the detail of `failure` when the record belongs to it, else null. A retry refused while the source is still
+ * recovering replaces the timed-out pause's failure but records nothing of its own; the earlier pause-timeout record
+ * (same operation, not later than the refusal) still names what the recovery waits for, so it stays shown (design gate
+ * S6). Any other earlier record (an older drain timeout) describes another failure and is not shown.
+ */
+export function failureInFlightOf(
+  failure: Pick<DatabaseMigrationFailure, 'failedAt' | 'detailCode'> | null,
+  record: DatabaseMigrationFailureDetail | null,
+): DatabaseMigrationFailureInFlight | null {
+  if (failure === null || record === null) return null
+  if (record.failedAt === failure.failedAt && record.detailCode === failure.detailCode)
+    return record.inFlight
+  if (
+    failure.detailCode === RECOVERING_DETAIL_CODE &&
+    record.detailCode === PAUSE_TIMEOUT_DETAIL_CODE &&
+    record.failedAt <= failure.failedAt
+  )
+    return record.inFlight
+  return null
+}

@@ -79,6 +79,7 @@
 - 余项见 §1“归 RFC-714”。
 - 被中止的 intent 轮次要用户 Retry（不自动重派）；工作组延迟续跑在发起时被拒就不再有这道保险（任务留在停驻，直到有人动它）。
 - 句柄永不结算时，源停在 `recovering`（业务 503）直到它结算或重启——今天的结局加上一条记下的失败与设置页上的待等句柄（设计门 S6）；恢复里自己的 `resume` 抛错时，准入报告 `open` 而会话仍冻着，与 HEAD 的 `restoreOpenAfterFailedFreeze` 相同（N7）。
+- 暂停的下限 10 秒与代理的 TERM → KILL 升级（`taskAgentRun.ts:127`）一样长：排空已用掉大半期限、又有代理不理 SIGTERM 时，暂停可能超时——源恢复、重试会成功（实现门 N-5）。
 - 切换中断的澄清追问显示“追问已取消”（请求 id 仍可用，N2）；切换中断的进程洞察分析由下次启动的 `repairInterrupted()` 记成 `daemon-restarted`、要用户重跑（N3）；恰好在中止前完成克隆的批量行仍报 `repository-import-interrupted`，重导是缓存命中（N4）；
   准入关闭时被拒的删除后版本号跳过（下一次改动追平），被推迟的标记会丢（只 PostgreSQL 的 READ COMMITTED，N5）；新的行为用例在推送 CI 上只跑 SQLite 半边、PostgreSQL 半边在夜间（N8，同 RFC-710 / 711 的先例）；设置页按句柄的原始 id 列出后台写者（N9）。
 
@@ -98,3 +99,39 @@
 - **测试**：SQLite 509 个文件 4,970 / 0；PostgreSQL 两块 293 个文件 5,063 / 0；RFC-713 新测试与 RFC-712 守卫两个引擎 124 / 0；真实的两库切换 2 / 0；前端 52 / 0。
 - **模拟相对设计的偏离**（采纳）：S1～S5 如上，恢复在后台进行、`recovering` 拒绝新冻结、`reopenSqlite` 不动作；暂停超时只点名正在等的那一步（句柄逐个停）；不带原因的停止也中止模型运行，只有 `daemon-shutdown` 让它们跑完；统计的围栏是组合造的对象、
   作为必填的 `marks` 依赖交入；另立 `tests/rfc713-application-work-guard.test.ts`；行为用例按模块的夹具分文件。未做：N8、N9。
+
+## 7. 集中验证（2026-12-16；按 RFC-294 plan §0 第 7 条在共享 main 的工作树上，不建临时副本）
+
+- **实施**：设计门的整批补丁（119 个文件）落在共享工作树上（`70ab3e831` 之上，与其他会话的在制改动不相交）；补设计门 S6（恢复中重试被拒时读模型继续显示先前那份暂停超时的细节，`failureInFlightOf`；用例一条）。
+- **静态**：tsgo（后端、共享、前端）、改动的 TS 文件 ESLint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,129 个模块 0 违例）、池同步、guard-manifest 499 行与 `wc -l` 相符；前端相关 22 个文件 212 / 0（设置页迁移区、
+  intent 失败诊断、全部 i18n 键用例）；共享包 215 个文件 2,455 / 0。
+- **后端全量**（SQLite，`--isolate --randomize`，三块加两个内存重的架构文件，清单取自文件系统）：3,379 个文件 29,250 过 / 144 跳 / **5 败**（4 个用例加 1 个负对照），都是本 RFC 的缺陷（设计门只跑了相关文件）：
+  ① `rfc181` 锁定延迟续跑的定时器 `unref`——新的等待没有 `unref`（与 HEAD 不同：不 `unref` 的计时器会把不关准入就退出的进程多留至多 2.5 秒）→ 补 `unref`，锁改为认准入的工作与 `timer.unref?.()`；
+  ② RFC-662 AC-3 的错误码普查（按码、按状态、按处数冻结）：`resolveCachedRepo` 的信号与超时修复多了三处同码同状态的构造（`repo-cache-locked` 504：1 → 2；`webhook-mr-launch-terminal` 409：8 → 10）→ 按惯例更新预言的处数，状态不变；
+  ③ RFC-575 锁定迁过去的 `domainErrors.ts` 的导出名不变——门加的 `databaseMaintenanceError` 移进自己的文件 `platform/errors/databaseMaintenance.ts`（同 RFC-662 另立文件的先例），RFC-662 AC-1 对 `platform/errors` 的文件数 3 → 4 随改；
+  ④ RFC-287 锁定 warm 复用路径把调用方的信号传进子模块同步——现在经合成的 `workSignal`（调用方信号加超时中止）→ 锁改为认 `workSignal`，并锁住它由 `deps.signal` 合成。修复后复跑这些文件与 `tests/architecture/`、RFC-712 / 713、
+  澄清 / 叙述 / 工作组 / 镜像缓存的套件共 254 个文件，其间暴露 ③ 的文件数一处，随即修好、四个锁文件复跑 97 / 0；真实 home 无残留。没有用重跑掩盖失败。
+- **PostgreSQL**（两个引擎）：220 个文件 3,472 / 0（其中 PostgreSQL 用例 1,484 个，0 跳过）：改动的测试里带提供方矩阵的、全部 RFC-712 / 713 测试（含真实的两库切换）、改过的助手的提供方矩阵使用方、intent / 澄清 / 叙述 / 设计辅助 / 批量导入 / 工作组 / 观察 / 运行时测试 / 蒸馏 / 洞察 / rfc349 的提供方矩阵套件、RFC-685～694 的黄金与 RFC-697～711 的两个应用的测试。
+
+## 8. 实现门（2026-12-16；派生只读 subagent，只审功能；按路径审冻结的候选补丁，基线为 `70ab3e831`）
+
+- **结论**：通过，2 条应改（一条功能、一条测试缺口）与 6 条细项；主树与冻结的候选补丁逐字相同。
+  - **S-1 被暂停中止的蒸馏批次在 `frozen` 之后被改写进冻结的源库**：提供方切换的停止让蒸馏的 tick 中止并把批次留在 `running`（设计门时说下次启动收拾），而会话既有的关闭参与方 `memory-distill-recover-running`
+    （`bootstrap/daemonSession.ts:838-843`）在每次会话关闭时执行 `recoverRunning()`——成功切换后控制器以 `provider-switch` 关闭退役的源、或切换冻结期间守护进程关机，都会在冻结（或退役）的源库里改写 1 行
+    （两个引擎、两种关闭原因实测：冻结时 `running`、关闭时恢复 1 行、之后 `pending`）。HEAD 上暂停等运行完成（`done`），同一条语句不命中任何行，所以这是新的。不丢数据（候选库自己启动时会恢复），但违反 proposal §2 / AC-2 与
+    design §6，也让保留的源与冻结快照不同（RFC-714 的回滚在乎这一点）。**修补**：tick 的停止分支在排空之内先把被停的批次放回 `pending`（`await options.store.recoverRunning()`）；蒸馏用例随改，加会话级回归用例（暂停后以两种原因关闭：恢复 0 行、行不变）。
+  - **S-2 没有测试锁住会话关闭把原因交给工作准入**：变异 MP2（`closeAdmissions(reason)` → `closeAdmissions()`）通过全部 RFC-712 / 713 与 rfc349 的会话、关机套件——它让守护进程关机以 `provider-switch` 关闭准入，
+    在跑的 intent 轮次记成 `intent-run-provider-switch`、延迟续跑在关机时续跑（违反 AC-3 / 设计门 S3）；既有的 intent 关机用例直接关准入、不经会话。**修补**：`rfc713-bounded-pause` 加会话级用例，核对它在 MP2 上失败。
+  - **细项**：N-1 S6 的读模型规则对任何更早的记录都显示——暂停以拒绝失败时不记录、但也会短暂恢复，其间被拒的重试会显示更早的一份排空超时记录 → 只显示暂停超时的记录（加用例）；N-2 图修复的发起被拒时没把排在它后面的变更交给续跑句柄
+    （后继的路径交了）→ 在被拒分支里交（加断言）；N-3 i18n 键 `settings.database.failureInFlight.title` 两种语言都没用上 → 删去；N-4 启动时句柄启动期间交给续跑的变更约 1 秒后才续（proposal §5 补记）；N-5 暂停下限与代理的 TERM → KILL 一样长（§5 补记）；
+    N-6 读细节记录时核对操作 id 的分支没有测试（变异 MF4 存活）→ 加用例、核对能抓 MF4。
+- **行为**：切换之外与 HEAD 一致（预期的差异与 N-4 之外）：用户取消仍记 `canceled`（设计辅助）与 `intent-run-aborted`（intent），解析超时中止任务并等它，关机的码同 HEAD 的启动恢复。切换中（两个引擎、语句记录器）：design §1 的每一项都在
+  `frozen` 之后 0 写（S-1 之外）；被拒的发起在请求里结算；排队的变更经排空失败（不重启句柄）与接管都恰好一次；暂停挂起 → 可重试的超时点名句柄、`recovering`、然后服务；排空一直拒绝的句柄结算一次；蒸馏与洞察被中止；关机与切换分得开；
+  经真实运行器、准入与协调器的端到端探针核对恢复中被拒的重试仍显示暂停超时的细节。
+- **旧版本二进制**：候选在真实的排空超时、暂停超时与恢复中被拒的重试之后写下的操作，v0.20.1 的源码（`git show v0.20.1`：模式、存储、控制面、协调器、严格的共享视图）都读得了——严格解析与 `verifyDatabaseMigrationManifest` 通过，
+  list / read / get / `coordinator.list` 正常、没有 `inFlight` 字段，v0.20.1 的续跑在未动的 `failure-detail.json` 旁写清单；33 / 33 项核对通过。
+- **落位与门**：无模块级可变状态；`work` 处处必填；冻结、暂停预算、归属与恢复同 §0 第 5 条；前端复用 `NoticeBanner` 与既有的 `.database-migration-facts`，两种语言都有键（一处未用，N-3）。`architecture-report --gates` 与 `70ab3e831` 相同；
+  depcheck 5,129 个模块 0 违例；池同步；guard-manifest 499 行与 `wc -l` 相符；tsgo、ESLint、prettier、`lint:promises` 都过；`tests/architecture` 148 个文件 1,518 / 0，内存重的两个 36 / 0。
+- **变异**：75 个（主 66、换写法 9），72 个被抓、3 个存活（MI2 近等价；MP2、MF4 由补丁的用例抓到）；抓到的套件都在推送 CI 上（SQLite 核心分片或前端测试）。
+- **确定性**：RFC-713 的 7 个文件在负载下（3 个并发的两个引擎运行加 5 个占满 CPU 的进程）重复 3 轮 1,062 / 0；排空 0～36 毫秒、重试结算 58～159 毫秒、排队变更重开后 1.0～1.12 秒恢复。
+- **修补与复验**（本会话，共享 main）：施加实现门的补丁（S-1、S-2、N-1、N-2、N-3、N-6；11 个文件）；N-4、N-5 记入 proposal §5 与 design §5。按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫、RFC-712 / 713 的全部测试、intent、蒸馏与 rfc349 的会话 / 迁移套件、集中验证时失败过的四个锁文件，共 300 个文件（SQLite，`--isolate --randomize`）3,087 过 / 7 跳 / 0 败，真实 home 无残留；PostgreSQL（两个引擎）62 个文件 958 / 0（其中 PostgreSQL 用例 399 个，0 跳过）；前端 22 个文件 212 / 0；tsgo（后端、前端）、ESLint、prettier、`lint:promises` 都过，guard-manifest 行数相符。

@@ -2093,7 +2093,7 @@
       "409": 1
     },
     "repo-cache-locked": {
-      "504": 1
+      "504": 2
     },
     "repo-cache-not-fetched-yet": {
       "409": 1
@@ -3056,7 +3056,7 @@
       "409": 1
     },
     "webhook-mr-launch-terminal": {
-      "409": 8
+      "409": 10
     },
     "webhook-provider-unknown": {
       "409": 1

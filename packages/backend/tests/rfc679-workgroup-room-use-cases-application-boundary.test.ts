@@ -746,10 +746,12 @@ const ORDER: Readonly<Record<string, readonly string[]>> = {
     "type: 'wg.assignment.updated'",
     "type: 'wg.message.created'",
     'await drive(input.taskId, result.continuation)',
-    'await continueIfStillParked(input.taskId)',
-    'void continueIfStillParked(input.taskId).catch(',
-    '}, 2_500)',
-    'late.unref?.()',
+    // RFC-713: the second (late) kick runs as the application's admitted work, its wait cut short by a freeze.
+    'await continueIfStillParked(input.taskId) // RFC-713: the second beat',
+    'const lateKick = dependencies.work.launch(',
+    'await waitOrAbort(LATE_KICK_DELAY_MS, signal)',
+    "if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return await continueIfStillParked(input.taskId)",
+    'void lateKick.settled.catch(',
   ],
   cancelAssignment: [
     'await loadVisibleTask(room, participant, authority, input.taskId)',

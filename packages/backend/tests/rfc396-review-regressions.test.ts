@@ -1,5 +1,6 @@
 // RFC-396 review R02/R03/R04/R07: pinned views are not coverage proof and visible
 // behavior must retain the conditions that the executable model actually uses.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import type { GraphSubmodel } from '@agent-workflow/shared'
 import {
@@ -188,6 +189,7 @@ describeEachProvider('RFC-396 accepted planning evidence', (harness) => {
         capabilityRef: { id: 'flow', version: capabilityVersion },
       }
       const planner = createGraphViewPlanning({
+        work: openApplicationWork(),
         ...f,
         assist: {
           async generate(input) {
@@ -243,6 +245,7 @@ describeEachProvider('RFC-396 accepted planning evidence', (harness) => {
       const invalid = { ...bookingView(), capabilityRef: { id: 'flow', version: 999 } }
       if (path === 'assist') {
         const planner = createGraphViewPlanning({
+          work: openApplicationWork(),
           ...f,
           assist: {
             async generate() {

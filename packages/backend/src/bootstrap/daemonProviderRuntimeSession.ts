@@ -227,6 +227,9 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
   let identityShutdown = false
   let providerClosed = false
   let lifecycleTail: Promise<void> = Promise.resolve()
+  /** RFC-713: the handle step (or the pre-pause wait) a pause is waiting for right now — what a pause timeout names. */
+  let inProgress: { readonly id: string; readonly step: 'stop' | 'drain' | 'before-pause' } | null =
+    null
 
   const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
     const result = lifecycleTail.then(operation, operation)
@@ -249,10 +252,15 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
     }
   }
 
-  const closeAdmissions = async (): Promise<unknown[]> => {
+  const closeAdmissions = async (
+    reason?: 'provider-switch' | 'daemon-shutdown',
+  ): Promise<unknown[]> => {
     const failures: unknown[] = []
-    // RFC-712: synchronous and idempotent; the provider-switch freeze has usually closed it already.
-    input.applicationWork.close()
+    // RFC-712: synchronous and idempotent; the provider-switch freeze has usually closed it already. RFC-713: a daemon
+    // shutdown closes it with its own reason, so the abortable work can tell a shutdown from a switch.
+    input.applicationWork.close(
+      reason === 'daemon-shutdown' ? 'daemon-shutdown' : 'provider-switch',
+    )
     if (writerAdmissionMayBeOpen) {
       try {
         await input.admission.closeWriterAdmission()
@@ -291,8 +299,13 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
     reason?: 'provider-switch' | 'daemon-shutdown',
   ): Promise<unknown[]> => {
     const failures: unknown[] = []
-    const attempt = async (active: ActiveHandle, work: () => MaybePromise<void>) => {
+    const attempt = async (
+      active: ActiveHandle,
+      step: 'stop' | 'drain',
+      work: () => MaybePromise<void>,
+    ) => {
       active.stopStartedAt ??= Date.now()
+      inProgress = { id: active.id, step }
       try {
         const completed =
           reason === 'daemon-shutdown'
@@ -308,17 +321,25 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
         active.receipt.stopOutcome = 'error'
         active.receipt.error = String(error)
         failures.push(error)
+        // RFC-713: a drain that rejects has settled — its work ended, with this failure. Counting it as drained lets a
+        // recovery restart the handle instead of re-draining a settled rejection forever (the session stayed frozen).
+        if (step === 'drain') active.drained = true
         return false
       } finally {
         active.receipt.stopDurationMs = Date.now() - active.stopStartedAt
+        if (inProgress?.id === active.id) inProgress = null
       }
     }
     for (const active of [...activeHandles].reverse()) {
-      if (!active.stopped && (await attempt(active, () => active.handle.stop(reason))))
+      if (!active.stopped && (await attempt(active, 'stop', () => active.handle.stop(reason))))
         active.stopped = true
     }
     for (const active of [...activeHandles].reverse()) {
-      if (active.stopped && !active.drained && (await attempt(active, () => active.handle.drain())))
+      if (
+        active.stopped &&
+        !active.drained &&
+        (await attempt(active, 'drain', () => active.handle.drain()))
+      )
         active.drained = true
       if (active.drained) {
         active.receipt.stoppedAt = Date.now()
@@ -333,7 +354,7 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
   const freezeRuntime = async (
     reason?: 'provider-switch' | 'daemon-shutdown',
   ): Promise<unknown[]> => {
-    const failures = await closeAdmissions()
+    const failures = await closeAdmissions(reason)
     failures.push(...(await stopAndDrainHandles(reason)))
     return failures
   }
@@ -450,6 +471,11 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
       if (phase === 'running') input.applicationWork.reopen()
     },
 
+    pendingBackgroundWriters() {
+      // RFC-713: the step a pause is waiting on right now (one at a time: handles stop, then drain, in order).
+      return inProgress === null ? [] : [inProgress.id]
+    },
+
     pause(lifecycleInput) {
       return serialize(async () => {
         assertLifecycleMatches(lifecycleInput)
@@ -459,8 +485,16 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
             `cannot pause daemon provider runtime while ${phase}`,
           )
         }
-        await input.beforePause?.()
-        const failures = await freezeRuntime()
+        if (input.beforePause !== undefined) {
+          inProgress = { id: 'before-pause', step: 'before-pause' }
+          try {
+            await input.beforePause()
+          } finally {
+            inProgress = null
+          }
+        }
+        // RFC-713: a provider switch's stop — the model-run handles abort their in-flight run on it.
+        const failures = await freezeRuntime('provider-switch')
         phase = 'frozen'
         if (failures.length > 0) {
           throw lifecycleFailure('failed to pause daemon provider runtime session', failures)

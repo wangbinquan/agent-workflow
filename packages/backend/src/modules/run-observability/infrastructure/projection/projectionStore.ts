@@ -9,6 +9,7 @@
 // - Only rows that changed are written (design §3.7); the mark is cleared by compare-and-set on
 //   the sequence the claim saw, so a change made while the unit was projected is never lost.
 
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { insertInBatches, lastPerKey } from '@/platform/persistence/batchInsert'
 import {
@@ -126,10 +127,18 @@ export function createProjectionStore(
   options: {
     /** Told of what fails after its transaction has committed (nobody is left to throw to). */
     readonly report?: (error: unknown) => void
+    /**
+     * RFC-713: the daemon application's work admission — an archive's version bump (after its transaction committed)
+     * runs as its detached work, so a provider switch's freeze drains it; refused while closed it is skipped (open
+     * pages learn of the archive with the scope's next change). Absent (the maintenance Worker's store, the read
+     * Workers'): the bump runs as before — that realm is stopped by its own handle.
+     */
+    readonly afterCommitWork?: ApplicationWork
   } = {},
 ): ProjectionStore {
   const session = () => databaseSessionFor(db)
   const report = options.report ?? (() => {})
+  const afterCommitWork = options.afterCommitWork
 
   async function markWith(handle: PersistenceTx, marks: readonly UnitMark[], now: number) {
     if (marks.length === 0) return
@@ -1216,9 +1225,14 @@ export function createProjectionStore(
           // scope's next change or the next slide of their window (30 seconds) — the lists read
           // it at once either way. The daemon's store reports the failure; the Worker's has
           // nobody to report to.
-          void session()
-            .transaction((own) => bumpVersionsInTx(own, scopes, now))
-            .catch(report)
+          const bump = () => session().transaction((own) => bumpVersionsInTx(own, scopes, now))
+          if (afterCommitWork === undefined) {
+            void bump().catch(report)
+            return
+          }
+          // RFC-713: the daemon's archive bump is the application's admitted detached work.
+          const launched = afterCommitWork.launch('observation-version-bump', bump)
+          if (launched.admitted) void launched.settled.catch(report)
         })
     },
 

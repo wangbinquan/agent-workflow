@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
 // RFC-372 review follow-up O8 (design/RFC-372-mindmap-clarify/review-followups-20261014.md §4.7).
@@ -165,6 +166,7 @@ function operations(store: ClarifyFollowupStore, generator: ClarifyFollowupGener
   // RFC-697: the application's registry, the one its round seal reads.
   const activity = createClarifyFollowupActivity()
   const followup = createClarifyFollowupOperations(store, generator, activity, {
+    work: openApplicationWork(),
     events,
     now: () => clock,
   })
@@ -338,6 +340,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
         db: h.db,
         context: {} as never,
         followupGenerator: model.generator,
+        work: openApplicationWork(),
         clarifyFollowups: createClarifyFollowupActivity(),
         realtime,
       }),

@@ -2,6 +2,7 @@
 // projector, the background jobs, the frames, and the deletion and archive participants the
 // owners' transactions call (design §2.3, §5, §7, §10).
 
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProcessSources } from '../process/sources'
 import type { CaseKindAssembler, TaskKindAssembler } from './assembly'
@@ -42,7 +43,16 @@ export interface ObservationProjectionDeps {
   readonly report: (error: unknown) => void
   /** Design §10: the statistic jobs' frames, sent by the version poller. */
   readonly jobFrames?: ProjectionJobsDeps['jobFrames']
+  /**
+   * RFC-713: the application's work admission. A task deletion's follow-up writes (its late marks, the scopes' version
+   * bump) run as its detached work, so a provider switch's freeze drains them; refused while closed they are skipped
+   * (open pages learn of the deletion with the scope's next change or the next slide of their window).
+   */
+  readonly work: ApplicationWork
 }
+
+/** RFC-713: the application work admission's kind for a deletion's (or an archive's) follow-up projection writes. */
+export const OBSERVATION_VERSION_BUMP_WORK_KIND = 'observation-version-bump'
 
 /** The archive participant alone: what the maintenance Worker's graph needs (design D5). */
 export function createArchiveParticipant(deps: {
@@ -254,24 +264,28 @@ export function createObservationProjection(
       pendingDeletions.delete(key)
       const scopes = pending?.scopes ?? new Set(['all'])
       const deferredMarks = pending?.deferredMarks ?? []
+      // RFC-713: both writes are the application's admitted detached work (drained by a freeze; skipped once closed).
       if (deferredMarks.length > 0) {
-        void deps.store
-          .mark(deferredMarks, deps.clock())
-          .then(() => wakeLoop())
-          .catch(deps.report)
+        const marking = deps.work.launch(OBSERVATION_VERSION_BUMP_WORK_KIND, () =>
+          deps.store.mark(deferredMarks, deps.clock()),
+        )
+        if (marking.admitted) void marking.settled.then(() => wakeLoop()).catch(deps.report)
       }
-      void deps.store
-        .bumpVersions(scopes, deps.clock())
-        .then((versions) => {
-          const changed = [...versions].map(([scope, version]) => ({ scope, version }))
-          if (changed.length > 0)
-            frames.emit({
-              type: 'observation.changed',
-              changed: changed as [(typeof changed)[number], ...typeof changed],
-              at: deps.clock(),
-            })
-        })
-        .catch(deps.report)
+      const bumping = deps.work.launch(OBSERVATION_VERSION_BUMP_WORK_KIND, () =>
+        deps.store.bumpVersions(scopes, deps.clock()),
+      )
+      if (bumping.admitted)
+        void bumping.settled
+          .then((versions) => {
+            const changed = [...versions].map(([scope, version]) => ({ scope, version }))
+            if (changed.length > 0)
+              frames.emit({
+                type: 'observation.changed',
+                changed: changed as [(typeof changed)[number], ...typeof changed],
+                at: deps.clock(),
+              })
+          })
+          .catch(deps.report)
       wakeLoop()
     },
   }

@@ -6,6 +6,7 @@
 //   §2.2 a draft or a sealed answer that carries a real answer next to a skip status is
 //        stored as that answer; a whole round submits with confirmed skips only;
 //   §2.5 the task question board reports a sealed skip and the note left with it.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
 import {
@@ -163,6 +164,7 @@ function operations(h: ProviderHarness) {
     store,
     generator,
     createClarifyFollowupActivity(),
+    { work: openApplicationWork() },
   )
   /** A request against the round as it is now, the way the page builds one. */
   const request = async (
@@ -531,6 +533,7 @@ describeEachProvider('RFC-490 §2.4 a generated question keeps where it came fro
           },
           // RFC-697: another process has its own registry.
           createClarifyFollowupActivity(),
+          { work: openApplicationWork() },
         ).append(fixture.nodeRunId, first, editor),
       ).toEqual(appended)
       expect(await fixture.stored()).toHaveLength(count)

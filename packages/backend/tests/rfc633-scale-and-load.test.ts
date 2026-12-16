@@ -13,6 +13,7 @@
 //   `AW_RFC633_BACKFILL_UNITS` overrides):
 //     * SQLite target: 520,000 projected units (10,000/week × 52w) + 10,000 raw-fact backfill sample
 //     * PostgreSQL target: 5,200,000 projected units (100,000/week × 52w) + 50,000 raw-fact sample
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -481,6 +482,7 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
       const currentClock = () => NOW + clockOffsetMs + (Date.now() - wallOrigin)
 
       const observation = composeRunObservation({
+        work: openApplicationWork(),
         db,
         runtimes: {
           async directory() {

@@ -864,6 +864,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       getDefaultRuntime: async () => (await configuration.read()).defaultRuntime,
       binding: observationModules.narrativeSystemAgentBinding,
     },
+    // RFC-713: design-assist generations run as this application's abortable work.
+    applicationWork: applicationWork.work,
     verificationCommands: input.verificationCommands,
     repositoryRevisionContent: input.repositoryRevisionContent,
     content,
@@ -959,6 +961,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       httpTurnFixture: input.testSeams?.intentTestDependencies?.runFn,
     },
     realtime: realtimeTopics.intentSessions,
+    // RFC-713: every Intent turn runs as this application's abortable work.
+    applicationWork: applicationWork.work,
   })
   const http = composeProviderAppComposition({
     historyRestrictions: gateHistoryRestrictions,

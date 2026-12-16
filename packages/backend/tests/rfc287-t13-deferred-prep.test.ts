@@ -2023,9 +2023,12 @@ describe('RFC-287 AC-14 —— 终止条件必须穿透子模块同步', () => {
     // ⚠️ 必须**按位置**判，不能 `.some()`（五轮门自查实测：把 signal 从 warm 挪到手动
     // 刷新点——正是四轮门 Codex 抓的那条 P1——`.some()` 照样绿）。文件序：warm 复用在前、
     // 手动刷新在后。
+    // RFC-713 (I-11)：调用方的 signal 经 `workSignal` 到达 warm 复用路径——它同时带着超时的中止（超时改为中止它
+    // 约束的工作并等它结算），所以锁住两半：warm 这一处用 `workSignal`，`workSignal` 由 `deps.signal` 与超时合成。
     expect(hits[0]?.[0], 'warm 复用路径必须把 signal 传进子模块同步').toContain(
-      'signal: deps.signal',
+      'signal: workSignal',
     )
+    expect(src).toContain('AbortSignal.any([deps.signal, timeoutAbort.signal])')
   })
 })
 

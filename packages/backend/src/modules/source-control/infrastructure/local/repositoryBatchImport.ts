@@ -40,6 +40,7 @@ import {
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import type { SecretBox } from '@/platform/contracts/secretBox'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
 import type { RepositoryRegistration } from '../../application/ports/repositoryMirrors'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -135,8 +136,19 @@ export interface RepoBatchImportDeps {
   retentionMs?: number
   /** RFC-668: where progress goes — the cached-repository operations bind it to the application's repo-import topic. */
   emit: (batchId: string, msg: RepoImportWsMessage) => void
+  /**
+   * RFC-713: the application's work admission. Each row's clone runs as its abortable work: a provider switch's freeze
+   * kills the clone (the row fails as `repository-import-interrupted`, retryable; finished rows stay) and waits for it;
+   * a row reaching a closed admission fails the same way without cloning.
+   */
+  work: ApplicationWork
   now?: () => number
 }
+
+/** RFC-713: the application work admission's kind for one batch-import row. */
+export const REPOSITORY_IMPORT_WORK_KIND = 'repository-import'
+/** RFC-713: the neutral code of a row the admission stopped (or refused) — import it again. */
+export const REPOSITORY_IMPORT_INTERRUPTED = 'repository-import-interrupted'
 
 export interface StartBatchImportInput {
   urls: string[]
@@ -499,9 +511,35 @@ async function runRow(
   row.startedAt = now()
   emit(deps, record.batchId, { type: 'row.update', row: rowToWire(row) })
 
+  let admission: AbortSignal | undefined
   try {
-    if (deps.register !== undefined) {
-      const registration = await deps.register(row.inputUrl)
+    const register = deps.register
+    const launched = deps.work.launch(
+      REPOSITORY_IMPORT_WORK_KIND,
+      async (signal) => {
+        admission = signal
+        if (register !== undefined) {
+          return { kind: 'registered' as const, registration: await register(row.inputUrl) }
+        }
+        const resolver = deps.resolveCachedRepo ?? defaultResolveCachedRepo
+        const resolved = await resolver(
+          {
+            store: deps.store,
+            ...(deps.appHome === undefined ? {} : { appHome: deps.appHome }),
+            ...(deps.secretBox === undefined ? {} : { secretBox: deps.secretBox }),
+            // RFC-713: the freeze's abort kills this row's git children (a cold clone leaves no row behind).
+            signal,
+          },
+          { url: row.inputUrl },
+        )
+        return { kind: 'resolved' as const, resolved }
+      },
+      { abortOnClose: true },
+    )
+    if (!launched.admitted) throw new RowInterruptedError()
+    const outcome = await launched.settled
+    if (outcome.kind === 'registered') {
+      const registration = outcome.registration
       row.status = 'done'
       row.cold = registration.created
       row.fetchOk = null
@@ -512,15 +550,7 @@ async function runRow(
         : 'already registered; remote verified'
       return
     }
-    const resolver = deps.resolveCachedRepo ?? defaultResolveCachedRepo
-    const result = await resolver(
-      {
-        store: deps.store,
-        ...(deps.appHome === undefined ? {} : { appHome: deps.appHome }),
-        ...(deps.secretBox === undefined ? {} : { secretBox: deps.secretBox }),
-      },
-      { url: row.inputUrl },
-    )
+    const result = outcome.resolved
     row.status = 'done'
     row.cold = result.cold
     row.fetchOk = result.cold ? null : result.fetchOk
@@ -532,7 +562,11 @@ async function runRow(
         : 'cache hit (fetch failed; cache reused)'
   } catch (err) {
     row.status = 'failed'
-    if (err instanceof DomainError || err instanceof ValidationError) {
+    if (err instanceof RowInterruptedError || admission?.aborted === true) {
+      // RFC-713: stopped by the application's work admission (a database provider switch): import it again.
+      row.errorCode = REPOSITORY_IMPORT_INTERRUPTED
+      row.message = 'interrupted by a database switch; import this repository again'
+    } else if (err instanceof DomainError || err instanceof ValidationError) {
       row.errorCode = err.code
       row.message = clipAndRedact(err.message, row.inputUrl)
     } else {
@@ -546,6 +580,14 @@ async function runRow(
     releaseSlot(slots)
     emit(deps, record.batchId, { type: 'row.update', row: rowToWire(row) })
     resolveAnyWaiter(record)
+  }
+}
+
+/** RFC-713: the row never ran, or ran under an aborted admission. */
+class RowInterruptedError extends Error {
+  constructor() {
+    super(REPOSITORY_IMPORT_INTERRUPTED)
+    this.name = 'RowInterruptedError'
   }
 }
 

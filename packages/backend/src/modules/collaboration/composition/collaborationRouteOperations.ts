@@ -1,4 +1,5 @@
 import type { TaskExecutionParticipantBindings } from '../infrastructure/taskExecutionParticipantBindings'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { CollaborationTaskRolePolicy } from '../application/ports/collaborationTaskRolePolicy'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { HumanGateTaskLockPort } from './required-ports'
@@ -86,6 +87,8 @@ export function composeCollaborationRouteOperations(input: {
   readonly clarifyFollowups: ClarifyFollowupActivity
   /** RFC-669: the application's task topic — draft and follow-up frames go there. */
   readonly realtime: RealtimeTopicFamily<TaskWsMessage>
+  /** RFC-713: the application's work admission — every follow-up generation runs as its abortable work. */
+  readonly work: ApplicationWork
 }): CollaborationRouteOperations {
   const events = createCollaborationClarifyDraftEventPublisher(input.realtime)
   const persistence = createCollaborationRouteOperations({
@@ -108,7 +111,7 @@ export function composeCollaborationRouteOperations(input: {
       createClarifyFollowupStore(input.db, input.taskExecutionParticipants, events),
       input.followupGenerator,
       input.clarifyFollowups,
-      { events: createClarifyFollowupEvents(input.realtime) },
+      { work: input.work, events: createClarifyFollowupEvents(input.realtime) },
     )
   return bindCollaborationRouteContext(input.context, {
     ...persistence,

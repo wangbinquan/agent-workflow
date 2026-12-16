@@ -3,16 +3,27 @@
 // One per application, built by its composition: a counter per kind, an open flag and the abort controllers of the
 // work that asked to be aborted on close. `drain` waits for the work admitted before `close` (nothing is admitted
 // after it); the deadline is the provider switch's one drain deadline, shared with the business-request drain.
+//
+// RFC-713: `launch` is the primitive — it decides admission synchronously, starts the work before it returns and counts
+// it until the work settles; `run` is `launch` plus waiting for the value.
 
 import {
   APPLICATION_WORK_CLOSED_REASON,
+  APPLICATION_WORK_SHUTDOWN_REASON,
   type ApplicationWork,
+  type ApplicationWorkCloseReason,
   type ApplicationWorkControl,
   type ApplicationWorkDrain,
+  type ApplicationWorkLaunch,
   type ApplicationWorkOutcome,
 } from '@/platform/contracts/applicationWork'
 
 const NOT_ADMITTED: ApplicationWorkOutcome<never> = Object.freeze({ admitted: false })
+const NOT_LAUNCHED: Readonly<Record<ApplicationWorkCloseReason, ApplicationWorkLaunch<never>>> =
+  Object.freeze({
+    'provider-switch': Object.freeze({ admitted: false, reason: 'provider-switch' }),
+    'daemon-shutdown': Object.freeze({ admitted: false, reason: 'daemon-shutdown' }),
+  })
 
 export interface ApplicationWorkAdmission {
   readonly work: ApplicationWork
@@ -21,6 +32,7 @@ export interface ApplicationWorkAdmission {
 
 export function createApplicationWork(): ApplicationWorkAdmission {
   let open = true
+  let closedFor: ApplicationWorkCloseReason = 'provider-switch'
   let total = 0
   const byKind = new Map<string, number>()
   const abortOnClose = new Set<AbortController>()
@@ -40,31 +52,54 @@ export function createApplicationWork(): ApplicationWorkAdmission {
     for (const resolve of waiters) resolve()
   }
 
+  const launch = <T>(
+    kind: string,
+    run: (signal: AbortSignal) => Promise<T>,
+    options?: { readonly abortOnClose?: boolean },
+  ): ApplicationWorkLaunch<T> => {
+    if (!open) return NOT_LAUNCHED[closedFor]
+    total += 1
+    byKind.set(kind, (byKind.get(kind) ?? 0) + 1)
+    const controller = new AbortController()
+    if (options?.abortOnClose === true) abortOnClose.add(controller)
+    let result: Promise<T>
+    try {
+      result = Promise.resolve(run(controller.signal))
+    } catch (error) {
+      result = Promise.reject(error)
+    }
+    // Registered before the caller can observe `settled`: the count is down by the time anyone sees the outcome.
+    const release = (): void => {
+      abortOnClose.delete(controller)
+      settled(kind)
+    }
+    void result.then(release, release)
+    return { admitted: true, settled: result }
+  }
+
   const work: ApplicationWork = Object.freeze({
+    launch,
     async run<T>(
       kind: string,
       run: (signal: AbortSignal) => Promise<T>,
       options?: { readonly abortOnClose?: boolean },
     ): Promise<ApplicationWorkOutcome<T>> {
-      if (!open) return NOT_ADMITTED
-      total += 1
-      byKind.set(kind, (byKind.get(kind) ?? 0) + 1)
-      const controller = new AbortController()
-      if (options?.abortOnClose === true) abortOnClose.add(controller)
-      try {
-        return { admitted: true, value: await run(controller.signal) }
-      } finally {
-        abortOnClose.delete(controller)
-        settled(kind)
-      }
+      const launched = launch(kind, run, options)
+      if (!launched.admitted) return NOT_ADMITTED
+      return { admitted: true, value: await launched.settled }
     },
   })
 
   const control: ApplicationWorkControl = Object.freeze({
-    close() {
+    close(reason: ApplicationWorkCloseReason = 'provider-switch') {
       if (!open) return
       open = false
-      for (const controller of [...abortOnClose]) controller.abort(APPLICATION_WORK_CLOSED_REASON)
+      closedFor = reason
+      const abortReason =
+        reason === 'daemon-shutdown'
+          ? APPLICATION_WORK_SHUTDOWN_REASON
+          : APPLICATION_WORK_CLOSED_REASON
+      for (const controller of [...abortOnClose]) controller.abort(abortReason)
     },
     async drain(deadline: number): Promise<ApplicationWorkDrain> {
       if (total === 0) return { drained: true }

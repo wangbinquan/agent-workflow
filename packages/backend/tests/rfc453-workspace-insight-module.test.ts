@@ -9,6 +9,7 @@
 // ③ `composeTaskWorkspaceInsight` 只接必填参数（缺依赖在类型层不可表达），结果冻结；合同的方法落到装配时给的那批对象上。
 // ④ 深度索引端口每次现取索引缓存单例（清空后拿到新实例，与用例原来自己取单例同语义）。
 // ⑤ 叙述的成员门在路由里、配置读取之后紧挨触发调用；时间线比较器经 task-execution `public/queries`、repo key 经 shared 可用。
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { extname, join, posix, relative, resolve } from 'node:path'
@@ -268,6 +269,7 @@ function fakeInputs() {
       throw new Error('runtime is not reached for an unknown task')
     },
     systemAgents: {} as never,
+    work: openApplicationWork(),
   }
   return {
     calls,

@@ -45,6 +45,8 @@ export function intentFailureDiagnostic(
     ? turn.content.reason
     : 'runtime-shape-unknown'
   const isMissingEnvelope = code === 'intent-envelope-missing'
+  // RFC-713: a database provider switch stopped (or refused) the turn — it is retryable once the service is back.
+  const isProviderSwitch = code === 'intent-run-provider-switch'
 
   const meta = readRunMeta(turn.runMeta)
   const output = meta.outputEvidence
@@ -80,10 +82,16 @@ export function intentFailureDiagnostic(
     : null
 
   return {
-    title: isMissingEnvelope ? t(`intent.failureDiagnostic.reason.${reasonKey}.title`) : code,
+    title: isMissingEnvelope
+      ? t(`intent.failureDiagnostic.reason.${reasonKey}.title`)
+      : isProviderSwitch
+        ? t('intent.failureDiagnostic.providerSwitch.title')
+        : code,
     suggestion: isMissingEnvelope
       ? t(`intent.failureDiagnostic.reason.${reasonKey}.suggestion`)
-      : t('intent.failureDiagnostic.genericSuggestion'),
+      : isProviderSwitch
+        ? t('intent.failureDiagnostic.providerSwitch.suggestion')
+        : t('intent.failureDiagnostic.genericSuggestion'),
     evidence,
     scratchNotice,
   }

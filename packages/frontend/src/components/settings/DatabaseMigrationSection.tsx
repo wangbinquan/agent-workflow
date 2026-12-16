@@ -568,6 +568,9 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
             {latest.failure !== null && (
               <NoticeBanner tone="error" title={latest.failure.category}>
                 {latest.failure.detailCode}
+                {latest.failure.inFlight !== undefined && (
+                  <FailureInFlight inFlight={latest.failure.inFlight} />
+                )}
               </NoticeBanner>
             )}
             <NoticeBanner
@@ -709,5 +712,53 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
         }}
       />
     </div>
+  )
+}
+
+type FailureInFlightDetail = NonNullable<
+  NonNullable<DatabaseMigrationStatusView['failure']>['inFlight']
+>
+
+/**
+ * RFC-713: what the provider switch's freeze still had in flight when its drain or pause timed out — recorded beside
+ * the operation's manifest, so the operator sees which work held the switch up instead of a bare detail code.
+ */
+function FailureInFlight({ inFlight }: { readonly inFlight: FailureInFlightDetail }) {
+  const { t } = useTranslation()
+  const kindLabel = (kind: string): string =>
+    t(`settings.database.failureInFlight.kinds.${kind}`, { defaultValue: kind })
+  const work = Object.entries(inFlight.applicationWork)
+  return (
+    <dl className="database-migration-facts" data-testid="database-migration-failure-in-flight">
+      <div>
+        <dt>{t('settings.database.failureInFlight.businessRequests')}</dt>
+        <dd>{inFlight.businessRequests}</dd>
+      </div>
+      <div>
+        <dt>{t('settings.database.failureInFlight.applicationWork')}</dt>
+        <dd>
+          {work.length === 0
+            ? t('settings.database.failureInFlight.none')
+            : work
+                .map(([kind, count]) =>
+                  t('settings.database.failureInFlight.workCount', {
+                    kind: kindLabel(kind),
+                    count,
+                  }),
+                )
+                .join(', ')}
+        </dd>
+      </div>
+      <div>
+        <dt>{t('settings.database.failureInFlight.backgroundWriters')}</dt>
+        <dd>
+          {inFlight.backgroundWriters.length === 0 ? (
+            t('settings.database.failureInFlight.none')
+          ) : (
+            <code>{inFlight.backgroundWriters.join(', ')}</code>
+          )}
+        </dd>
+      </div>
+    </dl>
   )
 }

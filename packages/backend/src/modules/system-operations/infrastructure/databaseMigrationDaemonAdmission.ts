@@ -6,6 +6,7 @@ import { supportsProviderMove } from '@/platform/persistence/migrationSupport'
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { ApplicationWorkDrain } from '@/platform/contracts/applicationWork'
+import { createLogger } from '@/platform/logging/logger'
 import type { DatabaseMigrationAdmissionPort } from '../application/databaseMigrationRunner'
 import { isDatabaseMaintenanceControlRequest } from '../domain/maintenanceControlRequest'
 
@@ -46,6 +47,16 @@ export interface DatabaseMigrationDaemonAdmissionOptions {
   ) => Promise<ApplicationWorkDrain>
   /** RFC-712: admit application work again — a freeze that failed before any background writer was paused. */
   readonly reopenApplicationWork: (input: DatabaseAdmissionLifecycleInput) => void | Promise<void>
+  /**
+   * RFC-713: what the pause is still waiting on (a handle id, or `before-pause`), read when its budget runs out so the
+   * failure names it. Absent: the failure names nothing.
+   */
+  readonly pendingBackgroundWriters?: (input: DatabaseAdmissionLifecycleInput) => readonly string[]
+  /**
+   * RFC-713: the floor of the pause's own budget. The pause may use what is left of the freeze's drain deadline, but
+   * never less than this (default 10 s): a drain that used the whole deadline still leaves the handles time to stop.
+   */
+  readonly pauseBudgetFloorMs?: number
   /** Fence and drain scheduler/worker/outbox/apply/WS writers. */
   readonly pauseBackgroundWriters: (input: {
     readonly operationId: string
@@ -70,11 +81,18 @@ export interface DatabaseMigrationDaemonAdmissionOptions {
   readonly now?: () => number
 }
 
-/** RFC-712: what was still in flight when the freeze's drain deadline passed. */
+/**
+ * RFC-712: what was still in flight when the freeze's drain deadline passed. RFC-713: and what the pause was still
+ * waiting on when its own budget passed (`pendingBackgroundWriters`; empty for a drain timeout).
+ */
 export interface DatabaseAdmissionDrainTimeoutDetails {
   readonly activeBusinessRequests: number
   readonly applicationWork: Readonly<Record<string, number>>
+  readonly pendingBackgroundWriters: readonly string[]
 }
+
+/** RFC-713: the pause's budget never drops below this, however much of the drain deadline the drain used. */
+export const DATABASE_ADMISSION_PAUSE_BUDGET_FLOOR_MS = 10_000
 
 export interface DatabaseMigrationDaemonAdmission {
   readonly migration: DatabaseMigrationAdmissionPort
@@ -89,15 +107,19 @@ export class DatabaseMigrationDaemonAdmissionError extends Error {
       | 'database-admission-operation-conflict'
       | 'database-admission-state'
       | 'database-admission-drain-timeout'
+      | 'database-admission-pause-timeout'
+      | 'database-admission-recovering'
       | 'database-admission-stopped',
     message: string,
-    /** RFC-712: present on `database-admission-drain-timeout`. */
+    /** RFC-712: present on `database-admission-drain-timeout`; RFC-713: and on `database-admission-pause-timeout`. */
     public readonly details?: DatabaseAdmissionDrainTimeoutDetails,
   ) {
     super(message)
     this.name = 'DatabaseMigrationDaemonAdmissionError'
   }
 }
+
+const log = createLogger('database-migration-admission')
 
 function describeInFlight(details: DatabaseAdmissionDrainTimeoutDetails): string {
   const work = Object.entries(details.applicationWork)
@@ -124,6 +146,7 @@ export function createDatabaseMigrationDaemonAdmission(
   const clearTimer =
     options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>))
   const now = options.now ?? Date.now
+  const pauseBudgetFloorMs = options.pauseBudgetFloorMs ?? DATABASE_ADMISSION_PAUSE_BUDGET_FLOOR_MS
 
   let phase: DatabaseAdmissionPhase = 'open'
   let stopped = false
@@ -134,6 +157,8 @@ export function createDatabaseMigrationDaemonAdmission(
   let freezePromise: Promise<void> | null = null
   let drainResolve: (() => void) | null = null
   let drainAbort: ((error: Error) => void) | null = null
+  /** RFC-713: the recovery of a failed pause, running after the failure is reported (null when none runs). */
+  let recovery: Promise<void> | null = null
 
   const live = (): DatabaseMigrationDaemonAdmissionLiveState =>
     Object.freeze({ phase, provider, generationId, operationId, activeBusinessRequests })
@@ -184,18 +209,71 @@ export function createDatabaseMigrationDaemonAdmission(
     })
   }
 
-  const restoreOpenAfterFailedFreeze = async (candidateOperationId: string): Promise<void> => {
+  /**
+   * RFC-713: the pause failed or outlived its budget, so some handles may be stopped and one may still be stopping.
+   * The failure reaches the caller (and is recorded) first; this recovery then resumes the source session — the
+   * session serializes that resume behind the pause, so it waits for every handle that has not drained instead of
+   * abandoning it (a restarted memory-distill handle would requeue a job still running on the abandoned one). Business
+   * requests stay refused (`recovering`) until it ends.
+   */
+  const startRecoveryAfterFailedPause = (candidateOperationId: string): void => {
     phase = 'recovering'
-    try {
-      await options.resumeBackgroundWriters({
-        operationId: candidateOperationId,
-        provider,
-        generationId,
+    const run = (async (): Promise<void> => {
+      try {
+        await options.resumeBackgroundWriters({
+          operationId: candidateOperationId,
+          provider,
+          generationId,
+        })
+      } catch (error) {
+        log.error('recovery after a failed provider-switch pause failed', {
+          operationId: candidateOperationId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      } finally {
+        if (!stopped) {
+          phase = 'open'
+          operationId = null
+        }
+      }
+    })()
+    recovery = run
+    void run
+      .finally(() => {
+        if (recovery === run) recovery = null
       })
-    } finally {
-      phase = 'open'
-      operationId = null
-    }
+      .catch(() => undefined)
+  }
+
+  /** RFC-713: the pause gets what is left of the freeze's deadline, never less than the floor. */
+  const pauseWithinBudget = async (
+    lifecycle: DatabaseAdmissionLifecycleInput,
+    deadline: number,
+  ): Promise<void> => {
+    const startedAt = now()
+    const budgetEnd = Math.max(deadline, startedAt + pauseBudgetFloorMs)
+    const pausing = options.pauseBackgroundWriters(lifecycle)
+    let timer: unknown
+    const timedOut = await Promise.race([
+      pausing.then(() => false as const),
+      new Promise<true>((resolve) => {
+        timer = setTimer(() => resolve(true), Math.max(0, budgetEnd - startedAt))
+      }),
+    ]).finally(() => clearTimer(timer))
+    if (!timedOut) return
+    // Still pausing: the recovery waits for it; its own outcome is no longer this freeze's.
+    void pausing.catch(() => undefined)
+    const pending = options.pendingBackgroundWriters?.(lifecycle) ?? []
+    const details: DatabaseAdmissionDrainTimeoutDetails = Object.freeze({
+      activeBusinessRequests,
+      applicationWork: Object.freeze({}),
+      pendingBackgroundWriters: Object.freeze([...pending]),
+    })
+    throw new DatabaseMigrationDaemonAdmissionError(
+      'database-admission-pause-timeout',
+      `database pause exceeded ${budgetEnd - startedAt}ms: still waiting on {${pending.join(', ')}}`,
+      details,
+    )
   }
 
   /**
@@ -221,6 +299,13 @@ export function createDatabaseMigrationDaemonAdmission(
     if (phase === 'frozen') {
       assertOperation(input.operationId)
       return
+    }
+    if (phase === 'recovering' && recovery !== null) {
+      // RFC-713: a failed pause is still being recovered (a handle has not drained yet); retry once the source is open.
+      throw new DatabaseMigrationDaemonAdmissionError(
+        'database-admission-recovering',
+        'database admission is still recovering the source after a failed pause; retry once it is open',
+      )
     }
     if (phase === 'draining') {
       assertOperation(input.operationId)
@@ -262,6 +347,7 @@ export function createDatabaseMigrationDaemonAdmission(
           const details: DatabaseAdmissionDrainTimeoutDetails = Object.freeze({
             activeBusinessRequests,
             applicationWork: work.drained ? Object.freeze({}) : work.inFlight,
+            pendingBackgroundWriters: Object.freeze([]),
           })
           throw new DatabaseMigrationDaemonAdmissionError(
             'database-admission-drain-timeout',
@@ -272,12 +358,13 @@ export function createDatabaseMigrationDaemonAdmission(
         assertOperation(input.operationId)
         // From here a failure may have paused some handles: recovery resumes the session.
         pausing = true
-        await options.pauseBackgroundWriters(lifecycle)
+        // RFC-713: bounded — the pause has its own budget, and a pause that outlives it fails retryably.
+        await pauseWithinBudget(lifecycle, deadline)
         assertOperation(input.operationId)
         phase = 'frozen'
       } catch (error) {
         if (stopped) throw error
-        if (pausing) await restoreOpenAfterFailedFreeze(input.operationId)
+        if (pausing) startRecoveryAfterFailedPause(input.operationId)
         else await reopenAfterFailedDrain(input.operationId)
         throw error
       }
@@ -296,6 +383,8 @@ export function createDatabaseMigrationDaemonAdmission(
       assertLive()
       // Already open on the migration source ⇒ nothing to reopen.
       if (phase === 'open' && supportsProviderMove(provider, 'postgresql')) return
+      // RFC-713: a failed pause's recovery owns reopening the source (it waits for undrained handles first).
+      if (phase === 'recovering' && recovery !== null) return
       assertOperation(input.operationId)
       if (phase !== 'frozen' && phase !== 'switching' && phase !== 'recovering') {
         throw new DatabaseMigrationDaemonAdmissionError(

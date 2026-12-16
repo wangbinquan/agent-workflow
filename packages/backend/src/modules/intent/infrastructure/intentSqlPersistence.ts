@@ -1133,7 +1133,7 @@ export class IntentSqlPersistence implements IntentPersistence {
         UPDATE ${intentTurns}
         SET ${columnIdentifier(intentTurns.kind)} = 'error',
           ${columnIdentifier(intentTurns.contentJson)} = ${JSON.stringify({
-            code: 'intent-runtime-config-unavailable',
+            code: input.code ?? 'intent-runtime-config-unavailable',
             ...(input.detail === '' ? {} : { detail: input.detail }),
           })},
           ${columnIdentifier(intentTurns.captureState)} = 'complete'

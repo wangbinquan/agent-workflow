@@ -26,7 +26,9 @@ import {
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import { DomainError } from '@/platform/errors/domainErrors'
+import { databaseMaintenanceError } from '@/platform/errors/databaseMaintenance'
 import type { Logger } from '@/platform/logging/logger'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
 import {
   codeReviewReads,
@@ -309,9 +311,17 @@ export interface ChangeNarrativeDeps {
   runtimeName?: string | null
   defaultRuntime?: string | null
   readonly systemAgents: SystemAgentRunFamily
+  /**
+   * RFC-713: the application's work admission. A generation runs as its abortable work: a provider switch's freeze
+   * aborts the run (it fails, the user generates again) and waits for it; a closed admission refuses a new one (503).
+   */
+  readonly work: ApplicationWork
   now?: () => number
   log?: Logger
 }
+
+/** RFC-713: the application work admission's kind for one narrative generation. */
+export const CHANGE_NARRATIVE_WORK_KIND = 'change-narrative'
 
 export async function getChangeNarrativeStatus(
   state: ChangeNarrativeState,
@@ -362,7 +372,13 @@ export async function triggerChangeNarrative(
     // again: a hosted execution is durable per attempt identity, and with the
     // content digest alone the first attempt's recorded failure came back.
     const attempt = `${input.digest}:${ulid()}`
-    const promise = runGeneration(deps, task, input, attempt)
+    const launched = deps.work.launch(
+      CHANGE_NARRATIVE_WORK_KIND,
+      (signal) => runGeneration(deps, task, input, attempt, signal),
+      { abortOnClose: true },
+    )
+    if (!launched.admitted) throw databaseMaintenanceError()
+    const promise = launched.settled
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err)
         deps.state.failures.set(task.id, { message, at: Date.now() })
@@ -385,6 +401,8 @@ async function runGeneration(
   task: Task,
   input: NarrativeInput,
   attempt: string,
+  /** RFC-713: the admission's signal — aborted by a provider switch's freeze. */
+  signal: AbortSignal,
 ): Promise<void> {
   const runtime = await deps.resolveRuntime({
     runtimeName: deps.runtimeName ?? null,
@@ -422,6 +440,7 @@ async function runGeneration(
       // the system agents' default like intent turns and clarify follow-ups.
       // A 120 s budget cancelled every hosted narrative, whose Agent container
       // takes about three minutes per turn on a busy cluster (RFC-370).
+      abortSignal: signal,
       log: deps.log,
     })
     const retainedRef = result.retainedRef

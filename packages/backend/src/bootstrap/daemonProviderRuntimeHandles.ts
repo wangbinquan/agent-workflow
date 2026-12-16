@@ -40,7 +40,12 @@ export interface PollingDaemonRuntimeHandleFactoryInput {
   readonly intervalMs: number
   readonly runImmediately?: boolean
   readonly beforeStart?: (input: DaemonProviderSessionLifecycleInput) => MaybePromise<void>
-  readonly run: (input: DaemonProviderSessionLifecycleInput) => Promise<void>
+  /**
+   * One tick. RFC-713: `signal` aborts when the handle stops for a provider switch (a pause) — a tick that runs a model
+   * stops it and leaves its job for the next start's recovery; a daemon shutdown leaves the tick to finish within the
+   * handle's stop budget, as before.
+   */
+  readonly run: (input: DaemonProviderSessionLifecycleInput, signal: AbortSignal) => Promise<void>
   readonly onError: (
     error: unknown,
     input: DaemonProviderSessionLifecycleInput,
@@ -139,6 +144,8 @@ export function createPollingDaemonRuntimeHandleFactory(
     async start(lifecycleInput: DaemonProviderSessionLifecycleInput) {
       await input.beforeStart?.(lifecycleInput)
       const controller = new AbortController()
+      // RFC-713: aborts the tick in flight on a provider switch's stop (the loop's controller only ends the loop).
+      const tickAbort = new AbortController()
       let health: DaemonJobHealth = { consecutiveFailures: 0 }
       const done = (async (): Promise<void> => {
         if (input.runImmediately !== true) {
@@ -147,7 +154,7 @@ export function createPollingDaemonRuntimeHandleFactory(
         while (!controller.signal.aborted) {
           health = { ...health, lastRunAt: Date.now() }
           try {
-            await input.run(lifecycleInput)
+            await input.run(lifecycleInput, tickAbort.signal)
             health = {
               lastRunAt: health.lastRunAt,
               lastSuccessAt: Date.now(),
@@ -167,10 +174,11 @@ export function createPollingDaemonRuntimeHandleFactory(
       let stopped = false
       return Object.freeze({
         health: () => ({ ...health }),
-        stop() {
+        stop(reason?: 'provider-switch' | 'daemon-shutdown') {
           if (!stopped) {
             stopped = true
             controller.abort('daemon-provider-runtime-paused')
+            if (reason !== 'daemon-shutdown') tickAbort.abort('daemon-provider-runtime-paused')
           }
         },
         drain() {

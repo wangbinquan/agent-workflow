@@ -1046,13 +1046,15 @@ describe('RFC-164 engine — source locks', () => {
   // 在测试里 bun 报「Unhandled error between tests」——而且 **`N pass / 0 fail` 照样全绿**，
   // 只把退出码变成 1。rfc164-workgroup-room 双引擎化之后当场在 CI 上撞到：SQLite 那半排下的
   // 这一拍，等它真跑起来时引擎已经切到 PostgreSQL，SQLite 句柄去查 `agent_workflow.tasks`。
+  // RFC-713: the second beat now runs as the application's admitted work (`dependencies.work.launch`), not a bare
+  // timer; its settled promise still carries its own `.catch`.
   test('房间的 2.5s 补偿继续必须自带 .catch——它 reject 了没有人接', () => {
     const late = ROOM_COMMANDS_SRC.slice(
-      ROOM_COMMANDS_SRC.indexOf('const late = setTimeout('),
-      ROOM_COMMANDS_SRC.indexOf('late.unref?.()'),
+      ROOM_COMMANDS_SRC.indexOf('const lateKick = dependencies.work.launch('),
+      ROOM_COMMANDS_SRC.indexOf('return { changes: result.changes }'),
     )
     expect(late).toContain('continueIfStillParked(input.taskId)')
-    expect(late).toContain('.catch(')
+    expect(late).toContain('void lateKick.settled.catch(')
   })
 
   test('the task engine registry routes workgroup turns without entering the DAG frontier', () => {

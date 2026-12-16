@@ -41,7 +41,7 @@ import {
   type DatabaseGenerationBootstrapCandidate,
   type DatabaseGenerationPayload,
 } from '@/platform/persistence/generationStore'
-import { verifyDatabaseMigrationManifest } from '../domain/databaseMigration'
+import { failureInFlightOf, verifyDatabaseMigrationManifest } from '../domain/databaseMigration'
 import { loadPostgresqlMigrationHistory } from '@/platform/persistence/schema/history/logicalHistory'
 import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 import {
@@ -581,7 +581,20 @@ export function createDatabaseMigrationCoordinator(
     statusProbes.set(operationId, probe)
     return probe
   }
+  /** RFC-713: the failure's in-flight detail, from the record beside the manifest, while it is the current failure. */
+  const withFailureDetail = (status: DatabaseMigrationStatusView): DatabaseMigrationStatusView => {
+    if (status.failure === null) return status
+    const inFlight = failureInFlightOf(
+      status.failure,
+      artifacts.readFailureDetail(status.operationId),
+    )
+    if (inFlight === null) return status
+    return Object.freeze({ ...status, failure: Object.freeze({ ...status.failure, inFlight }) })
+  }
   const projectStatus = async (
+    status: DatabaseMigrationStatusView,
+  ): Promise<DatabaseMigrationStatusView> => withFailureDetail(await projectLiveWrite(status))
+  const projectLiveWrite = async (
     status: DatabaseMigrationStatusView,
   ): Promise<DatabaseMigrationStatusView> => {
     if (

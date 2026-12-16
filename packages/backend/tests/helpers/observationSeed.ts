@@ -13,6 +13,7 @@
 //     tasks and node runs through the model fixtures, runtime calls with their model rows (a
 //     call's totals are the sum of its model rows, as the recorder keeps them), review versions,
 //     clarify rounds, operations, alerts, recovery events, digital employees, cases and rounds.
+import { openApplicationWork } from './applicationWorkFixture'
 import {
   TASK_DEFINITION_HOSTS,
   WORKFLOW_SCHEMA_VERSION,
@@ -109,6 +110,7 @@ export function observationFactsOf(db: PersistenceDb, clock: () => number) {
 /** The read model as the daemon composes it, over one database and one clock. */
 export function composeObservation(db: PersistenceDb, clock: () => number): RunObservation {
   return composeRunObservation({
+    work: openApplicationWork(),
     db,
     runtimes: {
       async directory() {

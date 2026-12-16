@@ -2,6 +2,7 @@
 // RFC-370: an asynchronous configuration adapter must settle before an Intent
 // route writes a session or reserves a turn. Real persistence checks that a
 // failed read leaves no operation behind and each request sees the current budget.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
@@ -64,6 +65,7 @@ describeEachProvider('RFC-370 Intent configuration query', (harness) => {
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       directAuthority: identityAccess.directAuthority,
       intentPersistence: intentPersistenceForTest(db),
+      work: openApplicationWork(),
       intentApply: {
         async apply() {
           throw new Error('fixture must not commit resources')

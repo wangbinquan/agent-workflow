@@ -73,7 +73,8 @@ describe('memory distill worker wiring (start.ts)', () => {
       expect(
         body.replace(/\s+/g, ' '),
         `distill factory #${index} must re-read config inside run()`,
-      ).toContain(`async run() { ${selectedReads[index]}`)
+        // RFC-713: the tick takes the handle's stop signal (a provider switch aborts the distill run).
+      ).toContain(`async run(_lifecycle, signal) { ${selectedReads[index]}`)
       expect(body, `distill factory #${index} must forward the timeout knob`).toContain(
         'timeoutMs: current.memoryDistillTimeoutMs',
       )

@@ -89,6 +89,8 @@ export class McpDiagnosticsApplication {
   private activeWorkers = 0
   private idleTimer: DiagnosticTimer | null = null
   private reconcileTimer: DiagnosticTimer | null = null
+  /** RFC-713: reconciles the idle and periodic timers started — a pause waits for them (they write). */
+  private readonly timerReconciles = new Set<Promise<void>>()
   private startPromise: Promise<void> | null = null
   private hasStarted = false
   private disposed = false
@@ -178,14 +180,28 @@ export class McpDiagnosticsApplication {
   }
 
   /** Reversible provider-session admission fence. Existing turns are drained,
-   * while a failed provider switch may resume this same service instance. */
-  async pause(budgetMs = 30_000): Promise<void> {
+   * while a failed provider switch may resume this same service instance.
+   * RFC-713: `budgetMs: null` — a provider switch's pause — waits for every aborted turn to settle (the switch's own
+   * pause budget bounds it), and for a reconcile a timer had started. */
+  async pause(budgetMs: number | null = 30_000): Promise<void> {
     await this.start()
     if (this.shuttingDown || this.paused) return
     this.paused = true
     this.accepting = false
     this.clearBackgroundTimers()
+    await Promise.allSettled([...this.timerReconciles])
     await this.drainRunningTurns(budgetMs)
+  }
+
+  /** RFC-713: a timer's reconcile, tracked until it settles so a pause can wait for it. */
+  private reconcileFromTimer(failure: string): void {
+    const run = this.reconcile().catch((error: unknown) => {
+      this.log.warn(failure, {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    })
+    this.timerReconciles.add(run)
+    void run.finally(() => this.timerReconciles.delete(run)).catch(() => undefined)
   }
 
   async resume(): Promise<void> {
@@ -205,11 +221,7 @@ export class McpDiagnosticsApplication {
   private installReconcileTimer(): void {
     if (this.shuttingDown || this.paused || this.reconcileTimer !== null) return
     this.reconcileTimer = this.deps.effects.setInterval(() => {
-      void this.reconcile().catch((error: unknown) => {
-        this.log.warn('mcp-test-periodic-reconcile-failed', {
-          error: error instanceof Error ? error.message : String(error),
-        })
-      })
+      this.reconcileFromTimer('mcp-test-periodic-reconcile-failed')
     }, 60_000)
     this.reconcileTimer.unref?.()
   }
@@ -221,7 +233,7 @@ export class McpDiagnosticsApplication {
     this.reconcileTimer = null
   }
 
-  private async drainRunningTurns(budgetMs: number): Promise<void> {
+  private async drainRunningTurns(budgetMs: number | null): Promise<void> {
     const now = this.now()
     const affected = await this.deps.persistence.shutdown(now, now + MCP_RUNTIME_TEST_IDLE_MS)
 
@@ -235,7 +247,10 @@ export class McpDiagnosticsApplication {
     const pending = affected
       .map((row) => (row.turnId === null ? undefined : this.turnPromises.get(row.turnId)))
       .filter((promise): promise is Promise<void> => promise !== undefined)
-    if (pending.length > 0) {
+    if (pending.length > 0 && budgetMs === null) {
+      // RFC-713: a provider switch's pause — every aborted turn settles before the source freezes.
+      await Promise.allSettled(pending)
+    } else if (pending.length > 0 && budgetMs !== null) {
       let timer: DiagnosticTimer | undefined
       await Promise.race([
         Promise.allSettled(pending),
@@ -1174,11 +1189,7 @@ export class McpDiagnosticsApplication {
         const delay = Math.max(0, Math.min(earliest - this.now(), 2_147_483_647))
         this.idleTimer = this.deps.effects.setTimeout(() => {
           this.idleTimer = null
-          void this.reconcile().catch((error: unknown) => {
-            this.log.warn('mcp-test-idle-reconcile-failed', {
-              error: error instanceof Error ? error.message : String(error),
-            })
-          })
+          this.reconcileFromTimer('mcp-test-idle-reconcile-failed')
         }, delay)
         this.idleTimer.unref?.()
       })

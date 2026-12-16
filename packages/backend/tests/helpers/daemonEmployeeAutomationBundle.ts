@@ -1,3 +1,4 @@
+import { openApplicationWork } from './applicationWorkFixture'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { testRealtimeTopics } from './realtimeTopics'
 import { withWorkspaceMaintenancePorts } from './sourceControlTaskPorts'
@@ -134,6 +135,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     actionWorkspaceEffects: standalone.actionWorkspaceEffects,
   })
   const employeeInput: DaemonDigitalEmployeeInput = {
+    applicationWork: openApplicationWork(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     // RFC-671: the case frames' tasks-list topic (the application's role; nothing reads it here).
     tasksList: testRealtimeTopics().tasksList,

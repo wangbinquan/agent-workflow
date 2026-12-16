@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
 import {
@@ -269,6 +270,7 @@ describeEachProvider('RFC-372 review O1: task background for follow-ups', (h) =>
       store,
       generator,
       createClarifyFollowupActivity(),
+      { work: openApplicationWork() },
     )
     await operations.append(fixture.nodeRunId, await request(randomUUID()), editor)
     expect(prompt).toContain('taskContext is the original task input')
@@ -286,6 +288,7 @@ describeEachProvider('RFC-372 review O1: task background for follow-ups', (h) =>
         },
       },
       createClarifyFollowupActivity(),
+      { work: openApplicationWork() },
     )
     const retried = await failing.append(fixture.nodeRunId, await request(randomUUID()), editor)
     expect(retried.questionIds).toHaveLength(1)

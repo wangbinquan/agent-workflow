@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // RFC-370 §10 V17 — registered repositories are read, registered and refreshed
@@ -368,6 +369,7 @@ describe('RFC-370 V17 hosted batch import', () => {
     const { batchId } = startBatchImport(
       imports,
       {
+        work: openApplicationWork(),
         store: {} as never,
         register: async (url) => {
           registered.push(url)

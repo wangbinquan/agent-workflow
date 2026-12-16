@@ -26,6 +26,7 @@ export type DaemonProviderMigrationLifecycle = Pick<
   | 'closeApplicationWork'
   | 'drainApplicationWork'
   | 'reopenApplicationWork'
+  | 'pendingBackgroundWriters'
   | 'pauseBackgroundWriters'
   | 'switchProviderComposition'
   | 'resumeBackgroundWriters'
@@ -79,6 +80,9 @@ export function createDaemonProviderMigrationAdmission<
       input.controller.drainApplicationWork(lifecycleInput, deadline),
     reopenApplicationWork: (lifecycleInput) =>
       input.controller.reopenApplicationWork(lifecycleInput),
+    // RFC-713: what a pause that outlives its budget is still waiting on (the failure names it).
+    pendingBackgroundWriters: (lifecycleInput) =>
+      input.controller.pendingBackgroundWriters(lifecycleInput),
     pauseBackgroundWriters: (lifecycleInput) =>
       input.controller.pauseBackgroundWriters(lifecycleInput),
     switchProviderComposition: (lifecycleInput) =>

@@ -41,6 +41,11 @@ export interface MemoryDistillWorkerOptions {
   readonly sourceContextBudget?: SourceContextBudget
   /** config.memoryDistillTimeoutMs — per-run distiller timeout (ms). */
   readonly timeoutMs?: number
+  /**
+   * RFC-713: aborted when the memory-distill handle stops for a provider switch — the run stops, its batch goes back
+   * to pending (no failed attempt) before the handle's drain ends, and the tick takes no further batch.
+   */
+  readonly signal?: AbortSignal
 }
 
 export interface MemoryDistillQueries {

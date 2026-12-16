@@ -9,6 +9,7 @@
 // ④ 行为：选择助手只核对、原样交出；镜像两支的登记方式与手动刷新按 `kind` 分支；本机候选推送打开夹具会话、步骤替身不带；没有作用域时预览
 //    要求给出索引；单机排除档案按应用根目录绑定。
 // 均带负对照。
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -552,6 +553,7 @@ describe('RFC-527 ④ 行为', () => {
     }
     const refreshed = { fetchOk: true, fetchError: null }
     const registered = composeCachedRepositoryOperations({
+      work: openApplicationWork(),
       realtime: createRepoImportRealtimeTopic(),
       store: store as never,
       mirrors: {
@@ -567,6 +569,7 @@ describe('RFC-527 ④ 行为', () => {
     expect(await registered.refresh('r1')).toEqual({ ...refreshed, id: 'r1' } as never)
     expect(reads).toBe(0)
     const cached = composeCachedRepositoryOperations({
+      work: openApplicationWork(),
       realtime: createRepoImportRealtimeTopic(),
       store: store as never,
       mirrors: { registration: { kind: 'mirror-cache' } } as never,

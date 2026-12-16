@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
@@ -89,6 +90,7 @@ describeEachProvider('RFC-396 current workspace evidence projection', (harness) 
     // exercises the production composition/query path without running a Task.
     type Input = Parameters<typeof composeGraphDevelopment>[0]
     const graph = composeGraphDevelopment({
+      work: openApplicationWork(),
       db: harness.db,
       stores: composeDevelopmentEmployeeStores(harness.db, undefined),
       appHome: '/tmp/rfc396-current-evidence',

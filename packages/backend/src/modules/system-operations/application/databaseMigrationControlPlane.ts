@@ -21,6 +21,7 @@ import {
   type AdvanceDatabaseMigrationInput,
   type CheckpointDatabaseMigrationInput,
   type DatabaseMigrationFailure,
+  type DatabaseMigrationFailureInFlight,
   type DatabaseMigrationManifest,
   type DatabaseMigrationPhase,
   type DatabaseMigrationProgress,
@@ -56,7 +57,13 @@ export interface DatabaseMigrationStatusView {
     readonly archiveOnly: number
   }
   readonly progress: DatabaseMigrationProgress
-  readonly failure: DatabaseMigrationFailure | null
+  /**
+   * RFC-713: `inFlight` — what the freeze still had in flight when it timed out, merged from the record beside the
+   * manifest (never stored in the manifest itself); present only on the failure that record belongs to.
+   */
+  readonly failure:
+    | (DatabaseMigrationFailure & { readonly inFlight?: DatabaseMigrationFailureInFlight })
+    | null
   readonly cancelEligible: boolean
   readonly resumeEligible: boolean
   readonly rollback: DatabaseRollbackEligibility

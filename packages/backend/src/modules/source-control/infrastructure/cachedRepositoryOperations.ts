@@ -5,6 +5,7 @@
 
 import type { RepoImportWsMessage } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { CachedRepositoryOperations } from '../application/ports/cachedRepositoryOperations'
 import type { RepositoryMirrors } from '../application/ports/repositoryMirrors'
 import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
@@ -42,6 +43,8 @@ export function composeCachedRepositoryOperations(input: {
   readonly realtime: RepoImportRealtimeTopic
   readonly appHome?: string | undefined
   readonly secretBox?: SecretBox | undefined
+  /** RFC-713: the application's work admission — each batch-import row's clone runs as its abortable work. */
+  readonly work: ApplicationWork
 }): CachedRepositoryOperations {
   const { store, configuration, batchImports } = input
   const mirrors = input.mirrors.registration
@@ -77,6 +80,7 @@ export function composeCachedRepositoryOperations(input: {
         {
           ...local,
           emit,
+          work: input.work,
           ...(cfg.repoBatchImportConcurrency === undefined
             ? {}
             : { concurrency: cfg.repoBatchImportConcurrency }),
@@ -95,7 +99,7 @@ export function composeCachedRepositoryOperations(input: {
     retryBatchRow: (batchId, rowId, request) =>
       retryBatchRow(
         batchImports,
-        { ...local, emit, ...registration },
+        { ...local, emit, work: input.work, ...registration },
         batchId,
         rowId,
         request.url === undefined ? {} : { url: request.url },

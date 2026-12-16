@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import {
   createGraphViewPlanning,
@@ -11,6 +12,7 @@ describeEachProvider('RFC-396 observed short design calls', (harness) => {
     const f = await graphFixture(harness.db),
       document = await f.commands.document('design-a')
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       budget: { reading: 4, generation: 5 },
       assist: {
@@ -50,6 +52,7 @@ describeEachProvider('RFC-396 observed short design calls', (harness) => {
       document = await f.commands.document('design-a')
     let finish!: (value: { invocationRef: string; outputJson: string }) => void
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       assist: {
         generate: () =>
@@ -85,6 +88,7 @@ describeEachProvider('RFC-396 observed short design calls', (harness) => {
       document = await f.commands.document('design-a')
     let aborted = false
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       assist: {
         generate: ({ signal }) =>
@@ -128,6 +132,7 @@ describeEachProvider('RFC-396 observed short design calls', (harness) => {
     let count = 0,
       retriedAborted = false
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       assist: {
         generate: ({ signal }) =>

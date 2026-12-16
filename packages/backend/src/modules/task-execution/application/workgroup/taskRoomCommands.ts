@@ -13,6 +13,7 @@ import {
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
+import { applicationWorkAbortCause } from '@/platform/contracts/applicationWork'
 import {
   ConfigPatchSchema,
   ConfirmSchema,
@@ -39,6 +40,27 @@ import {
 
 /** 事务里认领到的继续意图 id；没有继续执行就是 null。 */
 type AdmittedContinuation = string | null
+
+/** RFC-713: the application work admission's kind for the late dismissed-humans kick. */
+export const WORKGROUP_LATE_KICK_WORK_KIND = 'workgroup-late-kick'
+/** The late kick's wait (the shape the pre-merge SQLite configActions had). */
+const LATE_KICK_DELAY_MS = 2_500
+
+/** Resolves after `ms`, or at once when `signal` aborts. */
+function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    // Like HEAD's late-kick timer: the wait never holds the process open (RFC-181's lock).
+    timer.unref?.()
+    signal.addEventListener('abort', done, { once: true })
+  })
+}
 
 const log = createLogger('workgroup-room')
 
@@ -819,21 +841,33 @@ export function createWorkgroupTaskRoomCommands(
       if (result.dismissedHumans) {
         // 紧接着一次，外加 2.5s 后一次：慢一拍才提交的 park 也能被接住（形态同合一前）。
         await continueIfStillParked(input.taskId)
-        const late = setTimeout(() => {
-          // 这一拍是**尽力而为**的补偿，不是请求的一部分：它在应答之后 2.5s 才跑，失败了也
-          // 没有人在等它的返回。因此必须自己吃掉 rejection——`void` 一个会 reject 的 promise
-          // 会变成进程级 unhandled rejection（daemon 里是一次没人接的崩溃面；测试里 bun 报
-          // 「Unhandled error between tests」，而且**用例计数仍然全绿**、只把退出码变成 1，
-          // RFC-359 AC-6 双引擎化之后当场在 CI 上撞到：SQLite 那半排下的这一拍，等它真的
-          // 跑起来时引擎已经切到 PostgreSQL 了）。
-          void continueIfStillParked(input.taskId).catch((error: unknown) => {
+        // RFC-713: the second beat runs as the application's admitted work — a provider switch's freeze cuts the wait
+        // short and kicks at once, so the kick lands before the freeze completes instead of after it (in the frozen
+        // source). A daemon shutdown skips it (the process exits before the beat, as the unref'd timer did). Refused
+        // while closed: no second beat (the immediate one above already ran).
+        const lateKick = dependencies.work.launch(
+          WORKGROUP_LATE_KICK_WORK_KIND,
+          async (signal) => {
+            await waitOrAbort(LATE_KICK_DELAY_MS, signal)
+            if (applicationWorkAbortCause(signal) === 'daemon-shutdown') return
+            await continueIfStillParked(input.taskId)
+          },
+          { abortOnClose: true },
+        )
+        // 这一拍是**尽力而为**的补偿，不是请求的一部分：它在应答之后 2.5s 才跑，失败了也
+        // 没有人在等它的返回。因此必须自己吃掉 rejection——`void` 一个会 reject 的 promise
+        // 会变成进程级 unhandled rejection（daemon 里是一次没人接的崩溃面；测试里 bun 报
+        // 「Unhandled error between tests」，而且**用例计数仍然全绿**、只把退出码变成 1，
+        // RFC-359 AC-6 双引擎化之后当场在 CI 上撞到：SQLite 那半排下的这一拍，等它真的
+        // 跑起来时引擎已经切到 PostgreSQL 了）。
+        if (lateKick.admitted) {
+          void lateKick.settled.catch((error: unknown) => {
             log.warn('late dismissed-humans continuation failed (best-effort)', {
               taskId: input.taskId,
               error: error instanceof Error ? error.message : String(error),
             })
           })
-        }, 2_500)
-        late.unref?.()
+        }
       }
       return { changes: result.changes }
     },

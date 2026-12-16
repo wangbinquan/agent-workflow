@@ -15,6 +15,7 @@
 //   blocked, and its round detail reports no generation;
 // · the holder's generation then lands on a closed question: `clarify-followup-closed`, reported as its failure.
 // The guard for the wiring is `rfc697-clarify-followup-activity-instance-boundary.test.ts`.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -126,6 +127,7 @@ function application(db: PersistenceDb) {
       context,
       followupGenerator: generator,
       clarifyFollowups,
+      work: openApplicationWork(),
       realtime: testTaskRealtimeTopic(),
     }),
   )

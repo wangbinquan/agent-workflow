@@ -10,7 +10,9 @@ import {
   type ClarifyFollowupStatus,
 } from '@agent-workflow/shared'
 import { ConflictError, DomainError, ValidationError } from '@/platform/errors/domainErrors'
+import { databaseMaintenanceError } from '@/platform/errors/databaseMaintenance'
 import { createLogger } from '@/platform/logging/logger'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type {
   ClarifyFollowupActivity,
   ClarifyFollowupEvents,
@@ -27,12 +29,23 @@ const log = createLogger('clarifyFollowup')
 /** A failed or canceled generation stays visible this long unless another one starts. */
 export const CLARIFY_FOLLOWUP_FAILURE_TTL_MS = 10 * 60_000
 
+/** RFC-713: the application work admission's kind for one follow-up generation. */
+export const CLARIFY_FOLLOWUP_WORK_KIND = 'clarify-followup'
+
 /** Generation has no Task drive authority; only the existing round is extended. */
 export function createClarifyFollowupOperations(
   store: ClarifyFollowupStore,
   generator: ClarifyFollowupGenerator,
   activity: ClarifyFollowupActivity,
-  options: { readonly events?: ClarifyFollowupEvents; readonly now?: () => number } = {},
+  options: {
+    /**
+     * RFC-713: the application's work admission. A generation runs as its abortable work: a provider switch's freeze
+     * aborts it like a cancel (no question is appended) and waits for it; a closed admission refuses a new one (503).
+     */
+    readonly work: ApplicationWork
+    readonly events?: ClarifyFollowupEvents
+    readonly now?: () => number
+  },
 ): ClarifyFollowupOperations {
   const now = options.now ?? Date.now
   const canceledError = () => new ConflictError('clarify-followup-canceled', 'Follow-up canceled.')
@@ -230,7 +243,38 @@ export function createClarifyFollowupOperations(
     // Register before any work starts, so identical concurrent requests share
     // this generation and the round seal sees it immediately.
     const release = activity.begin(nodeRunId, inFlight)
-    void (async () => {
+    const launched = options.work.launch(
+      CLARIFY_FOLLOWUP_WORK_KIND,
+      async (signal) => {
+        // RFC-713: the admission's abort (a provider switch's freeze) stops the generation like a cancel.
+        const stop = (): void => inFlight.abort.abort(signal.reason)
+        if (signal.aborted) stop()
+        else signal.addEventListener('abort', stop, { once: true })
+        try {
+          await generateLaunched()
+        } finally {
+          signal.removeEventListener('abort', stop)
+        }
+      },
+      { abortOnClose: true },
+    )
+    if (!launched.admitted) {
+      release()
+      const refused = databaseMaintenanceError()
+      accepted.reject(refused)
+      result.reject(refused)
+      return inFlight
+    }
+    void launched.settled.catch((error: unknown) => {
+      // Every step settles the request itself; nothing is expected here.
+      log.error('clarify follow-up bookkeeping failed', {
+        nodeRunId,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
+    return inFlight
+
+    async function generateLaunched(): Promise<void> {
       let prepared: Awaited<ReturnType<typeof prepare>>
       try {
         prepared = await prepare(nodeRunId, request, requestKey)
@@ -261,14 +305,7 @@ export function createClarifyFollowupOperations(
         result.reject(error)
       }
       announce(nodeRunId, prepared.snapshot)
-    })().catch((error: unknown) => {
-      // Every step above settles the request itself; nothing is expected here.
-      log.error('clarify follow-up bookkeeping failed', {
-        nodeRunId,
-        message: error instanceof Error ? error.message : String(error),
-      })
-    })
-    return inFlight
+    }
   }
   return {
     start: async (nodeRunId, request, editor) => await launch(nodeRunId, request, editor).accepted,

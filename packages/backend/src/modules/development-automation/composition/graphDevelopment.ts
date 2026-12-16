@@ -1,4 +1,5 @@
 import { canonicalJson } from '@agent-workflow/shared'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   EmployeeCaseDetailProjectionParticipant,
@@ -89,6 +90,8 @@ export function composeGraphDevelopment(input: {
     }): Promise<{ invocationRef: string; outputJson: string }>
   }
   changed?: (caseId: string) => void
+  /** RFC-713: the application's work admission — every design-assist generation runs as its abortable work. */
+  work: ApplicationWork
   /**
    * RFC-664 (RFC-294 S17 batch 8): digital employee's rows (bootstrap gives them the "facts changed" sink the approval
    * writes tell, RFC-633 §2.3 / D7) and source control's repository location, bound by bootstrap (required).
@@ -134,6 +137,7 @@ export function composeGraphDevelopment(input: {
     artifacts,
     commands,
     changed: input.changed,
+    work: input.work,
     assist: {
       generate: (request) =>
         input.assist.generate({

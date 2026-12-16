@@ -1,10 +1,15 @@
 // RFC-712: the application work admission halves the provider-session fakes and admission fixtures need.
 import { createApplicationWork } from '@/platform/background/applicationWork'
-import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
+import type { ApplicationWork, ApplicationWorkControl } from '@/platform/contracts/applicationWork'
 import type {
   SpooledWebhookDelivery,
   WebhookDeliverySpool,
 } from '@/modules/integration/application/ports/webhookDeliverySpool'
+
+/** RFC-713: an open application work admission for a composition that never freezes (its own instance each call). */
+export function openApplicationWork(): ApplicationWork {
+  return createApplicationWork().work
+}
 
 /** The application-work steps of a fake managed provider session (one admission per fake session by default). */
 export function fakeSessionApplicationWork(

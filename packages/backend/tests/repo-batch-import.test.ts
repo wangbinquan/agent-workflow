@@ -5,6 +5,7 @@
 
 // RFC-285 B6②：startBatchImport 增 owner 第三参（ownership 落 BatchRecord），
 // 本文件既有用例统一以 u_batch_owner 发起；门矩阵见 ws-repo-imports 套件。
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -83,6 +84,7 @@ function stubResolver(
 
 function deps(harness: Harness, resolver: StubResolver, concurrency = 3): RepoBatchImportDeps {
   return {
+    work: openApplicationWork(),
     store: composeSqliteRepositoryWorkspaceStore(
       harness.db,
       composeRepositoryWorkspacePorts(harness.db),

@@ -116,6 +116,11 @@ export const enUS: Resources = {
     failureDiagnostic: {
       genericSuggestion:
         "Open this turn's execution events, then retry. Use the evidence below if it repeats.",
+      providerSwitch: {
+        title: 'A database switch interrupted this turn',
+        suggestion:
+          'An administrator was switching the database while this turn ran, so it was stopped. Retry the turn once the service is back.',
+      },
       reason: {
         'output-cap-hit': {
           title: "Output exceeded this turn's retained window",
@@ -2749,6 +2754,28 @@ export const enUS: Resources = {
       rowsCopied: 'Rows copied',
       bytesCopied: 'Artifact bytes',
       tablePlan: 'Table plan',
+      failureInFlight: {
+        businessRequests: 'Business requests',
+        applicationWork: 'Application work',
+        backgroundWriters: 'Background tasks still stopping',
+        none: 'None',
+        workCount: '{{kind}} × {{count}}',
+        kinds: {
+          'intent-turn': 'Intent turn',
+          'clarify-followup': 'Clarify follow-up',
+          'change-narrative': 'Change narrative',
+          'design-assist': 'Design assist',
+          'repository-import': 'Repository import',
+          'workgroup-late-kick': 'Workgroup late kick',
+          'observation-version-bump': 'Observation version bump',
+          'mcp-tool': 'MCP tool call',
+          'mcp-long-poll': 'MCP long poll',
+          'webhook-ingress': 'Webhook ingress',
+          'webhook-spool-replay': 'Webhook spool replay',
+          'event-notify': 'Event notification',
+          'workspace-finalization': 'Workspace finalization',
+        },
+      },
       rollbackStatus: 'Rollback boundary',
       rollbackReasons: {
         'target-has-no-live-write': 'Eligible: PostgreSQL has not accepted a business write.',

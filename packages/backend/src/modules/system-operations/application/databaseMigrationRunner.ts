@@ -15,6 +15,7 @@ import type {
 import type { DatabaseMigrationArtifactStorePort } from './ports/databaseMigrationArtifactStore'
 import type {
   DatabaseMigrationFailure,
+  DatabaseMigrationFailureInFlight,
   DatabaseMigrationManifest,
   DatabaseMigrationPhase,
   DatabaseMigrationProgress,
@@ -183,6 +184,14 @@ export function classifyDatabaseMigrationFailure(
   if (normalized.includes('drain') && normalized.includes('timeout')) {
     return { category: 'drain-timeout', detailCode, retryable: true }
   }
+  // RFC-713: the freeze's pause outlived its budget, or the source is still recovering from one that did. Same
+  // retryable category as a drain timeout (the manifest's category set is closed: an older binary must parse it).
+  if (
+    (normalized.includes('pause') && normalized.includes('timeout')) ||
+    normalized.includes('database-admission-recovering')
+  ) {
+    return { category: 'drain-timeout', detailCode, retryable: true }
+  }
   if (normalized.includes('backup') || normalized.includes('vacuum')) {
     return { category: 'backup-failed', detailCode, retryable: true }
   }
@@ -277,6 +286,34 @@ export function classifyDatabaseMigrationFailure(
   return { category: 'internal', detailCode, retryable: false }
 }
 
+const KIND = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+/**
+ * RFC-713: what the freeze reported as still in flight when it timed out — the admission's drain or pause timeout
+ * carries it as `details` (business requests, application work by kind, the handle step the pause waited on). Read by
+ * shape: the admission lives in infrastructure.
+ */
+export function failureInFlightFromError(error: unknown): DatabaseMigrationFailureInFlight | null {
+  if (typeof error !== 'object' || error === null || !('details' in error)) return null
+  const details = error.details
+  if (typeof details !== 'object' || details === null) return null
+  const record = details as Record<string, unknown>
+  const businessRequests = record.activeBusinessRequests
+  const work = record.applicationWork
+  const writers = record.pendingBackgroundWriters
+  if (typeof businessRequests !== 'number' || !Number.isSafeInteger(businessRequests)) return null
+  if (typeof work !== 'object' || work === null) return null
+  const applicationWork: Record<string, number> = {}
+  for (const [kind, count] of Object.entries(work as Record<string, unknown>)) {
+    if (KIND.test(kind) && typeof count === 'number' && Number.isSafeInteger(count) && count > 0)
+      applicationWork[kind] = count
+  }
+  const backgroundWriters = Array.isArray(writers)
+    ? writers.filter((id): id is string => typeof id === 'string' && KIND.test(id)).slice(0, 64)
+    : []
+  return { businessRequests: Math.max(0, businessRequests), applicationWork, backgroundWriters }
+}
+
 export function createDatabaseMigrationRunner(deps: {
   readonly controlPlane: DatabaseMigrationControlPlane
   readonly source: SqliteLogicalSource
@@ -339,6 +376,31 @@ export function createDatabaseMigrationRunner(deps: {
       now: now(),
       ...extras,
     })
+  }
+
+  /**
+   * RFC-713: the freeze's in-flight detail, beside the manifest (never in it — an older binary's strict parse). Best
+   * effort: the recorded failure is authoritative, the detail only explains it.
+   */
+  const recordFailureDetail = (
+    operationId: string,
+    failedAt: number,
+    detailCode: string,
+    error: unknown,
+  ): void => {
+    const inFlight = failureInFlightFromError(error)
+    if (inFlight === null) return
+    try {
+      deps.artifacts.writeFailureDetail(operationId, {
+        version: 1,
+        operationId,
+        failedAt,
+        detailCode,
+        inFlight,
+      })
+    } catch {
+      // The failure itself is recorded; a missing detail only leaves the Settings page with the code.
+    }
   }
 
   const retainPreviousPointer = (operationId: string): void => {
@@ -684,13 +746,15 @@ export function createDatabaseMigrationRunner(deps: {
         const current = deps.controlPlane.readManifest(operationId)
         if (current.payload.failure === null) {
           const failure = classifyDatabaseMigrationFailure(error, current.payload.phase)
+          const failedAt = now()
           deps.controlPlane.fail(operationId, {
             ...owner(current),
             ...failure,
             retryCount: 0,
-            nextRetryAt: failure.retryable ? now() + 1_000 : null,
-            now: now(),
+            nextRetryAt: failure.retryable ? failedAt + 1_000 : null,
+            now: failedAt,
           })
+          recordFailureDetail(operationId, failedAt, failure.detailCode, error)
         }
         if (
           current.payload.phase === 'switched' ||

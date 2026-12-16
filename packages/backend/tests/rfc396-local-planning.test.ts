@@ -1,5 +1,6 @@
 // RFC-396 R06: a local assist reads a real closed subset; unrelated edits remain
 // applicable and must not be dropped when its proposal is accepted.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { expect, test } from 'bun:test'
 import type { GraphDesignDocument } from '@agent-workflow/shared'
 import { createGraphViewPlanning } from '@/modules/development-automation/application/graph-development/viewPlanning'
@@ -155,6 +156,7 @@ describeEachProvider('RFC-396 local assist semantic scope', (harness) => {
       let finish!: (value: { invocationRef: string; outputJson: string }) => void
       let material!: GraphDesignDocument
       const planner = createGraphViewPlanning({
+        work: openApplicationWork(),
         ...f,
         assist: {
           generate(input) {
@@ -217,6 +219,7 @@ describeEachProvider('RFC-396 local assist semantic scope', (harness) => {
     const f = await graphFixture(harness.db)
     const seeded = await seedBranches(f)
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       assist: {
         async generate(input) {
@@ -248,6 +251,7 @@ describeEachProvider('RFC-396 local assist semantic scope', (harness) => {
     const f = await graphFixture(harness.db)
     const seeded = await seedBranches(f)
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       assist: {
         async generate(input) {

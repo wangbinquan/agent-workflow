@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-239 §3.2 — the change-narrative service. Locks:
@@ -296,6 +297,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
   function deps(db: PersistenceDb, runFn: ChangeNarrativeDeps['runFn']): ChangeNarrativeDeps {
     const runtimes = runtimeRegistryPersistence(db)
     const base: ChangeNarrativeDeps = {
+      work: openApplicationWork(),
       state: narrativeState,
       workspace: localCodeReviewReads(createTaskCodeWorkspaceQueries(db)),
       // RFC-674: as the daemon binds it (`bootstrap/daemonHttpComposition.ts`): no answer-rights role → 403.
@@ -366,6 +368,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     })
     await triggerSelectedNarrative(
       {
+        work: openApplicationWork(),
         state: original.state,
         workspace: original.workspace,
         async resolveRuntime(input) {
@@ -436,6 +439,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     const trigger = () =>
       triggerSelectedNarrative(
         {
+          work: openApplicationWork(),
           state: original.state,
           workspace: original.workspace,
           async resolveRuntime(input) {
@@ -667,6 +671,7 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
         }
       await triggerSelectedNarrative(
         {
+          work: openApplicationWork(),
           state: original.state,
           workspace: original.workspace,
           async resolveRuntime(input) {

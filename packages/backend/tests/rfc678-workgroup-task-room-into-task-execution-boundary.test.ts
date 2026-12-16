@@ -32,6 +32,7 @@
 // application (`application/workgroup/taskRoomCommands.ts`, `taskRoomQueries.ts`, `taskRoomLoad.ts`; the pure rules into
 // `domain/workgroup/roomRules.ts`); the infrastructure file keeps the transaction runner and the room session, the only
 // code that names the four tables. ① and ② follow the files to their RFC-679 homes; ⑧'s goldens are unchanged.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, test } from 'bun:test'
@@ -606,6 +607,8 @@ const BOOTSTRAP_ROOM = [
   'systemUserId=SYSTEM_USER_ID',
   'continuation=taskExecutionProvider.roomContinuation',
   'broadcast(taskId,event){input.taskRealtime.publish(taskId,{id:-1,...event})}',
+  // RFC-713: the late dismissed-humans kick runs as the application's admitted work.
+  'work=input.applicationWork',
   '...(input.processFactChanges===undefined?{}:{processFactChanges:input.processFactChanges})',
 ]
 
@@ -1073,6 +1076,7 @@ const composeLikeBootstrap =
   (agentVisibility: WorkgroupTaskRoomAgentVisibilityInTx): RoomComposer =>
   (dependencies) =>
     composeWorkgroupTaskRoom({
+      work: openApplicationWork(),
       ...dependencies,
       dynamicWorkflow: dependencies.dynamicWorkflow as never,
       broadcast: dependencies.broadcast as never,

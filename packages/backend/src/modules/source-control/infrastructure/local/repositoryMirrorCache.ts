@@ -109,27 +109,56 @@ function withIdentityLock<T>(urlHash: string, fn: () => Promise<T>): Promise<T> 
   return identityQueue.run(urlHash, fn)
 }
 
-async function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+/**
+ * RFC-713 (I-11): bound a resolve by `ms` — and when the bound wins, abort the work and wait for it, instead of
+ * answering while the clone (and its `cached_repos` write) keeps running behind the caller. `abort` stops the work's
+ * git children (and fences a job still queued behind the URL lock, which then runs nothing); `started` says whether the
+ * job already holds the lock (one still queued has nothing to wait for). `revoked` — the caller's own signal (a batch
+ * row's admission, a webhook launch's revocation) — answers at once while the job is still queued (it then runs
+ * nothing); once started, the job sees that signal itself (its git children are killed) and is waited for.
+ */
+async function withAbortingTimeout<T>(
+  p: Promise<T>,
+  ms: number,
+  label: string,
+  abort: AbortController,
+  started: () => boolean,
+  revoked?: AbortSignal,
+): Promise<T> {
   let to: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    to = setTimeout(
-      () =>
-        reject(
-          new DomainError(
-            'repo-cache-locked',
-            `${label} timed out after ${ms}ms`,
-            'upstream-timeout',
-            undefined,
-          ),
-        ),
-      ms,
-    )
+  let onRevoked: (() => void) | undefined
+  const timedOut = new Promise<'timed-out'>((resolve) => {
+    to = setTimeout(() => resolve('timed-out'), ms)
   })
+  const revokedWhileQueued = new Promise<'revoked'>((resolve) => {
+    if (revoked === undefined) return
+    onRevoked = () => {
+      if (!started()) resolve('revoked')
+    }
+    if (revoked.aborted) onRevoked()
+    else revoked.addEventListener('abort', onRevoked, { once: true })
+  })
+  let outcome: T | 'timed-out' | 'revoked'
   try {
-    return await Promise.race([p, timeout])
+    outcome = await Promise.race([p, timedOut, revokedWhileQueued])
   } finally {
     if (to) clearTimeout(to)
+    if (onRevoked !== undefined) revoked?.removeEventListener('abort', onRevoked)
   }
+  if (outcome !== 'timed-out' && outcome !== 'revoked') return outcome
+  if (outcome === 'revoked') {
+    void p.catch(() => undefined)
+    throw new ConflictError('webhook-mr-launch-terminal', 'repository preparation was revoked')
+  }
+  abort.abort('repo-cache-timeout')
+  if (started()) await p.catch(() => undefined)
+  else void p.catch(() => undefined)
+  throw new DomainError(
+    'repo-cache-locked',
+    `${label} timed out after ${ms}ms`,
+    'upstream-timeout',
+    undefined,
+  )
 }
 
 /**
@@ -584,8 +613,27 @@ export async function resolveCachedRepo(
   const fetchOnReuse = deps.fetchOnReuse ?? true
   const redacted = redactGitUrl(input.url)
   const submodule = resolveSubmoduleParams(deps.submoduleMode, deps.submoduleJobs)
+  // RFC-713 (I-11): the timeout aborts the work it bounds (its git children) and waits for it to settle.
+  const timeoutAbort = new AbortController()
+  const workSignal =
+    deps.signal === undefined
+      ? timeoutAbort.signal
+      : AbortSignal.any([deps.signal, timeoutAbort.signal])
+  let workStarted = false
 
   const work = withUrlLock(hash, async () => {
+    workStarted = true
+    // Timed out (or revoked) while queued behind the URL lock: the caller has answered; touch nothing.
+    if (timeoutAbort.signal.aborted) {
+      throw new DomainError(
+        'repo-cache-locked',
+        `resolveCachedRepo(${redacted}) timed out`,
+        'upstream-timeout',
+      )
+    }
+    if (signalAborted(deps.signal)) {
+      throw new ConflictError('webhook-mr-launch-terminal', 'repository preparation was revoked')
+    }
     let row = (await deps.store.findCachedRepoByHash(hash)) ?? undefined
 
     // RFC-165 (F19-r4): file:// dual-read + verified lazy re-key. The pre-165
@@ -634,7 +682,7 @@ export async function resolveCachedRepo(
           credentialUrl: input.url,
           appHome,
           timeoutMs,
-          signal: deps.signal,
+          signal: workSignal,
         })
         if (r.exitCode !== 0) {
           fetchOk = false
@@ -719,7 +767,7 @@ export async function resolveCachedRepo(
         // 到这一步就断线。用户取消后 5 秒兜底把任务写成 canceled，而子模块 git 还在
         // 跑、准备行还是 running、租约还被持有 ⇒ 删除稳定撞 `task-active`。
         // AC-14 要的是「底层 git 子进程确实终止」，warm 与 cold 两条都得算。
-        ...(deps.signal !== undefined ? { signal: deps.signal } : {}),
+        signal: workSignal,
       })
       if (!sub.ok) {
         log.warn('submodule sync on reuse failed', {
@@ -838,7 +886,7 @@ export async function resolveCachedRepo(
     try {
       r = await spawnGit([...(lease?.leadingArgs ?? []), ...cloneArgs], {
         timeoutMs,
-        signal: deps.signal,
+        signal: workSignal,
         ...(lease !== null ? { env: lease.env } : {}),
       })
     } finally {
@@ -1012,7 +1060,14 @@ export async function resolveCachedRepo(
     }
   })
 
-  const result = await withTimeout(work, timeoutMs, `resolveCachedRepo(${redacted})`)
+  const result = await withAbortingTimeout(
+    work,
+    timeoutMs,
+    `resolveCachedRepo(${redacted})`,
+    timeoutAbort,
+    () => workStarted,
+    deps.signal,
+  )
   if (signalAborted(deps.signal)) {
     throw new ConflictError('webhook-mr-launch-terminal', 'repository preparation was revoked')
   }

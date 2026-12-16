@@ -7,6 +7,7 @@ import type {
   LogicalDatabaseArtifactManifest,
   LogicalTableChunk,
 } from '@/platform/persistence/logicalDatabaseArtifact'
+import type { DatabaseMigrationFailureDetail } from '../../domain/databaseMigration'
 
 export interface DatabaseMigrationRollbackReceipt {
   readonly version: 1
@@ -70,4 +71,11 @@ export interface DatabaseMigrationArtifactStorePort {
     receipt: DatabaseMigrationVerificationReceipt,
   ): string
   writeFinalReceipt(operationId: string, receipt: DatabaseMigrationFinalReceipt): string
+  /**
+   * RFC-713: the in-flight detail of the operation's latest failure, beside its manifest (replaced by the next one).
+   * Never part of the manifest, so a binary rolled back to an older version never meets it.
+   */
+  writeFailureDetail(operationId: string, detail: DatabaseMigrationFailureDetail): void
+  /** RFC-713: the recorded failure detail, or null (none, unreadable, or written by a newer binary). */
+  readFailureDetail(operationId: string): DatabaseMigrationFailureDetail | null
 }

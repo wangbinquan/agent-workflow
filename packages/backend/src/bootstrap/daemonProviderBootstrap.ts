@@ -182,6 +182,10 @@ export async function composeDaemonProviderBootstrap<
         reopenApplicationWork(lifecycle: DaemonProviderSessionLifecycleInput) {
           readyController().reopenApplicationWork(lifecycle)
         },
+        // RFC-713: what a pause that outlived its budget is still waiting on.
+        pendingBackgroundWriters(lifecycle: DaemonProviderSessionLifecycleInput) {
+          return readyController().pendingBackgroundWriters(lifecycle)
+        },
         async pauseBackgroundWriters(lifecycle: DaemonProviderSessionLifecycleInput) {
           await readyController().pauseBackgroundWriters(lifecycle)
         },

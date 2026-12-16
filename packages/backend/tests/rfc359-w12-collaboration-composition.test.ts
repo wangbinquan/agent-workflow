@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
@@ -147,10 +148,22 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
   )
   return harness.capabilities.isolation === 'exclusive'
     ? composeCollaborationRouteOperations(
-        withO2Closure({ db, context, clarifyFollowups, realtime: testTaskRealtimeTopic() }),
+        withO2Closure({
+          db,
+          context,
+          clarifyFollowups,
+          realtime: testTaskRealtimeTopic(),
+          work: openApplicationWork(),
+        }),
       )
     : composeCollaborationRouteOperations(
-        withO2Closure({ db, context, clarifyFollowups, realtime: testTaskRealtimeTopic() }),
+        withO2Closure({
+          db,
+          context,
+          clarifyFollowups,
+          realtime: testTaskRealtimeTopic(),
+          work: openApplicationWork(),
+        }),
       )
 }
 

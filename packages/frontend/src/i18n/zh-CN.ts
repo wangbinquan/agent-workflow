@@ -123,6 +123,7 @@ export interface Resources {
     retryTurn: string
     failureDiagnostic: {
       genericSuggestion: string
+      providerSwitch: { title: string; suggestion: string }
       reason: Record<
         | 'output-cap-hit'
         | 'no-assistant-text'
@@ -2255,6 +2256,28 @@ export interface Resources {
       rowsCopied: string
       bytesCopied: string
       tablePlan: string
+      failureInFlight: {
+        businessRequests: string
+        applicationWork: string
+        backgroundWriters: string
+        none: string
+        workCount: string
+        kinds: {
+          'intent-turn': string
+          'clarify-followup': string
+          'change-narrative': string
+          'design-assist': string
+          'repository-import': string
+          'workgroup-late-kick': string
+          'observation-version-bump': string
+          'mcp-tool': string
+          'mcp-long-poll': string
+          'webhook-ingress': string
+          'webhook-spool-replay': string
+          'event-notify': string
+          'workspace-finalization': string
+        }
+      }
       rollbackStatus: string
       rollbackReasons: {
         'target-has-no-live-write': string
@@ -6966,6 +6989,11 @@ export const zhCN: Resources = {
     retryTurn: '重试本轮',
     failureDiagnostic: {
       genericSuggestion: '展开本轮执行事件查看详情后重试；重复失败时可依据下方证据定位运行时。',
+      providerSwitch: {
+        title: '数据库切换中断了本轮',
+        suggestion:
+          '本轮运行时管理员正在切换数据库，系统已停止它。切换结束、服务恢复后重试本轮即可。',
+      },
       reason: {
         'output-cap-hit': {
           title: '输出超过本轮保留窗口',
@@ -9423,6 +9451,28 @@ export const zhCN: Resources = {
       rowsCopied: '已复制行数',
       bytesCopied: '归档字节',
       tablePlan: '表计划',
+      failureInFlight: {
+        businessRequests: '业务请求',
+        applicationWork: '应用工作',
+        backgroundWriters: '仍在停止的后台任务',
+        none: '无',
+        workCount: '{{kind}} × {{count}}',
+        kinds: {
+          'intent-turn': '意图轮次',
+          'clarify-followup': '澄清追问',
+          'change-narrative': '变更叙述',
+          'design-assist': '设计辅助',
+          'repository-import': '仓库批量导入',
+          'workgroup-late-kick': '工作组延迟续跑',
+          'observation-version-bump': '运行观察版本号',
+          'mcp-tool': 'MCP 工具调用',
+          'mcp-long-poll': 'MCP 长轮询',
+          'webhook-ingress': 'Webhook 入站',
+          'webhook-spool-replay': 'Webhook 暂存重放',
+          'event-notify': '事件通知',
+          'workspace-finalization': '工作区收尾',
+        },
+      },
       rollbackStatus: '回滚边界',
       rollbackReasons: {
         'target-has-no-live-write': '可回滚：PostgreSQL 尚未接收业务写入。',

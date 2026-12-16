@@ -73,10 +73,13 @@ export interface InsightAnalyses {
     subjectId: string | null,
     query: ProcessInsightQuery,
   ): Promise<ProcessInsightAccepted>
-  /** Work one queued analysis; false when the queue is empty. */
-  runNext(): Promise<boolean>
+  /**
+   * Work one queued analysis; false when the queue is empty. RFC-713: `signal` — the process-insight handle's stop for a
+   * provider switch — aborts the model call; the analysis then stays `running` for the next start's `repairInterrupted`.
+   */
+  runNext(signal?: AbortSignal): Promise<boolean>
   /** One beat of the background job: check the schedule at most hourly, then work one analysis. */
-  tick(): Promise<void>
+  tick(signal?: AbortSignal): Promise<void>
   /** Queue the analyses the schedule asks for; returns how many were queued. */
   scheduleDue(): Promise<number>
   /** Analyses left running by a previous daemon can no longer finish. */
@@ -127,7 +130,7 @@ export function createInsightAnalyses(deps: {
     window: { readonly from: number; readonly to: number },
   ): Promise<ProcessTextCollection> => deps.texts.collect(viewer, subject.kind, subject.id, window)
 
-  async function analyse(analysis: InsightAnalysis): Promise<void> {
+  async function analyse(analysis: InsightAnalysis, signal?: AbortSignal): Promise<void> {
     const viewer: ProcessViewer =
       analysis.scope.kind === 'all'
         ? { userId: analysis.requestedBy ?? '', canReadAll: true }
@@ -157,10 +160,11 @@ export function createInsightAnalyses(deps: {
           prompt: text,
           ownerUserId: analysis.requestedBy,
           subjectName,
+          ...(signal === undefined ? {} : { signal }),
         })
       let run = await ask(1, prompt)
       let groups = run.ok ? groupThemes(run.answer, prepared) : null
-      if (run.ok && groups === null) {
+      if (run.ok && groups === null && signal?.aborted !== true) {
         // One more try with the correction appended; a second unreadable answer fails the analysis.
         run = await ask(2, `${prompt}\n\n${CORRECTION}`)
         groups = run.ok ? groupThemes(run.answer, prepared) : null
@@ -188,6 +192,8 @@ export function createInsightAnalyses(deps: {
         clock(),
       )
     } catch (error) {
+      // RFC-713: stopped for a provider switch — leave it `running`; the next start's `repairInterrupted` settles it.
+      if (signal?.aborted === true) return
       await deps.store.finish(
         analysis.id,
         {
@@ -293,10 +299,11 @@ export function createInsightAnalyses(deps: {
       return { id, status: 'pending' }
     },
 
-    async runNext() {
+    async runNext(signal) {
+      if (signal?.aborted === true) return false
       const analysis = await deps.store.claimNext(clock())
       if (analysis === null) return false
-      await analyse(analysis)
+      await analyse(analysis, signal)
       return true
     },
 
@@ -336,13 +343,13 @@ export function createInsightAnalyses(deps: {
       return queued
     },
 
-    async tick() {
+    async tick(signal) {
       const now = clock()
       if (scheduleCheckedAt === null || now - scheduleCheckedAt >= INSIGHT_SCHEDULE_CHECK_MS) {
         scheduleCheckedAt = now
         await analyses.scheduleDue()
       }
-      await analyses.runNext()
+      await analyses.runNext(signal)
     },
 
     repairInterrupted() {

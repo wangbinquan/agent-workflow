@@ -36,7 +36,8 @@ export function composeTaskWorkspaceInsight(input: {
   readonly callGraphWorkspace: TaskCallGraphWorkspaceReadModel
   /** RFC-709: the host's call-graph index cache (its deployment profile builds it). */
   readonly callGraphIndex: CallGraphIndexCache
-  readonly narrative: Pick<ChangeNarrativeDeps, 'resolveRuntime' | 'systemAgents'>
+  /** RFC-713: `work` — the application's work admission every narrative generation runs as abortable work of. */
+  readonly narrative: Pick<ChangeNarrativeDeps, 'resolveRuntime' | 'systemAgents' | 'work'>
 }): TaskWorkspaceInsight {
   const reads: CodeReviewReads = {
     workspace: input.workspace,
@@ -58,6 +59,7 @@ export function composeTaskWorkspaceInsight(input: {
           workspace: reads,
           resolveRuntime: input.narrative.resolveRuntime,
           systemAgents: input.narrative.systemAgents,
+          work: input.narrative.work,
           runtimeName: runtime.runtimeName,
           defaultRuntime: runtime.defaultRuntime,
         },

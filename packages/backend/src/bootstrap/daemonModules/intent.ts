@@ -1,5 +1,6 @@
 // RFC-384: one Intent graph per session, with independent worker and HTTP families.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import {
   composeIntentApplyArtifactLifecycle,
   composeIntentApplyOperations,
@@ -82,6 +83,11 @@ export interface DaemonIntentInput {
   }
   /** RFC-668: the application's `/ws/intent-sessions` topic. */
   readonly realtime: IntentSessionsRealtimeTopic
+  /**
+   * RFC-713: the application's work admission — every Intent turn (HTTP launches, chained successors, queued
+   * resumption) runs as its abortable work.
+   */
+  readonly applicationWork: ApplicationWork
 }
 
 export function composeDaemonIntentModules(input: DaemonIntentInput) {
@@ -155,10 +161,14 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
   // RFC-699 (RFC-294 S20, intent): one turn activity per application — the HTTP and the queued-recovery families share
   // its runtime slots and abort controllers.
   const turnActivity = createIntentTurnActivity()
+  // RFC-713: a successor the closed admission refused stays queued; the queued resumption (below) retries it.
+  const deferQueued = (sessionId: string): void => queuedResumption.enqueue([sessionId])
   const dispatch: Omit<IntentDispatchDeps, 'configSnapshot'> = Object.freeze({
     persistence,
     events,
     turnActivity,
+    work: input.applicationWork,
+    deferQueued,
     ownerAdmission,
     appHome,
     runtimeResolver: composeIntentTurnRuntimeResolver(
@@ -184,6 +194,8 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     intentApply: applyOperations,
     intentPersistence: persistence,
     turnActivity,
+    work: input.applicationWork,
+    deferQueued,
     intentTurnRuntime: Object.freeze({
       runtimeResolver: composeIntentTurnRuntimeResolver(persistence, httpBinding.bindRuntime),
       systemAgents: httpBinding.family,
@@ -201,8 +213,14 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
   const queuedResumption = composeIntentQueuedResumption({
     configuration,
     async resume(sessionIds, config) {
-      await resumeQueuedIntentWorkingSets({ ...dispatch, configSnapshot: config }, sessionIds)
+      // RFC-713: the sessions a closed admission deferred come back for the resumption to retry.
+      return await resumeQueuedIntentWorkingSets(
+        { ...dispatch, configSnapshot: config },
+        sessionIds,
+      )
     },
+    // RFC-713: a restarted handle (a source reopened after a failed switch) lists what is still queued.
+    relist: () => persistence.listQueuedWorkingSetSessionIds(),
     onError(error) {
       input.log.warn('queued intent working-set admission failed', {
         error: error instanceof Error ? error.message : String(error),

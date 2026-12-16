@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { withO2Closure } from './helpers/o2Closure'
 import {
@@ -47,7 +48,7 @@ const followups = (
   store: ClarifyFollowupStore,
   generator: ClarifyFollowupGenerator,
   activity: ClarifyFollowupActivity = createClarifyFollowupActivity(),
-) => createClarifyFollowupOperations(store, generator, activity)
+) => createClarifyFollowupOperations(store, generator, activity, { work: openApplicationWork() })
 const events = { publish: async () => {} }
 const q = (id: string, parentQuestionId?: string) =>
   ClarifyQuestionSchema.parse({

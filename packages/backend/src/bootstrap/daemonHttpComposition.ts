@@ -382,6 +382,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
             .resolveRuntimeByName(runtimeName ?? defaultRuntime)
             .then(narrativeSystemAgentBinding.bindRuntime),
         systemAgents: narrativeSystemAgentBinding.family,
+        // RFC-713: every narrative generation runs as the application's abortable work.
+        work: input.applicationWork,
       },
     }),
     changeNarrativeAccess: Object.freeze({
@@ -424,6 +426,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     // RFC-697: the application's follow-up registry, the one the task bundle hands its quick decision command.
     clarifyFollowups: taskExecutionProvider.clarifyFollowups,
     realtime: input.taskRealtime,
+    // RFC-713: every follow-up generation runs as the application's abortable work.
+    work: input.applicationWork,
   })
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
     db: input.db,
@@ -442,6 +446,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     broadcast(taskId, event) {
       input.taskRealtime.publish(taskId, { id: -1, ...event })
     },
+    // RFC-713: the late dismissed-humans kick runs as the application's admitted work.
+    work: input.applicationWork,
     ...(input.processFactChanges === undefined
       ? {}
       : { processFactChanges: input.processFactChanges }),
@@ -581,6 +587,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   const observationLog = createLogger('run-observation')
   const observability = composeRunObservation({
     db: input.db,
+    // RFC-713: a deletion's and an archive's follow-up projection writes run as the application's admitted work.
+    work: input.applicationWork,
     runtimes: runtimeManagement.observations,
     // RFC-676: the viewer reads compose Collaboration's member task ids subquery and read its member rows.
     tasks: createProcessTaskFacts(input.db, {
@@ -713,6 +721,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         realtime: input.repoImportRealtime,
         appHome: input.appHome,
         secretBox: input.secretBox,
+        // RFC-713: each batch-import row's clone runs as the application's abortable work.
+        work: input.applicationWork,
       }),
       // RFC-447: URL nodes register through the same mirrors the pickers read; the clone wait budget is read per write.
       groups: composeRepositoryGroups({

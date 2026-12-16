@@ -1,3 +1,4 @@
+import { openApplicationWork } from './applicationWorkFixture'
 import { memoryWebhookDeliverySpool } from './applicationWorkFixture'
 import { createApplicationWork } from '@/platform/background/applicationWork'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
@@ -232,6 +233,7 @@ export async function createProductionPerformanceApplication(
             context: collaborationContext,
             clarifyFollowups,
             realtime: taskRealtime,
+            work: openApplicationWork(),
           }),
         )
       : composeCollaborationRouteOperations(
@@ -240,9 +242,11 @@ export async function createProductionPerformanceApplication(
             context: collaborationContext,
             clarifyFollowups,
             realtime: taskRealtime,
+            work: openApplicationWork(),
           }),
         )
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
+    work: openApplicationWork(),
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
       memberTaskIds: taskMembershipSubquery,
@@ -307,6 +311,7 @@ export async function createProductionPerformanceApplication(
       mountCachedRepoRoutes(
         app,
         composeCachedRepositoryOperations({
+          work: openApplicationWork(),
           store: repositoryStore,
           mirrors: composeLocalRepositoryMirrors({ store: repositoryStore }),
           configuration: composeFileApplicationConfigurationQueries(configPath),

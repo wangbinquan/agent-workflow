@@ -1,4 +1,5 @@
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { DigitalEmployeeWriterInstallation as ImportedDigitalEmployeeWriterInstallation } from '@/modules/digital-employee/composition'
 // RFC-383: one digital-employee module and its satellites per provider session.
@@ -106,6 +107,8 @@ export interface DaemonDigitalEmployeeInput {
   /** RFC-526: the deployment's workspace presence, for the task cancellation the reaction execution runs. */
   readonly workspacePresence: DeploymentSelections['workspacePresence']
   readonly graphAssist: Parameters<typeof composeDesignAssistGeneration>[0]
+  /** RFC-713: the application's work admission (design-assist generations run as its abortable work). */
+  readonly applicationWork: ApplicationWork
   // RFC-431: the deployment's selections arrive stated; this bundle substitutes no default.
   readonly verificationCommands: DeploymentSelections['verificationCommands']
   readonly repositoryRevisionContent: Parameters<typeof composeGraphDevelopment>[0]['content']
@@ -284,6 +287,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
   const graph = composeGraphDevelopment({
     db,
     appHome,
+    work: input.applicationWork,
     cases: graphCases,
     readCase: (caseId) => module.runtime.queries.getCase(caseId),
     artifacts: graphArtifacts,

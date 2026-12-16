@@ -9,6 +9,7 @@
 // RFC-679 (RFC-294 S15 batch 3): the room's use cases moved to `application/workgroup/`; what they need from the room's own
 // four tables is the transaction-scoped session below (each method one statement, implemented in
 // `infrastructure/workgroupTaskRoom.ts`), opened together with the participant by the transaction runner.
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type {
   DwState,
   FailureCode,
@@ -205,6 +206,12 @@ export interface WorkgroupTaskRoomCommandDependencies {
   readonly dynamicWorkflow: WorkgroupTaskRoomDynamicWorkflowOperations
   readonly systemUserId: string
   readonly broadcast: (taskId: string, event: WorkgroupTaskRoomEvent) => void
+  /**
+   * RFC-713: the application's work admission. The late dismissed-humans kick (2.5 s after the configuration update)
+   * runs as its work: a provider switch's freeze cuts the wait short and kicks at once (before the freeze completes);
+   * refused while closed, the kick is skipped (the task stays parked until someone moves it).
+   */
+  readonly work: ApplicationWork
   /**
    * RFC-633 §2.3 / D7: told after each committed room write (messages, assignments, the
    * completion and dynamic-workflow gates, configuration) — none of them carries a committed

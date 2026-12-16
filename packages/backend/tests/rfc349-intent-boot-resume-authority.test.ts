@@ -14,6 +14,7 @@
 // 启动恢复递给它的 actor，排队那条变更真的推进到 applied；②当年那种手捏投影**确实**
 // 会被同一个目录拒掉——这条把「为什么不能手捏」钉在测试里，而不是靠注释。
 
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -266,9 +267,10 @@ describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
     // `emitSessionUpdated` 删成空操作，1122 条测试无一变红。恢复了却不通知前端，
     // 用户看到的还是「生成中」转圈，与恢复失败在界面上完全一样。
     const published: { type: string; sessionId?: string }[] = []
-    const resumed = await resumeQueuedIntentWorkingSets({
+    const { resumed } = await resumeQueuedIntentWorkingSets({
       persistence,
       events: { publish: (event) => published.push(event) },
+      work: openApplicationWork(),
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       appHome: '/tmp',
       configSnapshot: DEFAULT_CONFIG,
@@ -321,6 +323,7 @@ describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
         createRuntimeProfileRows,
       ),
       events: { publish: () => {} },
+      work: openApplicationWork(),
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       appHome: '/tmp',
       configSnapshot: DEFAULT_CONFIG,

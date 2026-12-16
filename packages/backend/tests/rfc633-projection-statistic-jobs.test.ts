@@ -37,6 +37,7 @@
 //     yet, although the read had just asked for it to be;
 //   - `stop` waited for the jobs in progress — minutes, with the database freeze behind it;
 //   - a failure of the failure write itself was an unhandled rejection.
+import { createStatisticJobMarkFence } from '@/modules/run-observability/application/statistics/statisticJobs'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
@@ -167,6 +168,7 @@ function jobsOf(
   let next = 0
   const realStore = createStatisticJobStore(harness.db)
   const jobs = createStatisticJobs({
+    marks: createStatisticJobMarkFence(),
     store: over.store === undefined ? realStore : over.store(realStore),
     queries: over.queries ?? createStatisticJobQueries(harness.db),
     summary: (actor, query) => computed.summary(actor, query),
@@ -640,6 +642,7 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
     const clock = handClock(FINISHED)
     const store = createStatisticJobStore(harness.db)
     const uncoveredJobs = createStatisticJobs({
+      marks: createStatisticJobMarkFence(),
       store,
       queries: createStatisticJobQueries(harness.db),
       summary: async () => ({ kind: 'summary' }) as unknown as ObservationSummary,

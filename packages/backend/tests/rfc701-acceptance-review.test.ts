@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, test, expect } from 'bun:test'
 import {
   GraphDesignDocumentSchema,
@@ -863,6 +864,7 @@ describeEachProvider('RFC-701 original receipts and decisions survive a new read
     )
     let material = ''
     const planner = createGraphViewPlanning({
+      work: openApplicationWork(),
       ...f,
       assist: {
         async generate(input) {

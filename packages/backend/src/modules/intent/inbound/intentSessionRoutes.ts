@@ -55,9 +55,10 @@ import { intentResourceVisibility } from '@/modules/intent/application/resourceC
 import type { IntentResourceCatalogBinding } from '@/modules/intent/application/resourceCatalog'
 import { cancelIntentTurn, type IntentTurnActivity } from '@/modules/intent/application/turnEngine'
 import {
-  dispatchIntentTurn,
+  launchReservedIntentTurn,
   type IntentDispatchDeps,
 } from '@/modules/intent/application/dispatcher'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { getIntentTurnSession } from '@/modules/intent/application/turnSession'
 import {
   addIntentMount,
@@ -120,6 +121,13 @@ export interface IntentSessionRouteDependencies {
   readonly intentPersistence: IntentPersistence
   /** RFC-699: the application's turn activity (the queued-recovery family holds the same instance). */
   readonly turnActivity: IntentTurnActivity
+  /**
+   * RFC-713: the application's work admission. Every turn a route reserved runs as its abortable work; a refused launch
+   * settles the reservation inside the same request (`intent-run-provider-switch`).
+   */
+  readonly work: ApplicationWork
+  /** RFC-713: a queued working-set change a closed admission left queued goes to the queued resumption. */
+  readonly deferQueued?: (sessionId: string) => void
   readonly intentTurnRuntime: Pick<
     IntentDispatchDeps,
     'runtimeResolver' | 'dumpAuxiliary' | 'graphValidation' | 'systemAgents'
@@ -142,13 +150,18 @@ function selectedIntentTurnRuntime(
 export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDependencies): void {
   const appHome = deps.appHome
 
+  /**
+   * RFC-713: launch the reserved turn as the application's abortable work. Awaited by every route: it resolves at once
+   * when admitted (the turn runs detached), or after a refused launch settled the reservation — so the request never
+   * answers with a reservation nobody runs.
+   */
   function fireTurn(
     sessionId: string,
     actor: Actor,
     configSnapshot: Config,
     reservation: ReservedIntentTurn,
-  ): Promise<void> {
-    return dispatchIntentTurn(
+  ): Promise<boolean> {
+    return launchReservedIntentTurn(
       {
         persistence: deps.intentPersistence,
         ownerAdmission: deps.ownerAdmission,
@@ -158,6 +171,8 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         events: deps.events,
         resourceCatalogFor: deps.resourceCatalogFor,
         turnActivity: deps.turnActivity,
+        work: deps.work,
+        ...(deps.deferQueued === undefined ? {} : { deferQueued: deps.deferQueued }),
       },
       sessionId,
       actor,
@@ -199,7 +214,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         actor,
         parsed.data,
       )
-      void fireTurn(session.id, actor, config, reservation)
+      await fireTurn(session.id, actor, config, reservation)
       return c.json(
         intentSessionSummaryOf(session, {
           includeOwner: false,
@@ -331,7 +346,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         { message: parsed.data.message },
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
-      void fireTurn(sessionId, actor, config, reservation)
+      await fireTurn(sessionId, actor, config, reservation)
       return c.json({ turnId }, 202)
     },
   )
@@ -365,7 +380,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         { answers: parsed.data.answers },
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
-      void fireTurn(sessionId, actor, config, reservation)
+      await fireTurn(sessionId, actor, config, reservation)
       return c.json({ turnId }, 202)
     },
   )
@@ -399,7 +414,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
       if (generated.reservation !== null) {
-        void fireTurn(sessionId, actor, config, generated.reservation)
+        await fireTurn(sessionId, actor, config, generated.reservation)
         emitSessionUpdated(sessionId, actor.user.id)
       }
       return c.json(generated.receipt, generated.receipt.replayed ? 200 : 202)
@@ -436,7 +451,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
       if (generated.reservation !== null) {
-        void fireTurn(sessionId, actor, config, generated.reservation)
+        await fireTurn(sessionId, actor, config, generated.reservation)
         emitSessionUpdated(sessionId, actor.user.id)
       }
       return c.json(generated.receipt, generated.receipt.replayed ? 200 : 202)
@@ -569,10 +584,10 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           submitted.change.id,
         )
         if (next.reservation !== null) {
-          void fireTurn(sessionId, actor, config, next.reservation)
+          await fireTurn(sessionId, actor, config, next.reservation)
         }
       } else if (submitted.reservation !== null) {
-        void fireTurn(sessionId, actor, config, submitted.reservation)
+        await fireTurn(sessionId, actor, config, submitted.reservation)
       }
       emitSessionUpdated(sessionId, actor.user.id)
       const latest = await getLatestIntentWorkingSetChange(deps.intentPersistence, sessionId)
@@ -628,7 +643,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
       if (result.reservation !== null) {
-        void fireTurn(sessionId, actor, config, result.reservation)
+        await fireTurn(sessionId, actor, config, result.reservation)
       }
       emitSessionUpdated(sessionId, actor.user.id)
       return c.json(result.change, result.reservation === null ? 200 : 202)
@@ -690,7 +705,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
       if (generated.reservation !== null) {
-        void fireTurn(session.id, actor, config, generated.reservation)
+        await fireTurn(session.id, actor, config, generated.reservation)
         emitSessionUpdated(session.id, actor.user.id)
       }
       return c.json(generated.receipt, generated.receipt.replayed ? 200 : 202)
@@ -733,7 +748,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           config.intentBuilderMaxGenerateRounds ?? 50,
         )
         if (next.reservation !== null) {
-          void fireTurn(session.id, actor, config, next.reservation)
+          await fireTurn(session.id, actor, config, next.reservation)
         }
         emitSessionUpdated(session.id, actor.user.id)
       }

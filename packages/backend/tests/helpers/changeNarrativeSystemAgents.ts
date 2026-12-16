@@ -43,6 +43,8 @@ export async function triggerChangeNarrative(
     'defaultRuntime',
     'now',
     'log',
+    // RFC-713: the application work admission the generation runs as abortable work of.
+    'work',
   ] as const) {
     descriptors[field] = { enumerable: true, get: () => deps[field] }
   }

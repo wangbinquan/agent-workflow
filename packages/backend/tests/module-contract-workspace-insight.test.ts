@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 import {
   composeTaskWorkspaceInsight,
@@ -52,6 +53,7 @@ function setup() {
     callGraphWorkspace: { find: unused },
     callGraphIndex: createCallGraphIndexCache(),
     narrative: {
+      work: openApplicationWork(),
       resolveRuntime: unused,
       systemAgents: {
         workspaces: { capture: unused, withName: unused },

@@ -1,6 +1,7 @@
 // RFC-396: publication advances the baseline, not the content identity of a
 // verified tree. Exercise the real Git candidate adapter and evidence projection;
 // the retained execution bindings below are fixtures, not profile executions.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { expect, test } from 'bun:test'
 import { useScopedSpy } from './helpers/scopedSpy'
@@ -164,6 +165,7 @@ describeEachProvider('RFC-396 published evidence uses the actual Git tree', (har
         },
       }
       const graph = composeGraphDevelopment({
+        work: openApplicationWork(),
         db: harness.db,
         stores: composeDevelopmentEmployeeStores(harness.db, undefined),
         appHome: root,

@@ -37,6 +37,7 @@
 // run: every scenario uses fresh runs, and the one scenario that generates (F03) must leave its run unregistered. The log
 // level is pinned to info; race hooks and contention scripts are cleared when a recording starts (RFC-689 implementation
 // gate).
+import { openApplicationWork } from './applicationWorkFixture'
 import { mock } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -1564,6 +1565,7 @@ scenario('F03 the follow-up operations generate and append', async (h) => {
   }
   const followups = createClarifyFollowupActivity()
   const operations = createClarifyFollowupOperations(followupStore(db), generator, followups, {
+    work: openApplicationWork(),
     events: { changed: (input) => ev('followup.changed', input) },
   })
   const request = await followupRequest(db, world.origin, 'm1', 'req-op')

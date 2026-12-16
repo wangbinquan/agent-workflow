@@ -27,6 +27,7 @@
 //   - §2.3 / §8.10: the hint merger — merged per flush, transition before live, failures put back
 //     and reported; running calls' usage moves the versions of the scopes holding them at most once
 //     a second, a platform call moves `all`, and no unit is projected for it.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { describe, expect, test } from 'bun:test'
 
 import {
@@ -218,6 +219,7 @@ describeEachProvider('RFC-633 projection pipeline — marks reach what holds a t
   test('a durable consumer marks inside its delivery transaction: a rollback marks nothing', async () => {
     const w = world(harness)
     const projection = createObservationProjection({
+      work: openApplicationWork(),
       db: harness.db,
       sources: w.sources,
       store: w.store,
@@ -781,6 +783,7 @@ describeEachProvider('RFC-633 projection pipeline — the deletion participant',
     })
     const frames: ObservationWsMessage[] = []
     const projection = createObservationProjection({
+      work: openApplicationWork(),
       db: harness.db,
       sources: w.sources,
       store: w.store,
@@ -1253,6 +1256,7 @@ describeEachProvider(
       })
       const w = world(harness)
       const projection = createObservationProjection({
+        work: openApplicationWork(),
         db: harness.db,
         sources: w.sources,
         store: w.store,
