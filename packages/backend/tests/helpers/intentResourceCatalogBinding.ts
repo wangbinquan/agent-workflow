@@ -28,6 +28,7 @@ import type {
 import { intentResourceVisibility } from '@/modules/intent/application/resourceCatalog'
 import { buildIntentDump, type IntentDumpInput } from '@/modules/intent/application/dumpBuilder'
 import {
+  createIntentTurnActivity,
   runIntentTurn,
   type IntentTurnConfig,
   type SelectedIntentTurnConfig,
@@ -219,6 +220,7 @@ export function buildIntentDumpForTest(
   })
 }
 
+/** RFC-699: `turnActivity` is optional here — a fresh one per call unless the case shares one (to abort the turn). */
 export function runIntentTurnForTest(
   deps: Pick<RunIntentTurnDeps, 'appHome'> &
     Partial<Omit<RunIntentTurnDeps, 'appHome' | 'config' | 'resourceCatalog' | 'systemAgents'>> &
@@ -255,6 +257,7 @@ export function runIntentTurnForTest(
       persistence,
       appHome: (home = deps.appHome),
       config: selectedConfig(deps.config),
+      turnActivity: deps.turnActivity ?? createIntentTurnActivity(),
       dumpAuxiliary:
         deps.dumpAuxiliary ??
         composeIntentDumpAuxiliaryQueries({
@@ -339,11 +342,16 @@ export function intentSystemAgentBindingForTest(
 }
 
 export function dispatchIntentTurnForTest(
-  deps: Omit<IntentDispatchDeps, 'resourceCatalogFor' | 'systemAgents' | 'runtimeResolver'> &
+  deps: Omit<
+    IntentDispatchDeps,
+    'resourceCatalogFor' | 'systemAgents' | 'runtimeResolver' | 'turnActivity'
+  > &
     Readonly<{
       db: PersistenceDb
       runtimeResolver: ReturnType<typeof composeNativeIntentTurnRuntimeResolverForTest>
       runFn?: (opts: SystemAgentRunOptions) => Promise<SystemAgentRunResult>
+      /** RFC-699: a fresh turn activity per call unless the case shares one. */
+      turnActivity?: IntentDispatchDeps['turnActivity']
     }>,
   ...args: Parameters<typeof dispatchIntentTurn> extends [IntentDispatchDeps, ...infer Rest]
     ? Rest
@@ -354,6 +362,7 @@ export function dispatchIntentTurnForTest(
   return dispatchIntentTurn(
     {
       ...native,
+      turnActivity: native.turnActivity ?? createIntentTurnActivity(),
       runtimeResolver: {
         async resolve(input) {
           const result = await native.runtimeResolver.resolve(input)
@@ -375,16 +384,19 @@ export function dispatchIntentTurnForTest(
  * The original queued recovery implementation and native resolver remain the
  * authorities for DB queries, admission, events and fixture outcomes. */
 export function resumeQueuedIntentWorkingSetsForTest(
-  deps: Omit<IntentDispatchDeps, 'systemAgents' | 'runtimeResolver'> &
+  deps: Omit<IntentDispatchDeps, 'systemAgents' | 'runtimeResolver' | 'turnActivity'> &
     Readonly<{
       runtimeResolver: ReturnType<typeof composeNativeIntentTurnRuntimeResolverForTest>
       runFn?: (opts: SystemAgentRunOptions) => Promise<SystemAgentRunResult>
+      /** RFC-699: a fresh turn activity per call unless the case shares one. */
+      turnActivity?: IntentDispatchDeps['turnActivity']
     }>,
 ): ReturnType<typeof resumeQueuedIntentWorkingSets> {
   const native = { ...deps }
   const binding = composeLocalSystemAgentRunFamilySelection({ appHome: () => native.appHome })
   return resumeQueuedIntentWorkingSets({
     ...native,
+    turnActivity: native.turnActivity ?? createIntentTurnActivity(),
     runtimeResolver: {
       async resolve(input) {
         const result = await native.runtimeResolver.resolve(input)

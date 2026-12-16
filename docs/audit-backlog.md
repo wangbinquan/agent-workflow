@@ -51,6 +51,17 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
+## intent `settleTurn` 读后写会话行：PostgreSQL 上两次结算重叠时把已结束的轮次写回“在途”（2026-12-16，RFC-699 实现门顺带发现，未修）
+
+- 现象：`settleTurn` 在事务里先以普通 SELECT 读会话（`packages/backend/src/modules/intent/infrastructure/intentSqlPersistence.ts:1189`，`loadSession` 在 `:442-457`），再按读到的快照写回
+  `in_flight_turn_id`（被取代的轮次写回它读到的在途值）、`turn_seq` 与 `budget_json`（`:1355-1366`）。PostgreSQL 的 READ COMMITTED 下，被取代轮次的结算若晚于当前轮次的结算提交，会把当前轮次写回在途、
+  连同旧的预算；SQLite 整个事务在 `BEGIN IMMEDIATE` 下串行，不出现。RFC-699 实现门在两个应用共用一个库的测试里实测复现（卡住的行把已结算为 `questions` 的轮次显示为在途、`questionRounds: 0`）。
+- 后果：会话卡在“有轮次在跑”，后续的取消与新轮次都受阻；预算记账丢一次结算的更新。一个应用内需要被取代的运行与会话当前的轮次同时结算（例如工作集打断中止的运行收尾时，接替的轮次恰好也结算），窗口窄但存在；
+  提供方切换里源上的孤儿写的是源库，不在此列。
+- 归属：功能问题，HEAD 行为，与 RFC-699 的改动无关（RFC-699 的测试已改成按运行分开放行、不再让两次结算重叠）。owner：intent 模块的下一个改结算的 RFC，或用户指定。
+- 待办：让在途值由 SQL 决定（例如 `in_flight_turn_id = CASE WHEN in_flight_turn_id = $turn THEN NULL ELSE in_flight_turn_id END`，预算同理按行内当前值计算），或在结算事务里锁会话行（`FOR UPDATE`）；补 PostgreSQL 上
+  两次结算重叠的用例。
+
 ## 提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作，冻结后它们仍可写源库（2026-12-15，RFC-706 设计门顺带发现，未修）
 
 - 现象：迁移准入只把业务请求计到 `next()` 返回应答为止（`packages/backend/src/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts:312-320`）；`/api/mcp` 在工具跑完之前就返回流式应答

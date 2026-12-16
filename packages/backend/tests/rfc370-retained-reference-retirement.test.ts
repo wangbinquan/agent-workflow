@@ -22,7 +22,7 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { Actor } from './helpers/auth/actor'
-import { runIntentTurn } from '@/modules/intent/application/turnEngine'
+import { createIntentTurnActivity, runIntentTurn } from '@/modules/intent/application/turnEngine'
 import type { IntentSystemAgentRunFamily } from '@/modules/intent/application/ports/intentSystemAgent'
 import { createFileIntentScratchStore } from '@/modules/intent/infrastructure/local/fileIntentScratchStore'
 import { composeLocalSystemAgentRunFamilySelection } from '@/bootstrap/runFamilyProviders'
@@ -261,6 +261,7 @@ describeEachProvider('RFC-370 terminal Intent retained-reference retirement', (h
         {
           persistence: intentPersistenceForTest(harness.db),
           appHome: root,
+          turnActivity: createIntentTurnActivity(),
           resourceCatalog: intentResourceCatalogBinding(harness.db, actor, root),
           dumpAuxiliary: intentDumpAuxiliaryForTest(harness.db),
           graphValidation: intentGraphValidationForTest(harness.db),
@@ -419,6 +420,7 @@ describeEachProvider('RFC-370 terminal Intent retained-reference retirement', (h
         {
           persistence: intentPersistenceForTest(harness.db),
           appHome: root,
+          turnActivity: createIntentTurnActivity(),
           resourceCatalog: intentResourceCatalogBinding(harness.db, actor, root),
           dumpAuxiliary: intentDumpAuxiliaryForTest(harness.db),
           graphValidation: intentGraphValidationForTest(harness.db),

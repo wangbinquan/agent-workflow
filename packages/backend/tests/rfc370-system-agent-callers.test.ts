@@ -13,7 +13,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { ulid } from 'ulid'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { runIntentTurn } from '@/modules/intent/application/turnEngine'
+import { createIntentTurnActivity, runIntentTurn } from '@/modules/intent/application/turnEngine'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import {
@@ -169,6 +169,7 @@ describeEachProvider('RFC-370 selected System family through actual callers', (h
       {
         persistence: intentPersistenceForTest(harness.db),
         appHome: root,
+        turnActivity: createIntentTurnActivity(),
         resourceCatalog: intentResourceCatalogBinding(harness.db, actor, root),
         dumpAuxiliary: intentDumpAuxiliaryForTest(harness.db),
         graphValidation: intentGraphValidationForTest(harness.db),
@@ -314,6 +315,7 @@ describeEachProvider('RFC-370 selected System family through actual callers', (h
           throw new Error('questions must not commit resources')
         },
       },
+      turnActivity: createIntentTurnActivity(),
       intentTurnRuntime: runtimeInputs,
       resourceCatalogFor: (currentActor) =>
         intentResourceCatalogBinding(harness.db, currentActor, root),

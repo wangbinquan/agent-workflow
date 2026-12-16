@@ -92,10 +92,50 @@ export type SelectedIntentTurnConfig = Omit<IntentTurnConfig, 'runtime'> & {
   readonly runtime: IntentTurnResolvedRuntime
 }
 
+/**
+ * RFC-699 (RFC-294 S20, intent): one application's live turn state — the two runtime slots every turn waits for (FIFO)
+ * around its runtime call, and the abort controller of each session's running turn. Bootstrap builds one per application
+ * in `composeDaemonIntentModules` and hands the same instance to the HTTP routes and the dispatcher (HTTP launches,
+ * follow-ups and the queued-resumption job); a second application builds its own.
+ */
+export interface IntentTurnActivity {
+  /** Wait for one of the two runtime slots; the returned function frees it (call it once). */
+  acquireRunSlot(): Promise<() => void>
+  /** The session's running turn is now this controller (set right after `beginTurn`). */
+  register(sessionId: string, controller: AbortController): void
+  /** Abort the session's running turn; false when this application has none. */
+  abort(sessionId: string): boolean
+  /** Drop the session's controller; with `controller`, only while the entry is still that controller. */
+  unregister(sessionId: string, controller?: AbortController): void
+}
+
+export function createIntentTurnActivity(): IntentTurnActivity {
+  const intentSem = new Semaphore(2)
+  const liveTurnAborts = new Map<string, AbortController>()
+  return {
+    acquireRunSlot: () => intentSem.acquire(),
+    register(sessionId, controller) {
+      liveTurnAborts.set(sessionId, controller)
+    },
+    abort(sessionId) {
+      const controller = liveTurnAborts.get(sessionId)
+      if (controller === undefined) return false
+      controller.abort()
+      return true
+    },
+    unregister(sessionId, controller) {
+      if (controller !== undefined && liveTurnAborts.get(sessionId) !== controller) return
+      liveTurnAborts.delete(sessionId)
+    },
+  }
+}
+
 export interface RunIntentTurnDeps {
   persistence: IntentPersistence
   appHome: string
   config: SelectedIntentTurnConfig
+  /** RFC-699: the application's turn activity (runtime slots and abort controllers). */
+  readonly turnActivity: IntentTurnActivity
   readonly resourceCatalog: IntentResourceCatalogBinding
   readonly dumpAuxiliary: IntentDumpAuxiliaryQueries
   /** RFC-358 —— 工作流图校验（resource-catalog 的 public 合同，由 bootstrap 装配）。 */
@@ -123,9 +163,6 @@ export interface IntentTurnOutcome {
   /** RFC-358 —— settle 事务里顺手铸好的图修复轮预约（无空窗）。 */
   graphRepair?: ReservedIntentTurn
 }
-
-const intentSem = new Semaphore(2)
-const liveTurnAborts = new Map<string, AbortController>()
 
 /**
  * RFC-348 D4 (RFC-235 D33) — the resource type the user picked when opening the
@@ -169,25 +206,18 @@ function turnDisplayText(turn: IntentTurnRow): string {
   }
 }
 
-/** Abort the in-flight turn of a session (owner-gated at the route layer).
- *  Returns false when nothing was in flight. */
-export function abortIntentTurn(sessionId: string): boolean {
-  const controller = liveTurnAborts.get(sessionId)
-  if (controller === undefined) return false
-  controller.abort()
-  return true
-}
-
 /** Cancel either a live runtime or the durable reservation before fireTurn has
  * installed its AbortController. Reservation-first generation deliberately
  * creates that short window; leaving the old map-only cancel here would show
- * an enabled Cancel action that returns false while the row remains running. */
+ * an enabled Cancel action that returns false while the row remains running.
+ * The live abort is owner-gated at the route layer (RFC-699: in this application's turn activity). */
 export async function cancelIntentTurn(
+  turnActivity: IntentTurnActivity,
   persistence: IntentPersistence,
   actor: Actor,
   sessionId: string,
 ): Promise<boolean> {
-  if (abortIntentTurn(sessionId)) return true
+  if (turnActivity.abort(sessionId)) return true
   return await persistence.cancelReservedTurn({
     ownerUserId: actor.user.id,
     sessionId,
@@ -200,6 +230,7 @@ export async function cancelIntentTurn(
  * an unrecoverable phantom turn. Exact slot + nonce checks make a concurrent
  * cancel/supersede a no-op instead of overwriting its newer state. */
 export async function settleReservedIntentTurnStartFailure(
+  turnActivity: IntentTurnActivity,
   persistence: IntentPersistence,
   input: {
     sessionId: string
@@ -217,7 +248,7 @@ export async function settleReservedIntentTurnStartFailure(
     detail,
     now: Date.now(),
   })
-  if (settled) liveTurnAborts.delete(input.sessionId)
+  if (settled) turnActivity.unregister(input.sessionId)
   return settled
 }
 
@@ -254,7 +285,7 @@ export async function runIntentTurn(
 
   const launchRevision = minted.session.contextRevision
   const controller = new AbortController()
-  liveTurnAborts.set(input.sessionId, controller)
+  deps.turnActivity.register(input.sessionId, controller)
   const sessionEventSink = new IntentTurnSessionEventSink(deps.persistence, turnId, (eventSeq) => {
     deps.onSessionEvent?.({
       type: 'intent.turn.execution.updated',
@@ -322,7 +353,7 @@ export async function runIntentTurn(
         : {}),
       now: Date.now(),
     })
-    liveTurnAborts.delete(input.sessionId)
+    deps.turnActivity.unregister(input.sessionId)
     deps.onSessionEvent?.({ type: 'intent.turn.finished', sessionId: input.sessionId, turnId })
     return settled
   }
@@ -444,7 +475,7 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
         : `${INTENT_BUILDER_SYSTEM_PROMPT}\n\n## Administrator instructions\n\n${deps.config.extraInstructions}`
 
     // ── run ──
-    const releaseSlot = await intentSem.acquire()
+    const releaseSlot = await deps.turnActivity.acquireRunSlot()
     let result: SystemAgentRunResult
     try {
       const retainedContents = systemAgents.retainedContents
@@ -769,9 +800,7 @@ EXCLUSIVITY RULE — emit EXACTLY ONE of \`changeset\` or \`questions\`, never b
       detail: err instanceof Error ? err.message : String(err),
     })
   } finally {
-    if (liveTurnAborts.get(input.sessionId) === controller) {
-      liveTurnAborts.delete(input.sessionId)
-    }
+    deps.turnActivity.unregister(input.sessionId, controller)
     try {
       forgetRetainedContents?.()
     } catch (error) {

@@ -11,8 +11,9 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // 同一份 body 现在在两个引擎上各跑一遍，其中「已提交的技能版本尾巴」那一格是真正吃库的：
 // 它跨三次收敛读写 `intent_apply_journal` / `skill_operations` 与盘上的版本目录。
 //
-// 会话串行锁那两格是**进程内**的（模块级 Map），与库无关；留在双引擎里跑两遍无害，
-// 而且顺带证明了锁的计数不会被并发的另一条引擎腿污染。
+// 会话串行锁那两格是**进程内**的，与库无关；留在双引擎里跑两遍无害。RFC-699（RFC-294 S20，intent）：锁不再是模块级 Map，
+// 而是每台 apply 引擎在 `createIntentApplyEngine` 里自己造的 `createAtomicApplyLock()`（bootstrap 每个应用组合一台引擎），
+// 于是这两格直接驱动引擎用的同一个原语、各用各的实例——计数天然不会被别的用例或引擎腿污染。
 
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -30,10 +31,7 @@ import { ulid } from 'ulid'
 
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  __intentApplyLockCountForTests,
-  __withSessionApplyLockForTests,
-} from '../src/modules/intent/composition/apply'
+import { createAtomicApplyLock } from '@/platform/atomic-apply/keyedLock'
 import {
   decodeIntentJournalArtifacts,
   encodeIntentJournalArtifacts,
@@ -142,30 +140,32 @@ describeEachProvider('RFC-343 Intent apply 正确性（双引擎）', (harness) 
 
   describe('session apply lock identity', () => {
     test('the last derived chain deletes the key while an earlier waiter cannot', async () => {
+      const applyLock = createAtomicApplyLock()
       const firstGate = deferred()
       const secondGate = deferred()
-      const first = __withSessionApplyLockForTests('same-session', () => firstGate.promise)
+      const first = applyLock.run('same-session', () => firstGate.promise)
       await Promise.resolve()
-      const second = __withSessionApplyLockForTests('same-session', () => secondGate.promise)
+      const second = applyLock.run('same-session', () => secondGate.promise)
       await Promise.resolve()
-      expect(__intentApplyLockCountForTests()).toBe(1)
+      expect(applyLock.size()).toBe(1)
 
       firstGate.resolve()
       await first
-      expect(__intentApplyLockCountForTests()).toBe(1)
+      expect(applyLock.size()).toBe(1)
 
       secondGate.resolve()
       await second
-      expect(__intentApplyLockCountForTests()).toBe(0)
+      expect(applyLock.size()).toBe(0)
     })
 
     test('high-cardinality completed sessions leave no process-local keys behind', async () => {
+      const applyLock = createAtomicApplyLock()
       await Promise.all(
         Array.from({ length: 128 }, (_, index) =>
-          __withSessionApplyLockForTests(`session-${index}`, async () => {}),
+          applyLock.run(`session-${index}`, async () => {}),
         ),
       )
-      expect(__intentApplyLockCountForTests()).toBe(0)
+      expect(applyLock.size()).toBe(0)
     })
   })
 

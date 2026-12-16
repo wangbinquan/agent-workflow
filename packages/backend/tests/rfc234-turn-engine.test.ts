@@ -32,8 +32,8 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import {
-  abortIntentTurn,
   cancelIntentTurn,
+  createIntentTurnActivity,
   settleReservedIntentTurnStartFailure,
   type IntentTurnConfig,
   requestedArtifactTypeOf,
@@ -248,7 +248,7 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
         message: 'build with unavailable runtime',
       })
       expect(
-        await settleReservedIntentTurnStartFailure(persistence, {
+        await settleReservedIntentTurnStartFailure(createIntentTurnActivity(), persistence, {
           sessionId: session.id,
           actor,
           reservation,
@@ -271,7 +271,7 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
         detail: 'runtime profile could not be resolved',
       })
       expect(
-        await settleReservedIntentTurnStartFailure(persistence, {
+        await settleReservedIntentTurnStartFailure(createIntentTurnActivity(), persistence, {
           sessionId: session.id,
           actor,
           reservation,
@@ -284,7 +284,9 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       const { session, reservation } = await createIntentSessionAndReserveTurn(db, actor, {
         message: 'cancel before runtime resolution',
       })
-      expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(true)
+      expect(
+        await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id),
+      ).toBe(true)
 
       const { intentSessions, intentTurns } = tablesOf(db)
       const fresh = (
@@ -297,7 +299,9 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       expect(turn?.kind).toBe('error')
       expect(turn?.captureState).toBe('complete')
       expect(JSON.parse(turn?.contentJson ?? '{}')).toEqual({ code: 'intent-run-aborted' })
-      expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(false)
+      expect(
+        await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id),
+      ).toBe(false)
     })
 
     test('happy changeset: immutable draft + hash + budget + nonce persisted', async () => {
@@ -842,11 +846,13 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       const gate = new Promise<void>((r) => {
         releaseRun = r
       })
+      const turnActivity = createIntentTurnActivity()
       const running = runIntentTurn(
         {
           db,
           appHome,
           config: config(),
+          turnActivity,
           runFn: async (opts) => {
             await gate
             if (opts.abortSignal?.aborted) {
@@ -869,7 +875,7 @@ describeEachProvider('RFC-234 意图回合引擎（双引擎）', (harness) => {
       await expect(
         insertUserTurn(persistence, actor, session.id, 'message', { message: 'more' }),
       ).rejects.toThrow(/intent-turn-in-flight|generation turn is already running/)
-      expect(abortIntentTurn(session.id)).toBe(true)
+      expect(turnActivity.abort(session.id)).toBe(true)
       releaseRun()
       const outcome = await running
       expect(outcome.kind).toBe('error')

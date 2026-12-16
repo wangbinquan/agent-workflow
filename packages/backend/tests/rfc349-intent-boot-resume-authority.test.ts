@@ -48,7 +48,7 @@ import {
   type IntentResourceCatalogFor,
 } from '@/modules/intent/application/resourceCatalog'
 import { createIntentSession, insertUserTurnAndReserve } from '@/modules/intent/application/session'
-import { cancelIntentTurn } from '@/modules/intent/application/turnEngine'
+import { cancelIntentTurn, createIntentTurnActivity } from '@/modules/intent/application/turnEngine'
 import { submitIntentWorkingSetChange } from '@/modules/intent/application/workingSet'
 import { seedBuiltinRuntimes } from './helpers/runtimeRegistryApplication'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
@@ -202,7 +202,9 @@ async function seedQueuedSuccessor(): Promise<{ sessionId: string; changeId: str
   )
   expect(queued.change.state, '夹具没排上队 ⇒ 下面测的就不是这条路径').toBe('queued')
   // 崩溃留下的是「排队中 + 那一轮再也不会完成」；取消当前轮等价于孤儿轮已被结算。
-  expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(true)
+  expect(await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id)).toBe(
+    true,
+  )
   return { sessionId: session.id, changeId: queued.change.id }
 }
 

@@ -25,10 +25,6 @@ import type { IntentApplyOperations } from '../application/ports/intentApplyOper
 
 export type { ApplyIntentFaults } from '../infrastructure/intentApplyEngine'
 export type { IntentApplyReceipt } from '../application/ports/intentApplyOperations'
-export {
-  __intentApplyLockCountForTests,
-  __withSessionApplyLockForTests,
-} from '../infrastructure/intentApplyEngine'
 
 /**
  * RFC-359 —— Intent apply **一台引擎两个 provider**。
@@ -134,7 +130,10 @@ export function composeIntentApplyArtifactLifecycle(input: {
   })
 }
 
-/** The single Intent apply composition. Both bootstrap roots call exactly this. */
+/**
+ * The single Intent apply composition. The daemon's intent bundle calls exactly this, once per application; the engine
+ * it returns owns that application's apply lock (RFC-699).
+ */
 export function composeIntentApplyOperations(
   dependencies: IntentApplyCompositionDependencies,
 ): IntentApplyEngine {

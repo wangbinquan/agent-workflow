@@ -16,6 +16,7 @@ import {
   resolveIntentTurnConfig,
   runIntentTurn,
   settleReservedIntentTurnStartFailure,
+  type IntentTurnActivity,
 } from './turnEngine'
 import type { ReservedIntentTurn } from './session'
 import { activateIntentWorkingSetChange } from './workingSet'
@@ -39,6 +40,8 @@ export interface IntentDispatchDeps {
   readonly systemAgents: SystemAgentRunFamily
   /** RFC-355 T4b：会话动静的播报面由 bootstrap 注入，intent 不认识传输层。 */
   readonly events: IntentSessionEventPublisher
+  /** RFC-699: the application's turn activity, shared by the HTTP and the queued-recovery families. */
+  readonly turnActivity: IntentTurnActivity
 }
 
 function emitSessionUpdated(
@@ -121,6 +124,7 @@ export async function dispatchIntentTurn(
           persistence: deps.persistence,
           appHome: deps.appHome,
           config,
+          turnActivity: deps.turnActivity,
           resourceCatalog: deps.resourceCatalogFor(actor),
           dumpAuxiliary: deps.dumpAuxiliary,
           graphValidation: deps.graphValidation,
@@ -153,12 +157,16 @@ export async function dispatchIntentTurn(
       )
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
-      const settled = await settleReservedIntentTurnStartFailure(deps.persistence, {
-        sessionId,
-        actor,
-        reservation,
-        detail,
-      })
+      const settled = await settleReservedIntentTurnStartFailure(
+        deps.turnActivity,
+        deps.persistence,
+        {
+          sessionId,
+          actor,
+          reservation,
+          detail,
+        },
+      )
       log.warn('intent-turn-fire-failed', { sessionId, err: detail, settled })
       if (settled) {
         deps.events.publish({

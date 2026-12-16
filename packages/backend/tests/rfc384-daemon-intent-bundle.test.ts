@@ -228,7 +228,7 @@ async function seedQueued(
     50,
   )
   expect(queued.change.state).toBe('queued')
-  await cancelIntentTurn(bundle.persistence, actor, session.id)
+  await cancelIntentTurn(bundle.routes.turnActivity, bundle.persistence, actor, session.id)
   return { sessionId: session.id, changeId: queued.change.id }
 }
 
@@ -279,7 +279,11 @@ describeEachProvider('RFC-384 intent bundle', (harness) => {
       expect(bundle.routes.ownerAdmission).toBe(bundle.dispatch.ownerAdmission)
       expect(Object.keys(bundle.routes.ownerAdmission)).toEqual(['admitOwner'])
       expect(bundle.dispatch.systemAgents).not.toBe(bundle.routes.intentTurnRuntime.systemAgents)
-      expect(composeDaemonIntentModules(f.input).applyOperations).not.toBe(bundle.applyOperations)
+      // RFC-699: one turn activity per application, shared by the HTTP and the queued-recovery families.
+      expect(bundle.routes.turnActivity).toBe(bundle.dispatch.turnActivity)
+      const second = composeDaemonIntentModules(f.input)
+      expect(second.applyOperations).not.toBe(bundle.applyOperations)
+      expect(second.dispatch.turnActivity).not.toBe(bundle.dispatch.turnActivity)
     } finally {
       recording.stop()
       timer.mockRestore()

@@ -14,6 +14,7 @@ import {
   mountIntentSessionRoutes,
   type IntentSessionRouteDependencies,
 } from '@/modules/intent/inbound/intentSessionRoutes'
+import { createIntentTurnActivity } from '@/modules/intent/application/turnEngine'
 import { createUser } from './helpers/userFixture'
 import { errorHandler } from '@/platform/http/errorResponse'
 import { appHome } from '@/platform/configuration/installationPaths'
@@ -68,6 +69,7 @@ describeEachProvider('RFC-370 Intent configuration query', (harness) => {
           throw new Error('fixture must not commit resources')
         },
       },
+      turnActivity: createIntentTurnActivity(),
       intentTurnRuntime: {
         ...intentSystemAgentBindingForTest(intentPersistenceForTest(db)),
         dumpAuxiliary: intentDumpAuxiliaryForTest(db),

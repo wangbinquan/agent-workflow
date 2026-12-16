@@ -21,6 +21,7 @@ import {
 } from '@/modules/intent/application/session'
 import {
   cancelIntentTurn,
+  createIntentTurnActivity,
   INTENT_BUILDER_SYSTEM_PROMPT,
 } from '@/modules/intent/application/turnEngine'
 import {
@@ -231,7 +232,9 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
     )
     expect(queued.change.state).toBe('queued')
     expect(queued.reservation).toBeNull()
-    expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(true)
+    expect(await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id)).toBe(
+      true,
+    )
     const drained = await activateIntentWorkingSetChange(
       persistence,
       visibility,
@@ -324,7 +327,9 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
       (await db.select().from(intentSessions).where(eq(intentSessions.id, session.id)))[0]
         ?.currentDraftId,
     ).toBe(draft.id)
-    expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(true)
+    expect(await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id)).toBe(
+      true,
+    )
 
     const afterRefine = (
       await db.select().from(intentSessions).where(eq(intentSessions.id, session.id))
@@ -356,7 +361,9 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
           .where(eq(intentDraftResolutions.draftId, draft.id))
       )[0]?.reason,
     ).toBe('discarded')
-    expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(true)
+    expect(await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id)).toBe(
+      true,
+    )
     const failedTurn = (
       await db.select().from(intentTurns).where(eq(intentTurns.id, regenerated.receipt.agentTurnId))
     )[0]!
@@ -520,7 +527,9 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
       50,
     )
     expect(queued.change.state).toBe('queued')
-    expect(await cancelIntentTurn(persistence, actor, session.id)).toBe(true)
+    expect(await cancelIntentTurn(createIntentTurnActivity(), persistence, actor, session.id)).toBe(
+      true,
+    )
     const runFn = async (opts: SystemAgentRunOptions): Promise<SystemAgentRunResult> => {
       const nonce = /nonce="([^"]+)"/.exec(opts.prompt)?.[1] ?? ''
       const changeset = JSON.stringify({

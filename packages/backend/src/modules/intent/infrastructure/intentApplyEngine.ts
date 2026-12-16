@@ -103,22 +103,12 @@ export interface IntentApplyEngineDependencies {
   readonly now?: () => number
 }
 
-const applyLock = createAtomicApplyLock()
-
-export function __intentApplyLockCountForTests(): number {
-  return applyLock.size()
-}
-
-export async function __withSessionApplyLockForTests<T>(
-  sessionId: string,
-  fn: () => Promise<T>,
-): Promise<T> {
-  return applyLock.run(sessionId, fn)
-}
-
 export function createIntentApplyEngine(
   dependencies: IntentApplyEngineDependencies,
 ): IntentApplyEngine {
+  // RFC-699 (RFC-294 S20, intent): the session apply lock is the engine's — bootstrap composes one engine per
+  // application. In-process queueing only saves duplicate work; the journal's durable key decides the claim.
+  const applyLock = createAtomicApplyLock()
   const now = dependencies.now ?? Date.now
   const machine = createAtomicApply({
     journal: createIntentApplyJournal(dependencies.db),

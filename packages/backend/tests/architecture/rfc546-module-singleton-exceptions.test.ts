@@ -39,7 +39,6 @@ const CATEGORIES = new Set([
 ])
 /** RFC-673: the families of live service state still to move, one per owner. */
 const FAMILIES = new Set([
-  'intent-turns',
   'resource-operations',
   'task-execution-runtime',
   'workspace-insight-index',
@@ -59,10 +58,11 @@ const KINDS = new Set([
 /**
  * The list sizes when RFC-673 landed. Lower them as entries go; raising either needs an RFC. RFC-697 (RFC-294 S20,
  * collaboration): the follow-up registry is the application's, 32 → 30. RFC-698 (S20, identity-access): the OIDC login
- * flow table is the daemon start's instance, 30 → 25.
+ * flow table is the daemon start's instance, 30 → 25. RFC-699 (S20, intent): the turn activity is the application's and
+ * the apply lock the apply engine's, 25 → 17.
  */
 const MAX_EXCEPTIONS = 203
-const MAX_PENDING = 25
+const MAX_PENDING = 17
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {
@@ -226,10 +226,15 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
       { ...next, category: 'unique-counter', reason: 'r' },
     ]
     const pendingOf = (removeWhen?: string) => [
-      { ...reset, family: 'intent-turns', reason: 'r', ...(removeWhen ? { removeWhen } : {}) },
+      {
+        ...reset,
+        family: 'task-execution-runtime',
+        reason: 'r',
+        ...(removeWhen ? { removeWhen } : {}),
+      },
     ]
     expect(
-      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（intent）') }),
+      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（task-execution）') }),
     ).toEqual([])
     expect(ledgerFindings(census, { exceptions, pending: pendingOf() })).toEqual([
       `no open successor:${keyOf(reset)}`,
@@ -239,7 +244,7 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
       ledgerFindings(census, { exceptions, pending: pendingOf('RFC-395 T11（已完结）') }),
     ).toEqual([`no open successor:${keyOf(reset)}`, 'unused successor:RFC-294 S20'])
     expect(
-      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（intent）') }, [
+      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（task-execution）') }, [
         'RFC-294 S20',
         'RFC-294 S99',
       ]),

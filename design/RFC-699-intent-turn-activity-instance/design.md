@@ -109,3 +109,39 @@ S20 第三族：intent 的模块级服务状态清零（按应用的实例；应
   引擎 intent 相关 113 个文件 1,780 / 0；两个应用的测试 SQLite 8 遍、两个引擎 3 遍都过，intent 应用池 10 个文件不隔离的共享批 83 / 0。
 - **变异**（28 个，抓手都在推送上）：除 M25（已由钉方法体补上）外都被抓；只有守卫抓的 M07、M11、M12、M13、M19、M26、M27，只有单元用例抓的 M24；其余由守卫、rfc384、rfc546、rfc234、两个应用的测试与
   类型检查抓。补丁：`rfc699-gate-sim.patch`（对 `f27e46a0`，25 个文件 +1,838 / −167）。
+
+## 6. 集中验证（2026-12-15～16；按 RFC-294 plan §0 第 7 条〔2026-12-13 修订〕在共享 main 的工作树上，不建临时副本）
+
+- **实施**：设计门的整批补丁原样落在共享工作树上（后端代码与 origin/main `33ada77fd` 相同），另改三处——`rfc546` 的负对照改用 `task-execution-runtime` 族（RFC-706 会清零 `resource-operations`）；
+  守卫钉 `acquireRunSlot` 的方法体（原样返回信号量的承诺，连同 async 包装的负对照，补设计门的 M25）；两个应用的测试加工作集打断一条（设计门 N6）；guard-manifest 三行的 `lines` 重数。冻结的候选补丁
+  `r699/rfc699-cand.patch`（25 个文件）供实现门按路径审。
+- **静态**：tsgo、改动的 22 个文件 eslint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,119 个模块 0 违例）、池 `--check`（只读 826、语料簇 177、应用 1,434）都过。
+  `architecture:report --gates` 读已提交的源码，在共享树上只会复查 HEAD，本地不跑——设计门在提交后的整批模拟上跑过（60 个门除 SHA 行外相同），推送后的确切提交以托管 CI 为准。
+- **后端全量**（SQLite，`--isolate --randomize`，三条线加两个内存重的架构文件；清单取自文件系统，两个新测试在内）：3,356 个文件，29,001 过 / 142 跳 / 0 败；真实 home 无残留。覆盖范围说明：按
+  `git ls-files` 取语料的用例看不到两个未提交的新测试文件；运行期间工作树里另有另一会话 RFC-707 的在制改动（task-execution 的恢复文件），与本 RFC 的路径不相交。
+- **PostgreSQL**（两个引擎，65 个文件 1,002 / 0）：intent 相关套件、两个新测试、`rfc234`、`rfc293`、`rfc343`、`rfc384`、`rfc546`、`rfc700`。
+
+## 7. 实现门（2026-12-16；派生只读 subagent，只审功能；按路径审冻结的候选补丁 `r699/rfc699-cand.patch`，施加在 `00081870`〔origin/main 的后端代码〕上，行为的 HEAD 是 `00081870`）
+
+- **结论**：通过，生产代码无问题，2 条应改都在新测试里（补丁已施加），3 条细项：
+  - S1：两个应用的测试里工作集打断一例在 PostgreSQL 上偶发失败（7 次双引擎里 1 次，压力循环里也撞到；单跑这一例 40 / 40）——A 的孤儿运行与 B 的接替轮次等同一道闸、一起放行，两次 `settleTurn` 重叠，
+    PostgreSQL READ COMMITTED 下被取代的结算晚提交时把 B 的轮次写回在途（既有的读后写，见 `docs/audit-backlog.md` 2026-12-16 一条，不归本 RFC）。推送只跑 SQLite 半边、夜间的 PostgreSQL 半边会偶发红。修：每次运行各有
+    一道闸（`${marker}#n`），等 B 的接替开始、放 A 的孤儿并等它落成 `intent-context-superseded`、再放其余；压力 90 / 90（含两个失败种子），修后的文件照旧抓 M06、M07、M08、M15、M16、M20、M21、M22、M31。
+  - S2：守卫的位置锚点比 §2 的意图松，五个真实的失误推送全过——M32 / M41（取消的短路）、M35（登记连同控制器挪到 `beginTurn` 之前：`beginTurn` 失败时留下陈旧的控制器，之后对只有预约的轮次取消答
+    `{aborted:true}` 却不做持久取消）、M45 / M47（`finally` 的条件删除挪进 `catch` 或运行时调用内层的 `finally`：M47 在运行时返回之后、结算之前到达的取消会丢掉有效的结果）、M50（`releaseSlot()` 之后多一次删除，只因
+    负对照的替换碰巧落在新的第一处而被抓）。修：删除必须在 `runIntentTurn` 顶层 `try` 的 `finally` 里；登记在 `beginTurn` 之后；`if (turnActivity.abort(sessionId)) return true` 是取消的第一条语句；
+    `runIntentTurn` 里 `deps.turnActivity.*` 的调用计数（登记 1、取名额 1、删除 2）；五个新负对照；guard-manifest 的 `lines` 1146 → 1291。修后的守卫抓 M11、M12、M13、M24、M26、M27、M32、M35、M41、M45、M47、M50。
+  - 细项：`composition/apply.ts` 的注释“两个 bootstrap 根都调它”早已不实（生产只有 intent 包一处），本 RFC 顺手改；两个应用的应用锁一例用两个独立引擎证明锁归引擎、对两个包只断言引擎不同（守卫补足）；
+    即发即忘的轮次可能活过一个用例、对已重置的库记一条被派发器吞掉的日志，无害。
+- **对拍**（复用设计门的记录器，每个引擎 27 步、两轮）：SQLite 27 个应答、2,153 条语句同序、110 次轮次状态与锁调用同序、53 个事件，**0 差异**（HEAD 对 HEAD 也 0）；PostgreSQL 27 个应答、2,184 条语句按集合比较、
+  110 次调用与 53 个事件同序，**0 差异**。候选里 43 次轮次状态调用都落在一个实例、15 次锁调用都落在一把锁。两个应用（7 步，两个引擎两轮）只有预期的差异。
+- **落位与门**：两个文件无模块状态（普查 228 → 220，intent 的 8 条清零）；账本 25 → 17、族 5 → 4、`rfc546` 17 / 4；构造恰好一处（`daemonModules/intent.ts:157`）、一行普通转出；同一个实例到达每个消费点（运行期由
+  记录器、rfc384 与两个应用的测试确认）；应用引擎每个应用一个；CLI 与维护 worker 的根都不造；`architecture-report --gates` 216 行输出除 SHA 行外相同（模块分层 0、`backend-value-scc` 0、不可达 4；
+  `ambientWiring` −8、`crossContextImports` +1、`moduleSymbolOwners` −4、`mutationEntrypoints` 2,701）；RFC-653 / 662 / 624 不变；depcheck 0 违例；池同步；分析器清单、rfc629、rfc700 的数同设计；静态检查都过。
+  评审期间 origin/main 前进到 `b544dce8d`（另一会话的 RFC-707），候选与之路径不相交，在其代码上池同步、类型检查干净、12 个相关文件 154 / 0。
+- **变异**（47 个，每个对 128 个 intent 相关文件跑 SQLite 并做类型检查）：42 个被抓、5 个漏网（S2，修后都抓）；没有只在夜间的；PostgreSQL 半边对抽样的行为抓手（M06、M07、M08、M15、M22、M31、M44）都再抓到一遍；
+  M25（取名额包成 async）已被抓。
+- **确定性与池**：两个应用的测试在 SQLite 上确定，PostgreSQL 上的那一例由 S1 修；`intentResourceCatalogBinding.ts` 的 20 个使用方 SQLite 1,595 / 0、两个引擎 2,082 / 0；推送规划里守卫在 2 号分片的
+  `shared-readonly-2`、两个应用的测试在 4 号分片的 `shared-sqlite-app-4`，按 CI 的方式整单元跑 1,017 / 0 与 362 / 0。
+- **修补复验**（本会话，共享 main）：tsgo、eslint、prettier 无问题，池同步；按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的 39 个守卫与两个新测试，183 个文件 1,930 过 / 4 跳 / 0 败；
+  两个应用的测试两个引擎连跑 5 遍各 8 / 8。

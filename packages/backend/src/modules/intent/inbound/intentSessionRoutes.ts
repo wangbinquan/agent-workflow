@@ -53,7 +53,7 @@ import {
 import { projectIntentSessionDetail } from '@/modules/intent/application/sessionDetail'
 import { intentResourceVisibility } from '@/modules/intent/application/resourceCatalog'
 import type { IntentResourceCatalogBinding } from '@/modules/intent/application/resourceCatalog'
-import { cancelIntentTurn } from '@/modules/intent/application/turnEngine'
+import { cancelIntentTurn, type IntentTurnActivity } from '@/modules/intent/application/turnEngine'
 import {
   dispatchIntentTurn,
   type IntentDispatchDeps,
@@ -118,6 +118,8 @@ export interface IntentSessionRouteDependencies {
   readonly directAuthority: DirectAuthorityBinding
   readonly intentApply: IntentApplyOperations
   readonly intentPersistence: IntentPersistence
+  /** RFC-699: the application's turn activity (the queued-recovery family holds the same instance). */
+  readonly turnActivity: IntentTurnActivity
   readonly intentTurnRuntime: Pick<
     IntentDispatchDeps,
     'runtimeResolver' | 'dumpAuxiliary' | 'graphValidation' | 'systemAgents'
@@ -155,6 +157,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         ...selectedIntentTurnRuntime(deps.intentTurnRuntime),
         events: deps.events,
         resourceCatalogFor: deps.resourceCatalogFor,
+        turnActivity: deps.turnActivity,
       },
       sessionId,
       actor,
@@ -556,7 +559,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         config.intentBuilderMaxGenerateRounds ?? 50,
       )
       if (submitted.shouldInterrupt) {
-        await cancelIntentTurn(deps.intentPersistence, actor, sessionId)
+        await cancelIntentTurn(deps.turnActivity, deps.intentPersistence, actor, sessionId)
         const next = await activateIntentWorkingSetChange(
           deps.intentPersistence,
           visibility,
@@ -714,7 +717,12 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         // Admin READ bypass never cancels another user's turn — 404 shape (P2-4).
         throw new NotFoundError('intent-session-not-found', 'intent session not found')
       }
-      const aborted = await cancelIntentTurn(deps.intentPersistence, actor, session.id)
+      const aborted = await cancelIntentTurn(
+        deps.turnActivity,
+        deps.intentPersistence,
+        actor,
+        session.id,
+      )
       if (aborted) {
         const config = await loadIntentTurnConfigSnapshot()
         const next = await activateIntentWorkingSetChange(

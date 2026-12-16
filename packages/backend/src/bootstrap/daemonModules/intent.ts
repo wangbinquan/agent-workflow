@@ -12,6 +12,7 @@ import {
   composeIntentTurnRuntimeResolver,
 } from '@/modules/intent/composition/auxiliaryQueries'
 import {
+  createIntentTurnActivity,
   resumeQueuedIntentWorkingSets,
   type IntentDispatchDeps,
 } from '@/modules/intent/composition/dispatch'
@@ -151,9 +152,13 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     platformInventory,
   })
   const events = createIntentSessionWsPublisher(input.realtime)
+  // RFC-699 (RFC-294 S20, intent): one turn activity per application — the HTTP and the queued-recovery families share
+  // its runtime slots and abort controllers.
+  const turnActivity = createIntentTurnActivity()
   const dispatch: Omit<IntentDispatchDeps, 'configSnapshot'> = Object.freeze({
     persistence,
     events,
+    turnActivity,
     ownerAdmission,
     appHome,
     runtimeResolver: composeIntentTurnRuntimeResolver(
@@ -178,6 +183,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     directAuthority: core.directAuthority,
     intentApply: applyOperations,
     intentPersistence: persistence,
+    turnActivity,
     intentTurnRuntime: Object.freeze({
       runtimeResolver: composeIntentTurnRuntimeResolver(persistence, httpBinding.bindRuntime),
       systemAgents: httpBinding.family,
