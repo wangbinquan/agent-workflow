@@ -114,3 +114,10 @@ S20 第二族：identity-access 的模块级服务状态清零（宿主级实例
 - **PostgreSQL**（两个引擎，36 个文件 416 / 0）：OIDC 相关 21 个文件（`oidc-login-chain`、`oidc-providers-service`、`oidc-redirect-sanitize`、`rfc220` 的端点解析 / 身份获取 / 回调路由 / 提供方
   模式服务 / 展示名同步 / 探测、`rfc221` 的账户认证策略 / 认证策略 / 引导认证 / CLI 认证 / 登录策略路由、`rfc312-default-grant`、两个 `rfc370-v9` 文件、`rfc391-neutral-daemon-graph`、
   `rfc443-oidc-into-auth` 与两个新文件），改过的组合助手的 221 个使用方里按种子抽的 12 个，`rfc305`、`rfc639`、`rfc546`。
+- **换基与复验**（2026-12-15）：三天暂停期间 origin/main 从 `30ab33f5d` 到 `c7888cd77`（另一会话的 RFC-700 / 704 / 705 CI 三波与 RFC-701 / 702 / 703 的产品改动，824 个文件，其中 8 个与本 RFC 的
+  文件相交）。按三方合并把候选的改动施加上去：批纯度分析器冲突（主线改了那一段的形状）取主线版本再从两张手工清单各去掉 `flow.ts`；池文件取主线版本重生成（移动与设计门相同：
+  `oidc-redirect-sanitize` 应用池 → 只读池、`oidc-login-chain` 应用池 → 内存池、新守卫进只读池与语料簇、两个应用的测试进应用池；只读 823 → 825、语料簇 175 → 176、内存 402 → 403、应用
+  1,434 → 1,433、纯单元 629 → 628）；guard-manifest 里本 RFC 改动的两个守卫的 `lines` 按新基线重数（rfc305 991、rfc629 3,535）。新基线上另一会话的 `rfc700-ci-wave3-consolidation`
+  钉了 `MUTABLE_SINGLETON_HAND_FILES` 的长度与 `MUTABLE_SINGLETON_FILES` 的大小（全量里唯一由本 RFC 引起的红），随本 RFC 改为 15 与 21（`f27e46a0`）。复验：静态检查全过（depcheck 5,119 个模块
+  0 违例）；后端全量 SQLite 3,354 个文件 28,983 过 / 142 跳 / 3 败——`rfc321` 的可达历史用例（同上，环境所致）、上述 `rfc700` 计数（已改，连同 rfc629 与 rfc546 43 / 0）、`rfc632` Track B1
+  的零产物判定用例在全量负载下越过 15 秒（单独跑基线与候选都是 10.5 秒、相差不到 0.1 秒，另一会话的慢用例，与本 RFC 无关）；PostgreSQL 两个引擎同样 36 个文件 418 / 0。
