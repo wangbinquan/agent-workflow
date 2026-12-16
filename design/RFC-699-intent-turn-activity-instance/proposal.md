@@ -1,7 +1,6 @@
 # RFC-699 intent 的轮次状态与应用锁归应用实例（RFC-294 S20 第三族：intent）
 
-- **状态**：In Progress（2026-12-15：设计门通过〔整批模拟；一个应用内两个引擎 0 差异、两个应用之间只有预期的差异、“无”的归类成立；2 条应改与 7 条细项已并入，design §5〕；待在共享 main 上实施与集中验证）。Draft 时的记载：2026-12-12：调研完成〔只读 subagent，HEAD `aca5b5b7d`〕，待设计门。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为
-  已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能）。
+- **状态**：Done（2026-12-16；实现提交 `2ee1e774`；设计门、集中验证（共享 main）与实现门见 design §5–§7，CI 与 AC-15 的对照见 §8）。CI：exact SHA `2ee1e774` 的主 CI run 49716959527（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 49716959489 与 CI timing refresh run 49717997619 通过。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S20（模块级服务状态归实例）。第一族 RFC-697（collaboration，按应用）、第二族 RFC-698
   （identity-access，按守护进程）；本 RFC 是第三族（intent）。
 
