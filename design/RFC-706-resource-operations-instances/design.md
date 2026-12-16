@@ -144,3 +144,11 @@ S20 第四族：resource-catalog 的模块级服务状态清零（按应用的�
 - **CI 的池**：守卫在推送 2 号分片 `shared-readonly-1`、两个应用的测试在 2 号分片 `shared-sqlite-app-4`、`rfc459` 在 4 号分片 `shared-sqlite-inmemory-1`；按 CI 的方式跑 12 个推送单元（610 个文件）全绿（一处
   `test-suite-policy` 的失败是克隆里缺 `e2e/fixtures/recoveryBarrier.ts`——基线补丁只带后端文件，克隆所致）。
 - **修补复验**（本会话，共享 main）：tsgo、eslint、prettier 无问题，池同步；按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫与两个新测试，183 个文件 1,932 过 / 4 跳 / 0 败。
+
+## 8. CI 与 AC-15 的证据（2026-12-16）
+
+- **CI**：CI：exact SHA `855f9af2` 的主 CI run 49729799182（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过；同 SHA 的 windows-platform run 49729799114 与推送触发的 maintenance-soak-nightly run 49729799191 通过。
+- **AC-15**（RFC-294 plan §7.1 第一行与物理资源一行）：同一应用两个入口共享——两个启动臂各自持有时本应用的删除 409、按住本应用的 MCP 协调器挡住本应用的诊断与写（`rfc706-resource-operations-two-applications`，两个引擎，推送跑
+  SQLite 半边、夜间跑 PostgreSQL 半边；守卫钉每个消费点拿到的是同一个绑定）；同宿主两个应用隔离——两个库的复制行上保留、探测去重与取代、同 id 插件写与同令牌资源包应用互不影响；物理资源——资源包应用在一个库上
+  由持久认领互斥（409 `bundle-apply-unsettled`）、插件安装写各自的代次目录。C14 的状态归属表见 §0 第 4 条。**缺口**：提供方切换的冻结排不空 MCP 工具与 webhook 入站派生的工作（范围外的既有问题，`docs/audit-backlog.md`
+  2026-12-15）；交接与停止（§7.1 第二行）对这四个纯内存对象没有可释放的外部资源，未单列测试。
