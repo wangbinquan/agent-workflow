@@ -3,47 +3,62 @@
 路径相对 `packages/backend/src`，另注明的除外。调研：只读 subagent，origin/main `7aa06a03c`，报告、探针补丁与探针日志存于会话的 scratch（`w9e/research.md`、`w9e/probes.patch`、`w9e/probe/logs/`），
 本文只取结论与依据；证据分“读码”与“实测”（探针 M1～M18，两个引擎、真实进程的杀点与注入失败）。M9 的根因与 M8 的次序本会话另行读码核对（§1）。
 
-## 0. 本次裁定（按用户 2026-12-04 授权）
+## 0. 本次裁定（按用户 2026-12-04 授权；设计门 2026-12-17 的 2 条阻塞与 6 条应改已并入，标“设计门”）
 
 1. **范围**：独立部署的**恢复**（立即与暂存，SQLite 与 PostgreSQL）。备份的原子发布与验证、托管恢复 Job、余下的落位是 W9-E 的后继（§5）。
 2. **一份恢复操作，归 system-operations**：
-   1. domain（`modules/system-operations/domain/restoreOperation.ts`，纯函数）：阶段 `accepted → staged → replaced → verified`；终态 `verified`（成功）、`canceled`（只从 `accepted`，即还没动手的暂存）、`rolled-back`；
-      失败不改阶段，只记 `failure`（阶段、码、消息、时间），操作仍开着、可续；合法转移、操作 id 的推导、冲突的判定与启动时的决定（服务 / 应用 / 续 / 拒绝）都是这里的纯判定。
-   2. **身份**：操作 id `dbm_restore_<h>`、新代次 id `dbg_restore_<h>`，`h` = sha256(备份包字节的摘要 + `:` + 接受时指针的代次 id) 的前 32 个十六进制字符（pointer v2 的正则要求 `dbm_` / `dbg_` 前缀，`platform/persistence/generationPointerV2.ts:29,43-46`）。
-      同一份备份对同一代次再请求即同一个操作：在途则续，已 `verified` 则返回记下的结果（M10、M18）；有意再恢复一次时代次已变，自然是新操作。
-   3. **日志**：`<appHome>/restore-operations/<opId>/operation.json`，比较并交换地重写（临时文件、fsync、rename、目录 fsync——复用纪元切换日志的 `writeEpochFile` / `syncEpochDirectory`，`infrastructure/epochSwitch/fileJournal.ts:43-100`），
-      带 revision、持有者（pid、主机、随机数）、各阶段时间、失败与结果。备份包在接受时复制进操作目录（`artifact.tar.gz`）；被替换的配置与技能移进 `previous/`，待换入的在 `staged/`。
-   4. **接受是原子的**：在 `restore-operations/.tmp-<nonce>/` 里写好备份包与日志，再整目录 rename 成 `<opId>/`；目标已存在即“同一个操作”（续或返回结果）。启动清理持锁者之外遗留的 `.tmp-*`（M5）。
-3. **互斥**：`application/physicalOperations.ts` 的 `assertNoConflictingPhysicalOperation(kind, selfId)` 读三类在途操作——未终结的恢复操作、未终结的提供方迁移（迁移清单）、在途的纪元切换（沿用 `settleEpochSwitchBeforePointerReplacement` 的判定，
-   `infrastructure/epochSwitch/pointerReplacement.ts:36-243`）。恢复的接受（立即与暂存）、提供方迁移的开始与纪元切换的开始都先调它；冲突答 409 `recovery-operation-open`，细节带对方的种类、id、阶段与下一步命令。
-   暂存的恢复还**绑定接受时的代次**：应用时指针代次已变（例如较早的二进制做了迁移）就不应用、记为 `canceled`（原因 `stale-binding`）并照常启动（M13 的最后一道防线）。
-4. **生命周期**：两个 provider 共用一个**数据库准备之前**的步骤 `applyDueRestoreOperation`（持守护进程锁、纪元准入之后，`application/epochBootAdmission.ts:73-74` 今天放 SQLite 预开恢复的位置），按 domain 的决定：
-   没有开着的操作 → 继续启动；暂存的 `accepted` → 现在暂存、替换、验证；进行中 → 续；替换之后带着失败 → **拒绝启动**并给出续 / 退的命令（持久地失败即关闭，M7）；`verified` 而清理未完 → 补完清理。
-   PostgreSQL 删去 `afterCore` 里的应用（`bootstrap/daemonSessionAdapters.ts:143-145`，M8 的根因）。CLI `restore <tarball> --yes` 在进程内跑同一个驱动（守护进程须已停、持锁）。
+   1. domain（`modules/system-operations/domain/restoreOperation.ts`，纯函数）：阶段 `accepted → staged → replaced → verified`；终态 `verified`（成功）、`canceled`、`rolled-back`；
+      失败不改阶段，只记 `failure`（阶段、码、消息、时间），操作仍开着、可续；合法转移、操作 id 的推导、准入、启动与退回的判定都是这里的纯判定。
+   2. **身份**：操作 id `dbm_restore_<h>`、新代次 id `dbg_restore_<h>`，`h` = sha256(备份文件字节的 sha256 + `:` + 接受时绑定的代次) 的前 32 个十六进制字符（pointer v2 的正则要求 `dbm_` / `dbg_` 前缀，
+      `platform/persistence/generationPointerV2.ts:29,43-46`）；没有指针的家目录绑定常量 `none`，被杀之后重试仍续上同一个操作。PostgreSQL 现用的信封摘要要解包之后才知道，不能做 id。
+      绑定代次在替换之后就变了，所以准入另有两条查找（设计门 S1）：**在途**——同一摘要、新代次正是当前代次的开着的恢复即同一请求（续）；**重复**——同一摘要、已 `verified`、新代次仍是当前代次且没有业务写的恢复返回记下的结果。
+      首写标记在守护进程第一次启动时就被它自己的启动写打上（下条），所以“重复返回结果”的窗口到第一次启动为止；之后再恢复同一份备份是一次新的恢复（SQLite 照做，PostgreSQL 要求目标为空、照今天的提示拒绝）。
+   3. **日志**：`<appHome>/restore-operations/<opId>/operation.json`，复用纪元切换日志的 `writeEpochFile` / `flushEpochFile` / `syncEpochDirectory`（`infrastructure/epochSwitch/fileJournal.ts:43-100`），
+      比较并交换地重写（revision 与文档摘要都比），带持有者（pid、主机、随机数、时间）、各阶段时间、失败与结果。备份包在接受时复制进操作目录；被替换的配置与技能停在 `work/previous/`，待换入的在 `work/staged/`。
+      结束的操作在同一 id 再被请求时移进 `.history/`。
+   4. **接受是原子的**：在 `restore-operations/.tmp-<nonce>/` 写好备份包与日志、刷盘，再整目录 rename 成 `<opId>/`、目录 fsync；目标已存在即同一个操作。启动清理遗留的 `.tmp-*`（M5）。
+3. **互斥**：`application/physicalOperations.ts` 读三类在途操作——开着的恢复、未 finalize / 回滚 / 取消的提供方迁移（迁移清单）、未完成 / 回滚 / 放弃的纪元切换日志；调用点：恢复的准入、提供方迁移的开始
+   （`infrastructure/databaseMigrationCoordinator.ts`）、纪元切换的发现（`application/epochSwitch/planner.ts`，覆盖 plan、run、`restore-backup` 与自动升级，放在探查安装之前）。冲突答 409 `recovery-operation-open`
+   （类别 `conflict`），细节 `{ kind, operationId, phase, next }`，`next` 写下一步命令（提供方迁移：`db migration finalize|rollback <op>`；恢复：`restore resume|cancel|rollback`）。
+   暂存的恢复绑定接受时的代次与指针摘要：应用时已变就记为 `canceled`（`stale-binding`）、照常启动。**提供方迁移开着时**（含 RFC-714 的回滚窗口，直到 finalize 或回滚）恢复被拒——
+   HEAD 上这时的恢复会以迁移的代次 id 激活恢复的数据、血统错乱（设计门 S4，实测 C1）；这是新的前置条件，列入 proposal §4。
+4. **生命周期**：两个 provider 共用一个启动步骤，放在 `admitLocalEpochInstallation`（`application/epochBootAdmission.ts`）的**第一句**、读安装事实之前（设计门 B2：放在纪元准入之后时，
+   没有指针、恢复了一半的 PostgreSQL 目标会被 `epochSourceEvidence` 认成纪元 1 而先启动自动升级，`platform/persistence/epochSourceEvidence.ts:28-34`）；在纪元 1 的家目录上遇到旧格式标记给纪元 1 的指引。
+   PostgreSQL 删去 `afterCore` 里的应用（`bootstrap/daemonSessionAdapters.ts:143-145`，M8 的根因）。启动的决定（设计门 S3）：
+   - 没有开着的操作 → 服务；暂存的、绑定仍是当前代次 → 现在推进；绑定已变 → `stale-binding` 结束、服务；`verified` 而清理未完 → 补完清理、服务；日志读不出 → 拒绝（不当作“没有恢复”）；
+   - 带着失败的操作：每次启动重试一次；仍失败时，SQLite 在替换之前 → 服务绑定的代次、操作留着失败，替换之后 → 拒绝启动并给出 `restore resume|rollback`；PostgreSQL 一旦开始暂存（目标是被清空的配置库，没有可服务的东西）→ 拒绝启动。
+     CLI `restore <tarball> --yes` 在进程内跑同一个驱动（持守护进程锁、守护进程在跑时拒绝）。
 5. **SQLite 适配器**（`infrastructure/local/sqliteRestoreGeneration.ts`）：
-   - **暂存**：解包与既有的检查（版本门、迁移前二进制门、WAL 归并、`quick_check`、原始与逻辑载荷比对、技能载荷，今天在 `platform/persistence/sqlite/systemProviderRestore.ts:597-661`）之后，
-     新库写进 `databases/.<newGen>.tmp/`、对它前向应用 schema 历史、在它的元数据里退役备份里的活动代次并插入 `<newGen>`（活动）与空的首写标记，整目录 rename 成 `databases/<newGen>/`；配置与技能放进操作的 `staged/`。
-     恢复前的安全备份（数据库原样拷贝 + 配置技能包）照旧、在暂存末尾做（`--no-safety-backup` 照旧跳过）。
-   - **替换**（逐步记账、每步幂等）：`config.json` 与 `skills/` 先移进 `previous/` 再换入 `staged/` 的；保留原指针字节（`retainGenerationPointer`，补上 fsync）；写指针 v2：`role: 'restored'`、操作 id、
-     `relativePath: databases/<newGen>/db.sqlite`、`previous: { 原代次, 原指针摘要 }`。原代次目录**不动**。
-   - **验证**：经正常的 `openDb({ generationId: newGen })`（完整性、迁移为空、代次围栏）打开，各表行数与备份的逻辑载荷相符，跑 owner 归一参与方（§0 第 7 条，各自一个事务），记 `recovery_events`，进 `verified`。
-   - **退回**（`restore rollback <op>`）：阶段在 `staged` / `replaced`，或 `verified` 而新代次的首写标记为空时可退：恢复原指针字节（`restorePreviousPointerBytes`）、配置与技能从 `previous/` 移回，记 `rolled-back`。
-   - **保留**：原代次目录留到**下一次**恢复 `verified`，届时删去更早的（磁盘上至多多一份库）。
-6. **PostgreSQL 适配器**（`infrastructure/postgresql/postgresqlRestoreGeneration.ts`，由 `portableDatabaseRestore.ts` 与 `platform/persistence/postgresqlLogicalTarget.ts` 组成）：
-   - 目标仍是配置的库，须为空或只有本操作自己的半成品（今天的预检）；逻辑拷贝以操作 id 为运行 id、按块可续；`finalizeSchema` 之后以 `dbg_restore_<h>` 准备并激活（**绝不复用在用的代次 id**，M9），
-     `verified` / `activated` 都接着往下走、`finalized` 跳过（M12）；`assertReady`。
-   - 替换：配置与技能的换入挪到激活**之后**、同 SQLite 逐步记账（今天在激活之前，M9 留下混合的文件）；指针总是改写——已有家目录：新代次、`previous` 指原指针；新家目录：新指针、`previous: null`。
-   - 验证：按指针打开、代次活动、行数相符、owner 归一参与方、记恢复事件，进 `verified` 之后在目标上 `markFinalized`。
-   - 退回：目标通常就是被清空的原库，原代次已不在——本 RFC 不提供，拒绝并指向“恢复另一份备份”（§5）。
-7. **owner 归一**：把托管的 `HostedRestoreNormalizationParticipant`（`application/ports/hostedRestoreNormalization.ts`）推广成 `RestoreNormalizationParticipant`，独立部署的两个 provider 的恢复都跑同一组参与方
-   （task-execution 的任务、执行、intent、绑定的归一，`modules/task-execution/infrastructure/hostedRestoreNormalization.ts:26-127`）；托管独有的参与方（控制行、备份行）仍只给托管。
-   SQLite 今天由 platform 直写任务表的挂起（`systemProviderRestore.ts:538-548`）删去；工作区重建按 owner 归到对应的参与方（设计门核对它的 owner）。
-8. **状态**：`restoreStatus()` 给出在途或最近一次操作的视图（id、模式、provider、阶段、新旧代次、各阶段时间、持有者、失败、结果）；`GET /api/restore/pending` 保留 `{ pending, failed }` 并加 `operation`；
-   CLI `restore status`、`restore rollback <op>`；`restore <tarball> --yes` 的重复请求打印已有的结果。
-9. **兼容**：指针只用 v2 既有字段；较早的二进制读得懂恢复后的指针（SQLite 按 `relativePath` 打开，`platform/persistence/databaseProviderRuntime.ts:122-129`）。升级时还躺着的旧格式暂存
-   （`.restore-pending/`、`.restore-pending-postgresql/`）在启动时被接管为一份绑定当前代次的暂存操作，旧目录随后删去。较早的二进制看不见 `restore-operations/`：在途操作期间降级，较早的二进制按指针服务（文档写明）。
-   备份包格式与 `manifestVersion` 不变。
-10. **错误**：`recovery-operation-open`（409）、`restore-operation-incomplete`（启动拒绝与状态）、`restore-rollback-not-eligible`（409）、`restore-verification-failed`；RFC-662 的错误码普查按新码登记。
+   - **暂存**：解包与既有的检查（版本门、迁移前二进制门、WAL 归并、`quick_check`、原始与逻辑载荷比对、技能载荷）之后，新库拷进 `databases/.<newGen>.tmp/`、前向应用 schema 历史、
+     在它的元数据里退役备份的活动代次并插入 `<newGen>`（活动；`role: installed`、`operation_id` 为恢复操作、`source_generation_id` 为备份的代次）与空的首写标记、截断 WAL、fsync，再 rename 成 `databases/<newGen>/`、目录 fsync。
+     恢复前的安全备份照旧（`--no-safety-backup` 照旧跳过）。立即恢复的拒绝文案保持“restore refused:”（设计门 N4）。
+   - **替换**（逐步记账、每步幂等）：配置与技能停进 `work/previous/`、换入 `work/staged/` 的；保留原指针字节——临时文件、fsync、rename、目录 fsync（设计门 N1：原地 `wx` 写加 fsync 仍可能留下撕裂的副本并被永久保留）；
+     写指针 v2：**`role: 'installed'`**、`operationId`、`relativePath: databases/<newGen>/db.sqlite`、`previous`（设计门 B1：`role: 'restored'` 而没有纪元切换日志时启动抛 `v3-pointer-operation-missing`，
+     `domain/epochSwitch/classification.ts:45-48`，较早的二进制同样起不来；`installed` + `operationId` 在严格 schema 里本就合法，血统由 `operationId` 与 `previous` 记）。只在当前指针仍是接受时绑定的那一个时写，否则 `restore-pointer-changed`。
+   - **验证**：经 `openDb({ generationId: newGen })`（完整性、历史、代次围栏）打开，各表行数与暂存时的回执相符，跑 owner 归一参与方（各自一个事务），记恢复事件 `rst_<h>`，**清空首写标记**（设计门 S2：围栏在任何写上都打标，
+     验证自己的写会打上，同托管恢复的做法，`infrastructure/crewstation/databaseRestoreInstallation.ts:233-236`），进 `verified`。工作区重建（`platform/persistence/portableApplicationAssets.ts:109-133`，只读任务表、做 git 与文件工作）在参与方之后由两个适配器调用，不进参与方的事务（设计门 N6，落位记为债，§5）。
+   - **退回**（`restore rollback <op>`）：开着的（接受之后）可退；`verified` 之后要求首写标记为空、且是最近一次 `verified` 的恢复——于是立即恢复在下一次启动之前可退，暂存的恢复在应用它的那次启动服务之后不可退。
+     退回恢复原指针字节（家目录原本没有指针则删去指针）、移回配置与技能、删去新目录，记 `rolled-back`。
+   - **保留**：原代次目录留到下一次恢复 `verified`；只删 `databases/` 下的目录。原本在根目录 `db.sqlite` 的家目录绑定 `none`、`previous: null`。
+6. **PostgreSQL 适配器**（`infrastructure/postgresqlRestoreGeneration.ts`——不新开以 provider 命名的目录，`PROVIDER_NAMED_DIRECTORY_DEBT` 只减不增，`tests/architecture/rfc359-w5-t17-provider-file-location.test.ts:156-158`，设计门 N2）：
+   - 目标仍是配置的库，须为空或只有本操作自己的半成品；每一步用配置档案开一个私有运行时（小连接池）、用完关闭（此时守护进程自己的运行时还不存在）。备份里的 `config.json` 在**暂存时**按守护进程的规则补默认值并校验（设计门 S5：今天以严格的 `ConfigSchema.parse` 校验，
+     精简的配置在激活之后才失败，`infrastructure/postgresqlProviderRestoreApplicationAssets.ts:66-69`）。
+   - 逻辑拷贝以操作 id 为运行 id、按块可续；`finalizeSchema` 之后以 `dbg_restore_<h>` 准备并激活（**绝不复用在用的代次 id**，M9）；`prepared` 续拷、`verified` 准备并激活、`activated` 做 `assertReady`、`finalized` 跳过（M12）。
+   - 替换：配置与技能在激活**之后**、逐步记账；指针总是改写（`installed` + `operationId`；`previous` 为原指针，没有原指针则 `null`）。
+   - 验证：按指针打开、代次活动、行数相符、owner 归一参与方、记恢复事件、清空首写标记，进 `verified`；清理时在目标上 `markFinalized`。
+   - 退回：目标是被清空的原库，原代次已不在——拒绝（`restore-rollback-not-eligible`），指向续或恢复另一份备份（§5）。
+7. **owner 归一**：托管的 `HostedRestoreNormalizationParticipant` 推广为 `RestoreNormalizationParticipant`（system-operations 的必需端口），task-execution 的实现改名 `createRestoreTaskNormalization`（托管 Job 跑的同一份代码），
+   在 `bootstrap/restoreDrivers.ts` 绑定一次、两个 provider 的独立部署恢复都跑；托管独有的参与方不变。platform 直写任务表的挂起删去，RFC-317 对 `systemProviderRestore.ts` 的表归属例外收窄到只读的 `skills`。
+8. **状态与入站**：`restoreStatus()` 给出在途或最近一次操作的视图（id、模式、provider、阶段、新旧代次、各阶段时间、持有者、失败、结果、可否退回）；日志读不出时报告“日志损坏”（设计门 N5）。
+   `GET /api/restore/pending` 保留 `{ pending, failed }` 并加 `operation`（严格 schema 随之扩展，`application/systemOperationContracts.ts`）；`POST /api/restore` 返回 `staged` 或 `already-restored` 与操作 id；
+   CLI `restore status | resume <op> | rollback <op> | cancel`（设计门 N3）。错误码：`recovery-operation-open`（409）、`restore-rollback-not-eligible`（409）、`restore-operation-not-found`（404）、`restore-pointer-changed`、
+   `restore-operation-incomplete`、`restore-verification-failed`。RFC-662 的普查只比对 HEAD 冻结的码，新码不需登记；随旧路径删去的 3 个码从普查的处数里减去。设置页的横幅与按钮复用 `NoticeBanner`、`ConfirmButton`，两种语言。
+9. **兼容**：指针只用 v2 既有字段、`role` 仍为 `installed`（较早的二进制照常启动，设计门实测 1.6 秒）；SQLite 按 `relativePath` 打开新目录（`platform/persistence/databaseProviderRuntime.ts:122-129`）。
+   旧格式暂存（`.restore-pending/`、`.restore-pending-postgresql/`）：指针在标记写下之前就已激活（`activatedAt <= requestedAt`）才接管为绑定当前代次的暂存操作，否则按 `stale-binding` 结束（较早的二进制在其后做过迁移或恢复，设计门 S6）；
+   没有指针的家目录绑定 `none`；读不出的标记在启动时丢弃并报告。较早的二进制看不见 `restore-operations/`：在途操作期间降级，较早的二进制按指针服务（文档写明）。备份包格式与 `manifestVersion` 不变。
+10. **测试检查点**：复用 RFC-398 的 `autoUpgradeTestCheckpoint` / `autoUpgradeTestFailure`（只在测试专用的环境变量存在时做 I/O），由 bootstrap 作为端口注入（模块不读 `AGENT_WORKFLOW_TEST_*`）；
+    点名：`restore-accept-temporary`、`restore-accepted`、`restore-stage-checked`、`restore-stage-copied`、`restore-stage-published`、`restore-staged`、`restore-after-<step>`、`restore-replaced`、
+    `restore-verify-counted`、`restore-verify-normalized-<participant>`、`restore-verified`。
 
 ## 1. 盘点（调研，读码 / 实测；本会话核对的标“核”）
 
@@ -63,37 +78,41 @@
 
 ### 2.1 domain 与 application（system-operations）
 
-- `domain/restoreOperation.ts`：`RestoreOperation`（id、模式 `cold` / `staged`、provider、备份摘要、绑定代次、新代次、阶段、各阶段时间、持有者、`failure`、结果）、`legalRestoreTransition`、`restoreOperationIdOf`、
-  `decideRestoreAdmission`（同一 id 在途 → 续；已 `verified` → 返回结果；别的物理操作在途 → 冲突）、`decideBootRestoreAction`（§0 第 4 条）、`restoreRollbackEligibility`。
-- `application/restoreOperations.ts`：`requestRestore({ artifactRef, mode, options })`、`applyDueRestoreOperation()`（启动步骤）、`cancelStagedRestore()`、`rollbackRestore(opId)`、`restoreStatus()`；
-  经端口驱动：`RestoreOperationJournal`（日志）、`RestoreGenerationAdapter`（provider 的暂存 / 替换 / 验证 / 退回）、`RestoreNormalizationParticipant[]`、`PhysicalOperationsView`（互斥读）、`RecoveryEventRecorder`、`TestCheckpoint`。
-- `application/physicalOperations.ts`：`assertNoConflictingPhysicalOperation`；提供方迁移的控制面（`application/databaseMigrationControlPlane.ts`）与纪元切换的开始（`application/epochSwitch/*`）各加一处调用。
-- `application/systemOperations.ts` 的恢复命令改走上面的用例（今天是转手，`:20-88`）；`legacyPlatformRecoveryAdapter.ts` 的恢复部分删去（备份部分留到下一批）；`postOpenRecovery` 的死缝（`systemProviderRestore.ts:349-354` 等四处）删去。
+- `domain/restoreOperation.ts`：`RestoreOperation`（id、模式 `cold` / `staged`、provider、备份摘要、绑定代次与指针摘要、新代次、阶段、各阶段时间、持有者、`failure`、结果）、合法转移、`restoreOperationIdOf`、
+  准入的判定（同一 id 或在途查找 → 续；重复查找 → 返回结果；别的物理操作在途 → 冲突）、启动的决定（§0 第 4 条的表）、退回的资格。`domain/recovery.ts` 加状态视图的类型。
+- `application/restoreOperations.ts`：`requestRestore`、`applyDueRestoreOperation`（启动步骤）、`resumeRestore`、`cancelStagedRestore`、`rollbackRestore`、`restoreStatus`；端口在 `application/ports/restoreOperations.ts`：
+  日志、provider 的恢复代次适配器（暂存 / 替换 / 验证 / 退回 / 清理）、`RestoreNormalizationParticipant[]`、物理操作视图、恢复事件、测试检查点。
+- `application/physicalOperations.ts`：冲突的判定与 `assertNoConflictingPhysicalOperation`；提供方迁移的开始与纪元切换的发现各一处调用。
+- `application/epochBootAdmission.ts`：恢复步骤挪到第一句（§0 第 4 条）。`application/systemOperations.ts` 的恢复命令改走上面的用例；`application/ports/databasePreOpenRecovery.ts` 删去。
 
 ### 2.2 infrastructure
 
-- `infrastructure/local/fileRestoreOperationJournal.ts`：§0 第 2.3、2.4 条；列出、读取、CAS 写、原子接受、清理 `.tmp-*`；旧格式暂存的接管。
-- `infrastructure/local/sqliteRestoreGeneration.ts`：§0 第 5 条；从 `platform/persistence/sqlite/systemProviderRestore.ts` 搬入恢复的用例部分（检查、暂存、发布代次），platform 只留中性的文件机制（解包、`quick_check`、WAL 归并、原样拷贝）。
-- `infrastructure/postgresql/postgresqlRestoreGeneration.ts`：§0 第 6 条；`postgresqlAdminRestoreCoordinator.ts`、`postgresqlPendingRestore.ts` 的恢复与暂存部分并入；托管的 `databaseRestoreInstallation.ts` 不动（§5）。
-- `platform/persistence/generationPointerV2.ts`：`retainGenerationPointer` 写后 fsync 文件与目录。
+- `infrastructure/local/fileRestoreOperationJournal.ts`：§0 第 2.3、2.4 条；列出、读取、CAS 写、原子接受、清理 `.tmp-*`、`.history/`；旧格式标记的接管（§0 第 9 条）。
+- `infrastructure/local/filePhysicalOperationsView.ts`：读开着的恢复、迁移清单与纪元切换日志。
+- `infrastructure/local/sqliteRestoreGeneration.ts`：§0 第 5 条；恢复的用例部分从 `platform/persistence/sqlite/systemProviderRestore.ts` 搬入，platform 只留中性的文件机制（解包、`quick_check`、WAL 归并、原样拷贝、载荷比对）。
+- `infrastructure/postgresqlRestoreGeneration.ts`：§0 第 6 条；`postgresqlAdminRestoreCoordinator.ts`、`postgresqlPendingRestore.ts`、`postgresqlProviderRestore.ts`、`postgresqlProviderRestoreApplicationAssets.ts` 并入后删去；托管的 `databaseRestoreInstallation.ts` 不动（§5）。
+- `infrastructure/local/localRestoreOperations.ts`、`infrastructure/local/restoreOperationCoordinator.ts`：本地的装配逻辑（RFC-515：composition 只装配）。`local/filePendingRestore.ts`、`local/fileDatabasePreOpenRecovery.ts` 删去；
+  `legacyPlatformRecoveryAdapter.ts` 只留备份部分（下一批）；`postOpenRecovery` 的死缝删去。
+- `platform/persistence/generationPointerV2.ts`：保留原指针改为临时文件、fsync、rename、目录 fsync。
 
 ### 2.3 bootstrap 与入站
 
-- 启动：`applyDueRestoreOperation` 放进数据库准备之前的那一步（两个 provider）；PostgreSQL 的 `afterCore` 删去应用；拒绝启动时打印操作 id、失败与下一步命令。
-- CLI：`restore <tarball> [--yes|--stage|--dry-run]` 走新用例；新增 `restore status`、`restore rollback <op>`。HTTP：`POST /api/restore`（暂存）、`GET` / `DELETE /api/restore/pending` 走新用例，视图加 `operation`。
-- 前端设置页：拒绝与状态的文案（两种语言），复用既有组件（`ErrorBanner`、`NoticeBanner`）。
+- 启动：`bootstrap/restoreDrivers.ts` 绑定 owner 参与方与测试检查点；PostgreSQL 的 `afterCore` 删去应用；拒绝启动时打印操作 id、失败与下一步命令。
+- CLI（`cli/restore.ts`、`main.ts`）：`restore <tarball> [--yes|--stage|--dry-run]` 走新用例，新增 `restore status | resume <op> | rollback <op> | cancel`。HTTP（`inbound/http/restoreRoutes.ts`）：`POST /api/restore`、`GET` / `DELETE /api/restore/pending`，视图加 `operation`。
+- 前端设置页（`routes/settings.tsx`）：在途、失败（带取消）、绑定过期与已验证的横幅，复用 `NoticeBanner`、`ConfirmButton`，两种语言的键。
 
 ## 3. 测试策略
 
-- **真实进程的杀点矩阵**（两个引擎，迁移层按 RFC-627 放 PostgreSQL 门控的文件）：复用 RFC-398 的测试检查点（同一个环境变量、屏障文件、`SIGKILL`），点位：接受之后、暂存中（SQLite 新库写到一半、PostgreSQL 拷贝到一半）、暂存完成、
-  配置换入之后、技能换入之后、指针写入之后、验证中（归一参与方之间）、`verified` 之后清理之前。每个点被杀之后：再跑同一条命令（立即）或启动（暂存）续完；数据、配置、技能与备份一致；指针新代次、`previous` 正确。
-- **失败**：验证失败（注入）→ 启动拒绝、状态给出失败；SQLite 退回之后服务原状态；PostgreSQL 退回被拒。
-- **缺陷回归**：M9（本安装自己的备份）、M10（重复返回结果）、M12（`verified` / `activated` 之后续）、M8（暂存在准备之前应用）、M5（暂存半途被杀）、M13～M15（冲突被拒、绑定过期的暂存不应用）、M18（已完成的不再应用、之间的写不丢）。
-- **owner 归一**：两个 provider 的恢复之后非终态任务挂起、执行中断（同托管的参与方用例）；PostgreSQL 记恢复事件。
-- **兼容**：旧格式暂存被接管；较早二进制的指针解析器读得懂恢复后的指针（以冻结的旧解析器或其 schema 断言）。
-- **守卫**：恢复只经 system-operations 的用例；platform 不再写任务表（RFC-317 表归属例外随之收窄）；`postOpenRecovery` 不再出现；启动里只有一处恢复步骤、且在数据库准备之前。
+- **真实进程的杀点矩阵**（两个引擎；PostgreSQL 的进迁移层，RFC-627）：§0 第 10 条的每个点被杀之后，立即恢复再跑同一条命令、暂存的恢复由下一次启动续完；数据、配置、技能与备份一致，指针在 `dbg_restore_<h>`、`previous` 正确，恰好一份 `verified` 的操作；
+  PostgreSQL 另看被杀那一刻的状态（换配置之前配置未变、写指针之前指针未变、目标最终 `finalized`）。没有指针的 PostgreSQL 家目录被杀之后由启动续完、不触发自动升级。
+- **失败与退回**：验证失败（注入）→ 启动拒绝并给出命令；SQLite 退回之后服务原状态；PostgreSQL 退回被拒、下一次启动续完。
+- **缺陷回归**：M2、M4～M9、M11、M12、M18（续完与不再重复应用）、M5（暂存半途被杀）、M13～M15（冲突被拒、取消之后照常）、M10（立即重复返回结果）、C1（提供方迁移开着时恢复被拒，finalize 之后成功）、R1（指针 `installed`，较早的二进制照常启动）、S5（精简的配置在暂存时补全）。
+- **单元**：domain（阶段、id、准入、启动决定、退回资格）、日志（原子接受、CAS、清理、旧标记的接管与过期）、互斥（三类在途操作）。
+- **owner 归一**：两个 provider 的恢复之后非终态任务挂起、执行中断（托管参与方的同一套用例）；PostgreSQL 记恢复事件。
+- **守卫**（`tests/rfc715-*-guard`，登记 guard-manifest）：恢复只经 system-operations 的用例；platform 不再写任务表；`postOpenRecovery` 不再出现；启动里只有一处恢复步骤、在 `admitLocalEpochInstallation` 的第一句；指针的 `role` 不写 `restored`。
 - **既有用例随改**：`rfc213-restore`、`rfc213-pending-restore`、`rfc213-restore-route`、`rfc359-w8-system-operations-recovery-conformance`、`rfc349-postgresql-admin-restore`、`rfc359-t19h-logical-backup-restore`、
-  `rfc349-portable-database-restore`、`rfc223-pr5-boot-restore-wiring`、`rfc370-database-pre-open-recovery`、前端的恢复设置用例。
+  `rfc349-portable-database-restore`、`rfc223-pr5-boot-restore-wiring`、`rfc370-database-pre-open-recovery`、`rfc346-system-operations-cli`、前端的恢复设置用例；池、guard-manifest、RFC-627 分层与 RFC-317 表归属账本随改。
+- **要抓的变异**：设计门 48 个，47 个被抓，存活的 1 个等价（日志的 CAS 只去掉 revision 比较，文档摘要已覆盖）；实现门复核。
 
 ## 4. RFC-294 演进
 
@@ -109,3 +128,21 @@
 - **托管（RFC-370）的对齐项**（只列）：恢复不接受较早 schema 的备份（独立部署有桥接）；Job 输出与验证回执不带代次 / 操作 / 备份 id、`autoResumeSuspended` 写死；备份 `ready` 之前不回读；同一纪元的孤儿 `building` 行；`retire(id)` 没接线；独立部署与托管的 PostgreSQL 恢复安装合成一份。
 - **纪元切换**（只列）：手动 `run` 在 `activated` 报成功、`settle` 不经验收就完成、失败历史被覆盖。
 - PostgreSQL 恢复的退回、在运行中的守护进程上暂存到另一个空库——新能力，另议。
+- 工作区重建（`reconstructWorktrees`，`platform/persistence/portableApplicationAssets.ts:109-133`）留在 platform、由两个适配器在参与方之后调用（设计门 N6）——随备份一批与备份包里的业务成员一起归位。
+- 首写标记在守护进程第一次启动时被它自己的启动写打上（SQLite 代次围栏对每条写打标；PostgreSQL 由 RFC-714 的首写时间界只认业务写）：SQLite 恢复的“重复返回结果”与“验证之后可退回”的窗口到第一次启动为止——要让启动写不关窗，需要 SQLite 代次围栏按同一个首写时间界计入（见 backlog“epoch 1 → 2 切换的即时回滚时间窗可能被启动写关上”一条），另议。
+
+## 6. 设计门（2026-12-17；派生只读 subagent，只审功能；在 `7bb8782c3` 上整批模拟，118 个文件）
+
+- **结论**：阻塞——2 条，模拟里各有小修补、已以真实进程核实；另 6 条应改、7 条细项。均已并入上文（标“设计门”）。本会话读码核对了两条阻塞（`classification.ts:45-48`、`activeInstallation.ts:19-30`；`epochBootAdmission.ts:38-74`、`epochSourceEvidence.ts:28-34`）。
+  - **B1 指针 `role: 'restored'`**：没有纪元切换日志时启动抛 `v3-pointer-operation-missing`（候选与 HEAD 都 1.1 秒退出）；改写 `installed` + `operationId` + `previous`，候选的指针在 HEAD 上 1.6 秒启动。
+  - **B2 启动步骤在纪元准入之后**：没有指针、恢复了一半的 PostgreSQL 目标被认成纪元 1，先启动自动升级（HEAD 的 M12）；按 RFC-715 的互斥则自动升级被拒、守护进程永远起不来 → 挪到准入的第一句。
+  - **应改**：S1 id 规则做不到“重跑即续、重复返回结果”（加在途与重复两条查找）；S2 首写标记被验证与启动的写打上（验证之后清空；写明退回与重复的窗口）；S3 启动决定按 provider 分（PostgreSQL 开始暂存之后的失败都拒绝启动、每次启动重试一次）；
+    S4 提供方迁移开着时恢复被拒是新的前置条件（列入 proposal §4，`next` 写 `db migration finalize|rollback`）；S5 精简配置的备份在 PostgreSQL 激活之后才失败（暂存时补全校验）；S6 旧格式标记无条件接管会重现 M13 / M14（按激活时间判断）。
+  - **细项**：N1 保留原指针要原子写；N2 不新开 `infrastructure/postgresql/`；N3 补 `resume` / `cancel`；N4 立即恢复保留“restore refused”的文案；N5 日志读不出时状态不抛、启动拒绝；N6 工作区重建的 owner（留在 platform，记债）；N7 独立部署只有一个参与方。
+- **行为**（真实进程，两个引擎）：M2、M4～M9、M12～M15、M18 全部翻转；M3 照旧（启动算写，再恢复即新的恢复）；M10 立即重复 0.5 秒返回结果、启动之后再恢复按新恢复处理；M11 照旧可续；M16 照旧（非目标）。
+  杀点矩阵：SQLite 立即 / 暂存、PostgreSQL 立即 / 暂存在每个点被杀之后都续完（3.4～8.6 秒），没有指针的 PostgreSQL 家目录不触发自动升级；验证失败 → 拒绝启动、SQLite 退回 0.4 秒、PostgreSQL 退回被拒。
+  恢复之外（备份、`--dry-run`、提供方迁移全流程、纪元切换与 `restore-backup`、自动升级、托管恢复与验证 Job、启动、doctor）与 HEAD 相同。
+- **门**：tsgo、ESLint（后端 93、前端 12 个文件）、prettier、`lint:promises`、depcheck（5,137 个模块、0 违规）、`architecture-report --gates`（计数与 HEAD 相同）都过；`tests/architecture` 151 个文件 1,561 / 0；
+  guard-manifest 501 行、全部守卫 460 个文件 4,165 / 0；池随改；RFC-627 分层、test-suite-policy、RFC-317、RFC-662 通过；前端恢复设置 31 / 0。
+- **用例与变异**：两个引擎 23 个文件 204 例（PostgreSQL 杀点矩阵 22 / 22、SQLite 19 / 19）；48 个变异 47 个被抓（存活 1 个等价）；`rfc398-postgresql-provisioning` 在三个 PostgreSQL 套件共用服务器时一次连接超时，单跑 11 / 11，与恢复无关。
+- **模拟与设计的差异**：即上文标“设计门”的各条；另把本地装配放进 `infrastructure/local/localRestoreOperations.ts`（RFC-515）。
