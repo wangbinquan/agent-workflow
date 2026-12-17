@@ -695,6 +695,15 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 再取同一分片在上一次同档 run 里的日志，对两边都有、耗时 ≥1 s 的用例逐个求耗时比：中位明显大于 1（这次 193 个用例中位 1.5，同一用例的〔sqlite〕半边 3.5 倍）就是 runner 整体变慢，
 不是代码变慢。两条都成立才归环境；只重跑失败作业的绿只作补充，不作归因依据（CLAUDE.md「flaky 不能掩盖红 case」）。
 
+## runner 收到关机信号（exit 143）的归因：先看分片里内存重的单元是否在并发（2026-12-16，RFC-713 的 run 49926195087 / 49933792571）
+
+**现象**：后端核心分片 2/4 跑到 2～3.5 分钟时报 “The runner has received a shutdown signal”，日志就此中断，没有失败用例；同一分片在相邻的 run 里通过。
+
+**做法**：按日志里的 tier、分片、`--workers` 与 `AW_TEST_PROVIDERS`（`baseEnv` 影响分法）用 `buildShardExecutionUnits` + `splitMemoryHeavyUnits` 重建单元清单（只算清单），
+看哪些单元 `isHighMemoryExecutionUnit`、关机时它们是否还在跑——日志按完成顺序打印每个单元的 `peak rss`，没打印的就是还在跑的。再对比提交前后这些单元的文件清单，取前后通过的 run 里它们的峰值。
+要在本机量峰值，就在仓库根按 CI 的跑法单跑每个单元（共享单元不加 `--isolate`，同一种子），用 `/usr/bin/time -l` 读最大驻留集，前后两棵树交替各跑几次：同一单元的峰值会在两档之间跳
+（这次第二个语料单元在约 7.1 GB 与 10.6～11.5 GB 之间，与树无关），单次对比会误判。runner 映像也要核对（`Set up job` 里的 Image 与 Version）：同一天的 run 可能落在不同映像上。
+
 ## 改的是被广泛读取的运行时形状时，本地集中验证跑后端全量，别信选集（RFC-662 实撞，2026-12-06）
 
 **现象**：RFC-662 把 `DomainError` 的 `status` 换成 `category`。设计门、实现门与本地选集（改动的用例、import 改动模块的用例、提到改动路径的用例、扫源码树的用例，共 992 个文件）
@@ -712,6 +721,10 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 
 **做法**：全量之后再动测试文件，推送前至少复跑 `tests/architecture/` 全目录与遍历测试树的用例（`readdirSync` 从测试根目录起扫的那些），约 5 分钟。夹具一律经
 `tests/helpers/model/` 的适配器（`mintNodeRun` 等）铸造所需状态，别在用例里直写夹具表；确需直写的，按该账本的理由类别登记。
+
+**改源码也一样**（RFC-713 实撞，2026-12-16）：集中验证里为一处源码锁给 `taskRoomCommands.ts` 的等待补了 `timer.unref?.()`，之后只复跑了相关的 254 个文件与
+`tests/architecture/`；推上去后端分片 3/4 红在测试根目录的 `tests/rfc254-no-unref-deadline-guard.test.ts`（扫全部源码，禁止给解决 promise 的定时器 `unref`）。
+扫源码的守卫不都在 `tests/architecture/` 里：全量之后又改了源码，推送前复跑 `architecture/guard-manifest.json` 列出的全部守卫文件（2026-12-16 时 458 个）。
 
 ## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
 
