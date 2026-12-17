@@ -191,6 +191,7 @@
   `84e80c53` 改为排序后比较、夹具行内 `gitleaks:allow`，并把 `7b233fff` 上那两条的指纹加进 `.gitleaksignore`（增量扫描从上一次绿的提交起扫）；其 run 50108149387 第 1 次尝试 26 个作业通过（后端四分片与静态检查都过），
   唯一未过的 macOS e2e 排队 15 分钟没分到 runner、0 步取消（环境类，RFC-294 review R31，不归本 RFC，未重跑），汇总作业随之红。`7b233fff` 的 run 里迁移八分片（含 PostgreSQL 杀点矩阵）、真实 PostgreSQL、Linux / Windows / macOS 的 e2e 全过；
   同 SHA 的 windows-platform、visual-regression-nightly、maintenance-soak-nightly、integration-opencode 通过。两次 run 合起来每个作业都至少通过一次，两次之间只差测试文件与 `.gitleaksignore`。
+- **后继证据**（不是实现提交的 CI，按 CLAUDE.md 标明）：记账提交 `e099449f`（代码与 `84e80c53` 逐字相同，只改文档）的主 CI run 50112132191（完整档）第 1 次尝试**全绿**——28 个作业通过、3 个按档跳过（macOS e2e 这次分到了 runner）。
 - **AC-17**（RFC-294 plan §7.1“物理恢复与诊断”）——本批收**恢复**：checkpoint（恢复前安全备份与保留的原代次）、stage（新代次）、replace（一次指针切换）、verify 分别被杀，两个引擎上都续完到 `verified`（`rfc715-restore-kill-matrix`、
   `rfc715-restore-kill-matrix-postgresql`，迁移层），重启与接管同样（下一次启动的恢复步骤，持守护进程锁）；未验证完成不报成功、不服务（拒绝启动并给出命令），失败回退：SQLite 退回原代次（恢复原指针字节、配置与技能），PostgreSQL 续完；
   由命令或作业追到失败的阶段与步骤、实例（持有者 pid 与主机）、新旧代次与操作（`restore status`、`GET /api/restore/pending`、启动日志）；重试与重复分开（同一操作续上，已验证且未写的重复返回记下的结果）。

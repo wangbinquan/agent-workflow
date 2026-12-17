@@ -140,6 +140,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   `docs/disaster-recovery.md:273-276` 不一致——schema 变化的版本发布之后，之前的备份恢复不了；Job 的结果 `{restored, backupId, normalized}` 被丢弃（`crewstationDatabaseRestore.ts:45-51`），恢复、续与空操作输出相同；
   验证回执写死 `complete` / `autoResumeSuspended`（`databaseRestoreVerification.ts:127-133`）；备份 `ready` 之前只核对大小与 sha、不回读；`recover()` 只退役别的纪元的 `building` 行（`databaseBackups.ts:99-117`），同一纪元的孤儿行会让之后的备份一直 409；`retire(id)` 没有接线。
 - **归属**：功能问题，HEAD 行为。owner：RFC-294 W9-E 的后继（system-operations；备份一批），托管的部分与 RFC-370 一线对齐（RFC-715 design §5 已列）。
+- **2026-12-17 承接**：备份的一半由 [RFC-716](../design/RFC-716-backup-publication-protocol/proposal.md)（W9-E 第二批，Draft）承接；托管的对齐项与归档成员的 owner 参与方在其后的一批（RFC-716 design §5）。
 ## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
 
 - 现象：迭代（重跑）前的工作区回滚计划发现快照不在时，`prepareWorkspaceRollbackPlan` 抛 `HumanGateOperationError('human-gate-operation-manifest-invalid', 'workspace rollback snapshot is missing for …')`
