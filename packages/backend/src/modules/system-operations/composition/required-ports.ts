@@ -24,6 +24,6 @@ export interface DoctorRepositoryCredentialsPort {
   listSealedUrls(source: DoctorDatabaseSource): Promise<readonly string[]>
 }
 
-// RFC-562: each owner normalizes only its own rows after a hosted restore; task-execution implements this through
-// its system-operations adapter.
-export type { HostedRestoreNormalizationParticipant } from '../application/ports/hostedRestoreNormalization'
+// RFC-562 / RFC-715: each owner normalizes only its own rows after a restore (hosted and standalone); task-execution
+// implements this through its system-operations adapter.
+export type { RestoreNormalizationParticipant } from '../application/ports/restoreNormalization'

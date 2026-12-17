@@ -339,8 +339,32 @@ async function main(): Promise<void> {
     case 'restore': {
       const [
         { classifyRestoreArtifact, composeEpochMigrationCommand },
-        { restoreCommand, parseRestoreArguments, RESTORE_USAGE },
+        {
+          restoreCommand,
+          restoreOperationCommand,
+          isRestoreOperationVerb,
+          parseRestoreArguments,
+          RESTORE_USAGE,
+        },
       ] = await Promise.all([import('./bootstrap/epochMigrationEntry'), import('./cli/restore')])
+      // RFC-715: `restore status | resume <op> | rollback <op> | cancel`.
+      const verb = Bun.argv[3]
+      if (isRestoreOperationVerb(verb)) {
+        const { composeRestoreCommandOperations } = await import('./bootstrap/commandBootstraps')
+        const operations = composeRestoreCommandOperations()
+        try {
+          const result = await restoreOperationCommand(
+            verb,
+            Bun.argv.slice(4),
+            operations.restoreOperations,
+          )
+          process.stdout.write(result.output)
+          if (result.status !== 'ok') process.exit(1)
+        } finally {
+          await operations.shutdown()
+        }
+        break
+      }
       const { artifact, contentRoot } = parseRestoreArguments(Bun.argv.slice(3))
       if (!artifact) {
         process.stdout.write(RESTORE_USAGE)

@@ -14,7 +14,8 @@ import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifes
 import { tarGz } from '@/platform/persistence/archive'
 import { openFrozenEpoch1Db, FROZEN_MIGRATIONS } from './migration-freeze'
 import { materializeFrozenEpoch1Sqlite } from './helpers/rfc398FrozenSqliteFixture'
-import { restoreSqliteBackupForTest } from './helpers/sqlitePostRestoreRecovery'
+import { coldRestoreForTest } from './helpers/restoreOperations'
+import { liveSqlitePath, publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
 import { workflowFixture, readWorkflowFixtures } from './helpers/model'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
@@ -22,15 +23,16 @@ import { LEGACY_MIGRATION_HASHES } from '@/platform/persistence/migration/epoch1
 import { readDbMigrationIdentity } from '@/platform/persistence/migration/legacy/backupManifest'
 import {
   RestoreIntegrityError,
-  restoreBackup,
   validateBackupForStage,
 } from '@/platform/persistence/sqlite/systemProviderRestore'
 import { parseRestoreArguments } from '@/cli/restore'
-import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { removeTempDirSync } from './fixtures/tempDir'
 
 // Unpacking, identifying and planning a frozen epoch-1 restore take about 9 s per CI-scaled case; allow 30 s.
+// RFC-715: a native (epoch-2) restore is a restore operation — door validation, then a NEW generation directory
+// (`databases/dbg_restore_<h>/`) and one pointer switch; the native cases below read the restored state through the
+// pointer.
 ensureMinDefaultTimeout(30000)
 
 // T18 E2E: an ordinary tarball must never be routed into epoch-1 conversion.
@@ -99,13 +101,15 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
     await tarGz(artifact, tarball)
     expect(await classifyRestoreArtifact(tarball)).toBe('epoch1')
     await expect(
-      restoreSqliteBackupForTest(tarball, {
+      coldRestoreForTest(tarball, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath: join(appHome, 'db.sqlite'),
         noSafetyBackup: true,
       }),
     ).rejects.toThrow('epoch-1 backup requires offline db migration restore-backup')
+    // RFC-715: refused at the door — no restore operation, no generation.
+    expect(existsSync(join(appHome, 'restore-operations'))).toBeFalse()
+    expect(existsSync(join(appHome, 'databases'))).toBeFalse()
     const application = composeLocalEpochSwitch({
       appHome,
       config: resolveConfigurationValue({}),
@@ -144,26 +148,12 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
       appHome: installedHome,
     })
     installedSource.$client.close()
-    const selected = resolveDatabaseProviderRuntimeForRestore({
-      liveSchema: persistenceSchemaBinding,
-      config: { provider: 'sqlite' },
-      contract: getLogicalSchemaContract(),
-      sqlitePath: join(appHome, 'db.sqlite'),
-      generationPointerPath: pointerPath,
-      operationsRoot: join(appHome, 'database-migrations'),
+    // RFC-715: the installed generation is a verified native restore into the empty home.
+    await coldRestoreForTest(installedBackup.path, {
+      schemaHistory: persistenceSchemaBinding.history,
+      appHome,
+      noSafetyBackup: true,
     })
-    try {
-      if (selected.provider !== 'sqlite') throw new Error('fixture')
-      await restoreBackup(installedBackup.path, {
-        schemaHistory: persistenceSchemaBinding.history,
-        appHome,
-        dbPath: selected.sqlitePath,
-        contract: getLogicalSchemaContract(),
-        noSafetyBackup: true,
-      })
-    } finally {
-      await selected.close()
-    }
     const installedPointer = readGenerationPointerV2(pointerPath)
 
     // The old-epoch backup: a frozen epoch-1 database holding a different workflow.
@@ -245,13 +235,12 @@ test('an epoch-2 native backup is selected for native restore and retains busine
       definition: '{"$schema_version":3,"inputs":[],"nodes":[],"edges":[]}',
     })
     db.$client.close()
-    await restoreSqliteBackupForTest(backup.path, {
+    publishLiveSqlitePointer(root, dbPath)
+    await coldRestoreForTest(backup.path, {
       schemaHistory: persistenceSchemaBinding.history,
       appHome: root,
-      dbPath,
-      now: 2,
     })
-    db = openDb({ path: dbPath })
+    db = openDb({ path: liveSqlitePath(root) })
     expect((await readWorkflowFixtures(db)).map((row) => row.id)).toEqual(['native-workflow'])
     expect(db.$client.query('SELECT contract_digest FROM aw_meta_schema_history').all()).toEqual([
       { contract_digest: persistenceHead().contract.contract.digest },
@@ -293,16 +282,16 @@ for (const skipIntegrityCheck of [false, true])
         }),
       ).rejects.toBeInstanceOf(RestoreIntegrityError)
       await expect(
-        restoreBackup(tarball, {
+        coldRestoreForTest(tarball, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome: join(root, 'cold'),
-          dbPath: join(root, 'cold/db.sqlite'),
-          contract: getLogicalSchemaContract(),
           skipIntegrityCheck,
           noSafetyBackup: true,
         }),
       ).rejects.toBeInstanceOf(RestoreIntegrityError)
-      expect(existsSync(join(root, 'cold/db.sqlite'))).toBeFalse()
+      // RFC-715: refused at the door — no restore operation, no generation.
+      expect(existsSync(join(root, 'cold/databases'))).toBeFalse()
+      expect(existsSync(join(root, 'cold/restore-operations'))).toBeFalse()
     } finally {
       removeTempDirSync(root)
     }
@@ -324,42 +313,32 @@ test('AF-D8 native restore into a new home publishes a generation only after res
       appHome: sourceHome,
     })
     const pointerPath = join(appHome, 'database-generation.json')
-    const selected = resolveDatabaseProviderRuntimeForRestore({
-      liveSchema: persistenceSchemaBinding,
-      config: { provider: 'sqlite' },
-      contract: getLogicalSchemaContract(),
-      sqlitePath: join(appHome, 'db.sqlite'),
-      generationPointerPath: pointerPath,
-      operationsRoot: join(appHome, 'database-migrations'),
+    expect(existsSync(pointerPath)).toBeFalse()
+    const restored = await coldRestoreForTest(backup.path, {
+      schemaHistory: persistenceSchemaBinding.history,
+      appHome,
+      noSafetyBackup: true,
     })
+    // RFC-715: the generation a new home gets is the operation's own (`dbg_restore_<h>`, bound to "no pointer"); the
+    // pointer is written once, after the data was restored, and names the operation; there is no previous pointer.
+    const pointer = readGenerationPointerV2(pointerPath)
+    expect(pointer.payload.role).toBe('installed')
+    expect(pointer.payload.generationId).toBe(restored.operation.payload.generationId)
+    expect(pointer.payload.generationId).toMatch(/^dbg_restore_[a-f0-9]{32}$/)
+    expect(pointer.payload.operationId).toBe(restored.operation.payload.operationId)
+    expect(pointer.payload.previous).toBeNull()
+    expect(pointer.payload.database).toEqual({
+      kind: 'sqlite-file',
+      relativePath: `databases/${pointer.payload.generationId}/db.sqlite`,
+    })
+    if (pointer.payload.database.kind !== 'sqlite-file') throw new Error('fixture')
+    const database = openDb({ path: join(appHome, pointer.payload.database.relativePath) })
     try {
-      if (selected.provider !== 'sqlite') throw new Error('fixture')
-      expect(existsSync(pointerPath)).toBeFalse()
-      await restoreBackup(backup.path, {
-        schemaHistory: persistenceSchemaBinding.history,
-        appHome,
-        dbPath: selected.sqlitePath,
-        contract: getLogicalSchemaContract(),
-        noSafetyBackup: true,
-      })
-      const pointer = readGenerationPointerV2(pointerPath)
-      expect(pointer.payload.role).toBe('installed')
-      expect(pointer.payload.generationId).toBe(selected.generation.payload.generationId)
-      expect(pointer.payload.database).toEqual({
-        kind: 'sqlite-file',
-        relativePath: `databases/${pointer.payload.generationId}/db.sqlite`,
-      })
-      if (pointer.payload.database.kind !== 'sqlite-file') throw new Error('fixture')
-      const restored = openDb({ path: join(appHome, pointer.payload.database.relativePath) })
-      try {
-        expect((await readWorkflowFixtures(restored)).map((row) => row.id)).toEqual([
-          'restored-workflow',
-        ])
-      } finally {
-        restored.$client.close()
-      }
+      expect((await readWorkflowFixtures(database)).map((row) => row.id)).toEqual([
+        'restored-workflow',
+      ])
     } finally {
-      await selected.close()
+      database.$client.close()
     }
   } finally {
     source.$client.close()

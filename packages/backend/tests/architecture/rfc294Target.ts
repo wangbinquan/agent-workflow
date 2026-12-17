@@ -151,7 +151,7 @@ export const REQUIRED_CONTEXT_EDGES: ReadonlyArray<
   // RFC-560: Task Execution's knowledge-evolution adapter (the fusion engine task operations).
   ['task-execution', 'knowledge-evolution', 'FusionEngineTaskOperations'],
   // RFC-562: Task Execution's system-operations adapter also carries the hosted restore normalization participant.
-  ['task-execution', 'system-operations', 'HostedRestoreNormalizationParticipant'],
+  ['task-execution', 'system-operations', 'RestoreNormalizationParticipant'],
 ]
 
 const AUTHORITY_CONTEXTS = TARGET_PUBLIC_CONTEXTS.filter((context) => context !== 'identity-access')

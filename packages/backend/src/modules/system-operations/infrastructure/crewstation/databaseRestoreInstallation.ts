@@ -26,7 +26,7 @@ import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresq
 import { type PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
-import type { HostedRestoreNormalizationParticipant } from '../../application/ports/hostedRestoreNormalization'
+import type { RestoreNormalizationParticipant } from '../../application/ports/restoreNormalization'
 import { openHostedDatabaseBackupArchive } from './databaseRestoreArtifact'
 import {
   recordRestoredDatabaseDigests,
@@ -47,7 +47,7 @@ export async function restoreHostedDatabaseInstallation(input: {
   readonly plan: PostgresqlSchemaPlan
   readonly generation: { readonly generationId: string; readonly operationId: string }
   readonly objects: Pick<CrewStationStreamObjectStorage, 'open'>
-  readonly normalization: readonly HostedRestoreNormalizationParticipant[]
+  readonly normalization: readonly RestoreNormalizationParticipant[]
   readonly now?: () => number
   readonly openArtifact?: typeof openHostedDatabaseBackupArchive
   readonly openTarget?: typeof openPostgresqlLogicalTarget

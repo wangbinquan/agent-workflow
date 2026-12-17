@@ -62,6 +62,21 @@
 //     要求目标 schema 为空（非空直接 409 `postgresql-restore-target-not-empty`），
 //     没有东西会被覆盖，因而没有安全备份可拍。两侧都满足「不会在无声中吃掉现有数据」。
 
+// RFC-715 —— 两份暂存状态机合成了一份
+// ==================================
+// RFC-715（RFC-294 W9-E）把两侧各自的暂存 / 状态 / 取消 / 隔离代码换成了**一份**持久的恢复操作：
+// `application/restoreOperations.ts` + `infrastructure/local/fileRestoreOperationJournal.ts`
+// （`restore-operations/<op>/operation.json`，原子接受、CAS 改写），管理端口的唯一实现是
+// `infrastructure/local/restoreOperationCoordinator.ts`。两个 provider 只在**生成机制适配器**上不同
+// （`sqliteRestoreGeneration.ts` / `postgresqlRestoreGeneration.ts`）。
+// 于是本文件的轴仍是 provider，但被 stub 的「provider 固有的物理机制」现在是那个适配器端口
+// （`RestoreGenerationAdapter`：校验归档、暂存、替换、验证），以及两侧各自的备份协调器；
+// 暂存状态机、恢复状态投影与旧格式隔离目录的清单都是**共用的生产代码**，两侧各跑一遍同一批断言。
+// 断言改动：③ 的冲突码是 `recovery-operation-open`（点名在途的操作），不再是 `restore-already-pending`；
+// 取消之后状态里留下这次 `canceled` 的操作；⑤ 一份读不懂的**操作日志**不被当成「没有恢复」——
+// 状态与启动步骤都拒绝（读不懂的旧格式标记则在启动时丢弃、面板照常渲染）；⑧ 两族旧格式隔离目录
+// 都属于本家目录，一并列出，各条指向自己的目录。
+
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -69,27 +84,32 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { createSystemOperationsApplication } from '@/modules/system-operations/application/systemOperations'
+import { createRestoreOperationsApplication } from '@/modules/system-operations/application/restoreOperations'
+import type { RestoreGenerationAdapter } from '@/modules/system-operations/application/ports/restoreOperations'
 import type { SystemOperationsRecoveryAdapter } from '@/modules/system-operations/composition'
 import { SCHEDULED_BACKUP_REQUEST } from '@/modules/system-operations/domain/backup'
-import { createLegacyPlatformRecoveryAdapter } from '@/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
-import { createPostgresqlAdminRestoreCoordinator } from '@/modules/system-operations/infrastructure/postgresqlAdminRestoreCoordinator'
+import { createLegacyPlatformBackupAdapter } from '@/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
 import { createPostgresqlAdminBackupCoordinator } from '@/modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator'
-import type { PortableDatabaseBackupInspection } from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
+import {
+  createFileRestoreOperationJournal,
+  restoreArtifactFacts,
+  restoreOperationsRoot,
+} from '@/modules/system-operations/infrastructure/local/fileRestoreOperationJournal'
+import { createFilePhysicalOperationsView } from '@/modules/system-operations/infrastructure/local/filePhysicalOperationsView'
+import { createRestoreOperationCoordinator } from '@/modules/system-operations/infrastructure/local/restoreOperationCoordinator'
 import type { RestoreArtifactPathResolver } from '@/modules/system-operations/infrastructure/restoreArtifactIngress'
 import type { RestoreArtifactRef } from '@/modules/system-operations/public/types'
 import type { CommandContext, QueryContext } from '@/modules/identity-access/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import type { PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
-import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 
 const CONTEXT = Object.freeze({}) as CommandContext & QueryContext
 
-/** 归档摘要 → PG 协调器的 operationId（`restoreOperationId` 取 digest 的 32 个十六进制位）。 */
-const ENVELOPE_DIGEST = `sha256:${'a'.repeat(64)}`
+type ProviderName = 'sqlite' | 'postgresql'
 
 // ---------------------------------------------------------------------------
-// 两份真实现各自的最小装配。stub 只覆盖 provider 固有的物理机制。
+// 同一份恢复操作（真日志、真冲突视图、真协调器），两个 provider 各自的适配器与备份协调器。
+// stub 只覆盖 provider 固有的物理机制。
 // ---------------------------------------------------------------------------
 
 interface RecoveryHarness {
@@ -97,6 +117,8 @@ interface RecoveryHarness {
   readonly adapter: SystemOperationsRecoveryAdapter
   /** 登记一个指向 `path` 的归档引用（不要求文件存在——「归档在暂存途中没了」是被测场景之一）。 */
   artifact(path: string): RestoreArtifactRef
+  /** 启动时的恢复步骤（数据库准备之前）。 */
+  applyDue(): Promise<string>
 }
 
 function artifactResolver(): RestoreArtifactPathResolver & {
@@ -117,111 +139,109 @@ function artifactResolver(): RestoreArtifactPathResolver & {
   }
 }
 
-function sqliteHarness(appHome: string): RecoveryHarness {
-  const artifacts = artifactResolver()
-  const plan = Object.freeze({
-    manifest: null,
-    backupLastCreatedAt: null,
-    currentMaxWhen: 0,
-    direction: 'same' as const,
-  })
-  const adapter = createLegacyPlatformRecoveryAdapter({
-    schemaHistory: persistenceSchemaBinding.history,
-    contract: getLogicalSchemaContract(),
-    artifacts,
-    appHome,
-    dbPath: join(appHome, 'db.sqlite'),
-    lockPath: join(appHome, '.daemon.lock'),
-    backupResources: () => ({ db: null as never }),
-    prepareBackup: async () => {},
-    resolveRestoreMigrations: async () => join(appHome, 'migrations'),
-    mechanisms: {
-      // provider 固有的物理机制——建归档 / 验归档 / 真正落盘还原。暂存状态机不在其中。
-      createBackup: async () => ({
-        path: join(appHome, 'backups', 'backup.tar.gz'),
-        sizeBytes: 1,
-        contents: { workflows: 0, skills: 0, db: true, config: true },
-      }),
-      planRestore: async () => plan,
-      validateBackupForStage: async () => plan,
-      restoreBackup: async () => ({
-        direction: 'same' as const,
-        safetyBackupPath: null,
-        migrated: false,
-        restored: { db: true, config: true, skills: true },
-      }),
+/** The provider's generation mechanism, stubbed: only door-front validation is reached by these cases. */
+function generationAdapter(provider: ProviderName): RestoreGenerationAdapter {
+  const unused = async (): Promise<never> => {
+    throw new Error('the staging state machine must not reach the physical mechanism here')
+  }
+  return {
+    provider,
+    replaceSteps: [],
+    binding: () => ({ generationId: null, pointerDigest: null, activatedAt: null, provider: null }),
+    async validate() {
+      return { direction: 'same' as const }
     },
-  })
-  return { appHome, adapter, artifact: (path) => artifacts.register(path) }
+    stage: unused,
+    replaceStep: unused,
+    verify: unused,
+    cleanup: unused,
+    async firstLiveWriteAt() {
+      return null
+    },
+    rollback: unused,
+  }
 }
 
-function postgresqlHarness(appHome: string): RecoveryHarness {
+function harness(provider: ProviderName, appHome: string): RecoveryHarness {
   const artifacts = artifactResolver()
-  const inspection = {
-    manifest: { kind: 'manual', migration: { lastCreatedAt: null } },
-    envelope: { digest: ENVELOPE_DIGEST },
-    verification: {},
-  } as unknown as PortableDatabaseBackupInspection
-  const restore = createPostgresqlAdminRestoreCoordinator({
-    schemaHistory: persistenceSchemaBinding.history,
-    headContract: getLogicalSchemaContract(),
+  const mechanism = generationAdapter(provider)
+  const operations = createRestoreOperationsApplication({
+    journal: createFileRestoreOperationJournal({ appHome }),
+    adapter: () => mechanism,
+    physical: createFilePhysicalOperationsView({ appHome, restores: false }),
+    settleEpochSwitch: async () => {},
+    digestOf: restoreArtifactFacts,
+    owner: () => ({ pid: process.pid, host: 'w8', nonce: 'w8', at: Date.now() }),
+    checkpoint: async () => {},
+    now: Date.now,
+    log: { info() {}, warn() {}, error() {} },
+  })
+  const restore = createRestoreOperationCoordinator({
+    operations: () => operations,
+    plan: async () => ({
+      backupKind: null,
+      backupMigrationCreatedAt: null,
+      binaryMigrationCreatedAt: 0,
+      direction: 'same',
+    }),
     artifacts,
-    runtime: { provider: 'postgresql' } as PostgresqlDatabaseRuntime,
-    targetGenerationId: 'dbg_pg_conformance_0001',
     appHome,
     lockPath: join(appHome, '.daemon.lock'),
-    contract: { digest: `sha256:${'b'.repeat(64)}` } as LogicalSchemaContract,
-    plan: {} as PostgresqlSchemaPlan,
-    filesystem: { apply: async () => ({ config: true, skills: true }) } as never,
-    // provider 固有的物理机制——验归档 / 目标预检 / 真正落盘还原。暂存状态机不在其中。
-    inspectBackup: async () => inspection,
-    preflightTarget: async () => ({}) as never,
-    restoreBackup: async () => ({ filesystem: { config: true, skills: true } }) as never,
   })
-  const backup = createPostgresqlAdminBackupCoordinator({
-    schemaHistory: persistenceSchemaBinding.history,
-    headContract: getLogicalSchemaContract(),
-    contract: getLogicalSchemaContract(),
-    runtime: { provider: 'postgresql' } as PostgresqlDatabaseRuntime,
-    // RFC-359 W9：应用侧资产（workflow / worktree 行）已合成中立实现由组合根注入；
-    // 本文件把整条 createBackup 都 stub 掉，客户端一次也不用。
-    db: {} as PersistenceDb,
+  const createBackup = async () => ({
+    path: join(appHome, 'backups', 'backup.tar.gz'),
+    sizeBytes: 1,
+    contents: { workflows: 0, skills: 0, db: true, config: true },
+  })
+  const backup =
+    provider === 'sqlite'
+      ? createLegacyPlatformBackupAdapter({
+          contract: getLogicalSchemaContract(),
+          appHome,
+          backupResources: () => ({ db: null as never }),
+          prepareBackup: async () => {},
+          mechanisms: { createBackup },
+        })
+      : (() => {
+          const coordinator = createPostgresqlAdminBackupCoordinator({
+            schemaHistory: persistenceSchemaBinding.history,
+            headContract: getLogicalSchemaContract(),
+            contract: getLogicalSchemaContract(),
+            runtime: { provider: 'postgresql' } as PostgresqlDatabaseRuntime,
+            // RFC-359 W9：应用侧资产由组合根注入；本文件把整条 createBackup 都 stub 掉，客户端一次也不用。
+            db: {} as PersistenceDb,
+            appHome,
+            createBackup,
+          })
+          return {
+            backup: coordinator,
+            // RFC-426: the same shape as `composePostgresqlSystemOperations`.
+            scheduledBackup: () => coordinator.request(SCHEDULED_BACKUP_REQUEST),
+          }
+        })()
+  return {
     appHome,
-    createBackup: async () => ({
-      path: join(appHome, 'backups', 'backup.tar.gz'),
-      sizeBytes: 1,
-      contents: { workflows: 0, skills: 0, db: true, config: true },
-    }),
-  })
-  const adapter: SystemOperationsRecoveryAdapter = {
-    backup,
-    restore,
-    // RFC-426: the same shape as `composePostgresqlSystemOperations`.
-    scheduledBackup: () => backup.request(SCHEDULED_BACKUP_REQUEST),
+    adapter: { backup: backup.backup, restore, scheduledBackup: backup.scheduledBackup },
+    artifact: (path) => artifacts.register(path),
+    applyDue: () => operations.applyDue(),
   }
-  return { appHome, adapter, artifact: (path) => artifacts.register(path) }
 }
 
 const PROVIDERS: ReadonlyArray<{
-  readonly name: string
-  readonly build: (appHome: string) => RecoveryHarness
-  /** 该 provider 的暂存目录名——只用来构造「标记文件损坏」这一场景，断言里不出现。 */
+  readonly name: ProviderName
+  /** 该 provider 旧格式（RFC-715 之前）的暂存目录名——只用来构造旧格式场景，断言里不出现。 */
   readonly pendingDirectory: string
 }> = [
-  { name: 'sqlite', build: sqliteHarness, pendingDirectory: '.restore-pending' },
-  {
-    name: 'postgresql',
-    build: postgresqlHarness,
-    pendingDirectory: '.restore-pending-postgresql',
-  },
+  { name: 'sqlite', pendingDirectory: '.restore-pending' },
+  { name: 'postgresql', pendingDirectory: '.restore-pending-postgresql' },
 ]
 
 // ---------------------------------------------------------------------------
-// 同一批断言，两份实现各跑一遍。全部穿过 application 层的 command / query。
+// 同一批断言，两个 provider 各跑一遍。全部穿过 application 层的 command / query。
 // ---------------------------------------------------------------------------
 
 for (const provider of PROVIDERS) {
-  describe(`RFC-359 W8 —— 灾难恢复端口的用户可见契约 [${provider.name}]`, () => {
+  describe(`RFC-359 W8 / RFC-715 —— 灾难恢复端口的用户可见契约 [${provider.name}]`, () => {
     const harnesses: string[] = []
     const fresh = (): {
       harness: RecoveryHarness
@@ -229,13 +249,13 @@ for (const provider of PROVIDERS) {
     } => {
       const appHome = mkdtempSync(join(tmpdir(), `aw-w8-recovery-${provider.name}-`))
       harnesses.push(appHome)
-      const harness = provider.build(appHome)
-      return { harness, app: createSystemOperationsApplication(harness.adapter) }
+      const built = harness(provider.name, appHome)
+      return { harness: built, app: createSystemOperationsApplication(built.adapter) }
     }
-    const goodArtifact = (harness: RecoveryHarness): RestoreArtifactRef => {
-      const path = join(harness.appHome, 'upload.tar.gz')
-      writeFileSync(path, 'archive-bytes')
-      return harness.artifact(path)
+    const goodArtifact = (built: RecoveryHarness, name = 'upload.tar.gz'): RestoreArtifactRef => {
+      const path = join(built.appHome, name)
+      writeFileSync(path, `archive-bytes:${name}`)
+      return built.artifact(path)
     }
     const stageInput = (artifactRef: RestoreArtifactRef) => ({
       artifactRef,
@@ -244,110 +264,192 @@ for (const provider of PROVIDERS) {
       skipIntegrityCheck: false,
     })
 
-    test('① 暂存 → 状态显示待还原 → 取消 → 状态回到空', async () => {
-      const { harness, app } = fresh()
+    test('① 暂存 → 状态显示待还原与操作 → 取消 → 不再待还原，操作记为 canceled', async () => {
+      const { harness: built, app } = fresh()
 
-      expect(app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({
+      expect(await app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({
         pending: null,
         failed: [],
+        operation: null,
       })
 
       const staged = await app.commands.stageRestore.execute(
         CONTEXT,
-        stageInput(goodArtifact(harness)),
+        stageInput(goodArtifact(built)),
       )
       expect(['same', 'forward', 'downgrade']).toContain(staged.direction)
+      expect(staged.outcome).toBe('accepted')
+      expect(staged.operationId).toMatch(/^dbm_restore_[a-f0-9]{32}$/)
 
-      const pending = app.queries.getRecoveryStatus.execute(CONTEXT).pending
-      expect(pending).not.toBeNull()
+      const status = await app.queries.getRecoveryStatus.execute(CONTEXT)
       // 用户在恢复面板上看到的三件事：什么时候排的、暂存了多少字节、带了哪些开关。
-      expect(pending?.stagedBytes).toBe('archive-bytes'.length)
-      expect(pending?.noMigrate).toBe(false)
-      expect(pending?.skipIntegrityCheck).toBe(false)
+      expect(status.pending?.stagedBytes).toBe('archive-bytes:upload.tar.gz'.length)
+      expect(status.pending?.noMigrate).toBe(false)
+      expect(status.pending?.skipIntegrityCheck).toBe(false)
+      // RFC-715：以及这次恢复操作本身——id、模式、provider、阶段、可否取消、下一步。
+      expect(status.operation).toMatchObject({
+        operationId: staged.operationId,
+        mode: 'staged',
+        provider: provider.name,
+        phase: 'accepted',
+        status: 'open',
+        cancelable: true,
+        rollbackEligible: false,
+      })
+      expect(status.operation?.guidance).toContain(staged.operationId)
+      expect(status.operation?.guidance).toContain('agent-workflow restore status')
 
-      expect(app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: true })
-      expect(app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({
-        pending: null,
-        failed: [],
+      expect(await app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: true })
+      const after = await app.queries.getRecoveryStatus.execute(CONTEXT)
+      expect(after.pending).toBeNull()
+      expect(after.failed).toEqual([])
+      expect(after.operation).toMatchObject({
+        operationId: staged.operationId,
+        status: 'canceled',
+        endReason: 'requested',
+        cancelable: false,
+        guidance: null,
       })
     })
 
-    test('② 没有待还原时取消 —— 报告「没清掉任何东西」，不抛错', () => {
+    test('② 没有待还原时取消 —— 报告「没清掉任何东西」，不抛错', async () => {
       const { app } = fresh()
-      expect(app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: false })
+      expect(await app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: false })
     })
 
-    test('③ 已排了一个还原时再排一个 —— 409 restore-already-pending，先取消再排', async () => {
-      const { harness, app } = fresh()
-      await app.commands.stageRestore.execute(CONTEXT, stageInput(goodArtifact(harness)))
+    test('③ 已排了一个还原时再排另一个 —— 409 recovery-operation-open 点名在途的操作，先取消再排', async () => {
+      const { harness: built, app } = fresh()
+      const first = await app.commands.stageRestore.execute(
+        CONTEXT,
+        stageInput(goodArtifact(built, 'first.tar.gz')),
+      )
 
-      const second = app.commands.stageRestore.execute(CONTEXT, stageInput(goodArtifact(harness)))
+      const second = app.commands.stageRestore.execute(
+        CONTEXT,
+        stageInput(goodArtifact(built, 'second.tar.gz')),
+      )
       await expect(second).rejects.toMatchObject({
-        code: 'restore-already-pending',
+        code: 'recovery-operation-open',
         category: 'conflict',
+        details: { kind: 'restore', operationId: first.operationId, phase: 'accepted' },
       })
 
       // 先前那一个必须原封不动——第二次尝试不能把第一次的暂存件顶掉。
-      expect(app.queries.getRecoveryStatus.execute(CONTEXT).pending).not.toBeNull()
-      expect(app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: true })
+      const status = await app.queries.getRecoveryStatus.execute(CONTEXT)
+      expect(status.pending).not.toBeNull()
+      expect(status.operation?.operationId).toBe(first.operationId)
+      // 同一份归档再排一次是同一个操作（幂等），不是冲突。
+      await expect(
+        app.commands.stageRestore.execute(CONTEXT, stageInput(goodArtifact(built, 'first.tar.gz'))),
+      ).resolves.toMatchObject({ operationId: first.operationId, outcome: 'accepted' })
+      expect(await app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: true })
+      // 取消之后另一份可以排了。
+      await expect(
+        app.commands.stageRestore.execute(
+          CONTEXT,
+          stageInput(goodArtifact(built, 'second.tar.gz')),
+        ),
+      ).resolves.toMatchObject({ outcome: 'accepted' })
     })
 
     test('④ 暂存中途失败 —— 实例不能就此再也排不了还原', async () => {
-      // 场景：校验已经放行，随后把归档拷进暂存目录这一步失败了（磁盘满 / 归档被并发释放 /
-      // 上传件已被清理）。这里用「引用指向一个不存在的文件」来确定性地触发同一条代码路径。
-      //
-      // 用户可见的后果如果没锁住会是：面板说「没有待还原」、取消说「没清掉任何东西」、
-      // 而每一次重新上传还原包都被 409「已经排了一个还原，请先取消」挡回去——
-      // 三条互相矛盾的回答，且没有任何一条提到该删哪个目录。灾难恢复当场归零。
-      const { harness, app } = fresh()
-      const missing = harness.artifact(join(harness.appHome, 'vanished.tar.gz'))
+      // 场景：归档在暂存途中没了（磁盘满 / 归档被并发释放 / 上传件已被清理）。
+      // 用「引用指向一个不存在的文件」确定性地触发同一条代码路径。
+      const { harness: built, app } = fresh()
+      const missing = built.artifact(join(built.appHome, 'vanished.tar.gz'))
 
       await expect(
         app.commands.stageRestore.execute(CONTEXT, stageInput(missing)),
       ).rejects.toThrow()
 
       // 失败没有留下任何「有东西排着」的痕迹。
-      expect(app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({ pending: null, failed: [] })
+      expect(await app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({
+        pending: null,
+        failed: [],
+        operation: null,
+      })
 
       // 而且下一次重试必须能成——这才是「实例还活着」的定义。
       const retried = await app.commands.stageRestore.execute(
         CONTEXT,
-        stageInput(goodArtifact(harness)),
+        stageInput(goodArtifact(built)),
       )
       expect(['same', 'forward', 'downgrade']).toContain(retried.direction)
-      expect(app.queries.getRecoveryStatus.execute(CONTEXT).pending).not.toBeNull()
+      expect((await app.queries.getRecoveryStatus.execute(CONTEXT)).pending).not.toBeNull()
     })
 
-    test('⑤ 暂存标记损坏 —— 恢复面板照常渲染，不是 500', () => {
-      // 标记文件被截断 / 手改坏 / 半写（掉电）。用户此刻恰恰最需要这个面板可用——
-      // 取消按钮就在同一个面板上。投影必须把读不懂的标记当成「没有待还原」，
-      // 而不是把一个类型错乱的对象扔给 view schema 去炸出 500。
-      const { harness, app } = fresh()
-      const directory = join(harness.appHome, provider.pendingDirectory)
+    test('④b 接受被杀在临时目录里 —— 状态、取消与下一次暂存都正常，启动步骤清掉残留（RFC-715 AC-5）', async () => {
+      const { harness: built, app } = fresh()
+      // 接受写在 `.tmp-<pid>-<nonce>/` 里、整目录 rename 成操作目录；被杀时只剩临时目录（pid 已不在）。
+      const leftover = join(restoreOperationsRoot(built.appHome), '.tmp-999999-interrupted')
+      mkdirSync(leftover, { recursive: true })
+      writeFileSync(join(leftover, 'artifact.tar.gz'), 'partial')
+
+      expect(await app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({
+        pending: null,
+        failed: [],
+        operation: null,
+      })
+      expect(await app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: false })
+      await expect(
+        app.commands.stageRestore.execute(CONTEXT, stageInput(goodArtifact(built))),
+      ).resolves.toMatchObject({ outcome: 'accepted' })
+      expect(await app.commands.cancelStagedRestore.execute(CONTEXT)).toEqual({ cleared: true })
+      expect(await built.applyDue()).toBe('none')
+      expect(existsSync(leftover)).toBe(false)
+    })
+
+    test('⑤ 读不懂的旧格式标记不打断面板，启动时被丢弃；读不懂的操作日志不被当成「没有恢复」', async () => {
+      const { harness: built, app } = fresh()
+      // 旧格式标记被截断 / 手改坏 / 半写（掉电）：结构合法的 JSON、字段类型全错。
+      const directory = join(built.appHome, provider.pendingDirectory)
       mkdirSync(directory, { recursive: true })
       writeFileSync(
         join(directory, 'restore-pending.json'),
-        // 结构合法的 JSON、字段类型全错——比纯乱码更危险，因为 JSON.parse 不会拦它。
         JSON.stringify({ stagedTarball: 42, requestedAt: 'yesterday', noMigrate: 'yes' }),
         'utf8',
       )
+      expect(await app.queries.getRecoveryStatus.execute(CONTEXT)).toEqual({
+        pending: null,
+        failed: [],
+        operation: null,
+      })
+      expect(await built.applyDue()).toBe('none')
+      expect(existsSync(directory)).toBe(false)
 
-      expect(() => app.queries.getRecoveryStatus.execute(CONTEXT)).not.toThrow()
-      expect(app.queries.getRecoveryStatus.execute(CONTEXT).pending).toBeNull()
+      // 操作日志是原子改写的（临时文件 + rename）；它读不懂只可能是外力。面板照常可用、把它列进失败清单
+      // （W8 ⑤ 的承诺：取消按钮所在的面板不能 500），启动则拒绝服务（恢复状态未知）。
+      const staged = await app.commands.stageRestore.execute(
+        CONTEXT,
+        stageInput(goodArtifact(built)),
+      )
+      writeFileSync(
+        join(restoreOperationsRoot(built.appHome), staged.operationId, 'operation.json'),
+        '{"payload":',
+      )
+      const status = await app.queries.getRecoveryStatus.execute(CONTEXT)
+      expect(status.pending).toBeNull()
+      expect(status.operation).toBeNull()
+      expect(status.failed.at(-1)).toMatchObject({
+        dir: restoreOperationsRoot(built.appHome),
+        failedAt: null,
+      })
+      expect(status.failed.at(-1)?.error).toContain('unreadable')
+      await expect(built.applyDue()).rejects.toMatchObject({ code: 'restore-operation-corrupt' })
     })
 
-    test('⑥ 失败的还原被隔离下来，按时间倒序列给用户，带上失败原因', () => {
-      const { harness, app } = fresh()
+    test('⑥ 旧格式失败件按时间倒序列给用户，带上失败原因', async () => {
+      const { harness: built, app } = fresh()
       for (const [failedAt, message] of [
         [100, 'older failure'],
         [200, 'newer failure'],
       ] as const) {
-        const quarantine = join(harness.appHome, `${provider.pendingDirectory}.failed-${failedAt}`)
+        const quarantine = join(built.appHome, `${provider.pendingDirectory}.failed-${failedAt}`)
         mkdirSync(quarantine, { recursive: true })
         writeFileSync(join(quarantine, 'error.txt'), `${message}\n`, 'utf8')
       }
 
-      const failed = app.queries.getRecoveryStatus.execute(CONTEXT).failed
+      const failed = (await app.queries.getRecoveryStatus.execute(CONTEXT)).failed
       expect(failed.map((entry) => [entry.failedAt, entry.error])).toEqual([
         [200, 'newer failure'],
         [100, 'older failure'],
@@ -366,27 +468,24 @@ for (const provider of PROVIDERS) {
       expect(receipt.contents).toEqual({ workflows: 0, skills: 0, db: true, config: true })
     })
 
-    test('⑧ 隔离目录不会串到另一个 provider 的清单里', () => {
-      // 两侧的隔离目录同住 appHome。`.restore-pending.failed-` 是
-      // `.restore-pending-postgresql.failed-` 的前缀邻居，判据一旦写松就会互相认领，
-      // 用户会在 SQLite 实例上看到 PG 的失败记录（反之亦然）。
-      const { harness, app } = fresh()
-      const foreign = PROVIDERS.find((entry) => entry.name !== provider.name)!
+    test('⑧ 两族旧格式隔离目录都属于本家目录，一并列出、各指自己的目录；名字只是相近的目录不算', async () => {
+      const { harness: built, app } = fresh()
       for (const entry of PROVIDERS) {
-        const quarantine = join(harness.appHome, `${entry.pendingDirectory}.failed-300`)
+        const quarantine = join(built.appHome, `${entry.pendingDirectory}.failed-300`)
         mkdirSync(quarantine, { recursive: true })
         writeFileSync(join(quarantine, 'error.txt'), `${entry.name} boom\n`, 'utf8')
       }
+      // `.restore-pending` 是 `.restore-pending-postgresql` 的子串：判据要按整段目录名比，不是包含关系。
+      const stranger = join(built.appHome, '.restore-pending-other.failed-300')
+      mkdirSync(stranger, { recursive: true })
+      writeFileSync(join(stranger, 'error.txt'), 'not ours\n', 'utf8')
 
-      const failed = app.queries.getRecoveryStatus.execute(CONTEXT).failed
-      expect(failed.map((entry) => entry.error)).toEqual([`${provider.name} boom`])
-      // 目录路径也要逐条对准自己那一侧——`.restore-pending` 是
-      // `.restore-pending-postgresql` 的**子串**，所以这里比的是整段目录名，不是包含关系。
-      expect(failed.map((entry) => entry.dir)).toEqual([
-        join(harness.appHome, `${provider.pendingDirectory}.failed-300`),
-      ])
-      expect(failed.map((entry) => entry.dir)).not.toContain(
-        join(harness.appHome, `${foreign.pendingDirectory}.failed-300`),
+      const failed = (await app.queries.getRecoveryStatus.execute(CONTEXT)).failed
+      expect(failed.map((entry) => entry.error).sort()).toEqual(['postgresql boom', 'sqlite boom'])
+      expect(failed.map((entry) => entry.dir).sort()).toEqual(
+        PROVIDERS.map((entry) =>
+          join(built.appHome, `${entry.pendingDirectory}.failed-300`),
+        ).sort(),
       )
     })
 

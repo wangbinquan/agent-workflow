@@ -532,13 +532,29 @@ describeEachProvider('RFC-714 A — mission drives under a provider switch freez
         async () => (await readTaskFixtures(world.db))[0]?.status === 'done',
         'task completion',
       )
+      // The action's terminal watch polls (about once a second): when it sees the task end, the observer records the
+      // execution's hint and drives the (terminal) mission, which consumes it. Let that settle before recording the
+      // sweeps — under load it otherwise lands inside the recording window, a write that is the observer's, not the
+      // sweep's (seen once on PostgreSQL during RFC-715's centralized verification).
+      await waitFor(async () => {
+        const hints = await hintsOf(world.db, missionId)
+        return (
+          hints.some((hint) => hint.source === 'agent-execution' && hint.consumedAt !== null) &&
+          Object.keys(app.work.control.inFlight()).length === 0
+        )
+      }, 'terminal observation')
       for (let pass = 0; pass < 2; pass += 1) {
         const quiet = harness.recordStatements()
         expect((await app.automation.sweepWakes()).reconciled).toBe(0)
         quiet.stop()
+        // The recorder sees the whole database: task execution may still close its launch intent in this window. The
+        // sweep's own effect is on the development-automation tables (driving the canceled mission would consume its
+        // hints there), so the oracle is those writes (seen once on PostgreSQL in RFC-715's centralized verification).
         expect(
-          quiet.statements.filter((statement) =>
-            /^(begin|insert|update|delete)\b/i.test(statement.sql.trim()),
+          quiet.statements.filter(
+            (statement) =>
+              /^(insert|update|delete)\b/i.test(statement.sql.trim()) &&
+              /"development_/.test(statement.sql),
           ),
         ).toEqual([])
       }

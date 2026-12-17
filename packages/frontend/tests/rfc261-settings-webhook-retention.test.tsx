@@ -58,7 +58,7 @@ beforeEach(async () => {
       }
       // BackupCard（GcTab 内嵌）解构 data.failed[0]，兜底 '{}' 会炸渲染树
       if (s.includes('/api/restore/pending')) {
-        return new Response(JSON.stringify({ pending: null, failed: [] }), {
+        return new Response(JSON.stringify({ pending: null, failed: [], operation: null }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })

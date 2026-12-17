@@ -1,6 +1,8 @@
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
 import { retainedSqlitePath } from '@/platform/persistence/databaseProviderRuntime'
 import { settleEpochSwitchBeforePointerReplacement } from './epochSwitch/pointerReplacement'
+import { assertNoConflictingPhysicalOperation } from '../application/physicalOperations'
+import { createFilePhysicalOperationsView } from './local/filePhysicalOperationsView'
 import { dirname } from 'node:path'
 import { supportsProviderMove } from '@/platform/persistence/migrationSupport'
 // RFC-349 — production coordinator for the durable one-click operation. It is
@@ -767,6 +769,15 @@ export function createDatabaseMigrationCoordinator(
         appHome: dirname(options.generationPointerPath),
         env: options.env,
         schemaHistory: options.schemaHistory,
+      })
+      // RFC-715: one physical recovery operation at a time — a staged or interrupted restore refuses a new move
+      // (it used to be applied over the move at the next boot, research M13).
+      await assertNoConflictingPhysicalOperation({
+        kind: 'provider-move',
+        view: createFilePhysicalOperationsView({
+          appHome: dirname(options.generationPointerPath),
+          restores: true,
+        }),
       })
       const generation = liveGeneration().payload
       // A successful cutover changes the live provider. Replay the operation

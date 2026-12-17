@@ -33,9 +33,9 @@ export interface SystemOperationQueries {
 }
 
 export interface CancelStagedRestoreCommand {
-  execute(context: CommandContext): CancelStagedRestoreResult
+  execute(context: CommandContext): Promise<CancelStagedRestoreResult>
 }
 
 export interface GetRecoveryStatusQuery {
-  execute(context: QueryContext): RecoveryStatusView
+  execute(context: QueryContext): Promise<RecoveryStatusView>
 }

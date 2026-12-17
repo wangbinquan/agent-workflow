@@ -11,7 +11,7 @@ import { hostedDatabaseGeneration } from '@/platform/persistence/generationValid
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 import { loadPostgresqlMigrationHistory } from '@/platform/persistence/schema/history/logicalHistory'
-import type { HostedRestoreNormalizationParticipant } from '../../application/ports/hostedRestoreNormalization'
+import type { RestoreNormalizationParticipant } from '../../application/ports/restoreNormalization'
 import { parseHostedBackupReference } from './databaseBackupFormat'
 import { restoreHostedDatabaseInstallation } from './databaseRestoreInstallation'
 import { verifyHostedDatabaseRestore } from './databaseRestoreVerification'
@@ -29,7 +29,7 @@ interface RestoreEnvironmentInput {
 export async function restoreCrewStationDatabaseFromEnvironment(
   input: RestoreEnvironmentInput & {
     /** Owner participants, composed by bootstrap (`composeCrewStationRestoreNormalization`). */
-    readonly normalization?: readonly HostedRestoreNormalizationParticipant[]
+    readonly normalization?: readonly RestoreNormalizationParticipant[]
     /** RFC-545: the live schema the restored database's client is built with. */
     readonly liveSchema: RuntimeSchemaBinding
   },

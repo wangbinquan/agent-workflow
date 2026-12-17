@@ -47,7 +47,7 @@ import {
   createHostedObjectPublications,
   hostedPublicationId,
 } from '@/platform/content/infrastructure/hostedObjectPublications'
-import { createHostedRestoreTaskNormalization } from '@/modules/task-execution/infrastructure/hostedRestoreNormalization'
+import { createRestoreTaskNormalization } from '@/modules/task-execution/infrastructure/restoreNormalization'
 import { hostedDatabaseGeneration } from '@/platform/persistence/generationValidation'
 import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
@@ -247,7 +247,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
               operationId: generation.operationId!,
             },
             objects: fixture.objects,
-            normalization: [createHostedRestoreTaskNormalization()],
+            normalization: [createRestoreTaskNormalization()],
             async openTarget(options) {
               targetOpens += 1
               return await openPostgresqlLogicalTarget(options)
@@ -291,7 +291,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
         plan,
         generation: { generationId: generation.generationId, operationId: generation.operationId! },
         objects: fixture.objects,
-        normalization: [createHostedRestoreTaskNormalization()],
+        normalization: [createRestoreTaskNormalization()],
       }
       await expect(
         restoreHostedDatabaseInstallation({

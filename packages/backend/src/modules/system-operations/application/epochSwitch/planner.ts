@@ -1,3 +1,4 @@
+import { assertNoConflictingPhysicalOperation } from '../physicalOperations'
 import {
   directUpgradePlanEstimates,
   estimateDirectUpgradeCapacity,
@@ -91,6 +92,12 @@ export async function discoverEpochOperation(
   })
   const discoveryLock = await deps.journal.lockOperation('dbm_e2_discovery')
   try {
+    // RFC-715: an open restore operation (staged or interrupted) refuses a new switch, `restore-backup` included.
+    if (deps.physicalOperations)
+      await assertNoConflictingPhysicalOperation({
+        kind: 'epoch-switch',
+        view: deps.physicalOperations,
+      })
     const installation = await deps.installation()
     if (installation.facts.rfc349Operation)
       throw new EpochSwitchError(`v3-rfc349-in-flight:${installation.facts.rfc349Operation}`, {

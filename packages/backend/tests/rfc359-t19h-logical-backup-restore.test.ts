@@ -6,6 +6,10 @@
 // old rows are re-encoded into the head tables and the added tables restore empty, also into a real
 // PostgreSQL head. While the history held a single version the root *was* the head, so this file
 // never exercised that bridge. The native provider round trips stay on the head.
+//
+// RFC-715: the two real PostgreSQL restores run through the restore operation (the provider-restore wrapper is gone):
+// a cold restore into an emptied database from a new home, which installs a NEW generation id (`dbg_restore_<h>`) and
+// leaves the backup's own generation retired lineage — the generation id of the live installation is never reused.
 import { persistenceHead, persistenceHistory } from '@/bootstrap/persistenceHead'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
@@ -30,7 +34,11 @@ import {
   inspectPortableDatabaseBackup,
   restorePortableDatabaseBackup,
 } from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
-import { restorePostgresqlProviderBackup } from '@/modules/system-operations/infrastructure/postgresqlProviderRestore'
+import { restoreOperationsForTest } from './helpers/restoreOperations'
+import {
+  readGenerationPointerV2,
+  writeGenerationPointerV2,
+} from '@/platform/persistence/generationPointerV2'
 import {
   createLogicalTableChunk,
   decodeLogicalRow,
@@ -106,7 +114,11 @@ function fileTree(root: string): Readonly<Record<string, string>> {
   return files
 }
 
-async function nativeArtifact(version: 'root' | 'head' = 'root') {
+// RFC-715: `running` leaves the backed-up task and its run mid-flight, for the owners' restore normalization.
+async function nativeArtifact(
+  version: 'root' | 'head' = 'root',
+  taskState: 'done' | 'running' = 'done',
+) {
   const contract = version === 'root' ? history.root.contract : history.head.contract
   const appHome = mkdtempSync(join(tmpdir(), 'rfc359-old-logical-restore-'))
   roots.push(appHome)
@@ -150,16 +162,16 @@ async function nativeArtifact(version: 'root' | 'head' = 'root') {
       worktreePath: '/tmp/task',
       baseBranch: 'main',
       branch: 'task',
-      status: 'done',
+      status: taskState,
       inputs: opaqueInputs,
       startedAt: 41,
-      finishedAt: 42,
+      finishedAt: taskState === 'done' ? 42 : null,
     })
     await nodeRunFixture(db, {
       id: 't19h-old-run',
       taskId: 't19h-restored-task',
       nodeId: 'n',
-      status: 'done',
+      status: taskState,
     })
     sqlite
       .query(
@@ -249,8 +261,8 @@ async function archiveFromPostgresqlSource(
   })
 }
 
-async function protocolBackup() {
-  const fixture = await nativeArtifact()
+async function protocolBackup(taskState: 'done' | 'running' = 'done') {
+  const fixture = await nativeArtifact('root', taskState)
   const source = openSqliteLogicalSource({
     metaTables: persistenceSchemaBinding.history.metaTables,
     path: fixture.sourcePath,
@@ -495,6 +507,58 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
   })
 })
 
+const postgresqlDatabase = (urlEnv: string) =>
+  ({
+    provider: 'postgresql',
+    urlEnv,
+    poolMax: 4,
+    connectTimeoutMs: 10_000,
+    statementTimeoutMs: 60_000,
+    idleTimeoutMs: 30_000,
+  }) as const
+
+/** RFC-715: a home whose pointer names `generationId` in the configured PostgreSQL database (or a new home). */
+function restoreHome(urlEnv: string, generationId?: string): string {
+  const appHome = mkdtempSync(join(tmpdir(), 'rfc715-t19h-restore-home-'))
+  roots.push(appHome)
+  if (generationId !== undefined) {
+    const head = persistenceSchemaBinding.history.head()
+    writeGenerationPointerV2({
+      pointerPath: join(appHome, 'database-generation.json'),
+      payload: {
+        version: 2,
+        schemaEpoch: 2,
+        generationId,
+        provider: 'postgresql',
+        role: 'installed',
+        database: { kind: 'postgresql-target', profileRef: `env:${urlEnv}` },
+        contractDigest: head.contract.contract.digest,
+        planDigest: head.postgresql.digest,
+        operationId: null,
+        manifestDigest: null,
+        activatedAt: 1,
+        previous: null,
+      },
+    })
+  }
+  return appHome
+}
+
+/** RFC-715: a cold restore of `artifactPath` into the configured (emptied) PostgreSQL database. */
+async function restoreThroughOperation(urlEnv: string, artifactPath: string, appHome?: string) {
+  const outcome = await restoreOperationsForTest({
+    appHome: appHome ?? restoreHome(urlEnv),
+    databaseConfig: postgresqlDatabase(urlEnv),
+  }).request({
+    artifactPath,
+    mode: 'cold',
+    options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
+  })
+  expect(outcome.kind).toBe('completed')
+  expect(outcome.operation.payload.status).toBe('verified')
+  return outcome.operation.payload
+}
+
 describe('RFC-359 T19h selected provider restore mechanisms', () => {
   if (providers.includes('sqlite')) {
     test('the native SQLite head supplies unchanged definition bytes and archived evidence', async () => {
@@ -600,18 +664,18 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         const backupDigest = digest(backup.path)
         await pool.unsafe('DROP SCHEMA agent_workflow CASCADE')
         await pool.unsafe('DROP SCHEMA agent_workflow_meta CASCADE')
-        const restored = await restorePostgresqlProviderBackup({
-          schemaHistory: persistenceSchemaBinding.history,
-          headContract: getLogicalSchemaContract(),
-          tarballPath: backup.path,
-          appHome: fixture.appHome,
-          restoreOperationId: restoreOperation,
-          runtime,
-          contract: history.head.contract,
-          plan: history.head.plan,
-          targetGenerationId: restoreGeneration,
-          filesystem: { async apply() {} },
-          now: () => 67,
+        // The installation restores its own backup: its pointer names the generation the backup was taken from
+        // (research M9 — the restored metadata holds that id as retired; activation must use a new one).
+        const home = restoreHome(urlEnv, oldGeneration)
+        const restored = await restoreThroughOperation(urlEnv, backup.path, home)
+        expect(restored.generationId).not.toBe(oldGeneration)
+        const pointer = readGenerationPointerV2(join(home, 'database-generation.json'))
+        expect(pointer.payload).toMatchObject({
+          generationId: restored.generationId,
+          provider: 'postgresql',
+          role: 'installed',
+          operationId: restored.operationId,
+          previous: { generationId: oldGeneration },
         })
         expect(await pool.unsafe('SELECT * FROM agent_workflow.tasks ORDER BY id')).toEqual(oldRows)
         // Native PostgreSQL returns BIGINT as text.
@@ -640,13 +704,22 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         ]) {
           expect(await pool.unsafe(`SELECT * FROM agent_workflow."${table}"`)).toEqual([])
         }
-        expect(restored.receipt).toMatchObject({
-          sourceProvider: 'postgresql',
-          targetProvider: 'postgresql',
-          schemaDigest: history.head.contract.digest,
-          archiveRowsPreserved: 0,
+        // The backup's contract is the head: nothing was bridged; its own generation became retired lineage.
+        expect(restored.staged).toMatchObject({
+          direction: 'same',
+          sourceGenerationId: oldGeneration,
         })
-        expect(restored.envelope.payload.schemaDigest).toBe(history.head.contract.digest)
+        expect(
+          await pool.unsafe(
+            'SELECT state FROM agent_workflow_meta.generations WHERE generation_id = $1',
+            [oldGeneration],
+          ),
+        ).toEqual([{ state: 'retired' }])
+        expect(
+          await pool.unsafe('SELECT kind FROM agent_workflow.recovery_events WHERE id = $1', [
+            `rst_${restored.operationId.slice('dbm_restore_'.length)}`,
+          ]),
+        ).toEqual([{ kind: 'restore' }])
         expect(
           await pool.unsafe(
             'SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND indexname IN ($2, $3) ORDER BY indexname',
@@ -663,7 +736,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         expect(
           await pool.unsafe(
             'SELECT state, contract_digest FROM agent_workflow_meta.generations WHERE generation_id = $1',
-            [restoreGeneration],
+            [restored.generationId],
           ),
         ).toEqual([
           { state: 'active', contract_digest: persistenceHead().contract.contract.digest },
@@ -671,7 +744,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         const taskTable = history.head.contract.tables.find((table) => table.id === 'tasks')!
         const oldTaskTable = fixture.contract.tables.find((table) => table.id === 'tasks')!
         const expectedChunk = createLogicalTableChunk({
-          operationId: restoreOperation,
+          operationId: restored.operationId,
           contract: history.head.contract,
           table: taskTable,
           chunkIndex: 0,
@@ -684,7 +757,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         expect(
           await pool.unsafe(
             "SELECT receipt_digest AS chunk_digest FROM agent_workflow_meta.migration_units WHERE run_id = $1 AND unit_json::jsonb->>'table' = $2 AND rule_id='epoch2/logical-copy'",
-            [restoreOperation, 'tasks'],
+            [restored.operationId, 'tasks'],
           ),
         ).toEqual([{ chunk_digest: expectedChunk.digest }])
         expect(fileTree(fixture.artifactRoot)).toEqual(originalFiles)
@@ -723,21 +796,9 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
       try {
         await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
         await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
-        const restored = await restorePostgresqlProviderBackup({
-          schemaHistory: persistenceSchemaBinding.history,
-          headContract: getLogicalSchemaContract(),
-          tarballPath: fixture.backup.path,
-          appHome: fixture.appHome,
-          restoreOperationId: restoreOperation,
-          runtime,
-          contract: history.head.contract,
-          plan: history.head.plan,
-          targetGenerationId: restoreGeneration,
-          filesystem: { async apply() {} },
-          now: () => 71,
-        })
-        expect(restored.envelope.payload.schemaDigest).toBe(history.root.contract.digest)
-        expect(restored.receipt).toMatchObject({ schemaDigest: history.head.contract.digest })
+        const restored = await restoreThroughOperation(urlEnv, fixture.backup.path)
+        // The backup's contract is the older root: the restore bridged it forward into the head.
+        expect(restored.staged?.direction).toBe('forward')
         expect(
           (await pool.unsafe('SELECT task_id, inputs FROM agent_workflow.task_definitions')).map(
             (row: Record<string, unknown>) => [row.task_id, row.inputs],
@@ -761,11 +822,143 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         expect(
           await pool.unsafe(
             'SELECT state, contract_digest FROM agent_workflow_meta.generations WHERE generation_id = $1',
-            [restoreGeneration],
+            [restored.generationId],
           ),
         ).toEqual([
           { state: 'active', contract_digest: persistenceHead().contract.contract.digest },
         ])
+      } finally {
+        try {
+          await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
+          await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
+        } finally {
+          await runtime.close()
+        }
+      }
+    }, 120_000)
+
+    // RFC-715 (research M8, M16): a staged PostgreSQL restore used to be applied after the boot had installed a fresh
+    // schema into the empty target, so it was always refused. Now the boot's restore step applies it before the
+    // database is prepared; a target that is not empty (another operation's copy) refuses the staging itself.
+    test('RFC-715 a staged restore into the emptied database is applied by the boot step; a non-empty target refuses staging', async () => {
+      const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
+      if (urlEnv === undefined)
+        throw new Error('selected PostgreSQL restore requires the real harness PostgreSQL URL')
+      // The backed-up task was running: the owners' normalization runs for a PostgreSQL restore too (design §0.7).
+      const fixture = await protocolBackup('running')
+      const runtime = createPostgresqlDatabaseRuntime({
+        config: postgresqlDatabase(urlEnv),
+        generationId: restoreGeneration,
+      })
+      const pool = runtime.providerPool()
+      try {
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
+        const home = restoreHome(urlEnv)
+        const operations = restoreOperationsForTest({
+          appHome: home,
+          databaseConfig: postgresqlDatabase(urlEnv),
+        })
+        const staged = await operations.request({
+          artifactPath: fixture.backup.path,
+          mode: 'staged',
+          options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
+        })
+        expect(staged.kind).toBe('accepted')
+        // Accepted only: nothing was written to the target yet.
+        expect(
+          await pool.unsafe(
+            "SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema IN ('agent_workflow','agent_workflow_meta')",
+          ),
+        ).toEqual([{ n: 0 }])
+
+        expect(await operations.applyDue()).toBe('applied')
+        const applied = (await operations.status()).operation!.payload
+        expect(applied).toMatchObject({
+          operationId: staged.operation.payload.operationId,
+          mode: 'staged',
+          status: 'verified',
+          result: { cleaned: true },
+        })
+        expect(
+          await pool.unsafe(
+            "SELECT generation_id FROM agent_workflow_meta.generations WHERE state = 'active'",
+          ),
+        ).toEqual([{ generation_id: applied.generationId }])
+        expect(
+          (await pool.unsafe('SELECT id FROM agent_workflow.tasks')).map(
+            (row: Record<string, unknown>) => row.id,
+          ),
+        ).toEqual(['t19h-restored-task'])
+        expect(
+          await pool.unsafe(
+            'SELECT status, auto_recovery_suspended AS suspended FROM agent_workflow.tasks',
+          ),
+        ).toEqual([{ status: 'interrupted', suspended: true }])
+        expect(await pool.unsafe('SELECT status FROM agent_workflow.node_runs')).toEqual([
+          { status: 'interrupted' },
+        ])
+        expect(
+          readGenerationPointerV2(join(home, 'database-generation.json')).payload,
+        ).toMatchObject({
+          generationId: applied.generationId,
+          operationId: applied.operationId,
+          previous: null,
+        })
+        // The next boot has nothing due (the verified restore is never applied again — research M18).
+        expect(await operations.applyDue()).toBe('none')
+
+        // Another home staging another backup into the now non-empty target is refused at the door.
+        const other = await nativeArtifact('head')
+        const otherBackup = await (async () => {
+          const source = openSqliteLogicalSource({
+            metaTables: persistenceSchemaBinding.history.metaTables,
+            path: other.sourcePath,
+            contract: other.contract,
+          })
+          try {
+            const snapshot = await source.preflight()
+            return await archiveFromPostgresqlSource(
+              other,
+              {
+                provider: 'postgresql',
+                assertUnchanged: () => source.assertUnchanged(snapshot),
+                readChunk: (table, afterKey, limit) => source.readChunk(table, afterKey, limit),
+                readMetadata: () => source.readMetadata!(),
+              },
+              snapshot.tableRows,
+            )
+          } finally {
+            await source.close()
+          }
+        })()
+        const otherHome = restoreHome(urlEnv)
+        let refusal: unknown
+        try {
+          await restoreOperationsForTest({
+            appHome: otherHome,
+            databaseConfig: postgresqlDatabase(urlEnv),
+          }).request({
+            artifactPath: otherBackup.path,
+            mode: 'staged',
+            options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
+          })
+        } catch (error) {
+          refusal = error
+        }
+        expect(refusal).toMatchObject({
+          code: 'postgresql-restore-target-not-empty',
+          category: 'conflict',
+        })
+        expect((refusal as Error).message).toContain('switch the profile to an empty target')
+        expect(
+          (
+            await restoreOperationsForTest({
+              appHome: otherHome,
+              databaseConfig: postgresqlDatabase(urlEnv),
+            }).status()
+          ).operation,
+        ).toBeNull()
       } finally {
         try {
           await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')

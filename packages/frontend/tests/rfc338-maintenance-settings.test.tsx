@@ -82,7 +82,8 @@ beforeEach(async () => {
         configPuts.push(body)
         return json({ ...DEFAULT_CONFIG, ...body })
       }
-      if (path.includes('/api/restore/pending')) return json({ pending: null, failed: [] })
+      if (path.includes('/api/restore/pending'))
+        return json({ pending: null, failed: [], operation: null })
       if (path.includes('/api/maintenance/disk')) {
         return json({ items: [], dbFreelistBytes: 0, dbFileBytes: 0 })
       }

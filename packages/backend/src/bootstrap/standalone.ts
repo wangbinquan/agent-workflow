@@ -97,6 +97,7 @@ import {
 import type { DeploymentProfile, DeploymentSelections } from './deploymentProfile'
 import { runAutoUpgradeChild } from './autoUpgradeChild'
 import { composeLocalDaemonDatabaseInstallation } from '@/modules/system-operations/composition/daemonDatabaseInstallation'
+import { composeRestoreDrivers } from './restoreDrivers'
 
 /**
  * RFC-431: every selection a standalone daemon makes, rooted at `appHome`. The hosted capabilities are stated as
@@ -221,6 +222,7 @@ export function standaloneSelections(input: { readonly appHome: string }): Deplo
     databaseInstallation: composeLocalDaemonDatabaseInstallation({
       appHome,
       runAutoUpgrade: runAutoUpgradeChild,
+      restore: composeRestoreDrivers(),
     }),
   }
 }

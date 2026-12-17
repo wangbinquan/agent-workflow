@@ -202,6 +202,9 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc714-live-write-horizon\.integration\.test\.ts$/,
   // RFC-714: instant rollback after a real switch on a real daemon (a pure-PostgreSQL gated suite).
   /^packages\/backend\/tests\/rfc714-real-daemon-rollback\.integration\.test\.ts$/,
+  // RFC-715: the standalone PostgreSQL restore killed at every phase boundary on real processes (a pure-PostgreSQL
+  // gated suite).
+  /^packages\/backend\/tests\/rfc715-restore-kill-matrix-postgresql\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-t19h-postgresql-migration-sequence\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-w8-migrator-conformance\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-w8-logical-source-conformance\.test\.ts$/,

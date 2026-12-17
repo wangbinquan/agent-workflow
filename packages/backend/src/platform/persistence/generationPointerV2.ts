@@ -3,6 +3,7 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
+  linkSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -152,11 +153,33 @@ export function restorePreviousPointerBytes(input: {
   }
 }
 
-/** Retain pointer bytes before activation so a failed move can restore exact authority. */
+/**
+ * Retain pointer bytes before activation so a failed move or restore can restore exact authority. Write-once and
+ * durable before it becomes visible (RFC-715: the copy used to be written in place without fsync, so a crash could
+ * leave a truncated retained pointer that every later call then kept): flushed temporary file, hard link to the final
+ * name, directory fsync.
+ */
 export function retainGenerationPointer(pointerPath: string, operationId: string): void {
-  const retained = join(dirname(pointerPath), `.${operationId}-previous-pointer.json`)
-  if (!existsSync(retained) && existsSync(pointerPath)) {
-    writeFileSync(retained, readFileSync(pointerPath), { flag: 'wx' })
+  const directory = dirname(pointerPath)
+  const retained = join(directory, `.${operationId}-previous-pointer.json`)
+  if (existsSync(retained) || !existsSync(pointerPath)) return
+  const temporary = `${retained}.${crypto.randomUUID()}.tmp`
+  writeFileSync(temporary, readFileSync(pointerPath), { flag: 'wx' })
+  try {
+    const descriptor = openSync(temporary, 'r+')
+    try {
+      fsyncSync(descriptor)
+    } finally {
+      closeSync(descriptor)
+    }
+    try {
+      linkSync(temporary, retained)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+    syncDirectory(directory)
+  } finally {
+    if (existsSync(temporary)) unlinkSync(temporary)
   }
 }
 export function restoreRetainedGenerationPointer(pointerPath: string, operationId: string): void {

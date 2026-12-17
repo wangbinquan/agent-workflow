@@ -2044,14 +2044,8 @@
     "port-not-found": {
       "404": 1
     },
-    "postgresql-restore-generation-mismatch": {
-      "409": 1
-    },
-    "postgresql-restore-operation-mismatch": {
-      "409": 1
-    },
     "postgresql-restore-target-not-empty": {
-      "409": 1
+      "409": 2
     },
     "probe-not-found": {
       "404": 1
@@ -2298,9 +2292,6 @@
     },
     "resource-rename-owner-only": {
       "403": 1
-    },
-    "restore-already-pending": {
-      "409": 2
     },
     "resume-command-conflict": {
       "409": 5

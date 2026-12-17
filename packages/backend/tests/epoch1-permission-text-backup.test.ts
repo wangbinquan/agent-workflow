@@ -3,9 +3,11 @@ import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/co
 import { migratePostgresqlSchema } from '@/platform/persistence/migration/legacy/postgresqlMigrator'
 import { installFrozenSqlite } from './helpers/rfc395V1Harness'
 // AF-D21: live epoch-2 backup/restore, plus a released epoch-1 artifact as converter input.
+// RFC-715: the live restore runs through the restore operation on both providers (a new SQLite generation directory;
+// a new PostgreSQL generation id in the emptied target, the pointer switched once).
 import { expect, test } from 'bun:test'
 import { ensureMinDefaultTimeout } from './helpers/minDefaultTimeout'
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -17,16 +19,16 @@ import { runConversion } from '@/platform/persistence/migration/conversion/engin
 import { openFrozenSource } from '@/platform/persistence/migration/freeze/sourceAccess'
 import { unpackOldEpochBackup } from '@/platform/persistence/migration/freeze/oldEpochBackup'
 import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
-import { restoreBackup } from '@/platform/persistence/sqlite/systemProviderRestore'
 import { createPostgresqlProviderBackup } from '@/modules/system-operations/infrastructure/postgresqlProviderBackup'
-import { restorePostgresqlProviderBackup } from '@/modules/system-operations/infrastructure/postgresqlProviderRestore'
 import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
-import { createPostgresqlProviderRestoreApplicationAssets } from '@/modules/system-operations/infrastructure/postgresqlProviderRestoreApplicationAssets'
-import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import {
+  readGenerationPointerV2,
+  writeGenerationPointerV2,
+} from '@/platform/persistence/generationPointerV2'
+import { coldRestoreForTest } from './helpers/restoreOperations'
+import { liveSqlitePath } from './helpers/restoreLiveHome'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { openDb } from '@/db/client'
@@ -62,16 +64,13 @@ describeEachProvider(
             db: source.db,
             appHome: home,
           })
-          const appHome = join(home, 'restored'),
-            dbPath = join(appHome, 'db.sqlite')
-          await restoreBackup(backup.path, {
+          const appHome = join(home, 'restored')
+          await coldRestoreForTest(backup.path, {
             schemaHistory: persistenceSchemaBinding.history,
-            contract: getLogicalSchemaContract(),
             appHome,
-            dbPath,
             noSafetyBackup: true,
           })
-          const restored = openDb({ path: dbPath })
+          const restored = openDb({ path: liveSqlitePath(appHome) })
           try {
             expect(
               restored.$client.query('SELECT permission FROM user_permission_grants').all(),
@@ -113,36 +112,36 @@ describeEachProvider(
           if (target.provider !== 'postgresql') throw new Error('target provider mismatch')
           await h.database(1).executeFixtureDdl('DROP SCHEMA agent_workflow CASCADE')
           await h.database(1).executeFixtureDdl('DROP SCHEMA agent_workflow_meta CASCADE')
-          const generationId = 'dbg_permission_restored'
-          const runtime = { ...target.runtime, generationId }
-          const db = createPostgresqlDatabaseClient(runtime, {
-            liveSchema: persistenceSchemaBinding,
-          })
+          // The restore targets the configured (emptied) database through its profile: the second harness database
+          // is named in the environment the restore reads.
+          const [{ name }] = (await target.runtime
+            .providerPool()
+            .unsafe('SELECT current_database() AS name')) as [{ name: string }]
+          const url = new URL(process.env[target.databaseConfig.urlEnv] ?? '')
+          url.pathname = `/${name}`
           const appHome = join(home, 'restored')
-          mkdirSync(appHome)
-          await restorePostgresqlProviderBackup({
+          const restored = await coldRestoreForTest(backup.path, {
             schemaHistory: persistenceSchemaBinding.history,
-            headContract: getLogicalSchemaContract(),
-            contract: getLogicalSchemaContract(),
-            plan: buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {
-              schemaHistory: persistenceSchemaBinding.history,
-            }),
-            runtime,
-            targetGenerationId: generationId,
-            tarballPath: backup.path,
             appHome,
-            restoreOperationId: 'dbm_permission_restored',
-            filesystem: createPostgresqlProviderRestoreApplicationAssets({
-              db,
-              appHome,
-              databaseConfig: target.databaseConfig,
-            }),
+            databaseConfig: target.databaseConfig,
+            env: { ...process.env, [target.databaseConfig.urlEnv]: url.toString() },
+            noSafetyBackup: true,
           })
           expect(
-            await runtime
+            await target.runtime
               .providerPool()
               .unsafe('SELECT permission FROM agent_workflow.user_permission_grants'),
           ).toEqual([{ permission }])
+          // RFC-715: the restored target serves a NEW generation id, and the new home's pointer names it.
+          const pointer = readGenerationPointerV2(join(appHome, 'database-generation.json'))
+          expect(pointer.payload.generationId).toBe(restored.operation.payload.generationId)
+          expect(
+            await target.runtime
+              .providerPool()
+              .unsafe(
+                "SELECT generation_id FROM agent_workflow_meta.generations WHERE state = 'active'",
+              ),
+          ).toEqual([{ generation_id: restored.operation.payload.generationId }])
         }
       } finally {
         rmSync(home, { recursive: true, force: true })

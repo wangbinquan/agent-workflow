@@ -51,10 +51,10 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
   'source-control/composition.ts': [['new WeakMap', 'memo']],
   // RFC-622: the commit binder (its three in-process `option` defaults, RFC-527 design §6 trade-off 1) moved out of
   // composition into source-control's application.
+  // RFC-715: the legacy SQLite `dbPath ?? join(appHome, 'db.sqlite')` fallback left with the in-place restore.
   'system-operations/composition.ts': [
     ['Object.freeze', 'injected'],
     ['buildPostgresqlSchemaPlan', 'pure'],
-    ['join', 'path'],
     ['join', 'path'],
     ['join', 'path'],
     ['repositoryBackupPreparationFactory', 'injected'],

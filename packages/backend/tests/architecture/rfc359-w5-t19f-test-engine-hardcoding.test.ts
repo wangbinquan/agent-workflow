@@ -95,6 +95,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-626 design §7: writes the overlay of a matrix seed into the released SQLite file it was built
   // into (the PostgreSQL lane receives the same seed through the released bridge).
   'helpers/releaseUpgrade/rfc626.ts: 1', // real-file-database
+  // RFC-715: the SQLite restore installs a new generation directory; the helper reads the published file the pointer names.
+  'helpers/restoreLiveHome.ts: 1', // real-file-database
   'helpers/rfc349PostgresqlHostedEvidence.ts: 2', // real-file-database
   'helpers/rfc370SqliteAffectedRowsCases.ts: 1', // sqlite-only-primitive
   'helpers/rfc395FixtureGeneration.ts: 1', // real-file-database; moved from rfc395R2Harness.ts (CI round 1 fixture snapshots)
@@ -378,6 +380,10 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // RFC-704 T1e: direct bun:sqlite handles verify on-disk prepared soak DB cache files and
   // SQLite-only active-generation fence re-stamping (`aw_meta_generations` / `aw_meta_first_write`).
   'rfc704-ci-wave4-consolidation.test.ts: 2', // real-file-database
+  // RFC-715: the SQLite restore mechanism itself (new generation directory, pointer switch, rollback window) is read on
+  // the restored file; the PostgreSQL mechanism has its own real-server suites (kill matrix, t19h).
+  'rfc715-restore-kill-matrix.integration.test.ts: 1', // real-file-database
+  'rfc715-restore-operation-sqlite.test.ts: 4', // real-file-database
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine

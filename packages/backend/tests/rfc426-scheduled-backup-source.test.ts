@@ -4,6 +4,8 @@
 // preparation step). The PostgreSQL side — hosted platform backup, local coordinator, the scheduled kind reaching the
 // provider backup — is locked next to its fixtures in `rfc349-postgresql-system-operations-composition`,
 // `rfc349-postgresql-admin-backup` and `rfc349-postgresql-provider-backup`.
+// RFC-715: the SQLite adapter is backup-only (`createLegacyPlatformBackupAdapter`); its restore half became the restore
+// operation coordinator, so the adapter no longer takes restore inputs (artifacts, lock / database paths, migrations).
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,8 +14,7 @@ import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/
 import { openDb } from '@/db/client'
 import { composeSystemOperations } from '@/modules/system-operations/composition'
 import type { AdminBackupReceipt } from '@/modules/system-operations/domain/backup'
-import { createLegacyPlatformRecoveryAdapter } from '@/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
-import type { RestoreArtifactPathResolver } from '@/modules/system-operations/infrastructure/restoreArtifactIngress'
+import { createLegacyPlatformBackupAdapter } from '@/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
 import type { BackupOptions } from '@/platform/persistence/sqlite/systemProviderBackup'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { extractTarGz } from '@/platform/persistence/archive'
@@ -39,18 +40,13 @@ describe('RFC-426 SQLite: the scheduled backup stays an in-process snapshot', ()
     const calls: BackupOptions[] = []
     let prepared = 0
     const db = {} as BackupOptions['db']
-    const adapter = createLegacyPlatformRecoveryAdapter({
-      schemaHistory: persistenceSchemaBinding.history,
+    const adapter = createLegacyPlatformBackupAdapter({
       contract: getLogicalSchemaContract(),
-      artifacts: {} as RestoreArtifactPathResolver,
       backupResources: () => ({ db }),
       prepareBackup: async () => {
         prepared += 1
       },
       appHome: '/sqlite-home',
-      dbPath: '/sqlite-home/db.sqlite',
-      lockPath: '/sqlite-home/.daemon.lock',
-      resolveRestoreMigrations: async () => '',
       mechanisms: {
         async createBackup(options) {
           calls.push(options)

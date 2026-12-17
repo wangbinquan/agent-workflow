@@ -520,8 +520,8 @@ const GLOBAL_INFRASTRUCTURE: Readonly<
     why: '全库便携备份/恢复的应用资产附件，按原有选择规则导出工作流和工作区。',
   },
   'platform/persistence/sqlite/systemProviderRestore.ts': {
-    tables: ['recoveryEvents', 'skills', 'tasks'],
-    why: '全库恢复入口，重建工作区、核对技能引用并记录恢复回执。',
+    tables: ['skills'],
+    why: 'RFC-715：恢复的用例已归 system-operations（任务归一由 task-execution 的参与方、恢复事件由 system-operations 自己的表记），这里只剩备份包的只读检查：库里有技能行时必须带技能文件载荷。',
   },
   'platform/content/infrastructure/contentStore.ts': {
     tables: ['contentBytes', 'contentObjects', 'contentPublications'],
@@ -634,8 +634,9 @@ describe('RFC-395 II-a A7 part 2 横向全表引用闭合', () => {
   })
   test('陈旧或重复例外均报红，移走债务不能用新路径顶替', () => {
     // RFC-665: the horizontal ledger is empty, so the allowed key the probe drops is a global-infrastructure one.
+    // RFC-715: the restore no longer writes `recovery_events` from platform; the probe uses the key that remains.
     const allowedKey = key({
-      table: 'recoveryEvents',
+      table: 'skills',
       file: 'platform/persistence/sqlite/systemProviderRestore.ts',
     })
     const actual = horizontalTableReferences(units, persistenceSchema.tables).map(key)

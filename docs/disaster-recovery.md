@@ -129,6 +129,7 @@ daemon 每次启动都会对 pointer 选中的 SQLite 文件跑 `PRAGMA quick_ch
 ```text
 usage: agent-workflow restore <tarball> [--yes] [--stage] [--dry-run]
                               [--no-safety-backup] [--no-migrate] [--skip-integrity-check]
+       agent-workflow restore status | resume <operationId> | rollback <operationId> | cancel
 ```
 
 **冷恢复要求 daemon 已停**（`agent-workflow stop`）。恢复期间进程会持有 daemon 的
@@ -140,29 +141,39 @@ usage: agent-workflow restore <tarball> [--yes] [--stage] [--dry-run]
 - 不带 `--yes` / `--stage`：**只打印恢复计划**（包种类、方向、双方迁移身份）就停下，
   不改任何东西；
 - `--dry-run`：同上，且显式声明 dry-run。这两种只读形态在 daemon 运行中也允许执行；
-- `--yes`：真正执行（**破坏性**，覆盖当前数据）。
+- `--yes`：真正执行（**破坏性**，替换当前数据）。
 
-一次 `--yes` 恢复按以下顺序执行（任何一步拒绝都发生在动到现有数据**之前**）：
+**一次恢复是一份持久的恢复操作**（RFC-715）：`~/.agent-workflow/restore-operations/<operationId>/` 记着它的阶段
+（接受 → 暂存就绪 → 替换 → 验证）、新旧代次与失败细节。操作 id（`dbm_restore_…`）由备份文件的摘要与恢复时的
+数据库代次决定：中途被杀或失败之后**再跑同一条命令就从断点续上**（或 `agent-workflow restore resume <operationId>`）；
+对刚恢复完、还没启动过的安装重复同一份备份，直接打印已有的结果。一次 `--yes` 按以下顺序执行（任何一步拒绝都发生在动到现有数据**之前**）：
 
 1. 解包 + 读 manifest，**版本闸**判定（见 2.1.1）；`downgrade` 直接拒绝。
 2. 合并包内 DB 的 WAL 帧，对包内 DB 跑 `quick_check`——**损坏的备份不会被换入**
    （除非 `--skip-integrity-check`）。
-3. **恢复前安全备份（fail-closed）**：
-   - `backups/pre-restore-<时间戳>.tar.gz` —— 当前 `db.sqlite` 的**原始字节拷贝**
-     （耐损坏，正是为了「当前库已坏」的场景）；
-   - `backups/pre-restore-fs-<时间戳>.tar.gz` —— 当前 `config.json` + `skills/`
-     （这两样会被恢复覆盖 / 删除重建，且 skills 的事实源就是文件系统）。
-   - **安全备份失败即中止整个恢复**，当前数据一字节不动。误恢复之后想反悔，就用这两个包
-     再 restore 回来。
-4. 崩溃安全换库：先删当前库的 `-wal`/`-shm`（否则旧 WAL 帧会按页号叠进新库造成静默损坏），
-   再原子 `rename` 换入，再 fsync 目录；恢复完成发布协调的新 v2 generation pointer。
-5. 复原 `config.json` 与 `skills/`（`secret.key`、`token` 不被触碰）。
-6. 前滚迁移到当前二进制（`--no-migrate` 时跳过），随后：
-   - 把所有非终态任务标记 `auto_recovery_suspended`（见 [第 3 节](#3-恢复后的状态)）；
-   - 若备份含 worktrees，则重建磁盘上已缺失的活跃任务 worktree；
-   - 写入一条 `restore` 种类的 recovery_event 审计。
+3. **恢复前安全备份（fail-closed）**：`backups/pre-restore-<时间戳>.tar.gz`（当前库的原始字节拷贝）与
+   `backups/pre-restore-fs-<时间戳>.tar.gz`（当前 `config.json` + `skills/`）；安全备份失败即中止，当前数据一字节不动。
+4. **暂存到一个新代次**：SQLite 在 `databases/<新代次>/` 建好新库并前滚迁移（`--no-migrate` 时跳过）；PostgreSQL 恢复进
+   配置的**空**目标库、激活一个新的代次 id（目标必须为空或只有本操作自己的半成品）。当前代次的库在这一步不被触碰。
+5. **替换**：`config.json` 与 `skills/` 逐步换入（原件停在操作目录里），最后**只切一次**代次指针
+   （`database-generation.json`：新代次、`operationId`、`previous` 指向原代次；原指针字节另存）。
+6. **验证之后才算完成**：按代次围栏打开新库、各表行数与备份相符；然后把恢复回来的非终态任务挂起、执行中断
+   （见 [第 3 节](#3-恢复后的状态)，SQLite 与 PostgreSQL 相同）、若备份含 worktrees 则重建缺失的活跃任务 worktree，
+   并写入一条 `restore` 种类的 recovery_event 审计。
 
-成功后打印方向、是否前滚、安全备份路径与各组件复原情况。
+成功后打印操作 id、新旧代次、方向、是否前滚、安全备份路径与各组件复原情况。
+
+**中断与失败**：替换之前失败，当前代次照常服务（SQLite）；替换之后、验证完成之前失败或被杀，**daemon 拒绝启动**，
+并打印操作 id、失败原因与下一步命令（`restore resume` 续完，SQLite 还可 `restore rollback` 退回）——绝不会服务一个
+恢复了一半的库。PostgreSQL 一旦开始往目标库暂存，失败后也拒绝启动（目标是被清空的库，没有可服务的内容），续完即可。
+
+**退回（仅 SQLite）**：`agent-workflow restore rollback <operationId>` 恢复原指针字节、移回原 `config.json` 与 `skills/`、
+删去新代次目录。可退的时机：恢复还开着时，或验证完成之后、守护进程**还没在新代次上启动过**之前（启动会写库）。
+原代次目录保留到下一次恢复完成，之后删去（磁盘上至多多一份库）。PostgreSQL 的恢复不能退回（目标通常就是被清空的原库），
+续完或恢复另一份备份。
+
+**同一时刻只有一个物理恢复类操作**：恢复开着时（含暂存的），提供方迁移、纪元切换与再一次恢复被拒绝（409，提示
+`restore resume|cancel|rollback`）；提供方迁移开着时（直到 `db migration finalize` 或 `rollback`），恢复被拒绝。
 
 #### 2.1.1 版本闸语义
 
@@ -189,7 +200,7 @@ epoch-1 `_journal.json` 的行数或时间戳判版。
 | flag                     | 适用场景                                                          | 风险                                                                       |
 | ------------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `--no-migrate`           | pre-migration 回滚（先换回旧二进制）；或想保持备份原样再观察      | 库停在旧 schema：**当前（新）二进制起不动它**，必须配套旧二进制使用        |
-| `--no-safety-backup`     | 磁盘空间不足以再放一份安全备份，且你**确定**当前数据可弃          | 误恢复无法反悔——当前 DB / config / skills 的最后状态直接丢失               |
+| `--no-safety-backup`     | 磁盘空间不足以再放一份安全备份，且你**确定**当前数据可弃          | 下一次恢复删去原代次目录之后，当前 DB / config / skills 的最后状态再也找不回 |
 | `--skip-integrity-check` | 唯一的备份 quick_check 不过、但内容大体可读，两害相权取其轻的抢救 | 把明知损坏的库换入线上；该 flag 会贯通到恢复后的首次开库（那道门同样跳过） |
 
 ### 2.2 热暂存恢复（daemon 运行中）：`--stage` / Settings 上传
@@ -199,15 +210,14 @@ daemon 在跑时不能冷换库，改为「**暂存，下次启动时应用**」
 - **CLI**：`agent-workflow restore <tarball> --stage`（daemon 运行中执行是安全的）；
 - **API**：`POST /api/restore`（admin-only，multipart 字段 `file` 上传 tar.gz）；
 - **UI**：Settings 页「从备份恢复…」按钮（走同一 API），成功后显示
-  「已暂存，重启 daemon 生效」。
+  「已暂存，重启 daemon 生效」；有恢复操作开着、失败或刚完成时，Settings 页显示它的操作 id、阶段与下一步命令。
 
-本节用于同 epoch-2 的 SQLite 备份；epoch-1 备份不通过 staging 直接换入。
-三条入口都会先做**完整的入口校验**（与启动时真正应用的校验同深度）：包里必须有
-`db.sqlite`、WAL 可合并、`quick_check` 通过（CLI 可用 `--skip-integrity-check` 越过，
-该选择会随暂存一起生效）、且不是 downgrade。**坏包在门口就被拒绝**，daemon 保持健康——
-不会出现「暂存了个坏包、每次启动都炸」的自锁。
+本节用于同 epoch-2 的备份；epoch-1 备份不通过 staging 直接换入。PostgreSQL 安装只能暂存到**空的**配置库
+（例如 daemon 停着时用 CLI 把配置指向一个空库再 `--stage`）；在运行中的 PostgreSQL daemon 上经 HTTP 暂存会被拒绝
+（活动库非空）。三条入口都会先做**完整的入口校验**（与启动时真正应用的校验同深度）：包里必须有可用的库、WAL 可合并、
+`quick_check` 通过（CLI 可用 `--skip-integrity-check` 越过，该选择会随暂存一起生效）、且不是 downgrade。**坏包在门口就被拒绝**。
 
-校验通过后，包被拷进 `~/.agent-workflow/.restore-pending/`（`staged.tar.gz` + 标记文件）。
+校验通过后，暂存成为一份**接受状态的恢复操作**（`restore-operations/<operationId>/`，含备份包的副本），绑定暂存时的数据库代次。
 **daemon 不会自动重启**——重启它才会生效：
 
 ```bash
@@ -215,34 +225,33 @@ agent-workflow stop && agent-workflow start
 # 或交给 supervisor（见第 5 节）
 ```
 
-下次启动先做安装分类；epoch-1 或未协调切换会先被拒绝。符合条件的暂存恢复在
-**拿到单实例锁之后、打开业务数据库之前**应用（流程同冷恢复，含安全
-备份与前滚），恢复回来的 `config.json` 在同一次启动即生效。应用是严格幂等的：中途崩溃后
-再启动不会重复应用。
+下次启动在**读取安装状态与准备数据库之前**应用它（两个 provider 同一个位置；流程同冷恢复 4～6 步），恢复回来的
+`config.json` 在同一次启动即生效。应用之前代次已被别的操作换过（例如较早的二进制做过迁移），这份暂存按「绑定过期」结束、
+不应用，daemon 照常启动。中途崩溃后再启动从断点续上，**已完成的恢复不会再应用一次**。
 
-**查看 / 取消暂存**（目前仅 API，Settings 界面只有上传入口）：
+**查看 / 取消暂存**：
 
 ```bash
-# 查看：pending = 当前暂存（请求时间 / 包大小 / 附带选项）；failed = 历史失败隔离目录
+agent-workflow restore status        # 在途或最近一次恢复操作：id、阶段、新旧代次、失败细节、可否退回
+agent-workflow restore cancel        # 取消还没开始应用的暂存（daemon 须已停；运行中用下面的 API）
 curl -H "Authorization: Bearer <admin token>" http://127.0.0.1:8720/api/restore/pending
-
-# 取消（解除武装）
 curl -X DELETE -H "Authorization: Bearer <admin token>" http://127.0.0.1:8720/api/restore/pending
 ```
 
-#### 暂存失败的自愈与取证
+PostgreSQL 的暂存一旦开始往目标库写，就不能再取消（取消会留下一个下次启动用不了的非空目标），只能续完。
 
-启动时应用暂存恢复失败（理论上入口校验已挡掉绝大多数；剩余如磁盘满、恢复瞬间的 IO 错）
-**不会砖掉启动**：整个 `.restore-pending/` 会被改名隔离为
+#### 失败、取证与降级
 
-```text
-~/.agent-workflow/.restore-pending.failed-<时间戳>/   # 内含 error.txt（失败原因）+ 原暂存包
-```
+启动时应用暂存的恢复失败，**每次启动重试一次**；仍失败时：SQLite 在替换之前失败——用原库正常启动，操作带着失败留着
+（`restore status` 可见，`restore resume` 重试或 `restore cancel` 放弃）；替换之后失败、或 PostgreSQL 已开始暂存——**拒绝启动**，
+stderr 给出操作 id、失败原因与 `restore resume|rollback` 命令。
 
-然后 daemon 用**未被触碰的原库**正常启动。失败详情通过 `GET /api/restore/pending` 的
-`failed` 数组可见；隔离目录不会自动清理，取证后手工删除即可。只有极端的文件系统级异常
-（连隔离改名都失败）才会拒绝启动，此时 stderr 会给出 `rm -rf ~/.agent-workflow/.restore-pending`
-的手工解除指引。
+RFC-715 之前的二进制留下的暂存（`.restore-pending/`、`.restore-pending-postgresql/`）在升级后的第一次启动被接管：
+暂存之后代次没变的照常应用；之后做过迁移或恢复的、或暂存在纪元 1 安装上的，改名隔离为 `.restore-pending.failed-<时间戳>/`
+（内含 `error.txt`）并在启动日志里说明，不应用。隔离目录不会自动清理，取证后手工删除。
+
+**降级**：恢复操作开着时换回 RFC-715 之前的二进制，它看不见 `restore-operations/`，会按指针服务——可能是一个还没验证的新代次，
+且它写入之后新二进制的验证会失败、只能退回。降级前先把恢复续完或退回。
 
 ### 2.3 epoch-1 备份通过 converter 恢复
 
@@ -291,9 +300,9 @@ epoch-2 PostgreSQL 备份走同 epoch logical restore：目标先安装 native h
 ### 3.1 非终态任务被挂起（mismatch-protect）
 
 恢复回来的任务行是**备份时刻**的，而磁盘上的 worktree 是**当前**的——两者可能已经不符。
-为防止自动恢复循环把一棵**更新的** worktree 静默回滚到**过时的**快照，restore 会把所有
-非终态任务（`running` / `pending` / `awaiting_review` / `awaiting_human` / `interrupted`）
-标记为 `auto_recovery_suspended`：
+为防止自动恢复循环把一棵**更新的** worktree 静默回滚到**过时的**快照，restore（SQLite 与 PostgreSQL 相同，
+由任务执行模块的恢复归一完成）会把仍占着工作树的非终态任务标记为 `auto_recovery_suspended`，并把恢复时刻还在
+运行的节点与任务标记为中断（需要手工 resume）：
 
 - 自动 resume / 自动修复对这些任务**不再生效**；
 - **手工 resume 是知情选择**：resume 会照常把重跑节点回滚到它的 pre-run 快照

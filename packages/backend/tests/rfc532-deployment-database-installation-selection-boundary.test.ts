@@ -8,6 +8,8 @@
 //    `composeSelectedDaemonDatabaseInstallation(system.databaseInstallation)` 给出。
 // ④ 行为：托管的 `admit` 不碰安装端口；单机的 `admit` 在全新的家目录上什么都不起，在 epoch-1 安装上按配置给出指引，或起升级
 //    子进程、重读配置并核对结果。负对照只喂伪造的源码，不碰真实语料。
+// RFC-715：单机安装多交一份恢复驱动（owner 参与方与在用 schema，`composeRestoreDrivers()`）；`admit` 先跑恢复步骤
+//    （`applyDueLocalRestoreOperation`，取代 `applyLocalEpoch2PendingRestore`），它同样只属于两种安装、daemon 文件不导入。
 import { Database } from 'bun:sqlite'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -20,6 +22,7 @@ import {
   composeLocalDaemonDatabaseInstallation,
   composeSelectedDaemonDatabaseInstallation,
 } from '@/modules/system-operations/composition/daemonDatabaseInstallation'
+import { composeRestoreDrivers } from '@/bootstrap/restoreDrivers'
 import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census'
 
 const REPO = resolve(import.meta.dir, '../../..')
@@ -36,7 +39,7 @@ const LOCAL_PATH = new Set([
   'classifyEpochInstallation',
   'autoUpgradeTrigger',
   'epochInstallationGuidance',
-  'applyLocalEpoch2PendingRestore',
+  'applyDueLocalRestoreOperation',
   'prepareDaemonDatabaseProviderForBoot',
 ])
 const EQUALITY = new Set([
@@ -241,7 +244,11 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
 
   test('单机：全新的家目录上不起升级子进程、不重读配置', async () => {
     const runAutoUpgrade = mock(async () => undefined)
-    const installation = composeLocalDaemonDatabaseInstallation({ appHome: home(), runAutoUpgrade })
+    const installation = composeLocalDaemonDatabaseInstallation({
+      appHome: home(),
+      runAutoUpgrade,
+      restore: composeRestoreDrivers(),
+    })
     const { input, read } = admission(true)
     expect(await installation.admit(input)).toBeUndefined()
     expect(runAutoUpgrade).not.toHaveBeenCalled()
@@ -253,6 +260,7 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
     const installation = composeLocalDaemonDatabaseInstallation({
       appHome: epoch1Home(),
       runAutoUpgrade,
+      restore: composeRestoreDrivers(),
     })
     await expect(installation.admit(admission(false).input)).rejects.toThrow(
       'This is an epoch-1 installation; autoEpochMigration is false.',
@@ -265,6 +273,7 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
     const installation = composeLocalDaemonDatabaseInstallation({
       appHome: epoch1Home(),
       runAutoUpgrade,
+      restore: composeRestoreDrivers(),
     })
     const { input, read } = admission(true)
     await expect(installation.admit(input)).rejects.toThrow(

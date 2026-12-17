@@ -300,7 +300,9 @@ export const NAME_BLIND_CAPABILITY_PAIRS: readonly string[] = [
   // RFC-370 v3 V5: the hosted backup coordinator is a third implementation of
   // the same port (CS object archives), selected only by the hosted root.
   'modules/system-operations/application/ports/adminBackupCoordinator.ts:AdminBackupCoordinatorPort: modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter.ts + modules/system-operations/infrastructure/crewstation/databaseBackups.ts modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator.ts — verified by rfc359-w8-system-operations-recovery-conformance.test.ts',
-  'modules/system-operations/application/ports/adminRestoreCoordinator.ts:AdminRestoreCoordinatorPort: modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter.ts + modules/system-operations/infrastructure/postgresqlAdminRestoreCoordinator.ts — verified by rfc359-w8-system-operations-recovery-conformance.test.ts',
+  // RFC-715 (RFC-294 W9-E, first batch) **销账一条**：恢复那一对合一——`AdminRestoreCoordinatorPort` 只剩一个中立实现
+  // （`infrastructure/local/restoreOperationCoordinator.ts`，两个 provider 共用一份恢复操作协议），provider 机制改由
+  // 按名字成对的 `RestoreGenerationAdapter`（`local/sqliteRestoreGeneration.ts` / `postgresqlRestoreGeneration.ts`）承担。
 ]
 
 /**
@@ -311,7 +313,7 @@ export const NAME_BLIND_CAPABILITY_PAIRS: readonly string[] = [
  */
 // RFC-359 AC-1（命名债收尾 §5hj）3 → 2：上一刀那条 `ActiveTaskExecutionParticipant` 撤回
 // （`implementsPort` 的假阳性，见上面那段），回到只剩灾难恢复那两对的真实状态。
-export const NAME_BLIND_PAIR_COUNT = 2
+export const NAME_BLIND_PAIR_COUNT = 1
 
 /** 其中「连一份对拍都没有」的对数。**只降不升**——补一份对拍就减一。 */
 export const NAME_BLIND_UNVERIFIED_COUNT = 0
@@ -411,10 +413,8 @@ describe('RFC-359 W8 —— 能力级成对适配器账本', () => {
         pair.declaredIn.includes('system-operations') &&
         /^Admin(?:Backup|Restore)CoordinatorPort$/.test(pair.port),
     )
-    expect(recovery.map((pair) => pair.port).sort()).toEqual([
-      'AdminBackupCoordinatorPort',
-      'AdminRestoreCoordinatorPort',
-    ])
+    // RFC-715: the restore port has one neutral implementation now; only the backup pair is left.
+    expect(recovery.map((pair) => pair.port).sort()).toEqual(['AdminBackupCoordinatorPort'])
     // 判据不看名字：SQLite 那一侧的文件名里连 `sqlite` 三个字母都没有。
     for (const pair of recovery) {
       expect(pair.sqlite).toEqual([

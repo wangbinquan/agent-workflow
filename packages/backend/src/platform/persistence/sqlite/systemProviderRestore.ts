@@ -1,97 +1,36 @@
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
-import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
-import { atomicScratch } from './atomicScratch'
 import { recordedLiveLogicalContract } from '@/platform/persistence/schema/history/logicalHistory'
 import { admitSqliteHistorySync } from '@/platform/persistence/schema/history/admission'
 import type { SchemaHistoryRuntime } from '../schema/history/runtime'
-import { applyHistoryVersion } from '../schema/history/apply'
-import { writeGenerationPointerV2 } from '../generationPointerV2'
-import { relative } from 'node:path'
-// RFC-213 PR-1a — cold restore (daemon stopped).
+// RFC-213 PR-1a — the SQLite restore mechanisms (daemon stopped).
 //
-// Rehydrates ~/.agent-workflow from a backup tarball produced by createBackup or
-// rawCopyDb. Every mechanism here is a design-gate correction of the v1 draft
-// (design/RFC-213-disaster-recovery/design.md §3, §10 订正账):
+// RFC-715 (RFC-294 W9-E): the restore use case (stage, replacement, generation publication, verification, task
+// suspension, recovery event) moved to System Operations (`modules/system-operations/infrastructure/local/
+// sqliteRestoreGeneration.ts`), which installs every restore as a NEW generation directory and switches the pointer
+// once. What stays here are the neutral archive / file checks every restore path shares (design-gate corrections of
+// the RFC-213 v1 draft, design/RFC-213-disaster-recovery/design.md §3, §10 订正账):
 //
-//   - safety backup = rawCopyDb (byte copy), NOT createBackup — the current DB
-//     may be the corrupt one being restored away from;
-//   - version gate = MIGRATION IDENTITY (created_at vs _journal.json `when`),
-//     NOT a .sql count (which is 0 in the single-binary);
-//   - crash-safe swap = delete -wal/-shm FIRST, then rename, then fsync — else a
-//     stale WAL replays onto the new DB and silently corrupts it;
-//   - pre-migration backups are binary-pinned: forward-rolling one onto a
-//     different binary just re-runs the migration that broke it.
+//   - version gate = MIGRATION IDENTITY (the recorded epoch-2 history version), never a file count;
+//   - the incoming DB's WAL is consolidated and quick_checked before anything is replaced;
+//   - the raw database and the logical payload of a v2 archive must agree;
+//   - an old DB and its name-keyed skills tree are one restore generation (RFC-223 PR-5).
 
-// System Operations SQLite generation-safe restore adapter. Restore orchestration
-// selects this mechanism only for a verified SQLite target.
-
-import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { LIVE_WORKTREE_TASK_STATUSES } from '@agent-workflow/shared'
 import { Database } from 'bun:sqlite'
-import {
-  cpSync,
-  existsSync,
-  fsyncSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  closeSync,
-  renameSync,
-  rmSync,
-  unlinkSync,
-} from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
-import { openDb, type DbClient } from '@/db/client'
+import { cpSync, existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { quickCheckDbFile } from '@/db/integrity'
-import { bumpRecoveryCounter } from '@/platform/health/recoveryCounters'
 import { extractTarGz, tarGz } from '@/platform/persistence/archive'
-import { createLogger } from '@/platform/logging/logger'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 import { readLogicalDatabaseBackupEnvelope } from '@/platform/persistence/logicalDatabaseExport'
 import { verifyLogicalDatabaseSourceMatchesArtifact } from '@/platform/persistence/logicalDatabaseRestore'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { type BackupManifest, currentAppVersion, readManifest } from './systemBackupManifest'
-import { rawCopyDb } from '@/platform/persistence/sqlite/rawDbSnapshot'
-import { reconstructWorktrees } from '@/platform/persistence/portableApplicationAssets'
-import { ulid } from 'ulid'
-
-const log = createLogger('restore')
+import { type BackupManifest, readManifest } from './systemBackupManifest'
 
 /** The restore path owns the newly opened SQLite generation itself, so its
  * recovery audit lands through the same provider transaction mechanism before
  * that handle closes. Business services never receive this DbClient. */
-async function recordSqliteRestoreRecoveryEvent(
-  db: DbClient,
-  input: {
-    readonly reason: string
-    readonly after: Readonly<Record<string, unknown>>
-    readonly now: number
-  },
-): Promise<void> {
-  bumpRecoveryCounter('restore')
-  try {
-    const { recoveryEvents } = tablesOf(db)
-    await insertOne(db, recoveryEvents, {
-      id: ulid(),
-      taskId: null,
-      nodeRunId: null,
-      actor: 'system',
-      kind: 'restore',
-      reason: input.reason,
-      beforeJson: null,
-      afterJson: JSON.stringify(input.after),
-      createdAt: input.now,
-    })
-  } catch (error) {
-    log.warn('restore recovery audit dropped', {
-      error: error instanceof Error ? error.message : String(error),
-    })
-  }
-}
-
-async function verifyPortableDatabasePayload(
+export async function verifyPortableDatabasePayload(
   staging: string,
   manifest: BackupManifest | null,
   prefix: 'stage refused' | 'restore refused',
@@ -198,25 +137,7 @@ export class RestorePreMigrationBinaryError extends Error {
   }
 }
 
-// RFC-213 impl-gate P0-1 (Codex 2026-07-22): thrown when a step AFTER the DB
-// swap fails. The live DB is now the restored generation, so the boot MUST NOT
-// silently fall back to "give up on the staged restore, boot the still-healthy
-// DB" (that healthy DB no longer exists at dbPath). applyPendingRestoreIfAny
-// rethrows this so the daemon fail-closes instead of booting a mixed state.
-export class RestorePostSwapError extends Error {
-  constructor(readonly cause: unknown) {
-    super(
-      `restore FAILED AFTER swapping in the new database ` +
-        `(${cause instanceof Error ? cause.message : String(cause)}). The live DB is now the ` +
-        `restored generation but post-swap steps (config/skills copy, migrate, worktree ` +
-        `reconstruct, task suspend) did not finish — the instance is in a mixed state and must ` +
-        `NOT boot on it. Recover from the pre-restore safety backup, then retry`,
-    )
-    this.name = 'RestorePostSwapError'
-  }
-}
-
-function recordedEpoch2Version(
+export function recordedEpoch2Version(
   staging: string,
   schemaHistory: SchemaHistoryRuntime,
   skipIntegrityCheck = false,
@@ -255,63 +176,6 @@ function recordedEpoch2Version(
     db?.close()
   }
 }
-function publishRestoredSqliteGeneration(
-  db: Database,
-  appHome: string,
-  dbPath: string,
-  now: number,
-  schemaHistory: SchemaHistoryRuntime,
-): void {
-  const head = schemaHistory.head()
-  // A fresh restore resolver already reserved this generation's directory. Keep
-  // that identity when publishing the first pointer; later restores mint a new one.
-  const generationDirectory = dirname(resolve(dbPath))
-  const generationId =
-    !existsSync(join(appHome, 'database-generation.json')) &&
-    dirname(generationDirectory) === resolve(appHome, 'databases')
-      ? basename(generationDirectory)
-      : `dbg_${crypto.randomUUID()}`
-  atomicScratch(db, () => {
-    const rows = db
-      .query("SELECT generation_id FROM aw_meta_generations WHERE state = 'active'")
-      .all() as { generation_id: string }[]
-    if (rows.length !== 1) throw new Error('restore-active-generation-missing')
-    db.query(
-      "UPDATE aw_meta_generations SET state='retired',retired_at=? WHERE generation_id=?",
-    ).run(now, rows[0]!.generation_id)
-    db.query(
-      "INSERT INTO aw_meta_generations (generation_id,schema_epoch,role,state,provider,source_generation_id,contract_digest,plan_digest,created_at,activated_at) VALUES (?,2,'installed','active','sqlite',?,?,?,?,?)",
-    ).run(
-      generationId,
-      rows[0]!.generation_id,
-      head.contract.contract.digest,
-      head.sqlite.digest,
-      now,
-      now,
-    )
-    db.query(
-      'INSERT INTO aw_meta_first_write (generation_id,first_live_write_at) VALUES (?,NULL)',
-    ).run(generationId)
-  })
-  writeGenerationPointerV2({
-    pointerPath: join(appHome, 'database-generation.json'),
-    payload: {
-      version: 2,
-      schemaEpoch: 2,
-      generationId,
-      provider: 'sqlite',
-      role: 'installed',
-      database: { kind: 'sqlite-file', relativePath: relative(appHome, dbPath) },
-      contractDigest: head.contract.contract.digest,
-      planDigest: head.sqlite.digest,
-      operationId: null,
-      manifestDigest: null,
-      activatedAt: now,
-      previous: null,
-    },
-  })
-}
-
 export interface RestorePlan {
   manifest: BackupManifest | null
   backupLastCreatedAt: number | null
@@ -320,6 +184,19 @@ export interface RestorePlan {
 }
 
 /** Pure decision: where does this backup sit relative to the running binary? */
+/** Fold an incoming copy's WAL frames into the file (a raw copy of a live DB carries them). Corruption is left to
+ * the quick_check that follows. */
+export function consolidateIncomingWal(incomingDb: string): void {
+  if (!existsSync(`${incomingDb}-wal`)) return
+  try {
+    const c = new Database(incomingDb, { readwrite: true })
+    c.exec('PRAGMA wal_checkpoint(TRUNCATE);')
+    c.close()
+  } catch {
+    /* corrupt — quick_check below will refuse it */
+  }
+}
+
 export function computeRestoreDirection(
   backupLastCreatedAt: number | null,
   currentMaxWhen: number,
@@ -329,45 +206,6 @@ export function computeRestoreDirection(
   if (backupLastCreatedAt > currentMaxWhen) return 'downgrade'
   if (backupLastCreatedAt === currentMaxWhen) return 'same'
   return 'forward'
-}
-
-export interface RestoreOptions {
-  readonly contract: LogicalSchemaContract
-  /** RFC-549: the binary's schema history. */
-  readonly schemaHistory: SchemaHistoryRuntime
-  appHome?: string
-  dbPath?: string
-  /** Resolved migrations folder (dev: Paths.migrationsDir; embedded: the extracted
-   *  runtime dir the caller prepared). Defaults to Paths.migrationsDir. */
-  migrationsFolder?: string
-  /** Skip the pre-restore safety backup (default false = take it, fail-closed). */
-  noSafetyBackup?: boolean
-  /** Restore the DB as-is without forward-migrating (for pre-migration rollback). */
-  noMigrate?: boolean
-  /** Skip the incoming-DB quick_check (escape hatch; default false). */
-  skipIntegrityCheck?: boolean
-  /**
-   * Bootstrap-composed cross-context recovery that must run against the
-   * restored generation before its database handle closes. SQLite restore owns
-   * the handle lifecycle, while Memory owns fusion provenance semantics.
-   */
-  postOpenRecovery?: SqlitePostRestoreRecovery
-  now?: number
-  /** Test-only fault-injection seam: invoked immediately AFTER the DB swap so a
-   *  test can force a post-swap failure and assert the RestorePostSwapError /
-   *  fail-closed path (P0-1). Never set in production. */
-  __afterSwapForTest?: () => void | Promise<void>
-}
-
-export interface SqlitePostRestoreRecovery {
-  recover(input: { readonly db: DbClient; readonly appHome: string }): Promise<void>
-}
-
-export interface RestoreResult {
-  direction: RestoreDirection
-  safetyBackupPath: string | null
-  migrated: boolean
-  restored: { db: boolean; config: boolean; skills: boolean }
 }
 
 /** Inspect the incoming archive and history without touching live state (for --dry-run). */
@@ -424,8 +262,11 @@ export async function validateBackupForStage(
     appHome?: string
     skipIntegrityCheck?: boolean
     schemaHistory: SchemaHistoryRuntime
+    /** RFC-715: a cold restore validates through the same door and keeps its own wording. */
+    refusal?: 'stage refused' | 'restore refused'
   },
 ): Promise<RestorePlan> {
+  const refusal = opts.refusal ?? 'stage refused'
   const appHome = opts.appHome ?? Paths.root
   const staging = join(appHome, 'backups', `.stage-validate-${Date.now()}-${process.pid}`)
   mkdirSync(staging, { recursive: true })
@@ -434,7 +275,7 @@ export async function validateBackupForStage(
     const manifest = readManifest(staging)
     const incomingDb = join(staging, 'db.sqlite')
     if (!existsSync(incomingDb)) {
-      throw new Error('stage refused: backup contains no db.sqlite (not a backup tarball?)')
+      throw new Error(`${refusal}: backup contains no db.sqlite (not a backup tarball?)`)
     }
     const currentMaxWhen = opts.schemaHistory.head().contract.version
     const backupLastCreatedAt = recordedEpoch2Version(
@@ -446,15 +287,7 @@ export async function validateBackupForStage(
     if (direction === 'downgrade') {
       throw new RestoreDowngradeError(backupLastCreatedAt!, currentMaxWhen)
     }
-    if (existsSync(`${incomingDb}-wal`)) {
-      try {
-        const c = new Database(incomingDb, { readwrite: true })
-        c.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-        c.close()
-      } catch {
-        /* corrupt — quick_check below will refuse it */
-      }
-    }
+    consolidateIncomingWal(incomingDb)
     if (opts.skipIntegrityCheck !== true) {
       const check = quickCheckDbFile(incomingDb)
       if (!check.ok) throw new RestoreIntegrityError(check.errors)
@@ -462,89 +295,15 @@ export async function validateBackupForStage(
     await verifyPortableDatabasePayload(
       staging,
       manifest,
-      'stage refused',
+      refusal,
       opts.contract,
       opts.schemaHistory,
     )
-    assertBackupSkillsPayload(staging, incomingDb, 'stage refused')
+    assertBackupSkillsPayload(staging, incomingDb, refusal)
     return { manifest, backupLastCreatedAt, currentMaxWhen, direction }
   } finally {
     rmSync(staging, { recursive: true, force: true })
   }
-}
-
-function fsyncDir(dir: string): void {
-  // Directory fsync for durability of the rename. Best-effort — some platforms
-  // reject O_RDONLY fsync on a directory; the rename itself is still atomic.
-  try {
-    const fd = openSync(dir, 'r')
-    try {
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    /* best-effort */
-  }
-}
-
-function fsyncFile(path: string): void {
-  try {
-    const fd = openSync(path, 'r')
-    try {
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    /* best-effort */
-  }
-}
-
-/**
- * Crash-safe DB swap. Order is load-bearing (design gate blocker #2): delete the
- * stale `-wal`/`-shm` FIRST, THEN rename the incoming file in, THEN fsync the
- * directory. Renaming first and deleting the WAL after leaves a window where a
- * stale WAL can replay onto the fresh DB by page number and silently corrupt it.
- * Exported so the sidecar-cleanup invariant is unit-tested directly (SQLite's own
- * WAL-mismatch detection masks it at the behavioural level).
- */
-export function swapInDbFile(incomingDb: string, dbPath: string): void {
-  mkdirSync(dirname(dbPath), { recursive: true })
-  fsyncFile(incomingDb)
-  // RFC-254: on Windows, bun:sqlite releases the OS file handle on GC, not on
-  // close(). Restore's own pre-swap safety copy (rawCopyDb) opens the live DB to
-  // checkpoint it, and any just-closed live connection likewise lingers, so
-  // db.sqlite-wal/-shm stay locked and the unlink/rename below EBUSYs. Force the
-  // finalizers to run so those handles are actually released before the swap.
-  // POSIX unlinks an open file happily, so gate the GC to win32.
-  if (process.platform === 'win32') Bun.gc(true)
-  for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
-    if (existsSync(sidecar)) unlinkSync(sidecar)
-  }
-  renameSync(incomingDb, dbPath)
-  fsyncDir(dirname(dbPath))
-}
-
-// Non-terminal (still-active / recoverable) task statuses. Terminal = done /
-// failed / canceled. Kept local so restore doesn't couple to the lifecycle module.
-
-/**
- * RFC-213 G4a — after a restore, set `auto_recovery_suspended = 1` on every
- * non-terminal task so the auto-resume / auto-repair loops skip them (they may be
- * paired with an on-disk worktree that no longer matches the restored row).
- * Returns how many rows were suspended.
- */
-function suspendNonTerminalTasksAfterRestore(db: DbClient): number {
-  const sqlite = (db as unknown as { $client: Database }).$client
-  const placeholders = LIVE_WORKTREE_TASK_STATUSES.map(() => '?').join(',')
-  const res = sqlite
-    .query(
-      `UPDATE tasks SET auto_recovery_suspended = 1 ` +
-        `WHERE auto_recovery_suspended = 0 AND status IN (${placeholders})`,
-    )
-    .run(...LIVE_WORKTREE_TASK_STATUSES)
-  return res.changes
 }
 
 /**
@@ -555,7 +314,10 @@ function suspendNonTerminalTasksAfterRestore(db: DbClient): number {
  * RestoreSafetyBackupError). Returns the tarball path, or null when neither
  * exists (fresh home — nothing to protect).
  */
-async function snapshotFsStateForSafety(appHome: string, now: number): Promise<string | null> {
+export async function snapshotFsStateForSafety(
+  appHome: string,
+  now: number,
+): Promise<string | null> {
   const config = join(appHome, 'config.json')
   const skills = join(appHome, 'skills')
   if (!existsSync(config) && !existsSync(skills)) return null
@@ -575,203 +337,6 @@ async function snapshotFsStateForSafety(appHome: string, now: number): Promise<s
   }
 }
 
-/**
- * Cold restore. The daemon MUST be stopped (the caller checks the lock). Throws
- * on refusal (downgrade / integrity / safety-backup-failed / pre-migration
- * binary mismatch) BEFORE touching the live DB; once the swap begins it runs the
- * crash-safe sequence.
- */
-export async function restoreBackup(
-  tarballPath: string,
-  opts: RestoreOptions,
-): Promise<RestoreResult> {
-  const appHome = opts.appHome ?? Paths.root
-  const dbPath = opts.dbPath ?? join(appHome, 'db.sqlite')
-  const migrationsFolder = opts.migrationsFolder ?? Paths.migrationsDir
-  const now = opts.now ?? Date.now()
-
-  const staging = join(appHome, 'backups', `.restore-staging-${now}-${process.pid}`)
-  if (existsSync(staging)) rmSync(staging, { recursive: true, force: true })
-  mkdirSync(staging, { recursive: true })
-
-  try {
-    await extractTarGz(tarballPath, staging)
-    const manifest = readManifest(staging)
-    const currentMaxWhen = opts.schemaHistory.head().contract.version
-    const backupLastCreatedAt = recordedEpoch2Version(
-      staging,
-      opts.schemaHistory,
-      opts.skipIntegrityCheck,
-    )
-    const direction = computeRestoreDirection(backupLastCreatedAt, currentMaxWhen)
-
-    // Refusal checks BEFORE touching live state.
-    if (direction === 'downgrade') {
-      throw new RestoreDowngradeError(backupLastCreatedAt!, currentMaxWhen)
-    }
-    if (opts.noMigrate && direction === 'forward')
-      throw new Error(
-        'restore requires epoch-2 schema history upgrade; --no-migrate cannot admit an older contract',
-      )
-    const willMigrate = direction === 'forward'
-    if (
-      manifest?.kind === 'pre-migration' &&
-      willMigrate &&
-      manifest.appVersion !== currentAppVersion()
-    ) {
-      throw new RestorePreMigrationBinaryError(manifest.appVersion, currentAppVersion())
-    }
-
-    const incomingDb = join(staging, 'db.sqlite')
-    if (!existsSync(incomingDb)) {
-      throw new Error('restore refused: backup contains no db.sqlite')
-    }
-
-    // Consolidate any WAL frames in the incoming copy (rawCopyDb of a
-    // non-checkpointed DB carries them) so the swapped-in file is self-contained.
-    if (existsSync(`${incomingDb}-wal`)) {
-      try {
-        const c = new Database(incomingDb, { readwrite: true })
-        c.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-        c.close()
-      } catch {
-        /* corrupt — quick_check below will refuse it */
-      }
-    }
-
-    // Integrity gate on the INCOMING DB (restoring a corrupt backup over a
-    // healthy DB is silent data loss).
-    if (!opts.skipIntegrityCheck) {
-      const check = quickCheckDbFile(incomingDb)
-      if (!check.ok) throw new RestoreIntegrityError(check.errors)
-    }
-    await verifyPortableDatabasePayload(
-      staging,
-      manifest,
-      'restore refused',
-      opts.contract,
-      opts.schemaHistory,
-    )
-
-    // RFC-223 PR-5: an old DB and its name-keyed skills tree are one restore
-    // generation. After 0116 has renamed live roots to immutable ids, restoring
-    // a DB-only old backup while retaining the current tree strands every
-    // managed_path/files_path. Refuse before the live DB swap. A truly empty DB
-    // remains a valid DB-only backup.
-    assertBackupSkillsPayload(staging, incomingDb, 'restore refused')
-
-    // Pre-restore safety backup (raw byte copy — tolerates a corrupt current DB).
-    // Fail-closed: if it throws (disk full / tar fail), abort before any swap.
-    let safetyBackupPath: string | null = null
-    if (!opts.noSafetyBackup) {
-      try {
-        const safety = await rawCopyDb({ kind: 'pre-restore', appHome, dbPath, now })
-        safetyBackupPath = safety.path
-        // Impl-gate P1-4 (2026-07-22): config.json is overwritten and skills/
-        // (whose SOURCE OF TRUTH is the filesystem) is DELETED below — without a
-        // safety copy, "误恢复也能再翻回来" (US-2) held for the DB only. Same
-        // fail-closed contract as the DB safety copy.
-        await snapshotFsStateForSafety(appHome, now)
-      } catch (err) {
-        throw new RestoreSafetyBackupError(err)
-      }
-    }
-
-    swapInDbFile(incomingDb, dbPath)
-
-    // Impl-gate P0-1 (Codex 2026-07-22): PAST THIS POINT the live DB is the
-    // restored generation. Any failure here is NOT "the current data is
-    // untouched" — the boot must fail-closed rather than silently continue on a
-    // DB that no longer matches config/skills/migrations. Wrap every post-swap
-    // step so its error is tagged RestorePostSwapError and applyPendingRestoreIfAny
-    // can distinguish it from a pre-swap refusal.
-    try {
-      // Test-only seam to force a post-swap failure (never set in production).
-      if (opts.__afterSwapForTest !== undefined) await opts.__afterSwapForTest()
-
-      // Filesystem-sourced state (NOT in the DB): config.json + skills/. Workflows
-      // ride in the DB (just swapped), so their YAML in the tarball is redundant here.
-      const restored = { db: true, config: false, skills: false }
-      const stagedConfig = join(staging, 'config.json')
-      if (existsSync(stagedConfig)) {
-        cpSync(stagedConfig, join(appHome, 'config.json'))
-        restored.config = true
-      }
-      const stagedSkills = join(staging, 'skills')
-      const liveSkills = join(appHome, 'skills')
-      // The filesystem is part of the restored generation even when that
-      // generation is intentionally empty. Never retain newer live skill roots
-      // beside an incoming DB with zero skill rows.
-      rmSync(liveSkills, { recursive: true, force: true })
-      if (isRealDirectory(stagedSkills)) {
-        cpSync(stagedSkills, liveSkills, { recursive: true })
-      } else {
-        mkdirSync(liveSkills, { recursive: true })
-      }
-      // Clearing the previous tree restores the empty backup-era state too.
-      // The receipt describes what was restored, not whether tar had a folder.
-      restored.skills = true
-
-      // Forward-migrate the swapped-in DB (also re-runs the boot integrity gate).
-      const migrated = willMigrate
-      {
-        // Impl-gate P1-2 (2026-07-22): thread the escape hatch through. Without
-        // it, `--skip-integrity-check` skipped the INCOMING gate but openDb's own
-        // quick_check then threw AFTER the swap — the flag's whole purpose
-        // (salvage a quick_check-failing but readable backup) self-defeated, and
-        // the abort landed mid-restore (DB swapped, suspend/reconstruct skipped).
-        const native = new Database(dbPath)
-        try {
-          if (willMigrate)
-            for (const version of opts.schemaHistory.history?.() ?? [])
-              if (version.contract.version > backupLastCreatedAt)
-                await applyHistoryVersion(sqliteHistorySession(native), {
-                  version,
-                  metaTables: opts.schemaHistory.metaTables,
-                })
-          publishRestoredSqliteGeneration(native, appHome, dbPath, now, opts.schemaHistory)
-        } finally {
-          native.close()
-        }
-        const db = openDb({
-          path: dbPath,
-          migrationsFolder,
-          skipMigrations: false,
-          skipIntegrityCheck: opts.skipIntegrityCheck,
-        })
-        // RFC-213 G4a mismatch-protect: the restored rows are backup-era, but the
-        // on-disk worktrees are current. Suspend auto-recovery for every non-terminal
-        // task so the auto-resume loop can't silently roll a NEWER worktree back to a
-        // STALE pre_snapshot (design gate). Manual resume stays the user's informed
-        // choice; auto-resume is blocked until they clear the suspension.
-        const suspended = suspendNonTerminalTasksAfterRestore(db)
-        // RFC-213 G4a: reconstruct any non-terminal task worktree that the backup
-        // captured and is now MISSING on disk (same-machine, inspection/salvage).
-        const wt = manifest?.includesWorktrees ? await reconstructWorktrees(db, staging) : null
-        await recordSqliteRestoreRecoveryEvent(db, {
-          reason: `restored ${tarballPath} (direction=${direction}, ${migrated ? 'migrated' : 'no-migrate'})`,
-          after: {
-            safetyBackupPath,
-            direction,
-            suspendedTasks: suspended,
-            worktreesReconstructed: wt?.reconstructed.length ?? 0,
-          },
-          now,
-        })
-        ;(db as unknown as { $client: Database }).$client.close()
-      }
-
-      log.info('restore complete', { tarballPath, direction, migrated, safetyBackupPath })
-      return { direction, safetyBackupPath, migrated, restored }
-    } catch (err) {
-      if (err instanceof RestorePostSwapError) throw err
-      throw new RestorePostSwapError(err)
-    }
-  } finally {
-    if (existsSync(staging)) rmSync(staging, { recursive: true, force: true })
-  }
-}
-
 function dbHasSkillRows(dbPath: string): boolean {
   const db = openSqliteForRead(dbPath)
   try {
@@ -785,7 +350,7 @@ function dbHasSkillRows(dbPath: string): boolean {
   }
 }
 
-function assertBackupSkillsPayload(
+export function assertBackupSkillsPayload(
   staging: string,
   incomingDb: string,
   prefix: 'stage refused' | 'restore refused',
@@ -801,7 +366,7 @@ function assertBackupSkillsPayload(
   }
 }
 
-function isRealDirectory(path: string): boolean {
+export function isRealDirectory(path: string): boolean {
   try {
     const stat = lstatSync(path)
     return stat.isDirectory() && !stat.isSymbolicLink()

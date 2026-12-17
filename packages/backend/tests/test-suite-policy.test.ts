@@ -121,6 +121,8 @@ const ALLOWED_SKIP_COUNTS: Record<string, number> = {
   'packages/backend/tests/rfc712-real-provider-switch.integration.test.ts#skip': 1,
   // RFC-714: instant rollback after a real switch on a real daemon, the same selection as above.
   'packages/backend/tests/rfc714-real-daemon-rollback.integration.test.ts#skip': 1,
+  // RFC-715: the PostgreSQL restore kill matrix runs real processes against a disposable PostgreSQL target only.
+  'packages/backend/tests/rfc715-restore-kill-matrix-postgresql.integration.test.ts#skip': 1,
   // Remaining RFC-349 standalone evidence requires an explicit disposable PG target.
   'packages/backend/tests/rfc349-postgresql-logical-migration.integration.test.ts#skip': 1,
   'packages/backend/tests/rfc349-postgresql-target-faults.integration.test.ts#skip': 1,

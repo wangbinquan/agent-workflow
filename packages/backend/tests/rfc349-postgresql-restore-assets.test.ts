@@ -1,11 +1,27 @@
+// RFC-349 — a PostgreSQL portable restore keeps the admitted target profile when it restores the backup's config, and
+// replaces the skills tree with the backup's.
+// RFC-715: these assets moved from `postgresqlProviderRestoreApplicationAssets.ts` into the PostgreSQL restore
+// generation adapter (`infrastructure/postgresqlRestoreGeneration.ts`):
+//   - the config is pinned to the admitted profile — and its missing fields backfilled the way the daemon reads a
+//     config (a sparse config used to fail the restore after the copy) — while the operation stages, BEFORE the copy
+//     writes anything to the target;
+//   - config and skills are swapped in only after activation, each step journaled and idempotent, the replaced files
+//     parked under the operation's `previous/`.
+// Worktree reconstruction is called by the adapter's verification with its own client (no injection seam any more);
+// the provider-neutral row selection stays locked on both engines in
+// `rfc359-w9-system-operations-application-assets-conformance`.
 import { DEFAULT_CONFIG, type DatabaseConfig } from '@agent-workflow/shared'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BackupManifestV2 } from '@/platform/persistence/sqlite/systemBackupManifest'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { createPostgresqlProviderRestoreApplicationAssets } from '@/modules/system-operations/infrastructure/postgresqlProviderRestoreApplicationAssets'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { openDb } from '@/db/client'
+import { createPostgresqlRestoreGeneration } from '@/modules/system-operations/infrastructure/postgresqlRestoreGeneration'
+import { newRestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
+import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
+import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
+import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
 
 const TARGET_DATABASE = Object.freeze({
   provider: 'postgresql',
@@ -30,81 +46,133 @@ afterEach(() => {
   }
 })
 
-function manifest(includesWorktrees: boolean): BackupManifestV2 {
-  return {
-    manifestVersion: 2,
-    kind: 'manual',
-    createdAt: 1,
-    appVersion: 'test',
-    includesWorktrees,
-    migration: { lastHash: null, lastCreatedAt: null },
-    database: {
-      format: 'agent-workflow-logical-database-v1',
-      provider: 'sqlite',
-      sourceGenerationId: 'dbg_sqlite_source_01',
-      schemaDigest: `sha256:${'a'.repeat(64)}`,
-      logicalPath: 'database/logical',
-      envelopeFileDigest: `sha256:${'b'.repeat(64)}`,
-      rawSqlitePath: 'db.sqlite',
-    },
-  }
+function adapterFor(appHome: string) {
+  const contract = getLogicalSchemaContract()
+  return createPostgresqlRestoreGeneration({
+    appHome,
+    databaseConfig: TARGET_DATABASE,
+    headContract: contract,
+    contract,
+    plan: buildPostgresqlSchemaPlan(contract, { schemaHistory: persistenceSchemaBinding.history }),
+    schemaHistory: persistenceSchemaBinding.history,
+    liveSchema: persistenceSchemaBinding,
+    normalization: [],
+    checkpoint: async () => {},
+    // No URL for the target: the stage must have pinned the config before it reaches the database.
+    env: {},
+  })
 }
 
-describe('RFC-349 PostgreSQL portable restore application assets', () => {
-  test('restores config and skills without replacing the admitted target profile', async () => {
-    const appHome = temporaryRoot('rfc349-pg-restore-assets-')
-    const stagingDirectory = temporaryRoot('rfc349-pg-restore-staging-')
+function operation() {
+  return newRestoreOperation({
+    mode: 'cold',
+    provider: 'postgresql',
+    artifactDigest: `sha256:${'a'.repeat(64)}`,
+    artifactBytes: 1,
+    boundGenerationId: 'dbg_postgresql_live_01',
+    boundPointerDigest: `sha256:${'b'.repeat(64)}`,
+    options: { noSafetyBackup: false, noMigrate: false, skipIntegrityCheck: false },
+    owner: { pid: 1, host: 'test', nonce: 'n', at: 1 },
+    now: 1,
+  })
+}
+
+describe('RFC-349 / RFC-715 PostgreSQL restore application assets', () => {
+  test('the stage pins the admitted profile and backfills a sparse config before the copy touches the target', async () => {
+    // A SQLite installation's portable backup whose config is sparse and names its own (SQLite) database.
+    const source = temporaryRoot('rfc715-pg-assets-source-')
     writeFileSync(
-      join(stagingDirectory, 'config.json'),
-      JSON.stringify({ ...DEFAULT_CONFIG, database: { provider: 'sqlite' } }),
+      join(source, 'config.json'),
+      JSON.stringify({ database: { provider: 'sqlite' }, backupRetentionCount: 4 }),
     )
-    mkdirSync(join(stagingDirectory, 'skills', 'restored-skill'), { recursive: true })
-    writeFileSync(join(stagingDirectory, 'skills', 'restored-skill', 'SKILL.md'), 'restored')
-    mkdirSync(join(appHome, 'skills', 'newer-skill'), { recursive: true })
-    writeFileSync(join(appHome, 'skills', 'newer-skill', 'SKILL.md'), 'must disappear')
-
-    const assets = createPostgresqlProviderRestoreApplicationAssets({
-      appHome,
-      databaseConfig: TARGET_DATABASE,
-      // config / skills 那一半完全不碰库；`includesWorktrees: false` 时 db 一次也不用。
-      db: {} as PersistenceDb,
-    })
-    await expect(assets.apply({ stagingDirectory, manifest: manifest(false) })).resolves.toEqual({
-      config: true,
-      skills: true,
-    })
-
-    const restoredConfig = JSON.parse(readFileSync(join(appHome, 'config.json'), 'utf8')) as {
-      database: unknown
+    mkdirSync(join(source, 'skills', 'restored-skill'), { recursive: true })
+    writeFileSync(join(source, 'skills', 'restored-skill', 'SKILL.md'), 'restored')
+    const db = openDb({ path: join(source, 'db.sqlite') })
+    let backupPath: string
+    try {
+      backupPath = (
+        await createBackup({ contract: getLogicalSchemaContract(), db, appHome: source })
+      ).path
+    } finally {
+      ;(db as unknown as { $client: { close(): void } }).$client.close()
     }
-    expect(restoredConfig.database).toEqual(TARGET_DATABASE)
+
+    const appHome = temporaryRoot('rfc715-pg-assets-home-')
+    const work = join(appHome, 'work')
+    mkdirSync(work, { recursive: true })
+    await expect(
+      adapterFor(appHome).stage({
+        operation: operation(),
+        artifactPath: backupPath,
+        workDirectory: work,
+      }),
+    ).rejects.toThrow('RESTORE_TARGET_DATABASE_URL')
+
+    const staged = JSON.parse(readFileSync(join(work, 'staged', 'config.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >
+    expect(staged.database).toEqual(TARGET_DATABASE)
+    expect(staged.backupRetentionCount).toBe(4)
+    expect(staged).toEqual(
+      JSON.parse(
+        JSON.stringify(
+          resolveConfigurationValue({ database: TARGET_DATABASE, backupRetentionCount: 4 }),
+        ),
+      ),
+    )
+    // Nothing was swapped into the home: the live config and skills are untouched until after activation.
+    expect(existsSync(join(appHome, 'config.json'))).toBe(false)
+    expect(existsSync(join(appHome, 'skills'))).toBe(false)
+  })
+
+  test('config and skills swap in after activation, park the replaced files and resume idempotently', async () => {
+    const appHome = temporaryRoot('rfc715-pg-assets-swap-')
+    const work = join(appHome, 'work')
+    const staged = join(work, 'staged')
+    mkdirSync(join(staged, 'skills', 'restored-skill'), { recursive: true })
+    writeFileSync(join(staged, 'skills', 'restored-skill', 'SKILL.md'), 'restored')
+    const restoredConfig = { ...DEFAULT_CONFIG, database: TARGET_DATABASE }
+    writeFileSync(join(staged, 'config.json'), JSON.stringify(restoredConfig))
+    const liveConfig = { ...DEFAULT_CONFIG, database: TARGET_DATABASE, backupRetentionCount: 9 }
+    writeFileSync(join(appHome, 'config.json'), JSON.stringify(liveConfig))
+    mkdirSync(join(appHome, 'skills', 'newer-skill'), { recursive: true })
+    writeFileSync(join(appHome, 'skills', 'newer-skill', 'SKILL.md'), 'must be parked')
+
+    const adapter = adapterFor(appHome)
+    const input = {
+      operation: operation(),
+      artifactPath: join(work, 'unused.tar.gz'),
+      workDirectory: work,
+    }
+    // A resumed operation calls the same steps again (a kill after either step).
+    for (let round = 0; round < 2; round++) {
+      await adapter.replaceStep('config-swapped', input)
+      await adapter.replaceStep('skills-swapped', input)
+    }
+
+    expect(JSON.parse(readFileSync(join(appHome, 'config.json'), 'utf8'))).toEqual(restoredConfig)
+    expect(JSON.parse(readFileSync(join(work, 'previous', 'config.json'), 'utf8'))).toEqual(
+      liveConfig,
+    )
     expect(existsSync(join(appHome, 'skills', 'newer-skill'))).toBe(false)
     expect(readFileSync(join(appHome, 'skills', 'restored-skill', 'SKILL.md'), 'utf8')).toBe(
       'restored',
     )
+    expect(readFileSync(join(work, 'previous', 'skills', 'newer-skill', 'SKILL.md'), 'utf8')).toBe(
+      'must be parked',
+    )
   })
 
-  test('binds worktree reconstruction to the composed provider-neutral client', async () => {
-    // RFC-359 W9：这一条此前断的是**手写 SQL 的文本**（`FROM "agent_workflow"."tasks"` +
-    // `$1` 绑定），而那条语句在真 PostgreSQL 上一行都没跑过。行选择合一之后，判据是
-    // 「还原资产把组合根给它的中立客户端与 staging 目录**原样**交给中立重建实现」；
-    // 真实的取行行为（找不到 / 终态 / 已存在的三条 skip 理由）在
-    // `rfc359-w9-system-operations-application-assets-conformance.test.ts` ⑤ 上对**两个真引擎**跑。
-    const appHome = temporaryRoot('rfc349-pg-restore-worktree-')
-    const stagingDirectory = temporaryRoot('rfc349-pg-restore-worktree-staging-')
-    const composed = {} as PersistenceDb
-    let reconstructed: unknown
-    const assets = createPostgresqlProviderRestoreApplicationAssets({
-      appHome,
-      databaseConfig: TARGET_DATABASE,
-      db: composed,
-      async reconstructWorktrees(db, extractedDirectory) {
-        reconstructed = { sameClient: db === composed, extractedDirectory }
-        return { reconstructed: [], skipped: [] }
-      },
-    })
-
-    await assets.apply({ stagingDirectory, manifest: manifest(true) })
-    expect(reconstructed).toEqual({ sameClient: true, extractedDirectory: stagingDirectory })
+  test('PostgreSQL restores cannot be rolled back (the previous generation is not kept)', async () => {
+    const appHome = temporaryRoot('rfc715-pg-assets-rollback-')
+    const work = join(appHome, 'work')
+    await expect(
+      adapterFor(appHome).rollback({
+        operation: operation(),
+        artifactPath: '',
+        workDirectory: work,
+      }),
+    ).rejects.toMatchObject({ code: 'restore-rollback-not-eligible', category: 'conflict' })
   })
 })

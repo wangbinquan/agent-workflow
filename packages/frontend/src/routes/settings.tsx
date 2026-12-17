@@ -1645,6 +1645,39 @@ interface RestoreFailedInfo {
   error: string | null
 }
 
+// RFC-715: GET /api/restore/pending also carries the open (or most recent)
+// restore operation — id, phase, generations, failure and the next commands.
+interface RestoreOperationInfo {
+  operationId: string
+  mode: 'cold' | 'staged'
+  provider: 'sqlite' | 'postgresql'
+  phase: 'accepted' | 'staged' | 'replaced' | 'verified'
+  status: 'open' | 'verified' | 'canceled' | 'rolled-back'
+  previousGenerationId: string | null
+  generationId: string
+  acceptedAt: number
+  stagedAt: number | null
+  replacedAt: number | null
+  verifiedAt: number | null
+  endedAt: number | null
+  endReason: 'requested' | 'stale-binding' | 'rollback' | null
+  owner: { pid: number; host: string; at: number } | null
+  failure: { phase: string; step: string; code: string; message: string; at: number } | null
+  cancelable: boolean
+  rollbackEligible: boolean
+  guidance: string | null
+}
+
+// POST /api/restore result (RFC-715: `already-restored` when this backup was
+// already restored onto the live generation — nothing is staged then).
+interface RestoreStageResponse {
+  status: string
+  operationId?: string
+}
+
+/** RFC-715: a verified restore is announced (compactly) for this long after it completed. */
+const RESTORE_VERIFIED_NOTICE_MS = 7 * 24 * 60 * 60 * 1000
+
 interface DiskReclaimReport {
   items: Array<{ id: string; path: string; exists: boolean; bytes: number; entries: number }>
   dbFreelistBytes: number
@@ -1753,6 +1786,10 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
   const [result, setResult] = useState<{ path: string; sizeBytes: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [restoreStaged, setRestoreStaged] = useState(false)
+  // RFC-715: the same backup on the same generation returns the recorded result.
+  const [restoreAlreadyDone, setRestoreAlreadyDone] = useState(false)
+  // RFC-715: informational operation banners can be closed for this view.
+  const [dismissedOperation, setDismissedOperation] = useState<string | null>(null)
   // RFC-213 impl-gate P1-5: the picked file is held here until the destructive
   // confirmation dialog is answered — NOTHING is uploaded before "Confirm".
   // A mis-picked file used to silently arm a whole-platform rollback.
@@ -1764,6 +1801,7 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
   const restorePending = useQuery<{
     pending: RestorePendingInfo | null
     failed: RestoreFailedInfo[]
+    operation?: RestoreOperationInfo | null
   }>({
     queryKey: ['restore-pending'],
     queryFn: ({ signal }) => api.get('/api/restore/pending', undefined, signal),
@@ -1774,6 +1812,7 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
     mutationFn: () => api.delete<{ cleared: boolean }>('/api/restore/pending'),
     onSuccess: () => {
       setRestoreStaged(false)
+      setRestoreAlreadyDone(false)
       void qc.invalidateQueries({ queryKey: ['restore-pending'] })
     },
   })
@@ -1795,6 +1834,7 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
     e.target.value = '' // allow re-selecting the same file
     if (file === undefined) return
     setRestoreStaged(false)
+    setRestoreAlreadyDone(false)
     setRestoreCandidate(file)
   }
   // Runs inside ConfirmDialog: a rejection keeps the dialog open with the
@@ -1804,12 +1844,26 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
     if (restoreCandidate === null) return
     const form = new FormData()
     form.append('file', restoreCandidate)
-    await apiPostMultipart<{ status: string }>('/api/restore', form)
-    setRestoreStaged(true)
+    const staged = await apiPostMultipart<RestoreStageResponse>('/api/restore', form)
+    if (staged.status === 'already-restored') setRestoreAlreadyDone(true)
+    else setRestoreStaged(true)
     void qc.invalidateQueries({ queryKey: ['restore-pending'] })
   }
   const pending = restorePending.data?.pending ?? null
   const lastFailed = restorePending.data?.failed[0]
+  const operation = restorePending.data?.operation ?? null
+  // Informational banners (stale binding, verified) close for this view.
+  const shownOperation =
+    operation !== null && operation.operationId !== dismissedOperation ? operation : null
+  const dismissOperation =
+    shownOperation === null
+      ? undefined
+      : {
+          label: t('common.close'),
+          onDismiss: () => setDismissedOperation(shownOperation.operationId),
+        }
+  const formatWhen = (value: number | null) =>
+    value === null ? t('common.emDash') : new Date(value).toLocaleString()
   if (!canRun) return null
   return (
     <SettingsCard title={t('settings.backupTitle')} hint={t('settings.backupHint')}>
@@ -1846,6 +1900,11 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
           {t('settings.restoreStaged')}
         </p>
       )}
+      {restoreAlreadyDone && (
+        <p className="muted settings-hint settings-hint--tight stack-top--sm">
+          {t('settings.restoreAlreadyRestored')}
+        </p>
+      )}
       {pending !== null && (
         <NoticeBanner
           tone="warning"
@@ -1869,8 +1928,115 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
                 ? t('settings.restorePendingSizeUnknown')
                 : formatMb(pending.stagedBytes),
           })}
+          {operation !== null && operation.status === 'open' && (
+            <div>
+              {t('settings.restorePendingOperation', { operationId: operation.operationId })}
+            </div>
+          )}
         </NoticeBanner>
       )}
+      {operation !== null && operation.status === 'open' && operation.failure !== null && (
+        <NoticeBanner
+          tone="error"
+          size="compact"
+          className="stack-top--md"
+          title={t('settings.restoreOperationFailedTitle')}
+          testid="restore-operation-failed-banner"
+          action={
+            operation.cancelable && pending === null ? (
+              <ConfirmButton
+                label={t('settings.restoreOperationCancel')}
+                variant="danger"
+                size="sm"
+                disabled={cancelStaged.isPending}
+                onConfirm={() => cancelStaged.mutateAsync()}
+              />
+            ) : undefined
+          }
+        >
+          <div>
+            {t('settings.restoreOperationFailedBody', {
+              operationId: operation.operationId,
+              phase: operation.failure.phase,
+              step: operation.failure.step,
+              error: operation.failure.message,
+            })}
+          </div>
+          {operation.guidance !== null && (
+            <div className="error-details">
+              <p className="error-details__hint">{t('settings.restoreOperationGuidanceHint')}</p>
+              <div className="error-details__raw">
+                <pre>{operation.guidance}</pre>
+              </div>
+            </div>
+          )}
+        </NoticeBanner>
+      )}
+      {operation !== null &&
+        operation.status === 'open' &&
+        operation.failure === null &&
+        pending === null && (
+          <NoticeBanner
+            tone="warning"
+            size="compact"
+            className="stack-top--md"
+            title={t('settings.restoreOperationOpenTitle')}
+            testid="restore-operation-open-banner"
+          >
+            <div>
+              {t('settings.restoreOperationOpenBody', {
+                operationId: operation.operationId,
+                phase: operation.phase,
+              })}
+            </div>
+            {operation.guidance !== null && (
+              <div className="error-details">
+                <p className="error-details__hint">{t('settings.restoreOperationGuidanceHint')}</p>
+                <div className="error-details__raw">
+                  <pre>{operation.guidance}</pre>
+                </div>
+              </div>
+            )}
+          </NoticeBanner>
+        )}
+      {shownOperation !== null &&
+        shownOperation.status === 'canceled' &&
+        shownOperation.endReason === 'stale-binding' && (
+          <NoticeBanner
+            tone="warning"
+            size="compact"
+            className="stack-top--md"
+            title={t('settings.restoreOperationStaleTitle')}
+            testid="restore-operation-stale-banner"
+            dismiss={dismissOperation}
+          >
+            {t('settings.restoreOperationStaleBody', {
+              operationId: shownOperation.operationId,
+              when: formatWhen(shownOperation.endedAt),
+            })}
+          </NoticeBanner>
+        )}
+      {shownOperation !== null &&
+        shownOperation.status === 'verified' &&
+        shownOperation.verifiedAt !== null &&
+        Date.now() - shownOperation.verifiedAt < RESTORE_VERIFIED_NOTICE_MS && (
+          <NoticeBanner
+            tone="info"
+            size="compact"
+            className="stack-top--md"
+            title={t('settings.restoreOperationVerifiedTitle')}
+            testid="restore-operation-verified-banner"
+            dismiss={dismissOperation}
+          >
+            {t('settings.restoreOperationVerifiedBody', {
+              operationId: shownOperation.operationId,
+              when: formatWhen(shownOperation.verifiedAt),
+              previous:
+                shownOperation.previousGenerationId ?? t('settings.restoreOperationNoPrevious'),
+              generation: shownOperation.generationId,
+            })}
+          </NoticeBanner>
+        )}
       {cancelStaged.error !== null && <ErrorBanner error={cancelStaged.error} />}
       {lastFailed !== undefined && (
         <NoticeBanner

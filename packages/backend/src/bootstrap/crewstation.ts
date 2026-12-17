@@ -24,8 +24,8 @@ import { composeCrewStationTaskInputFiles } from '@/modules/task-execution/compo
 import { composeCrewStationDatabaseBackups } from '@/modules/system-operations/composition/crewstationDatabaseBackups'
 import { composeSelectedDaemonDatabaseInstallation } from '@/modules/system-operations/composition/daemonDatabaseInstallation'
 import { composeCrewStationObjectPublications } from '@/modules/system-operations/composition/crewstationObjectPublications'
-import type { HostedRestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'
-import { createHostedRestoreTaskNormalization } from '@/modules/task-execution/composition'
+import type { RestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'
+import { composeRestoreNormalization } from './restoreDrivers'
 import { composeCrewStationHumanGateRecovery } from '@/modules/collaboration/composition/crewstationHumanGateRecovery'
 import { composeCrewStationNodeEventArchive } from '@/modules/task-execution/composition/crewstationNodeEventArchive'
 import {
@@ -90,8 +90,8 @@ import { composeStreamTaskRuntimeInventoryContent } from '@/modules/task-executi
 
 /** RFC-370 v3 V5: owner restore-normalization participants for the CS RFC-042
  * restore Job (`agent-workflow migrate` with CS_DATABASE_RESTORE_REFERENCE). */
-export function composeCrewStationRestoreNormalization(): readonly HostedRestoreNormalizationParticipant[] {
-  return [createHostedRestoreTaskNormalization()]
+export function composeCrewStationRestoreNormalization(): readonly RestoreNormalizationParticipant[] {
+  return composeRestoreNormalization()
 }
 
 const Profiles = z

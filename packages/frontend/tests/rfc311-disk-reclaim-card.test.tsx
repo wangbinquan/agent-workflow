@@ -72,7 +72,8 @@ function install(disk: unknown): void {
         return json({ removedBytes: 6144 })
       }
       if (s.includes('/api/maintenance/disk')) return json(disk)
-      if (s.includes('/api/restore/pending')) return json({ pending: null, failed: [] })
+      if (s.includes('/api/restore/pending'))
+        return json({ pending: null, failed: [], operation: null })
       return json({})
     },
   )

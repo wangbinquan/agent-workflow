@@ -1,7 +1,10 @@
 // RFC-532 — a standalone daemon's boot admission of its local epoch installation (until RFC-532 the daemon's start ran
-// this itself when the deployment had no database installation): the automatic upgrade first, then a staged pending
-// restore. The decisions are this module's epoch policy (domain); the composition hands in the effects — reading the
-// installation facts, the upgrade child, re-reading the configuration, the pending restore and the upgrade log.
+// this itself when the deployment had no database installation). RFC-715: a due restore operation (staged, or
+// interrupted) is driven FIRST — before the installation is classified — because a half-restored PostgreSQL target
+// without a pointer classifies as an epoch-1 source and would start the automatic upgrade (research M12), and a
+// restore must never be followed by a preparation that installs a fresh schema into its emptied target (M8). Then the
+// automatic upgrade. The decisions are this module's epoch policy (domain); the composition hands in the effects —
+// the restore step, reading the installation facts, the upgrade child, re-reading the configuration and the log.
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import type { Logger } from '@/platform/logging/logger'
 import { autoUpgradeTrigger } from '../domain/epochSwitch/autoUpgrade'
@@ -23,8 +26,8 @@ export interface LocalEpochBootAdmissionEffects {
   runAutoUpgrade(): Promise<void>
   /** Re-read after the upgrade, which may rewrite the database settings. */
   readConfiguration(): EpochBootConfiguration | Promise<EpochBootConfiguration>
-  /** Apply a staged pending restore, once the installation is classified as servable. */
-  applyPendingRestore(): Promise<unknown>
+  /** RFC-715: drive a due restore operation (or refuse to start while one is unverified). */
+  applyDueRestore(): Promise<unknown>
   /** The log the completed upgrade's receipt and restrictions go to. */
   upgradeLog(): Pick<Logger, 'info' | 'warn'>
 }
@@ -34,6 +37,7 @@ export async function admitLocalEpochInstallation(
   effects: LocalEpochBootAdmissionEffects,
   config: EpochBootConfiguration,
 ): Promise<void> {
+  await effects.applyDueRestore()
   let current = config
   let facts = await effects.readFacts(current.database)
   let installation = classifyEpochInstallation(facts)
@@ -70,6 +74,4 @@ export async function admitLocalEpochInstallation(
   }
   const guidance = epochInstallationGuidance(installation, current.autoEpochMigration !== false)
   if (guidance !== null) throw new Error(guidance)
-  // Classify legacy and unreconciled installations before resolving a pending restore.
-  await effects.applyPendingRestore()
 }

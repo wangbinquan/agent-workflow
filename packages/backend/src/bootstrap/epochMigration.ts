@@ -73,6 +73,7 @@ import {
   type EpochSwitchJournal,
 } from '@/modules/system-operations/composition/epochMigration'
 import { createFileEpochSwitchJournal } from '@/modules/system-operations/composition/epochMigration'
+import { composeFilePhysicalOperationsView } from '@/modules/system-operations/composition'
 import { pruneEpochPlanContent } from '@/modules/system-operations/composition/epochMigration'
 import { createEpochSourceAdapter } from '@/modules/system-operations/composition/epochMigration'
 import { createEpochBackupAdapter } from '@/modules/system-operations/composition/epochMigration'
@@ -730,6 +731,8 @@ export function composeLocalEpochSwitchDependencies(
     autoUpgradeRecords: options.autoUpgradeRecords,
     retainedDatabases: options.retainedDatabases,
     autoUpgradeCheckpoint: options.autoUpgradeCheckpoint,
+    // RFC-715: an open restore operation refuses a new switch (`restore-backup` included).
+    physicalOperations: composeFilePhysicalOperationsView({ appHome, restores: true }),
     journal,
     source: sourceFor(),
     sourceFor,

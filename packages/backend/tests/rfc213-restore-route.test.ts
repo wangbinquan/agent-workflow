@@ -1,6 +1,11 @@
 // RFC-213 PR-1b — POST /api/restore stages an uploaded backup for next-boot apply
 // (never hot-swaps). MUTATION CHECK (manually verified): drop the
 // stagePendingRestore call → no marker written → the hasPendingRestore assertion reds.
+// RFC-715: the staged restore is a restore operation (`restore-operations/<op>/`, mode
+// `staged`, phase `accepted`); the same backup on the same generation is the same
+// operation (re-uploading it answers 200 with its id), and another open restore refuses a
+// different one with 409 `recovery-operation-open` naming it. GET /api/restore/pending adds
+// `operation`.
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -8,9 +13,9 @@ import { removeTempDirSync } from './fixtures/tempDir'
 import { errorHandler } from '../src/platform/http/errorResponse'
 import type { Database } from 'bun:sqlite'
 import { Hono, type MiddlewareHandler } from 'hono'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { openDb, type DbClient } from '../src/db/client'
 import type { Actor } from './helpers/auth/actor'
 import {
@@ -20,16 +25,37 @@ import {
 } from '../src/modules/identity-access/application/operationContext'
 import { composeSystemOperations } from '../src/modules/system-operations/composition'
 import { createBackup } from '../src/platform/persistence/sqlite/systemProviderBackup'
-import {
-  hasPendingRestore,
-  stagePendingRestore,
-} from '../src/modules/system-operations/infrastructure/local/filePendingRestore'
+import { parseRestoreOperation } from '../src/modules/system-operations/domain/restoreOperation'
+import { stageRestoreForTest } from './helpers/restoreOperations'
+import { publishLiveSqlitePointer } from './helpers/restoreLiveHome'
 import { mountRestoreRoutes } from '../src/modules/system-operations/inbound/http/restoreRoutes'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { useScopedEnv } from './helpers/scopedEnv'
 const scopedEnv = useScopedEnv()
 
-const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
+/** The restore operations recorded in a home. */
+function operationsOf(appHome: string) {
+  const root = join(appHome, 'restore-operations')
+  if (!existsSync(root)) return []
+  return readdirSync(root)
+    .filter((name) => name.startsWith('dbm_restore_'))
+    .map((name) => parseRestoreOperation(readFileSync(join(root, name, 'operation.json'), 'utf8')))
+}
+
+/** A booted home's live database with its pointer, and a backup of it. */
+async function homeWithBackup(appHome: string): Promise<string> {
+  const dbPath = join(appHome, 'db.sqlite')
+  const db = openDb({ path: dbPath })
+  const backup = await createBackup({
+    contract: getLogicalSchemaContract(),
+    db,
+    appHome,
+    now: 1,
+  })
+  ;(db as unknown as { $client: Database }).$client.close()
+  publishLiveSqlitePointer(appHome, dbPath)
+  return backup.path
+}
 
 const savedHome = process.env.AGENT_WORKFLOW_HOME
 const tmps: string[] = []
@@ -96,7 +122,6 @@ async function appWithRoute(role: 'admin' | 'user' = 'admin'): Promise<Hono> {
         },
       },
       appHome,
-      resolveRestoreMigrations: async () => MIGRATIONS,
     }),
     {
       contexts: new DirectOperationContextFactory(
@@ -113,23 +138,20 @@ describe('POST /api/restore', () => {
   test('stages an uploaded backup for next-boot apply', async () => {
     const appHome = tmp()
     scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
-    const db = openDb({ path: join(appHome, 'db.sqlite') })
-    const backup = await createBackup({
-      contract: getLogicalSchemaContract(),
-      db,
-      appHome,
-      now: 1,
-    })
-    ;(db as unknown as { $client: Database }).$client.close()
+    const backup = await homeWithBackup(appHome)
 
     const form = new FormData()
-    form.append('file', new Blob([readFileSync(backup.path)]), 'backup.tar.gz')
+    form.append('file', new Blob([readFileSync(backup)]), 'backup.tar.gz')
     const app = await appWithRoute()
     const res = await app.request('/api/restore', { method: 'POST', body: form })
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { status: string }
+    const body = (await res.json()) as { status: string; operationId: string }
     expect(body.status).toBe('staged')
-    expect(hasPendingRestore(appHome)).toBe(true)
+    const [operation] = operationsOf(appHome)
+    expect(operation?.payload).toMatchObject({ mode: 'staged', phase: 'accepted', status: 'open' })
+    expect(body.operationId).toBe(operation!.payload.operationId)
+    // The upload is released after staging (the operation keeps its own copy).
+    expect(readdirSync(join(appHome, '.restore-upload'))).toEqual([])
   })
 
   test('rejects a request with no file', async () => {
@@ -142,30 +164,41 @@ describe('POST /api/restore', () => {
     expect(res.status).toBe(400)
   })
 
-  test('preserves the established repeated-stage 400 body and releases the upload', async () => {
+  // RFC-715 replaces the RFC-213 "already staged" 400: the same backup on the same generation is the same operation
+  // (200, its id), and a different backup meets the open operation as a 409 that names it. The upload is released in
+  // both cases.
+  test('a repeated stage answers the same operation; a different backup is refused with 409', async () => {
     const appHome = tmp()
     scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
-    const db = openDb({ path: join(appHome, 'db.sqlite') })
-    const backup = await createBackup({
-      contract: getLogicalSchemaContract(),
-      db,
-      appHome,
-      now: 1,
-    })
-    ;(db as unknown as { $client: Database }).$client.close()
-    stagePendingRestore(backup.path, { appHome, now: 2 })
+    const backup = await homeWithBackup(appHome)
+    const staged = await stageRestoreForTest(backup, { appHome })
 
-    const form = new FormData()
-    form.append('file', new Blob([readFileSync(backup.path)]), 'backup.tar.gz')
     const app = await appWithRoute()
-    const res = await app.request('/api/restore', { method: 'POST', body: form })
+    const same = new FormData()
+    same.append('file', new Blob([readFileSync(backup)]), 'backup.tar.gz')
+    const repeated = await app.request('/api/restore', { method: 'POST', body: same })
+    expect(repeated.status).toBe(200)
+    expect(((await repeated.json()) as { operationId: string }).operationId).toBe(
+      staged.operation.payload.operationId,
+    )
 
-    expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({
-      error:
-        'a restore is already staged; cancel it (DELETE /api/restore/pending) before staging another',
+    // Another installation's backup (different bytes): refused while the staged one is open.
+    const otherHome = tmp()
+    const other = await homeWithBackup(otherHome)
+    const different = new FormData()
+    different.append('file', new Blob([readFileSync(other)]), 'other.tar.gz')
+    const res = await app.request('/api/restore', { method: 'POST', body: different })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({
+      code: 'recovery-operation-open',
+      details: {
+        kind: 'restore',
+        operationId: staged.operation.payload.operationId,
+        phase: 'accepted',
+      },
     })
     expect(readdirSync(join(appHome, '.restore-upload'))).toEqual([])
+    expect(operationsOf(appHome)).toHaveLength(1)
   })
 })
 
@@ -184,7 +217,8 @@ describe('impl-gate P1-1 — stage-depth validation at the door', () => {
     const app = await appWithRoute()
     const res = await app.request('/api/restore', { method: 'POST', body: form })
     expect(res.status).toBe(400)
-    expect(hasPendingRestore(appHome)).toBe(false)
+    // RFC-715: a door-front refusal never becomes a restore operation.
+    expect(operationsOf(appHome)).toEqual([])
   })
 })
 
@@ -208,32 +242,38 @@ describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
     const empty = (await (await app.request('/api/restore/pending')).json()) as {
       pending: unknown
       failed: unknown[]
+      operation: unknown
     }
-    expect(empty.pending).toBeNull()
-    expect(empty.failed).toEqual([])
+    expect(empty).toEqual({ pending: null, failed: [], operation: null })
 
     // stage something real, then observe + cancel through the API
-    const db = openDb({ path: join(appHome, 'db.sqlite') })
-    const backup = await createBackup({
-      contract: getLogicalSchemaContract(),
-      db,
-      appHome,
-      now: 1,
-    })
-    ;(db as unknown as { $client: Database }).$client.close()
-    stagePendingRestore(backup.path, { appHome, now: 42 })
+    const backup = await homeWithBackup(appHome)
+    const staged = await stageRestoreForTest(backup, { appHome })
 
     const got = (await (await app.request('/api/restore/pending')).json()) as {
       pending: { requestedAt: number; stagedBytes: number | null } | null
+      operation: { operationId: string; mode: string; phase: string; cancelable: boolean } | null
     }
-    expect(got.pending?.requestedAt).toBe(42)
+    expect(got.pending?.requestedAt).toBe(staged.operation.payload.times.acceptedAt)
     expect((got.pending?.stagedBytes ?? 0) > 0).toBe(true)
+    // RFC-715: the view names the operation.
+    expect(got.operation).toMatchObject({
+      operationId: staged.operation.payload.operationId,
+      mode: 'staged',
+      phase: 'accepted',
+      cancelable: true,
+    })
 
     const del = (await (
       await app.request('/api/restore/pending', { method: 'DELETE' })
     ).json()) as { cleared: boolean }
     expect(del.cleared).toBe(true)
-    expect(hasPendingRestore(appHome)).toBe(false)
+    const after = (await (await app.request('/api/restore/pending')).json()) as {
+      pending: unknown
+      operation: { status: string; endReason: string | null } | null
+    }
+    expect(after.pending).toBeNull()
+    expect(after.operation).toMatchObject({ status: 'canceled', endReason: 'requested' })
 
     const again = (await (
       await app.request('/api/restore/pending', { method: 'DELETE' })

@@ -16,6 +16,40 @@ const pendingRestoreViewSchema = z
   })
   .strict()
 
+/** RFC-715: the open (or most recent) restore operation — id, phase, generations, failure and what to do next. */
+export const restoreOperationViewSchema = z
+  .object({
+    operationId: z.string(),
+    mode: z.enum(['cold', 'staged']),
+    provider: z.enum(['sqlite', 'postgresql']),
+    phase: z.enum(['accepted', 'staged', 'replaced', 'verified']),
+    status: z.enum(['open', 'verified', 'canceled', 'rolled-back']),
+    previousGenerationId: z.string().nullable(),
+    generationId: z.string(),
+    acceptedAt: z.number(),
+    stagedAt: z.number().nullable(),
+    replacedAt: z.number().nullable(),
+    verifiedAt: z.number().nullable(),
+    endedAt: z.number().nullable(),
+    endReason: z.enum(['requested', 'stale-binding', 'rollback']).nullable(),
+    owner: z.object({ pid: z.number(), host: z.string(), at: z.number() }).strict().nullable(),
+    failure: z
+      .object({
+        phase: z.string(),
+        step: z.string(),
+        code: z.string(),
+        message: z.string(),
+        at: z.number(),
+      })
+      .strict()
+      .nullable(),
+    cancelable: z.boolean(),
+    rollbackEligible: z.boolean(),
+    guidance: z.string().nullable(),
+  })
+  .strict()
+export type RestoreOperationView = z.infer<typeof restoreOperationViewSchema>
+
 const failedRestoreViewSchema = z
   .object({
     dir: z.string(),
@@ -61,7 +95,12 @@ export const stageRestoreOptionsSchema = z
   .strict()
 
 export const stageRestoreResultSchema = z
-  .object({ direction: z.enum(['same', 'forward', 'downgrade']) })
+  .object({
+    direction: z.enum(['same', 'forward', 'downgrade']),
+    /** RFC-715: the staged operation; `duplicate` = this backup was already restored onto this generation. */
+    operationId: z.string(),
+    outcome: z.enum(['accepted', 'duplicate']),
+  })
   .strict()
 
 export const cancelStagedRestoreResultSchema = z.object({ cleared: z.boolean() }).strict()
@@ -84,6 +123,11 @@ export const localRestoreActivationSchema = z.discriminatedUnion('status', [
       safetyBackupPath: z.string().nullable(),
       migrated: z.boolean(),
       restored: restoredComponentsSchema,
+      /** RFC-715: the verified operation; `duplicate` = already restored onto this generation, nothing done again. */
+      operationId: z.string(),
+      outcome: z.enum(['completed', 'duplicate']),
+      generationId: z.string(),
+      previousGenerationId: z.string().nullable(),
     })
     .strict(),
   z.object({ status: z.literal('daemon-running'), pid: z.number().int().positive() }).strict(),
@@ -94,6 +138,7 @@ export const recoveryStatusViewSchema = z
   .object({
     pending: pendingRestoreViewSchema.nullable(),
     failed: z.array(failedRestoreViewSchema),
+    operation: restoreOperationViewSchema.nullable(),
   })
   .strict()
 /** RFC-576: inferred here, not on `public/types` — only this module's operations and HTTP bindings use it. */

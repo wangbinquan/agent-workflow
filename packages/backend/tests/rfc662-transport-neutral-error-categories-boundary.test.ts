@@ -419,7 +419,9 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       const census = censusOfTree(SRC, 'category')
       // A site whose category is not a literal must be one of the frozen forwarding sites.
       expect(driftOf(frozen, oracleOf(census, toStatus))).toEqual([])
-      expect(Object.keys(frozen.codes).length).toBe(1140)
+      // RFC-715: three restore codes left with the legacy pending markers and coordinator (restore-already-pending,
+      // postgresql-restore-generation-mismatch, postgresql-restore-operation-mismatch); 1140 → 1137.
+      expect(Object.keys(frozen.codes).length).toBe(1137)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
   )

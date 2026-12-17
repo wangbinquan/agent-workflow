@@ -70,7 +70,8 @@ function install(): void {
         configPuts.push(JSON.parse(String(init.body)) as Record<string, unknown>)
         return json(DEFAULT_CONFIG)
       }
-      if (s.includes('/api/restore/pending')) return json({ pending: null, failed: [] })
+      if (s.includes('/api/restore/pending'))
+        return json({ pending: null, failed: [], operation: null })
       if (s.includes('/api/maintenance/disk')) {
         return json({ items: [], dbFreelistBytes: 0, dbFileBytes: 1024 })
       }

@@ -119,7 +119,7 @@ describe('RFC-562 —— 业务模块只经指定 adapter 取 system-operations'
         at,
         "import type { A } from '@/modules/system-operations/public/participants'\n" +
           "import { b } from '@/modules/system-operations/composition/crewstationObjectPublications'\n" +
-          "export type { C } from '../../../system-operations/application/ports/hostedRestoreNormalization'\n" +
+          "export type { C } from '../../../system-operations/application/ports/restoreNormalization'\n" +
           "const d = () => import('@/modules/system-operations/public/commands')\n" +
           "import { type E } from '@/modules/system-operations/composition/required-ports'\n" +
           "type H = import('@/modules/system-operations/public/types').RestorePlanView\n" +
@@ -129,7 +129,7 @@ describe('RFC-562 —— 业务模块只经指定 adapter 取 system-operations'
     ).toEqual([
       'public/participants (type)',
       'composition/crewstationObjectPublications (value)',
-      'application/ports/hostedRestoreNormalization (type)',
+      'application/ports/restoreNormalization (type)',
       'public/commands (value)',
       'composition/required-ports (type)',
       'public/types (type)',
@@ -203,42 +203,49 @@ describe('RFC-562 —— 发布日志归 platform/content', () => {
 
 describe('RFC-562 —— 恢复归一参与者是 system-operations 的 required 端口', () => {
   test('声明在 application/ports，经 required-ports 交出；adapter 按类型转出，实现与 bootstrap 各从该取的地方取', () => {
-    expect(
-      read('modules/system-operations/application/ports/hostedRestoreNormalization.ts'),
-    ).toContain('export interface HostedRestoreNormalizationParticipant {')
+    expect(read('modules/system-operations/application/ports/restoreNormalization.ts')).toContain(
+      'export interface RestoreNormalizationParticipant {',
+    )
     expect(read('modules/system-operations/composition/required-ports.ts')).toContain(
-      "export type { HostedRestoreNormalizationParticipant } from '../application/ports/hostedRestoreNormalization'",
+      "export type { RestoreNormalizationParticipant } from '../application/ports/restoreNormalization'",
     )
     expect(
       read('modules/task-execution/application/adapters/system-operations-adapter.ts'),
     ).toContain(
-      "export type { HostedRestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'",
+      "export type { RestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'",
     )
-    expect(read('modules/task-execution/infrastructure/hostedRestoreNormalization.ts')).toContain(
-      "import type { HostedRestoreNormalizationParticipant } from '../application/adapters/system-operations-adapter'",
+    expect(read('modules/task-execution/infrastructure/restoreNormalization.ts')).toContain(
+      "import type { RestoreNormalizationParticipant } from '../application/adapters/system-operations-adapter'",
     )
     expect(read('bootstrap/crewstation.ts')).toContain(
-      "import type { HostedRestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'",
+      "import type { RestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'",
+    )
+    // RFC-715: the owner participants are bound once for every restore (hosted Job and standalone restore alike).
+    expect(read('bootstrap/restoreDrivers.ts')).toContain(
+      "import type { RestoreNormalizationParticipant } from '@/modules/system-operations/composition/required-ports'",
     )
   })
 
   test('task-execution 的实现由装配根交给 bootstrap，不再从 public 交出', () => {
     expect(read('modules/task-execution/composition.ts')).toContain(
-      "export { createHostedRestoreTaskNormalization } from './infrastructure/hostedRestoreNormalization'",
+      "export { createRestoreTaskNormalization } from './infrastructure/restoreNormalization'",
     )
     const participants = read('modules/task-execution/public/participants.ts')
     expect(participants.length).toBeGreaterThan(0)
-    expect(participants).not.toContain('createHostedRestoreTaskNormalization')
+    expect(participants).not.toContain('createRestoreTaskNormalization')
+    expect(read('bootstrap/restoreDrivers.ts')).toContain(
+      "import { createRestoreTaskNormalization } from '@/modules/task-execution/composition'",
+    )
     expect(read('bootstrap/crewstation.ts')).toContain(
-      "import { createHostedRestoreTaskNormalization } from '@/modules/task-execution/composition'",
+      "import { composeRestoreNormalization } from './restoreDrivers'",
     )
   })
 
-  test('目标 DAG 登记了 task-execution implements HostedRestoreNormalizationParticipant → system-operations', () => {
+  test('目标 DAG 登记了 task-execution implements RestoreNormalizationParticipant → system-operations', () => {
     expect(REQUIRED_CONTEXT_EDGES).toContainEqual([
       'task-execution',
       'system-operations',
-      'HostedRestoreNormalizationParticipant',
+      'RestoreNormalizationParticipant',
     ])
   })
 })

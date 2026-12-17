@@ -227,6 +227,8 @@ describe('RFC-524 ① 选项的形状', () => {
       ['repositoryBackupPreparation', true],
       ['databaseConfig', false],
       ['providerRuntime', false],
+      // RFC-715: the restore drivers (owner normalization participants, live schema) are required.
+      ['restore', false],
     ])
     const migration = members(MIGRATION, text(MIGRATION), 'composeDatabaseMigrationModule')
     expect([migration.get('configuration'), migration.has('configPath')]).toEqual([false, false])
@@ -447,10 +449,10 @@ describe('RFC-524 ③ 装配处的显式构造', () => {
     expect(session[0]![0]).not.toContain('configPath')
     expect(callArguments(COMMANDS, text(COMMANDS), 'composeLocalSystemOperations')).toEqual([
       [
-        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database}',
+        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,restore:composeRestoreDrivers()}',
       ],
       [
-        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig}',
+        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,restore:composeRestoreDrivers()}',
       ],
     ])
     expect(callArguments(MIGRATE, text(MIGRATE), 'prepareManualDatabaseMigration')).toEqual([

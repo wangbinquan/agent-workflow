@@ -10,8 +10,7 @@ import { composeMigrationReportCommandDependencies } from '@/bootstrap/commandBo
 import { checkConfiguredDatabase } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
 import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
-import { createFileDatabasePreOpenRecovery } from '@/modules/system-operations/infrastructure/local/fileDatabasePreOpenRecovery'
-import { stagePendingRestore } from '@/modules/system-operations/infrastructure/local/filePendingRestore'
+import { applyDueRestoreForTest, stageRestoreForTest } from './helpers/restoreOperations'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
@@ -94,34 +93,39 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
     expect(report[0]!.message).toContain('sqlite generation')
     expect(existsSync(join(root, 'db.sqlite'))).toBeFalse()
   }))
+// RFC-715: the staged restore is a restore operation that the boot's restore step drives; a legacy
+// `.restore-pending/` marker left by an older binary is adopted by that step.
 test('AF-D7 pending restore never attempts v2 parsing for a v1 pointer', () =>
   withHome(async (root) => {
     writeFileSync(
       join(root, 'database-generation.json'),
       JSON.stringify({ payload: { version: 1 } }),
     )
-    const recovery = createFileDatabasePreOpenRecovery({
-      schemaHistory: persistenceSchemaBinding.history,
-      contract: getLogicalSchemaContract(),
-      migrationsFolder: '',
-    })
-    expect(await recovery.applyStagedRestore()).toBeFalse()
+    // Nothing restore-related on disk: the step does not read the pointer at all.
+    expect(await applyDueRestoreForTest({ appHome: root })).toBe('none')
+    // An older binary's staged marker on an epoch-1 installation is refused with the epoch-1 guidance.
     const artifact = join(root, 'old.tar.gz')
     writeFileSync(artifact, 'staging fixture')
-    stagePendingRestore(artifact, { appHome: root, now: 1 })
-    await expect(recovery.applyStagedRestore()).rejects.toThrow('epoch-1 installation')
-    // RFC-532: the local installation path moved from the daemon's start into the system-operations application
-    // (`admitLocalEpochInstallation`, which the standalone database installation calls); it still reads the facts before
-    // it applies the pending restore.
+    mkdirSync(join(root, '.restore-pending'))
+    writeFileSync(
+      join(root, '.restore-pending', 'restore-pending.json'),
+      JSON.stringify({ stagedTarball: artifact, requestedAt: 1 }),
+    )
+    await expect(applyDueRestoreForTest({ appHome: root })).rejects.toThrow('epoch-1 installation')
+    // RFC-532 / RFC-715: the local installation path is the system-operations application
+    // (`admitLocalEpochInstallation`, which the standalone database installation calls). A due restore operation is
+    // driven BEFORE the installation facts are read: a half-restored PostgreSQL target without a pointer would
+    // otherwise classify as an epoch-1 source and start the automatic upgrade (research M12).
     const source = readFileSync(
       join(import.meta.dir, '../src/modules/system-operations/application/epochBootAdmission.ts'),
       'utf8',
     )
     const facts = source.indexOf('await effects.readFacts(')
-    const restore = source.indexOf('await effects.applyPendingRestore()')
+    const restore = source.indexOf('await effects.applyDueRestore()')
     expect(facts).toBeGreaterThan(-1)
     expect(restore).toBeGreaterThan(-1)
-    expect(facts).toBeLessThan(restore)
+    expect(restore).toBeLessThan(facts)
+    expect(source).not.toContain('applyPendingRestore')
   }))
 test('AF-D11 migration eligibility is the source/target/epoch matrix', () => {
   for (const sourceProvider of ['sqlite', 'postgresql'] as const)
@@ -160,13 +164,8 @@ test('AF-D8 a staged native restore into an empty home publishes the generation 
     }
     const archive = join(root, 'restore.tar.gz')
     await tarGz(incoming, archive)
-    stagePendingRestore(archive, { appHome: root, now: 1, noSafetyBackup: true })
-    const recovery = createFileDatabasePreOpenRecovery({
-      schemaHistory: persistenceSchemaBinding.history,
-      contract: getLogicalSchemaContract(),
-      migrationsFolder: '',
-    })
-    expect(await recovery.applyStagedRestore()).toBeTrue()
+    await stageRestoreForTest(archive, { appHome: root, noSafetyBackup: true })
+    expect(await applyDueRestoreForTest({ appHome: root })).toBe('applied')
     const pointer = readGenerationPointerV2(join(root, 'database-generation.json'))
     expect(pointer.payload.database).toEqual({
       kind: 'sqlite-file',

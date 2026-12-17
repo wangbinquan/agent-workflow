@@ -1,16 +1,20 @@
 // RFC-349 T6 — V2 logical backups restore across providers only after the
 // outer manifest, trusted envelope, table chunks, archive and schema all agree.
+// RFC-715: the PostgreSQL provider-restore wrapper (`postgresqlProviderRestore.ts`) is gone; its open / close and
+// asset-failure cases now run against `restorePortableDatabaseBackup`'s target factory directly, and the restore
+// operation's own path — replay an archive it already extracted, leaving activation, config and skills to later
+// journaled steps — is locked through `replayExtractedPortableDatabaseBackup`.
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  readExtractedPortableDatabaseBackup,
+  replayExtractedPortableDatabaseBackup,
   restorePortableDatabaseBackup,
   type PortableDatabaseRestoreError,
 } from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
-
-import { restorePostgresqlProviderBackup } from '@/modules/system-operations/infrastructure/postgresqlProviderRestore'
 import {
   createLegacyArchiveManifest,
   createLogicalArtifactManifest,
@@ -27,9 +31,7 @@ import {
   openVerifiedLogicalDatabaseArtifactSource,
   type LogicalDatabaseRestoreTarget,
 } from '@/platform/persistence/logicalDatabaseRestore'
-import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { PostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
-import type { PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
 import type {
   LogicalColumnContract,
   LogicalSchemaContract,
@@ -369,21 +371,14 @@ describe('RFC-349 portable database restore', () => {
     const calls: string[] = []
     const restoredRows: CanonicalLogicalRow[] = []
     const operationId = 'dbm_restore_postgresql_01'
-    const runtime = {
-      provider: 'postgresql',
-      generationId: 'dbg_pg_restore_target_01',
-    } as PostgresqlDatabaseRuntime
-    const plan = { contractDigest: CONTRACT.digest } as PostgresqlSchemaPlan
 
-    const result = await restorePostgresqlProviderBackup({
+    const result = await restorePortableDatabaseBackup({
       schemaHistory: persistenceSchemaBinding.history,
       headContract: getLogicalSchemaContract(),
       tarballPath: backup.path,
       appHome: backup.appHome,
       restoreOperationId: operationId,
-      runtime,
       contract: CONTRACT,
-      plan,
       filesystem: {
         async apply() {
           calls.push('assets')
@@ -392,16 +387,11 @@ describe('RFC-349 portable database restore', () => {
       now: () => 11,
       async openTarget(input) {
         calls.push('open')
-        expect(input).toEqual({
-          headContract: getLogicalSchemaContract(),
-          runtime,
-          operationId,
-          sourceGenerationId: 'dbg_postgresql_source_01',
-          contract: CONTRACT,
-          plan,
-          schemaHistory: persistenceSchemaBinding.history,
-        })
-        return postgresqlTarget(operationId, calls, restoredRows)
+        expect(input.restoreOperationId).toBe(operationId)
+        expect(input.contract).toBe(CONTRACT)
+        expect(input.envelope.payload.sourceGenerationId).toBe('dbg_postgresql_source_01')
+        const opened = postgresqlTarget(operationId, calls, restoredRows)
+        return { target: opened, close: () => opened.close() }
       },
     })
 
@@ -428,18 +418,13 @@ describe('RFC-349 portable database restore', () => {
     const operationId = 'dbm_restore_postgresql_failure_01'
 
     await expect(
-      restorePostgresqlProviderBackup({
+      restorePortableDatabaseBackup({
         schemaHistory: persistenceSchemaBinding.history,
         headContract: getLogicalSchemaContract(),
         tarballPath: backup.path,
         appHome: backup.appHome,
         restoreOperationId: operationId,
-        runtime: {
-          provider: 'postgresql',
-          generationId: 'dbg_pg_restore_target_02',
-        } as PostgresqlDatabaseRuntime,
         contract: CONTRACT,
-        plan: { contractDigest: CONTRACT.digest } as PostgresqlSchemaPlan,
         filesystem: {
           async apply() {
             calls.push('assets')
@@ -447,7 +432,8 @@ describe('RFC-349 portable database restore', () => {
           },
         },
         async openTarget() {
-          return postgresqlTarget(operationId, calls, [])
+          const opened = postgresqlTarget(operationId, calls, [])
+          return { target: opened, close: () => opened.close() }
         },
       }),
     ).rejects.toThrow('filesystem application failed')
@@ -460,5 +446,69 @@ describe('RFC-349 portable database restore', () => {
       'assets',
       'close',
     ])
+  })
+
+  // RFC-715: the restore operation extracts the archive once into its own work directory and keeps it (config, skills
+  // and captured worktrees are swapped in by later journaled steps, after activation).
+  test('RFC-715 replays an already extracted archive into the target without touching any asset', async () => {
+    const backup = await postgresqlBackup()
+    const extracted = tempRoot('rfc715-extracted-')
+    await extractTarGz(backup.path, extracted)
+    const calls: string[] = []
+    const rows: CanonicalLogicalRow[] = []
+    const operationId = 'dbm_restore_extracted_01'
+
+    const read = await readExtractedPortableDatabaseBackup({
+      stagingDirectory: extracted,
+      headContract: getLogicalSchemaContract(),
+      schemaHistory: persistenceSchemaBinding.history,
+      contract: CONTRACT,
+    })
+    expect(read.manifest.database.provider).toBe('postgresql')
+    expect(read.envelope.payload.sourceGenerationId).toBe('dbg_postgresql_source_01')
+    expect(read.sourceContract.digest).toBe(CONTRACT.digest)
+
+    const receipt = await replayExtractedPortableDatabaseBackup({
+      stagingDirectory: extracted,
+      headContract: getLogicalSchemaContract(),
+      schemaHistory: persistenceSchemaBinding.history,
+      contract: CONTRACT,
+      restoreOperationId: operationId,
+      target: postgresqlTarget(operationId, calls, rows),
+      now: () => 13,
+    })
+
+    expect(calls).toEqual(['prepare', 'copy:active_rows:0', 'metadata', 'finalize'])
+    expect(rows).toEqual([encodeLogicalRow(ACTIVE, { id: 'active-1', value: 'portable' })])
+    expect(receipt).toMatchObject({
+      operationId,
+      sourceProvider: 'postgresql',
+      targetProvider: 'postgresql',
+      rowsRestored: 1,
+      archiveRowsPreserved: 1,
+    })
+    // The extraction belongs to the operation: replay neither removes it nor writes beside it.
+    expect(readFileSync(join(extracted, 'config.json'), 'utf8')).toContain('backup')
+    expect(existsSync(join(extracted, 'workflows', 'workflow.yaml'))).toBe(true)
+  })
+
+  test('RFC-715 an extracted archive without a V2 manifest is refused before the target is touched', async () => {
+    const extracted = tempRoot('rfc715-extracted-invalid-')
+    writeFileSync(join(extracted, 'config.json'), '{}')
+    const calls: string[] = []
+    await expect(
+      replayExtractedPortableDatabaseBackup({
+        stagingDirectory: extracted,
+        headContract: getLogicalSchemaContract(),
+        schemaHistory: persistenceSchemaBinding.history,
+        contract: CONTRACT,
+        restoreOperationId: 'dbm_restore_extracted_02',
+        target: postgresqlTarget('dbm_restore_extracted_02', calls, []),
+      }),
+    ).rejects.toMatchObject({
+      name: 'PortableDatabaseRestoreError',
+      code: 'portable-restore-manifest',
+    } satisfies Partial<PortableDatabaseRestoreError>)
+    expect(calls).toEqual([])
   })
 })

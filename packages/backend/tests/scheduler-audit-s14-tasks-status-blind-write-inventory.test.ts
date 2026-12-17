@@ -95,7 +95,8 @@ const NON_STATUS_UPDATE_TASKS_SNAPSHOT: Record<string, number> = {
   'modules/task-execution/infrastructure/taskIdleTimeoutPersistence.ts': 1,
   // RFC-370 v3 V5：托管恢复后的 RFC-213 归一——只写 `auto_recovery_suspended`，不翻状态
   //（运行中任务的 interrupted 走共享的 writeTaskRuntimeLifecycleInTx 内核）。
-  'modules/task-execution/infrastructure/hostedRestoreNormalization.ts': 1,
+  // RFC-715：本机恢复（SQLite 与 PostgreSQL）也走这一份，文件随之改名。
+  'modules/task-execution/infrastructure/restoreNormalization.ts': 1,
   // RFC-395 II-a A7: transferTaskOwnerInTx moved from collaboration; writes ownerUserId only.
   'modules/task-execution/infrastructure/humanGatePersistenceParticipant.ts': 1,
   // RFC-359 AC-1（第 11 刀）：`cancel` 合一，`services/task.ts` 的 `cancelTask` 只剩薄壳

@@ -30,7 +30,122 @@ export interface RestoreCommandDeps {
 
 export const RESTORE_USAGE =
   'usage: agent-workflow restore <tarball> [--yes] [--stage] [--dry-run] ' +
-  '[--no-safety-backup] [--no-migrate] [--skip-integrity-check]\n'
+  '[--no-safety-backup] [--no-migrate] [--skip-integrity-check]\n' +
+  '       agent-workflow restore status | resume <operationId> | rollback <operationId> | cancel\n'
+
+/** RFC-715: the restore operation verbs (`restore status | resume | rollback | cancel`). */
+export const RESTORE_OPERATION_VERBS = ['status', 'resume', 'rollback', 'cancel'] as const
+export type RestoreOperationVerb = (typeof RESTORE_OPERATION_VERBS)[number]
+
+export function isRestoreOperationVerb(value: string | undefined): value is RestoreOperationVerb {
+  return (RESTORE_OPERATION_VERBS as readonly (string | undefined)[]).includes(value)
+}
+
+interface RestoreOperationLike {
+  readonly payload: {
+    readonly operationId: string
+    readonly mode: string
+    readonly provider: string
+    readonly phase: string
+    readonly status: string
+    readonly boundGenerationId: string | null
+    readonly generationId: string
+    readonly times: Readonly<Record<string, number | null>>
+    readonly failure: {
+      readonly step: string
+      readonly code: string
+      readonly message: string
+    } | null
+    readonly endReason: string | null
+  }
+}
+
+export interface RestoreOperationCommandDeps {
+  status(): Promise<{
+    readonly operation: RestoreOperationLike | null
+    readonly rollback: { readonly eligible: boolean; readonly reason?: string } | null
+  }>
+  resume(operationId: string): Promise<RestoreOperationLike>
+  rollback(operationId: string): Promise<RestoreOperationLike>
+  cancel(): Promise<{ readonly cleared: boolean; readonly operation: RestoreOperationLike | null }>
+}
+
+function describeOperation(operation: RestoreOperationLike): string[] {
+  const p = operation.payload
+  const time = (value: number | null | undefined) =>
+    value === null || value === undefined ? '-' : new Date(value).toISOString()
+  return [
+    `restore operation ${p.operationId}`,
+    `  mode:       ${p.mode} (${p.provider})`,
+    `  status:     ${p.status}${p.endReason ? ` (${p.endReason})` : ''}`,
+    `  phase:      ${p.phase}`,
+    `  generation: ${p.boundGenerationId ?? '(none)'} -> ${p.generationId}`,
+    `  accepted:   ${time(p.times.acceptedAt)}  staged: ${time(p.times.stagedAt)}  replaced: ${time(p.times.replacedAt)}  verified: ${time(p.times.verifiedAt)}`,
+    ...(p.failure
+      ? [`  failure:    ${p.failure.step} ${p.failure.code}: ${p.failure.message}`]
+      : []),
+  ]
+}
+
+export async function restoreOperationCommand(
+  verb: RestoreOperationVerb,
+  argv: readonly string[],
+  deps: RestoreOperationCommandDeps,
+): Promise<RestoreCommandResult> {
+  try {
+    switch (verb) {
+      case 'status': {
+        let status: Awaited<ReturnType<typeof deps.status>>
+        try {
+          status = await deps.status()
+        } catch (error) {
+          // Report an unreadable journal instead of failing the command (design §0.8, implementation gate).
+          if ((error as { code?: unknown }).code !== 'restore-operation-corrupt') throw error
+          return {
+            output: `restore operation journal is corrupt: ${(error as Error).message}\n`,
+            status: 'error',
+          }
+        }
+        if (status.operation === null) return { output: 'no restore operation\n', status: 'ok' }
+        const lines = describeOperation(status.operation)
+        if (status.rollback !== null)
+          lines.push(
+            `  rollback:   ${status.rollback.eligible ? 'eligible' : `not eligible (${status.rollback.reason})`}`,
+          )
+        return { output: `${lines.join('\n')}\n`, status: 'ok' }
+      }
+      case 'cancel': {
+        const canceled = await deps.cancel()
+        if (canceled.cleared && canceled.operation)
+          return {
+            output: `canceled restore operation ${canceled.operation.payload.operationId}\n`,
+            status: 'ok',
+          }
+        return {
+          output:
+            canceled.operation === null
+              ? 'no restore operation to cancel\n'
+              : `restore operation ${canceled.operation.payload.operationId} can no longer be canceled; resume it (agent-workflow restore resume ${canceled.operation.payload.operationId}) — agent-workflow restore status shows the options\n`,
+          status: canceled.operation === null ? 'ok' : 'error',
+        }
+      }
+      case 'resume':
+      case 'rollback': {
+        const operationId = argv[0]
+        if (operationId === undefined) return { output: RESTORE_USAGE, status: 'error' }
+        const operation =
+          verb === 'resume' ? await deps.resume(operationId) : await deps.rollback(operationId)
+        return {
+          output: `${[`restore ${verb === 'resume' ? 'resumed' : 'rolled back'}:`, ...describeOperation(operation)].join('\n')}\n`,
+          status: 'ok',
+        }
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { output: `restore ${verb} failed: ${msg}\n`, status: 'error' }
+  }
+}
 
 export function parseRestoreArguments(argv: readonly string[]) {
   const flags = new Set<string>()
@@ -107,11 +222,13 @@ export async function restoreCommand(
     // enforce (db.sqlite present + quick_check unless the escape hatch rides
     // along) — staging an invalid package used to arm a boot-loop brick.
     if (flags.has('--stage')) {
-      await deps.stageRestore.execute(deps.context, { artifactRef, ...applyOpts })
+      const staged = await deps.stageRestore.execute(deps.context, { artifactRef, ...applyOpts })
       return {
         output:
           planLines.join('\n') +
-          '\nSTAGED — restart the daemon to apply (agent-workflow stop && agent-workflow start).\n',
+          (staged.outcome === 'duplicate'
+            ? `\nalready restored by operation ${staged.operationId} onto the live generation; nothing staged.\n`
+            : `\nSTAGED as restore operation ${staged.operationId} — restart the daemon to apply (agent-workflow stop && agent-workflow start).\n`),
         status: 'ok',
       }
     }
@@ -142,7 +259,11 @@ export async function restoreCommand(
       }
     }
     const lines = [
-      'restore complete:',
+      res.outcome === 'duplicate'
+        ? 'restore already complete (the same backup was restored onto this generation; nothing done again):'
+        : 'restore complete:',
+      `  operation:     ${res.operationId}`,
+      `  generation:    ${res.previousGenerationId ?? '(none)'} -> ${res.generationId}`,
       `  direction:     ${res.direction}`,
       `  migrated:      ${res.migrated}`,
       `  safety backup: ${res.safetyBackupPath ?? 'skipped'}`,

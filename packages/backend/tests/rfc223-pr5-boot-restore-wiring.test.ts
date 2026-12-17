@@ -1,13 +1,17 @@
+// RFC-223 PR-5 — an old DB and its skills tree are one restore generation; restore validates before it replaces.
+// RFC-715: the restore use case moved from `platform/persistence/sqlite/systemProviderRestore.ts` into System
+// Operations (`infrastructure/local/sqliteRestoreGeneration.ts`): it builds a NEW generation directory, swaps
+// config and skills by parking the live ones under the operation's `work/previous/` (rollback), and the owners'
+// restore normalization participant replaced the platform's direct task suspension.
 import { expect, test } from 'bun:test'
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import {
-  validateBackupForStage,
-  restoreBackup,
-} from '@/platform/persistence/sqlite/systemProviderRestore'
+import { validateBackupForStage } from '@/platform/persistence/sqlite/systemProviderRestore'
+import { coldRestoreForTest } from './helpers/restoreOperations'
+import { liveSqlitePath } from './helpers/restoreLiveHome'
 import { tarGz } from '@/platform/persistence/archive'
 import { openDb } from '@/db/client'
 import { bootImplementation, bootDeclaration, expectBootOrder } from './helpers/daemonProgramSource'
@@ -39,9 +43,16 @@ test('restore classifies the recorded contract before opening the active provide
   // RFC-427: the active provider is opened inside bootstrap's composeRestoreCommandOperations. (The assertion this
   // replaces searched for `classifyRestoreArtifact(artifact)`, which the multi-line call never contained, so it held
   // vacuously; both indices are now required to be found.)
-  const classify = main.indexOf('classifyRestoreArtifact(', start)
-  const open = main.indexOf('composeRestoreCommandOperations()', start)
-  expect(classify).toBeGreaterThan(start)
+  // RFC-715: the operation verbs (`restore status | resume | rollback | cancel`) name no artifact; their branch opens
+  // the provider and leaves the case before an artifact is parsed. The artifact path still classifies first.
+  const verbs = main.indexOf('if (isRestoreOperationVerb(verb))', start)
+  const artifactPath = main.indexOf('parseRestoreArguments(Bun.argv.slice(3))', start)
+  expect(verbs).toBeGreaterThan(start)
+  expect(artifactPath).toBeGreaterThan(verbs)
+  expect(main.slice(verbs, artifactPath)).toContain('break')
+  const classify = main.indexOf('classifyRestoreArtifact(', artifactPath)
+  const open = main.indexOf('composeRestoreCommandOperations()', artifactPath)
+  expect(classify).toBeGreaterThan(artifactPath)
   expect(open).toBeGreaterThan(classify)
   expect(source('bootstrap/commandBootstraps.ts')).toContain(
     'resolveDatabaseProviderRuntimeForRestore(',
@@ -54,22 +65,49 @@ test('restore classifies the recorded contract before opening the active provide
     'bootUpgradeEnvironment: composeBootUpgradeEnvironment(epochMigrationKeys(undefined, appHome))',
   )
 })
-test('same-epoch restore validates before swap and retains current recovery without legacy repair', () => {
-  const restore = source('platform/persistence/sqlite/systemProviderRestore.ts')
-  expect(restore).not.toContain('runSkillIdentityMigrationBarrier')
-  expect(restore).not.toContain('postOpenRecovery.recover')
-  expect(restore).toContain('epoch-1 backup requires offline db migration restore-backup')
-  const body = restore.slice(restore.indexOf('export async function restoreBackup'))
-  expect(body.indexOf('verifyPortableDatabasePayload')).toBeLessThan(body.indexOf('swapInDbFile'))
-  expect(body.indexOf('assertBackupSkillsPayload')).toBeLessThan(body.indexOf('swapInDbFile'))
-  expect(body.indexOf('cpSync(stagedSkills, liveSkills')).toBeLessThan(
-    body.indexOf('const db = openDb'),
+test('same-epoch restore validates before it replaces and retains current recovery without legacy repair', () => {
+  const platform = source('platform/persistence/sqlite/systemProviderRestore.ts')
+  expect(platform).not.toContain('runSkillIdentityMigrationBarrier')
+  expect(platform).not.toContain('postOpenRecovery')
+  expect(platform).toContain('epoch-1 backup requires offline db migration restore-backup')
+  // RFC-715: the platform no longer writes business tables during a restore.
+  expect(platform).not.toContain('UPDATE tasks')
+  const restore = source(
+    'modules/system-operations/infrastructure/local/sqliteRestoreGeneration.ts',
   )
-  expect(body.indexOf('const db = openDb')).toBeLessThan(
-    body.indexOf('suspendNonTerminalTasksAfterRestore(db)'),
+  const inspect = restore.slice(
+    restore.indexOf('const inspect = async'),
+    restore.indexOf('const adapter:'),
   )
-  expect(body).toContain('reconstructWorktrees(db, staging)')
-  expect(body).toContain('rmSync(liveSkills')
+  expect(inspect).toContain('verifyPortableDatabasePayload(')
+  expect(inspect).toContain('assertBackupSkillsPayload(')
+  const stage = restore.slice(
+    restore.indexOf('async stage('),
+    restore.indexOf('async replaceStep('),
+  )
+  // Every check precedes the new generation directory and its publication.
+  expect(stage.indexOf('await inspect(')).toBeGreaterThan(-1)
+  expect(stage.indexOf('await inspect(')).toBeLessThan(
+    stage.indexOf('copyFileSync(facts.incomingDb'),
+  )
+  expect(stage.indexOf('copyFileSync(facts.incomingDb')).toBeLessThan(
+    stage.indexOf('renameSync(temporary, generationDirectory('),
+  )
+  // The live skills tree is parked for rollback, never deleted, before the staged one moves in.
+  const replace = restore.slice(
+    restore.indexOf('async replaceStep('),
+    restore.indexOf('async verify('),
+  )
+  expect(replace).toContain('renameSync(live, parked)')
+  // Steps run in this order; verification (openDb, then the owners' participants) follows the pointer switch.
+  expect(restore).toContain(
+    "replaceSteps: ['config-swapped', 'skills-swapped', 'pointer-retained', 'pointer-written']",
+  )
+  const verify = restore.slice(restore.indexOf('async verify('), restore.indexOf('async cleanup('))
+  expect(verify.indexOf('openDb({')).toBeGreaterThan(-1)
+  expect(verify.indexOf('openDb({')).toBeLessThan(verify.indexOf('participant.normalize('))
+  expect(verify).toContain('reconstructWorktrees(db, paths(workDirectory).extract)')
+  expect(verify).not.toContain('UPDATE tasks')
 })
 test('old identity, alias and filesystem outcomes remain converter tests', () => {
   const cases = readFileSync(resolve(import.meta.dir, 'skill-identity-migration.test.ts'), 'utf8')
@@ -107,7 +145,6 @@ test('epoch-2 skill rows without a skills payload are refused by cold and staged
   try {
     const artifact = await nativeArtifact(root, true)
     const appHome = join(root, 'home')
-    const dbPath = join(appHome, 'db.sqlite')
     await expect(
       validateBackupForStage(artifact, {
         schemaHistory: persistenceSchemaBinding.history,
@@ -117,18 +154,18 @@ test('epoch-2 skill rows without a skills payload are refused by cold and staged
     ).rejects.toThrow(
       'stage refused: backup contains skill rows but no matching skills filesystem payload',
     )
+    // RFC-715: a cold restore passes the same door validation as a staged one and keeps its own wording.
     await expect(
-      restoreBackup(artifact, {
+      coldRestoreForTest(artifact, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        contract: getLogicalSchemaContract(),
         noSafetyBackup: true,
       }),
     ).rejects.toThrow(
       'restore refused: backup contains skill rows but no matching skills filesystem payload',
     )
-    expect(existsSync(dbPath)).toBeFalse()
+    expect(existsSync(join(appHome, 'databases'))).toBeFalse()
+    expect(existsSync(join(appHome, 'restore-operations'))).toBeFalse()
     expect(existsSync(join(appHome, 'database-generation.json'))).toBeFalse()
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -138,21 +175,30 @@ test('an empty epoch-2 DB-only restore clears the prior live skills generation',
   const root = mkdtempSync(join(tmpdir(), 'rfc223-native-empty-'))
   try {
     const artifact = await nativeArtifact(root, false)
-    const appHome = join(root, 'home'),
-      dbPath = join(appHome, 'db.sqlite')
+    const appHome = join(root, 'home')
     mkdirSync(join(appHome, 'skills/prior/files'), { recursive: true })
     writeFileSync(join(appHome, 'skills/prior/files/SKILL.md'), 'old generation')
-    const restored = await restoreBackup(artifact, {
+    const restored = await coldRestoreForTest(artifact, {
       schemaHistory: persistenceSchemaBinding.history,
       appHome,
-      dbPath,
-      contract: getLogicalSchemaContract(),
       noSafetyBackup: true,
     })
     expect(existsSync(join(appHome, 'skills/prior'))).toBeFalse()
     expect(restored.restored.skills).toBeTrue()
     expect(existsSync(join(appHome, 'skills'))).toBeTrue()
-    const db = openDb({ path: dbPath })
+    // RFC-715: the prior tree is parked with the operation (rollback), not deleted.
+    expect(
+      readFileSync(
+        join(
+          appHome,
+          'restore-operations',
+          restored.operation.payload.operationId,
+          'work/previous/skills/prior/files/SKILL.md',
+        ),
+        'utf8',
+      ),
+    ).toBe('old generation')
+    const db = openDb({ path: liveSqlitePath(appHome) })
     try {
       expect(db.$client.query('SELECT id FROM skills').all()).toEqual([])
     } finally {

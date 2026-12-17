@@ -78,7 +78,7 @@ describe('Settings restore-from-backup', () => {
   })
 
   test('uploading a backup POSTs multipart to /api/restore and shows staged', async () => {
-    apiGet.mockResolvedValue({ pending: null, failed: [] })
+    apiGet.mockResolvedValue({ pending: null, failed: [], operation: null })
     apiPostMultipart.mockResolvedValue({ status: 'staged' })
     render(wrap(<BackupCard canRun />))
 
@@ -95,7 +95,7 @@ describe('Settings restore-from-backup', () => {
   })
 
   test('a failed upload surfaces an error, not a staged message', async () => {
-    apiGet.mockResolvedValue({ pending: null, failed: [] })
+    apiGet.mockResolvedValue({ pending: null, failed: [], operation: null })
     apiPostMultipart.mockRejectedValue(new Error('boom'))
     render(wrap(<BackupCard canRun />))
 

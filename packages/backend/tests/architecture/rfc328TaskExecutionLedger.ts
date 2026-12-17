@@ -275,10 +275,10 @@ export function classifyTaskExecutionAuthority(input: {
   }
   // RFC-370 v3 V5: hosted restore normalization runs once, inside the restore
   // migration Job's import transaction, on a database no service slot has
-  // activated yet (the standalone RFC-213 restore semantics).
-  if (
-    input.file === `${MODULE_PREFIX}task-execution/infrastructure/hostedRestoreNormalization.ts`
-  ) {
+  // activated yet (the standalone RFC-213 restore semantics). RFC-715: the same
+  // participant normalizes every standalone restore too, on the staged generation
+  // before the pointer switch (SQLite) or on the logical target before activation.
+  if (input.file === `${MODULE_PREFIX}task-execution/infrastructure/restoreNormalization.ts`) {
     return {
       authorityKind: 'recovery-proof',
       controlSubtype: null,

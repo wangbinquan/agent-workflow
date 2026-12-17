@@ -54,7 +54,10 @@ afterEach(() => {
 })
 
 describe('RFC-349 PostgreSQL System Operations composition', () => {
-  test('mounts one recovery surface and exposes its cold pending-restore hook', async () => {
+  // RFC-715: the PostgreSQL module no longer exposes a post-open pending-restore hook (it applied a staged restore
+  // after the boot had installed a fresh schema into the empty target — research M8); the restore step runs before the
+  // database is prepared, and the recovery surface reads the restore operation journal.
+  test('mounts one recovery surface and no post-open restore hook', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'rfc349-pg-system-operations-'))
     roots.push(appHome)
     const contract = { digest: DIGEST } as LogicalSchemaContract
@@ -82,7 +85,12 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
     expect(String(systemOperations.operations.stageRestore.id)).toBe(
       'system-operations.stage-restore.v1',
     )
-    await expect(systemOperations.applyPendingRestore()).resolves.toBe(false)
+    expect('applyPendingRestore' in systemOperations).toBe(false)
+    await expect(
+      systemOperations.application.queries.getRecoveryStatus.execute(
+        {} as Parameters<typeof systemOperations.application.queries.getRecoveryStatus.execute>[0],
+      ),
+    ).resolves.toEqual({ pending: null, failed: [], operation: null })
   })
 
   test('rejects a schema plan from another logical contract', () => {

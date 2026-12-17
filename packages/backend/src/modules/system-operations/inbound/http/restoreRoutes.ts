@@ -22,6 +22,7 @@ import type {
 import type { SystemOperationDescriptors } from '../../application/operationDescriptors'
 import type { RestoreArtifactRef } from '@/modules/system-operations/public/types'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
+import { DomainError } from '@/platform/errors/domainErrors'
 
 interface RestoreRouteSystemOperations {
   readonly operations: Pick<
@@ -91,12 +92,28 @@ export function mountRestoreRoutes(
     context: (c) => commandContext(identityAccess, requestPrincipalOf<Actor>(c)),
     encode: (c, output) =>
       c.json({
-        status: 'staged' as const,
+        status:
+          output.outcome === 'duplicate' ? ('already-restored' as const) : ('staged' as const),
         direction: output.direction,
-        message: 'restart the daemon to apply the restore (agent-workflow stop && start)',
+        operationId: output.operationId,
+        message:
+          output.outcome === 'duplicate'
+            ? 'this backup was already restored onto the live generation; nothing was staged'
+            : 'restart the daemon to apply the restore (agent-workflow stop && start)',
       }),
+    // The legacy 400 body for every staging failure; RFC-715: a conflicting physical operation is a 409 that names it.
     mapError: (error, c) =>
-      c.json({ error: error instanceof Error ? error.message : String(error) }, 400),
+      error instanceof DomainError && error.code === 'recovery-operation-open'
+        ? c.json(
+            {
+              error: error.message,
+              code: error.code,
+              message: error.message,
+              details: error.details,
+            },
+            409,
+          )
+        : c.json({ error: error instanceof Error ? error.message : String(error) }, 400),
   })
 }
 

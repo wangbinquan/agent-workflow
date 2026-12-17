@@ -140,9 +140,8 @@ export const DAEMON_SESSION_ADAPTERS: {
       }),
     taskExecution: (input) =>
       DAEMON_TASK_EXECUTION_ADAPTERS.postgresql({ db: input.db, runtime: input.provider.runtime }),
-    afterCore: async (core) => {
-      await core.systemOperations.applyPendingRestore()
-    },
+    // RFC-715: no post-open restore — the boot's restore step runs before the database is prepared (research M8).
+    afterCore: async () => {},
     maintenance: ({ config, db, generationId }) => ({
       provider: 'postgresql',
       fileSnapshotInFlight: () => false,

@@ -181,6 +181,45 @@ describe('apiRequest', () => {
     })
   })
 
+  // RFC-715: the restore staging route keeps its legacy `{ error: <message> }` body and adds the code and
+  // details of a conflicting physical recovery operation. Decoded as a coded ApiError so the UI can name
+  // the open operation; a legacy body WITHOUT a code keeps the http-<status> form (next test).
+  test('a legacy error body that names its code is decoded with code, message and details', async () => {
+    vi.stubGlobal('fetch', async () =>
+      jsonResponse(
+        {
+          error: 'another physical recovery operation is open',
+          code: 'recovery-operation-open',
+          details: { kind: 'restore', operationId: 'dbm_restore_1', phase: 'accepted', next: 'x' },
+        },
+        { status: 409 },
+      ),
+    )
+
+    await expect(apiRequest('/api/restore', { method: 'POST', body: {} })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 409,
+      code: 'recovery-operation-open',
+      message: 'another physical recovery operation is open',
+      details: { kind: 'restore', operationId: 'dbm_restore_1', phase: 'accepted', next: 'x' },
+    })
+  })
+
+  test('a legacy error body without a code keeps the http-<status> form', async () => {
+    vi.stubGlobal('fetch', async () =>
+      jsonResponse(
+        { error: 'stage refused: no db.sqlite' },
+        { status: 400, statusText: 'Bad Request' },
+      ),
+    )
+
+    await expect(apiRequest('/api/restore', { method: 'POST', body: {} })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 400,
+      code: 'http-400',
+    })
+  })
+
   test('401 clears the stored token', async () => {
     vi.stubGlobal('fetch', async () =>
       jsonResponse(

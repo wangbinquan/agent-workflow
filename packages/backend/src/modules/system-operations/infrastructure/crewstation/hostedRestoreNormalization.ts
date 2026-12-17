@@ -10,13 +10,13 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, ne } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { HostedStoredObject } from '@/platform/crewstation/objectStorage'
-import type { HostedRestoreNormalizationParticipant } from '../../application/ports/hostedRestoreNormalization'
+import type { RestoreNormalizationParticipant } from '../../application/ports/restoreNormalization'
 import { HOSTED_BACKUP_OWNER, type HostedBackupSidecar } from './databaseBackupFormat'
 
 export function createHostedSystemRestoreNormalization(input: {
   readonly sidecar: HostedBackupSidecar
   readonly object: HostedStoredObject
-}): HostedRestoreNormalizationParticipant {
+}): RestoreNormalizationParticipant {
   const { sidecar, object } = input
   return {
     name: 'system-operations',

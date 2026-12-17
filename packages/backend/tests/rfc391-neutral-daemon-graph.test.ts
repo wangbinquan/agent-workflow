@@ -1,6 +1,9 @@
 // RFC-395 II-pre：生产启动 / 延续依赖及工作区租约改接线，保留既有断言。
 // RFC-391: both engines use one passive graph; cold restore, selection admission and
 // maintenance materialization protection retain their explicit behavior contracts.
+// RFC-715: no restore runs inside the application graph any more — PostgreSQL's after-core pending restore applied a
+// staged restore after the boot had installed a fresh schema into the empty target (research M8); the boot's restore
+// step now runs before the database is prepared, for both providers, and after-core is empty for both.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/platform/contracts/databaseSourceWriteWindow'
@@ -157,7 +160,7 @@ describeEachProvider('RFC-391 neutral application and session behavior', (harnes
     }
   })
 
-  test('cold restore runs only in the daemon phase, after core and before resource catalog', async () => {
+  test('no restore runs in the graph: the daemon phase runs after-core once, between core and resources', async () => {
     const f = fixture(harness)
     const provider = harness.applicationBinding.provider
     const adapter = DAEMON_SESSION_ADAPTERS[provider] as DaemonSessionAdapter
@@ -166,21 +169,7 @@ describeEachProvider('RFC-391 neutral application and session behavior', (harnes
     const originalAfter = adapter.afterCore
     const core = scopedSpies.spy(adapter, 'core').mockImplementation((input) => {
       events.push('core')
-      const selected = originalCore(input)
-      return {
-        ...selected,
-        systemOperations: (preparation) => {
-          const operations = selected.systemOperations(preparation)
-          if (!('applyPendingRestore' in operations)) return operations
-          return {
-            ...operations,
-            applyPendingRestore: async () => {
-              events.push('restore')
-              await operations.applyPendingRestore()
-            },
-          }
-        },
-      }
+      return originalCore(input)
     })
     const after = scopedSpies.spy(adapter, 'afterCore').mockImplementation(async (value) => {
       events.push('after-core')
@@ -202,16 +191,8 @@ describeEachProvider('RFC-391 neutral application and session behavior', (harnes
       unstarted.core.identityAccess.shutdown()
       events.length = 0
       const daemon = await f.compose({ kind: 'daemon' })
-      expect(events).toEqual(
-        provider === 'postgresql'
-          ? ['core', 'after-core', 'restore', 'resources']
-          : ['core', 'after-core', 'resources'],
-      )
-      if (provider === 'postgresql') {
-        expect('applyPendingRestore' in daemon.core.systemOperations).toBe(true)
-      } else {
-        expect('applyPendingRestore' in daemon.core.systemOperations).toBe(false)
-      }
+      expect(events).toEqual(['core', 'after-core', 'resources'])
+      expect('applyPendingRestore' in daemon.core.systemOperations).toBe(false)
       await daemon.runtime.mcpRuntimeTests.dispose()
       daemon.core.identityAccess.shutdown()
     } finally {

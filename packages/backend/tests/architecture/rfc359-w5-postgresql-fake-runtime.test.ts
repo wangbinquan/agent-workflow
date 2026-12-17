@@ -90,9 +90,7 @@ export const FAKE_POSTGRESQL_RUNTIME_LITERALS: readonly string[] = [
   'rfc349-migration-long-transaction-faults.test.ts: 5',
   'rfc349-oidc-provider-persistence.test.ts: 3',
   'rfc349-owner-identity-provider.test.ts: 3',
-  'rfc349-portable-database-restore.test.ts: 2',
   'rfc349-postgresql-admin-backup.test.ts: 2',
-  'rfc349-postgresql-admin-restore.test.ts: 1',
   'rfc349-postgresql-database-client.test.ts: 3',
   'rfc349-postgresql-intent-maintenance.test.ts: 3',
   'rfc349-postgresql-logical-source.test.ts: 3',
@@ -126,7 +124,7 @@ export const FAKE_POSTGRESQL_RUNTIME_LITERALS: readonly string[] = [
   'rfc359-w26-workgroup-empty-scan.test.ts: 1',
   'rfc359-w27-task-prefix-lookup-conformance.test.ts: 1',
   'rfc359-w6-t26-postgresql-plan-audit.test.ts: 1',
-  'rfc359-w8-system-operations-recovery-conformance.test.ts: 2',
+  'rfc359-w8-system-operations-recovery-conformance.test.ts: 1',
   // RFC-395 I-b: existing controlled ACK/error transaction probes now use the native driver protocol.
   'rfc370-workgroup-commit-queue.test.ts: 1',
   'rfc370-workgroup-read-snapshot.test.ts: 1',

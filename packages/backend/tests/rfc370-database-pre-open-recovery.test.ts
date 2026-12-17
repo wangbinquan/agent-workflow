@@ -1,8 +1,11 @@
 // Pre-open generation reads and restore completion stay in their original phases.
+// RFC-715: a staged restore is applied before the database is prepared on BOTH providers (the PostgreSQL branch used to
+// answer "nothing to apply" before opening, and the staged PostgreSQL restore then ran only after the boot had installed
+// a fresh schema into its empty target — research M8).
 import { buildFrozenEpoch1LogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
 import { describe, expect, test } from 'bun:test'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
-import type { DatabasePreOpenRecoveryPort } from '@/modules/system-operations/application/ports/databasePreOpenRecovery'
+import type { DatabasePreOpenRecoveryPort } from './helpers/systemOperations'
 import { prepareDatabasePreOpenRecovery } from './helpers/systemOperations'
 import type {
   DatabaseGenerationBootstrapCandidate,
@@ -161,15 +164,13 @@ describe('RFC-370 selected database pre-open recovery', () => {
 
   for (const provider of ['sqlite', 'postgresql'] as const) {
     for (const kind of ['current', 'schema-upgrade', 'operation-recovery'] as const) {
-      test(`${provider} ${kind} retains the original pre-open decision`, async () => {
+      test(`${provider} ${kind} applies a staged restore before the database is prepared (RFC-715)`, async () => {
         const recovery = new SelectedRecovery()
         recovery.candidate = generation(provider, kind)
         const ready = await prepare(recovery)
         expect(recovery.calls).toEqual(['history', 'generation'])
-        expect(await ready.applyStagedRestore()).toBe(provider === 'sqlite')
-        expect(recovery.calls).toEqual(
-          provider === 'sqlite' ? ['history', 'generation', 'restore'] : ['history', 'generation'],
-        )
+        expect(await ready.applyStagedRestore()).toBe(true)
+        expect(recovery.calls).toEqual(['history', 'generation', 'restore'])
       })
     }
   }

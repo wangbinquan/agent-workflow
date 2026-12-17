@@ -3,6 +3,7 @@
 // (`UserCommandIdentityHandle`, `PackageCommandBootstrap`) are checked structurally where `main.ts` hands these results
 // to the handlers.
 import { join } from 'node:path'
+import { composeRestoreDrivers } from './restoreDrivers'
 import { composeRepositoryBackupPreparation } from './repositoryBackupPreparation'
 import { createLocalDoctorDiagnosticsFactory } from './doctorDiagnostics'
 import { createLocalRuntimeContent } from './contentRuntime'
@@ -221,6 +222,7 @@ export async function composeBackupCommandOperations() {
       schemaHistory: persistenceSchemaBinding.history,
       providerRuntime: provider.runtime,
       databaseConfig: loadConfig(Paths.config).database,
+      restore: composeRestoreDrivers(),
     })
   } catch (error) {
     await provider.runtime.close()
@@ -246,6 +248,7 @@ export function composeRestoreCommandOperations() {
     schemaHistory: persistenceSchemaBinding.history,
     providerRuntime,
     databaseConfig,
+    restore: composeRestoreDrivers(),
   })
 }
 

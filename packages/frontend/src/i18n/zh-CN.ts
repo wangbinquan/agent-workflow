@@ -2489,6 +2489,19 @@ export interface Resources {
     restoreFailedBody: string
     restoreFailedNoError: string
     restoreFailedDirHint: string
+    restoreAlreadyRestored: string
+    restorePendingOperation: string
+    restoreOperationFailedTitle: string
+    restoreOperationFailedBody: string
+    restoreOperationOpenTitle: string
+    restoreOperationOpenBody: string
+    restoreOperationGuidanceHint: string
+    restoreOperationCancel: string
+    restoreOperationStaleTitle: string
+    restoreOperationStaleBody: string
+    restoreOperationVerifiedTitle: string
+    restoreOperationVerifiedBody: string
+    restoreOperationNoPrevious: string
     themeLabel: string
     themeHint: string
     themeSystem: string
@@ -9706,6 +9719,22 @@ export const zhCN: Resources = {
     restoreFailedBody: '{{when}} — {{error}}',
     restoreFailedNoError: '未记录错误详情',
     restoreFailedDirHint: '失败残留目录仍在磁盘上，可检查后手工清理：',
+    restoreAlreadyRestored: '这份备份已恢复到当前在用的数据库代次——没有再暂存。',
+    restorePendingOperation: '恢复操作 {{operationId}}',
+    restoreOperationFailedTitle: '有一个恢复操作没有完成',
+    restoreOperationFailedBody:
+      '恢复操作 {{operationId}} 停在阶段 {{phase}} 的步骤 {{step}}：{{error}}',
+    restoreOperationOpenTitle: '有一个恢复操作正在进行',
+    restoreOperationOpenBody: '恢复操作 {{operationId}} 尚未结束，当前阶段 {{phase}}。',
+    restoreOperationGuidanceHint: '下一步（在守护进程所在的主机上执行）：',
+    restoreOperationCancel: '取消恢复操作',
+    restoreOperationStaleTitle: '暂存的恢复没有应用',
+    restoreOperationStaleBody:
+      '恢复操作 {{operationId}} 暂存时绑定的数据库代次之后已被替换（例如又做了一次恢复或提供方迁移），因此没有应用（{{when}}）。',
+    restoreOperationVerifiedTitle: '恢复已完成',
+    restoreOperationVerifiedBody:
+      '恢复操作 {{operationId}} 于 {{when}} 完成：数据库代次 {{previous}} → {{generation}}。',
+    restoreOperationNoPrevious: '无',
     themeLabel: '主题',
     themeHint: '系统：跟随操作系统的浅色 / 深色偏好。',
     themeSystem: '跟随系统',
@@ -14502,6 +14531,9 @@ export const zhCN: Resources = {
     'http-403': '没有权限执行该操作。',
     'http-404': '资源不存在。',
     'http-409': '存在冲突，请刷新后重试。',
+    // --- RFC-715：同一时刻只有一个物理恢复类操作 ---
+    'recovery-operation-open':
+      '另一个恢复类操作尚未结束：{{kind}} {{operationId}}（{{phase}}）。请先继续或结束它：{{next}}',
     'http-500': '服务内部错误。',
     'http-502': '上游网关错误。',
     'http-503': '服务暂不可用。',

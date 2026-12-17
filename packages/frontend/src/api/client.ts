@@ -292,6 +292,15 @@ export function extractErrorBody(
         ...(e.details !== undefined ? { details: e.details } : {}),
       }
     }
+    // RFC-715: a legacy route body (`{ error: <message> }`) that also names its code — the restore
+    // staging 409 `recovery-operation-open` with the open operation in `details`.
+    if (typeof obj.error === 'string' && typeof obj.code === 'string') {
+      return {
+        code: obj.code,
+        message: obj.error,
+        ...(obj.details !== undefined ? { details: obj.details } : {}),
+      }
+    }
   }
   return { code: `http-${res.status}`, message: res.statusText || 'request failed' }
 }

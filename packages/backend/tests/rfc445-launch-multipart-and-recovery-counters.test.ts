@@ -143,7 +143,10 @@ describe('RFC-445 —— 恢复计数只有一份', () => {
   test('四处累加点、/health 与恢复审计都只经 platform/health/recoveryCounters', () => {
     for (const site of [
       'modules/system-operations/inbound/http/healthRoutes.ts',
-      'platform/persistence/sqlite/systemProviderRestore.ts',
+      // RFC-715: the restore counter moved with the restore use case out of the platform, into both providers'
+      // restore mechanisms (a PostgreSQL restore now counts too).
+      'modules/system-operations/infrastructure/local/sqliteRestoreGeneration.ts',
+      'modules/system-operations/infrastructure/postgresqlRestoreGeneration.ts',
       'modules/system-operations/infrastructure/resourceLimitAudit.ts',
       'modules/task-execution/infrastructure/taskIdleTimeoutPersistence.ts',
       'modules/task-execution/application/recovery/recoveryEvents.ts',

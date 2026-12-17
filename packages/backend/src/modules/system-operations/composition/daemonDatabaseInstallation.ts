@@ -5,7 +5,7 @@
 // installation port, which the release Job already installed.
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import { createLogger } from '@/platform/logging/logger'
-import { applyLocalEpoch2PendingRestore } from '../composition'
+import { applyDueLocalRestoreOperation, type LocalRestoreDrivers } from '../composition'
 import {
   admitLocalEpochInstallation,
   type EpochBootConfiguration,
@@ -37,13 +37,15 @@ export interface DaemonDatabaseInstallation {
 }
 
 /**
- * Standalone: the local epoch installation path (application `admitLocalEpochInstallation`: the automatic upgrade first,
- * in a child the profile hands over — it runs this binary's CLI — then a staged pending restore) and the local file
- * preparation. Assembly only: the decisions live in the application.
+ * Standalone: the local epoch installation path (application `admitLocalEpochInstallation`: a due restore operation
+ * first (RFC-715), then the automatic upgrade, in a child the profile hands over — it runs this binary's CLI) and the
+ * local file preparation. Assembly only: the decisions live in the application.
  */
 export function composeLocalDaemonDatabaseInstallation(input: {
   readonly appHome: string
   readonly runAutoUpgrade: () => Promise<void>
+  /** RFC-715: the restore step's owner participants and live schema (bootstrap binds them). */
+  readonly restore: LocalRestoreDrivers
 }): DaemonDatabaseInstallation {
   return Object.freeze({
     admit: ({ config, configuration, contract, schemaHistory }: DaemonDatabaseAdmissionInput) =>
@@ -53,7 +55,15 @@ export function composeLocalDaemonDatabaseInstallation(input: {
             readEpochBootFactsForConfig({ appHome: input.appHome, database }),
           runAutoUpgrade: input.runAutoUpgrade,
           readConfiguration: () => configuration.read(),
-          applyPendingRestore: () => applyLocalEpoch2PendingRestore(contract, schemaHistory),
+          applyDueRestore: () =>
+            applyDueLocalRestoreOperation({
+              appHome: input.appHome,
+              contract,
+              schemaHistory,
+              databaseConfig: config.database,
+              liveSchema: input.restore.liveSchema,
+              normalization: input.restore.normalization,
+            }),
           upgradeLog: () => createLogger('epoch-upgrade'),
         },
         config,

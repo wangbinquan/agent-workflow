@@ -1,5 +1,7 @@
-// RFC-346 — recovery administration facts. Physical restore mechanics remain
-// in the RFC-213 legacy adapter until RFC-294 W9-E.
+// RFC-346 — recovery administration facts. RFC-715 (RFC-294 W9-E): the restore itself is one durable operation
+// (`restoreOperation.ts`); these are the administration views over it.
+
+import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 
 export type RestoreDirection = 'same' | 'forward' | 'downgrade'
 
@@ -8,6 +10,33 @@ export interface AdminRestorePlan {
   readonly backupMigrationCreatedAt: number | null
   readonly binaryMigrationCreatedAt: number
   readonly direction: RestoreDirection
+}
+
+export interface AdminRestoreOperationView {
+  readonly operationId: string
+  readonly mode: 'cold' | 'staged'
+  readonly provider: DatabaseProvider
+  readonly phase: 'accepted' | 'staged' | 'replaced' | 'verified'
+  readonly status: 'open' | 'verified' | 'canceled' | 'rolled-back'
+  readonly previousGenerationId: string | null
+  readonly generationId: string
+  readonly acceptedAt: number
+  readonly stagedAt: number | null
+  readonly replacedAt: number | null
+  readonly verifiedAt: number | null
+  readonly endedAt: number | null
+  readonly endReason: 'requested' | 'stale-binding' | 'rollback' | null
+  readonly owner: Readonly<{ pid: number; host: string; at: number }> | null
+  readonly failure: Readonly<{
+    phase: string
+    step: string
+    code: string
+    message: string
+    at: number
+  }> | null
+  readonly cancelable: boolean
+  readonly rollbackEligible: boolean
+  readonly guidance: string | null
 }
 
 export interface AdminRecoveryStatus {
@@ -24,6 +53,7 @@ export interface AdminRecoveryStatus {
       error: string | null
     }>
   >
+  readonly operation: AdminRestoreOperationView | null
 }
 
 export type LocalRestoreActivation =
@@ -33,6 +63,10 @@ export type LocalRestoreActivation =
       safetyBackupPath: string | null
       migrated: boolean
       restored: Readonly<{ db: boolean; config: boolean; skills: boolean }>
+      operationId: string
+      outcome: 'completed' | 'duplicate'
+      generationId: string
+      previousGenerationId: string | null
     }>
   | Readonly<{ status: 'daemon-running'; pid: number }>
   | Readonly<{ status: 'lock-unavailable' }>
@@ -57,5 +91,17 @@ export function projectAdminRecoveryStatus(status: AdminRecoveryStatus): AdminRe
         }),
       ),
     ),
+    operation:
+      status.operation === null
+        ? null
+        : Object.freeze({
+            ...status.operation,
+            owner:
+              status.operation.owner === null ? null : Object.freeze({ ...status.operation.owner }),
+            failure:
+              status.operation.failure === null
+                ? null
+                : Object.freeze({ ...status.operation.failure }),
+          }),
   })
 }

@@ -41,8 +41,8 @@ export function createSystemOperationsApplication(deps: {
       },
     },
     cancelStagedRestore: {
-      execute() {
-        return cancelStagedRestoreResultSchema.parse(deps.restore.cancel())
+      async execute() {
+        return cancelStagedRestoreResultSchema.parse(await deps.restore.cancel())
       },
     },
     activateLocalRestore: {
@@ -76,8 +76,10 @@ export function createSystemOperationsApplication(deps: {
       },
     },
     getRecoveryStatus: {
-      execute() {
-        return recoveryStatusViewSchema.parse(projectAdminRecoveryStatus(deps.restore.status()))
+      async execute() {
+        return recoveryStatusViewSchema.parse(
+          projectAdminRecoveryStatus(await deps.restore.status()),
+        )
       },
     },
   }

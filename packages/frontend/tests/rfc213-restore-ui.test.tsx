@@ -44,14 +44,16 @@ beforeEach(() => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input.toString())
     const method = (init?.method ?? 'GET').toUpperCase()
+    // A mock may answer with a full Response (RFC-715: the 409 conflict body).
+    const respond = (body: unknown) => (body instanceof Response ? body : jsonResponse(body))
     if (method === 'GET') {
-      return jsonResponse(await apiGet(url.pathname))
+      return respond(await apiGet(url.pathname))
     }
     if (method === 'DELETE') {
-      return jsonResponse(await apiDelete(url.pathname))
+      return respond(await apiDelete(url.pathname))
     }
     if (method === 'POST' && init?.body instanceof FormData) {
-      return jsonResponse(await apiPostMultipart(url.pathname, init.body))
+      return respond(await apiPostMultipart(url.pathname, init.body))
     }
     return jsonResponse({})
   })
@@ -74,7 +76,7 @@ function pickFile(name = 'backup.tar.gz'): void {
   fireEvent.change(input, { target: { files: [file] } })
 }
 
-const EMPTY = { pending: null, failed: [] }
+const EMPTY = { pending: null, failed: [], operation: null }
 
 describe('RFC-213 P1-5 restore confirmation gate', () => {
   test('picking a file opens the confirm dialog without uploading; cancel sends nothing; confirm POSTs', async () => {
@@ -116,6 +118,7 @@ describe('RFC-213 P1-5 staged-restore visibility', () => {
         skipIntegrityCheck: false,
       },
       failed: [],
+      operation: null,
     })
     apiGet.mockResolvedValue(EMPTY)
     apiDelete.mockResolvedValue({ cleared: true })
@@ -151,6 +154,7 @@ describe('RFC-213 P1-5 staged-restore visibility', () => {
           error: 'integrity check failed: quick_check reported problems',
         },
       ],
+      operation: null,
     })
     render(wrap(<BackupCard canRun />))
 
@@ -161,5 +165,211 @@ describe('RFC-213 P1-5 staged-restore visibility', () => {
     expect(banner.textContent).toContain(
       '/home/u/.agent-workflow/.restore-pending.failed-1753000000000',
     )
+  })
+})
+
+// RFC-715 — locks the restore OPERATION UI: GET /api/restore/pending carries the open (or most recent) restore
+// operation; the backup card shows a failed operation with its id, failed step and next commands, names the
+// operation in the staged banner, warns when a staged restore was not applied because the generation changed
+// (stale binding), announces a recent verified restore, distinguishes an already-restored upload from a staged
+// one, and names the open operation when staging meets a 409 `recovery-operation-open`.
+//
+// MUTATION CHECK (verified while writing): dropping the failed-operation banner JSX reds the first test;
+// dropping the `already-restored` branch in confirmRestore reds the upload-outcome test; removing the coded
+// legacy-body branch of `extractErrorBody` (api/client.ts) reds the 409 test (the banner falls back to
+// errors.http-409 without the operation id).
+
+function operation(overrides: Record<string, unknown> = {}) {
+  return {
+    operationId: 'dbm_restore_0123456789abcdef0123456789abcdef',
+    mode: 'staged',
+    provider: 'sqlite',
+    phase: 'accepted',
+    status: 'open',
+    previousGenerationId: 'dbg_previous_generation',
+    generationId: 'dbg_restore_0123456789abcdef0123456789abcdef',
+    acceptedAt: 1753142400000,
+    stagedAt: null,
+    replacedAt: null,
+    verifiedAt: null,
+    endedAt: null,
+    endReason: null,
+    owner: null,
+    failure: null,
+    cancelable: true,
+    rollbackEligible: false,
+    guidance: null,
+    ...overrides,
+  }
+}
+
+const GUIDANCE =
+  'restore operation dbm_restore_0123456789abcdef0123456789abcdef (staged, sqlite) is open at phase accepted\n' +
+  '  status:   agent-workflow restore status\n' +
+  '  resume:   agent-workflow restore resume dbm_restore_0123456789abcdef0123456789abcdef\n' +
+  '  cancel:   agent-workflow restore cancel'
+
+describe('RFC-715 restore operation UI', () => {
+  test('a failed open operation shows its id, failed step, error and the next commands', async () => {
+    apiGet.mockResolvedValue({
+      pending: null,
+      failed: [],
+      operation: operation({
+        mode: 'cold',
+        failure: {
+          phase: 'accepted',
+          step: 'stage',
+          code: 'RestoreSafetyBackupError',
+          message: 'restore aborted: the pre-restore safety backup failed (disk full)',
+          at: 1753142500000,
+        },
+        guidance: GUIDANCE,
+      }),
+    })
+    render(wrap(<BackupCard canRun />))
+
+    const banner = await screen.findByTestId('restore-operation-failed-banner')
+    expect(banner.textContent).toContain(i18n.t('settings.restoreOperationFailedTitle'))
+    expect(banner.textContent).toContain('dbm_restore_0123456789abcdef0123456789abcdef')
+    expect(banner.textContent).toContain('stage')
+    expect(banner.textContent).toContain('the pre-restore safety backup failed (disk full)')
+    expect(banner.textContent).toContain(i18n.t('settings.restoreOperationGuidanceHint'))
+    expect(banner.textContent).toContain('agent-workflow restore resume')
+    // No staged marker for a cold operation: the cancel lives on the failure banner itself.
+    expect(screen.queryByTestId('restore-pending-banner')).toBeNull()
+    expect(
+      within(banner).getByRole('button', { name: i18n.t('settings.restoreOperationCancel') }),
+    ).toBeTruthy()
+  })
+
+  test('the staged banner names the open operation', async () => {
+    apiGet.mockResolvedValue({
+      pending: {
+        requestedAt: 1753142400000,
+        stagedBytes: 1024,
+        noMigrate: false,
+        skipIntegrityCheck: false,
+      },
+      failed: [],
+      operation: operation(),
+    })
+    render(wrap(<BackupCard canRun />))
+
+    const banner = await screen.findByTestId('restore-pending-banner')
+    expect(banner.textContent).toContain(
+      i18n.t('settings.restorePendingOperation', {
+        operationId: 'dbm_restore_0123456789abcdef0123456789abcdef',
+      }),
+    )
+    expect(screen.queryByTestId('restore-operation-failed-banner')).toBeNull()
+    expect(screen.queryByTestId('restore-operation-open-banner')).toBeNull()
+  })
+
+  test('a staged restore canceled for a stale binding shows a closable warning', async () => {
+    apiGet.mockResolvedValue({
+      pending: null,
+      failed: [],
+      operation: operation({
+        status: 'canceled',
+        endReason: 'stale-binding',
+        endedAt: 1753142600000,
+        cancelable: false,
+      }),
+    })
+    render(wrap(<BackupCard canRun />))
+
+    const banner = await screen.findByTestId('restore-operation-stale-banner')
+    expect(banner.textContent).toContain(i18n.t('settings.restoreOperationStaleTitle'))
+    expect(banner.textContent).toContain('dbm_restore_0123456789abcdef0123456789abcdef')
+    expect(banner.textContent).toContain(new Date(1753142600000).toLocaleString())
+    fireEvent.click(within(banner).getByRole('button', { name: i18n.t('common.close') }))
+    await waitFor(() => expect(screen.queryByTestId('restore-operation-stale-banner')).toBeNull())
+  })
+
+  test('a recently verified restore is announced with its generations; an old one is not', async () => {
+    const verifiedAt = Date.now() - 60_000
+    apiGet.mockResolvedValue({
+      pending: null,
+      failed: [],
+      operation: operation({
+        status: 'verified',
+        phase: 'verified',
+        verifiedAt,
+        endedAt: verifiedAt,
+        cancelable: false,
+        rollbackEligible: true,
+      }),
+    })
+    const first = render(wrap(<BackupCard canRun />))
+    const banner = await screen.findByTestId('restore-operation-verified-banner')
+    expect(banner.textContent).toContain('dbg_previous_generation')
+    expect(banner.textContent).toContain('dbg_restore_0123456789abcdef0123456789abcdef')
+    first.unmount()
+
+    apiGet.mockResolvedValue({
+      pending: null,
+      // A legacy quarantine entry in the same answer proves the answer was rendered.
+      failed: [{ dir: '/h/.restore-pending.failed-1', failedAt: 1, error: 'old' }],
+      operation: operation({
+        status: 'verified',
+        phase: 'verified',
+        verifiedAt: Date.now() - 30 * 24 * 60 * 60 * 1000,
+        cancelable: false,
+      }),
+    })
+    render(wrap(<BackupCard canRun />))
+    await screen.findByTestId('restore-failed-banner')
+    expect(screen.queryByTestId('restore-operation-verified-banner')).toBeNull()
+  })
+
+  test('an upload of an already-restored backup says so instead of "staged"', async () => {
+    apiGet.mockResolvedValue(EMPTY)
+    apiPostMultipart.mockResolvedValue({
+      status: 'already-restored',
+      direction: 'same',
+      operationId: 'dbm_restore_0123456789abcdef0123456789abcdef',
+      message: 'this backup was already restored onto the live generation; nothing was staged',
+    })
+    render(wrap(<BackupCard canRun />))
+
+    pickFile()
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: i18n.t('settings.restoreConfirmAction') }),
+    )
+    await screen.findByText(i18n.t('settings.restoreAlreadyRestored'))
+    expect(screen.queryByText(i18n.t('settings.restoreStaged'))).toBeNull()
+  })
+
+  test('a 409 recovery-operation-open names the open operation and its next command', async () => {
+    apiGet.mockResolvedValue(EMPTY)
+    apiPostMultipart.mockResolvedValue(
+      jsonResponse(
+        {
+          error:
+            'another physical recovery operation is open: provider-move dbm_move_01 (copying); agent-workflow db migration status dbm_move_01',
+          code: 'recovery-operation-open',
+          details: {
+            kind: 'provider-move',
+            operationId: 'dbm_move_01',
+            phase: 'copying',
+            next: 'agent-workflow db migration status dbm_move_01',
+          },
+        },
+        409,
+      ),
+    )
+    render(wrap(<BackupCard canRun />))
+
+    pickFile()
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: i18n.t('settings.restoreConfirmAction') }),
+    )
+    await waitFor(() => expect(apiPostMultipart).toHaveBeenCalledTimes(1))
+    const alert = await within(dialog).findByRole('alert')
+    expect(alert.textContent).toContain('dbm_move_01')
+    expect(alert.textContent).toContain('agent-workflow db migration status dbm_move_01')
+    expect(screen.queryByText(i18n.t('settings.restoreStaged'))).toBeNull()
   })
 })

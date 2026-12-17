@@ -62,10 +62,11 @@ describe('RFC-346 CLI typed cutover', () => {
       .split('\nexport ')[0]!
     expect(composeBackup).toContain('const provider = await resolveCommandProvider()')
     expect(composeBackup.replace(/\s+/g, '')).toContain(
-      'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,})',
+      // RFC-715: every local system-operations assembly binds the restore drivers.
+      'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,restore:composeRestoreDrivers(),})',
     )
     expect(composeRestore.replace(/\s+/g, '')).toContain(
-      'returncomposeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,})',
+      'returncomposeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,restore:composeRestoreDrivers(),})',
     )
     const backup = source.split("case 'backup': {")[1]!.split("case 'restore': {")[0]!
     const restore = source.split("case 'restore': {")[1]!.split("case '")[0]!

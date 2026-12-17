@@ -6,18 +6,25 @@ import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackup
 // RFC-213 PR-1a — cold restore. Tests are the design-gate corrections
 // (design/RFC-213-disaster-recovery/design.md §7):
 //   - AC-1 roundtrip mutates the LIVE db BETWEEN backup and restore, then asserts
-//     EVERY table (enumerated from sqlite_master) reverts — a swap-disabled
-//     mutation reds because live != backup at restore time.
-//   - stale-WAL: the live db has uncheckpointed WAL frames at swap time; skipping
-//     the -wal/-shm unlink would replay them onto the new db → mismatch.
+//     EVERY table (enumerated from sqlite_master) reverts — a restore that does not
+//     switch the live generation reds because live != backup at restore time.
+//   - stale-WAL: the live db has uncheckpointed WAL frames at restore time; they must
+//     never reach the restored generation.
 //   - corrupt incoming / downgrade / safety-backup-fail all REFUSE with the live
 //     db byte-unchanged.
 //
-// MUTATION CHECKS (manually verified):
-//   - comment out the DB rename in restoreBackup → roundtrip counts stay at the
-//     mutated live values → red.
-//   - drop the `-wal`/`-shm` unlink → stale-WAL test replays old rows → red.
-//   - remove the incoming quick_check → corrupt-incoming test swaps in garbage → red.
+// RFC-715 (RFC-294 W9-E): a restore is one durable restore operation. It installs a NEW
+// generation directory (`databases/dbg_restore_<h>/db.sqlite`) and switches the pointer
+// once; the live file is never replaced in place (the RFC-213 in-place swap and its
+// `swapInDbFile` sidecar ordering are retired). The seeded homes below therefore publish a
+// pointer for their live file first (what a booted home has) and read the restored state
+// through the pointer. A failing safety backup is a failed stage step: the operation stays
+// open (phase `accepted`) and the live state is untouched.
+//
+// MUTATION CHECKS (manually verified on RFC-213; the RFC-715 equivalents):
+//   - skip the pointer write → roundtrip counts stay at the mutated live values → red.
+//   - build the new generation from the live file → stale-WAL test sees the live rows → red.
+//   - remove the incoming quick_check → corrupt-incoming test accepts garbage → red.
 //   - invert computeRestoreDirection → downgrade test accepts a newer backup → red.
 
 import { taskFixture, workflowFixture } from './helpers/model'
@@ -29,7 +36,16 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { Database } from 'bun:sqlite'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
@@ -37,10 +53,8 @@ import { openDb, type DbClient } from '../src/db/client'
 import { createBackup } from '../src/platform/persistence/sqlite/systemProviderBackup'
 import {
   computeRestoreDirection,
-  swapInDbFile,
   RestoreDowngradeError,
   RestoreIntegrityError,
-  RestoreSafetyBackupError,
 } from '../src/platform/persistence/sqlite/systemProviderRestore'
 import {
   writeManifest,
@@ -49,11 +63,35 @@ import {
 import { restoreCommand } from '../src/cli/restore'
 import { composeLocalSystemOperations } from '../src/modules/system-operations/composition'
 import { composeStandaloneLocalSystemOperationsSelection } from './helpers/systemOperations'
-import { hasPendingRestore } from '../src/modules/system-operations/infrastructure/local/filePendingRestore'
+import { composeRestoreDrivers } from '@/bootstrap/restoreDrivers'
 import { writePidFileForTest } from '../src/platform/execution/local/daemonLock'
 import { appVersion } from '../src/platform/execution/version'
 import { extractTarGz, tarGz } from '../src/platform/persistence/archive'
-import { restoreSqliteBackupForTest as restoreBackup } from './helpers/sqlitePostRestoreRecovery'
+import { coldRestoreForTest } from './helpers/restoreOperations'
+import { liveSqlitePath, publishLiveSqlitePointer } from './helpers/restoreLiveHome'
+import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
+import { parseRestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
+
+/**
+ * RFC-715: a cold restore through the restore operation (the CLI's `restore <tarball> --yes` without its lock and
+ * plan). The RFC-213 options that named the live file (`dbPath`), the migrations folder and a clock are gone: the
+ * pointer names the live generation, and the operation keeps its own times.
+ */
+async function restoreBackup(
+  tarballPath: string,
+  opts: { appHome: string; schemaHistory?: SchemaHistoryRuntime; noSafetyBackup?: boolean },
+) {
+  return await coldRestoreForTest(tarballPath, opts)
+}
+
+/** The restore operations recorded in a home (operation.json of every operation directory). */
+function restoreOperationsOf(appHome: string) {
+  const root = join(appHome, 'restore-operations')
+  if (!existsSync(root)) return []
+  return readdirSync(root)
+    .filter((name) => name.startsWith('dbm_restore_'))
+    .map((name) => parseRestoreOperation(readFileSync(join(root, name, 'operation.json'), 'utf8')))
+}
 
 // 预算而非性能门：本文件每条用例都在做真实 I/O —— seed → backup(tar+gzip) →
 // restore(解包 + swap + 迁移)，本机各 ~0.5s。bun 默认的 5s 上限对这种形状太紧：
@@ -79,8 +117,6 @@ setDefaultTimeout(30_000)
 // 所以这里只去掉并发，不改产品代码：顺序跑 17 条约 8 秒（并发不卡时约 5 秒）。
 // 本仓其余用 `test.concurrent` 且会起子进程的文件，本机逐个跑了 14 个都没有卡住（要
 // PostgreSQL 的 `rfc398-postgresql-provisioning` 没跑）。
-
-const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
 
 const tmps: string[] = []
 function tmp(prefix: string): string {
@@ -234,17 +270,19 @@ describe('RFC-213 restore roundtrip (AC-1)', () => {
       s.exec('PRAGMA wal_checkpoint(TRUNCATE);')
       s.close()
       expect(allTableCounts(dbPath).workflows).toBe(3)
+      publishLiveSqlitePointer(appHome, dbPath)
 
-      // Restore → everything reverts to the backup state.
+      // Restore → everything reverts to the backup state, in the generation the pointer now names.
       await restoreBackup(res.path, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        migrationsFolder: MIGRATIONS,
-        now: 2,
       })
-      expect(allTableCounts(dbPath)).toEqual(backupCounts)
-      const restoredDb = new Database(dbPath, { readonly: true })
+      const restoredPath = liveSqlitePath(appHome)
+      expect(restoredPath).not.toBe(resolve(dbPath))
+      expect(allTableCounts(restoredPath)).toEqual(backupCounts)
+      // RFC-715: the previous generation file is left intact (rollback, retention until the next restore).
+      expect(allTableCounts(dbPath).workflows).toBe(3)
+      const restoredDb = new Database(restoredPath, { readonly: true })
       try {
         const active = restoredDb
           .query(
@@ -275,30 +313,34 @@ describe('RFC-213 restore roundtrip (AC-1)', () => {
       } finally {
         restoredDb.close()
       }
-      expect(allTableCounts(dbPath).workflows).toBe(2)
+      expect(allTableCounts(restoredPath).workflows).toBe(2)
     }))
 })
 
-describe('swapInDbFile — sidecar cleanup ordering (design gate blocker #2)', () => {
-  // The load-bearing step: delete stale -wal/-shm BEFORE the rename. SQLite's own
-  // WAL-mismatch detection masks this at the DB-content level, so assert the
-  // sidecar removal directly. MUTATION: skip the unlink → the -wal survives → red.
-  test('deletes stale -wal/-shm and renames the incoming DB in', () =>
-    withTempDirs((mkTmp) => {
-      const appHome = mkTmp('rfc213-swap-')
-      const dbPath = join(appHome, 'db.sqlite')
-      writeFileSync(dbPath, Buffer.from('OLD DB'))
-      writeFileSync(`${dbPath}-wal`, Buffer.from('STALE WAL'))
-      writeFileSync(`${dbPath}-shm`, Buffer.from('STALE SHM'))
-      const incoming = join(appHome, 'incoming.sqlite')
-      writeFileSync(incoming, Buffer.from('NEW DB'))
-
-      swapInDbFile(incoming, dbPath)
-
-      expect(readFileSync(dbPath)).toEqual(Buffer.from('NEW DB'))
-      expect(existsSync(`${dbPath}-wal`)).toBe(false)
-      expect(existsSync(`${dbPath}-shm`)).toBe(false)
-      expect(existsSync(incoming)).toBe(false) // renamed away, not copied
+// RFC-715: the RFC-213 in-place swap (`swapInDbFile`: unlink the stale -wal/-shm, rename the incoming file over
+// the live one) is retired — a restore never writes the live generation's files. What replaced it is locked here.
+describe('RFC-715 — a restore installs a new generation and leaves the live generation file alone', () => {
+  test('the pointer moves to databases/dbg_restore_<h>/db.sqlite; the previous file and sidecars stay byte-identical', async () =>
+    withTempDirs(async (mkTmp) => {
+      const appHome = mkTmp('rfc715-newgen-')
+      const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
+      const previousGeneration = publishLiveSqlitePointer(appHome, dbPath)
+      writeFileSync(`${dbPath}-wal`, Buffer.from('UNRELATED WAL BYTES'))
+      const liveBytes = readFileSync(dbPath)
+      const result = await restoreBackup(backupPath, { appHome, noSafetyBackup: true })
+      const pointer = parseGenerationPointerV2(
+        readFileSync(join(appHome, 'database-generation.json'), 'utf8'),
+      )
+      expect(pointer.payload.generationId).toBe(result.operation.payload.generationId)
+      expect(pointer.payload.generationId).toMatch(/^dbg_restore_[a-f0-9]{32}$/)
+      expect(pointer.payload.database).toEqual({
+        kind: 'sqlite-file',
+        relativePath: `databases/${pointer.payload.generationId}/db.sqlite`,
+      })
+      expect(pointer.payload.operationId).toBe(result.operation.payload.operationId)
+      expect(pointer.payload.previous?.generationId).toBe(previousGeneration)
+      expect(readFileSync(dbPath)).toEqual(liveBytes)
+      expect(readFileSync(`${dbPath}-wal`)).toEqual(Buffer.from('UNRELATED WAL BYTES'))
     }))
 })
 
@@ -346,17 +388,15 @@ describe('RFC-213 restore — crash-safe swap over a live WAL', () => {
         if (existsSync(join(frozen, s))) cpSync(join(frozen, s), join(appHome, s))
       }
       expect(allTableCounts(dbPath).workflows).toBe(7) // sanity: the WAL is live
+      publishLiveSqlitePointer(appHome, dbPath)
 
-      // 4) Restore the 2-workflow backup. The swap must delete the stale -wal/-shm
-      //    BEFORE renaming, or the reopened DB replays the 5 stale frames.
+      // 4) Restore the 2-workflow backup. RFC-715: the restored generation is built from the backup's own file in a
+      //    new directory, so the 5 stale frames of the live WAL can never replay onto it.
       await restoreBackup(backup.path, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        migrationsFolder: MIGRATIONS,
-        now: 2,
       })
-      expect(allTableCounts(dbPath).workflows).toBe(2)
+      expect(allTableCounts(liveSqlitePath(appHome)).workflows).toBe(2)
     }))
 })
 
@@ -386,13 +426,14 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
         restoreBackup(mismatchedTar, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome,
-          dbPath,
-          migrationsFolder: MIGRATIONS,
-          now: 2,
         }),
-      ).rejects.toThrow('restore refused: raw and logical database payload verification failed')
+        // RFC-715: every restore (cold included) passes the same door-front validation; a cold restore keeps the
+        // RFC-213 wording "restore refused: …" (a staged one says "stage refused: …").
+      ).rejects.toThrow(/^restore refused: raw and logical database payload verification failed/)
       expect(readFileSync(dbPath)).toEqual(liveBytes)
       expect(allTableCounts(dbPath)).toEqual(liveCounts)
+      // RFC-715: a door-front refusal never becomes a restore operation.
+      expect(restoreOperationsOf(appHome)).toEqual([])
     }))
 
   test('a corrupt incoming backup is refused (RestoreIntegrityError)', async () =>
@@ -421,12 +462,10 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
         restoreBackup(badTar, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome,
-          dbPath,
-          migrationsFolder: MIGRATIONS,
-          now: 2,
         }),
       ).rejects.toBeInstanceOf(RestoreIntegrityError)
       expect(readFileSync(dbPath)).toEqual(liveBytes)
+      expect(restoreOperationsOf(appHome)).toEqual([])
     }))
 
   test('a NEWER backup (migration ahead of this binary) is refused (RestoreDowngradeError)', async () =>
@@ -461,54 +500,62 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
         restoreBackup(forgedTar, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome,
-          dbPath,
-          migrationsFolder: MIGRATIONS,
-          now: 2,
         }),
       ).rejects.toBeInstanceOf(RestoreDowngradeError)
       expect(readFileSync(dbPath)).toEqual(liveBytes)
+      expect(restoreOperationsOf(appHome)).toEqual([])
     }))
 
-  test('a failing safety backup aborts before the swap (RestoreSafetyBackupError)', async () =>
+  test('a failing safety backup aborts before any replacement (the stage step fails, the operation stays open)', async () =>
     withTempDirs(async (mkTmp) => {
       const appHome = mkTmp('rfc213-safety-')
       const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
+      publishLiveSqlitePointer(appHome, dbPath)
+      const previousPointer = readFileSync(join(appHome, 'database-generation.json'))
       const liveBytes = readFileSync(dbPath)
 
-      // Sabotage the safety backup: pre-create its exact output path as a DIRECTORY
-      // so rawCopyDb's `tar -czf <dir>` fails. Filename mirrors rawDbSnapshot's stem.
-      const now = 5
-      const stamp = new Date(now).toISOString().replace(/[:.]/g, '-').replace(/Z$/, '')
-      mkdirSync(join(appHome, 'backups', `pre-restore-${stamp}.tar.gz`), { recursive: true })
+      // Sabotage the safety backup: a DIRECTORY where the live database's -shm sidecar would be makes rawCopyDb's
+      // byte copy of the sidecars throw (the archive and its checks are not affected).
+      rmSync(`${dbPath}-shm`, { force: true })
+      mkdirSync(`${dbPath}-shm`)
 
-      await expect(
-        restoreBackup(backupPath, {
-          schemaHistory: persistenceSchemaBinding.history,
-          appHome,
-          dbPath,
-          migrationsFolder: MIGRATIONS,
-          now,
-        }),
-      ).rejects.toBeInstanceOf(RestoreSafetyBackupError)
-      // Live DB untouched — the swap never ran.
+      const failure = await restoreBackup(backupPath, {
+        schemaHistory: persistenceSchemaBinding.history,
+        appHome,
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      )
+      expect(failure).toMatchObject({ code: 'restore-operation-incomplete' })
+      expect((failure as Error).message).toContain('pre-restore safety backup failed')
+      // Live state untouched — nothing was replaced.
       expect(readFileSync(dbPath)).toEqual(liveBytes)
+      expect(readFileSync(join(appHome, 'database-generation.json'))).toEqual(previousPointer)
+      // RFC-715: the failure is recorded beside the phase; the operation stays open and resumable.
+      const [operation] = restoreOperationsOf(appHome)
+      expect(operation?.payload).toMatchObject({ status: 'open', phase: 'accepted', steps: [] })
+      expect(operation?.payload.failure?.step).toBe('stage')
     }))
 
   test('--no-safety-backup skips the safety copy (does not abort)', async () =>
     withTempDirs(async (mkTmp) => {
       const appHome = mkTmp('rfc213-nosafety-')
       const { dbPath, backupPath } = cloneSeededBackupTemplate(appHome)
+      publishLiveSqlitePointer(appHome, dbPath)
 
       const r = await restoreBackup(backupPath, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        migrationsFolder: MIGRATIONS,
-        now: 2,
         noSafetyBackup: true,
       })
       expect(r.safetyBackupPath).toBeNull()
       expect(r.restored.db).toBe(true)
+      const backups = join(appHome, 'backups')
+      expect(
+        existsSync(backups)
+          ? readdirSync(backups).filter((name) => name.startsWith('pre-restore'))
+          : [],
+      ).toEqual([])
     }))
 })
 
@@ -556,28 +603,28 @@ describe('RFC-213 G4a mismatch-protect: restore suspends auto-recovery for non-t
         now: 1,
       })
       sqliteOf(db).close()
+      publishLiveSqlitePointer(appHome, dbPath)
 
-      await restoreBackup(backup.path, {
+      const result = await restoreBackup(backup.path, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        migrationsFolder: MIGRATIONS,
-        now: 2,
       })
 
-      const check = new Database(dbPath, { readonly: true })
-      const suspended = (id: string): number =>
-        (
-          check.query('SELECT auto_recovery_suspended AS s FROM tasks WHERE id = ?').get(id) as {
-            s: number
-          }
-        ).s
+      const check = new Database(liveSqlitePath(appHome), { readonly: true })
+      const task = (id: string) =>
+        check
+          .query('SELECT auto_recovery_suspended AS s, status FROM tasks WHERE id = ?')
+          .get(id) as { s: number; status: string }
       try {
-        expect(suspended(runningId)).toBe(1) // non-terminal → suspended
-        expect(suspended(doneId)).toBe(0) // terminal → untouched
+        expect(task(runningId).s).toBe(1) // non-terminal → suspended
+        expect(task(doneId).s).toBe(0) // terminal → untouched
+        // RFC-715: the owner participant (task-execution, the hosted restore's) also interrupts a running task.
+        expect(task(runningId).status).toBe('interrupted')
+        expect(task(doneId).status).toBe('done')
       } finally {
         check.close()
       }
+      expect(result.operation.payload.result?.normalized['task-execution.suspendedTasks']).toBe(1)
     }))
 })
 
@@ -594,6 +641,7 @@ describe('restore CLI wrapper guard rails', () => {
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
           contract: getLogicalSchemaContract(),
           ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
+          restore: composeRestoreDrivers(),
         }),
       )
       expect(noArg.status).toBe('error')
@@ -606,6 +654,7 @@ describe('restore CLI wrapper guard rails', () => {
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
           contract: getLogicalSchemaContract(),
           ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
+          restore: composeRestoreDrivers(),
         }),
       )
       expect(missing.status).toBe('error')
@@ -634,21 +683,21 @@ describe('impl-gate P1-4 — restore takes a FILESYSTEM safety copy (config.json
         now: 1,
       })
       ;(db as unknown as { $client: Database }).$client.close()
+      publishLiveSqlitePointer(appHome, dbPath)
 
       // live filesystem state that the restore will destroy
       writeFileSync(join(appHome, 'config.json'), '{"marker":"LIVE-CONFIG"}')
       mkdirSync(join(appHome, 'skills', 'my-skill', 'files'), { recursive: true })
       writeFileSync(join(appHome, 'skills', 'my-skill', 'files', 'SKILL.md'), 'LIVE-SKILL')
 
-      await restoreBackup(backup.path, {
+      const restored = await restoreBackup(backup.path, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        migrationsFolder: MIGRATIONS,
-        now: 555,
       })
 
-      const fsTar = join(appHome, 'backups', 'pre-restore-fs-555.tar.gz')
+      // RFC-715: the operation keeps its own clock; the receipt names the filesystem safety copy.
+      const fsTar = restored.operation.payload.staged?.filesystemSafetyBackupPath ?? ''
+      expect(fsTar).toMatch(/pre-restore-fs-\d+\.tar\.gz$/)
       expect(existsSync(fsTar)).toBe(true)
       const out = mkTmp('rfc213-fs-safety-out-')
       await extractTarGz(fsTar, out)
@@ -668,23 +717,23 @@ describe('impl-gate P1-4 — restore takes a FILESYSTEM safety copy (config.json
         now: 1,
       })
       ;(db2 as unknown as { $client: Database }).$client.close()
+      publishLiveSqlitePointer(appHome2, dbPath2)
       writeFileSync(join(appHome2, 'config.json'), '{}')
-      await restoreBackup(backup2.path, {
+      const skipped = await restoreBackup(backup2.path, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome: appHome2,
-        dbPath: dbPath2,
-        migrationsFolder: MIGRATIONS,
         noSafetyBackup: true,
-        now: 556,
       })
-      expect(existsSync(join(appHome2, 'backups', 'pre-restore-fs-556.tar.gz'))).toBe(false)
+      expect(skipped.operation.payload.staged?.filesystemSafetyBackupPath).toBeNull()
+      expect(
+        readdirSync(join(appHome2, 'backups')).filter((name) => name.startsWith('pre-restore-fs-')),
+      ).toEqual([])
     }))
 })
 
 describe('impl-gate P1-3 — the pre-migration binary gate actually fires', () => {
   test('forward-rolling a pre-migration backup on a DIFFERENT binary refuses; same binary passes', async () => {
     const appHome = tmp('rfc213-vergate-')
-    const dbPath = join(appHome, 'db.sqlite')
     // The backup records the current native head. The test binary below admits a real
     // expand-only successor, so forward migration is decided by schema_history.
     const staging = join(appHome, 'mk')
@@ -722,18 +771,16 @@ describe('impl-gate P1-3 — the pre-migration binary gate actually fires', () =
         restoreBackup(tarPath, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome,
-          dbPath,
-          migrationsFolder: MIGRATIONS,
         }),
       ).rejects.toThrow(/pre-migration backup from binary vA/)
+      // RFC-715: a door-front refusal never becomes a restore operation.
+      expect(restoreOperationsOf(appHome)).toEqual([])
 
       // same binary → the gate passes and the restore completes (migrates).
       process.env.AGENT_WORKFLOW_VERSION = 'vA'
       const res = await restoreBackup(tarPath, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        dbPath,
-        migrationsFolder: MIGRATIONS,
       })
       expect(res.migrated).toBe(true)
     } finally {
@@ -755,26 +802,33 @@ describe('impl-gate P1-3 — the pre-migration binary gate actually fires', () =
 })
 
 describe('impl-gate P1-2 — --skip-integrity-check threads through to the post-swap openDb', () => {
-  test('source lock: restoreBackup forwards skipIntegrityCheck into openDb', () => {
+  test("source lock: the verification openDb carries the operation's skipIntegrityCheck", () => {
     // The behavioural repro needs a DB that fails quick_check yet survives
     // UPDATE/INSERT — too corruption-shape-dependent to build reliably. The
-    // one-line contract is locked at source level instead: the post-swap openDb
-    // call must carry the flag (dropping it re-runs the gate the user just
-    // explicitly skipped, aborting MID-restore with the DB already swapped).
+    // one-line contract is locked at source level instead: the verification
+    // openDb call must carry the flag (dropping it re-runs the gate the user just
+    // explicitly skipped, failing the restore after the pointer switched).
+    // RFC-715: the open moved from the platform restore into the SQLite restore
+    // generation's `verify` (System Operations).
     const src = readFileSync(
       resolve(
         import.meta.dir,
         '..',
         'src',
-        'platform',
-        'persistence',
-        'sqlite',
-        'systemProviderRestore.ts',
+        'modules',
+        'system-operations',
+        'infrastructure',
+        'local',
+        'sqliteRestoreGeneration.ts',
       ),
       'utf-8',
     )
-    const call = src.slice(src.indexOf('// Forward-migrate the swapped-in DB'))
-    expect(call).toContain('skipIntegrityCheck: opts.skipIntegrityCheck')
+    const verify = src.slice(src.indexOf('async verify('))
+    const call = verify.slice(
+      verify.indexOf('openDb({'),
+      verify.indexOf('})', verify.indexOf('openDb({')),
+    )
+    expect(call).toContain('skipIntegrityCheck: p.options.skipIntegrityCheck')
   })
 })
 
@@ -801,6 +855,7 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
           contract: getLogicalSchemaContract(),
           ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
+          restore: composeRestoreDrivers(),
         }),
       )
       expect(res.status).toBe('ok')
@@ -813,6 +868,7 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
           contract: getLogicalSchemaContract(),
           ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
+          restore: composeRestoreDrivers(),
         }),
       )
       expect(apply.status).toBe('error')
@@ -837,10 +893,12 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
           contract: getLogicalSchemaContract(),
           ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
+          restore: composeRestoreDrivers(),
         }),
       )
       expect(res.status).toBe('error')
-      expect(hasPendingRestore(appHome)).toBe(false)
+      // RFC-715: nothing armed = no restore operation directory.
+      expect(restoreOperationsOf(appHome)).toEqual([])
     } finally {
       if (saved === undefined) delete process.env.AGENT_WORKFLOW_HOME
       else process.env.AGENT_WORKFLOW_HOME = saved

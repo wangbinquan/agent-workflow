@@ -40,10 +40,11 @@ describe('RFC-349 provider-aware System Operations composition', () => {
         async stage() {
           throw new Error('not used')
         },
-        status() {
-          return { pending: null, failed: [] }
+        // RFC-715: status and cancel read the restore operation journal (asynchronous).
+        async status() {
+          return { pending: null, failed: [], operation: null }
         },
-        cancel() {
+        async cancel() {
           return { cleared: false }
         },
         async activateLocal() {

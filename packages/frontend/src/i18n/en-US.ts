@@ -3015,6 +3015,23 @@ export const enUS: Resources = {
     restoreFailedBody: '{{when}} — {{error}}',
     restoreFailedNoError: 'no error detail recorded',
     restoreFailedDirHint: 'Failed-restore quarantine left on disk; inspect and clean up manually:',
+    restoreAlreadyRestored:
+      'This backup was already restored onto the live database generation — nothing was staged.',
+    restorePendingOperation: 'Restore operation {{operationId}}',
+    restoreOperationFailedTitle: 'A restore operation did not complete',
+    restoreOperationFailedBody:
+      'Restore operation {{operationId}} stopped at phase {{phase}}, step {{step}}: {{error}}',
+    restoreOperationOpenTitle: 'A restore operation is in progress',
+    restoreOperationOpenBody: 'Restore operation {{operationId}} is open at phase {{phase}}.',
+    restoreOperationGuidanceHint: 'Next steps (run on the daemon host):',
+    restoreOperationCancel: 'Cancel restore operation',
+    restoreOperationStaleTitle: 'Staged restore was not applied',
+    restoreOperationStaleBody:
+      'Restore operation {{operationId}} was staged against a database generation that was replaced afterwards (for example by another restore or a provider move), so it was not applied ({{when}}).',
+    restoreOperationVerifiedTitle: 'Restore completed',
+    restoreOperationVerifiedBody:
+      'Restore operation {{operationId}} completed {{when}}: database generation {{previous}} → {{generation}}.',
+    restoreOperationNoPrevious: 'none',
     themeLabel: 'Theme',
     themeHint: 'System: follow the OS light/dark preference.',
     themeSystem: 'Follow system',
@@ -8222,6 +8239,9 @@ export const enUS: Resources = {
     'http-403': 'Forbidden.',
     'http-404': 'Not found.',
     'http-409': 'Conflict — refresh and retry.',
+    // --- RFC-715: one physical recovery operation at a time ---
+    'recovery-operation-open':
+      'Another recovery operation is still open: {{kind}} {{operationId}} ({{phase}}). Continue or end it first: {{next}}',
     'http-500': 'Internal server error.',
     'http-502': 'Bad gateway.',
     'http-503': 'Service temporarily unavailable.',

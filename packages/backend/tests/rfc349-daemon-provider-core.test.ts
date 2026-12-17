@@ -226,8 +226,9 @@ describe('RFC-349 daemon provider core', () => {
     })
 
     expectClosedCore(core, 'postgresql')
-    const applyPendingRestore: () => Promise<boolean> = core.systemOperations.applyPendingRestore
-    expect(typeof applyPendingRestore).toBe('function')
+    // RFC-715: the PostgreSQL module has no post-open restore hook any more — the boot's restore step runs before the
+    // database is prepared, for both providers (research M8).
+    expect('applyPendingRestore' in core.systemOperations).toBe(false)
     expect(core.repositoryWorkspaceStore.runtimeIdentity).toBe(fake.db)
     expect(fake.statements).toEqual([])
     expect(fake.reserves).toBe(0)

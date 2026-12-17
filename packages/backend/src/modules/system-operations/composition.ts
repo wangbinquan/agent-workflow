@@ -58,7 +58,6 @@ export function composeLocalExecutionAuthority(): ExecutionAuthorityPort {
   return createLocalExecutionAuthority()
 }
 
-import { createFileDatabasePreOpenRecovery } from './infrastructure/local/fileDatabasePreOpenRecovery'
 import type { ApplicationConfigurationQueries } from './public/queries'
 // RFC-370: bootstrap-only settings composition; the application has no paths.
 import { createApplicationConfiguration } from './application/applicationConfiguration'
@@ -107,7 +106,17 @@ import {
 } from './application/systemOperations'
 import type { AdminBackupCoordinatorPort } from './application/ports/adminBackupCoordinator'
 import type { AdminRestoreCoordinatorPort } from './application/ports/adminRestoreCoordinator'
-import { createLegacyPlatformRecoveryAdapter } from './infrastructure/legacyPlatformRecoveryAdapter'
+import { createLegacyPlatformBackupAdapter } from './infrastructure/legacyPlatformRecoveryAdapter'
+import { createRestoreOperationCoordinator } from './infrastructure/local/restoreOperationCoordinator'
+import {
+  composeLocalRestoreOperationCommands,
+  composeLocalRestorePlanner,
+  lazyLocalRestoreOperations,
+  type LocalRestoreOperationCommands,
+  type LocalRestoreOperationsInput,
+} from './composition/restoreOperations'
+import type { RestoreNormalizationParticipant } from './application/ports/restoreNormalization'
+import type { RuntimeSchemaBinding } from '@/platform/persistence/schema/tables'
 
 import { createPostgresqlAdminBackupCoordinator } from './infrastructure/postgresqlAdminBackupCoordinator'
 
@@ -118,11 +127,6 @@ import { createPostgresqlAdminBackupCoordinator } from './infrastructure/postgre
 export type PostgresqlBackupCoordinatorFactory = typeof createPostgresqlAdminBackupCoordinator
 export { createPostgresqlAdminBackupCoordinator }
 import { SCHEDULED_BACKUP_REQUEST } from './domain/backup'
-import {
-  createPostgresqlAdminRestoreCoordinator,
-  type PostgresqlAdminRestoreCoordinator,
-} from './infrastructure/postgresqlAdminRestoreCoordinator'
-import { createPostgresqlProviderRestoreApplicationAssets } from './infrastructure/postgresqlProviderRestoreApplicationAssets'
 import {
   createLiveRestoreStageInputCodec,
   createRestoreArtifactIngress,
@@ -198,16 +202,46 @@ export interface SystemOperationsRecoveryAdapter {
   scheduledBackup(): Promise<unknown>
 }
 
-export interface PostgresqlSystemOperationsModule extends SystemOperationsModule {
-  /** Boot-only cold-restore hook. Bootstrap calls it before opening business admission. */
-  applyPendingRestore(): Promise<boolean>
-}
+/** RFC-715: the PostgreSQL daemon has no post-open restore hook any more (the boot step runs before preparation). */
+export type PostgresqlSystemOperationsModule = SystemOperationsModule
 
 function bindRepositoryBackupPreparation(
   participant: RepositoryBackupPreparation,
 ): () => Promise<void> {
   return async () => {
     await participant.prepare({ blockOnCredentialedPath: true })
+  }
+}
+
+/**
+ * RFC-715: the restore half of a standalone installation — every physical restore is one restore operation; the
+ * plan stays the provider's read-only inspection.
+ */
+function composeRestoreCoordinator(input: {
+  readonly provider: DatabaseProvider
+  readonly artifacts: RestoreArtifactRegistry
+  readonly lockPath: string
+  readonly operations: LocalRestoreOperationsInput
+}) {
+  const resolve = lazyLocalRestoreOperations(input.operations)
+  return {
+    resolve,
+    coordinator: createRestoreOperationCoordinator({
+      operations: resolve,
+      plan: composeLocalRestorePlanner({
+        appHome: input.operations.appHome,
+        provider: input.provider,
+        contract: input.operations.contract,
+        schemaHistory: input.operations.schemaHistory,
+        databaseConfig: input.operations.databaseConfig,
+        env: input.operations.env,
+        duplicateOf: (artifactPath) => resolve().duplicateOf(artifactPath),
+        operationIdFor: (artifactPath) => resolve().operationIdFor(artifactPath),
+      }),
+      artifacts: input.artifacts,
+      appHome: input.operations.appHome,
+      lockPath: input.lockPath,
+    }),
   }
 }
 
@@ -222,26 +256,38 @@ export function composeSystemOperations(deps: {
   readonly appHome?: string
   readonly dbPath?: string
   readonly lockPath?: string
-  readonly resolveRestoreMigrations?: () => Promise<string>
 }): SystemOperationsModule {
   const appHome = deps.appHome ?? Paths.root
   const artifacts = createRestoreArtifactIngress({
     uploadRoot: join(appHome, '.restore-upload'),
   })
-  const adapter = createLegacyPlatformRecoveryAdapter({
+  const backup = createLegacyPlatformBackupAdapter({
     contract: deps.contract,
-    schemaHistory: deps.schemaHistory,
-    artifacts,
     appHome,
-    dbPath: deps.dbPath ?? join(appHome, 'db.sqlite'),
-    lockPath: deps.lockPath ?? join(appHome, '.daemon.lock'),
     backupResources: () => ({ db: deps.db }),
     prepareBackup: bindRepositoryBackupPreparation(deps.repositoryBackupPreparation),
-    resolveRestoreMigrations: deps.resolveRestoreMigrations ?? (async () => ''),
+  })
+  // A running daemon only accepts (stages), lists and cancels restores; it never drives one (no participants).
+  const { coordinator } = composeRestoreCoordinator({
+    provider: 'sqlite',
+    artifacts,
+    lockPath: deps.lockPath ?? join(appHome, '.daemon.lock'),
+    operations: {
+      appHome,
+      contract: deps.contract,
+      schemaHistory: deps.schemaHistory,
+      databaseConfig: { provider: 'sqlite' } as DatabaseConfig,
+      liveSchema: null,
+      normalization: [],
+    },
   })
   return composeSystemOperationsWithArtifacts({
     artifacts,
-    adapter,
+    adapter: {
+      backup: backup.backup,
+      restore: coordinator,
+      scheduledBackup: backup.scheduledBackup,
+    },
   })
 }
 
@@ -280,6 +326,9 @@ export function composePostgresqlSystemOperations(deps: {
   readonly lockPath?: string
   readonly contract: LogicalSchemaContract
   readonly plan?: PostgresqlSchemaPlan
+  /** RFC-715: only an assembly that drives restores passes these (the CLI); the daemon stages and lists. */
+  readonly liveSchema?: RuntimeSchemaBinding
+  readonly restoreNormalization?: readonly RestoreNormalizationParticipant[]
 }): PostgresqlSystemOperationsModule {
   const appHome = deps.appHome ?? Paths.root
   const contract = deps.contract
@@ -289,22 +338,19 @@ export function composePostgresqlSystemOperations(deps: {
   const artifacts = createRestoreArtifactIngress({
     uploadRoot: join(appHome, '.restore-upload'),
   })
-  const restore: PostgresqlAdminRestoreCoordinator = createPostgresqlAdminRestoreCoordinator({
-    headContract: deps.headContract,
-    schemaHistory: deps.schemaHistory,
+  // A running daemon only accepts (stages), lists and cancels restores; the boot step drives them before preparation.
+  const { coordinator: restore } = composeRestoreCoordinator({
+    provider: 'postgresql',
     artifacts,
-    runtime: deps.runtime,
-    targetGenerationId: deps.runtime.generationId,
-    targetProfileRef: `env:${deps.databaseConfig.urlEnv}`,
-    appHome,
     lockPath: deps.lockPath ?? join(appHome, '.daemon.lock'),
-    contract,
-    plan,
-    filesystem: createPostgresqlProviderRestoreApplicationAssets({
-      db: deps.db,
+    operations: {
       appHome,
+      contract,
+      schemaHistory: deps.schemaHistory,
       databaseConfig: deps.databaseConfig,
-    }),
+      liveSchema: deps.liveSchema ?? null,
+      normalization: deps.restoreNormalization ?? [],
+    },
   })
   // RFC-370 / RFC-426: the hosted platform backup when the deployment selects one, otherwise the local PostgreSQL
   // backup — manual and scheduled backups alike.
@@ -317,17 +363,13 @@ export function composePostgresqlSystemOperations(deps: {
     appHome,
     prepare: bindRepositoryBackupPreparation(deps.repositoryBackupPreparation),
   })
-  const module = composeSystemOperationsWithArtifacts({
+  return composeSystemOperationsWithArtifacts({
     artifacts,
     adapter: {
       backup,
       restore,
       scheduledBackup: () => backup.request(SCHEDULED_BACKUP_REQUEST),
     },
-  })
-  return Object.freeze({
-    ...module,
-    applyPendingRestore: () => restore.applyPending(),
   })
 }
 
@@ -337,6 +379,8 @@ export interface LocalSystemOperations {
   readonly planLocalRestore: PlanLocalRestoreQuery
   readonly stageRestore: StageRestoreCommand
   readonly activateLocalRestore: ActivateLocalRestoreCommand
+  /** RFC-715: `restore status | resume | rollback | cancel` (resume / rollback take the daemon lock). */
+  readonly restoreOperations: LocalRestoreOperationCommands
   prepareRestoreArtifact(path: string): Promise<RestoreArtifactRef>
   releaseRestoreArtifact(ref: RestoreArtifactRef): void
   shutdown(): Promise<void>
@@ -363,11 +407,19 @@ interface LocalSystemOperationsComposeInput {
   readonly schemaHistory: SchemaHistoryRuntime
   readonly repositoryBackupPreparationFactory: (db: PersistenceDb) => RepositoryBackupPreparation
   readonly repositoryBackupPreparation?: RepositoryBackupPreparation | undefined
+  readonly restore: LocalRestoreDrivers
+}
+
+/** RFC-715: what an assembly that drives restores (the CLI, the boot step) binds — owners and the live schema. */
+export interface LocalRestoreDrivers {
+  readonly liveSchema: RuntimeSchemaBinding
+  readonly normalization: readonly RestoreNormalizationParticipant[]
 }
 
 interface ComposedLocalSystemOperations {
   readonly module: SystemOperationsModule
   readonly prepareRestoreArtifact: (path: string) => Promise<RestoreArtifactRef>
+  readonly restoreOperations: LocalRestoreOperationCommands
 }
 
 function composePostgresqlLocalSystemOperations({
@@ -378,6 +430,7 @@ function composePostgresqlLocalSystemOperations({
   schemaHistory,
   repositoryBackupPreparation: injectedBackupPreparation,
   repositoryBackupPreparationFactory,
+  restore,
 }: LocalSystemOperationsComposeInput): ComposedLocalSystemOperations {
   // RFC-359 AC-10：「运行时选了这一支、配置也必须是这一支」的收窄，与紧挨着的
   // `requireDatabaseProviderRuntime` 同一层、同一个名字家族（§5fd 把它从 `cli/start.ts`
@@ -400,9 +453,22 @@ function composePostgresqlLocalSystemOperations({
     appHome,
     lockPath: Paths.lock,
     contract,
+    liveSchema: restore.liveSchema,
+    restoreNormalization: restore.normalization,
   })
   const prepareRestoreArtifact = async (path: string) => module.artifacts.ingestLocalPath(path)
-  return { module, prepareRestoreArtifact }
+  const restoreOperations = composeLocalRestoreOperationCommands(
+    lazyLocalRestoreOperations({
+      appHome,
+      contract,
+      schemaHistory,
+      databaseConfig: postgresqlConfig,
+      liveSchema: restore.liveSchema,
+      normalization: restore.normalization,
+    }),
+    Paths.lock,
+  )
+  return { module, prepareRestoreArtifact, restoreOperations }
 }
 
 function composeSqliteLocalSystemOperations({
@@ -410,13 +476,14 @@ function composeSqliteLocalSystemOperations({
   schemaHistory,
   provider,
   appHome,
+  databaseConfig,
   repositoryBackupPreparation: injectedBackupPreparation,
   repositoryBackupPreparationFactory,
+  restore,
 }: LocalSystemOperationsComposeInput): ComposedLocalSystemOperations {
   const artifacts = createRestoreArtifactIngress({
     uploadRoot: join(appHome, '.restore-upload'),
   })
-  const resolveRestoreMigrations = async (): Promise<string> => ''
   let database: DbClient | null = null
   let composedBackupPreparation: RepositoryBackupPreparation | null = null
   const sqliteRuntime = requireDatabaseProviderRuntime(provider, 'sqlite')
@@ -436,25 +503,41 @@ function composeSqliteLocalSystemOperations({
         return (await resolveBackupPreparation()).prepare(input)
       },
     })
-  const adapter = createLegacyPlatformRecoveryAdapter({
+  const backup = createLegacyPlatformBackupAdapter({
     contract,
-    schemaHistory,
-    artifacts,
     appHome,
-    dbPath: sqliteRuntime.sqlitePath,
-    lockPath: Paths.lock,
     async backupResources() {
       return { db: await resolveDatabase() }
     },
     prepareBackup: bindRepositoryBackupPreparation(repositoryBackupPreparation),
-    resolveRestoreMigrations,
   })
-  const module = composeSystemOperationsWithArtifacts({ artifacts, adapter })
-  const prepareRestoreArtifact = async (path: string) => {
-    await resolveRestoreMigrations()
-    return module.artifacts.ingestLocalPath(path)
+  const { coordinator, resolve } = composeRestoreCoordinator({
+    provider: 'sqlite',
+    artifacts,
+    lockPath: Paths.lock,
+    operations: {
+      appHome,
+      contract,
+      schemaHistory,
+      databaseConfig,
+      liveSchema: restore.liveSchema,
+      normalization: restore.normalization,
+    },
+  })
+  const module = composeSystemOperationsWithArtifacts({
+    artifacts,
+    adapter: {
+      backup: backup.backup,
+      restore: coordinator,
+      scheduledBackup: backup.scheduledBackup,
+    },
+  })
+  const prepareRestoreArtifact = async (path: string) => module.artifacts.ingestLocalPath(path)
+  return {
+    module,
+    prepareRestoreArtifact,
+    restoreOperations: composeLocalRestoreOperationCommands(resolve, Paths.lock),
   }
-  return { module, prepareRestoreArtifact }
 }
 
 /** 按 provider 查表；表按 `DatabaseProvider` 穷举，少一个 provider 就编译不过。 */
@@ -476,12 +559,16 @@ export function composeLocalSystemOperations(deps: {
   readonly databaseConfig: DatabaseConfig
   /** RFC-524: the provider runtime the caller resolved. */
   readonly providerRuntime: ResolvedDatabaseProviderRuntime
+  /** RFC-715: the restore drivers (owner participants and the live schema). */
+  readonly restore: LocalRestoreDrivers
 }): LocalSystemOperations {
   const appHome = Paths.root
   const databaseConfig = deps.databaseConfig
   const contract = deps.contract
   const provider = deps.providerRuntime
-  const { module, prepareRestoreArtifact } = LOCAL_SYSTEM_OPERATIONS_COMPOSERS[provider.provider]({
+  const { module, prepareRestoreArtifact, restoreOperations } = LOCAL_SYSTEM_OPERATIONS_COMPOSERS[
+    provider.provider
+  ]({
     provider,
     databaseConfig,
     appHome,
@@ -489,6 +576,7 @@ export function composeLocalSystemOperations(deps: {
     schemaHistory: deps.schemaHistory,
     repositoryBackupPreparation: deps.repositoryBackupPreparation,
     repositoryBackupPreparationFactory: deps.repositoryBackupPreparationFactory,
+    restore: deps.restore,
   })
   const context = Object.freeze({}) as LocalSystemOperationContext
 
@@ -498,6 +586,7 @@ export function composeLocalSystemOperations(deps: {
     planLocalRestore: module.application.queries.planLocalRestore,
     stageRestore: module.application.commands.stageRestore,
     activateLocalRestore: module.application.commands.activateLocalRestore,
+    restoreOperations,
     prepareRestoreArtifact,
     releaseRestoreArtifact(ref) {
       module.artifacts.release(ref)
@@ -568,16 +657,19 @@ export { schemaContribution } from './composition/schema'
 
 export { createResourceLimitAudit } from './infrastructure/resourceLimitAudit'
 
-export async function applyLocalEpoch2PendingRestore(
-  contract: LogicalSchemaContract,
-  schemaHistory: SchemaHistoryRuntime,
-): Promise<boolean> {
-  return createFileDatabasePreOpenRecovery({
-    contract,
-    schemaHistory,
-    migrationsFolder: '',
-  }).applyStagedRestore()
+/**
+ * RFC-715: the boot's restore step (daemon lock held, before the installation is classified and the database is
+ * prepared — both providers): apply a staged restore, resume an interrupted one, finish a cleanup, or refuse to start
+ * while a restore that already replaced live state is not verified.
+ */
+export async function applyDueLocalRestoreOperation(
+  input: Omit<LocalRestoreOperationsInput, 'appHome'> & { readonly appHome?: string },
+): Promise<string> {
+  return lazyLocalRestoreOperations({ ...input, appHome: input.appHome ?? Paths.root })().applyDue()
 }
+
+/** RFC-715: every open physical recovery operation (restore, provider move, epoch switch) of a standalone home. */
+export { createFilePhysicalOperationsView as composeFilePhysicalOperationsView } from './infrastructure/local/filePhysicalOperationsView'
 
 export { composeMaintenanceSystemOperations } from './infrastructure/maintenanceSystemOperations'
 

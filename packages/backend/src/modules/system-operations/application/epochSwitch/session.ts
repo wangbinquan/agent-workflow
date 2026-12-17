@@ -1,4 +1,5 @@
 import type { MigrationProgressCallback } from '@/platform/persistence/migration/run/progress'
+import type { PhysicalOperationsView } from '../ports/restoreOperations'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { relocateEpochPath } from '@/platform/persistence/migration/run/paths'
 export { relocateEpochPath } from '@/platform/persistence/migration/run/paths'
@@ -123,6 +124,8 @@ export interface EpochSwitchDependencies {
     readonly plan: MigrationPlanDocument
   }): Promise<string | null>
   readonly sessionLock?: SessionLockPort
+  /** RFC-715: the other physical recovery operations (an open restore refuses a new switch). */
+  readonly physicalOperations?: PhysicalOperationsView
   readonly autoUpgradeRecords?: AutoUpgradeRecordPort
   /** RFC-398 §3.5: databases allocated by automatic PostgreSQL sessions (status lists them). */
   readonly retainedDatabases?: EpochTargetProvisioningPort['retained']

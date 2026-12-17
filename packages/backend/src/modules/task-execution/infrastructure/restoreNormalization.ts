@@ -1,6 +1,9 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
-// RFC-370 v3 V5 — Task Execution's hosted restore normalization (standalone
-// RFC-213 semantics). A restored snapshot is not a crash of this instance:
+// RFC-370 v3 V5 — Task Execution's restore normalization (standalone RFC-213
+// semantics). RFC-715: every restore runs it — the hosted restore Job and the
+// standalone SQLite / PostgreSQL restores alike (it replaces the platform's
+// direct `UPDATE tasks` of the old SQLite restore). A restored snapshot is not a
+// crash of this instance:
 //   · every task that still owns a live worktree gets auto_recovery_suspended,
 //     so no automatic resume/repair acts on backup-era rows;
 //   · runs and tasks that were running are interrupted (manual resume stays the
@@ -10,7 +13,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 //     instance, and boot recovery cancels and settles it instead of adopting it;
 //   · platform recovery requests still in flight end as failed: resuming a
 //     task now is the user's informed choice, not a backup-era request's.
-import type { HostedRestoreNormalizationParticipant } from '../application/adapters/system-operations-adapter'
+import type { RestoreNormalizationParticipant } from '../application/adapters/system-operations-adapter'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { DAEMON_RESTART_ERROR_SUMMARY, LIVE_WORKTREE_TASK_STATUSES } from '@agent-workflow/shared'
@@ -23,7 +26,7 @@ import { writeTaskRuntimeLifecycleInTx } from './taskRuntimeLifecyclePersistence
 export const RESTORE_INTERRUPTION_MESSAGE =
   'Interrupted by a database restore; resume manually after checking the workspace.'
 
-export function createHostedRestoreTaskNormalization(): HostedRestoreNormalizationParticipant {
+export function createRestoreTaskNormalization(): RestoreNormalizationParticipant {
   return {
     name: 'task-execution',
     async normalize(tx: PersistenceDb, { now }) {

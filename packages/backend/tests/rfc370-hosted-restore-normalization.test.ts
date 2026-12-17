@@ -15,7 +15,7 @@ import { eq } from 'drizzle-orm'
 import { HOSTED_BACKUP_OWNER } from '@/modules/system-operations/infrastructure/crewstation/databaseBackupFormat'
 import { createHostedSystemRestoreNormalization } from '@/modules/system-operations/infrastructure/crewstation/hostedRestoreNormalization'
 import { hostedPublicationId } from '@/platform/content/infrastructure/hostedObjectPublications'
-import { createHostedRestoreTaskNormalization } from '@/modules/task-execution/infrastructure/hostedRestoreNormalization'
+import { createRestoreTaskNormalization } from '@/modules/task-execution/infrastructure/restoreNormalization'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 import { seedRun, seedTask } from './helpers/questionDispatchFixture'
@@ -34,7 +34,7 @@ const binding = (executionId: string, taskId: string, state: 'running' | 'settle
 })
 
 describeEachProvider('RFC-370 hosted restore normalization', (harness) => {
-  const normalize = (participant: ReturnType<typeof createHostedRestoreTaskNormalization>) =>
+  const normalize = (participant: ReturnType<typeof createRestoreTaskNormalization>) =>
     harness.session.transaction((tx) =>
       participant.normalize(tx, { restoreOperationId: 'restore-op', now: 5_000 }),
     )
@@ -70,7 +70,7 @@ describeEachProvider('RFC-370 hosted restore normalization', (harness) => {
     await harness.db
       .insert(hostedRecoveryRequests)
       .values([recovery('r-active', 'executing'), recovery('r-done', 'succeeded')])
-    const participant = createHostedRestoreTaskNormalization()
+    const participant = createRestoreTaskNormalization()
     expect(await normalize(participant)).toEqual({
       suspendedTasks: 2,
       interruptedTasks: 1,

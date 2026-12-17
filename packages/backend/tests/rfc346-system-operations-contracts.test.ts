@@ -1,5 +1,9 @@
 // RFC-346 — locks the System Operations application boundary independently of
 // HTTP/catalog wiring, so Cohort A can develop while RFC-344 closes out.
+// RFC-715: the restore coordinator port's status / cancel became asynchronous (they read the restore operation
+// journal), the stage result names the operation and its outcome, the cold activation result names the operation and
+// its generations, the recovery status adds `operation`; the restore port's one infrastructure adapter is the restore
+// operation coordinator.
 
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -76,9 +80,9 @@ function fakePorts(log: string[]): {
       async stage(ref, input) {
         expect(ref).toBe(artifactRef)
         log.push(`stage:${input.noSafetyBackup}:${input.noMigrate}:${input.skipIntegrityCheck}`)
-        return { direction: 'same' }
+        return { direction: 'same', operationId: 'dbm_restore_staged', outcome: 'accepted' }
       },
-      status() {
+      async status() {
         log.push('status')
         return {
           pending: {
@@ -88,9 +92,10 @@ function fakePorts(log: string[]): {
             skipIntegrityCheck: false,
           },
           failed: [{ dir: '/display/failed', failedAt: 2, error: 'boom' }],
+          operation: null,
         }
       },
-      cancel() {
+      async cancel() {
         log.push('cancel')
         return { cleared: true }
       },
@@ -103,6 +108,10 @@ function fakePorts(log: string[]): {
           safetyBackupPath: null,
           migrated: false,
           restored: { db: true, config: false, skills: true },
+          operationId: 'dbm_restore_cold',
+          outcome: 'completed',
+          generationId: 'dbg_restore_cold',
+          previousGenerationId: 'dbg_previous',
         }
       },
     },
@@ -128,8 +137,13 @@ describe('RFC-346 System Operations contracts', () => {
       }),
     ).toThrow()
     expect(() =>
-      recoveryStatusViewSchema.parse({ pending: null, failed: [], extra: true }),
+      recoveryStatusViewSchema.parse({ pending: null, failed: [], operation: null, extra: true }),
     ).toThrow()
+    expect(recoveryStatusViewSchema.parse({ pending: null, failed: [], operation: null })).toEqual({
+      pending: null,
+      failed: [],
+      operation: null,
+    })
   }, 60_000)
 
   test('authority contexts stay on executable contracts instead of DTO aliases', () => {
@@ -154,7 +168,7 @@ describe('RFC-346 System Operations contracts', () => {
       join(SOURCE_ROOT, 'modules/system-operations/application/systemOperationPorts.ts'),
       'utf8',
     )
-    expect(ports).toContain('execute(context: QueryContext): RecoveryStatusView')
+    expect(ports).toContain('execute(context: QueryContext): Promise<RecoveryStatusView>')
     expect(queries).not.toContain('type SystemOperationQueryContext')
   }, 60_000)
 
@@ -254,7 +268,7 @@ describe('RFC-346 System Operations contracts', () => {
         noMigrate: false,
         skipIntegrityCheck: true,
       }),
-    ).toEqual({ direction: 'same' })
+    ).toEqual({ direction: 'same', operationId: 'dbm_restore_staged', outcome: 'accepted' })
     expect(
       await application.commands.activateLocalRestore.execute(localContext, {
         artifactRef,
@@ -262,7 +276,14 @@ describe('RFC-346 System Operations contracts', () => {
         noMigrate: true,
         skipIntegrityCheck: true,
       }),
-    ).toMatchObject({ status: 'completed', direction: 'same' })
+    ).toMatchObject({
+      status: 'completed',
+      direction: 'same',
+      operationId: 'dbm_restore_cold',
+      outcome: 'completed',
+      generationId: 'dbg_restore_cold',
+      previousGenerationId: 'dbg_previous',
+    })
 
     const queries = application.queries as unknown as {
       getRecoveryStatus: { execute(context: unknown): unknown }
@@ -270,7 +291,7 @@ describe('RFC-346 System Operations contracts', () => {
     const commands = application.commands as unknown as {
       cancelStagedRestore: { execute(context: unknown): unknown }
     }
-    expect(queries.getRecoveryStatus.execute({})).toEqual({
+    expect(await queries.getRecoveryStatus.execute({})).toEqual({
       pending: {
         requestedAt: 1,
         stagedBytes: 99,
@@ -278,8 +299,9 @@ describe('RFC-346 System Operations contracts', () => {
         skipIntegrityCheck: false,
       },
       failed: [{ dir: '/display/failed', failedAt: 2, error: 'boom' }],
+      operation: null,
     })
-    expect(commands.cancelStagedRestore.execute({})).toEqual({ cleared: true })
+    expect(await commands.cancelStagedRestore.execute({})).toEqual({ cleared: true })
 
     expect(log).toEqual([
       'backup:true',
@@ -389,13 +411,8 @@ describe('RFC-346 System Operations contracts', () => {
           'infrastructure/postgresqlAdminBackupCoordinator.ts',
         ],
       ],
-      [
-        'adminRestoreCoordinator',
-        [
-          'infrastructure/legacyPlatformRecoveryAdapter.ts',
-          'infrastructure/postgresqlAdminRestoreCoordinator.ts',
-        ],
-      ],
+      // RFC-715: every standalone restore (both providers) goes through the restore operation coordinator.
+      ['adminRestoreCoordinator', ['infrastructure/local/restoreOperationCoordinator.ts']],
     ] as const) {
       const consumers = requiredPortImporters(
         units,

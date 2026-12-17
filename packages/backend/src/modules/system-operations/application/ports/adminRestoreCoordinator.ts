@@ -18,9 +18,15 @@ export interface AdminRestoreCoordinatorPort {
       noMigrate: boolean
       skipIntegrityCheck: boolean
     }>,
-  ): Promise<Readonly<{ direction: RestoreDirection }>>
-  status(): AdminRecoveryStatus
-  cancel(): Readonly<{ cleared: boolean }>
+  ): Promise<
+    Readonly<{
+      direction: RestoreDirection
+      operationId: string
+      outcome: 'accepted' | 'duplicate'
+    }>
+  >
+  status(): Promise<AdminRecoveryStatus>
+  cancel(): Promise<Readonly<{ cleared: boolean }>>
   activateLocal(
     artifactRef: RestoreArtifactRef,
     input: Readonly<{

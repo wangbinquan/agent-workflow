@@ -2,10 +2,13 @@
 // pre-open recovery entry with its application use case, both moved here verbatim: production no longer calls them (the
 // daemon stopped preparing pre-open recovery when RFC-395 II-b activated the epoch-2 schema; it prepares its database
 // through the selected installation or the local file preparation). Tests exercise the local file effects through them.
+// RFC-715: the local file pre-open recovery (`fileDatabasePreOpenRecovery.ts`) is gone — a staged restore is a restore
+// operation the boot step drives before the installation is classified (`applyDueLocalRestoreOperation`) — so the
+// pre-open entry below takes a selected port only, and its table now applies a staged restore for BOTH providers (the
+// PostgreSQL "nothing to apply before opening" decision was research M8's root cause).
 import type { DatabaseConfig } from '@agent-workflow/shared'
-import type { DatabasePreOpenRecoveryPort } from '@/modules/system-operations/application/ports/databasePreOpenRecovery'
+import type { DatabaseGenerationBootstrapCandidate } from '@/platform/persistence/generationValidation'
 import { createFileDatabaseConfiguration } from '@/modules/system-operations/infrastructure/local/fileDatabaseConfiguration'
-import { createFileDatabasePreOpenRecovery } from '@/modules/system-operations/infrastructure/local/fileDatabasePreOpenRecovery'
 import {
   resolveDatabaseProviderRuntimeForRestore,
   type ResolvedDatabaseProviderRuntime,
@@ -35,17 +38,32 @@ export function composeStandaloneLocalSystemOperationsSelection(contract: Logica
   return { databaseConfig, providerRuntime }
 }
 
+/**
+ * The former pre-open recovery port (`application/ports/databasePreOpenRecovery.ts`), moved here with RFC-715: its
+ * production implementation (`fileDatabasePreOpenRecovery.ts`) was replaced by the restore operation's boot step, so
+ * only these test-side sequencing helpers still use it.
+ */
+export interface DatabasePreOpenRecoveryPort<THistory> {
+  readMigrationHistory(): THistory | Promise<THistory>
+  readGeneration(input: {
+    readonly contract: LogicalSchemaContract
+    readonly history: THistory
+  }): DatabaseGenerationBootstrapCandidate | Promise<DatabaseGenerationBootstrapCandidate>
+  applyStagedRestore(): boolean | Promise<boolean>
+}
+
 export type DaemonDatabasePreOpenRecoveryPort =
   DatabasePreOpenRecoveryPort<PostgresqlMigrationHistory>
 
-// The former application use case (`application/prepareDatabasePreOpenRecovery.ts`), verbatim.
-// RFC-359's exhaustive pre-open table retains the original provider decisions.
-// SQLite applies the staged file restore before opening a client; the external
-// server has no staged local database directory to apply at this point.
+// The former application use case (`application/prepareDatabasePreOpenRecovery.ts`).
+// RFC-359's exhaustive pre-open table, with the RFC-715 decision: both providers apply a staged restore before the
+// database is prepared (a PostgreSQL staged restore used to run only after the boot had installed a fresh schema into
+// its empty target, research M8).
 const PRE_OPEN_STAGED_RESTORE = {
   sqlite: async <THistory>(effects: DatabasePreOpenRecoveryPort<THistory>): Promise<boolean> =>
     await effects.applyStagedRestore(),
-  postgresql: async (): Promise<boolean> => false,
+  postgresql: async <THistory>(effects: DatabasePreOpenRecoveryPort<THistory>): Promise<boolean> =>
+    await effects.applyStagedRestore(),
 } satisfies Record<
   DatabaseProvider,
   <THistory>(effects: DatabasePreOpenRecoveryPort<THistory>) => Promise<boolean>
@@ -72,37 +90,13 @@ async function prepareSelectedDatabasePreOpenRecovery<THistory>(input: {
 }
 
 /** Pre-open effects are selected before either history or generation is read. */
-export function prepareDatabasePreOpenRecovery<THistory>(input: {
-  readonly contract: LogicalSchemaContract
-  readonly migrationsFolder: string
-  readonly recovery: DatabasePreOpenRecoveryPort<THistory>
-}): Promise<PreparedDatabasePreOpenRecovery<THistory>>
-export function prepareDatabasePreOpenRecovery(input: {
-  readonly contract: LogicalSchemaContract
-  readonly migrationsFolder: string
-  readonly recovery?: DaemonDatabasePreOpenRecoveryPort
-}): Promise<PreparedDatabasePreOpenRecovery<PostgresqlMigrationHistory>>
 export async function prepareDatabasePreOpenRecovery<THistory>(input: {
   readonly contract: LogicalSchemaContract
   readonly migrationsFolder: string
-  readonly recovery?: DatabasePreOpenRecoveryPort<THistory>
-}): Promise<
-  | PreparedDatabasePreOpenRecovery<THistory>
-  | PreparedDatabasePreOpenRecovery<PostgresqlMigrationHistory>
-> {
-  const recovery = input.recovery
-  if (recovery !== undefined) {
-    return await prepareSelectedDatabasePreOpenRecovery({
-      contract: input.contract,
-      effects: recovery,
-    })
-  }
+  readonly recovery: DatabasePreOpenRecoveryPort<THistory>
+}): Promise<PreparedDatabasePreOpenRecovery<THistory>> {
   return await prepareSelectedDatabasePreOpenRecovery({
     contract: input.contract,
-    effects: createFileDatabasePreOpenRecovery({
-      schemaHistory: persistenceSchemaBinding.history,
-      contract: input.contract,
-      migrationsFolder: input.migrationsFolder,
-    }),
+    effects: input.recovery,
   })
 }
