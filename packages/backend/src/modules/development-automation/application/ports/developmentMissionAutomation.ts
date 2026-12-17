@@ -5,7 +5,7 @@ import type { ConfirmNoChangeResult } from '../commands/confirmNoChange'
 import type { attachMergeRequest, handoffMission, resumeMission } from '../commands/missionHandover'
 import type { SubmitAnswersResult } from '../commands/submitMissionAnswers'
 import type { EvidenceDownloadQueries } from '../evidenceDownloads'
-import type { MissionDriveOutcome } from '../missionDriver'
+import type { MissionDriveOptions, MissionDriveOutcome } from '../missionDriver'
 import type { EvidenceContentQueries } from '../pipelineEvidenceRead'
 import type { RequirementMaterializer } from '../requirementMaterializer'
 
@@ -32,8 +32,11 @@ export interface DevelopmentMissionAutomation {
       readonly updatedAt: number
     }[]
   }>
-  /** Advance settled platform steps until the next real asynchronous boundary. */
-  drive(missionId: string): Promise<MissionDriveOutcome>
+  /**
+   * Advance settled platform steps until the next real asynchronous boundary. RFC-714: single-flight per mission; the
+   * signal stops it between steps (a wake hint resumes it).
+   */
+  drive(missionId: string, options?: MissionDriveOptions): Promise<MissionDriveOutcome>
   /** T55a：no-change 人工确认（唯一能进入 completed-no-change 的通道）。 */
   confirmNoChange(rawInput: unknown): Promise<ConfirmNoChangeResult>
   /** 平台渠道答题（T55：新 revision 会失效 in-flight action）。 */

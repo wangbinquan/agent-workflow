@@ -57,6 +57,16 @@ export interface DatabaseMigrationAdmissionPort {
     readonly operationId: string
     readonly generationId: string
   }): Promise<void>
+  /**
+   * RFC-714: whether an instant rollback can serve the source in-process — the frozen source composition is held (the
+   * standby kept after cutover, or the still-current source of a cutover that never admitted the target). Read before
+   * the rollback freezes or retires anything. Absent: an offline admission (the CLI holds the daemon lock) — the next
+   * start opens the restored pointer, so it is always available.
+   */
+  rollbackSourceAvailable?(input: {
+    readonly operationId: string
+    readonly sourceGenerationId: string
+  }): Promise<boolean>
 }
 
 export interface DatabaseMigrationSafetyBackupPort {
@@ -90,12 +100,23 @@ export class DatabaseMigrationRunnerError extends Error {
       | 'database-migration-manifest-corrupt'
       | 'database-migration-resume-required'
       | 'database-migration-rollback-not-eligible'
+      | 'database-migration-rollback-restart-required'
       | 'database-migration-finalize-not-ready',
     message: string,
+    /** RFC-714: why a rollback is refused (`rollback-not-eligible`: the eligibility reason). */
+    public readonly details?: Readonly<{ reason: string }>,
   ) {
     super(message)
     this.name = 'DatabaseMigrationRunnerError'
   }
+}
+
+function rollbackNotEligible(reason: string): DatabaseMigrationRunnerError {
+  return new DatabaseMigrationRunnerError(
+    'database-migration-rollback-not-eligible',
+    `instant rollback is not eligible: ${reason}`,
+    Object.freeze({ reason }),
+  )
 }
 
 const BEFORE_SWITCH = new Set<DatabaseMigrationPhase>([
@@ -816,10 +837,19 @@ export function createDatabaseMigrationRunner(deps: {
         })
         return status
       }
-      if (!status.rollback.eligible) {
+      // RFC-714: every refusal is decided before the first irreversible step (freeze, retire, pointer) — an ineligible
+      // operation, or a source composition this process no longer holds (a restart since the cutover: roll back offline).
+      if (!status.rollback.eligible) throw rollbackNotEligible(status.rollback.reason)
+      if (
+        deps.admission.rollbackSourceAvailable !== undefined &&
+        !(await deps.admission.rollbackSourceAvailable({
+          operationId,
+          sourceGenerationId: status.sourceGenerationId,
+        }))
+      ) {
         throw new DatabaseMigrationRunnerError(
-          'database-migration-rollback-not-eligible',
-          `instant rollback is not eligible: ${status.rollback.reason}`,
+          'database-migration-rollback-restart-required',
+          'the source composition is no longer held by this daemon (it restarted since the cutover); stop the daemon and roll back offline with `agent-workflow db migration rollback <operation>`',
         )
       }
 
@@ -834,10 +864,7 @@ export function createDatabaseMigrationRunner(deps: {
         targetRetired = await deps.target.retireGenerationIfUnwritten(generationId)
         if (!targetRetired) {
           status = await recordTargetLiveWrite(operationId, generationId)
-          throw new DatabaseMigrationRunnerError(
-            'database-migration-rollback-not-eligible',
-            `instant rollback is not eligible: ${status.rollback.reason}`,
-          )
+          throw rollbackNotEligible(status.rollback.reason)
         }
         return await restoreSqliteAfterTargetRetired(operationId, generationId)
       } catch (error) {

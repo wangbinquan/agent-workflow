@@ -172,11 +172,14 @@ export class McpDiagnosticsApplication {
   async shutdown(budgetMs = 30_000): Promise<void> {
     await this.start()
     if (this.shuttingDown) return
+    // RFC-714: a paused service has drained its turns already (the provider switch's pause); closing it — a frozen
+    // source, fenced read-only — writes nothing more.
+    const drained = this.paused
     this.shuttingDown = true
     this.paused = true
     this.accepting = false
     this.clearBackgroundTimers()
-    await this.drainRunningTurns(budgetMs)
+    if (!drained) await this.drainRunningTurns(budgetMs)
   }
 
   /** Reversible provider-session admission fence. Existing turns are drained,

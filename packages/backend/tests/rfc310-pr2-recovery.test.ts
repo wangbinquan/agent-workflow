@@ -4,7 +4,9 @@
 import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
-import { recoverMissions } from '../src/modules/development-automation/application/missionRecovery'
+import { recoverMissions as recoverWithDrive } from '../src/modules/development-automation/application/missionRecovery'
+import { driveMission } from '../src/modules/development-automation/application/missionDriver'
+import type { ReconcileDeps } from '../src/modules/development-automation/application/missionReconciler'
 import { runMissionReconcile } from '../src/modules/development-automation/application/missionReconciler'
 import { cancelMission } from '../src/modules/development-automation/application/commands/launchMission'
 import {
@@ -21,6 +23,10 @@ import { createMissionPersistence } from '../src/modules/development-automation/
 import { buildPr2Fixture, JAVA_CELLS, type Pr2Fixture } from './helpers/rfc310Pr2Fixture'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { describeEachProvider } from './helpers/eachProvider'
+
+// RFC-714: recovery drives through the composition's single-flight drive; these cases drive the bare driver.
+const recoverMissions = (deps: ReconcileDeps, readers: Parameters<typeof recoverWithDrive>[1]) =>
+  recoverWithDrive(deps, readers, (missionId) => driveMission(deps, missionId))
 
 function readersOf(f: Pr2Fixture) {
   return {

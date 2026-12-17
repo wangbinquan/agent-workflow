@@ -1,6 +1,7 @@
 // RFC-415 — the ports of the digital employee agent / script action executors (application/actionExecutionRunners.ts),
 // moved verbatim from composition/actionExecutionRunners.ts. Providers appear only in the environment: launching a host
 // task on a borrowed workspace, cancelling it, the read models, the task status read and the workspace entry check.
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { TaskStatus } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { synthesizeDigitalEmployeeHostSnapshot } from '../../domain/digitalEmployeeHost'
@@ -132,8 +133,17 @@ export interface ActionExecutionEnvironment {
     readonly outputs: Readonly<Record<string, { readonly content: string }>>
     readonly error?: { readonly summary: string | null; readonly message: string | null }
   }>
-  /** RFC-415: settles once the task reaches a terminal status (the binding polls the status projection). */
-  awaitTerminal(executionRef: string, pollMs: number): Promise<unknown>
+  /**
+   * RFC-415: settles once the task reaches a terminal status (the binding polls the status projection). RFC-714: the
+   * signal ends the wait early (`aborted`) — the watch is admitted application work that a provider switch closes.
+   */
+  awaitTerminal(executionRef: string, pollMs: number, signal?: AbortSignal): Promise<unknown>
+  /**
+   * RFC-714: the application's work admission. The terminal watch runs as admitted, abortable work: a provider switch's
+   * freeze ends it without notifying (its poll never reads a frozen or retired source); a refused watch never starts —
+   * the mission wake sweep re-derives the collect from the attempt row.
+   */
+  readonly work: ApplicationWork
 }
 
 export interface ActionWorkspaceEntries {

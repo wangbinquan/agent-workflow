@@ -7,6 +7,7 @@
 // 这里用一个可观测的假环境把执行器在两个引擎上各跑一遍（宿主工作流播种、脚本定义读取走真库），
 // 再用源码锁钉住 PG daemon 的接线与两个 composer 的「薄」形态。
 
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
 import {
   readTaskFixtures,
@@ -76,6 +77,8 @@ function fakeEnvironment(
   const terminalWatch = createTaskTerminalWatch()
   const env: ActionExecutionEnvironment = {
     db,
+    // RFC-714: the terminal watch runs as admitted application work.
+    work: openApplicationWork(),
     // RFC-568: the environment binding's read, built on this db with Resource Catalog's workflow read factory.
     catalogWorkflowDefinition: async (workflowId) =>
       (await createWorkflowExecutionQueries(db).documents([workflowId], true))[0]?.definition ??
@@ -557,7 +560,8 @@ test('源码锁：三个组合根接上同一对 launcher 与终态观察者；�
   expect(bundle).toContain('agentLauncher: composeAgentActionExecution({')
   expect(bundle).toContain('scriptLauncher: composeScriptActionExecution({')
   expect(bundle).toContain('createDevelopmentMissionExecutionTerminalObserver({')
-  expect(bundle).toContain('await automation.drive(missionId)')
+  // RFC-714: the observation's drive carries the admitted work's signal.
+  expect(bundle).toContain('await automation.drive(missionId, options)')
   const observerAt = bundle.indexOf('createDevelopmentMissionExecutionTerminalObserver({')
   const automationAt = bundle.indexOf('const automation =')
   expect(observerAt).toBeGreaterThan(0)

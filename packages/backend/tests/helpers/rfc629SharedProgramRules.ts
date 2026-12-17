@@ -78,8 +78,8 @@ export function countBareTransactions(source: ts.SourceFile, checker: ts.TypeChe
 // ---------------------------------------------------------------------------
 
 export const UNATTENDED_VOID_PROMISE_DEBT: readonly string[] = [
-  // RFC-383: the two terminal callbacks move from both roots into one session bundle.
-  'bootstrap/daemonModules/developmentAutomation.ts: 2',
+  // RFC-714: the two terminal callbacks of `bootstrap/daemonModules/developmentAutomation.ts` (RFC-383) left the ledger —
+  // the terminal observation launches on the application's work admission, its settled promise attended.
   // RFC-712: the observer nudge of `verifiedWebhookIngress.ts` (RFC-370 H8) and the MCP token audit of
   // `platform/mcp/server.ts` (RFC-644) left the ledger — the first runs through the work admission with a `.catch`,
   // the second is awaited inside the admitted tool execution.

@@ -27,6 +27,7 @@ import type {
   ProcessWorkgroupFacts,
 } from '@/platform/contracts/processFacts'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
+import { runUncountedWrites } from '@/platform/persistence/liveWriteHorizon'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { attachRouteOperationSink } from '@/platform/http/routeRegistry'
@@ -423,7 +424,11 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     projection: {
       ...projection,
       // The statistic jobs run where the projection's writers run: with execution authority.
-      executionJobs: [...projection.executionJobs, jobs.runner],
+      // RFC-714: every job here writes only what run observation derives from the facts (projections, merged hints,
+      // statistic results, retention, the backfill cursor); the source recomputes all of it, so none of it closes a
+      // moved-in generation's rollback window. The scope covers each job's loop from its start.
+      executionJobs: [...projection.executionJobs, jobs.runner].map(uncountedObservationJob),
+      instanceJobs: projection.instanceJobs.map(uncountedObservationJob),
     },
     statisticsReaders: {
       state: () => readers.state(),
@@ -446,4 +451,12 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
       mountInsightRoutes(app, { insights })
     },
   }
+}
+
+/**
+ * RFC-714: run one of run observation's background jobs in the uncounted-writes scope (`platform/persistence`), from
+ * its start: the loop it starts inherits the scope, so its derived writes never stamp the first-live-write marker.
+ */
+function uncountedObservationJob<J extends { readonly start: () => void }>(job: J): J {
+  return Object.freeze({ ...job, start: () => runUncountedWrites(() => job.start()) })
 }

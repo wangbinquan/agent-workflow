@@ -29,6 +29,7 @@
 // 原来放在 beforeAll 里的整套 fixture 因此改成 `seedFixture` 按用例重铺；只有
 // requirement provider mock 与只读的 baseline git 仓仍是整文件一份。
 
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
@@ -338,6 +339,7 @@ async function seedFixture(scope: ProviderHttpApplicationScope): Promise<void> {
     mrEffects: opened.modules.repository.developmentCodeHost.mrEffects,
     repositoryClaimKeys: opened.modules.repository.developmentCodeHost.claimKeys,
     legacyAdmissionsEnabled: async () => true,
+    work: openApplicationWork(),
   })
 }
 

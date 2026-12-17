@@ -41,6 +41,8 @@ export function composeDatabaseMigrationModule(input: {
   readonly configuration: DatabaseConfigurationPort
   /** RFC-539: the tracker the safety backup counts its snapshots on (the daemon: its own database's; the CLI: its own). */
   readonly fileSnapshots: FileSnapshotTracker
+  /** RFC-714: the daemon closes its provider runtime's rollback window on a committed finalize. */
+  readonly onFinalized?: (operationId: string) => void
 }): DatabaseMigrationModule {
   const configuration = input.configuration
   const coordinator = createDatabaseMigrationCoordinator({
@@ -56,6 +58,7 @@ export function composeDatabaseMigrationModule(input: {
     activateTargetConfig: (target) => configuration.write(target),
     activateSourceConfig: () => configuration.write({ provider: 'sqlite' }),
     fileSnapshots: input.fileSnapshots,
+    ...(input.onFinalized === undefined ? {} : { onFinalized: input.onFinalized }),
   })
   const application = createDatabaseMigrationApplication(coordinator)
   return Object.freeze({
@@ -91,6 +94,10 @@ export function composeLocalDatabaseMigrationOperations(
       async reopenSqlite() {},
       async activatePostgresql() {},
       async openPostgresqlAdmission() {},
+      // RFC-714: offline (the CLI holds the daemon lock), the restored pointer is what the next start opens.
+      async rollbackSourceAvailable() {
+        return true
+      },
     },
   })
   return Object.freeze({

@@ -9,6 +9,7 @@ import { validateDaemonJobFactories } from './daemonProviderRuntimeSession'
 import { startOnExecutionActive } from './executionActivation'
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
 import { createLogger } from '@/platform/logging/logger'
+import { runUncountedWrites } from '@/platform/persistence/liveWriteHorizon'
 
 export type DaemonPhase = 'prepare' | 'execution-recovery' | 'post-ready'
 export type DaemonFailurePolicy = 'fail-closed' | 'best-effort' | 'tracked-detached'
@@ -117,6 +118,8 @@ export const DAEMON_BACKGROUND_JOBS = [
   { id: 'batch-import-gc', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'review-experiments', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 30000 },
   { id: 'process-insight', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
+  // RFC-714: the durable mission wake (recovery at start, then the 30 s sweep).
+  { id: 'development-wake', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   // RFC-633 §5.2 / §6 / §7.1 / §9: the run statistics projection's writers that need execution
   // authority — the drain loop, the backfill marker, the daily retention and the statistic jobs.
   {
@@ -196,7 +199,6 @@ export const DAEMON_INSTANCE_JOBS = [
 ] as const
 
 export const DAEMON_CLOSE_PARTICIPANTS = [
-  { id: 'memory-distill-recover-running' },
   { id: 'task-execution-final-close' },
   { id: 'maintenance-final-close' },
   { id: 'mcp-runtime-tests-final-close' },
@@ -452,7 +454,9 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
         },
         beforeClose: drain,
         bootSteps: () => receipts.map((receipt) => ({ ...receipt })),
-        postReady: () => runPhase('post-ready'),
+        // RFC-714: the post-ready steps (resource reverify, the admin hint) re-derive what the source derives itself —
+        // uncounted, so a candidate's own start never closes its rollback window.
+        postReady: () => runUncountedWrites(() => runPhase('post-ready')),
       }
     },
   })

@@ -2774,9 +2774,15 @@ export const enUS: Resources = {
           'webhook-spool-replay': 'Webhook spool replay',
           'event-notify': 'Event notification',
           'workspace-finalization': 'Workspace finalization',
+          'mission-drive': 'Mission drive',
+          'mission-terminal-observation': 'Mission execution result',
+          'action-terminal-watch': 'Action execution watch',
+          'mission-wake-sweep': 'Mission wake sweep',
         },
       },
       rollbackStatus: 'Rollback boundary',
+      rollbackWindowHint:
+        'Instant rollback stays available until the first business write on PostgreSQL (signing in again counts), finalize, or a daemon restart. After a restart, stop the daemon and roll back offline.',
       rollbackReasons: {
         'target-has-no-live-write': 'Eligible: PostgreSQL has not accepted a business write.',
         'pointer-not-switched': 'The live pointer is still SQLite; cancel or resume instead.',
@@ -8041,6 +8047,23 @@ export const enUS: Resources = {
     rawSummary: 'Raw error message',
   },
   errors: {
+    // RFC-714: refusals of a database migration rollback or finalize (409) and a freeze that ran out of time (503).
+    'database-migration-rollback-not-eligible':
+      'Instant rollback is no longer possible. The migration status shows why.',
+    'database-migration-rollback-restart-required':
+      'The daemon restarted after the cutover, so it no longer holds the SQLite source. Stop the daemon and roll back offline.',
+    'database-migration-rollback-restart-required__hint':
+      'Run `agent-workflow db migration rollback <operation>` while the daemon is stopped.',
+    'database-migration-operation-busy':
+      'The migration is still settling its cutover. Try again in a few seconds.',
+    'database-migration-finalize-not-ready':
+      'This migration cannot be finalized in its current state.',
+    'database-admission-drain-timeout':
+      'Running work did not finish within the freeze deadline. Nothing was changed; try again.',
+    'database-admission-pause-timeout':
+      'Background tasks did not stop within the freeze budget. Nothing was changed; try again.',
+    'database-admission-recovering':
+      'The database is still recovering from an interrupted freeze. Try again once it is open.',
     // RFC-701..703
     'review-method-changed':
       'Workflow or agent changed. Compare the current revision and preview again.',

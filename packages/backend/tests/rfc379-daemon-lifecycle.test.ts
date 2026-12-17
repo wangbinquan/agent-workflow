@@ -72,6 +72,8 @@ test('the canonical program declares every step, phase, failure policy and profi
     'batch-import-gc',
     'review-experiments',
     'process-insight',
+    // RFC-714: the durable mission wake.
+    'development-wake',
     // RFC-633: the run statistics projection's execution-authority writers.
     'observation-projection',
     'observation-backfill',
@@ -91,7 +93,6 @@ test('the canonical program declares every step, phase, failure policy and profi
   for (const job of [...DAEMON_RUNTIME_JOBS, ...DAEMON_BACKGROUND_JOBS])
     expect(job.requiresExecution).toBe(true)
   expect(DAEMON_CLOSE_PARTICIPANTS.map(({ id }) => id)).toEqual([
-    'memory-distill-recover-running',
     'task-execution-final-close',
     'maintenance-final-close',
     'mcp-runtime-tests-final-close',

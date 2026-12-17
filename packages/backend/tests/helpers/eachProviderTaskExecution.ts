@@ -1,3 +1,5 @@
+import { openApplicationWork } from './applicationWorkFixture'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { testExecutionPermits } from './executionPermits'
 import { createMaterializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { testReviewMutationQueue } from './reviewMutationQueue'
@@ -547,6 +549,8 @@ export async function createEachProviderTaskExecution(
           terminalWatch: testTaskTerminalWatch(sqlite),
           agents: options.agents,
           terminalPollMs: options.terminalPollMs,
+          // RFC-714: the terminal watch runs as admitted application work.
+          work: options.work ?? openApplicationWork(),
         }
         return {
           agentLauncher: composeAgentActionExecution({
@@ -772,6 +776,8 @@ export async function createEachProviderTaskExecution(
         terminalWatch: testTaskTerminalWatch(postgresql),
         agents: options.agents,
         terminalPollMs: options.terminalPollMs,
+        // RFC-714: the terminal watch runs as admitted application work.
+        work: options.work ?? openApplicationWork(),
       }
       return {
         agentLauncher: composeAgentActionExecution({
@@ -825,4 +831,6 @@ export interface LegacyMissionActionLauncherOptions {
   readonly onAgentTerminal: (executionRef: string) => void | Promise<void>
   readonly onScriptTerminal: (executionRef: string) => void | Promise<void>
   readonly terminalPollMs?: number
+  /** RFC-714: the application work admission the terminal watch runs on (default: an open one per launcher pair). */
+  readonly work?: ApplicationWork
 }

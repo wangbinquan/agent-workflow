@@ -21,6 +21,7 @@ import type { MaintenanceWorkerDelta, MaintenanceWorkerEvent } from './maintenan
 import { startMaintenanceScheduleCoordinator, type CleanupSlot } from './maintenanceSchedule'
 import type { MaintenanceWorkerSupervisor } from './maintenanceWorkerSupervisor'
 import { databaseProviderTraits } from '@/platform/persistence/providerTraits'
+import type { LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 import type { DatabaseProvider } from '@/platform/persistence/schemaContract'
 
 const log = createLogger('maintenance-service')
@@ -65,6 +66,14 @@ interface MaintenanceServiceCommonOptions {
     delta: Extract<MaintenanceWorkerDelta, { kind: 'lifecycle-alerts' }>,
   ) => void
   readonly onIntentQueued?: (sessionIds: readonly string[]) => void
+  /**
+   * RFC-714: the serving provider runtime's rollback window (a moved-in generation before its first counted write,
+   * finalize or rollback). While it is open the service does not start at all — no admission, no Worker, no run record,
+   * no file touched: maintenance deletes worktrees, backups and plugin generation directories and archives events and
+   * tasks to files the source still references after a rollback. It starts when the window closes (its boot passes
+   * and cadence count from then); a window closed by a rollback never starts it (that composition is being retired).
+   */
+  readonly rollbackWindow?: Pick<LiveWriteHorizon, 'rollbackWindowOpen' | 'onWindowClosed'>
 }
 
 export interface MaintenancePayloadSources {
@@ -324,22 +333,61 @@ export function createMaintenanceService(options: MaintenanceServiceOptions): Ma
   let running: ReturnType<typeof startMaintenanceService> | undefined
   let snapshot: readonly string[] | undefined
   let stopped = false
+  // RFC-714: started while the rollback window was open — the real start waits for the window to close.
+  let deferred = false
+  let paused = false
+  let startWhenResumed = false
+  const startNow = (): void => {
+    if (snapshot === undefined) throw new Error('maintenance-boot-snapshot-missing')
+    running = startMaintenanceService(options, snapshot)
+  }
   return {
     async captureBootSnapshot() {
       snapshot ??= await options.payloadSources.bootIntentTurnIds()
     },
     async start() {
       if (stopped) throw new Error('maintenance-service-stopped')
-      if (running !== undefined) return
+      if (running !== undefined || deferred) return
       if (snapshot === undefined) throw new Error('maintenance-boot-snapshot-missing')
-      running = startMaintenanceService(options, snapshot)
+      const window = options.rollbackWindow
+      if (window?.rollbackWindowOpen() === true) {
+        deferred = true
+        log.info('maintenance deferred while the rollback window is open')
+        window.onWindowClosed((reason) => {
+          deferred = false
+          if (stopped || reason === 'rolled-back' || reason === 'stopped') return
+          if (paused) {
+            startWhenResumed = true
+            return
+          }
+          log.info('maintenance starting: the rollback window closed', { reason })
+          try {
+            startNow()
+          } catch (error) {
+            // The window's dispatcher swallows a listener's failure: say it here, or maintenance never starts unnoticed.
+            log.error('maintenance failed to start after the rollback window closed', {
+              reason,
+              error: error instanceof Error ? error.message : String(error),
+            })
+          }
+        })
+        return
+      }
+      startNow()
     },
     reconfigure: () => running?.reconfigure(),
     runSoon: (job) => running?.runSoon(job),
     pause: async () => {
+      paused = true
       await running?.pause()
     },
     resume: async () => {
+      paused = false
+      if (running === undefined && startWhenResumed && !stopped) {
+        startWhenResumed = false
+        startNow()
+        return
+      }
       await running?.resume()
     },
     stop: async () => {

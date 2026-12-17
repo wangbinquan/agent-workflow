@@ -9,6 +9,7 @@
 // 而 `startTask` 那条按定义只服务 SQLite。
 
 import type { Actor } from '../application/ports/actor'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { RootTaskLaunchKernel } from '../application/launch/rootTaskLaunch'
 import type { WorkflowExecutionQueriesFactory } from '../infrastructure/executionResourceReads'
@@ -57,6 +58,8 @@ export interface ActionExecutionEnvironmentDependencies {
   /** RFC-370 §10 V18: the selected workspace's entry checks (hosted volumes);
    * a standalone daemon checks its own filesystem. */
   readonly workspaceEntries?: ActionExecutionEnvironment['workspaceEntries']
+  /** RFC-714: the application's work admission (the terminal watch runs as admitted, abortable work). */
+  readonly work: ApplicationWork
 }
 
 export function createActionExecutionEnvironment(
@@ -84,7 +87,11 @@ export function createActionExecutionEnvironment(
         ?.definition ?? null,
     executionOutcome: (executionRef: string) =>
       getExecutionOutcome(deps.readModels.executionOutcome, executionRef),
-    awaitTerminal: (executionRef: string, pollMs: number) =>
-      deps.terminalWatch.watch(deps.readModels.statusProjection, executionRef, { pollMs }),
+    awaitTerminal: (executionRef: string, pollMs: number, signal?: AbortSignal) =>
+      deps.terminalWatch.watch(deps.readModels.statusProjection, executionRef, {
+        pollMs,
+        ...(signal === undefined ? {} : { signal }),
+      }),
+    work: deps.work,
   })
 }

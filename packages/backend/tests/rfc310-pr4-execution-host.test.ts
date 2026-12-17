@@ -1,3 +1,4 @@
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -194,6 +195,8 @@ function runner(
   // 这条用例证的仍是真子进程执行链，只是换了同一个内核入口。
   return composeAgentActionExecution({
     db: h.db,
+    // RFC-714: the terminal watch runs as admitted application work.
+    work: openApplicationWork(),
     createWorkflowExecutionQueries,
     agents: { get: async (id) => getAgentById(h.db, id) },
     resolveActor: async () => h.actor,

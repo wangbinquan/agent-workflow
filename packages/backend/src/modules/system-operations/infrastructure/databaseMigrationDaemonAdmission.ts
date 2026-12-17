@@ -75,6 +75,11 @@ export interface DatabaseMigrationDaemonAdmissionOptions {
     readonly provider: DatabaseAdmissionProvider
     readonly generationId: string
   }) => Promise<void>
+  /**
+   * RFC-714: whether the composition of `input` (the migration's SQLite source) is still held — the standby kept after
+   * cutover, or the current source. Absent: never (an instant rollback then needs a restart).
+   */
+  readonly rollbackSourceAvailable?: (input: DatabaseAdmissionLifecycleInput) => boolean
   readonly setTimer?: (fn: () => void, ms: number) => unknown
   readonly clearTimer?: (handle: unknown) => void
   /** Epoch milliseconds; the freeze's drain deadline is `now() + timeoutMs`. */
@@ -379,6 +384,16 @@ export function createDatabaseMigrationDaemonAdmission(
 
   const migration: DatabaseMigrationAdmissionPort = {
     freezeAndDrain,
+    async rollbackSourceAvailable(input) {
+      assertLive()
+      return (
+        options.rollbackSourceAvailable?.({
+          operationId: input.operationId,
+          provider: 'sqlite',
+          generationId: input.sourceGenerationId,
+        }) ?? false
+      )
+    },
     async reopenSqlite(input) {
       assertLive()
       // Already open on the migration source ⇒ nothing to reopen.

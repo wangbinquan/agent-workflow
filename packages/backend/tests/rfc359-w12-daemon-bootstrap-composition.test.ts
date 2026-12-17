@@ -409,6 +409,8 @@ describe('RFC-359 complete asynchronous daemon bootstrap', () => {
       async pauseBackgroundWriters() {},
       async switchProviderComposition() {},
       async resumeBackgroundWriters() {},
+      // RFC-714: the instant rollback's feasibility is part of the lifecycle port.
+      rollbackSourceAvailable: () => false,
     }
     // @ts-expect-error Shutdown is part of the full controller lifecycle port.
     const missingStop: DaemonProviderMigrationLifecycle = partialLifecycle

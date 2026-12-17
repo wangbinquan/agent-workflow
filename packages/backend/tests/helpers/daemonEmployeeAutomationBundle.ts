@@ -194,6 +194,8 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     conflictMergeWorkspaceEffects: standalone.conflictMergeWorkspaceEffects,
     evidenceArtifacts: standalone.evidenceArtifacts,
     actionWorkspaceEntries: standalone.actionWorkspaceEntries,
+    // RFC-714: mission drives, terminal watches and observations run as the application's work.
+    applicationWork: openApplicationWork(),
   }
   return {
     core,

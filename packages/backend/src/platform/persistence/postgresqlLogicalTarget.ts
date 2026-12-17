@@ -82,6 +82,26 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
 const tableName = (table: string) => `"agent_workflow".${quote(table)}`
 const meta = (table: string) => `"agent_workflow_meta".${quote(table)}`
 
+/**
+ * RFC-714: whether one-click migration `operationId` has finalized its PostgreSQL target — the stage its logical target
+ * records (`markFinalized`). A live runtime reads it once when it primes its rollback window.
+ */
+export async function postgresqlMigrationTargetFinalized(
+  connection: {
+    unsafe(sql: string, values?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+  },
+  operationId: string,
+): Promise<boolean> {
+  const rows = await connection.unsafe(
+    `SELECT record_json FROM ${meta('migration_records')} WHERE run_id=$1 AND unit_id='epoch2-copy' AND ordinal=0`,
+    [operationId],
+  )
+  if (rows[0] === undefined) return false
+  return (
+    (JSON.parse(String(rows[0].record_json)) as { readonly stage?: unknown }).stage === 'finalized'
+  )
+}
+
 export async function openPostgresqlLogicalTarget(input: {
   runtime: PostgresqlDatabaseRuntime
   operationId: string

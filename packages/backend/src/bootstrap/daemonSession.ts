@@ -18,6 +18,8 @@ import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
 import { isDatabaseMaintenanceControlRequest } from '@/modules/system-operations/public/types'
 import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
+import { runUncountedWrites, type LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
+import type { DatabaseWriteFence } from '@/platform/persistence/databaseProviderRuntime'
 
 // RFC-366: the stored budget may carry only the RFC-044 pair; the resolver is the
 // single place the newer per-source caps get their defaults.
@@ -153,6 +155,9 @@ interface DaemonProviderRuntimeComposition {
   readonly readyOnResume?: boolean
   readonly shutdownIdentity: () => void | Promise<void>
   readonly closeProvider: () => void | Promise<void>
+  /** RFC-714: the provider runtime's write fence (SQLite) and live-write horizon. */
+  readonly writeFence: Pick<DatabaseWriteFence, 'engage' | 'release'>
+  readonly liveWriteHorizon: Pick<LiveWriteHorizon, 'startServing' | 'onWindowClosed'>
   /** RFC-370 v2 §3.2 — background handles start when this authority is first active (RFC-433: always stated). */
   readonly execution: {
     readonly authority: Pick<ExecutionAuthorityPort, 'current' | 'whenActive'>
@@ -215,6 +220,8 @@ async function _createComposedDaemonProviderRuntimeSession(
     readyOnResume: input.readyOnResume,
     shutdownIdentity: input.shutdownIdentity,
     closeProvider: input.closeProvider,
+    writeFence: input.writeFence,
+    liveWriteHorizon: input.liveWriteHorizon,
   })
 }
 
@@ -226,6 +233,15 @@ export async function composeDaemonSession(
   if (input.requiredProvider !== null && input.requiredProvider !== input.provider.provider)
     throw new Error('hosted-deployment-requires-postgresql')
   const db = adapter.open(input.provider, input.migrationsFolder)
+  // RFC-714: this session's composition, boot steps and recovery never count as live writes; its `resume` starts
+  // serving. Held here, not in the runtime: a process that composes no session (the CLI) counts every write.
+  // After the open (it writes nothing; RFC-370 V9 keeps it the first effect after the deployment check), before
+  // any boot step.
+  input.provider.liveWriteHorizon.holdUntilServing()
+  // RFC-714: read once before any boot step — whether this generation is a moved-in target still inside its rollback
+  // window (the maintenance service and the provider-switch controller follow it).
+  await input.provider.primeRollbackWindow()
+  const liveWriteHorizon = input.provider.liveWriteHorizon
   const activeDbPath = selectedSqlitePath(input.provider, Paths.db)
   input.log.info('db ready', {
     provider: input.provider.provider,
@@ -243,6 +259,8 @@ export async function composeDaemonSession(
     // RFC-539: the safety backup's snapshots count on this session's own database, so its WAL checkpoint skips.
     fileSnapshots: fileSnapshotTrackerOf(db),
     executionMode: 'background',
+    // RFC-714: a committed finalize closes this composition's rollback window.
+    onFinalized: () => liveWriteHorizon.closeWindow('finalized'),
     onBackgroundFailure({ operationId, error }) {
       input.log.error('database migration background operation failed', {
         operationId,
@@ -328,6 +346,8 @@ export async function composeDaemonSession(
     onIntentQueued(sessionIds) {
       intentQueuedResumption.enqueue(sessionIds)
     },
+    // RFC-714: no maintenance while a moved-in generation's rollback window is open.
+    rollbackWindow: liveWriteHorizon,
   })
 
   const maintenanceBindings = createLazyPausableDaemonRuntimeServiceBindings({
@@ -559,7 +579,10 @@ export async function composeDaemonSession(
   const memoryDistillRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'memory-distill',
     intervalMs: 1_000,
-    beforeStart: () => runtime.memory.distillWorker.recoverRunning().then(() => undefined),
+    // RFC-714: the jobs a previous holder left `running` go back to `pending` when this session starts (it moved here
+    // from a close participant: a frozen source's close must write nothing). A repair the source recomputes: uncounted.
+    beforeStart: () =>
+      runUncountedWrites(() => runtime.memory.distillWorker.recoverRunning().then(() => undefined)),
     async run(_lifecycle, signal) {
       const current = await input.configuration.read()
       if (current.memoryDistillerEnabled === false) return
@@ -780,7 +803,9 @@ export async function composeDaemonSession(
   const processInsightRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'process-insight',
     intervalMs: DAEMON_CADENCE.processInsight,
-    beforeStart: () => runtime.processInsights.repairInterrupted().then(() => undefined),
+    // RFC-714: a start-up repair the source recomputes — uncounted.
+    beforeStart: () =>
+      runUncountedWrites(() => runtime.processInsights.repairInterrupted().then(() => undefined)),
     // RFC-713: a provider switch's pause aborts the analysis's model run; it stays `running` for `repairInterrupted()`.
     run: (_lifecycle, signal) => runtime.processInsights.tick(signal),
     onError(error) {
@@ -834,13 +859,33 @@ export async function composeDaemonSession(
     },
   )
 
-  // RFC-359 W3-T14 / RFC-391: both providers retain the same close participants and order.
-  const memoryDistillRecoverOnClose: DaemonProviderCloseParticipant = Object.freeze({
-    id: 'memory-distill-recover-running',
-    close: async () => {
-      await runtime.memory.distillWorker.recoverRunning()
+  // RFC-714: the durable mission wake. Every tick sweeps due wakes, unconsumed hints and missions whose current attempt is
+  // in flight (a terminal notice lost to a freeze or a restart is re-derived from the attempt row); the first admitted
+  // tick after each start recovers fences, stale effects and due wakes first — not in `beforeStart`, which would hold
+  // daemon start-up, a candidate's resume and the reopen after a failed freeze behind every recovered drive (design gate
+  // S6). The tick is admitted, abortable work (`wakeTick`, design gate N4): a freeze aborts its drives together with the
+  // route drives. Mission progress is business work: it counts as a live write.
+  let missionRecoveryDue = true
+  const developmentWakeRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
+    id: 'development-wake',
+    intervalMs: DAEMON_CADENCE.developmentWakeSweep,
+    beforeStart: () => {
+      missionRecoveryDue = true
+    },
+    async run() {
+      const ran = await runtime.developmentAutomationModules.wakeTick({
+        recover: missionRecoveryDue,
+      })
+      if (ran) missionRecoveryDue = false
+    },
+    onError(error) {
+      input.log.warn('development mission wake sweep failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
     },
   })
+
+  // RFC-359 W3-T14 / RFC-391: both providers retain the same close participants and order.
   const gracefulTaskShutdown: DaemonProviderCloseParticipant = Object.freeze({
     id: 'task-execution-graceful-shutdown',
     async close({ reason }: Parameters<DaemonProviderCloseParticipant['close']>[0]) {
@@ -914,6 +959,7 @@ export async function composeDaemonSession(
       'batch-import-gc': batchImportRuntimeFactory,
       'review-experiments': reviewExperimentRuntimeFactory,
       'process-insight': processInsightRuntimeFactory,
+      'development-wake': developmentWakeRuntimeFactory,
       'observation-projection': observationProjectionRuntimeFactory,
       'observation-backfill': observationBackfillRuntimeFactory,
       'observation-retention': observationRetentionRuntimeFactory,
@@ -925,7 +971,6 @@ export async function composeDaemonSession(
       'observation-version-poller': observationVersionPollerRuntimeFactory,
     },
     closeParticipants: {
-      'memory-distill-recover-running': memoryDistillRecoverOnClose,
       'task-execution-final-close': taskExecutionBindings.closeParticipant,
       'maintenance-final-close': maintenanceBindings.closeParticipant,
       'mcp-runtime-tests-final-close': mcpRuntimeBindings.closeParticipant,
@@ -950,6 +995,8 @@ export async function composeDaemonSession(
     readyOnResume: input.lifecycle.operationId !== 'daemon-start',
     shutdownIdentity: () => application.core.identityAccess.shutdown(),
     closeProvider: () => input.provider.close(),
+    writeFence: input.provider.writeFence,
+    liveWriteHorizon,
   })
   return Object.freeze({ application, session })
 }

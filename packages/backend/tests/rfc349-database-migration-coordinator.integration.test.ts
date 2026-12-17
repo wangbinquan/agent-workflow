@@ -308,6 +308,24 @@ describe('RFC-349 production database migration coordinator', () => {
       ).rejects.toMatchObject({ code: 'database-migration-target-config-mismatch' })
       expect(await coordinator.list()).toHaveLength(1)
       expect(admissions).toEqual(['freeze', 'postgresql', 'open'])
+      // RFC-714: right after cutover the run's tail (in the composition that started it, not this coordinator) still
+      // holds the operation-scoped target lock; the rollback waits for it, bounded, instead of answering 500.
+      const tail = createPostgresqlDatabaseRuntime({
+        config: input.target,
+        generationId: 'dbg_rfc714_run_tail',
+      })
+      const tailConnection = await tail.providerPool().reserve()
+      await tailConnection.unsafe('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+        `epoch2-copy:${migrated.operationId}`,
+      ])
+      const tailReleased = (async () => {
+        await Bun.sleep(800)
+        await tailConnection.unsafe('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [
+          `epoch2-copy:${migrated.operationId}`,
+        ])
+        tailConnection.release()
+        await tail.close()
+      })()
       const rollingBack = coordinator.rollback({ operationId: migrated.operationId })
       try {
         await Promise.race([
@@ -322,6 +340,7 @@ describe('RFC-349 production database migration coordinator', () => {
         releaseSourceWrite()
       }
       const rolledBack = await rollingBack
+      await tailReleased
       expect(rolledBack).toMatchObject({
         phase: 'accepting-writes',
         rolledBackAt: expect.any(Number),

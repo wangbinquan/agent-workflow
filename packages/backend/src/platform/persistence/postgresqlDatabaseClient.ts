@@ -41,6 +41,11 @@ export interface PostgresqlDatabaseClientOptions {
    * whose candidate boots before the platform opens it (CrewStation RFC-044 T9).
    */
   readonly countsAsLiveWrite?: () => boolean
+  /**
+   * RFC-714: called once, after the transaction that carried this runtime's first counted write committed (the
+   * provider runtime's live-write horizon closes the rollback window of a moved-in generation on it).
+   */
+  readonly onFirstLiveWriteCommitted?: () => void
 }
 type SqlClient = Pick<PostgresqlPool, 'unsafe'>
 interface NativeClient extends SqlClient {
@@ -152,7 +157,10 @@ export function createPostgresqlDatabaseClient(
       const result = unbox(
         await connection.begin(async (transaction) => box(await body(transaction, state))),
       )
-      if (state.marked) markedGenerations.add(runtime)
+      if (state.marked && !markedGenerations.has(runtime)) {
+        markedGenerations.add(runtime)
+        options.onFirstLiveWriteCommitted?.()
+      }
       return result
     } finally {
       connection.release()

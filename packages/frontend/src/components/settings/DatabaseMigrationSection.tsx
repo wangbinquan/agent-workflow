@@ -242,7 +242,8 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
           `/api/database/migrations/${encodeURIComponent(input.operationId)}/${input.action}`,
         ),
       ),
-    onSuccess: refresh,
+    // RFC-714: a refused rollback or finalize (409) also re-reads the status — its reason may have changed.
+    onSettled: refresh,
   })
 
   const validateTarget = (): DatabaseMigrationTargetView | null => {
@@ -578,6 +579,12 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
               title={t('settings.database.rollbackStatus')}
             >
               {t(`settings.database.rollbackReasons.${latest.rollback.reason}`)}
+              {/* RFC-714: after cutover the window stays open until the first business write, finalize or restart. */}
+              {latest.rollback.eligible && latest.phase === 'accepting-writes' && (
+                <p data-testid="database-migration-rollback-window">
+                  {t('settings.database.rollbackWindowHint')}
+                </p>
+              )}
             </NoticeBanner>
             <div className="form-actions">
               {latest.resumeEligible && (

@@ -28,6 +28,18 @@ export type MissionDriveStop =
   | 'failed-or-blocked'
   | 'not-found'
   | 'step-budget'
+  /** RFC-714: the drive's signal aborted between two steps; a durable wake hint resumes it. */
+  | 'aborted'
+
+export interface MissionDriveOptions {
+  readonly maxSteps?: number
+  /**
+   * RFC-714: checked before every step (each step is one committed durable decision, so stopping between two is safe).
+   * An aborted drive records a wake hint before it settles — the sweep of whichever application serves next (the
+   * reopened source, or the candidate after cutover) resumes it.
+   */
+  readonly signal?: AbortSignal
+}
 
 export interface MissionDriveOutcome {
   readonly steps: number
@@ -72,10 +84,26 @@ function stopOf(outcome: ReconcileOutcome): MissionDriveStop {
   return 'async-boundary'
 }
 
+async function recordResumeHint(
+  deps: ReconcileDeps,
+  missionId: string,
+  source: 'mission-driver-budget' | 'mission-driver-interrupted',
+): Promise<void> {
+  const mission = await deps.store.getMission(missionId)
+  if (mission === null) return
+  await deps.store.recordWakeHint({
+    id: ulid(),
+    missionId,
+    source,
+    deliveryKey: `${source}:${missionId}:${mission.revision}`,
+    now: deps.now(),
+  })
+}
+
 export async function driveMission(
   deps: ReconcileDeps,
   missionId: string,
-  options: { readonly maxSteps?: number } = {},
+  options: MissionDriveOptions = {},
 ): Promise<MissionDriveOutcome> {
   const maxSteps = options.maxSteps ?? MISSION_DRIVE_MAX_STEPS
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
@@ -84,21 +112,101 @@ export async function driveMission(
 
   let last: ReconcileOutcome = { kind: 'not-found' }
   for (let steps = 1; steps <= maxSteps; steps += 1) {
+    if (options.signal?.aborted === true) {
+      // RFC-714: stop between steps; the hint (idempotent per revision) is the durable resume point.
+      await recordResumeHint(deps, missionId, 'mission-driver-interrupted')
+      return { steps: steps - 1, stop: 'aborted', last }
+    }
     last = await runMissionReconcile(deps, missionId)
     if (!continuationOf(last)) return { steps, stop: stopOf(last), last }
   }
 
-  const mission = await deps.store.getMission(missionId)
-  if (mission !== null) {
-    await deps.store.recordWakeHint({
-      id: ulid(),
-      missionId,
-      source: 'mission-driver-budget',
-      deliveryKey: `mission-driver-budget:${missionId}:${mission.revision}`,
-      now: deps.now(),
-    })
-  }
+  await recordResumeHint(deps, missionId, 'mission-driver-budget')
   return { steps: maxSteps, stop: 'step-budget', last }
+}
+
+/**
+ * RFC-714 — one drive per mission at a time, per application. A drive asked for while one runs marks the mission dirty
+ * and waits for one more round after it (the round takes the latest caller's options; a caller without a signal keeps
+ * the signal the round already has — a child mission's drive from a parent's step carries none, and must not make a
+ * round a freeze could abort unabortable): a wake that arrives mid-drive is never lost, and two concurrent collects never
+ * settle the same attempt twice (`settleAttempt` is an unconditional update). It is an instance the composition builds,
+ * never module state.
+ */
+export function createMissionDriveCoalescer(
+  drive: (missionId: string, options: MissionDriveOptions) => Promise<MissionDriveOutcome>,
+): (missionId: string, options?: MissionDriveOptions) => Promise<MissionDriveOutcome> {
+  interface Flight {
+    readonly current: Promise<MissionDriveOutcome>
+    next: { promise: Promise<MissionDriveOutcome>; options: MissionDriveOptions } | null
+  }
+  const flights = new Map<string, Flight>()
+  const start = (missionId: string, options: MissionDriveOptions): Promise<MissionDriveOutcome> => {
+    const current = drive(missionId, options)
+    const flight: Flight = { current, next: null }
+    flights.set(missionId, flight)
+    const settle = (): void => {
+      if (flights.get(missionId) === flight && flight.next === null) flights.delete(missionId)
+    }
+    void current.then(settle, settle)
+    return current
+  }
+  return (missionId, options = {}) => {
+    const flight = flights.get(missionId)
+    if (flight === undefined) return start(missionId, options)
+    if (flight.next !== null) {
+      // Already dirty: the pending round takes the latest options, keeping its signal when the latest caller has none.
+      const signal = options.signal ?? flight.next.options.signal
+      flight.next.options = signal === undefined ? options : { ...options, signal }
+      return flight.next.promise
+    }
+    const pending: { promise: Promise<MissionDriveOutcome>; options: MissionDriveOptions } = {
+      promise: Promise.resolve(undefined as unknown as MissionDriveOutcome),
+      options,
+    }
+    pending.promise = flight.current.then(
+      () => start(missionId, pending.options),
+      () => start(missionId, pending.options),
+    )
+    flight.next = pending
+    return pending.promise
+  }
+}
+
+/**
+ * RFC-714 (implementation gate) — a pass over many missions (the wake sweep, recovery) that one mission's failure does not
+ * end: before, a mission whose drive threw on every tick ended every pass at that mission, and the missions after it were
+ * never swept again. `each` runs one mission's work and keeps its failure; `settle` throws them together once the pass is
+ * over — the `development-wake` handle logs it, and its next tick tries those missions again.
+ */
+export function createMissionPassFailures(pass: string): {
+  each<T>(missionId: string, work: () => Promise<T>): Promise<T | undefined>
+  settle(): void
+} {
+  const failures: Array<{ readonly missionId: string; readonly error: unknown }> = []
+  return {
+    async each(missionId, work) {
+      try {
+        return await work()
+      } catch (error) {
+        failures.push({ missionId, error })
+        return undefined
+      }
+    },
+    settle() {
+      if (failures.length === 0) return
+      const detail = failures
+        .map(
+          ({ missionId, error }) =>
+            `${missionId}: ${error instanceof Error ? error.message : String(error)}`,
+        )
+        .join('; ')
+      throw new AggregateError(
+        failures.map(({ error }) => error),
+        `${pass}: ${failures.length} mission(s) failed (${detail})`,
+      )
+    },
+  }
 }
 
 /**
@@ -110,19 +218,25 @@ export async function driveMission(
  * （RFC-294 §2 装配层不写业务分支，由 `rfc310-architecture-lock` 机械锁定）。
  */
 export function createDeferredMissionDrive(): {
-  readonly bind: (deps: ReconcileDeps) => void
+  readonly bind: (
+    drive: (missionId: string, options?: MissionDriveOptions) => Promise<MissionDriveOutcome>,
+  ) => void
   readonly drive: (missionId: string) => Promise<MissionDriveOutcome>
 } {
-  let bound: ReconcileDeps | null = null
+  let bound:
+    | ((missionId: string, options?: MissionDriveOptions) => Promise<MissionDriveOutcome>)
+    | null = null
   return {
-    bind: (deps: ReconcileDeps): void => {
-      bound = deps
+    // RFC-714: bound to the composition's single-flight drive (not to the bare driver), so a child Mission's drive from a
+    // parent's step joins any drive of that child already in flight.
+    bind: (drive): void => {
+      bound = drive
     },
     drive: async (missionId: string): Promise<MissionDriveOutcome> => {
-      const deps = bound
+      const drive = bound
       // 装配未完成就被调用 = 接线漏了一步，绝不静默空转。
-      if (deps === null) throw new Error('development-automation-composition-incomplete')
-      return driveMission(deps, missionId)
+      if (drive === null) throw new Error('development-automation-composition-incomplete')
+      return drive(missionId)
     },
   }
 }

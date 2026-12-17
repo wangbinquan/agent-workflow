@@ -12,6 +12,7 @@ import type {
 
 import { createLogger } from '@/platform/logging/logger'
 import type { ApplicationWorkControl } from '@/platform/contracts/applicationWork'
+import type { LiveWriteHorizon } from '@/platform/persistence/liveWriteHorizon'
 
 const log = createLogger('daemon-runtime')
 
@@ -144,6 +145,17 @@ export interface CreateDaemonProviderRuntimeSessionInput<
   readonly postReady?: () => Promise<void>
   readonly shutdownIdentity: () => MaybePromise<void>
   readonly closeProvider: () => MaybePromise<void>
+  /**
+   * RFC-714 (C): the provider runtime's write fence (SQLite: `PRAGMA query_only` on the main connection). Engaged once a
+   * pause succeeds (`frozen`), released when `resume` starts, kept engaged through `close` — a write that reaches a
+   * frozen source fails loudly in its writer instead of mutating the snapshot.
+   */
+  readonly writeFence?: { readonly engage: () => void; readonly release: () => void }
+  /**
+   * RFC-714 (B): the provider runtime's live-write horizon. `resume` starts serving before any handle starts (the
+   * writes before it — composition, boot steps, recovery — never count); the controller hears the rollback window close.
+   */
+  readonly liveWriteHorizon?: Pick<LiveWriteHorizon, 'startServing' | 'onWindowClosed'>
 }
 
 export class DaemonProviderRuntimeSessionError extends Error {
@@ -476,6 +488,15 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
       return inProgress === null ? [] : [inProgress.id]
     },
 
+    onRollbackWindowClosed(listener) {
+      // RFC-714: a runtime without a window (SQLite, a generation never moved in) is closed from the start.
+      if (input.liveWriteHorizon === undefined) {
+        listener()
+        return () => undefined
+      }
+      return input.liveWriteHorizon.onWindowClosed(() => listener())
+    },
+
     pause(lifecycleInput) {
       return serialize(async () => {
         assertLifecycleMatches(lifecycleInput)
@@ -499,6 +520,8 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
         if (failures.length > 0) {
           throw lifecycleFailure('failed to pause daemon provider runtime session', failures)
         }
+        // RFC-714 (C): only a successful pause fences the source; the pause itself settled its own writes first.
+        input.writeFence?.engage()
       })
     },
 
@@ -512,6 +535,10 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
           )
         }
         if (phase === 'running') return
+        // RFC-714: release the frozen source's fence and start counting live writes before anything starts — the
+        // handles' own start-up repairs declare themselves uncounted.
+        input.writeFence?.release()
+        input.liveWriteHorizon?.startServing()
 
         // A prior failed rollback may still own a handle or an admission gate.
         // Settle that exact generation before any factory can start again.
@@ -550,6 +577,8 @@ export async function createDaemonProviderRuntimeSession<UpgradeServer, WebSocke
         } catch (error) {
           const rollbackFailures = await freezeRuntime()
           phase = 'frozen'
+          // RFC-714 (C): frozen again, fenced again (a retry's `resume` releases it).
+          if (rollbackFailures.length === 0) input.writeFence?.engage()
           if (rollbackFailures.length === 0) throw error
           throw new AggregateError(
             [error, ...rollbackFailures],

@@ -1,5 +1,6 @@
 // RFC-370 A2: selected evidence content drives the actual Mission read faces.
 // Bounded range policy remains in the application; file IO has its own adapter.
+import { openApplicationWork } from './helpers/applicationWorkFixture'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -218,6 +219,7 @@ describeEachProvider('RFC-370 selected Mission evidence contents', (harness) => 
       mrEffects,
       repositoryClaimKeys,
       legacyAdmissionsEnabled: async () => true,
+      work: openApplicationWork(),
     })
     const before = await fx.store.getMission(missionId)
     let detailSettled = false

@@ -44,6 +44,13 @@ import {
   createPostgresqlDatabaseClient,
   type PostgresqlDatabaseClient,
 } from './postgresqlDatabaseClient'
+import {
+  closedLiveWriteHorizon,
+  createLiveWriteHorizon,
+  type LiveWriteHorizon,
+} from './liveWriteHorizon'
+import { postgresqlMigrationTargetFinalized } from './postgresqlLogicalTarget'
+import { firstLiveWriteAt } from './schema/history/markers'
 import type { LogicalSchemaContract } from './schemaContract'
 import type { RuntimeSchemaBinding } from './schema/tables'
 import type { PostgresqlMigrationHistory } from './postgresqlMigrationSequence'
@@ -142,6 +149,15 @@ export type ResolvedDatabaseProviderRuntime =
       telemetry(): DatabaseRuntimeTelemetry
       /** Bootstrap-only mechanism factory; application/transport never receives this handle. */
       openClient(input: Omit<OpenDbOptions, 'path'>): DbClient
+      /** RFC-714: SQLite has no rollback window (every serving write counts; the generation fence marks epoch writes). */
+      liveWriteHorizon: LiveWriteHorizon
+      /**
+       * RFC-714 (C): the frozen source's write fence — `PRAGMA query_only` on the main connection. The runtime session
+       * engages it after a successful pause and releases it when `resume` starts; closing keeps it engaged.
+       */
+      writeFence: DatabaseWriteFence
+      /** RFC-714: nothing to read — SQLite has no rollback window. */
+      primeRollbackWindow(): Promise<void>
       close(): Promise<void>
     }>
   | Readonly<{
@@ -152,8 +168,27 @@ export type ResolvedDatabaseProviderRuntime =
       telemetry(): DatabaseRuntimeTelemetry
       /** Bootstrap-only mechanism factory; application/transport never receives this handle. */
       openClient(): PostgresqlDatabaseClient
+      /**
+       * RFC-714 (B): which writes stamp the generation's first-live-write marker, and the rollback window of a moved-in
+       * generation (closed on the first counted write's commit, finalize or rollback).
+       */
+      liveWriteHorizon: LiveWriteHorizon
+      /**
+       * RFC-714: read once, before the boot steps — close the window unless this generation is a moved-in target whose
+       * retained source pointer exists, whose marker is empty and whose operation has not finalized.
+       */
+      primeRollbackWindow(): Promise<void>
+      /** RFC-714: none — a retired PostgreSQL generation already refuses writes (the generation fence). */
+      writeFence: DatabaseWriteFence
       close(): Promise<void>
     }>
+
+/** RFC-714 (C): a provider runtime's write fence (SQLite: `PRAGMA query_only` on the main connection). */
+export interface DatabaseWriteFence {
+  engage(): void
+  release(): void
+  engaged(): boolean
+}
 
 export interface ResolveDatabaseProviderRuntimeOptions {
   readonly config: DatabaseConfig
@@ -283,6 +318,7 @@ function composeSqliteProviderRuntime(
     )
   }
   let client = initialClient
+  let fenceEngaged = false
   return Object.freeze({
     provider: 'sqlite' as const,
     sqlitePath: path,
@@ -295,6 +331,21 @@ function composeSqliteProviderRuntime(
     openClient(input: Omit<OpenDbOptions, 'path'>) {
       return (client ??= openDb({ ...input, path, generationId: generation.payload.generationId }))
     },
+    liveWriteHorizon: closedLiveWriteHorizon(),
+    writeFence: Object.freeze({
+      engage() {
+        if (client === null) return
+        client.$client.exec('PRAGMA query_only = ON')
+        fenceEngaged = true
+      },
+      release() {
+        if (client === null) return
+        client.$client.exec('PRAGMA query_only = OFF')
+        fenceEngaged = false
+      },
+      engaged: () => fenceEngaged,
+    }),
+    async primeRollbackWindow() {},
     async close() {
       client?.$client.close()
       client = null
@@ -302,12 +353,40 @@ function composeSqliteProviderRuntime(
   })
 }
 
+const NO_WRITE_FENCE: DatabaseWriteFence = Object.freeze({
+  engage() {},
+  release() {},
+  engaged: () => false,
+})
+
+/**
+ * RFC-714: a generation a one-click migration moved in — the pointer names its operation and its target generation id
+ * (`dbg_pg_<operation>`), and the source pointer the operation retained for rollback still exists.
+ */
+function movedInOperationId(
+  generation: ResolvedDatabaseGeneration,
+  generationPointerPath: string | undefined,
+): string | null {
+  const operationId = generation.payload.operationId
+  if (operationId === null || generationPointerPath === undefined) return null
+  if (generation.payload.generationId !== `dbg_pg_${operationId.slice(4)}`) return null
+  return existsSync(join(dirname(generationPointerPath), `.${operationId}-previous-pointer.json`))
+    ? operationId
+    : null
+}
+
 function composePostgresqlProviderRuntime(
-  options: { readonly contract: LogicalSchemaContract; readonly liveSchema: RuntimeSchemaBinding },
+  options: {
+    readonly contract: LogicalSchemaContract
+    readonly liveSchema: RuntimeSchemaBinding
+    readonly generationPointerPath?: string
+  },
   generation: ResolvedDatabaseGeneration,
   runtime: InstrumentedPostgresqlDatabaseRuntime,
 ): PostgresqlDatabaseProviderRuntime {
   let client: PostgresqlDatabaseClient | null = null
+  const operationId = movedInOperationId(generation, options.generationPointerPath)
+  const liveWriteHorizon = createLiveWriteHorizon({ rollbackWindow: operationId !== null })
   return Object.freeze({
     provider: 'postgresql' as const,
     generation,
@@ -319,7 +398,21 @@ function composePostgresqlProviderRuntime(
     }),
     telemetry: runtime.telemetry,
     openClient: () =>
-      (client ??= createPostgresqlDatabaseClient(runtime, { liveSchema: options.liveSchema })),
+      (client ??= createPostgresqlDatabaseClient(runtime, {
+        liveSchema: options.liveSchema,
+        countsAsLiveWrite: liveWriteHorizon.countsAsLiveWrite,
+        onFirstLiveWriteCommitted: liveWriteHorizon.firstLiveWriteCommitted,
+      })),
+    liveWriteHorizon,
+    async primeRollbackWindow() {
+      if (operationId === null || !liveWriteHorizon.rollbackWindowOpen()) return
+      const pool = runtime.providerPool()
+      const marker = await firstLiveWriteAt(postgresqlHistoryConnection(pool), runtime.generationId)
+      if (marker !== null) liveWriteHorizon.closeWindow('first-live-write')
+      else if (await postgresqlMigrationTargetFinalized(pool, operationId))
+        liveWriteHorizon.closeWindow('finalized')
+    },
+    writeFence: NO_WRITE_FENCE,
     close: () => runtime.close(),
   })
 }

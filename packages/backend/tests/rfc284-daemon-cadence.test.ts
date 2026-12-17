@@ -18,6 +18,8 @@ describe('RFC-284 T22 — DAEMON_CADENCE 数值锁', () => {
       // 上面那条 600s 退化成「关着时的兜底睡眠」以外不再决定任何节奏。
       // 取值 = 该旋钮允许的最小正周期（settingsNumericBounds `positiveMin`）。
       orphanReconcileSupervisory: 60_000,
+      // RFC-714 新增（恢复，非调参）：使命持久唤醒的扫描拍，RFC-395 II-b 删掉的 30 秒按同值恢复。
+      developmentWakeSweep: 30_000,
       lifecycleInvariants: 3_600_000,
       worktreeGc: 3_600_000,
       fusionReconcile: 60_000,

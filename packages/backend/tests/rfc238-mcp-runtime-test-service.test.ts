@@ -1364,6 +1364,26 @@ describeEachProvider('RFC-238 MCP runtime test service', (harness) => {
     await service.stop(1_000)
   })
 
+  // RFC-714 (C): a provider switch's pause drains the turns; closing the paused (frozen, fenced read-only) source must
+  // not drain them again — the re-drain opened a write transaction (`BEGIN IMMEDIATE`) that the source's `query_only`
+  // fence refuses, so the standby's close failed (silently at a window close, loudly at daemon shutdown).
+  test('RFC-714: stopping a paused service writes nothing', async () => {
+    const { db, root } = await seed(harness.db)
+    const service = createMcpDiagnosticsApplication({
+      ...runtimeTestDependencies(db, root),
+      runFn: async (opts) => successResult(opts, 'native-paused-stop'),
+    })
+    await service.pause(null)
+    const recording = harness.recordStatements()
+    await service.stop(1_000)
+    recording.stop()
+    expect(
+      recording.statements
+        .map((statement) => statement.sql.trim())
+        .filter((sql) => /^(insert|update|delete|replace|begin)\b/i.test(sql)),
+    ).toEqual([])
+  })
+
   test('graceful shutdown also reaps a turn already marked ending by a durable mutation', async () => {
     const { db, mcp, root } = await seed(harness.db)
     let running = false

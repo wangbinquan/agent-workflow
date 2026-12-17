@@ -30,6 +30,7 @@ export type DaemonProviderMigrationLifecycle = Pick<
   | 'pauseBackgroundWriters'
   | 'switchProviderComposition'
   | 'resumeBackgroundWriters'
+  | 'rollbackSourceAvailable'
   | 'stop'
 >
 
@@ -89,6 +90,9 @@ export function createDaemonProviderMigrationAdmission<
       input.controller.switchProviderComposition(lifecycleInput),
     resumeBackgroundWriters: (lifecycleInput) =>
       input.controller.resumeBackgroundWriters(lifecycleInput),
+    // RFC-714: the instant rollback's feasibility, read before anything freezes.
+    rollbackSourceAvailable: (lifecycleInput) =>
+      input.controller.rollbackSourceAvailable(lifecycleInput),
   })
 
   let admissionStopped = false

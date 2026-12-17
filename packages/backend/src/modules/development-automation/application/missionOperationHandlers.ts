@@ -35,6 +35,7 @@ import type { DevelopmentMissionListInput, DevelopmentMissionOperations } from '
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { DomainError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import { DIGITAL_EMPLOYEE_MISSION_STATUSES } from '@agent-workflow/shared'
 
 const log = createLogger('development-missions')
@@ -93,6 +94,12 @@ export interface DevelopmentMissionOperationsInput {
   /** Upload admission's baseline resolution, built by composition from the repository locations and the selected baseline effects. */
   readonly resolveBaseline: UploadAdmissionDeps['resolveBaseline']
   readonly now: () => number
+  /**
+   * RFC-714: the application's work admission. The drive after a route mutation is admitted work (`abortOnClose`): a
+   * provider switch's freeze stops it between steps and it leaves a wake hint; a refused launch leaves the hint inside
+   * the request (which the freeze still drains).
+   */
+  readonly work: ApplicationWork
 }
 
 export interface DevelopmentMissionOperationPersistence {
@@ -112,7 +119,7 @@ export function createDevelopmentMissionOperations(
   const snapshots = persistence.snapshots
   const missionStore = persistence.missions
   const readModels = persistence.readModels
-  let fireReconcile: (missionId: string) => void = () => undefined
+  let fireReconcile: (missionId: string) => Promise<void> = async () => undefined
   const automation = deps.automation
   const launchDeps: LaunchDeps = {
     store: missionStore,
@@ -124,23 +131,44 @@ export function createDevelopmentMissionOperations(
     },
   }
 
-  fireReconcile = (missionId: string): void => {
-    void automation
-      .drive(missionId)
-      .then((outcome) => {
+  fireReconcile = async (missionId: string): Promise<void> => {
+    const launched = deps.work.launch(
+      'mission-drive',
+      (signal) => automation.drive(missionId, { signal }),
+      { abortOnClose: true },
+    )
+    if (!launched.admitted) {
+      // RFC-714: the admission closed after this request mutated the mission (a provider switch is draining it). The
+      // request still counts in the business drain, so this hint lands before the source freezes; the sweep of whichever
+      // application serves next drives the mission.
+      const mission = await missionStore.getMission(missionId)
+      if (mission === null) return
+      await missionStore.recordWakeHint({
+        id: ulid(),
+        missionId,
+        source: 'mission-drive-deferred',
+        deliveryKey: `mission-drive-deferred:${missionId}:${mission.revision}`,
+        now: deps.now(),
+      })
+      return
+    }
+    // The drive reports its own outcome; the handlers keep a failure from going unhandled.
+    void launched.settled.then(
+      (outcome) => {
         if (outcome.stop === 'step-budget') {
           log.warn('mission drive reached its bounded step budget', {
             missionId,
             steps: outcome.steps,
           })
         }
-      })
-      .catch((error: unknown) => {
+      },
+      (error: unknown) => {
         log.warn('mission drive after route mutation failed', {
           missionId,
           err: error instanceof Error ? error.message : String(error),
         })
-      })
+      },
+    )
   }
 
   const stashDirectAfterLaunch = async (raw: unknown, missionId: string): Promise<boolean> => {
@@ -214,7 +242,7 @@ export function createDevelopmentMissionOperations(
           await retryBlockedMission(launchDeps, { missionId: result.missionId })
         }
       }
-      if (result.created || directStashed) fireReconcile(result.missionId)
+      if (result.created || directStashed) await fireReconcile(result.missionId)
       return { created: result.created, body: { ...result } }
     },
     async preview(actor, body) {
@@ -462,18 +490,18 @@ export function createDevelopmentMissionOperations(
         missionId,
         sourceKey,
       })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async submitAnswers(missionId, input) {
       const result = await automation.submitAnswers({ ...input, missionId })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async confirmNoChange(actor, missionId, input) {
       const result = await automation.confirmNoChange({ ...input, missionId })
       log.info('mission no-change confirmed', { missionId, userId: actor.userId })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async previewSourceRefresh(missionId) {
@@ -494,17 +522,17 @@ export function createDevelopmentMissionOperations(
       await requireMission(missionId)
       const out = await automation.materializer.applyExternalRefresh(missionId)
       if (!out.ok) throw refreshFailureError(out.failure)
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, changed: out.changed, sourceRevision: out.sourceRevision }
     },
     async cancel(missionId) {
       const result = await cancelMission(launchDeps, { missionId })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async retry(missionId) {
       const result = await retryBlockedMission(launchDeps, { missionId })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async decisionTrace(missionId) {
@@ -579,7 +607,7 @@ export function createDevelopmentMissionOperations(
     async handoff(actor, missionId, input) {
       const result = await automation.handoff({ ...input, missionId })
       log.info('mission handoff', { missionId, userId: actor.userId, pending: result.pending })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async attachMergeRequest(actor, missionId, input) {
@@ -589,13 +617,13 @@ export function createDevelopmentMissionOperations(
         userId: actor.userId,
         mrClaimId: result.mrClaimId,
       })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async resume(actor, missionId) {
       const result = await automation.resume({ missionId })
       log.info('mission resume', { missionId, userId: actor.userId })
-      fireReconcile(missionId)
+      await fireReconcile(missionId)
       return { missionId, ...result }
     },
     async readCutover() {
@@ -671,7 +699,7 @@ export function createDevelopmentMissionOperations(
         missionId: result.missionId,
         terminal: result.terminal,
       })
-      if (result.terminal === null) fireReconcile(result.missionId)
+      if (result.terminal === null) await fireReconcile(result.missionId)
       return { ...result }
     },
   }

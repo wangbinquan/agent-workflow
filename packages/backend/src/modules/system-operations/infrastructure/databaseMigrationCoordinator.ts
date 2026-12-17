@@ -128,8 +128,22 @@ export interface DatabaseMigrationCoordinatorOptions {
     readonly operationId: string
     readonly error: unknown
   }) => void
+  /**
+   * RFC-714: a finalize committed (the serving composition closes its rollback window: its standby source is released and
+   * its deferred maintenance starts). The daemon wires its own provider runtime; the offline CLI has none.
+   */
+  readonly onFinalized?: (operationId: string) => void
+  /**
+   * RFC-714: how long a rollback waits for the operation's run to settle (its tail still holds the operation-scoped
+   * target lock right after cutover) before it answers busy. Default 30 s.
+   */
+  readonly rollbackRunWaitMs?: number
   readonly now?: () => number
 }
+
+/** RFC-714: the bounded wait a rollback gives the operation's run before it answers busy. */
+export const DATABASE_MIGRATION_ROLLBACK_RUN_WAIT_MS = 30_000
+const ROLLBACK_LOCK_RETRY_MS = 250
 
 function targetConfig(target: DatabaseMigrationTargetView): PostgresqlConfig {
   return {
@@ -534,6 +548,9 @@ export function createDatabaseMigrationCoordinator(
         await options.admission.activatePostgresql(input)
       },
       openPostgresqlAdmission: (input) => options.admission.openPostgresqlAdmission(input),
+      ...(options.admission.rollbackSourceAvailable === undefined
+        ? {}
+        : { rollbackSourceAvailable: options.admission.rollbackSourceAvailable }),
     }
     const runner = createDatabaseMigrationRunner({
       controlPlane,
@@ -664,6 +681,47 @@ export function createDatabaseMigrationCoordinator(
     if (options.executionMode !== 'background') return await run
     void run.catch((error) => options.onBackgroundFailure?.({ operationId, error }))
     return controlPlane.get(operationId)
+  }
+
+  /**
+   * RFC-714: a rollback or finalize right after cutover meets the run's tail, which still holds the operation-scoped
+   * target lock (and may still be opening the target's admission). The run lives in the composition that started it —
+   * the source's coordinator, not necessarily this one (one coordinator per provider composition) — so the wait is on
+   * the lock itself, bounded; a run still holding it afterwards answers busy (the application maps the lock refusal to
+   * 409), never a 500.
+   */
+  const afterRunSettles = async (
+    operationId: string,
+    command: (
+      runner: ReturnType<typeof createDatabaseMigrationRunner>,
+    ) => Promise<DatabaseMigrationStatusView>,
+  ): Promise<DatabaseMigrationStatusView> => {
+    const deadline = now() + (options.rollbackRunWaitMs ?? DATABASE_MIGRATION_ROLLBACK_RUN_WAIT_MS)
+    const active = activeRuns.get(operationId)
+    if (active !== undefined) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        active.then(
+          () => undefined,
+          () => undefined,
+        ),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, Math.max(0, deadline - now()))
+        }),
+      ]).finally(() => {
+        if (timer !== undefined) clearTimeout(timer)
+      })
+    }
+    for (;;) {
+      try {
+        return await withRunner(operationId, command, false)
+      } catch (error) {
+        if (!isDatabaseMigrationTargetProbeUnavailable(error) || now() >= deadline) throw error
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, Math.min(ROLLBACK_LOCK_RETRY_MS, Math.max(0, deadline - now()))),
+        )
+      }
+    }
   }
 
   const coordinator: DatabaseMigrationCoordinatorPort = {
@@ -835,19 +893,18 @@ export function createDatabaseMigrationCoordinator(
     },
 
     async rollback(input: DatabaseMigrationOperationInput) {
-      return await withRunner(
-        input.operationId,
-        (runner) => runner.rollback(input.operationId),
-        false,
+      return await afterRunSettles(input.operationId, (runner) =>
+        runner.rollback(input.operationId),
       )
     },
 
     async finalize(input: DatabaseMigrationOperationInput) {
-      return await withRunner(
-        input.operationId,
-        (runner) => runner.finalize(input.operationId),
-        false,
+      // RFC-714 (design gate N1): finalize right after cutover meets the same run tail as a rollback.
+      const status = await afterRunSettles(input.operationId, (runner) =>
+        runner.finalize(input.operationId),
       )
+      if (status.phase === 'finalized') options.onFinalized?.(input.operationId)
+      return status
     },
 
     async get(input: DatabaseMigrationOperationInput) {

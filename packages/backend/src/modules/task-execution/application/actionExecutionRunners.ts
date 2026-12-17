@@ -110,13 +110,25 @@ async function assertWorkspace(input: {
   return { ok: true, platformInputPaths }
 }
 
+/** RFC-714: the admitted application work a terminal watch runs as (counted and drained by a provider switch's freeze). */
+export const ACTION_TERMINAL_WATCH_WORK_KIND = 'action-terminal-watch'
+
 function watchTerminal(env: ActionExecutionEnvironment, executionRef: string): void {
   if (env.onTerminal === undefined) return
   const notify = env.onTerminal
-  void env
-    .awaitTerminal(executionRef, env.terminalPollMs ?? 1_000)
-    .then(() => notify(executionRef))
-    .catch(() => {})
+  // RFC-714: admitted and aborted on close — a freeze ends the poll without notifying (the source it reads is about to
+  // freeze, then retire); a refused watch never starts. Either way the mission wake sweep re-derives the collect from the
+  // attempt row on whichever application serves next.
+  const launched = env.work.launch(
+    ACTION_TERMINAL_WATCH_WORK_KIND,
+    async (signal) => {
+      await env.awaitTerminal(executionRef, env.terminalPollMs ?? 1_000, signal)
+      if (signal.aborted) return
+      await notify(executionRef)
+    },
+    { abortOnClose: true },
+  )
+  if (launched.admitted) void launched.settled.catch(() => {})
 }
 
 async function fetchOutcome(

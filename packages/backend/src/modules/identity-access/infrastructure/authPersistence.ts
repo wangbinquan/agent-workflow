@@ -20,6 +20,7 @@ import type { AuthLoginPolicy, AuthMethodDiscovery, OidcDefaultRole } from '@age
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { affectedRows, databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { runUncountedWrites } from '@/platform/persistence/liveWriteHorizon'
 import type { EngineCapabilities } from '@/platform/persistence/capabilities'
 import {
   ConflictError,
@@ -365,10 +366,15 @@ export function createAuthPersistence(db: PersistenceDb): AuthPersistence {
         return null
       }
       if (input.touch && input.now - row.session.lastUsedAt >= input.touchIntervalMs) {
-        await db
-          .update(userSessions)
-          .set({ lastUsedAt: input.now })
-          .where(and(eq(userSessions.id, row.session.id), isNull(userSessions.revokedAt)))
+        // RFC-714: the last-used projection is a best-effort activity stamp, not a business write — it never closes a
+        // moved-in generation's rollback window (an operator polling Settings would otherwise close it within a second).
+        await runUncountedWrites(
+          async () =>
+            await db
+              .update(userSessions)
+              .set({ lastUsedAt: input.now })
+              .where(and(eq(userSessions.id, row.session.id), isNull(userSessions.revokedAt))),
+        )
       }
       return {
         session: mapSession(row.session),
@@ -442,10 +448,14 @@ export function createAuthPersistence(db: PersistenceDb): AuthPersistence {
         input.touch &&
         (row.pat.lastUsedAt === null || input.now - row.pat.lastUsedAt >= input.touchIntervalMs)
       ) {
-        await db
-          .update(userPats)
-          .set({ lastUsedAt: input.now })
-          .where(and(eq(userPats.id, row.pat.id), isNull(userPats.revokedAt)))
+        // RFC-714: the same uncounted activity stamp as the session's.
+        await runUncountedWrites(
+          async () =>
+            await db
+              .update(userPats)
+              .set({ lastUsedAt: input.now })
+              .where(and(eq(userPats.id, row.pat.id), isNull(userPats.revokedAt))),
+        )
       }
       return { pat: mapPat(row.pat), user: mapUser(row.user) } satisfies ActiveAuthPat
     },

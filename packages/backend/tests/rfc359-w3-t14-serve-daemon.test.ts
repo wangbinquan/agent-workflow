@@ -64,14 +64,10 @@ test('两个 provider 会话声明同一组关闭参与者、同一顺序', () =
     resolve(import.meta.dir, '../src/bootstrap/daemonSession.ts'),
     'utf8',
   )
-  const expected = [
-    'memory-distill-recover-running',
-    'task-execution-graceful-shutdown',
-    'webhook-terminal-control',
-  ]
+  // RFC-714: the distill recovery moved to its handle's `beforeStart` (a frozen source's close writes nothing).
+  const expected = ['task-execution-graceful-shutdown', 'webhook-terminal-control']
   expect(closeParticipantIds(session)).toEqual(expected)
   expect(DAEMON_CLOSE_PARTICIPANTS.map((item) => item.id)).toEqual([
-    'memory-distill-recover-running',
     'task-execution-final-close',
     'maintenance-final-close',
     'mcp-runtime-tests-final-close',

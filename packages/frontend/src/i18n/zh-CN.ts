@@ -2276,9 +2276,14 @@ export interface Resources {
           'webhook-spool-replay': string
           'event-notify': string
           'workspace-finalization': string
+          'mission-drive': string
+          'mission-terminal-observation': string
+          'action-terminal-watch': string
+          'mission-wake-sweep': string
         }
       }
       rollbackStatus: string
+      rollbackWindowHint: string
       rollbackReasons: {
         'target-has-no-live-write': string
         'pointer-not-switched': string
@@ -9471,9 +9476,15 @@ export const zhCN: Resources = {
           'webhook-spool-replay': 'Webhook 暂存重放',
           'event-notify': '事件通知',
           'workspace-finalization': '工作区收尾',
+          'mission-drive': '使命推进',
+          'mission-terminal-observation': '使命执行结果',
+          'action-terminal-watch': '动作执行等待',
+          'mission-wake-sweep': '使命唤醒扫描',
         },
       },
       rollbackStatus: '回滚边界',
+      rollbackWindowHint:
+        '在 PostgreSQL 接收第一笔业务写入（重新登录也算）、完成迁移或守护进程重启之前都可以即时回滚；重启之后请停止守护进程再离线回滚。',
       rollbackReasons: {
         'target-has-no-live-write': '可回滚：PostgreSQL 尚未接收业务写入。',
         'pointer-not-switched': '当前 pointer 仍是 SQLite；此时应取消或续跑。',
@@ -14351,6 +14362,17 @@ export const zhCN: Resources = {
   },
   // Error codes thrown by the backend (DomainError family + transport).
   errors: {
+    // RFC-714：数据库迁移的回滚 / finalize 被拒（409）与冻结超时（503）。
+    'database-migration-rollback-not-eligible': '已不能即时回滚，原因见迁移状态。',
+    'database-migration-rollback-restart-required':
+      '割接之后守护进程重启过，已不再持有 SQLite 源，请停止守护进程后离线回滚。',
+    'database-migration-rollback-restart-required__hint':
+      '在守护进程停止时运行 `agent-workflow db migration rollback <operation>`。',
+    'database-migration-operation-busy': '迁移仍在完成割接，请几秒后重试。',
+    'database-migration-finalize-not-ready': '当前状态下不能完成迁移。',
+    'database-admission-drain-timeout': '在冻结期限内仍有工作没有完成，未做任何改动，请重试。',
+    'database-admission-pause-timeout': '后台任务没有在冻结预算内停下，未做任何改动，请重试。',
+    'database-admission-recovering': '数据库仍在从中断的冻结中恢复，请在恢复后重试。',
     // RFC-701..703
     'review-method-changed': '工作流或 Agent 已更新，请对照当前版本后重新预览。',
     'review-active-changed': '生效版已切换，请重读并核对新版本。',

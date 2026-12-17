@@ -306,6 +306,8 @@ const DATABASE_MIGRATION_PERMISSIONS = Object.freeze(['settings:write', 'backup:
 const DATABASE_MIGRATION_ERRORS = Object.freeze([
   'validation-failed',
   'conflict',
+  // RFC-714: a rollback whose freeze timed out, or whose source is still recovering from one (503, retryable).
+  'unavailable',
   'internal-error',
 ] as const)
 

@@ -831,6 +831,38 @@ async function persistActionCells(
 }
 
 /**
+ * The current attempt of `actionRunId` when it is in flight (claimed or running, with an execution), with its pre-state and
+ * the launcher that owns its execution — an agent action's, or a script action's (the pre-state names the script).
+ */
+async function inFlightAttemptOf(deps: ReconcileDeps, actionRunId: string) {
+  const attempts = await deps.store.listAttempts(actionRunId)
+  const attempt = attempts[attempts.length - 1]
+  if (attempt === undefined) return null
+  if (attempt.status !== 'claimed' && attempt.status !== 'running') return null
+  const executionRef = attempt.executionRef
+  if (executionRef === null) return null
+  const ports = deps.ports
+  const preState = parsePreState(await ports.attemptContext.load(attempt.preSnapshotRef ?? ''))
+  const launcher = preState?.scriptRef === null ? ports.agentLauncher : ports.scriptLauncher
+  return { attempt, executionRef, preState, launcher }
+}
+
+/**
+ * RFC-714 — read-only: whether the current attempt of `actionRunId` is in flight and its execution still pending, asked of
+ * the launcher collect would ask (`inFlightAttemptOf`). The wake sweep drives a mission with an in-flight attempt only when
+ * this is false: driving it while the execution runs is not read-only (the reconcile falls through to facts and records a
+ * wait decision, a fact snapshot and a revision on every pass).
+ */
+export async function inFlightAttemptStillRunning(
+  deps: ReconcileDeps,
+  actionRunId: string,
+): Promise<boolean> {
+  const inFlight = await inFlightAttemptOf(deps, actionRunId)
+  if (inFlight === null) return false
+  return (await inFlight.launcher.fetchOutcome(inFlight.executionRef)).kind === 'pending'
+}
+
+/**
  * collect 半（reconcile 顶部插桩）：currentActionRunId 存在且 launcher 可用时
  * 收取执行结果。返回 no-op 时 reconcile 继续正常流程（guards 会因
  * active-action wait）。
@@ -842,15 +874,10 @@ export async function collectAgentAttempt(
   const ports = deps.ports
   const actionRunId = mission.currentActionRunId
   if (actionRunId === null) return { kind: 'no-op' }
-  const attempts = await deps.store.listAttempts(actionRunId)
-  const attempt = attempts[attempts.length - 1]
-  if (attempt === undefined) return { kind: 'no-op' }
-  if (attempt.status !== 'claimed' && attempt.status !== 'running') return { kind: 'no-op' }
-  if (attempt.executionRef === null) return { kind: 'no-op' }
-
-  const preState = parsePreState(await ports.attemptContext.load(attempt.preSnapshotRef ?? ''))
-  const launcher = preState?.scriptRef === null ? ports.agentLauncher : ports.scriptLauncher
-  const snapshot = await launcher.fetchOutcome(attempt.executionRef)
+  const inFlight = await inFlightAttemptOf(deps, actionRunId)
+  if (inFlight === null) return { kind: 'no-op' }
+  const { attempt, executionRef, preState, launcher } = inFlight
+  const snapshot = await launcher.fetchOutcome(executionRef)
   if (snapshot.kind === 'pending') return { kind: 'still-running' }
   const now = deps.now()
 

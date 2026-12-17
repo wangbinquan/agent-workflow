@@ -195,6 +195,9 @@ export async function composeDaemonProviderBootstrap<
         async resumeBackgroundWriters(lifecycle: DaemonProviderSessionLifecycleInput) {
           await readyController().resumeBackgroundWriters(lifecycle)
         },
+        rollbackSourceAvailable(lifecycle: DaemonProviderSessionLifecycleInput) {
+          return readyController().rollbackSourceAvailable(lifecycle)
+        },
         async stop() {
           await readyController().stop()
         },
@@ -231,6 +234,13 @@ export async function composeDaemonProviderBootstrap<
       ) {
         requireReady()
         await admission.migration.openPostgresqlAdmission(request)
+      },
+      async rollbackSourceAvailable(request: {
+        readonly operationId: string
+        readonly sourceGenerationId: string
+      }) {
+        requireReady()
+        return (await admission.migration.rollbackSourceAvailable?.(request)) ?? false
       },
     })
     const bindings: DaemonProviderBootstrapBindings = Object.freeze({

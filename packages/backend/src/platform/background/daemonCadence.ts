@@ -172,6 +172,11 @@ export const DAEMON_CADENCE = {
    * 每拍最多取一条排队中的分析；队列为空时一拍只是一条索引查询。每周定时的检查由它自己按小时节流。
    */
   processInsight: 2_000,
+  /**
+   * RFC-714 —— 使命的持久唤醒扫描（development-automation `application/missionWakeSweep.ts`）：到期的延迟唤醒、未消费的
+   * 唤醒提示与当前动作的 attempt 仍在途的使命。RFC-395 II-b 删掉的 30 秒节拍按同值恢复。
+   */
+  developmentWakeSweep: 30_000,
   reviewExperiments: 2_000,
   /** RFC-633 §5.2 —— 统计投影排空循环空闲时的唤醒闩上限（1 秒接住备用实例/维护 Worker 的标记）。 */
   observationProjectionIdle: 1_000,

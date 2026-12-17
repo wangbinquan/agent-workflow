@@ -104,6 +104,8 @@ const MISSION_PASSED = [
   'admissionLookup',
   'automation',
   'legacyAdmissionsEnabled',
+  // RFC-714: the route drive runs as the application's admitted work.
+  'work',
 ]
 /** design D3: the participant members the Mission operations use, and the ones the participant adds. */
 const PORT_MEMBERS = [
@@ -348,9 +350,14 @@ const ownLayer =
 /** The closed dependency surface of each new file (design §4 ⑤). */
 const SURFACES: Readonly<Record<string, (file: string, specifier: string) => boolean>> = {
   [MISSION]: (file, specifier) =>
-    ['zod', 'ulid', '@/platform/errors/domainErrors', '@/platform/logging/logger'].includes(
-      specifier,
-    ) ||
+    [
+      'zod',
+      'ulid',
+      '@/platform/errors/domainErrors',
+      '@/platform/logging/logger',
+      // RFC-714: the route drive launches on the application's work admission (a platform contract).
+      '@/platform/contracts/applicationWork',
+    ].includes(specifier) ||
     isShared(specifier) ||
     ownLayer(['domain', 'application'])(file, specifier),
   [CONFIG]: (file, specifier) =>

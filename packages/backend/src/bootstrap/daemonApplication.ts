@@ -915,6 +915,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     conflictMergeWorkspaceEffects: input.conflictMergeWorkspaceEffects,
     evidenceArtifacts: input.evidenceArtifacts,
     actionWorkspaceEntries: input.actionWorkspaceEntries,
+    // RFC-714: mission drives, terminal watches and terminal observations run as this application's abortable work.
+    applicationWork: applicationWork.work,
   })
   const digitalEmployee = digitalEmployeeModules.module
   const digitalEmployeePlatformTools = digitalEmployeeModules.platformTools

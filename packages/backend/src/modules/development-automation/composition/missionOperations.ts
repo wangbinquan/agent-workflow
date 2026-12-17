@@ -71,6 +71,7 @@ export function composeDevelopmentMissionOperations(
       admissionLookup: deps.admissionLookup,
       automation: deps.automation,
       legacyAdmissionsEnabled: deps.legacyAdmissionsEnabled,
+      work: deps.work,
       resolveBaseline: createRepositoryBaselineResolverFromLocations(
         persistence.repositories,
         deps.repositoryBaselines,

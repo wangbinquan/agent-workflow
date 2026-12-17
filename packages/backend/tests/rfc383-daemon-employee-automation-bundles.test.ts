@@ -78,7 +78,14 @@ describeEachProvider('RFC-383 employee and development session bundles', (harnes
         ].sort(),
       )
       expect(Object.keys(automation).sort()).toEqual(
-        ['admissionLookup', 'automation', 'missionOperations', 'missionInputUploads'].sort(),
+        [
+          'admissionLookup',
+          'automation',
+          'missionOperations',
+          'missionInputUploads',
+          // RFC-714: the `development-wake` handle's tick (recovery when due, then the wake sweep) as admitted work.
+          'wakeTick',
+        ].sort(),
       )
       // RFC-395 design D11 retires legacy writer drain from the epoch-2 root.
       expect('sweepWakesWhileDraining' in automation).toBe(false)

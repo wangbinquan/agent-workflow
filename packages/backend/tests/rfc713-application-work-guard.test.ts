@@ -130,7 +130,8 @@ describe('RFC-713 the long work runs inside the application work admission', () 
 
   test('the application hands its own admission to each of them', () => {
     const application = read('bootstrap/daemonApplication.ts')
-    expect(application.match(/applicationWork: applicationWork\.work,/g)?.length).toBe(3)
+    // RFC-714: development automation (mission drives, terminal watches and observations) is the fourth.
+    expect(application.match(/applicationWork: applicationWork\.work,/g)?.length).toBe(4)
     const http = read('bootstrap/daemonHttpComposition.ts')
     // Collaboration follow-ups, the narrative, the batch import, the workgroup room and run observation (beside
     // RFC-712's webhook ingress, replay and MCP surface).

@@ -32,6 +32,12 @@ export interface ManagedDaemonProviderSession {
    * Optional: a session without handles has nothing to report.
    */
   pendingBackgroundWriters?(): readonly string[]
+  /**
+   * RFC-714: hear this session's rollback window close once (its first counted write committed, finalize, rollback);
+   * a session without one calls back at once. Optional: a session without a provider runtime has no window. Returns
+   * the unsubscribe.
+   */
+  onRollbackWindowClosed?(listener: () => void): () => void
   /** Stop accepting/producing background work and wait for its writers to drain. */
   pause(input: DaemonProviderSessionLifecycleInput): Promise<void>
   /** Start this already-composed session's background writers. */
@@ -72,6 +78,11 @@ export interface DaemonProviderSessionController<Session extends ManagedDaemonPr
   pauseBackgroundWriters(input: DaemonProviderSessionLifecycleInput): Promise<void>
   switchProviderComposition(input: DaemonProviderSessionLifecycleInput): Promise<void>
   resumeBackgroundWriters(input: DaemonProviderSessionLifecycleInput): Promise<void>
+  /**
+   * RFC-714: whether the frozen source composition `input` names is held as the rollback standby — what an instant
+   * rollback swaps back to. Read before the rollback freezes anything (no standby: the rollback needs a restart).
+   */
+  rollbackSourceAvailable(input: DaemonProviderSessionLifecycleInput): boolean
   stop(): Promise<void>
 }
 
@@ -161,6 +172,8 @@ export function createDaemonProviderSessionController<
 }): DaemonProviderSessionController<Session> {
   let current = input.initial
   let standby: Session | null = null
+  /** RFC-714: the standby's release when the serving candidate's rollback window closes. */
+  let releaseStandbyOnWindowClose: (() => void) | null = null
   let handoverBarrier: Promise<void> | null = null
   let pausedByOperationId: string | null = null
   let stopped = false
@@ -286,6 +299,8 @@ export function createDaemonProviderSessionController<
           const failedCandidate = current
           current = rollbackStandby
           standby = null
+          releaseStandbyOnWindowClose?.()
+          releaseStandbyOnWindowClose = null
           await closeRetired(failedCandidate)
           return
         }
@@ -308,6 +323,8 @@ export function createDaemonProviderSessionController<
 
         const previous = current
         current = candidate
+        releaseStandbyOnWindowClose?.()
+        releaseStandbyOnWindowClose = null
         if (standby !== null) await closeRetired(standby)
         // Do not close the frozen source yet. It is the cutover-horizon rollback
         // composition until the target has successfully started all writers.
@@ -323,15 +340,52 @@ export function createDaemonProviderSessionController<
       assertSessionMatches(current, lifecycleInput)
       await current.resume(lifecycleInput)
       pausedByOperationId = null
-      const previous = standby
-      standby = null
-      if (previous !== null) await closeRetired(previous)
+      const kept = standby
+      if (kept === null) return
+      // RFC-714 (B): the frozen source stays the rollback standby while the candidate's rollback window is open (no
+      // counted write committed, not finalized): an instant rollback swaps it back in-process. It is released when the
+      // window closes, or by `stop()`; a candidate without a window releases it at once (the RFC-349 behaviour).
+      releaseStandbyOnWindowClose?.()
+      let released = false
+      const release = (): void => {
+        if (released) return
+        released = true
+        if (standby !== kept) return
+        standby = null
+        releaseStandbyOnWindowClose = null
+        // closeRetired keeps a failed close for the shutdown retry; it never rejects.
+        void closeRetired(kept).catch(() => undefined)
+      }
+      const unsubscribe = current.onRollbackWindowClosed?.(release)
+      if (unsubscribe === undefined) {
+        release()
+        return
+      }
+      if (standby === kept)
+        releaseStandbyOnWindowClose = () => {
+          released = true
+          unsubscribe()
+        }
+    },
+
+    rollbackSourceAvailable(lifecycleInput: DaemonProviderSessionLifecycleInput) {
+      if (stopped) return false
+      // The standby kept after cutover, or the still-current source of a cutover that failed before it switched the
+      // composition (the run's recovery retires the target and resumes the same source).
+      return [standby, current].some(
+        (session) =>
+          session !== null &&
+          session.provider === lifecycleInput.provider &&
+          session.generationId === lifecycleInput.generationId,
+      )
     },
 
     async stop() {
       if (!stopped) {
         stopped = true
         shutdownSessions = new Set([current, ...(standby === null ? [] : [standby]), ...retired])
+        releaseStandbyOnWindowClose?.()
+        releaseStandbyOnWindowClose = null
         standby = null
         retired.clear()
       }

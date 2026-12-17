@@ -28,7 +28,11 @@ export type { VerificationCommandEffectsFactory }
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 export { createDevelopmentDeliveryProvider } from './infrastructure/developmentDeliveryProvider'
 import { runMissionReconcile, type ReconcileOutcome } from './application/missionReconciler'
-import { createDeferredMissionDrive, driveMission } from './application/missionDriver'
+import {
+  createDeferredMissionDrive,
+  createMissionDriveCoalescer,
+  driveMission,
+} from './application/missionDriver'
 import { recoverMissions } from './application/missionRecovery'
 import { confirmNoChange } from './application/commands/confirmNoChange'
 import { submitMissionAnswers } from './application/commands/submitMissionAnswers'
@@ -92,6 +96,7 @@ import {
   createFactSnapshotReader,
   listFencedMissionIds,
   listPreparedEffectRows,
+  listInFlightAttempts,
   listUnconsumedWakeHintMissionIds,
   missionEpochsOf,
 } from './infrastructure/reconcilerReaders'
@@ -166,8 +171,11 @@ export function composeDevelopmentAutomationMaintenanceCommands(
 export interface DevelopmentAutomationModule extends DevelopmentMissionAutomation {
   readonly evidence: EvidenceArtifactPort
   reconcile(missionId: string): Promise<ReconcileOutcome>
-  /** 30s 级 sweep：到期 durable wake（fireWake CAS 认领）+ 未消费 wake hint。 */
-  sweepWakes(): Promise<{ reconciled: number }>
+  /**
+   * 30s 级 sweep：到期 durable wake（fireWake CAS 认领）+ 未消费 wake hint + RFC-714 当前 attempt 在途的使命。
+   * RFC-714：`development-wake` 句柄每拍调用；`signal` 是句柄的停止信号（冻结时在步与步之间停下）。
+   */
+  sweepWakes(options?: { readonly signal?: AbortSignal }): Promise<{ reconciled: number }>
   /** hourly：未 claim 上传的 TTL 回收。 */
   sweepUploads(): Promise<{ swept: number }>
   /**
@@ -176,8 +184,13 @@ export interface DevelopmentAutomationModule extends DevelopmentMissionAutomatio
    * 标 expired。**不删 evidence blob**（缺完整引用索引，见 retentionSweeper 顶注）。
    */
   sweepRetention(): Promise<RetentionSweepResult>
-  /** daemon 启动恢复：fence 悬挂 / epoch 过期 effect / 到期 wake。 */
-  recover(): Promise<{ settledFences: number; invalidatedEffects: number; firedWakes: number }>
+  /**
+   * daemon 启动恢复：fence 悬挂 / epoch 过期 effect / 到期 wake。RFC-714：`development-wake` 句柄每次启动之后的第一个获准入的
+   * 一拍执行（不放 `beforeStart`：那会让启动、候选的 resume 与失败冻结后的重开都等全部恢复）；`signal` 是那一拍的准入工作信号。
+   */
+  recover(options?: {
+    readonly signal?: AbortSignal
+  }): Promise<{ settledFences: number; invalidatedEffects: number; firedWakes: number }>
 }
 
 /**
@@ -386,7 +399,11 @@ function composeDevelopmentAutomationFromPersistence(
     pipelineImport: createSelectedPipelineImportAdapter(PIPELINE_IMPORT_BUDGET),
   }
   const reconcileDeps = { store, lookup, snapshots, ports, now }
-  missionDrive.bind(reconcileDeps)
+  // RFC-714: one drive per mission at a time in this composition (an instance, never module state).
+  const drive = createMissionDriveCoalescer((missionId, options) =>
+    driveMission(reconcileDeps, missionId, options),
+  )
+  missionDrive.bind(drive)
 
   return {
     materializer,
@@ -416,17 +433,22 @@ function composeDevelopmentAutomationFromPersistence(
       return { children, approvals }
     },
     reconcile: (missionId) => runMissionReconcile(reconcileDeps, missionId),
-    drive: (missionId) => driveMission(reconcileDeps, missionId),
+    drive: (missionId, options) => drive(missionId, options),
     confirmNoChange: (rawInput) => confirmNoChange(reconcileDeps, rawInput),
     handoff: (rawInput) => handoffMission(reconcileDeps, rawInput),
     attachMr: (rawInput) => attachMergeRequest(reconcileDeps, rawInput),
     resume: (rawInput) => resumeMission(reconcileDeps, rawInput),
     submitAnswers: (rawInput) =>
       submitMissionAnswers({ store, snapshots, requirement: materializer, ports, now }, rawInput),
-    sweepWakes: () => sweepMissionWakes(reconcileDeps, persistence.wakeReaders),
+    sweepWakes: (options) =>
+      sweepMissionWakes(reconcileDeps, persistence.wakeReaders, {
+        drive,
+        ...(options?.signal === undefined ? {} : { signal: options.signal }),
+      }),
     sweepUploads: async () => ({ swept: await persistence.uploads.sweepExpired(now(), 1_000) }),
     sweepRetention: () => persistence.sweepRetention(lookup, now()),
-    recover: () => recoverMissions(reconcileDeps, persistence.recoveryReaders),
+    recover: (options) =>
+      recoverMissions(reconcileDeps, persistence.recoveryReaders, drive, options?.signal),
   }
 }
 
@@ -457,6 +479,7 @@ export function composeDevelopmentAutomation(
     uploads: createUploadMaintenancePersistence(deps.db),
     wakeReaders: {
       listUnconsumedWakeHintMissionIds: () => listUnconsumedWakeHintMissionIds(deps.db),
+      listInFlightAttempts: () => listInFlightAttempts(deps.db),
     },
     recoveryReaders: {
       listFencedMissionIds: () => listFencedMissionIds(deps.db),

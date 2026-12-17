@@ -110,6 +110,8 @@ describe('RFC-371 v2 observation boundaries', () => {
       '@/platform/contracts/applicationWork',
       '@/platform/background/daemonCadence',
       '@/platform/persistence/batchInsert',
+      // RFC-714: its derived writers (projection, backfill, retention, hint merger, statistic jobs) are uncounted.
+      '@/platform/persistence/liveWriteHorizon',
       '@/platform/persistence/schema/expressions',
       '@/platform/contracts/hash',
       '@/platform/persistence/sqlite/openForRead',

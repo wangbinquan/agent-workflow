@@ -4,6 +4,7 @@ import {
   composeDevelopmentAdmissionLookup,
 } from '@/modules/development-automation/composition'
 import { createDevelopmentMissionExecutionTerminalObserver } from '@/modules/development-automation/composition/executionTerminalObserver'
+import { createDevelopmentMissionWakeTick } from '@/modules/development-automation/composition/missionWakeTick'
 import {
   composeDevelopmentMissionOperations,
   createLegacyMissionAdmissionsEnabledQuery,
@@ -26,6 +27,7 @@ import { composeAgentActionExecution } from '@/modules/task-execution/compositio
 import { composeScriptActionExecution } from '@/modules/task-execution/composition/scriptActionExecution'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { Logger } from '@/platform/logging/logger'
+import type { ApplicationWork } from '@/platform/contracts/applicationWork'
 import type { SelectedDevelopmentPurposeRoot } from '../developmentPurposeRoot'
 import {
   type DevelopmentWriterCutover,
@@ -59,7 +61,15 @@ export interface DaemonDevelopmentAutomationInput {
   readonly conflictMergeWorkspaceEffects: DeploymentSelections['conflictMergeWorkspaceEffects']
   readonly evidenceArtifacts: DeploymentSelections['evidenceArtifacts']
   readonly actionWorkspaceEntries: DeploymentSelections['actionWorkspaceEntries']
+  /**
+   * RFC-714: the application's work admission — the route drive, the terminal watch and the terminal observation run as
+   * its abortable work, so a provider switch's freeze stops them before the source freezes.
+   */
+  readonly applicationWork: ApplicationWork
 }
+
+/** RFC-714: the admitted work an execution's terminal observation (record the wake hint, drive the mission) runs as. */
+export const MISSION_TERMINAL_OBSERVATION_WORK_KIND = 'mission-terminal-observation'
 
 export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopmentAutomationInput) {
   const {
@@ -81,9 +91,9 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
   const conflictMergeEffects = input.conflictMergeWorkspaceEffects
   const developmentTerminalObserver = createDevelopmentMissionExecutionTerminalObserver({
     db,
-    async drive(missionId) {
+    async drive(missionId, options) {
       try {
-        const outcome = await automation.drive(missionId)
+        const outcome = await automation.drive(missionId, options)
         if (outcome.stop === 'step-budget')
           log.warn('development mission drive reached its bounded step budget', {
             missionId,
@@ -99,6 +109,14 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
       }
     },
   })
+  // RFC-714: the observation runs as admitted, abortable work; refused, it writes nothing (the wake sweep re-derives the
+  // collect from the attempt row).
+  const observeTerminal = (observe: (signal: AbortSignal) => Promise<void>): void => {
+    const launched = input.applicationWork.launch(MISSION_TERMINAL_OBSERVATION_WORK_KIND, observe, {
+      abortOnClose: true,
+    })
+    if (launched.admitted) void launched.settled.catch(() => undefined)
+  }
   const automation = composeDevelopmentAutomation({
     verificationCommands: input.verificationCommands,
     actionWorkspaceEffects: input.workspaceEffects.actionWorkspaceEffects,
@@ -144,8 +162,9 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
       createWorkflowExecutionQueries,
       agents: { get: (id) => hostTasks.agents.get(id, 'agent-action-authority-not-admitted') },
       workspaceEntries: input.actionWorkspaceEntries,
+      work: input.applicationWork,
       onTerminal: (executionRef) => {
-        void developmentTerminalObserver.agent(executionRef)
+        observeTerminal((signal) => developmentTerminalObserver.agent(executionRef, { signal }))
       },
     }),
     scriptLauncher: composeScriptActionExecution({
@@ -154,8 +173,9 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
       createWorkflowExecutionQueries,
       agents: { get: (id) => hostTasks.agents.get(id, 'agent-action-authority-not-admitted') },
       workspaceEntries: input.actionWorkspaceEntries,
+      work: input.applicationWork,
       onTerminal: (executionRef) => {
-        void developmentTerminalObserver.script(executionRef)
+        observeTerminal((signal) => developmentTerminalObserver.script(executionRef, { signal }))
       },
     }),
   })
@@ -170,16 +190,24 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     maintenanceState: createMaintenanceStateStore(db),
     automation,
     legacyAdmissionsEnabled: createLegacyMissionAdmissionsEnabledQuery(writerCutover),
+    work: input.applicationWork,
   })
   const missionInputUploads = composeMissionInputUploadOperations({
     db,
     artifacts: input.evidenceArtifacts,
+  })
+  // RFC-714: the `development-wake` handle's tick — recovery (when due), then the wake sweep, as admitted, abortable work.
+  const wakeTick = createDevelopmentMissionWakeTick({
+    work: input.applicationWork,
+    recover: (options) => automation.recover(options),
+    sweepWakes: (options) => automation.sweepWakes(options),
   })
   return Object.freeze({
     admissionLookup,
     automation,
     missionOperations,
     missionInputUploads,
+    wakeTick,
   })
 }
 export type DaemonDevelopmentAutomationModules = ReturnType<

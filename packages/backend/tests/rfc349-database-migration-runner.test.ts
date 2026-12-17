@@ -109,6 +109,8 @@ function harness(
     frozenSourceFingerprint?: string
     targetSchemaDigest?: () => string
     failAt?: 'target-activation' | 'target-readiness' | 'admission-activation' | 'admission-open'
+    /** RFC-714: whether the daemon still holds the source composition (absent: an offline admission). */
+    sourceAvailable?: boolean
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), 'rfc349-runner-'))
@@ -262,6 +264,14 @@ function harness(
         })
       }
     },
+    ...(options.sourceAvailable === undefined
+      ? {}
+      : {
+          rollbackSourceAvailable: async () => {
+            calls.push('admission:source-available')
+            return options.sourceAvailable!
+          },
+        }),
   }
   controlPlane.start({
     idempotencyKey: 'start-operation-01',
@@ -620,6 +630,52 @@ describe('RFC-349 database migration runner', () => {
         expectedSchemaDigest: DIGEST,
       }).payload.provider,
     ).toBe('postgresql')
+  })
+
+  // RFC-714 (design §0 第 3.5 条): every refusal is decided before the first irreversible step. Before RFC-714 a rollback
+  // whose source composition was gone (the daemon restarted since the cutover) froze the candidate, retired the target,
+  // restored the pointer and recorded the rollback before it failed to reopen SQLite — business answered 503 until a
+  // restart.
+  test('RFC-714: a rollback without the source composition answers restart-required before it freezes anything', async () => {
+    const fixture = harness({ sourceAvailable: false })
+    await fixture.runner.run('dbm_operation_01')
+    const before = fixture.calls.length
+    await expect(fixture.runner.rollback('dbm_operation_01')).rejects.toMatchObject({
+      code: 'database-migration-rollback-restart-required',
+    })
+    expect(fixture.calls.slice(before)).toEqual(['admission:source-available'])
+    expect(
+      readDatabaseGeneration({
+        pointerPath: join(fixture.root, 'database-generation.json'),
+        migrationsDir: fixture.migrationsDir,
+        expectedSchemaDigest: DIGEST,
+      }).payload.provider,
+    ).toBe('postgresql')
+    expect(fixture.controlPlane.get('dbm_operation_01').rolledBackAt).toBeNull()
+  })
+
+  test('RFC-714: an ineligible rollback answers its reason before it asks for the source or freezes', async () => {
+    const fixture = harness({ firstLiveWriteAt: 99, sourceAvailable: true })
+    await fixture.runner.run('dbm_operation_01')
+    const before = fixture.calls.length
+    await expect(fixture.runner.rollback('dbm_operation_01')).rejects.toMatchObject({
+      code: 'database-migration-rollback-not-eligible',
+      details: { reason: 'reverse-migration-required' },
+    })
+    expect(fixture.calls.slice(before)).toEqual([])
+  })
+
+  test('RFC-714: an eligible rollback with the source held asks first, then freezes, retires and reopens SQLite', async () => {
+    const fixture = harness({ sourceAvailable: true })
+    await fixture.runner.run('dbm_operation_01')
+    const before = fixture.calls.length
+    await fixture.runner.rollback('dbm_operation_01')
+    expect(fixture.calls.slice(before)).toEqual([
+      'admission:source-available',
+      'admission:frozen',
+      'target:retired',
+      'admission:sqlite',
+    ])
   })
 
   test('finalize replays the immutable receipt after target metadata interruption', async () => {
