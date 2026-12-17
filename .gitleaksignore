@@ -141,3 +141,5 @@ f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:g
 f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:64
 f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:65
 f88417f692122ba99a18b3a5a7a16009930788ef:scripts/ci/e2e-capability-evidence.ts:generic-api-key:66
+7b233fff5f362e630e4aca8b2d5cff9ad920ab30:packages/backend/tests/helpers/restoreKillMatrix.ts:generic-api-key:32
+7b233fff5f362e630e4aca8b2d5cff9ad920ab30:packages/backend/tests/rfc715-physical-operation-exclusion.test.ts:generic-api-key:100

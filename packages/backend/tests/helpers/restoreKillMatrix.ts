@@ -29,7 +29,7 @@ export interface KillMatrixHome {
   readonly env: Record<string, string>
 }
 
-const ADMIN = { username: 'alice', password: 'Alice-pass-123456' }
+const ADMIN = { username: 'alice', password: 'Alice-pass-123456' } // gitleaks:allow — the kill matrix's fixture login
 
 export function killMatrixHome(base: Record<string, string>, template?: string): KillMatrixHome {
   const root = mkdtempSync(join(tmpdir(), 'rfc715-kill-'))

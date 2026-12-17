@@ -107,10 +107,12 @@ describe('RFC-715 restore operation guards', () => {
     const adapters = source('bootstrap/daemonSessionAdapters.ts')
     expect(adapters).not.toContain('applyPendingRestore')
     expect(adapters).not.toContain('applyDue')
+    // Sorted: the corpus walk follows the file system's directory order (macOS and Linux differ; CI caught it).
     expect(
       files
         .filter((entry) => /applyDueLocalRestoreOperation\(/.test(entry.text))
-        .map((e) => e.file),
+        .map((e) => e.file)
+        .sort(),
     ).toEqual([
       'modules/system-operations/composition.ts',
       'modules/system-operations/composition/daemonDatabaseInstallation.ts',

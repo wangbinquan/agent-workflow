@@ -1819,7 +1819,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc715-restore-operation-guards.test.ts",
       "id": "rfc715-restore-operation-guards",
-      "lines": 156,
+      "lines": 158,
       "mechanism": "source-text",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

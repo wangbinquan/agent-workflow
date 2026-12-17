@@ -97,7 +97,7 @@ describe('RFC-715 physical operation exclusion', () => {
       newOperationId: () => 'dbm_operation_0715',
       newOwnerId: () => 'dbo_owner_0715',
     }).start({
-      idempotencyKey: 'rfc715-exclusion-0001',
+      idempotencyKey: 'rfc715-exclusion-0001', // gitleaks:allow
       sourceGenerationId: 'dbg_live_000001',
       sourceSchemaDigest: contract.digest,
       sourceDatabaseFingerprint: 'sqlite:fixture',
