@@ -1,6 +1,6 @@
 # RFC-714 提供方切换冻结之后：使命的中止与持久唤醒、切换后即时回滚、SQLite 写防线（第三批）（RFC-294 P1，R43 后继）
 
-- **状态**：In Progress（2026-12-16：设计门通过〔在 `a1ad4c515` 上整批模拟，68 个文件；4 条阻塞——扫描不是只读的、回滚窗口不能按指针判、关闭冻结的源仍有写事务、回滚的等待看不见运行——与 7 条应改、7 条细项已并入 design，§6〕）。Draft 时的记载：调研完成〔只读 subagent，origin/main `b69c73c8b`；两个引擎的探针与从源码启动的真实守护进程复现〕。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-17；实现提交 `6a193de4`；集中验证（共享 main）与实现门见 design §7、§8，CI 与 AC-15 的对照见 §9）。实现门 1 条阻塞（CLI 等不装配会话的进程的写不打首写标记）与 2 条应改已修。CI：exact SHA 的主 CI run 50025379397 第 1 次尝试 26 个作业通过、3 个按档跳过，唯一未过的 macOS e2e 没分到 runner、0 步取消（环境类，R31，不归本 RFC），未重跑。In Progress 时的记载：设计门通过（2026-12-16）〔在 `a1ad4c515` 上整批模拟，68 个文件；4 条阻塞——扫描不是只读的、回滚窗口不能按指针判、关闭冻结的源仍有写事务、回滚的等待看不见运行——与 7 条应改、7 条细项已并入 design，§6〕）。Draft 时的记载：调研完成〔只读 subagent，origin/main `b69c73c8b`；两个引擎的探针与从源码启动的真实守护进程复现〕。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §5 的 P1“提供方切换覆盖应答之后仍写库的工作”（review-2026-12-16 F52、R43）与 §7.1 AC-15；第一批 [RFC-712](../RFC-712-provider-switch-after-reply-work/proposal.md)（Done，`da651cdf`）、
   第二批 [RFC-713](../RFC-713-provider-switch-long-work-and-bounded-freeze/proposal.md)（Done，`6a8901e2`）。本批是最后一批，交付后 AC-15 按 design §9 核销。回滚的时间窗与即时回滚的合同见 [RFC-349](../RFC-349-postgresql-provider-one-click-migration/design.md) I9、§11.6、§12.1。

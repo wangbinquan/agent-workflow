@@ -202,3 +202,18 @@
   2 个是本人 N-3 的用例换了进程级的日志写者，该文件不再属于批量池（`sync:backend-pool` 重新分类）。修后复跑全部 guard-manifest 守卫（459 个）与 RFC-714 用例共 468 个文件 4,224 / 19 跳过 / 0；
   PostgreSQL（两个引擎）171 个文件 2,233 / 1 跳过（RFC-626 既有的条件跳过）/ 0，含 af1 托管用例；迁移层集成 6 个文件 20 / 1 跳过（`RFC349_DATABASE_URL` 门控的真实驱动验收）/ 0，真实守护进程 5 例全过（finalize 之后维护以 `finalized` 启动）；
   前端 41 个文件 339 / 0、36 个守卫文件 293 / 0。
+
+## 9. CI 与 AC-15 的证据（2026-12-17）
+
+- **CI**：exact SHA `6a193de4` 的主 CI run 50025379397（完整档）第 1 次尝试：26 个作业通过、3 个按档跳过——后端四分片、迁移八分片、真实 PostgreSQL、前端两分片、Lint / 类型检查 / 格式、静态检查、两个平台的构建与 Linux / Windows 的 e2e 全过；
+  唯一未过的 macOS e2e 排队 15 分钟没分到 runner、0 步被取消（环境类，RFC-294 review R31，owner 待用户指定；期间 main 没有新提交，不是并发取消），不归本 RFC，未重跑；汇总作业 `CI required` 随之红（它把 `full-ci` 记为 abandoned、其余记为 missing）。
+  同 SHA 的 windows-platform、visual-regression-nightly、maintenance-soak-nightly 通过。
+- **AC-15**（RFC-294 plan §7.1）：
+  - 交接与停止（本批）：使命续推、执行终态观察、终态等待与唤醒一拍以准入的工作运行，冻结时在步与步之间停下并留唤醒提示，`frozen` 之后源库 0 写；重开（同一个或另一个应用）之后被打断的使命恰好推进一次，在途执行仍在跑时扫描 0 写
+    （`rfc714-mission-drive-freeze` 两个引擎、`rfc714-mission-wake-tick`、`rfc714-mission-drive-coalescer`）；SQLite 防线在暂停成功后开、`resume` 开头关、失败退回 `frozen` 时重开，关闭冻结的源 0 写（`rfc714-rollback-standby` 含真实 SQLite，`rfc238-mcp-runtime-test-service` 的暂停关闭用例）。
+  - 切库后失败：**目标未写**——`accepting-writes` 一出现就回滚、设置页轮询空闲 32 秒之后回滚，都退回 SQLite（200，数据不变；真实守护进程 `rfc714-real-daemon-rollback`，迁移层）；控制器保留待命、在进程内换回（`rfc714-rollback-standby`；
+    RFC-349 的“目标写者恢复失败时保留冻结的源”`rfc349-daemon-provider-session`）。**已写**——登录之后回滚 409 `not-eligible`，目标保留并照常服务（真实守护进程）；退役在有写时被拒（`rfc626-target-retire`）。**无法判明**——重启之后没有待命，回滚在任何不可逆步骤之前答 409 `restart-required`，
+    指针字节不变、目标仍 active、标记为空（真实守护进程；运行器的次序用例 `rfc349-database-migration-runner`）。不装配会话的进程（CLI）的写照旧关窗（`rfc714-live-write-horizon.integration`，实现门 B-1）。
+  - **P1 关闭**：切换丢写（review-2026-12-16 F52、R43）三批全部 Done——RFC-712（MCP、webhook、通知、节点结算与收尾）、RFC-713（请求发起的长工作、有界暂停）、本 RFC（使命、切库后即时回滚、SQLite 防线）；D24 对 AC-15 的阻断解除。
+    AC-15 四行：同范围共享与隔离、物理资源见 S20 七族的 design §8（物理资源一行 W5 的部分随 W5），交接与停止见 RFC-711 与 RFC-712～714，切库后失败见上。plan §8 “AC-15～AC-17 的 §7.1 场景逐项有证据”一项仍待 AC-16、AC-17。
+  - **缺口**：两个引擎的行为用例（`rfc714-mission-drive-freeze` 等）在推送 CI 上只跑 SQLite 半边，PostgreSQL 半边在夜间（不在 `TEST_BACKEND_POSTGRESQL_FILES`）；epoch 1 → 2 切换的回滚时间窗（读码推断，`docs/audit-backlog.md` 另立一条）；§5 的余项。

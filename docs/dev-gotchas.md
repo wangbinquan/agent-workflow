@@ -726,6 +726,10 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 `tests/architecture/`；推上去后端分片 3/4 红在测试根目录的 `tests/rfc254-no-unref-deadline-guard.test.ts`（扫全部源码，禁止给解决 promise 的定时器 `unref`）。
 扫源码的守卫不都在 `tests/architecture/` 里：全量之后又改了源码，推送前复跑 `architecture/guard-manifest.json` 列出的全部守卫文件（2026-12-16 时 458 个）。
 
+**实现门给的补丁也算改动**（RFC-714 实撞，2026-12-17）：门只在它自己选的文件上验证过补丁。RFC-714 的门把 `holdUntilServing()` 放在 `composeDaemonSession` 的 `adapter.open` 之前、自报 459 个守卫全过；
+集中复验按导入面取了 821 个受影响文件，`tests/rfc370-v9-sqlite-root-selections.test.ts` 红——它用只带 `provider` 的假运行时断言“打开数据库是部署检查之后的第一个效果”，不在门的清单里。
+并入门的补丁之后，按改动文件的导入面（`grep -l` 出 import 了它们的用例）复跑，再加全部守卫，不要只跑门报告里列的文件。
+
 ## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
 
 **现象**：本机集中验证时负载异常偏高，查出两个孤儿：`tests/fixtures/mock-mcp-stdio.ts hang`（PPID 1，已运行 6 天，一直占满一个核）与
@@ -2780,6 +2784,10 @@ CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地�
 - 原目录清空后，按目录 walk 再断言文件数下限的用例会落到下限以下。让它改扫新目录，不要只给 walk 加容错。
 
 **改写 CI 共享批池里用例的 import 时，要保持传递纯（RFC-643 设计门查出，2026-12-05）**：`scripts/ci/backend-shared-pool.ts` 的 `SHARED_BATCH_POOL_FILES` 里的用例在同一进程批跑，`rfc629-ci-optimization-invariants` 的 RFC-631 纯度检查要求它们的 import 传递闭包不碰 `db/client`（`bun:sqlite`、`chmodSync`）。迁移时让这类用例从纯的叶子文件取函数（shared、模块的 domain），不要取模块根（composition 会把装配连同数据库一起拉进来）。动手前先查要改的用例在不在池里。
+
+**用例里调进程级的改写函数也会让文件出批池（RFC-714 实撞，2026-12-17）**：给 `rfc714-rollback-standby.test.ts` 补了一条用 `setLoggerStdoutWriterForTest` 截日志的用例，
+`rfc629-ci-optimization-invariants` 的池同步检查随即红（`banned-call:setLoggerStdoutWriterForTest`）——这类调用改的是整个进程的状态，同进程批跑的文件会互相串。
+改完用例跑 `bun run sync:backend-pool`，让分析器把文件挪出批池（差异只该是这一个文件），并把同步后的 `scripts/ci/backend-shared-pool.ts` 一起提交。
 
 **退役一个被广泛 import 的类型或函数时，几类锁按名字或原文认它（RFC-642，2026-12-05）**：
 - 名字型启发式按名字认：`rfc294Gates.ts` 的 `SENSITIVE_TYPE` 认 `…Actor`，换成 `…Snapshot` 会让能力伪造检查静默失效。RFC-642 因此让各 context 的端口别名保留 `Actor` 这个名字。
