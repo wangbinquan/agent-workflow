@@ -183,3 +183,15 @@
   验证失败拒绝启动、SQLite 退回恢复原指针字节与配置技能、PostgreSQL 退回被拒、下次启动续完；v0.20.1 与 HEAD 的指针 / 代次读取逐字节相同，恢复后的代次行被认作 `epoch2`。
 - **变异**：63 个；修补之前逃逸的 M01、M07、M15、M20、M25、M31、M32 都已补锚；M23 近等价，M26 / M27 等价，M39 死分支；M33、M46、M48～M50 只在迁移层（PostgreSQL 杀点矩阵与 t19h）被抓。
 - **复验**（实现门的补丁与本会话的修补之后）：SQLite 全部 guard-manifest 守卫与恢复相关套件 512 个文件，修补中途 4,574 / 36 跳过 / 0，最终 4,579 / 36 跳过 / 0；PostgreSQL（两个引擎）恢复相关 12 个文件含两个杀点矩阵通过（编辑与运行交错导致两个文件载入失败，一致之后重跑 5 个文件 50 / 0）。
+
+## 9. CI 与 AC-17 的证据（2026-12-17）
+
+- **CI**：exact SHA `7b233fff` 的主 CI run 50103472303（完整档）第 1 次尝试 25 个作业通过、3 个按档跳过、2 个失败——都是本 RFC 的缺陷：
+  ① 后端分片 2/4 的 RFC-715 守卫按语料遍历的目录次序比较两个文件名（macOS 与 Linux 的目录次序不同，本机过、CI 不过）；② 静态检查的 gitleaks（`generic-api-key`，按键名与熵）命中两处测试夹具（杀点矩阵的测试登录、互斥用例的迁移幂等键）。
+  `84e80c53` 改为排序后比较、夹具行内 `gitleaks:allow`，并把 `7b233fff` 上那两条的指纹加进 `.gitleaksignore`（增量扫描从上一次绿的提交起扫）；其 run 50108149387 第 1 次尝试 26 个作业通过（后端四分片与静态检查都过），
+  唯一未过的 macOS e2e 排队 15 分钟没分到 runner、0 步取消（环境类，RFC-294 review R31，不归本 RFC，未重跑），汇总作业随之红。`7b233fff` 的 run 里迁移八分片（含 PostgreSQL 杀点矩阵）、真实 PostgreSQL、Linux / Windows / macOS 的 e2e 全过；
+  同 SHA 的 windows-platform、visual-regression-nightly、maintenance-soak-nightly、integration-opencode 通过。两次 run 合起来每个作业都至少通过一次，两次之间只差测试文件与 `.gitleaksignore`。
+- **AC-17**（RFC-294 plan §7.1“物理恢复与诊断”）——本批收**恢复**：checkpoint（恢复前安全备份与保留的原代次）、stage（新代次）、replace（一次指针切换）、verify 分别被杀，两个引擎上都续完到 `verified`（`rfc715-restore-kill-matrix`、
+  `rfc715-restore-kill-matrix-postgresql`，迁移层），重启与接管同样（下一次启动的恢复步骤，持守护进程锁）；未验证完成不报成功、不服务（拒绝启动并给出命令），失败回退：SQLite 退回原代次（恢复原指针字节、配置与技能），PostgreSQL 续完；
+  由命令或作业追到失败的阶段与步骤、实例（持有者 pid 与主机）、新旧代次与操作（`restore status`、`GET /api/restore/pending`、启动日志）；重试与重复分开（同一操作续上，已验证且未写的重复返回记下的结果）。
+  **缺口**：备份的一半（原子发布、写后验证、回执）、托管恢复 Job 的对齐、请求 id 进操作记录（W9-C2）——W9-E 的后继（§5）。

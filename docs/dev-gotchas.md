@@ -1781,6 +1781,10 @@ git diff --name-only HEAD | grep '^packages/backend/src/' | xargs -n1 basename
 `task.ts` 这种通用 basename 会把命中面撑到 100+ 文件（本次 127 个，跑一遍三分钟）。
 仍然照跑——它比再红一次便宜。
 
+**扫语料的守卫比较文件清单时要先排序（RFC-715 实撞，2026-12-17）**：语料遍历（`readdirSync` 递归）的次序跟着文件系统走——macOS（APFS）与 CI 的 Linux 给出的目录次序不同。
+RFC-715 的守卫把“调用恢复步骤的文件”按遍历次序 `toEqual` 两个文件名，本机过、CI 后端分片红（`composition.ts` 与 `composition/daemonDatabaseInstallation.ts` 顺序反了）。
+多于一个元素的文件清单一律 `.sort()` 之后再比（或比集合）；只比空数组或单个元素的不受影响。
+
 **第四种盲区：账本由「扫 `src/` 的整棵树」自己算出来的守卫（2026-09-17 实撞，又推红一次）。**
 前三种盲区的共同前提是「守卫文件里写着你改的那个文件的名字」——所以 basename 扫法能捞到。
 还有一类守卫**一个文件名都不写**：它自己 `readdirSync` 整个 `src/`，把符合某形状的边算出来，
