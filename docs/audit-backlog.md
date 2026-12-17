@@ -51,7 +51,18 @@
 后继提交上；上面各类仍在复现，另多了 macOS 作业排队整 15 分钟无 runner 被取消一类（本条上文 2026-12-09 的记录）。owner 仍未指定，已在当前会话再次提请用户指定；
 macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
-2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。其后 RFC-711 提交 `b86b5040` 的 run 49804775764（完整档）：macOS Playwright e2e 分片 1/1 没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned、汇总作业 `CI required` 随之红，其余 26 个作业全过；未重跑，以后继提交的 CI 作后继证据。RFC-712 提交 `da651cdf` 的 run 49859283147（完整档）：迁移分片 5/8 的 `rfc602-code-history-index-upgrade`〔postgresql〕“version 3 upgrades to head…”超出 60 秒用例时限（61.4 秒；同文件 version 2 用了 43.4 秒，整文件 154.5 秒，计时表记 121 秒——runner 慢约 28%；其后的“RFC-395 fixture connection is closed”是超时的连带），该用例的静态导入闭包（261 个后端文件）与该提交改动的 82 个后端文件无交集；同一 run 的 macOS Playwright e2e 没分到 runner（0 步、空 runner 名，17:27:37 排队、17:42:38 取消）。未重跑，以后继提交的 CI 作后继证据。
+2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。其后 RFC-711 提交 `b86b5040` 的 run 49804775764（完整档）：macOS Playwright e2e 分片 1/1 没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned、汇总作业 `CI required` 随之红，其余 26 个作业全过；未重跑，以后继提交的 CI 作后继证据。RFC-712 提交 `da651cdf` 的 run 49859283147（完整档）：迁移分片 5/8 的 `rfc602-code-history-index-upgrade`〔postgresql〕“version 3 upgrades to head…”超出 60 秒用例时限（61.4 秒；同文件 version 2 用了 43.4 秒，整文件 154.5 秒，计时表记 121 秒——runner 慢约 28%；其后的“RFC-395 fixture connection is closed”是超时的连带），该用例的静态导入闭包（261 个后端文件）与该提交改动的 82 个后端文件无交集；同一 run 的 macOS Playwright e2e 没分到 runner（0 步、空 runner 名，17:27:37 排队、17:42:38 取消）。未重跑，以后继提交的 CI 作后继证据。RFC-713 提交 `6a8901e2` 的 run 49926195087 与 `b69c73c8` 的 run 49933792571（都是完整档）：后端核心分片 2/4 在开跑 3 分 24 秒、2 分 40 秒时 runner 收到关机信号（exit 143）——新的一类，另立一条（下文“后端核心分片 2/4：两个内存重的语料单元并发时 runner 收到关机信号”）；前一个 run 的静态检查红在依赖审计门的新公告（vite GHSA-p4f5-76q4-ffq7，按用户选择 `b69c73c8` 单独升级 6.4.6，其 run 的静态检查转绿）。未重跑。
+
+## 后端核心分片 2/4：两个内存重的语料单元并发时 runner 收到关机信号（2026-12-16，RFC-713 的 CI 顺带发现，归属待定，未修）
+
+- **现象**：RFC-713 提交 `6a8901e2` 的主 CI run 49926195087 与 `b69c73c8` 的 run 49933792571（都是完整档），Backend tests（ubuntu-latest 分片 2/4）分别在开跑 3 分 24 秒、2 分 40 秒时报“The runner has received a shutdown signal”
+  （exit 143），日志就此中断；两次之间 `52a9fb4c` 的 run 49928990056 同一分片通过。当天此前 14 个跑了这一分片的完整档 run 都过。
+- **证据**：该分片有两个 90 个文件的共享单元（架构 / 边界的语料守卫，`isHighMemoryExecutionUnit` 判为内存重），16 GB runner 上并发上限为 2（`scripts/ci/run-backend-shard.ts` 的 `highMemoryLimit`），两个开跑即并发、各跑 147～247 秒；
+  两次关机都落在它们都还在跑的窗口里（先完成的只有普通共享单元，峰值 ≤ 1.4 GB）。两个单元的峰值 RSS：`4e4d2f02` 的 run 49864298926 为 8,564 / 7,257 MB，`dc58c1bf` 的 run 49876083186 为 7,111 / 7,222 MB，`52a9fb4c` 的 run 49928990056 为
+  7,238 / 5,793 MB——两个之和 13～15.8 GB，另有两个普通 worker 各约 1.0～1.7 GB。RFC-700 的上限按每个约 5.3 GiB 定（`run-backend-shard.ts:606-612` 的注释），实测已超出。两次失败与此前两个通过的 run 用同一映像（ubuntu-26.04 20261129.15.1），`52a9fb4c` 那次通过的分片在更新的 20261214.36.1 上。
+- **归因**：不归 RFC-713——两个单元的文件清单在 `4e4d2f02` 与 `b69c73c8` 上逐个相同（180 个文件），RFC-713 只给这一分片加了一个普通隔离单元里的文件（`rfc713-migration-failure-detail.test.ts`），峰值也不比之前高（上面三组）。
+  是语料随后继增长、贴着 16 GB 的容量边；按 RFC-294 review R31 属调度性红格，owner 由用户指定。本机（64 GB）按 CI 的分法单跑这两个单元（种子 62892，RFC-713 前后交替各 3 次）：第一个 8,838～8,988 MB、两棵树相同；第二个两棵树都在约 7.1 GB 与 10.6～11.5 GB 两档之间跳——峰值高低看落在哪一档、与树无关，两个单元同时落在高档时最可能撑破 16 GB。
+- **待办**（owner 待定）：在 16 GB runner 上把内存重单元的并发降到 1（分片会变长），或把这两个语料单元拆小、让语料守卫共用一次解析，再按实测峰值核对；未修期间这一分片每次完整档都可能这样红。
 
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
 
@@ -87,7 +98,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 待办：让在途值由 SQL 决定（例如 `in_flight_turn_id = CASE WHEN in_flight_turn_id = $turn THEN NULL ELSE in_flight_turn_id END`，预算同理按行内当前值计算），或在结算事务里锁会话行（`FOR UPDATE`）；补 PostgreSQL 上
   两次结算重叠的用例。
 
-## 提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作，冻结后它们仍可写源库（2026-12-15，RFC-706 设计门顺带发现；2026-12-16 RFC-712 修第一批，余项归 RFC-713）
+## 提供方切换的冻结排不空 MCP 工具调用与 webhook 入站派生的工作，冻结后它们仍可写源库（2026-12-15，RFC-706 设计门顺带发现；2026-12-16 RFC-712、RFC-713 修第一、二批，余项归 RFC-714）
 
 - 现象：迁移准入只把业务请求计到 `next()` 返回应答为止（`packages/backend/src/modules/system-operations/infrastructure/databaseMigrationDaemonAdmission.ts:312-320`）；`/api/mcp` 在工具跑完之前就返回流式应答
   （`platform/mcp/server.ts:249-256` 的注释写明 `handleRequest` 在应答头就绪时返回、正文是传输层还在写的流），工具经 `platform/operations/boundOperationInvoker.ts` 直接执行、不过会话的门
@@ -102,6 +113,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 待办：让冻结覆盖流式 MCP 工具与 webhook 入站派生的工作（例如计到工具与流结束、冻结期间拒收 `/webhooks/...` 或把通知延到恢复之后），补“冻结后无源库写入”的双引擎用例；运行时测试目录的键要能区分源与候选
   （或割接时由源侧先收尾）。
 - **2026-12-16 RFC-712（`da651cdf`）修了第一批**：MCP 工具执行与审计在应用工作准入里排空（`watch_task` 提前返回）；webhook 入站在冻结中验签后暂存、重开或切换之后按到达顺序重放；通知、端点最近投递与 `nudge` 经准入；任务执行的节点结算与工作区收尾在暂停返回之前，代理节点记 `interrupted`。两个引擎的用例与真实的两库切换用例证明冻结之后源库 0 写。余下：请求发起的长工作（intent 轮次、澄清追问、变更叙述、设计辅助、使命驱动与终态观察、批量导入、工作组延迟续跑、运行时测试与其目录的键、统计标记）与 SQLite `query_only` 防线——RFC-713（RFC-294 plan §5 P1）。
+- **2026-12-16 RFC-713（`6a8901e2`）修了第二批**：请求发起的长工作——intent 轮次、澄清追问、变更叙述、设计辅助、仓库批量导入、运行时测试的轮次——冻结时中止并在 `frozen` 之前结算，工作组延迟续跑、观察的版本号与标记被排空，统计标记被挡住，两个引擎的用例证明之后源库 0 写；暂停有界、超时可重试并点名句柄，失败细节存下并在设置页显示。运行时测试目录的键未改：源上的轮次在 `frozen` 之前中止并结算，割接时源侧已收尾。余下：使命驱动与执行终态观察的中止与持久重新唤醒、切换之后的即时回滚、SQLite `query_only` 防线——RFC-714。
 
 ## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
 
@@ -6016,3 +6028,4 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
 - 待办：先让这次失败带出驱动的原始错误（现在只看得到包装后的一句），再判断是任务启动事务的回滚时序问题还是夹具的问题。它每出现一次
   就让一轮主 CI 少一格，值得单独查。
 - 2026-12-10 另一条用例、另一种症状：`multipart uploads land before Task admission and consume the same prepared receipt`〔sqlite〕在 `0189a0ac`（RFC-683 的链接修复，只改文档）的 run 48631540072 后端 4/4 分片失败——夹具的 `inspect` 在 `admit` 里读 `join(path, 'inputs', 'attachment.txt')` 报 ENOENT，路径是相对的 `inputs/attachment.txt`，即 `prepared.worktreePath` 为空串（`tests/rfc363-task-preparation-admission.test.ts:620`，经 `rootTaskAdmission.ts:205`）。同一用例在 `91f9053c` 的 run 48625235633 后端 4/4 分片通过（2,156 ms），两个提交之间只有文档改动，不属于这两次提交。带上传时内核从不延后准备（`application/launch/rootTaskLaunch.ts:298`），所以空路径不是 `deferralApplies` 那一支（`infrastructure/taskRouteWorkspaceParticipant.ts:120-125`）。复现线索：该分片的随机种子 61764（`GITHUB_RUN_NUMBER * 10 + 4`）。未重跑。待办（归属待定）：用这个种子单跑该文件，找出空 `worktreePath` 来自哪一支（疑与 `--randomize` 下同文件的用例次序有关）。
+- 2026-12-16 本机（为 RFC-713 的 CI 归因跑分片 2/4，非 CI）：又一条用例、同一症状——`synchronous preparation is accepted in the Task INSERT transaction`〔sqlite〕挂满 60 秒（内核以 `deferRepoPreparation: false` 启动）。日志里这一轮开始的 8 次镜像克隆都完成了，最后一次完成之后 52 秒没有输出直到超时。条件：整片 `--workers=4`、种子 62892，与两个 8～10 GB 的语料单元并发。同一单元（该文件与 `rfc370-native-process-location`、`rfc389-maintenance-worker-runtime`、`rfc615-test-fixture-cache`，同一种子）在 RFC-713 前后两棵树上负载下各跑 6 次全过，单跑该文件 8 次全过；CI 上 `52a9fb4c` 的同一分片通过。症状早于 RFC-713（见上），不归它；未修。

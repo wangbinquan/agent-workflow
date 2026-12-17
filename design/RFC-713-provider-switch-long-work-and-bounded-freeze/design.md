@@ -106,7 +106,7 @@
 - **静态**：tsgo（后端、共享、前端）、改动的 TS 文件 ESLint `--max-warnings 0`、prettier、`lint:promises`、depcheck（5,129 个模块 0 违例）、池同步、guard-manifest 499 行与 `wc -l` 相符；前端相关 22 个文件 212 / 0（设置页迁移区、
   intent 失败诊断、全部 i18n 键用例）；共享包 215 个文件 2,455 / 0。
 - **后端全量**（SQLite，`--isolate --randomize`，三块加两个内存重的架构文件，清单取自文件系统）：3,379 个文件 29,250 过 / 144 跳 / **5 败**（4 个用例加 1 个负对照），都是本 RFC 的缺陷（设计门只跑了相关文件）：
-  ① `rfc181` 锁定延迟续跑的定时器 `unref`——新的等待没有 `unref`（与 HEAD 不同：不 `unref` 的计时器会把不关准入就退出的进程多留至多 2.5 秒）→ 补 `unref`，锁改为认准入的工作与 `timer.unref?.()`；
+  ① `rfc181` 锁定延迟续跑的定时器 `unref`——新的等待没有 `unref`（与 HEAD 不同：不 `unref` 的计时器会把不关准入就退出的进程多留至多 2.5 秒）→ 补 `unref`，锁改为认准入的工作与 `timer.unref?.()`（CI 推翻了这一处：RFC-254 禁止给解决 promise 的定时器 `unref`，`52a9fb4c` 去掉，见 §9）；
   ② RFC-662 AC-3 的错误码普查（按码、按状态、按处数冻结）：`resolveCachedRepo` 的信号与超时修复多了三处同码同状态的构造（`repo-cache-locked` 504：1 → 2；`webhook-mr-launch-terminal` 409：8 → 10）→ 按惯例更新预言的处数，状态不变；
   ③ RFC-575 锁定迁过去的 `domainErrors.ts` 的导出名不变——门加的 `databaseMaintenanceError` 移进自己的文件 `platform/errors/databaseMaintenance.ts`（同 RFC-662 另立文件的先例），RFC-662 AC-1 对 `platform/errors` 的文件数 3 → 4 随改；
   ④ RFC-287 锁定 warm 复用路径把调用方的信号传进子模块同步——现在经合成的 `workSignal`（调用方信号加超时中止）→ 锁改为认 `workSignal`，并锁住它由 `deps.signal` 合成。修复后复跑这些文件与 `tests/architecture/`、RFC-712 / 713、
@@ -135,3 +135,24 @@
 - **变异**：75 个（主 66、换写法 9），72 个被抓、3 个存活（MI2 近等价；MP2、MF4 由补丁的用例抓到）；抓到的套件都在推送 CI 上（SQLite 核心分片或前端测试）。
 - **确定性**：RFC-713 的 7 个文件在负载下（3 个并发的两个引擎运行加 5 个占满 CPU 的进程）重复 3 轮 1,062 / 0；排空 0～36 毫秒、重试结算 58～159 毫秒、排队变更重开后 1.0～1.12 秒恢复。
 - **修补与复验**（本会话，共享 main）：施加实现门的补丁（S-1、S-2、N-1、N-2、N-3、N-6；11 个文件）；N-4、N-5 记入 proposal §5 与 design §5。按 RFC-294 plan §0 第 7 条复跑 `tests/architecture/` 全部、扫测试树的守卫、RFC-712 / 713 的全部测试、intent、蒸馏与 rfc349 的会话 / 迁移套件、集中验证时失败过的四个锁文件，共 300 个文件（SQLite，`--isolate --randomize`）3,087 过 / 7 跳 / 0 败，真实 home 无残留；PostgreSQL（两个引擎）62 个文件 958 / 0（其中 PostgreSQL 用例 399 个，0 跳过）；前端 22 个文件 212 / 0；tsgo（后端、前端）、ESLint、prettier、`lint:promises` 都过，guard-manifest 行数相符。
+
+## 9. CI 与 AC-15 的证据（2026-12-16）
+
+- **CI**：exact SHA `6a8901e2` 的主 CI run 49926195087（完整档）第 1 次尝试**红**——24 个作业通过、3 个按档跳过、4 个失败：
+  ① 后端分片 3/4 的 `rfc254-no-unref-deadline-guard`（“no src file pairs setTimeout(...resolve...) with .unref”）——**本 RFC 的缺陷**：集中验证 ① 为 rfc181 的锁给工作组延迟续跑的等待补了 `unref`，而 RFC-254 禁止给解决 promise 的定时器 `unref`；
+  修复之后的复跑（集中验证与门后）只取了相关文件，没带上这个扫全部源码的守卫。`52a9fb4c` 去掉 `unref`（注释引 RFC-254），rfc181 的锁改为只认准入的工作（`WORKGROUP_LATE_KICK_WORK_KIND` 与 `{ abortOnClose: true }`），并复跑 guard-manifest 列出的全部 458 个守卫文件。
+  ② 静态检查的依赖审计门报 vite 6.4.4 的新公告 GHSA-p4f5-76q4-ffq7——与本提交无关；按用户选择升级，`b69c73c8` 单独提交 vite 6.4.6。③ 后端分片 2/4 的 runner 收到关机信号（exit 143，开跑 3 分 24 秒），见下。④ 汇总作业 `CI required` 随之红。
+  `52a9fb4c` 的 run 49928990056（完整档）：26 个作业通过、3 个按档跳过——后端四分片（含 RFC-254 的守卫）、迁移、真实 PostgreSQL、前端与 e2e 全过，只有静态检查（同一公告）与汇总作业红。`b69c73c8` 的 run 49933792571（完整档）：26 个通过、3 个跳过，
+  静态检查转绿；后端分片 2/4 又收到 runner 关机信号（开跑 2 分 40 秒），汇总作业随之红。同 SHA `6a8901e2` 的 windows-platform、git-protocols-e2e、visual-regression-nightly 与 maintenance-soak-nightly 通过。未重跑、不以重跑转绿为据。
+- **分片 2/4 的两次 runner 关机不归本 RFC**：该分片有两个 90 个文件的共享单元（架构 / 边界的语料守卫，`isHighMemoryExecutionUnit` 判为内存重），开跑即并发、各跑 147～247 秒；两次关机都落在它们都还在跑的窗口里（先完成的只有普通共享单元，峰值 ≤ 1.4 GB）。
+  这两个单元的文件清单在 `4e4d2f02` 与 `b69c73c8` 上逐个相同（180 个），本 RFC 只给这一分片加了一个普通隔离单元里的文件（`rfc713-migration-failure-detail`）；峰值也不比之前高——CI 上 `4e4d2f02` 的 run 49864298926 为 8,564 / 7,257 MB、`dc58c1bf` 的 run 49876083186 为
+  7,111 / 7,222 MB、`52a9fb4c` 的 run 49928990056 为 7,238 / 5,793 MB；本机按 CI 的分法单跑这两个单元（同一种子，本 RFC 前后交替各 3 次）：第一个 8,863～8,988 MB 对 8,838～8,944 MB，第二个两棵树都在约 7.1 GB 与 10.6～11.5 GB 两档之间跳（之后 7,169 / 7,143 / 11,406，之前 10,593 / 10,561 / 11,481）。两次失败与此前两个通过的 run 用同一 runner 映像（ubuntu-26.04 20261129.15.1；`52a9fb4c` 那次通过的分片在更新的 20261214.36.1 上）。两个之和贴着 16 GB runner 的容量（RFC-700 的并发上限 2 按每个约 5.3 GiB 定，`scripts/ci/run-backend-shard.ts:606-612`），
+  属 RFC-294 review R31 的调度性红格，owner 由用户指定，已在 `docs/audit-backlog.md` 另立一条。本机为此跑该分片时（种子 62892）`rfc363-task-preparation-admission` 的一条 SQLite 用例挂满 60 秒——是 backlog 里早于本 RFC 的同文件偶发挂起，
+  同一单元（4 个文件、同一种子）在本 RFC 前后两棵树上负载下各 6 次全过，已补记该条。
+- **后继证据**：待下一个完整档提交（本记账提交只改文档，走文档档）。
+- **AC-15**（RFC-294 plan §7.1）：
+  - 交接与停止（本批）：请求发起的长工作——intent 轮次（十处发起与链式后继）、澄清追问、变更叙述、设计辅助、仓库批量导入、运行时测试的轮次——冻结时中止并在 `frozen` 之前结算，工作组延迟续跑、观察的版本号与标记被排空，统计标记被挡住，
+    之后源库 0 写（两个引擎，语句记录器：`rfc713-provider-switch-intent`、`rfc713-provider-switch-request-work`、`rfc713-provider-switch-detached-work`）；发起被拒在请求里结算；暂停有界——挂起以可重试的 `drain-timeout` 类失败点名句柄，`recovering` 直到它结算
+    （`rfc713-bounded-pause`，含会话级的关闭原因）；排空与暂停超时的细节存在清单旁、设置页显示（`rfc713-migration-failure-detail`、前端 `rfc713-provider-switch-failures`），v0.20.1 照读（§8）。
+  - 切库后失败：不在本批——RFC-714（切换之后的即时回滚：修回滚时间窗、保留待命的源会话）。
+  - **缺口**：使命驱动与执行终态观察的中止与持久重新唤醒（I-8、I-12）、切换之后的即时回滚、SQLite `query_only` 防线——RFC-714；本批的行为用例在推送 CI 上只跑 SQLite 半边，PostgreSQL 半边在夜间（§5 N8）。在它们关闭之前 AC-15 不整体核销（RFC-294 D24）。
