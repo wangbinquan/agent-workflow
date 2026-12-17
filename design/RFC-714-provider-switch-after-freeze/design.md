@@ -208,6 +208,7 @@
 - **CI**：exact SHA `6a193de4` 的主 CI run 50025379397（完整档）第 1 次尝试：26 个作业通过、3 个按档跳过——后端四分片、迁移八分片、真实 PostgreSQL、前端两分片、Lint / 类型检查 / 格式、静态检查、两个平台的构建与 Linux / Windows 的 e2e 全过；
   唯一未过的 macOS e2e 排队 15 分钟没分到 runner、0 步被取消（环境类，RFC-294 review R31，owner 待用户指定；期间 main 没有新提交，不是并发取消），不归本 RFC，未重跑；汇总作业 `CI required` 随之红（它把 `full-ci` 记为 abandoned、其余记为 missing）。
   同 SHA 的 windows-platform、visual-regression-nightly、maintenance-soak-nightly 通过。
+- **后继证据**（不是实现提交的 CI，按 CLAUDE.md 标明）：记账提交 `7aa06a03`（代码与 `6a193de4` 逐字相同，只改 7 个文档）的主 CI run 50029463542（完整档）第 1 次尝试 26 个作业通过、3 个按档跳过，macOS e2e 同样排队 15 分钟无 runner、0 步被取消（10:16:17 → 10:31:18），汇总作业随之红。
 - **AC-15**（RFC-294 plan §7.1）：
   - 交接与停止（本批）：使命续推、执行终态观察、终态等待与唤醒一拍以准入的工作运行，冻结时在步与步之间停下并留唤醒提示，`frozen` 之后源库 0 写；重开（同一个或另一个应用）之后被打断的使命恰好推进一次，在途执行仍在跑时扫描 0 写
     （`rfc714-mission-drive-freeze` 两个引擎、`rfc714-mission-wake-tick`、`rfc714-mission-drive-coalescer`）；SQLite 防线在暂停成功后开、`resume` 开头关、失败退回 `frozen` 时重开，关闭冻结的源 0 写（`rfc714-rollback-standby` 含真实 SQLite，`rfc238-mcp-runtime-test-service` 的暂停关闭用例）。

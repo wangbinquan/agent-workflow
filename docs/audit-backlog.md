@@ -53,6 +53,8 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
 2026-12-16（RFC-294 对账 [review-2026-12-16](../design/RFC-294-backend-layered-target-architecture/review-2026-12-16.md) F54）：system-mocks 孤儿服务一类已由 RFC-690 的 `aadcbfe68`（消除 dev-auth 孤儿看门狗的启动竞态）修复，本窗口其后的红 run 里没再出现（抽样 9 个红 run）；macOS 作业没分到 runner、0 步取消在本窗口后继的主 CI 上又出现 4 次（另有 2 个夜跑），PostgreSQL / macOS 的时限类 2 次。owner 仍未指定（R31）。其后 RFC-711 提交 `b86b5040` 的 run 49804775764（完整档）：macOS Playwright e2e 分片 1/1 没分到 runner（0 步、空 runner 名，13:12:45 排队、13:27:46 取消，整 15 分钟），`full-ci` 记为 abandoned、汇总作业 `CI required` 随之红，其余 26 个作业全过；未重跑，以后继提交的 CI 作后继证据。RFC-712 提交 `da651cdf` 的 run 49859283147（完整档）：迁移分片 5/8 的 `rfc602-code-history-index-upgrade`〔postgresql〕“version 3 upgrades to head…”超出 60 秒用例时限（61.4 秒；同文件 version 2 用了 43.4 秒，整文件 154.5 秒，计时表记 121 秒——runner 慢约 28%；其后的“RFC-395 fixture connection is closed”是超时的连带），该用例的静态导入闭包（261 个后端文件）与该提交改动的 82 个后端文件无交集；同一 run 的 macOS Playwright e2e 没分到 runner（0 步、空 runner 名，17:27:37 排队、17:42:38 取消）。未重跑，以后继提交的 CI 作后继证据。RFC-713 提交 `6a8901e2` 的 run 49926195087 与 `b69c73c8` 的 run 49933792571（都是完整档）：后端核心分片 2/4 在开跑 3 分 24 秒、2 分 40 秒时 runner 收到关机信号（exit 143）——新的一类，另立一条（下文“后端核心分片 2/4：两个内存重的语料单元并发时 runner 收到关机信号”）；前一个 run 的静态检查红在依赖审计门的新公告（vite GHSA-p4f5-76q4-ffq7，按用户选择 `b69c73c8` 单独升级 6.4.6，其 run 的静态检查转绿）。未重跑。
 
+2026-12-17：RFC-714 提交 `6a193de4` 的主 CI run 50025379397 与其记账提交 `7aa06a03` 的 run 50029463542（都是完整档）的 macOS Playwright e2e 都排队整 15 分钟、无 runner、0 步被取消（09:54:04 → 10:09:06、10:16:17 → 10:31:18），`full-ci` 记为 abandoned、`CI required` 随之红；两个 run 其余 26 个作业全过，期间 main 没有新提交（不是并发取消）。未重跑。
+
 ## 后端核心分片 2/4：两个内存重的语料单元并发时 runner 收到关机信号（2026-12-16，RFC-713 的 CI 顺带发现，归属待定，未修）
 
 - **现象**：RFC-713 提交 `6a8901e2` 的主 CI run 49926195087 与 `b69c73c8` 的 run 49933792571（都是完整档），Backend tests（ubuntu-latest 分片 2/4）分别在开跑 3 分 24 秒、2 分 40 秒时报“The runner has received a shutdown signal”
@@ -127,6 +129,16 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 归属：功能问题，HEAD 行为，不在 RFC-714 范围。owner：system-operations 的提供方 / 代次切换一族（RFC-349、RFC-395 线）的下一个后继，或用户指定。
 - 待办：先实测（切换之后空闲、设置页轮询时标记何时打上）；属实则让 SQLite 代次围栏按同一个首写时间界判定计入，并补“启动写不关窗、业务写关窗”的用例。
 
+
+## 备份写在最终文件名上、写后不验证；托管恢复的几处缺口（2026-12-17，RFC-294 W9-E 调研发现，RFC-715 之外，未修）
+
+- **备份（实测，M1）**：SQLite 与独立部署 PostgreSQL 的备份包由 `tar` 直接写在最终文件名上（`packages/backend/src/platform/persistence/portableBackupArchive.ts:87,138`），写后不回读、不记摘要与回执；在写包时被杀，
+  留下截断的 `agent-workflow-<ts>.tar.gz` 与 `backups/.staging-<ts>/`（整库拷贝，永不清理）——`doctor` 报它是“最新的备份”（`modules/system-operations/infrastructure/local/doctorDiagnostics.ts:335-363`），保留策略把它算作留下的一份
+  （`platform/background/providerBackupScheduler.ts:61-74`），恢复到解包才报截断。恢复前与迁移前的原样拷贝同样就地写（`platform/persistence/sqlite/rawDbSnapshot.ts:175`）。另有 `.restore-staging-*`、`.raw-staging-*`、`.logical-*` 与 `.restore-upload/` 的遗留无人清理（读码）。
+- **托管（读码，调研的辅助 subagent 报告、调研者抽查）**：恢复 Job 只接受 schema 摘要与当前二进制完全相同的备份（`modules/system-operations/infrastructure/crewstation/databaseRestoreArtifact.ts:146-150`），与独立部署的桥接和
+  `docs/disaster-recovery.md:273-276` 不一致——schema 变化的版本发布之后，之前的备份恢复不了；Job 的结果 `{restored, backupId, normalized}` 被丢弃（`crewstationDatabaseRestore.ts:45-51`），恢复、续与空操作输出相同；
+  验证回执写死 `complete` / `autoResumeSuspended`（`databaseRestoreVerification.ts:127-133`）；备份 `ready` 之前只核对大小与 sha、不回读；`recover()` 只退役别的纪元的 `building` 行（`databaseBackups.ts:99-117`），同一纪元的孤儿行会让之后的备份一直 409；`retire(id)` 没有接线。
+- **归属**：功能问题，HEAD 行为。owner：RFC-294 W9-E 的后继（system-operations；备份一批），托管的部分与 RFC-370 一线对齐（RFC-715 design §5 已列）。
 ## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
 
 - 现象：迭代（重跑）前的工作区回滚计划发现快照不在时，`prepareWorkspaceRollbackPlan` 抛 `HumanGateOperationError('human-gate-operation-manifest-invalid', 'workspace rollback snapshot is missing for …')`
