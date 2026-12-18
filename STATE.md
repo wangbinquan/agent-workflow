@@ -56,7 +56,12 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；下一步 W9-C2（错误与观测余项，只读调研进行中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；下一步 W9-C2 第一步 RFC-721（错误单一家族，Draft，待设计门）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+
+## 2026-12-18 RFC-721 错误单一家族，platform 的 http / errors 去业务词（RFC-294 W9-C2 第一步）（Draft；`design/RFC-721-single-error-family/`）
+
+- **依据**（只读 subagent 的 W9-C2 调研，HEAD `431af5226`；本会话读码复核）：错误有两套实现（`DomainError` 一族与 identity-access 的 `UserAccessError`，platform 两处鸭子识别、两个路由映射器）；同一账号错误经 HTTP 答自己的码、在定时 / webhook 启动的守卫里记 `launch-failed`（F7）；`platform/http`、`platform/errors` 里有 S21 交来的五处业务词；`toPublicError` 没有生产调用方。
+- **裁定**（design §0）：W9-C2 的 14 项逐条裁定——做的分三步（本 RFC；任务命令的余项带上下文；恢复记录发起请求），不做的八项各带理由与重开条件（多为“无读者”）；`UserAccessError` 入族、非法迁移在 owner 处转译成 `ValidationError`；五处交还 owner（精确路径挂载由 owner 带理由声明）；REST / MCP 逐字节不变，HTTP 之外两类错误的失败码改为与 HTTP 一致。能力影响：无收缩。待设计门。
 
 ## 2026-12-18 RFC-720 platform 去业务词汇第二轮第二步：员工案例的成员规则归 digital-employee（RFC-294 S21）（Done；`7477d561f`；`design/RFC-720-employee-case-members-owner/`）
 
