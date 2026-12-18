@@ -3,7 +3,7 @@
 路径相对 `packages/backend/src`，另注明的除外。调研：只读 subagent，origin/main `e099449fd`（代码与 `84e80c53` 相同），报告、探针脚本与日志存于会话的 scratch（`w9e2/research.md`、`w9e2/p*`、`w9e2/probe/logs/`），
 本文只取结论与依据；证据分“读码”与“实测”（探针 P1～P14，两个引擎、真实进程）。保留策略按名字与修改时间数 `*.tar.gz` 的根因本会话另行读码核对（`platform/background/providerBackupScheduler.ts:61-80`）。
 
-## 0. 本次裁定（按用户 2026-12-04 授权；能力影响清单经用户 2026-12-17 确认，proposal §4）
+## 0. 本次裁定（按用户 2026-12-04 授权；能力影响清单经用户 2026-12-17 确认，proposal §4；设计门的更正已并入，见 §6）
 
 1. **范围**：本地的每一种归档写者——W1 手动（SQLite）、W2 手动（PostgreSQL）、W3 定时（两个 provider）、W4 迁移前原样拷贝（SQLite，启动准备里）、W5 恢复前安全拷贝（RFC-715 的 SQLite 恢复里，库 + 文件系统两份）——
    与它们的读者。提供方迁移的安全备份（W7）与纪元切换的备份（W8）已有原子发布与回执，不动；托管（W9）只列对齐项（§5）。
@@ -14,29 +14,45 @@
    2. application（`application/backupOperations.ts`）：`requestBackup`（手动、定时）、`preMigrationCopy` / `preRestoreCopies`（经端口给 platform 的启动准备与 RFC-715 的 SQLite 恢复调用）、`listBackups`、`verifyBackup`、`sweepBackupTemporaries`；
       命令上下文（请求 id）写进尝试记录（今天 `application/systemOperations.ts:25-31` 把它丢了）。
 3. **发布协议**（infrastructure `infrastructure/local/backupPublication.ts`，platform 提供中性步骤）：
-   - **暂存**：`backups/.staging-<backupId>-<pid>/`，内含 `attempt.json`（id、种类、provider、pid、主机、开始时间、源代次与指针摘要、请求上下文）、`root/`（tar 的源）与 `archive.tar.gz`（tar 的输出在 `root/` 之外，**永不在 `backups/` 顶层出现临时的 `*.tar.gz`**——较早的读者不跳过点文件以外的东西）。
-   - **回读验证**：tar → fsync → 一遍流式读：gunzip（CRC / ISIZE）、sha-256、tar 头逐条与暂存清单比对（路径、大小、必需成员都在）、`manifest.json` 字节与写下的相同（实测一遍 400 MB 用 0.6 秒；`tar -t` 不够，翻一个字节它看不出）。
+   - **暂存**：`backups/.staging-<backupId>-<pid>/`，内含 `attempt.json`（id、种类、provider、pid、主机、开始时间、源代次与指针摘要、请求上下文）、`root/`（tar 的源）与 tar 的输出（在 `root/` 之外，**永不在 `backups/` 顶层出现临时的 `*.tar.gz`**——较早的读者不跳过点文件以外的东西）。tar 先写 `archive.partial`，fsync 后在暂存里改名为 `archive.tar.gz`（设计门 N1）：
+     清扫据暂存里有什么分辨被打断在哪一步（`archive.partial` = 写归档中，`archive.tar.gz` = 写完未验证，`receipt.json` = 已验证待发布），尝试记录的阶段由此推出。
+   - **回读验证**：tar → fsync → 一遍流式读：gunzip（CRC / ISIZE）、sha-256、tar 头逐条与暂存清单比对（路径、大小、必需成员都在）、`manifest.json` 字节与写下的相同，读的过程中文件变了也报错（实测一遍 400 MB 用 0.6 秒；`tar -t` 不够，翻一个字节它看不出）。
+     **tar 方言**（设计门 S2）：头的遍历认 ustar 的 prefix、pax 扩展头、GNU 的 `L` / `K` 长名与 base-256 大小（macOS 的 bsdtar、Linux 的 GNU tar、Windows 的 tar.exe 各写一种）；Bun 的 `cpSync` 搭暂存时保留扩展属性，bsdtar 因此写出 AppleDouble 成员 `._<名字>`——只有 `<名字>` 本身在暂存清单里时才容忍。
+     回读放在新文件 `platform/persistence/archiveReadBack.ts`（RFC-572 锁着 `archive.ts` 的导出与依赖，它保持不变）。
    - **发布**：`receipt.json` 在暂存里写好并 fsync → **不覆盖地**发布归档（`link` 再 `unlink`，目标已存在即失败——`renameSync` 会覆盖同名归档；同一毫秒的两次备份撞名时加序号 `-<n>` 再发布；文件系统不支持硬链接（`EPERM` / `ENOTSUP`）时退回“先查再改名”）→ 回执改名为 `<名字>.tar.gz.receipt.json` → 目录 fsync → 删暂存。提交点是归档以最终名字出现；其后、回执改名之前被杀，由清扫**向前补完**（暂存里还有 `receipt.json`）。
    - **回执**（旁车文件，规范 JSON）：版本、`backupId`、种类 / 族、provider、文件名、大小、`archiveDigest`（`sha256:` 文件字节——与 RFC-715 `fileRestoreOperationJournal.ts:56-60` 的 `artifactDigest` 同值，恢复据此能指出来自哪份备份）、清单摘要（版本、schema 摘要、源代次、迁移身份、appVersion）、
-     成员（工作流、技能文件、配置、库、捕获的与**跳过的工作区及原因**）、时间（开始、快照、成归档、验证、发布）、写者（pid、主机）、请求上下文、验证方法与结果；原样拷贝另记 `sourceIntegrity`（`quick_check` 通过 / 失败→取证）、迁移前的 `fromVersion` / `toVersion`、恢复前的 `restoreOperationId` 与配对的文件系统拷贝。
+     成员（工作流、技能文件、配置、库、捕获的与**跳过的工作区及原因**）、时间（开始、快照、成归档、验证、发布）、写者（pid、主机）、请求上下文、验证方法与结果、`createdAt`（保留策略按它排序，设计门 N2）；原样拷贝另记 `sourceIntegrity`（`quick_check` 通过 / 失败→取证）、迁移前的 `fromVersion` / `toVersion`、恢复前的 `restoreOperationId` 与配对的另一份（`pairedWith`）。
+     回执指的是另一个文件名（归档被改名或复制过）时算“回执不可用”，按没有回执的旧归档对待、做一次校验（设计门 N3）——不算损坏，因为字节对得上的归档恢复的门照样接受。
    - **归档格式不变**：最终文件名与族前缀不变（Settings 与 e2e 读路径，保留策略按前缀分族）；可移植归档仍是清单 v2，原样拷贝仍是清单 v1 与原成员——较早的二进制照读（实测 v0.20.1 忽略旁车回执与隐藏目录，恢复多一个根成员的归档也照常）。
    - **尝试记录**：进程内失败写一条失败的尝试记录（`backups/.attempts/<backupId>.json`，有界，保留最近 50 条）并删暂存；被打断的尝试由清扫转成 `interrupted` 记录。
-4. **清扫**（`sweepBackupTemporaries`）：守护进程启动时（持锁之后、服务之前）、每次备份之前（任何进程）与每小时的保留任务里执行。名字带 pid、写者主机（`attempt.json` 的 `host`）与本机相同且 `pid !== process.pid && !isProcessAlive(pid)`（`platform/execution/local/process.ts:46`）的，或树内最后修改已超过 24 小时的（活着的写者一直在写，修改时间是新的）：有 `receipt.json` 的向前补完，否则丢弃并记 `interrupted`；
+4. **清扫**（`sweepBackupTemporaries`）：守护进程启动时（持锁之后、服务之前：落在 `application/epochBootAdmission.ts` 的启动准入里、RFC-715 的恢复步骤之前——RFC-376 不许在 composition 里放控制流，设计门 N4）、每次备份之前（任何进程）与每小时的保留任务里执行。名字带 pid、写者主机（`attempt.json` 的 `host`）与本机相同且 `pid !== process.pid && !isProcessAlive(pid)`（`platform/execution/local/process.ts:46`）的，或树内最后修改已超过 24 小时的（活着的写者一直在写，修改时间是新的）：有 `receipt.json` 的向前补完，否则丢弃并记 `interrupted`；
    不带 pid 的旧名字（`.staging-<isoTs>`、`.raw-staging-…`、`.logical-inspect-…`）内最新修改时间超过 24 小时的删去；`.restore-upload/*` 在守护进程持锁启动时全部删去（唯一写者是守护进程自己的 HTTP 入口；RFC-715 在接受时已把上传复制进操作目录 `fileRestoreOperationJournal.ts:5,135-137`，暂存命令无论成败都释放上传 `application/stageRestoreArtifactRelease.ts`）；归档已不在的孤儿回执；
-   RFC-715 留下的 `.skills.restore-<pid>.tmp` 与 `config.json.<uuid>.restore-tmp`。此后所有新的临时名字都带 `<pid>-<nonce>`（含检视目录）；恢复的分类解包从 `$TMPDIR/aw-restore-contract-*`（`bootstrap/epochMigrationEntry.ts:63`）搬到 `backups/.classify-<pid>-<nonce>/`，好让清扫够得着（`$TMPDIR` 里旧的残留留给系统清理）。并发保持允许：每次尝试有自己的 id 与暂存，pid 复用只会让清扫跳过（漏清，绝不误删在用的）。
+   RFC-715 留下的 `.skills.restore-<pid>.tmp` 与 `config.json.<uuid>.restore-tmp`。此后所有新的临时名字都带 `<pid>-<nonce>`（含检视目录与 RFC-715 的配置临时文件 `…restore-<pid>-<uuid>.tmp`，`infrastructure/postgresqlRestoreGeneration.ts:322`、`infrastructure/local/sqliteRestoreGeneration.ts:77`）；
+   **不带 pid 的旧名字与 `.restore-upload/*` 只在持守护进程锁时清**（设计门 S7：CLI `backup` 在任何进程里先清扫，若按年龄清掉一个并发的 `restore --yes` 正在用的配置临时文件，那次恢复会在配置一步失败）。
+   恢复的分类解包从 `$TMPDIR/aw-restore-contract-*`（`bootstrap/epochMigrationEntry.ts:63`）搬到 `backups/.classify-<pid>-<nonce>/`，好让清扫够得着；`backups/` 建不出来时（调研 P11 那种 `backups` 是普通文件的家）退回 `$TMPDIR`，计划照样能做（设计门 N6）。`$TMPDIR` 里旧的残留留给系统清理。
+   同一主机上 pid 被复用（容器里的守护进程总是 pid 1）时，清扫判不出自己的旧暂存，靠 24 小时的年龄规则释放；Bun 的 Worker 共用 `process.pid`（设计门 N10）。Windows 上拿不到文件索引时证明不了硬链接，已写好的回执被丢弃而不是补完，归档留下、列为“无回执”（N11）。并发保持允许：每次尝试有自己的 id 与暂存，pid 复用只会让清扫跳过（漏清，绝不误删在用的）。
 5. **读者**（都读由回执组成的目录，`infrastructure/local/backupCatalog.ts`）：
-   - **目录的分类要便宜**：有回执且大小相符的算已验证（摘要只在发布、恢复的门与 `backup verify` 时整读比对）；没有回执的旧归档由保留任务各做一次 gunzip 校验（每份读一遍，结果写 `<名字>.tar.gz.check.json`），于是升级之前留下的截断归档（P3 的情形）也分到“损坏”；还没校验过的列为“未校验”，按今天的规则对待；名字是 `pre-migration-unknown-*` 的旧原样拷贝（只有损坏分支写 `unknown`，`platform/persistence/databaseProviderRuntime.ts:701-711`）按取证拷贝另列。
-   - `doctor`：已验证 / 无回执 / 损坏的数量、最新的已验证备份、总大小、最近一次失败或被打断的尝试、过期临时项（数量、字节）。
+   - **目录的分类要便宜**：有回执且大小相符的算已验证（摘要只在发布、恢复的门与 `backup verify` 时整读比对）；没有回执的旧归档由保留任务各做一次 gunzip 校验（每份读一遍，结果写 `<名字>.tar.gz.check.json`，按名字、大小与修改时间作键），于是升级之前留下的截断归档（P3 的情形）也分到“损坏”。
+     每次保留任务的校验有预算（设计门 S3）：从新到旧，每次至多 1 GiB / 2 秒，第一份总校验——保留任务跑在维护 Worker 里，暂停、停止与排空等 10 秒就终止 Worker（`platform/background/maintenanceWorkerSupervisor.ts:375-398,425-447`）；单份超过约 6 GB 的旧归档仍可能一次读超 10 秒，碰上排空就下一小时重来，接受。还没校验过的列为“未校验”，按今天的规则对待；名字是 `pre-migration-unknown-*` 的旧原样拷贝（只有损坏分支写 `unknown`，`platform/persistence/databaseProviderRuntime.ts:701-711`）按取证拷贝另列。
+   - `doctor`：已验证（其中可恢复的，设计门 N8：只有配置的、取证的不算）/ 无回执 / 损坏的数量、最新的已验证备份、总大小、最近一次失败或被打断的尝试、过期临时项（数量、字节）。
    - 指引（库损坏 `bootstrap/daemonStart.ts:150-177`、schema 漂移 `infrastructure/local/schemaDriftGuidance.ts`）：先列最新的已验证且可恢复的（按种类）；取证、仅文件系统与损坏的另列，从不出现在“Recover with:”；无回执的排在已验证之后。
    - 保留（`application/maintenanceJobs.ts` 的 `backupPrune` → system-operations 的保留决定）：在目录条目上决定；时间取回执的 `createdAt`（无回执的取修改时间）；验证失败的不计入保留数、不自动删；无回执的照旧。
-   - 恢复的计划与门：在恢复入口的分类解包之前（`bootstrap/epochMigrationEntry.ts:57-64`；计划、`--dry-run`、`--yes`、`--stage` 与 HTTP 暂存都经过它）gunzip 校验一遍、有回执时比对摘要，失败答 `restore-artifact-damaged`（指出归档损坏）；打印匹配的回执（备份 id、验证时间）或“无回执”。越过只在 CLI：既有的 `--skip-integrity-check` 今天跳过备份库的 `quick_check`（`platform/persistence/sqlite/systemProviderRestore.ts:143-159`），本 RFC 让它也跳过归档校验；HTTP 暂存今天固定不越过（`inbound/http/restoreRoutes.ts:89`），照旧。
-   - 列表：CLI `backup list [--json]`、`backup verify <file|--all> [--deep]`；独立部署的 `GET /api/backup` 自有严格合同（托管的合同是托管形状，不复用）；`POST /api/backup` 与 CLI `backup` 加 `backupId`、`archiveDigest`（`system-operations.request-backup.output.v1` 加字段）。独立部署的 `GET /api/backup` 只在没有托管目录时注册（托管的照旧，`inbound/http/backupRoutes.ts:67-80`）；Settings 按 `isGatewayIdentity()` 选托管卡片（`packages/frontend/src/routes/settings.tsx:1774-1779`），不靠探测这条路由。
+   - 恢复的计划与门：gunzip 校验一遍、有回执时比对摘要，失败答 `restore-artifact-damaged`（指出归档损坏；HTTP 是 400 带 `{error, code}`）；打印匹配的回执（备份 id、验证时间）或“无回执”。
+     **校验放在三处、每个装配一个校验器实例**（设计门 S1：分类只在 CLI 做，`main.ts:374`；HTTP 暂存走 `inbound/http/restoreRoutes.ts:68,89` → `stageRestore` → application 的请求，从不分类）：application 的请求路径（算 `digestOf` 之前，`application/restoreOperations.ts:282`）、计划器（`infrastructure/local/localRestoreOperations.ts`）与 CLI 的分类（`bootstrap/epochMigrationEntry.ts`）；
+     CLI 把分类用的校验器交给恢复操作，同一个归档只读一遍，校验得到的摘要就是操作的 `artifactDigest`。校验器是实例而不是模块级记忆（RFC-546 不许模块单例）。越过只在 CLI：既有的 `--skip-integrity-check` 今天跳过备份库的 `quick_check`（`platform/persistence/sqlite/systemProviderRestore.ts:143-159`），本 RFC 让它也跳过归档校验；HTTP 暂存今天固定不越过（`inbound/http/restoreRoutes.ts:89`），照旧。
+   - 列表：CLI `backup list [--json]`、`backup verify <file|--all> [--deep]`；独立部署的 `GET /api/backup` 自有严格合同（托管的合同是托管形状，不复用）；`POST /api/backup` 与 CLI `backup` 加 `backupId`、`archiveDigest`（`system-operations.request-backup.output.v1` 加字段，必填）。这个输出合同托管与独立部署共用（`application/operationDescriptors.ts:206`），托管的协调器用它的备份行填这两个字段（设计门 S6：§0.1 说托管不动，但共享合同一加必填字段，托管的 `POST /api/backup` 就会输出校验失败）。独立部署的 `GET /api/backup` 只在没有托管目录时注册（托管的照旧，`inbound/http/backupRoutes.ts:67-80`）；Settings 按 `isGatewayIdentity()` 选托管卡片（`packages/frontend/src/routes/settings.tsx:1774-1779`），不靠探测这条路由。
 6. **迁移前拷贝**（W4）：失败时拒绝启动（fail closed，用户确认），报错说明原因与 `backupOnMigration=false`；代码的意图本来就是拒绝（`bootstrap/daemonStart.ts:330-332` 的注释：缺回滚拷贝的待迁移是致命的，`backupOnMigration=false` 是明确的关闭），错的是文档与报错：任何拷贝失败都给出说明原因的报错（调研 P11 把 `backups` 换成普通文件来制造失败，今天报裸的 `EEXIST`）。损坏分支上取证拷贝失败不得盖掉损坏指引（今天 `databaseProviderRuntime.ts:701-711` 先等拷贝再抛 `DbCorruptionError`，拷贝一抛错指引就不打印）：记日志与失败的尝试记录，照样抛损坏错误、打印指引。去重：同一个损坏库（大小、修改时间、摘要相同）的取证拷贝已存在且已验证时不再写新的。
-   保住降级路径：新二进制升级较旧安装时写下的 `pre-migration-<from>-<to>-…`（清单 v1）可由较旧的二进制 `restore … --yes --no-migrate` 恢复（作为测试，调研 P9）。
+   保住降级路径：新二进制升级较旧安装时写下的 `pre-migration-<from>-<to>-…`（清单 v1）可由较旧的二进制 `restore … --yes --no-migrate` 恢复（调研 P9）。验证分三层（设计门 S5：只靠仓内的真二进制用例，它在 CI 里哪儿也不跑）：
+   - **push CI**：一条钉住格式的用例——原样拷贝的成员与清单 v1 的字段按较早二进制的读取器所需手写成预言（不从被测的写者生成）；
+   - **发布升级门**（`scripts/release-upgrade/verify.ts` 的 `verifyCase`，夜间与发版都跑）：SQLite、epoch-2 的源版本、候选启动时写下了迁移前拷贝的用例，在候选的断言之后停机，用源版本的旧二进制 `restore <拷贝> --yes --no-migrate`、启动，断言健康、API 投影与升级之前抓的相同；
+   - 仓内按环境变量门控的真二进制用例（`AW_TEST_OLDER_BACKEND_MAIN`），留给本地复核。
+     被打断后续做的 RFC-715 恢复，复用回执里 `restoreOperationId` 相同、已发布且已验证的那一对恢复前拷贝，不再写第二对（设计门 N5；续做之前活状态没有变过：冷的操作开着时启动被拒，暂存的在服务之前应用）。
 7. **落位**：备份的用例与策略从 `platform/persistence/sqlite/systemProviderBackup.ts`、`platform/background/providerBackupScheduler.ts`（保留与迁移前策略）、`modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter.ts`（剩下的备份一半）搬进 system-operations；
-   legacy 适配器删去；platform 只留中性机制（定时器、tar、发布步骤、VACUUM worker）；迁移前拷贝经注入的端口触发（platform 的启动准备不再自己决定策略）；删去只有测试用到的路径（调度器的内部清理模式、`restorePortableDatabaseBackup`）。
+   legacy 适配器删去；platform 只留中性机制（定时器、tar、回读、不覆盖的发布与 fsync、VACUUM worker，以及 SQLite 代次的 provider 名检查——它留在 SQLite 的 platform 层，挪出去会变成一处按 provider 名的分支，RFC-359 W5-T19 不许）；迁移前拷贝经注入的端口触发（platform 的启动准备不再自己决定策略）；
+   生产代码里删去只有测试用到的路径（调度器的内部清理模式；`restorePortableDatabaseBackup` 挪进测试助手）。
    两条定时路径各自调用的准备参与方保持不变（SQLite 定时不调手动那条的预备参与方，`tests/rfc426-scheduled-backup-source.test.ts:39` 锁着）。
-8. **文档**：`docs/disaster-recovery.md` §1.2、§1.3、§6、§7 与配置注释（`packages/shared/src/schemas/config.ts:310-312`）按实际行为改正（两族各保留 10 份、`backupIntervalMs=0` 时轮转照跑、迁移前拷贝失败拒绝启动）。
+8. **文档**：`docs/disaster-recovery.md` §1.2、§1.3、§6、§7、`docs/release-upgrade-rollback.md`（“日常轮转”一条同样说手动与 `pre-*` 不自动删）与配置注释（`packages/shared/src/schemas/config.ts:310-312`）按实际行为改正（两族各保留 10 份、`backupIntervalMs=0` 时轮转照跑、迁移前拷贝失败拒绝启动）；
+   降级一节补一句：较早的二进制不认 `backup list` / `backup verify`，会把它们当成 `backup`、写出一份完整备份（设计门 N7）。内容时间界（`infrastructure/local/contentBackupHorizon.ts`）照旧把损坏与无回执的归档也算上——保守、不丢东西，按回执决定留到以后（§5，设计门 N9）。
 9. **兼容**：归档格式、清单版本、最终文件名与族前缀不变；回执是旁车文件、暂存是隐藏目录（较早的二进制忽略）；较早的二进制清理之后可能留下孤儿回执（清扫删去）；降级之后的新归档没有回执（列为“无回执”）。
 
 ## 1. 盘点（调研，读码 / 实测；本会话核对的标“核”）
@@ -66,9 +82,13 @@
 - **单元**：domain（阶段、身份、回执与记录的 schema、目录分类、保留决定、指引排序、去重）；发布（回读抓截断与翻转、不覆盖、撞名加序号、不支持硬链接时的退路、向前补完）；清扫（带 pid / 不带 pid / 别的主机 / 年龄阈值 / 孤儿回执 / `.classify-` / `.restore-upload`）；损坏分支上拷贝失败照样打印指引。
 - **读者**：`doctor` 的分开报告；保留在有截断与损坏归档时的决定；`backup list` / `verify [--deep]` 与 `GET /api/backup` 的合同（有托管目录时不注册独立部署的那条）；`POST /api/backup` 加字段；恢复的门在 CLI 与 HTTP 暂存两条路上的拒绝与 CLI 越过。
 - **兼容**：较早二进制的清单读取器读新归档；旁车回执与隐藏目录被较早的读者忽略。
-- **守卫**（登记 guard-manifest）：最终名只经不覆盖的发布写出（没有写者直接 `tar` 到 `backups/` 顶层的 `*.tar.gz`）；新的临时名字都带 pid；platform 不再有备份策略；legacy 适配器不再存在。
+- **守卫**（登记 guard-manifest）：最终名只经不覆盖的发布写出（没有写者直接 `tar` 到 `backups/` 顶层的 `*.tar.gz`）；新的临时名字都带 pid；platform 不再有备份策略；legacy 适配器不再存在；启动清扫在 RFC-715 的恢复步骤之前。
+- **要随改的守卫与账本**（设计门 S4，模拟里逐个红过）：RFC-359 W5-T19f 测试引擎账本、RFC-329 MCP 面账本（`GET /api/backup`）、RFC-546 模块单例、RFC-359 W5-T19 provider 名分支、RFC-572 `archive.ts` 的导出与依赖锁、RFC-254 platform 面（文件身份比较用 `assertSameFileIdentity`、路径用 `posix`）、RFC-517 `fileDatabaseProviderBoot.ts` 的 import 钉、RFC-524 调用形状锁、
+  `test-suite-policy` 的 `ALLOWED_SKIP_COUNTS`（两条门控的跳过）、RFC-223 与 RFC-346 的源码锁、W5-T17 provider 文件账本、W8 能力对账本、RFC-213 持久化守卫（改查 fsync → link → 目录 fsync 的顺序）、RFC-346 消费者清单、`architectureReport` 的 W9-E 兼容清单、后端共享池、RFC-627 迁移层模式、guard-manifest 行；
+  恢复一致性 ⑦ 与 RFC-349 管理员恢复用例里不是 tar.gz 的占位换成真归档。
+- **降级路径**：push CI 上钉住格式的用例；发布升级门里的旧二进制恢复步骤（§0 第 6 条）。
 - **随改**：`tests/backup.test.ts`、`rfc213-raw-snapshot`、`rfc213-backup-retention`、`rfc311-backup-*`、`rfc426-scheduled-backup-source`、`rfc213-boot-integrity`、`rfc213-pre-migration-backup`、`rfc349-postgresql-provider-backup`、托管备份用例（加一条真实构建者的用例）、`rfc346-system-operations-*`；
-  nightly e2e 的 OPS-011、OPS-018、OPS-027、OPS-030、OPS-043 与 Settings 用例的措辞与植入文件。
+  nightly e2e 的 OPS-011、OPS-018、OPS-027、OPS-030、OPS-043（植入真归档）与 Settings 用例（改用 testid）的措辞与植入文件；收工前手动 `workflow_dispatch` 跑一次 `e2e-full-nightly`（`docs/dev-gotchas.md` 的 nightly 一条）。
 
 ## 4. RFC-294 演进
 
@@ -82,3 +102,17 @@
   托管（RFC-370）的对齐项（发布 `ready` 之前回读对象、同一纪元的孤儿 `building` 行、`retire(id)` 接线、目录验证只 `stat`、Job 输出）。
 - PostgreSQL 在启动 schema 升级之前的检查点（今天没有，`databaseProviderRuntime.ts:880-901`）；由回执决定内容释放的时间界；默认深度验证；Settings 的本地备份列表。
 - Windows（`tar.exe`、目录 fsync、`link` 语义）与断电级别的行为。
+
+## 6. 设计门（2026-12-17，本会话派生的只读 subagent，只审功能）
+
+- **方法**：在自己的 scratch 副本里按本文把整个 RFC 实现了一遍（生产、用例、夹具、账本、池、前端、文档、nightly spec；13 个提交，补丁 122 个文件 +7954 / −1555，在 `ca0350a2b` 上 `git apply --check` 通过），两个引擎上真实进程重跑调研探针 P1～P14 与新协议各阶段的杀点，量门禁的前后，做变异。
+- **结论**：通过，带 7 条应改、11 条小项，没有阻塞；§0 的裁定在两个引擎上整体实现后成立，AC-1～AC-7 在真实进程上全部翻转。应改与小项都已并入 §0 / §3：
+  - S1 恢复的校验只放在 CLI 的分类前，HTTP 暂存绕过它 → 三处、每个装配一个实例；S2 回读的 tar 方言与 AppleDouble；S3 旧归档校验没有每次的上限 → 预算；S4 文中没列的 17 处守卫与账本；S5 降级用例在 CI 里哪儿也不跑 → 三层；S6 托管走共享的输出合同 → 托管填字段；S7 RFC-715 不带 pid 的临时项没有清扫规则 → 带 pid，旧名字只在持锁时清。
+  - N1 `archive.partial`；N2 回执的 `createdAt` 与 `pairedWith`；N3 回执指着别的文件；N4 启动清扫的位置；N5 续做的恢复复用恢复前拷贝；N6 分类解包退回 `$TMPDIR`；N7 较早二进制把新动词当 `backup`；N8 doctor 的“可恢复”数；N9 内容时间界照旧；N10 pid 复用；N11 Windows 没有文件索引。
+- **实测**（门的副本，`ca0350a2b` 对候选）：
+  - 探针：P1 / P1-main / P2a / P2b / P3 / P3b / P6 / P7 / P11 / P12 / P13 全部翻转到 proposal §6 的行为；P9 的降级路径（v0.20.1 `--yes --no-migrate` 恢复候选写下的迁移前拷贝并启动）9.5 秒通过；较早二进制（v0.20.1 与 HEAD 各当一次）忽略回执、`.attempts` 与暂存。
+  - 杀点矩阵：SQLite 18/18（69.5 秒）、PostgreSQL 10/10（70.5 秒）——W1～W5 在暂存、暂存完、成归档、回读中、回读完、回执就位、发布之后，以及 tar 写到一半（整组进程与只杀主进程）。
+  - 代价：400 MB 的备份 SQLite 8.32～8.47 秒 → 9.03～9.05 秒（+7.6%），PostgreSQL 9.83～9.84 秒 → 10.39 秒（+5.6%）；回读 0.64 秒 / 400 MB。
+  - 门禁：tsgo、lint、format、`lint:promises`、depcheck（0 违规）、`architecture-report --gates`（只差 SHA 一行）、全部 guard-manifest 文件与 `tests/architecture`（461 个文件 4173 / 14 / 0）、RFC-627、test-suite-policy、RFC-662、RFC-349 功能证据、前端 23 个文件都过；备份、恢复、纪元切换、提供方迁移、托管、doctor、守护进程的 77 个文件两个引擎 1419 / 3 / 0（HEAD 72 个文件 1360 / 3 / 0）。
+  - 变异 45 个：42 个第一轮就被抓；M18、M19（不覆盖的发布与撞名加序号）、M42（每次备份先清扫）补了两条用例后全抓。抓到它们的都是默认分片里的单元或源码用例（push CI 就跑）；杀点矩阵只在完整档与夜间跑，不是任何一个变异的唯一抓手。
+- **门顺带发现（不属本 RFC）**：夜间 e2e 的 OPS-019 两条在 HEAD 上就红——RFC-715 改了 `--stage` 的措辞与落盘布局、冷恢复写进新代次，用例没跟上（push 档不跑 `@nightly`）。归属 RFC-715、由本会话修：`e3351066f`（本地以 HEAD 的 e2e 二进制跑整个 spec 7/7 通过），记入 RFC-715 design §9。
