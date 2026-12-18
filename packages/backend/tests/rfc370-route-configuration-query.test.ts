@@ -42,6 +42,8 @@ describe('RFC-370 route configuration query', () => {
           return structuredClone(configured)
         },
       },
+      // RFC-719: the docs' REST example path rides on the same dependencies; discovery does not read it.
+      restExamplePath: '/api/rfc370-unused',
     })
     const first = await http.request('/.well-known/mcp', {
       headers: { 'X-Forwarded-Host': 'forwarded.example', 'X-Forwarded-Proto': 'https' },

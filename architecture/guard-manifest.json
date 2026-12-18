@@ -1853,6 +1853,18 @@
       "assertsAbsence": true,
       "classified": true,
       "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc719-platform-business-vocabulary-boundary.test.ts",
+      "id": "rfc719-platform-business-vocabulary-boundary",
+      "lines": 794,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
       "file": "packages/backend/tests/rfc709-call-graph-index-host-instance-boundary.test.ts",
       "id": "rfc709-call-graph-index-host-instance-boundary",
       "lines": 1061,

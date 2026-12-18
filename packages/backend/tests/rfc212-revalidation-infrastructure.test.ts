@@ -333,9 +333,9 @@ describe('RFC-212 T4 — every channel declares its revalidation strategy (AC-5)
 describe('RFC-212 impl-gate finding 2 — upgrade-race epoch', () => {
   test('a revocation trigger bumps the epoch (so an in-flight upgrade detects the race)', () => {
     const before = connections.epoch()
-    connections.revalidation.revoked('user-patched')
+    connections.revalidation.revoked({ reason: 'pat-revoked' })
     expect(connections.epoch()).toBe(before + 1)
-    connections.revalidation.revoked('session-revoked')
+    connections.revalidation.revoked({ reason: 'session-revoked' })
     expect(connections.epoch()).toBe(before + 2)
   })
 

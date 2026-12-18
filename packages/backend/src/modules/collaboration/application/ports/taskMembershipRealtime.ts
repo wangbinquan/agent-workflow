@@ -1,8 +1,8 @@
 /**
  * RFC-649 — collaboration announces a committed task membership change and waits until live realtime sessions
  * have been re-checked against it (RFC-244: the audience broadcast that follows must not reach a socket still
- * holding the old membership). The composition root binds it to the WebSocket connections' awaited revalidation
- * (reason `task-members-changed`), so this module no longer imports `ws/` for it.
+ * holding the old membership). The composition root binds it to the WebSocket connections' awaited revalidation with
+ * this module's trigger (`TASK_MEMBERS_REVALIDATION`, RFC-719), so this module does not import the transport for it.
  *
  * RFC-671 — and then announces the change on the task list: the composition root binds `announceMembersChanged` to the
  * application's tasks-list topic (`task.members.changed` with the before ∪ after audience beside it). Collaboration

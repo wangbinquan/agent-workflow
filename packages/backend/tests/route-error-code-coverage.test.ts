@@ -83,11 +83,9 @@ const routeFiles = [
   // RFC-640：路由登记表与操作路由搬进 platform/http；闸门抛的 `token-forbidden-route` 与 `token-mcp-only` 只在登记表里，语料跟着走。
   ...trackedFiles('packages/backend/src/platform/http/routeRegistry.ts'),
   ...trackedFiles('packages/backend/src/platform/http/operationRoute.ts'),
-  // RFC-396: the graph HTTP adapter moved from inbound/http to its owner's
-  // infrastructure/http layer. Keep its existing route error coverage intact.
-  ...trackedFiles(
-    'packages/backend/src/modules/development-automation/infrastructure/http/graphDesignRoutes.ts',
-  ),
+  // RFC-396 moved the graph HTTP adapter to its owner's infrastructure/http layer; RFC-719 moved it back to
+  // `inbound/http/graphDesignRoutes.ts`, which the `modules/*/inbound/*.ts` pathspec above covers (git pathspecs match
+  // across `/`), so its route error coverage stays in the corpus without a dedicated entry.
   // RFC-437：Webhook 投递重放的规则从路由搬进 integration 的应用用例；这些客户端可达的错误码跟着走。
   ...trackedFiles('packages/backend/src/modules/integration/application/replayWebhookDelivery.ts'),
   // RFC-450：代码平台「测试连接」的编排从 routes/codeHosts.ts 搬进 integration 的应用用例；它的错误码跟着走。

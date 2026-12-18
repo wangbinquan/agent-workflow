@@ -14,6 +14,7 @@ import type { WsConnectionData } from '@/platform/websocket/registry'
 import { buildActor } from './helpers/auth/actor'
 import { stubIdentityAccessWs, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
+import { eventually } from './helpers/eventually'
 const now = 1700000000000
 const RESOURCE_NAME = 'rfc380-acl-notification'
 const resources = [
@@ -199,5 +200,121 @@ describeEachProviderHttpApplication(
         expect((await request()).status).toBe(409)
         expect(revocations()).toBe(1)
       })
+
+    // RFC-719: a live `workflows` socket of a viewer whose credential keeps resolving; it records the frames it is sent.
+    function trackViewer(
+      connections: Awaited<ReturnType<typeof scope.open>>['webSocket']['connections'],
+    ) {
+      const viewer = buildActor({
+        user: {
+          id: 'rfc719-viewer',
+          username: 'v',
+          displayName: 'v',
+          role: 'user',
+          status: 'active',
+        },
+        source: 'session',
+      })
+      const frames: string[] = []
+      const live = {
+        data: {
+          lifecycle: connections,
+          channel: { kind: 'workflows' },
+          actor: viewer,
+          authority: TEST_DIRECT_AUTHORITY,
+          spec: testSpecOf('workflows'),
+          accountFence: stubIdentityAccessWs(0).accountFence,
+          credentials: {
+            ...STUB_REALTIME_RUNTIME.credentials,
+            revalidationKey: () => 'viewer',
+            reresolve: async () => ({ actor: viewer, authority: TEST_DIRECT_AUTHORITY }),
+          },
+          credential: stubRealtimeCredential({ kind: 'session', hash: 'v', expiresAt: null }),
+          closing: false,
+          revalidating: false,
+          upgradeEpoch: connections.epoch(),
+          unsubscribe: () => {},
+          visibilityCache: new Map(),
+        },
+        send: (payload: string) => frames.push(payload),
+        close: () => {},
+      } as unknown as ServerWebSocket<WsConnectionData>
+      connections.track(live)
+      return { live, frames }
+    }
+
+    // RFC-719 (design gate N6): a schedule ACL write uses Resource Catalog's grant rows, so bootstrap binds it to Resource
+    // Catalog's revalidation trigger — a live page gets the same `resource-acl.changed` frame as for the resources above.
+    test('scheduled_task ACL PUT revalidates once and sends the resource ACL frame after its commit', async () => {
+      const { app, webSocket } = await scope.open()
+      const db = scope.harness.db
+      const user = await createUser(db, {
+        username: 'rfc719_schedule_owner',
+        displayName: 'Owner',
+        role: 'admin',
+        password: 'longEnoughPassword',
+      })
+      const { token } = await createSession({ db, userId: user.id })
+      const id = ulid()
+      const { scheduledTasks } = tablesOf(db)
+      await insertOne(db, scheduledTasks, {
+        id,
+        name: RESOURCE_NAME,
+        ownerUserId: user.id,
+        launchKind: 'workgroup',
+        launchPayload: JSON.stringify({ workgroupId: 'rfc719-workgroup' }),
+        scheduleSpec: JSON.stringify({ kind: 'daily', at: '09:00', timezone: 'UTC' }),
+        enabled: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+      const start = webSocket.connections.epoch()
+      const { live, frames } = trackViewer(webSocket.connections)
+      const response = await app.request(`/api/scheduled-tasks/${id}/acl`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedResourceId: id, expectedAclRevision: 0, grants: [] }),
+      })
+      expect(response.status, await response.text()).toBe(200)
+      expect(webSocket.connections.epoch() - start).toBe(1)
+      // The frame follows the re-resolution of the live socket: read until it arrives (the check is the synchronisation).
+      await eventually(
+        async () => frames.length,
+        (count) => count > 0,
+        { what: 'the resource ACL frame' },
+      )
+      expect(frames.map((frame) => JSON.parse(frame).type)).toEqual(['resource-acl.changed'])
+      webSocket.connections.untrack(live)
+    })
+
+    // RFC-719 (implementation gate nit 5): identity-access's revocations reach the transport as label-only triggers — a
+    // socket that survives the pass is re-resolved and is sent no control frame (only the ACL trigger carries one).
+    test('an identity revocation (logout) re-resolves live sockets without a control frame', async () => {
+      const { app, webSocket } = await scope.open()
+      const db = scope.harness.db
+      const user = await createUser(db, {
+        username: 'rfc719_logout',
+        displayName: 'Logout',
+        role: 'user',
+        password: 'longEnoughPassword',
+      })
+      const { token } = await createSession({ db, userId: user.id })
+      const start = webSocket.connections.epoch()
+      const { live, frames } = trackViewer(webSocket.connections)
+      const response = await app.request('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      expect(response.status, await response.text()).toBe(204)
+      // The pass freezes the socket when it starts and unfreezes it once it is through with it: that is the barrier for
+      // "no frame" (a frame would have been sent before the unfreeze).
+      await eventually(
+        async () => webSocket.connections.epoch() - start === 1 && !live.data.revalidating,
+        (done) => done,
+        { what: 'the revalidation pass over the live socket' },
+      )
+      expect(frames).toEqual([])
+      webSocket.connections.untrack(live)
+    })
   },
 )

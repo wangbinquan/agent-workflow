@@ -31,13 +31,37 @@ import {
   type WsConnectionLifecycle,
 } from './registry'
 import type { WebSocketCredentials, WebSocketIdentity, WebSocketPrincipal } from './ports'
-import type { RevalidationTarget, RevocationReason, WebSocketRevalidation } from './revalidation'
+import type {
+  RevalidationNotice,
+  RevalidationTarget,
+  RevalidationTrigger,
+  WebSocketRevalidation,
+} from './revalidation'
 
 /** Private WebSocket close codes (4000-4999) the frontend maps to user copy. */
 export const WS_CLOSE_AUTH_REVOKED = 4401
 export const WS_CLOSE_NOT_VISIBLE = 4403
 
-export type { RevocationReason }
+/**
+ * RFC-305 / RFC-719 — the transport's own trigger: the account fence saw the account's authority change. Every
+ * refreshed socket is told its revision (`authority.changed`); a socket that cannot take the frame is closed, because
+ * a client that misses it keeps rendering navigation and route guards under revoked authority (RFC-312 impl-gate P2:
+ * Bun returns 0 for a dropped frame, so "dropped" and "threw" are told apart).
+ */
+export const AUTHORITY_REVALIDATION: RevalidationTrigger = Object.freeze({
+  reason: 'authority-changed',
+  notice: Object.freeze({
+    frame: (principal: WebSocketPrincipal, target: RevalidationTarget | undefined) =>
+      Object.freeze({
+        type: 'authority.changed' as const,
+        revision: principal.authorityRevision ?? target?.revision ?? 0,
+      }),
+    undelivered: Object.freeze({
+      dropped: 'authority-notification-dropped',
+      failed: 'authority-notification-failed',
+    }),
+  }),
+})
 
 export interface RevalidateStats {
   scanned: number
@@ -67,7 +91,7 @@ export interface WebSocketConnections<
   /** RFC-212 impl-gate finding 2 — bumped on every revocation. */
   epoch(): number
   revalidateAll(
-    reason: RevocationReason,
+    trigger: RevalidationTrigger,
     now?: number,
     target?: RevalidationTarget,
   ): Promise<RevalidateStats>
@@ -121,35 +145,26 @@ export function createWebSocketConnections<
     }
   }
 
-  const sendAuthorityChanged = (ws: Ws, revision: number): void => {
-    const frame: WsControlMessage = { type: 'authority.changed', revision }
+  /**
+   * Deliver a trigger's notice to a connection that survived re-resolution. What an undelivered frame costs is the
+   * trigger's call: the transport's authority frame closes the socket (RFC-312 impl-gate P2 — a client that missed it
+   * keeps rendering under revoked authority, so it must reconnect), resource-catalog's ACL frame is dropped silently
+   * (RFC-324 — the client re-reads on reconnect anyway; closing would cost a reconnect storm for one stale read-only
+   * state).
+   */
+  const deliverNotice = (
+    ws: Ws,
+    notice: RevalidationNotice,
+    target: RevalidationTarget | undefined,
+  ): void => {
+    const undelivered = notice.undelivered
     try {
-      // RFC-312 实现门 P2 —— Bun 用**返回 0 表示这一帧被丢弃**（背压 / 已关闭）。此前只
-      // catch 异常，于是"通知被丢"与"通知送达"不可分：客户端收不到失效信号、`/me` 不刷新，
-      // 却又因为不认 4403 而一路重连。丢弃与抛出后果相同，处置也相同——按本函数既有裁决
-      // 关掉连接，让客户端重连并重新解析权限。
-      if (ws.send(JSON.stringify(frame)) === 0) {
-        closeConnection(ws, WS_CLOSE_AUTH_REVOKED, 'authority-notification-dropped')
+      const frame: WsControlMessage = notice.frame(ws.data.actor, target)
+      if (ws.send(JSON.stringify(frame)) === 0 && undelivered !== 'ignore') {
+        closeConnection(ws, WS_CLOSE_AUTH_REVOKED, undelivered.dropped)
       }
     } catch {
-      closeConnection(ws, WS_CLOSE_AUTH_REVOKED, 'authority-notification-failed')
-    }
-  }
-
-  /**
-   * RFC-324 —— 通知客户端让本地的授权判定失效。
-   *
-   * 丢帧的处置比 `authority.changed` 轻：那条丢了意味着客户端会拿着已撤销的权限继续
-   * 渲染导航与路由守卫，所以要关连接逼它重连；这条丢了只意味着某个页面的只读态晚到
-   * 一次交互——把连接关掉（进而触发重连风暴）是比问题本身更大的代价。客户端在重连
-   * 后本来就会重新拉取，所以这里吞掉即可。
-   */
-  const sendResourceAclChanged = (ws: Ws): void => {
-    const frame: WsControlMessage = { type: 'resource-acl.changed' }
-    try {
-      ws.send(JSON.stringify(frame))
-    } catch {
-      /* 背压或已关闭：重连后客户端自会重新解析，不值得为此关掉连接 */
+      if (undelivered !== 'ignore') closeConnection(ws, WS_CLOSE_AUTH_REVOKED, undelivered.failed)
     }
   }
 
@@ -166,10 +181,11 @@ export function createWebSocketConnections<
    * Fail-closed: a resolver that throws closes the socket as auth-revoked.
    */
   const revalidateAll = async (
-    reason: RevocationReason,
+    trigger: RevalidationTrigger,
     now: number = Date.now(),
     target?: RevalidationTarget,
   ): Promise<RevalidateStats> => {
+    const reason = trigger.reason
     const stats: RevalidateStats = { scanned: 0, closedAuth: 0, closedGate: 0, refreshed: 0 }
     // One pass observes one committed provider snapshot at one `now`. Connections
     // carrying the same credential therefore have the same actor verdict.
@@ -224,15 +240,12 @@ export function createWebSocketConnections<
       // revocation can make the channel's own gate fail below; sending first lets
       // the app-wide authority socket refresh navigation and route guards even
       // when this particular business socket is about to close with 4403.
-      if (reason === 'authority-changed') {
-        sendAuthorityChanged(ws, ws.data.actor.authorityRevision ?? target?.revision ?? 0)
-        if (ws.data.closing) continue
-      }
       // RFC-324 —— 授权面变了。重扫本身只做「这条连接还能不能留着」，对**降档**
       // （write → read，仍然看得见）什么也不做，于是被降档的人会一直停在可编辑的
       // 界面上，直到他自己刷新——而他没有任何理由去刷新。这一帧就是缺的那个信号。
-      if (reason === 'resource-acl-changed') {
-        sendResourceAclChanged(ws)
+      // RFC-719: which frame (if any) and what an undelivered one costs is the trigger's notice.
+      if (trigger.notice !== undefined) {
+        deliverNotice(ws, trigger.notice, target)
         if (ws.data.closing) continue
       }
       // ⑤ re-run the whole-connection gate where the channel has one.
@@ -272,7 +285,7 @@ export function createWebSocketConnections<
 
   // RFC-212 T6 — the write points fan out here through `revalidation`. Fire-and-forget for `revoked`: the write
   // point does not wait for sockets to close.
-  const run = (reason: RevocationReason, target?: RevalidationTarget): Promise<void> => {
+  const run = (trigger: RevalidationTrigger, target?: RevalidationTarget): Promise<void> => {
     // finding 2: bump the epoch FIRST so an upgrade in flight (which already
     // captured the old epoch) can detect that it raced this revocation.
     revalidationEpoch += 1
@@ -288,11 +301,11 @@ export function createWebSocketConnections<
     for (const ws of frozen) {
       if (!ws.data.closing) ws.data.revalidating = true
     }
-    return revalidateAll(reason, Date.now(), target)
+    return revalidateAll(trigger, Date.now(), target)
       .then(() => undefined)
       .catch((err) => {
         log.warn('ws-revalidate-threw', {
-          reason,
+          reason: trigger.reason,
           err: err instanceof Error ? err.message : String(err),
         })
         // A failed pass must never leave a live socket frozen indefinitely or
@@ -311,17 +324,17 @@ export function createWebSocketConnections<
   }
 
   const revalidation: WebSocketRevalidation = Object.freeze({
-    revoked(reason: RevocationReason): void {
-      void run(reason).catch(() => {
+    revoked(trigger: RevalidationTrigger): void {
+      void run(trigger).catch(() => {
         // `run` logs and fails closed. This terminal catch protects fire-and-forget callers from an unhandled
         // rejection.
       })
     },
-    revokedAndWait(reason: RevocationReason): Promise<void> {
-      return run(reason)
+    revokedAndWait(trigger: RevalidationTrigger): Promise<void> {
+      return run(trigger)
     },
     authorityChanged(userId: string, revision: number, onFailure?: (error: unknown) => void): void {
-      void run('authority-changed', { userId, revision }).catch((error: unknown) => {
+      void run(AUTHORITY_REVALIDATION, { userId, revision }).catch((error: unknown) => {
         // `run` fails closed for every targeted socket.
         onFailure?.(error)
       })

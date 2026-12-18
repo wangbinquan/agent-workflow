@@ -209,7 +209,8 @@ describeEachProviderHttpApplication(
       // `tasks` is excluded from `resource_read`/`resource_write` (it has named
       // tools) but a token certainly holds task points — omitting it from the
       // permission documentation would make the account page look like it offers
-      // something undocumented.
+      // something undocumented. RFC-719: the row now follows from the rule "every
+      // matrix resource is a row" (no MCP kind names it), not from a special case.
       expect(buildApiDocs('admin').grantablePermissions.some((g) => g.resource === 'tasks')).toBe(
         true,
       )
@@ -227,24 +228,35 @@ describe('RFC-247 — client snippets', () => {
   test('the opencode snippet disables OAuth auto-detection', () => {
     // Verified against the opencode source: without `oauth: false` its MCP
     // client probes for OAuth first and the user gets an error to interpret.
-    const opencode = clientSnippets('http://host:7777').find((s) => s.id === 'opencode')
+    const opencode = clientSnippets('http://host:7777', '/api/tasks').find(
+      (s) => s.id === 'opencode',
+    )
     expect(opencode?.code).toContain('"oauth": false')
   })
 
   test('every snippet points at the caller’s own origin', () => {
-    for (const snippet of clientSnippets('http://192.168.1.5:7777')) {
+    for (const snippet of clientSnippets('http://192.168.1.5:7777', '/api/tasks')) {
       expect(snippet.code).toContain('192.168.1.5:7777')
     }
   })
 
   test('a trailing slash in the base URL does not produce a double slash', () => {
-    for (const snippet of clientSnippets('http://host:7777/')) {
+    for (const snippet of clientSnippets('http://host:7777/', '/api/tasks')) {
       expect(snippet.code).not.toContain('7777//')
     }
   })
 
+  test('the REST example is the path the caller hands in (RFC-719: the route owner supplies it)', () => {
+    const curl = clientSnippets('http://host:7777/', '/api/rfc719-example').find(
+      (snippet) => snippet.id === 'curl',
+    )
+    expect(curl?.code).toBe(
+      'curl -H "Authorization: Bearer <your-token>" \\\n  http://host:7777/api/rfc719-example',
+    )
+  })
+
   test('the token is a placeholder, never a real one', () => {
-    for (const snippet of clientSnippets('http://host:7777')) {
+    for (const snippet of clientSnippets('http://host:7777', '/api/tasks')) {
       expect(snippet.code).toContain('<your-token>')
     }
   })

@@ -1183,7 +1183,22 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 - **范围**：`platform/operations/apiDocs.ts` 按 `tasks` 资源拼授权矩阵的分支与注释改由 owner 贡献；`platform/websocket/revalidation.ts` 的撤销原因词汇归各 owner（platform 只留机制类型）；
   员工案例的受众计算回到 owner；23 个前缀不是路由 owner 的兼容操作 id 与随描述符改名的兼容 id 逐个定 owner；development-automation 的操作引用与 MCP 工具从 `infrastructure/http`、
   `infrastructure/mcp` 移到 `inbound/`。
-- **退出门**（可判定规则，由其设计定稿）：platform 不出现资源种类与业务原因的字面量（逐个列入守卫的词表，带负对照）；上述各项迁出、原位置不留转出。
+- **退出门**（RFC-719 按 §0 第 12 条改写）：`platform/operations`、`platform/websocket`、`platform/mcp` 三个目录（守卫逐文件列出）的代码字面量（字符串字面量与模板片段，
+  含字面量类型与带引号的对象键）与声明名（变量、函数、类、接口、类型、枚举、属性、对象键、方法、参数、解构名）不含手写词表里的词（资源种类单复数与 S21 列出的业务名词）、
+  owner 的撤销原因与 `/api/mcp` 以外的 `/api/<段>`；不扫注释；允许 `agent-workflow`、`mcp`、`authority-changed` / `authority.changed`、`in-memory` 并写明理由；词表覆盖共享授权矩阵与 MCP 资源种类（守卫自查）；
+  带负对照与中性对照。上述各项迁出、原位置不留转出（撤销原因联合与其转出、`apiDocs.ts` 的 `tasks` 分支与注释、development-automation 的 `infrastructure/{http,mcp}`），
+  每个操作 id 的前缀只属于登记它的 owner（静态：拼写位置；运行期：组合出的目录）。守卫：`tests/architecture/rfc719-platform-business-vocabulary-boundary.test.ts`
+  （三个目录逐文件、前缀与迁出检查扫全仓）与 `tests/rfc719-platform-vocabulary-identity.test.ts`（行为对拍与前缀的运行期一半）。员工案例受众一项随第二步（RFC-720）收口。
+  - 原文：“platform 不出现资源种类与业务原因的字面量（逐个列入守卫的词表，带负对照）；上述各项迁出、原位置不留转出。”
+  - 理由：全目录普查有 135 个文件含业务词，约八成是冻结的迁移历史与 schema 合同，原文不可判定；design §12 已写明 S21 的字面量检查只覆盖列出的泄漏形态。
+    三个目录在 RFC-719 前恰有 17 处（另有 3 处传输自己的 `authority-changed`，允许），正是本节范围内的几项（RFC-719 调研与设计门）。
+  - RFC：[RFC-719](../RFC-719-platform-vocabulary-second-round/design.md) §0 第 6、7 条。
+- **余项与 owner**（§0 第 13 条；不在本退出门内，避让 W9-C2 要改的文件）：
+  - `platform/http/routeRegistry.ts` `EXEMPT_MOUNTS` 的 `'/api/tasks/:id'`（task-execution 的中间件挂载）、`platform/http/multipartLaunch.ts` 的 `task-multipart-*` 错误码（只有
+    task-execution 用）：W9-C2（它改 `taskRouteOperations.ts` 与入站请求 id），之后归 task-execution；
+  - `platform/http/errorResponse.ts` 的 `illegal-node-run-transition`（TP-10）与 `UserAccessError` 鸭子类型、`platform/errors/domainErrors.ts` `staleConflictError` 的资源联合与
+    `SkillQuarantinedError`：W9-C2（`UserAccessError` 并入 `DomainError`、`stale` 类别启用），之后分别归 task-execution、identity-access、各调用方与 resource-catalog；
+  - `platform/http/routeRegistry.ts` 的 `RouteObservation` / `RouteOperationRecord` 经共享 `ProcessOperation*` 类型带的 `task` / `node-run` / `employee-case`：run-observability（只在类型层）。
 - **前置 / 冲突**：S18 之后；与 S20 的 identity-access 一族、W9-C2 的入站请求 id 逐文件避让。能力影响：无；HTTP / MCP / WebSocket 的请求、响应与帧逐个对拍不变。
 
 ## 4. 余下波次与退出门

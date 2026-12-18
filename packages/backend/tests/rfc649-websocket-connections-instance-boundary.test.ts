@@ -27,6 +27,9 @@ import {
   type WsConnectionData,
 } from '@/platform/websocket/registry'
 import { testSpecOf } from './helpers/realtimeWebSocketChannels'
+// RFC-719: the owners' revalidation triggers (the dead `user-patched` reason is gone; identity-access labels are plain).
+import { RESOURCE_ACL_REVALIDATION } from '@/modules/resource-catalog/composition/resourceAcl'
+import { TASK_MEMBERS_REVALIDATION } from '@/modules/collaboration/composition'
 import type { RealtimeChannelKind } from '@/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { testRealtimeTopics } from './helpers/realtimeTopics'
 import { createAuthorityFence } from '@/modules/identity-access/application/authorityFence'
@@ -360,8 +363,8 @@ describe('RFC-649 ③ 行为', () => {
     const onA = fake(a)
     a.track(onA.ws)
     expect([a.count(), b.count()]).toEqual([1, 0])
-    b.revalidation.revoked('user-patched')
-    await b.revalidation.revokedAndWait('task-members-changed')
+    b.revalidation.revoked({ reason: 'pat-revoked' })
+    await b.revalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION)
     expect([a.epoch(), b.epoch()]).toEqual([0, 2])
     expect(onA.ws.data.revalidating).toBe(false)
     b.untrack(onA.ws)
@@ -372,11 +375,11 @@ describe('RFC-649 ③ 行为', () => {
     const connections = createWebSocketConnections()
     const conn = fake(connections)
     connections.track(conn.ws)
-    connections.revalidation.revoked('session-revoked')
+    connections.revalidation.revoked({ reason: 'session-revoked' })
     // 同步：加代数并冻结，重扫尚未跑完。
     expect(connections.epoch()).toBe(1)
     expect(conn.ws.data.revalidating).toBe(true)
-    await connections.revalidation.revokedAndWait('resource-acl-changed')
+    await connections.revalidation.revokedAndWait(RESOURCE_ACL_REVALIDATION)
     expect(connections.epoch()).toBe(2)
     expect(conn.ws.data.revalidating).toBe(false)
     connections.revalidation.authorityChanged('u-649', 3)
@@ -388,14 +391,16 @@ describe('RFC-649 ③ 行为', () => {
     const connections = createWebSocketConnections()
     const swallowed = fake(connections, { channel: bad })
     connections.track(swallowed.ws)
-    connections.revalidation.revoked('user-patched')
+    connections.revalidation.revoked({ reason: 'pat-revoked' })
     await Bun.sleep(0)
     expect(swallowed.closes).toEqual([
       { code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-revalidation-failed' },
     ])
     const awaited = fake(connections, { channel: bad })
     connections.track(awaited.ws)
-    await expect(connections.revalidation.revokedAndWait('task-members-changed')).rejects.toThrow()
+    await expect(
+      connections.revalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION),
+    ).rejects.toThrow()
     expect(awaited.closes).toEqual([
       { code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-revalidation-failed' },
     ])

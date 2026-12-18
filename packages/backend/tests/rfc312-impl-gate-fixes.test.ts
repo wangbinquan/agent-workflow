@@ -23,7 +23,7 @@ import { createInMemoryDb } from '../src/db/client'
 import { installLease, type WsConnectionData } from '../src/platform/websocket/registry'
 import { testChannelTable, testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 import { buildWebSocketAdapter } from '../src/platform/websocket/server'
-import { WS_CLOSE_NOT_VISIBLE } from '../src/platform/websocket/connections'
+import { AUTHORITY_REVALIDATION, WS_CLOSE_NOT_VISIBLE } from '../src/platform/websocket/connections'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 
@@ -309,7 +309,12 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     connections.track(ws)
 
     // 正向对照：持有该权限时，复核**不得**关掉它。
-    const before = await connections.revalidateAll('user-patched')
+    // RFC-719: the dead `user-patched` reason is gone; a revoked per-account grant reaches live sockets as the
+    // targeted authority pass (identity-access's authorityRevisionChanged).
+    const before = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
+      userId: user.id,
+      revision: 0,
+    })
     expect(closes).toEqual([])
     expect(before.closedGate).toBe(0)
 
@@ -317,7 +322,10 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     db.$client
       .query(`DELETE FROM user_permission_grants WHERE user_id = ? AND permission = ?`)
       .run(user.id, 'users:presence')
-    const after = await connections.revalidateAll('user-patched')
+    const after = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
+      userId: user.id,
+      revision: 0,
+    })
     expect(after.closedGate).toBe(1)
     expect(closes).toEqual([{ code: WS_CLOSE_NOT_VISIBLE, reason: 'permission-required' }])
   })

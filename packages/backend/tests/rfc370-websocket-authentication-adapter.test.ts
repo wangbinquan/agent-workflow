@@ -10,6 +10,7 @@ import { admitDurableWorkOwner } from '@/modules/identity-access/composition/aut
 import type { WebSocketAuthenticationParticipant } from '@/modules/identity-access/public/participants'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 import { createWebSocketConnections, WS_CLOSE_AUTH_REVOKED } from '@/platform/websocket/connections'
+import { TASK_MEMBERS_REVALIDATION } from '@/modules/collaboration/composition'
 import type { WsConnectionData } from '@/platform/websocket/registry'
 import { testRealtimeTopics } from './helpers/realtimeTopics'
 import { createLogger } from '@/platform/logging/logger'
@@ -132,13 +133,13 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
       const first = await firstPending
       // Advance the existing epoch between upgrade and open. Open must use
       // this same adapter, before subscribing or registering presence.
-      await connections.revalidation.revokedAndWait('task-members-changed')
+      await connections.revalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION)
       await adapter.handlers.open(first.socket)
       expect(resolutions).toBe(1)
       expect(first.sent.some((frame) => JSON.parse(frame).type === 'presence.snapshot')).toBe(true)
       const second = await upgrade()
       await adapter.handlers.open(second.socket)
-      expect(await connections.revalidateAll('task-members-changed')).toMatchObject({
+      expect(await connections.revalidateAll(TASK_MEMBERS_REVALIDATION)).toMatchObject({
         scanned: 2,
         refreshed: 2,
         closedAuth: 0,

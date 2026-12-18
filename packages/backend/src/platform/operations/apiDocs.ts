@@ -115,31 +115,23 @@ export function buildApiDocs(
     grantable: t.permissions.every((p) => grantable.has(p)),
   }))
 
-  const grantablePermissions: Array<{
-    resource: MatrixResource
-    verbs: Array<{ verb: string; permission: Permission }>
-  }> = []
   const resourceKinds = allOperationResources().map(
     (entry) => entry.description as ApiDocs['resourceKinds'][number],
   )
-  for (const entry of resourceKinds) {
-    const kind = entry.kind
-    // RFC-248 T30c: MCP 的 kind 不都是可授权资源——`repo-groups` 是独立的工具
-    // 寻址单位，写权限沿用 `repos:*`。这里只枚举真正在权限矩阵上的那些，
-    // 否则会给账号页凭空造出一行永远勾不上的 `repo-groups:*`。
-    if (!(MATRIX_RESOURCES as readonly string[]).includes(kind)) continue
-    const resource = kind as MatrixResource
+  // RFC-719: the rows are DERIVED too. Every resource on the shared permission matrix is a row a token can hold, so
+  // every one is listed: first those the owners' MCP resource kinds name, in kind order (the order the tools present
+  // them), then the matrix resources no kind names, in matrix order. A kind that is not a matrix resource (an
+  // addressing unit whose writes reuse another resource's points, RFC-248 T30c) gets no row of its own.
+  const matrix: readonly string[] = MATRIX_RESOURCES
+  const kindRows = resourceKinds.map((entry) => entry.kind).filter((kind) => matrix.includes(kind))
+  const rows = [...kindRows, ...matrix.filter((resource) => !kindRows.includes(resource))]
+  const grantablePermissions = rows.flatMap((row) => {
+    const resource = row as MatrixResource
     const verbs = MATRIX_VERBS.filter((v) => grantable.has(`${resource}:${v}` as Permission)).map(
       (v) => ({ verb: v, permission: `${resource}:${v}` as Permission }),
     )
-    if (verbs.length > 0) grantablePermissions.push({ resource, verbs })
-  }
-  // `tasks` is not in MCP_RESOURCE_KINDS (its verbs have dedicated tools) but a
-  // token absolutely can hold them, so the permission list must still show it.
-  const taskVerbs = MATRIX_VERBS.filter((v) => grantable.has(`tasks:${v}` as Permission)).map(
-    (v) => ({ verb: v, permission: `tasks:${v}` as Permission }),
-  )
-  if (taskVerbs.length > 0) grantablePermissions.push({ resource: 'tasks', verbs: taskVerbs })
+    return verbs.length > 0 ? [{ resource, verbs }] : []
+  })
 
   return {
     role,
@@ -160,7 +152,8 @@ export function buildApiDocs(
  * Client configuration snippets.
  *
  * Kept as data (not prose in the page) so the base URL is substituted once and
- * every snippet stays consistent with the others.
+ * every snippet stays consistent with the others. The REST example's path is the
+ * caller's (RFC-719: the route's owner hands it in through the composition root).
  *
  * The opencode snippet sets `oauth: false` explicitly. Its MCP client
  * auto-detects OAuth otherwise, and against a bearer-token server that
@@ -169,6 +162,7 @@ export function buildApiDocs(
  */
 export function clientSnippets(
   baseUrl: string,
+  restExamplePath: string,
   tokenPlaceholder = '<your-token>',
 ): Array<{
   id: string
@@ -228,7 +222,7 @@ export function clientSnippets(
       id: 'curl',
       label: 'curl (REST)',
       language: 'bash',
-      code: `curl -H "Authorization: Bearer ${tokenPlaceholder}" \\\n  ${baseUrl.replace(/\/$/, '')}/api/tasks`,
+      code: `curl -H "Authorization: Bearer ${tokenPlaceholder}" \\\n  ${baseUrl.replace(/\/$/, '')}${restExamplePath}`,
     },
   ]
 }

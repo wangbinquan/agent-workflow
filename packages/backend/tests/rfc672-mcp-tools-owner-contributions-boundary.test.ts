@@ -3,7 +3,7 @@
 // 为什么存在：此前 `platform/mcp/tools.ts` 写着 50 个具名业务工具与 11 个资源 kind 的数据（操作、schema、展示、权限域），
 // `operationBindings.ts` 写着 107 个操作 id 与 105 条 `/api/` 路径的静态表，`resourceSchemas.ts` 取 19 个业务 shared schema，
 // `watch.ts` 写着任务的终态集合；`tools.ts` 加载时做闭包检查并登记工具投影。现在工具与 kind 在各 owner 的 `inbound/mcp/`
-// （development-automation 在 `infrastructure/mcp/`，随其 HTTP 适配器）定义、取同模块的操作引用；bootstrap 按 HEAD 的
+// （RFC-719 起 development-automation 也在 `inbound/mcp/`，随其 HTTP 适配器进了入站层）定义、取同模块的操作引用；bootstrap 按 HEAD 的
 // `tools/list` 与 kind 顺序汇总一次，经 HTTP 组合交给 `createComposedApp`，路由挂载后登记投影。
 //
 // 锁六件事：
@@ -273,13 +273,9 @@ function platformMcpProblems(units: ReadonlyArray<SourceUnit>): string[] {
   return problems.sort()
 }
 
-const MCP_DIR =
-  /^packages\/backend\/src\/modules\/([a-z0-9-]+)\/(?:inbound|infrastructure)\/mcp\/[^/]+\.ts$/
-/** RFC-670 §3 deviation 2 carried over: development-automation's HTTP adapter (and so its MCP binding) is in infrastructure. */
-const ownerMcpDir = (owner: string): string =>
-  owner === 'development-automation'
-    ? `${SRC}modules/${owner}/infrastructure/mcp/`
-    : `${SRC}modules/${owner}/inbound/mcp/`
+/** RFC-719: every owner's MCP directory is `inbound/mcp/` (development-automation's left `infrastructure/mcp/`). */
+const MCP_DIR = /^packages\/backend\/src\/modules\/([a-z0-9-]+)\/inbound\/mcp\/[^/]+\.ts$/
+const ownerMcpDir = (owner: string): string => `${SRC}modules/${owner}/inbound/mcp/`
 
 interface OwnerFacts {
   readonly tools: Array<{ name: string | null; file: string }>
@@ -468,8 +464,9 @@ describe('RFC-672 ③ —— bootstrap 汇总一次、按 HEAD 顺序；路由�
 /** ③ The order of the MCP steps inside `createComposedApp`. */
 /**
  * Each owner's `composition/mcp.ts` only re-exports from its own module: its MCP factories and kind data
- * (`'../inbound/mcp/…'`, development-automation `'../infrastructure/mcp/…'`) and the operation refs the composition root
- * hands to composite tools (`'../inbound/http/operationRefs'`, knowledge-evolution `'../inbound/operationRefs'`). No import,
+ * (`'../inbound/mcp/…'`; RFC-719 moved development-automation's out of `infrastructure/`) and the operation refs the
+ * composition root hands to composite tools and the API docs (`'../inbound/http/operationRefs'`, knowledge-evolution
+ * `'../inbound/operationRefs'`). No import,
  * no local code, nothing from another module: a composition file that bound a tool itself, or took another owner's refs,
  * would bypass the bootstrap assembly.
  */
@@ -486,9 +483,7 @@ function compositionMcpProblems(units: ReadonlyArray<SourceUnit>): string[] {
           : null
       if (
         specifier === null ||
-        !/^\.\.\/(?:inbound|infrastructure)\/(?:mcp\/[^/]+|(?:http\/)?operationRefs)$/.test(
-          specifier,
-        )
+        !/^\.\.\/inbound\/(?:mcp\/[^/]+|(?:http\/)?operationRefs)$/.test(specifier)
       )
         problems.push(`${unit.path}: ${statement.getText(unit.source).split('\n')[0]}`)
     }

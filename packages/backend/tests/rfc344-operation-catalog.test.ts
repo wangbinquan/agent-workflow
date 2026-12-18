@@ -760,9 +760,9 @@ describe('RFC-344 single inbound root source locks', () => {
   })
 
   test('tool handlers cannot select HTTP methods or URL templates', () => {
-    // RFC-672: the handlers live with their owners (`modules/<owner>/inbound/mcp/`, and development-automation's in
-    // `infrastructure/mcp/` beside its HTTP adapter); refs come from the owners' `operationRefs.ts`, so no tool file
-    // spells a method or a path.
+    // RFC-672: the handlers live with their owners (`modules/<owner>/inbound/mcp/`; RFC-719 moved development-automation's
+    // there from `infrastructure/mcp/`); refs come from the owners' `operationRefs.ts`, so no tool file spells a method or
+    // a path. The scan still enumerates `infrastructure/mcp/` so a tool put back there is checked too.
     const modules = join(ROOT, 'src/modules')
     const files = [
       'src/platform/mcp/tools.ts',
@@ -776,7 +776,7 @@ describe('RFC-344 single inbound root source locks', () => {
       ),
     ]
     expect(files).toContain(
-      'src/modules/development-automation/infrastructure/mcp/graphLimitationTools.ts',
+      'src/modules/development-automation/inbound/mcp/graphLimitationTools.ts',
     )
     expect(files.length).toBeGreaterThan(10)
     for (const file of files) {

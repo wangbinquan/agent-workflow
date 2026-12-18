@@ -25,11 +25,15 @@ import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { createUser, disableUser, patchUser } from './helpers/userFixture'
 
 import {
+  AUTHORITY_REVALIDATION,
   createWebSocketConnections,
   WS_CLOSE_AUTH_REVOKED,
   WS_CLOSE_NOT_VISIBLE,
   type WebSocketConnections,
 } from '../src/platform/websocket/connections'
+// RFC-719: the owners' revalidation triggers (resource-catalog's ACL trigger, collaboration's membership trigger).
+import { RESOURCE_ACL_REVALIDATION } from '../src/modules/resource-catalog/composition/resourceAcl'
+import { TASK_MEMBERS_REVALIDATION } from '../src/modules/collaboration/composition'
 import type { WsConnectionData, WsCredential } from '../src/platform/websocket/registry'
 import type { RealtimeChannelParams } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { testSpecOf } from './helpers/realtimeWebSocketChannels'
@@ -199,7 +203,7 @@ describe('RFC-338 revalidation load containment', () => {
     connections.track(first.ws)
     connections.track(second.ws)
 
-    const stats = await connections.revalidateAll('task-members-changed')
+    const stats = await connections.revalidateAll(TASK_MEMBERS_REVALIDATION)
 
     expect(resolutions).toBe(1)
     expect(stats).toEqual({ scanned: 2, closedAuth: 0, closedGate: 0, refreshed: 2 })
@@ -227,7 +231,7 @@ describe('RFC-212 AC-1 — task member removal closes the task socket', () => {
     connections.track(conn.ws)
 
     // Positive control: while a member, revalidation keeps the socket open.
-    const before = await connections.revalidateAll('task-members-changed')
+    const before = await connections.revalidateAll(TASK_MEMBERS_REVALIDATION)
     expect(conn.closes).toEqual([])
     expect(before.refreshed).toBe(1)
     expect(before.closedGate).toBe(0)
@@ -238,7 +242,7 @@ describe('RFC-212 AC-1 — task member removal closes the task socket', () => {
     // (That the service DOES fire the trigger is covered by the T6 ratchet and
     // the AC-1-via-service end-to-end note below.)
     await db.delete(taskCollaborators).where(eq(taskCollaborators.taskId, taskId))
-    const after = await connections.revalidateAll('task-members-changed')
+    const after = await connections.revalidateAll(TASK_MEMBERS_REVALIDATION)
     expect(conn.closes).toEqual([{ code: WS_CLOSE_NOT_VISIBLE, reason: 'task-not-visible' }])
     expect(after.closedGate).toBe(1)
     // Closed connections are untracked, so a second pass sees nothing.
@@ -258,7 +262,11 @@ describe('RFC-212 AC-2 — demotion refreshes the actor (admin short-circuit + p
     // The admin can see a task it does not own via tasks:read:all.
     const conn = fakeConn(admin.actor, admin.credential, { kind: 'task', taskId })
     connections.track(conn.ws)
-    const before = await connections.revalidateAll('user-patched')
+    // RFC-719: the dead `user-patched` reason is gone; a demotion reaches live sockets as the targeted authority pass.
+    const before = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
+      userId: admin.id,
+      revision: 0,
+    })
     expect(conn.closes).toEqual([])
     // White-box: the actor object was replaced (not merely mutated in place).
     expect(conn.ws.data.actor).not.toBe(admin.actor)
@@ -269,7 +277,10 @@ describe('RFC-212 AC-2 — demotion refreshes the actor (admin short-circuit + p
     await patchUser(db, admin.id, {
       access: { role: 'user', additionalPermissions: [], expectedRevision: 0 },
     })
-    await connections.revalidateAll('user-patched')
+    await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
+      userId: admin.id,
+      revision: 1,
+    })
     expect(conn.ws.data.actor.user.role).toBe('user')
     expect(conn.ws.data.actor.permissions.has('tasks:read:all')).toBe(false)
     expect(conn.closes).toEqual([{ code: WS_CLOSE_NOT_VISIBLE, reason: 'task-not-visible' }])
@@ -285,7 +296,7 @@ describe('RFC-212 AC-3 — revoked / disabled credentials close with 4401', () =
 
     const { userSessions } = tablesOf(db)
     await revokeSession(db, (await db.select().from(userSessions).limit(1))[0]!.id)
-    await connections.revalidateAll('session-revoked')
+    await connections.revalidateAll({ reason: 'session-revoked' })
     expect(conn.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-revoked' }])
   })
 
@@ -297,7 +308,8 @@ describe('RFC-212 AC-3 — revoked / disabled credentials close with 4401', () =
     connections.track(conn.ws)
 
     await disableUser(db, victim.id, Date.now(), admin.id)
-    await connections.revalidateAll('user-disabled')
+    // RFC-719: disabling revokes the user's sessions; identity-access labels that pass `sessions-revoked-bulk`.
+    await connections.revalidateAll({ reason: 'sessions-revoked-bulk' })
     expect(conn.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-revoked' }])
   })
 })
@@ -312,7 +324,7 @@ describe('RFC-324 —— 授权面变更要通知客户端让 ACL 判定失效',
     connections.track(aliceConn.ws)
     connections.track(bobConn.ws)
 
-    const stats = await connections.revalidateAll('resource-acl-changed')
+    const stats = await connections.revalidateAll(RESOURCE_ACL_REVALIDATION)
 
     expect(stats).toMatchObject({ scanned: 2, refreshed: 2, closedAuth: 0, closedGate: 0 })
     // 这一帧是「降档后不刷新页面也切只读」的唯一信号：重扫本身只回答「这条连接还能
@@ -331,7 +343,7 @@ describe('RFC-324 —— 授权面变更要通知客户端让 ACL 判定失效',
     const conn = fakeConn(alice.actor, alice.credential, { kind: 'workflows' })
     connections.track(conn.ws)
 
-    await connections.revalidateAll('task-members-changed')
+    await connections.revalidateAll(TASK_MEMBERS_REVALIDATION)
     expect(conn.sent).toEqual([])
   })
 })
@@ -353,7 +365,7 @@ describe('RFC-305 targeted authority refresh', () => {
       )
       .run(alice.id, 'scripts:author', bob.id, 1)
 
-    const stats = await connections.revalidateAll('authority-changed', Date.now(), {
+    const stats = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
       userId: alice.id,
       revision: 1,
     })
@@ -375,7 +387,7 @@ describe('RFC-305 targeted authority refresh', () => {
     db.$client
       .query("UPDATE users SET role = 'user', access_revision = 1 WHERE id = ?")
       .run(target.id)
-    const stats = await connections.revalidateAll('authority-changed', Date.now(), {
+    const stats = await connections.revalidateAll(AUTHORITY_REVALIDATION, Date.now(), {
       userId: target.id,
       revision: 1,
     })
@@ -412,7 +424,7 @@ describe('RFC-212 AC-4 — cache handling by channel kind', () => {
     conn.ws.data.visibilityCache.set('wf:stale', true)
     connections.track(conn.ws)
 
-    await connections.revalidateAll('resource-acl-changed')
+    await connections.revalidateAll(RESOURCE_ACL_REVALIDATION)
     expect(conn.ws.data.visibilityCache.size).toBe(0)
     expect(conn.closes).toEqual([])
   })
@@ -423,7 +435,7 @@ describe('RFC-212 AC-4 — cache handling by channel kind', () => {
     const conn = fakeConn(user.actor, user.credential, { kind: 'scheduled-tasks' })
     connections.track(conn.ws)
 
-    const stats = await connections.revalidateAll('resource-acl-changed')
+    const stats = await connections.revalidateAll(RESOURCE_ACL_REVALIDATION)
     expect(conn.closes).toEqual([])
     expect(stats.refreshed).toBe(1)
     // Cache stays empty (nothing to clear) — the actor is what got refreshed.
@@ -440,7 +452,7 @@ describe('RFC-212 AC-8 — revalidation does not write last_used_at', () => {
     const { userSessions } = tablesOf(db)
     const before = (await db.select().from(userSessions).limit(1))[0]!.lastUsedAt
 
-    await connections.revalidateAll('resource-acl-changed', before + 60_000)
+    await connections.revalidateAll(RESOURCE_ACL_REVALIDATION, before + 60_000)
     expect((await db.select().from(userSessions).limit(1))[0]!.lastUsedAt).toBe(before)
   })
 })
@@ -494,19 +506,19 @@ describe('RFC-212 T6 — write-surface ratchet', () => {
         file: 'bootstrap/daemonApplication.ts',
         marker: /export async function composeDaemonApplication</,
         reason: 'resource-acl-changed',
-        call: "realtimeRevalidation.revoked('resource-acl-changed')",
+        call: 'realtimeRevalidation.revoked(RESOURCE_ACL_REVALIDATION)',
       },
       {
         file: 'bootstrap/daemonApplication.ts',
         marker: /export async function composeDaemonApplication</,
         reason: 'task-members-changed',
-        call: "realtimeRevalidation.revokedAndWait('task-members-changed')",
+        call: 'realtimeRevalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION)',
       },
       {
         file: 'bootstrap/daemonModules/scheduledTasks.ts',
         marker: /export function composeDaemonScheduledTaskModules\(/,
         reason: 'resource-acl-changed',
-        call: "input.revalidation.revoked('resource-acl-changed')",
+        call: 'input.revalidation.revoked(RESOURCE_ACL_REVALIDATION)',
       },
     ]
     const offenders: string[] = []

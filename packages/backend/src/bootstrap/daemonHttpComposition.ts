@@ -1,6 +1,7 @@
 import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/composition'
 import { composeTaskExecutionParticipantBindings } from './crossContextClosure'
 import { composeMcpToolSurface } from './mcpToolContributions'
+import { TASK_OPERATION_REFS } from '@/modules/task-execution/composition/mcp'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { ApplicationWork } from '@/platform/contracts/applicationWork'
@@ -556,7 +557,11 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         identityAccess: identityAccess.diagnostics,
         database: core.healthDatabase,
       }),
-      documentation: Object.freeze({ configuration }),
+      // RFC-719: the docs' REST example is task-execution's task list route (the owner's ref, not a platform literal).
+      documentation: Object.freeze({
+        configuration,
+        restExamplePath: TASK_OPERATION_REFS.taskList.path,
+      }),
       webhookIngress: composeWebhookIngressTransport({
         crewStationEvents: integrationModules.crewStationEvents,
         webhookIngressPersistence: integrationModules.webhookIngressPersistence,

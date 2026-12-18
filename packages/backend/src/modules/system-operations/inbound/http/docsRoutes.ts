@@ -30,6 +30,11 @@ import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
 
 export interface DocumentationRouteDependencies {
   readonly configuration: ApplicationConfigurationQueries
+  /**
+   * RFC-719: the path of the REST call the `curl` snippet shows. Its route's owner hands it in through the composition
+   * root (today task-execution's task list), so the documentation names no business route of its own.
+   */
+  readonly restExamplePath: string
 }
 
 export function mountDocsRoutes(app: Hono, deps: DocumentationRouteDependencies): void {
@@ -48,7 +53,7 @@ export function mountDocsRoutes(app: Hono, deps: DocumentationRouteDependencies)
       const actor = requestPrincipalOf<Actor>(c)
       return c.json({
         ...buildApiDocs(actor.user.role, actor.permissions),
-        snippets: clientSnippets(await publicOriginOf(c, deps.configuration)),
+        snippets: clientSnippets(await publicOriginOf(c, deps.configuration), deps.restExamplePath),
       })
     },
   )

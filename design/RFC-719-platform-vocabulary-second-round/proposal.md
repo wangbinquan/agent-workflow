@@ -1,7 +1,7 @@
 # RFC-719 platform 去业务词汇第二轮（第一步）：platform 侧与可判定的退出门（RFC-294 S21）
 
 - **状态**：Draft（2026-12-18）。调研完成（只读 subagent，origin/main `70348108`；读码与实测分开标注，SQLite）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
-  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0，记录见 design §6）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S21（[review-2026-12-09](../RFC-294-backend-layered-target-architecture/review-2026-12-09.md) F41 / R28）。
   来源是 S18 各步 design §3 的余项：[RFC-670](../RFC-670-route-declared-operation-ids/proposal.md)（兼容 id、development-automation 的操作引用）、[RFC-671](../RFC-671-tasks-list-topic-websocket-exit/proposal.md)（撤销原因、员工案例受众）、
   [RFC-672](../RFC-672-mcp-tools-owner-contributions/proposal.md)（apiDocs 的 `tasks`、development-automation 的 MCP 工具）。S21 的第二步（员工案例成员归 digital-employee）另立 RFC-720。
@@ -15,7 +15,7 @@
 - **23 个兼容操作 id 的前缀不是它的路由 owner**：13 个 `collaboration.*` 分属 task-execution（8 个工作组房间）与 knowledge-evolution（5 个融合）；5 个 `scheduled-task.*`（integration）与 5 个 `capability-catalog.*`（code-capability）前缀与模块名不同。
   这些 id 只在进程内的操作目录里出现——不在 MCP 输出、API 文档、审计行、错误响应、持久化数据或前端里（实测）。
 - **S21 写下的退出门不可判定**：“platform 不出现资源种类与业务原因的字面量”——platform 全目录有 135 个文件含业务词，约八成是冻结的迁移历史与 schema 合同（实测）；RFC-294 design §12 已写明 S21 的字面量检查只覆盖列出的泄漏形态。
-  在 S21 点名的三个目录（`platform/operations`、`platform/websocket`、`platform/mcp`）里，原型守卫恰好找到 20 处，正是上面几项，零误报（实测）。
+  在 S21 点名的三个目录（`platform/operations`、`platform/websocket`、`platform/mcp`）里，原型守卫恰好找到 17 处（另有 3 处传输自己的 `authority-changed`，允许），正是上面几项，零误报（实测）。
 
 ## 2. 目标
 

@@ -15,7 +15,7 @@ import type { Actor } from '../../application/ports/actor'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import type { GraphDevelopment } from '../../composition/graphDevelopment'
+import type { GraphDesignRouteHandle } from '../../application/ports/graphDesignRoutes'
 import { GRAPH_DESIGN_OPERATION_REFS } from './operationRefs'
 
 const id = z.string().min(1).check(utf16MaxLength(200)),
@@ -23,12 +23,12 @@ const id = z.string().min(1).check(utf16MaxLength(200)),
 async function body<T extends z.ZodType>(context: Context, schema: T): Promise<z.infer<T>> {
   const parsed = schema.safeParse(await context.req.json())
   if (!parsed.success) throw new ValidationError('graph-request-invalid', parsed.error.message)
-  return parsed.data as z.infer<T>
+  return parsed.data
 }
 /** Transport only; Case visibility and operation rights use the existing Case owner. */
 export function mountGraphDesignRoutes(
   app: Hono,
-  graph: GraphDevelopment,
+  graph: GraphDesignRouteHandle,
   access: {
     authorize(actor: Actor, caseId: string, edit: boolean): Promise<unknown>
   },

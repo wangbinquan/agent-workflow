@@ -36,6 +36,7 @@ import type {
 } from '@/modules/identity-access/public/participants'
 import { createLogger } from '@/platform/logging/logger'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
+import { TASK_MEMBERS_REVALIDATION } from '@/modules/collaboration/composition'
 import type { WsConnectionData } from '@/platform/websocket/registry'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 
@@ -242,7 +243,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
     connections.track(connection())
     connections.track(connection())
 
-    await expect(connections.revalidateAll('task-members-changed')).resolves.toEqual({
+    await expect(connections.revalidateAll(TASK_MEMBERS_REVALIDATION)).resolves.toEqual({
       scanned: 2,
       closedAuth: 0,
       closedGate: 0,

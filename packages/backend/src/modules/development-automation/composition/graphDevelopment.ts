@@ -41,7 +41,7 @@ import {
   GRAPH_CONTEXT_TYPE,
   GRAPH_EMPLOYEE_TYPE,
 } from '../application/graph-development/employeeType'
-import { mountGraphDesignRoutes } from '../infrastructure/http/graphDesignRoutes'
+import { mountGraphDesignRoutes } from '../inbound/http/graphDesignRoutes'
 import type { Hono } from 'hono'
 import type { Actor } from '../application/ports/actor'
 import { createEmployeeWorkspacePersistence } from '../infrastructure/employeeWorkspacePersistence'

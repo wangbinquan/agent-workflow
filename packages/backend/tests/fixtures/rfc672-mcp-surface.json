@@ -1,5 +1,5 @@
 {
-  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named",
+  "recordedAt": "71c91498 (HEAD before RFC-672), stub transport, full permission set unless named; RFC-719 re-recorded the dispatch rows of the 13 tools whose operation ids it renamed and projection.tools (the projections carry the ids)",
   "tools": [
     {
       "name": "launch_task",
@@ -101,7 +101,7 @@
       "name": "list_pending_gates",
       "owner": "collaboration",
       "list": "87e9544c641aa268f6524d008bd638e076d528cb99c8bc17a9034fb46bf42a1a",
-      "dispatch": "f778281f24ed2aa9a2416dc83e1bb1150cb47bd48fe01b6797a3186da6966730"
+      "dispatch": "efa648f252569c64742b1af35c02f4700e68b6555637da66f0633cd4b748ce26"
     },
     {
       "name": "get_clarify_session",
@@ -173,73 +173,73 @@
       "name": "get_workgroup_room",
       "owner": "task-execution",
       "list": "47f5cd94e6d253cdead81b22ae1f62079b6e5ab5795de8536c3e3bfa6df9dfd6",
-      "dispatch": "5783346f802a6f5b904f928597d12c78f57b3d02bebe84f0c149aa7543408f6a"
+      "dispatch": "304f5056ff6380515c3525b3d5d0af3e0ff59a51ffa2384c32845faf54b6b78e"
     },
     {
       "name": "post_workgroup_message",
       "owner": "task-execution",
       "list": "8786ff74ae5b81ecfb177ee1276e446d8a9f0001d383dfacf436db3ee82ee04b",
-      "dispatch": "0fd2d60e0915f6e98b43a79438233032a97825c47abc4eeeb663dc12f0c0582c"
+      "dispatch": "c76e4f16275c78f826cb85bd4c8069b30529f896f1ecd69650821aafca0b2df9"
     },
     {
       "name": "confirm_workgroup_step",
       "owner": "task-execution",
       "list": "cbeded5c4b0cfc7e78998e25769a928089c49e4efd2d022a12355371809c1bc7",
-      "dispatch": "32bc6df7614975b35f20ce0ec1ddb1c7e7ee41249d5e607fd2cd681803b1df15"
+      "dispatch": "65fc4b07cdad758262bd48984226ca91babccd514e54ead49d7ff02cae193feb"
     },
     {
       "name": "confirm_workgroup_dynamic_workflow",
       "owner": "task-execution",
       "list": "f7169f720782dc8c2714aa6f88fbe8b3d40e3da322124f9fe751efd531646142",
-      "dispatch": "3e1d9a5092fd590f1637ea5fa8659861c06773be55b83ec14749f4a7d99096cb"
+      "dispatch": "8085b23c4a5f379a5831fd0b1fb7421e9d3c575f370357d04c53d5791b2e7e20"
     },
     {
       "name": "save_workgroup_dynamic_workflow",
       "owner": "task-execution",
       "list": "993f128ff84c5a4b34d8edd6e4fb4f25e3da792661cfa9369cb9af064839ef4a",
-      "dispatch": "4c157c4e85dc3f760cbe7f0f8ab4b44f4174ab2f0a87ffa0c57344d90027b6ae"
+      "dispatch": "a302906b643eaa6cfa68c94abcb9d8d6655a602baaddf3a963582d263d3d6a48"
     },
     {
       "name": "deliver_workgroup_assignment",
       "owner": "task-execution",
       "list": "7aa3313d834b4c892bf5564bdd054e4ebbdd71b000ac432e8910ae18ca449c3b",
-      "dispatch": "a988a81b43fd2ba89f716d50170064bc491ee934aee3be8a613ddf376314bf05"
+      "dispatch": "b8a5cd275ab7ef706f9da88fd37e5f4061807f30374b5c3d981cbe3b8f454205"
     },
     {
       "name": "cancel_workgroup_assignment",
       "owner": "task-execution",
       "list": "eadb1987f292b9d17881fd8e7438a84a4837cc07fafd1139ce7427f2a9f587be",
-      "dispatch": "b256891dbcb0deb5594859f3a49d3f24c4b272089b4b8a6170b39806773b55e4"
+      "dispatch": "6bef33ff973f917dadb0fe99c01eb85cf7e7243e0926abff9a92477a5a01a74b"
     },
     {
       "name": "list_fusions",
       "owner": "knowledge-evolution",
       "list": "c1c1d9ab2b1dd7b8c66600d481ef8421cfbb29b2570844c5d68494a9af9fc0a2",
-      "dispatch": "1c07e8ff24bd34107f668072ddc3b2315ca767f89167139b8fabd4b3a74e3fb2"
+      "dispatch": "db51254151d95ecd7d5bcd3af6807bf012ff63ac9b5fcfeb7882b9b5d57cf918"
     },
     {
       "name": "get_fusion",
       "owner": "knowledge-evolution",
       "list": "2d30b0fe30b77bf61128a2529fc55d858d3eaa8fe8ff534e2a72273d52d60e11",
-      "dispatch": "444f52835980939b89944d4fa3a12f3f6fe63c738fa0eccfe462882997f876f0"
+      "dispatch": "44ea59b6b3f4996eaf0f1b50e8eadcb385c688aef8512d1a4a48c63d2a345357"
     },
     {
       "name": "approve_fusion",
       "owner": "knowledge-evolution",
       "list": "47703732213815a61b797ca6c76650680c3758d6e822bf633cd87027dc49c1f8",
-      "dispatch": "6b9679e85852c0b1a695e4990cd9dbf88790416043a2694b17e1b18d5e773901"
+      "dispatch": "a1411b1afa1fdf27b0d511d6d01ea1271e1f27896e2c48f3369613a26a83474f"
     },
     {
       "name": "reject_fusion",
       "owner": "knowledge-evolution",
       "list": "d4be439f7c6586ffee432fac0a570329398b5c84bb905d74642d65d05a8cec82",
-      "dispatch": "11074cff6ff90fd0f1cb78a43696385cc325cbabe9bd511497a6506ec52d46c2"
+      "dispatch": "0955881da98d372ad7171c800aa1f1df0a23062a064e187b7ebed5ecac5334f9"
     },
     {
       "name": "cancel_fusion",
       "owner": "knowledge-evolution",
       "list": "02b7bb770a6f1357765af7cf4f0ef62f0ba099cc950c99b81d1d6ac8b6fe3b66",
-      "dispatch": "42a955e06b0bf6609fdc2887225b4e56fcdb9bbf21fbfd6a76b65f34d392a0ef"
+      "dispatch": "8cf1d6a3b6094c97c98a0c918ff22f63508aedbebf4f256539fbaa82b4efce93"
     },
     {
       "name": "list_reviews",
@@ -645,7 +645,7 @@
     }
   },
   "projection": {
-    "tools": "b00c59d9442029337f650d8a8a2dc54d50a49b176d45cfd26c07116a41ab18d5",
+    "tools": "3a2dea7c03129108fdab0098c8c412af71d3385e2af1598699e4a027c6dc0146",
     "resources": "78a7acede960b3f431fcf8e1277c7d97b388f3fcf6695ba0582ccb8175641687"
   }
 }

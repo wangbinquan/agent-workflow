@@ -2,7 +2,9 @@ import { initializeClarifyHistory } from '@/modules/collaboration/composition/cl
 import {
   composeTaskRecoveryHumanGateFacts,
   createTaskDeletionCollaborationParticipantInTx,
+  TASK_MEMBERS_REVALIDATION,
 } from '@/modules/collaboration/composition'
+import { RESOURCE_ACL_REVALIDATION } from '@/modules/resource-catalog/composition/resourceAcl'
 import { createHistoryRestrictionBindings } from './historyRestrictions'
 import {
   readActiveEpochInstallation,
@@ -471,7 +473,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     appHome: input.appHome,
     secretBox: input.secretBox,
     realtimePolicy,
-    onCredentialRevoked: (reason) => realtimeRevalidation.revoked(reason),
+    // RFC-719: identity-access's revocation labels are the triggers' log labels (no control frame).
+    onCredentialRevoked: (reason) => realtimeRevalidation.revoked({ reason }),
     identityEvents: {
       authorityRevisionChanged({ userId, revision, onFailure }) {
         realtimeRevalidation.authorityChanged(userId, revision, onFailure)
@@ -550,7 +553,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     },
     mcpProbe,
     mcpOperationCoordinator,
-    aclChangeNotice: { aclChanged: () => realtimeRevalidation.revoked('resource-acl-changed') },
+    aclChangeNotice: { aclChanged: () => realtimeRevalidation.revoked(RESOURCE_ACL_REVALIDATION) },
     realtime: { workflows: realtimeTopics.workflows, workgroups: realtimeTopics.workgroups },
   })
   const {
@@ -616,7 +619,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     historyRestrictions: nodeRunHistoryRestrictions,
     terminalWorkspacePrune,
     taskMembershipRealtime: {
-      membersChanged: () => realtimeRevalidation.revokedAndWait('task-members-changed'),
+      membersChanged: () => realtimeRevalidation.revokedAndWait(TASK_MEMBERS_REVALIDATION),
       // RFC-671: after the awaited revalidation, the task list hears the change (before ∪ after audience beside it).
       announceMembersChanged: (taskId, visibleUserIds) =>
         realtimeTopics.tasksList.publish(

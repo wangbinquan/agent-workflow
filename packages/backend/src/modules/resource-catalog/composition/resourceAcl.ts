@@ -3,6 +3,7 @@ import type {
   ResourceAccess,
   ResourceAcl,
   UpdateResourceAclBody,
+  WsControlMessage,
 } from '@agent-workflow/shared'
 import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -194,6 +195,22 @@ export function getResourceAcl(
 ): Promise<ResourceAcl> {
   return aclApplicationFor(db, accounts).getResourceAcl(actor, type, row)
 }
+
+/**
+ * RFC-719 (RFC-294 S21) — the WebSocket revalidation a committed ACL write triggers; bootstrap binds every
+ * `ResourceAclChangeNotice` (and integration's schedule ACL writes, which use this module's grant rows) to it. Live
+ * connections are re-resolved under the label `resource-acl-changed`, and every one that survives is told its ACL
+ * verdicts are stale (`resource-acl.changed`, RFC-324). An undelivered frame is ignored: the client re-reads on
+ * reconnect, and closing the socket would cost more than one late read-only state. A plain structural value: this
+ * module takes nothing from `platform/websocket` (RFC-649 ②).
+ */
+export const RESOURCE_ACL_REVALIDATION = Object.freeze({
+  reason: 'resource-acl-changed',
+  notice: Object.freeze({
+    frame: (): WsControlMessage => ({ type: 'resource-acl.changed' }),
+    undelivered: 'ignore' as const,
+  }),
+})
 
 export interface ResourceAclWriteEffects {
   readonly afterCommit?: (db: PersistenceDb) => void

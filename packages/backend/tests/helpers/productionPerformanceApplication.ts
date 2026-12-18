@@ -292,6 +292,8 @@ export async function createProductionPerformanceApplication(
       wellKnown: (app) =>
         mountWellKnownRoutes(app, {
           configuration: composeFileApplicationConfigurationQueries(configPath),
+          // RFC-719: the docs' REST example path rides on the same dependencies; discovery does not read it.
+          restExamplePath: '/api/tasks',
         }),
       webhookIngress: (app) =>
         mountWebhookIngressRoutes(

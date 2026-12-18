@@ -6,6 +6,7 @@ import { createForeignResourceGrantRows } from '@/modules/resource-catalog/compo
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { assertWorkflowSnapshotLaunchable } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'
+import { RESOURCE_ACL_REVALIDATION } from '@/modules/resource-catalog/composition/resourceAcl'
 
 /** RFC-381: save and dispatch admission use the same candidate-aware launch gate. */
 export function composeDaemonScheduledTaskModules(input: {
@@ -36,7 +37,8 @@ export function composeDaemonScheduledTaskModules(input: {
       ) => assertWorkflowSnapshotLaunchable(input.db, workflow),
       assertAgentIntegrity: input.assertAgentIntegrity,
     }),
-    resourceAclChanged: () => input.revalidation.revoked('resource-acl-changed'),
+    // RFC-719: a schedule ACL write uses Resource Catalog's grant rows, so it triggers Resource Catalog's revalidation.
+    resourceAclChanged: () => input.revalidation.revoked(RESOURCE_ACL_REVALIDATION),
     realtime: input.realtime,
   })
   return Object.freeze({ resourceSnapshots, scheduledTaskRuntime })

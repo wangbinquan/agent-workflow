@@ -4,4 +4,5 @@
 // here from resource-catalog with the room.
 export { createTaskExecutionMcpTools } from '../inbound/mcp/taskTools'
 export { WORKGROUP_ROOM_MCP_TOOLS } from '../inbound/mcp/workgroupRoomTools'
-export { WORKGROUP_TASK_OPERATION_REFS } from '../inbound/http/operationRefs'
+// RFC-719: and the task refs — the composition root takes the task list's path as the API docs' REST example.
+export { TASK_OPERATION_REFS, WORKGROUP_TASK_OPERATION_REFS } from '../inbound/http/operationRefs'

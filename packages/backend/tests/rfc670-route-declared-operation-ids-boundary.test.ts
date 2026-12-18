@@ -8,8 +8,8 @@
 // 锁五件事：
 // ① 归属（AST，覆盖 `packages/backend/src` 全部源文件）：下面冻结的 75 行（路由文件、方法、路径、id）各由恰一条
 //    `registerRoute` 元数据经 `operation` 声明，引用解析到的 id / 方法 / 路径与元数据逐字相同；没有别的路由元数据带引用。
-// ② 引用文件：`httpOperationRef(` 只在 9 个 owner 引用文件里调用（各在 owner 的入站目录，development-automation 在路由所在的
-//    `infrastructure/http`），每个引用恰被一条路由用到，路由文件只从同目录的 `./operationRefs` 取引用。
+// ② 引用文件：`httpOperationRef(` 只在 9 个 owner 引用文件里调用（各在 owner 的入站目录；RFC-719 起 development-automation
+//    也在 `inbound/http`，`infrastructure/http` 不再允许），每个引用恰被一条路由用到，路由文件只从同目录的 `./operationRefs` 取引用。
 // ③ 加载顺序（真实挂载 14 个路由文件，桩依赖）：先挂路由再声明绑定表、先声明绑定表再挂路由，操作目录逐项相同，且 75 个
 //    声明为 `compatibility`、kind 随方法；构造引用不写目录。
 // ④ 负对照：引用与元数据方法 / 路径不符抛 RouteMetaError；路由已绑别的 id、id 已绑别的路由抛 OperationCatalogError；
@@ -18,6 +18,9 @@
 // ⑤ 绑定表的 75 个兼容声明与冻结名单逐字相同；MCP 工具引用的兼容 id 都在名单里（工具分派不变）。
 //
 // 覆盖范围（C12）：①② 扫 `packages/backend/src` 全部 `.ts`；③④ 只挂下面 14 个路由文件，不建数据库。
+//
+// RFC-719（S21 第一步）：13 个跨 owner 的 `collaboration.*` 兼容 id 改为其 owner 的前缀（工作组房间 8 个 → `task-execution.*`，
+// 融合 5 个 → `knowledge-evolution.*`，名字其余部分不变；下面冻结的行只改这 13 个 id），前缀归属由 RFC-719 守卫的前缀登记表锁定。
 //
 // RFC-672（S18 第三步之二）删了绑定表：MCP 工具与资源 kind 由 owner 在 `inbound/mcp/` 定义、取同模块的引用，bootstrap 汇总。
 // 本守卫随之改三处：② 的“只从同目录取引用”只管路由文件（`*Routes.ts`），MCP 贡献文件与 bootstrap 的取用由 RFC-672 守卫管；
@@ -57,7 +60,7 @@ import { mountRepoGroupRoutes } from '@/modules/source-control/inbound/http/repo
 import { mountScheduledTaskRoutes } from '@/modules/integration/inbound/http/scheduledTaskRoutes'
 import { mountCapabilityTemplateRoutes } from '@/modules/code-capability/inbound/http/capabilityTemplateRoutes'
 import { mountMemoryRoutes } from '@/modules/memory/inbound/http/memoryRoutes'
-import { mountGraphDesignRoutes } from '@/modules/development-automation/infrastructure/http/graphDesignRoutes'
+import { mountGraphDesignRoutes } from '@/modules/development-automation/inbound/http/graphDesignRoutes'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const srcRelative = (path: string): string => relative(SRC, path).replaceAll('\\', '/')
@@ -67,7 +70,8 @@ const REVIEWS = 'modules/collaboration/inbound/http/reviewRoutes.ts'
 const CLARIFY = 'modules/collaboration/inbound/http/clarifyRoutes.ts'
 const QUESTIONS = 'modules/collaboration/inbound/http/taskQuestionRoutes.ts'
 const DIRECTIVES = 'modules/collaboration/inbound/http/taskClarifyDirectiveRoutes.ts'
-// RFC-678: the workgroup task routes moved with the room into task-execution (ids unchanged, `collaboration.` prefix kept).
+// RFC-678: the workgroup task routes moved with the room into task-execution (ids unchanged then); RFC-719 gave their
+// ids task-execution's prefix.
 const WORKGROUP_TASKS = 'modules/task-execution/inbound/http/workgroupTaskRoutes.ts'
 const FUSIONS = 'modules/knowledge-evolution/inbound/fusionRoutes.ts'
 const REPOS = 'modules/source-control/inbound/http/repoRoutes.ts'
@@ -76,9 +80,12 @@ const REPO_GROUPS = 'modules/source-control/inbound/http/repoGroupRoutes.ts'
 const SCHEDULES = 'modules/integration/inbound/http/scheduledTaskRoutes.ts'
 const TEMPLATES = 'modules/code-capability/inbound/http/capabilityTemplateRoutes.ts'
 const MEMORIES = 'modules/memory/inbound/http/memoryRoutes.ts'
-const GRAPH_DESIGNS = 'modules/development-automation/infrastructure/http/graphDesignRoutes.ts'
+const GRAPH_DESIGNS = 'modules/development-automation/inbound/http/graphDesignRoutes.ts'
 
-/** The 75 compatibility operations: route file, method, path, id — byte-identical to HEAD `f431a338`'s binding table. */
+/**
+ * The 75 compatibility operations: route file, method, path, id — byte-identical to HEAD `f431a338`'s binding table
+ * but for the 13 ids RFC-719 gave their owners' prefix (`collaboration.*` → `task-execution.*` / `knowledge-evolution.*`).
+ */
 const COMPATIBILITY_OPERATIONS: ReadonlyArray<readonly [string, string, string, string]> = [
   [TASKS, 'POST', '/api/tasks', 'task-execution.launch-task.v1'],
   [TASKS, 'GET', '/api/tasks/:id', 'task-execution.get-task.v1'],
@@ -175,55 +182,55 @@ const COMPATIBILITY_OPERATIONS: ReadonlyArray<readonly [string, string, string, 
     WORKGROUP_TASKS,
     'GET',
     '/api/workgroup-tasks/pending',
-    'collaboration.list-pending-workgroups.v1',
+    'task-execution.list-pending-workgroups.v1',
   ],
   [
     WORKGROUP_TASKS,
     'GET',
     '/api/workgroup-tasks/:taskId/room',
-    'collaboration.get-workgroup-room.v1',
+    'task-execution.get-workgroup-room.v1',
   ],
   [
     WORKGROUP_TASKS,
     'POST',
     '/api/workgroup-tasks/:taskId/messages',
-    'collaboration.post-workgroup-message.v1',
+    'task-execution.post-workgroup-message.v1',
   ],
   [
     WORKGROUP_TASKS,
     'POST',
     '/api/workgroup-tasks/:taskId/confirm',
-    'collaboration.confirm-workgroup-step.v1',
+    'task-execution.confirm-workgroup-step.v1',
   ],
   [
     WORKGROUP_TASKS,
     'POST',
     '/api/workgroup-tasks/:taskId/dw-confirm',
-    'collaboration.confirm-dynamic-workflow.v1',
+    'task-execution.confirm-dynamic-workflow.v1',
   ],
   [
     WORKGROUP_TASKS,
     'POST',
     '/api/workgroup-tasks/:taskId/dw-save-as-workflow',
-    'collaboration.save-dynamic-workflow.v1',
+    'task-execution.save-dynamic-workflow.v1',
   ],
   [
     WORKGROUP_TASKS,
     'POST',
     '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
-    'collaboration.deliver-workgroup-assignment.v1',
+    'task-execution.deliver-workgroup-assignment.v1',
   ],
   [
     WORKGROUP_TASKS,
     'POST',
     '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
-    'collaboration.cancel-workgroup-assignment.v1',
+    'task-execution.cancel-workgroup-assignment.v1',
   ],
-  [FUSIONS, 'GET', '/api/fusions', 'collaboration.list-fusions.v1'],
-  [FUSIONS, 'GET', '/api/fusions/:id', 'collaboration.get-fusion.v1'],
-  [FUSIONS, 'POST', '/api/fusions/:id/approve', 'collaboration.approve-fusion.v1'],
-  [FUSIONS, 'POST', '/api/fusions/:id/reject', 'collaboration.reject-fusion.v1'],
-  [FUSIONS, 'POST', '/api/fusions/:id/cancel', 'collaboration.cancel-fusion.v1'],
+  [FUSIONS, 'GET', '/api/fusions', 'knowledge-evolution.list-fusions.v1'],
+  [FUSIONS, 'GET', '/api/fusions/:id', 'knowledge-evolution.get-fusion.v1'],
+  [FUSIONS, 'POST', '/api/fusions/:id/approve', 'knowledge-evolution.approve-fusion.v1'],
+  [FUSIONS, 'POST', '/api/fusions/:id/reject', 'knowledge-evolution.reject-fusion.v1'],
+  [FUSIONS, 'POST', '/api/fusions/:id/cancel', 'knowledge-evolution.cancel-fusion.v1'],
   [REPOS, 'GET', '/api/repos/refs', 'source-control.list-repo-refs.v1'],
   [CACHED_REPOS, 'GET', '/api/cached-repos', 'source-control.list-cached-repos.v1'],
   [CACHED_REPOS, 'POST', '/api/cached-repos/batch-import', 'source-control.import-cached-repos.v1'],
@@ -282,11 +289,11 @@ const COMPATIBILITY_OPERATIONS: ReadonlyArray<readonly [string, string, string, 
   ],
 ]
 
-/** The 9 owner ref files: the owner's inbound directory, or next to development-automation's infrastructure/http route. */
+/** The 9 owner ref files, each in its owner's inbound directory (RFC-719 moved development-automation's there). */
 const REF_FILES = [
   'modules/code-capability/inbound/http/operationRefs.ts',
   'modules/collaboration/inbound/http/operationRefs.ts',
-  'modules/development-automation/infrastructure/http/operationRefs.ts',
+  'modules/development-automation/inbound/http/operationRefs.ts',
   'modules/integration/inbound/http/operationRefs.ts',
   'modules/knowledge-evolution/inbound/operationRefs.ts',
   'modules/memory/inbound/http/operationRefs.ts',
@@ -298,8 +305,7 @@ const REF_FILES = [
 /** RFC-672: the 30 descriptor-backed catalog operations (six kinds × five verbs) Resource Catalog's MCP kinds bind. */
 const DESCRIPTOR_REF = /^(?:agent|skill|mcp|plugin|workflow|workgroup)-catalog\.[a-z-]+\.v1$/
 
-const ALLOWED_REF_FILE =
-  /^modules\/[a-z0-9-]+\/(?:inbound\/(?:http\/)?|infrastructure\/http\/)operationRefs\.ts$/
+const ALLOWED_REF_FILE = /^modules\/[a-z0-9-]+\/inbound\/(?:http\/)?operationRefs\.ts$/
 
 // ---------------------------------------------------------------------------
 // ①② source facts (AST)

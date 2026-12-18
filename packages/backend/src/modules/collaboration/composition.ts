@@ -119,6 +119,15 @@ import {
 import { createTaskMembershipStore } from './infrastructure/taskMembershipStore'
 import { createTaskReviewMutationLock } from './infrastructure/reviewMutationLock'
 
+/**
+ * RFC-719 (RFC-294 S21) — the WebSocket revalidation a committed membership change triggers; bootstrap binds
+ * `TaskMembershipRealtimeRevalidation.membersChanged` to the connections' awaited pass with it. Live connections are
+ * re-resolved under the label `task-members-changed` and their channel gates re-run; nobody is sent a control frame (the
+ * task list hears the change through `announceMembersChanged`). A plain structural value: this module takes nothing
+ * from `platform/websocket` (RFC-649 ②).
+ */
+export const TASK_MEMBERS_REVALIDATION = Object.freeze({ reason: 'task-members-changed' })
+
 export function composeTaskMembershipOperations(
   db: PersistenceDb,
   policy: CollaborationTaskRolePolicy,

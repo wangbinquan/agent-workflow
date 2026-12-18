@@ -753,65 +753,71 @@ describe('RFC-678 ⑤ the wiring', () => {
 // ⑥ operation refs and route metadata, as at HEAD
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The eight refs at HEAD d661055b (resource-catalog's `inbound/http/operationRefs.ts`): key, id, method, path. */
+/**
+ * The eight refs at HEAD d661055b (resource-catalog's `inbound/http/operationRefs.ts`): key, id, method, path — with
+ * RFC-719's ids (`collaboration.*` → `task-execution.*`, the rest of each name unchanged).
+ */
 const HEAD_REFS = [
   [
     'workgroupPendingList',
-    'collaboration.list-pending-workgroups.v1',
+    'task-execution.list-pending-workgroups.v1',
     'GET',
     '/api/workgroup-tasks/pending',
   ],
   [
     'workgroupRoomGet',
-    'collaboration.get-workgroup-room.v1',
+    'task-execution.get-workgroup-room.v1',
     'GET',
     '/api/workgroup-tasks/:taskId/room',
   ],
   [
     'workgroupMessagePost',
-    'collaboration.post-workgroup-message.v1',
+    'task-execution.post-workgroup-message.v1',
     'POST',
     '/api/workgroup-tasks/:taskId/messages',
   ],
   [
     'workgroupStepConfirm',
-    'collaboration.confirm-workgroup-step.v1',
+    'task-execution.confirm-workgroup-step.v1',
     'POST',
     '/api/workgroup-tasks/:taskId/confirm',
   ],
   [
     'workgroupDynamicWorkflowConfirm',
-    'collaboration.confirm-dynamic-workflow.v1',
+    'task-execution.confirm-dynamic-workflow.v1',
     'POST',
     '/api/workgroup-tasks/:taskId/dw-confirm',
   ],
   [
     'workgroupDynamicWorkflowSave',
-    'collaboration.save-dynamic-workflow.v1',
+    'task-execution.save-dynamic-workflow.v1',
     'POST',
     '/api/workgroup-tasks/:taskId/dw-save-as-workflow',
   ],
   [
     'workgroupAssignmentDeliver',
-    'collaboration.deliver-workgroup-assignment.v1',
+    'task-execution.deliver-workgroup-assignment.v1',
     'POST',
     '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
   ],
   [
     'workgroupAssignmentCancel',
-    'collaboration.cancel-workgroup-assignment.v1',
+    'task-execution.cancel-workgroup-assignment.v1',
     'POST',
     '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
   ],
 ] as const
 
-/** The ten routes' metadata at HEAD d661055b (`allRouteMeta()` of the composed application, sorted by method and path). */
+/**
+ * The ten routes' metadata at HEAD d661055b (`allRouteMeta()` of the composed application, sorted by method and path),
+ * with RFC-719's operation ids.
+ */
 const HEAD_ROUTES = [
   {
     method: 'GET',
     path: '/api/workgroup-tasks/:taskId/room',
     operation: {
-      id: 'collaboration.get-workgroup-room.v1',
+      id: 'task-execution.get-workgroup-room.v1',
       method: 'GET',
       path: '/api/workgroup-tasks/:taskId/room',
     },
@@ -823,7 +829,7 @@ const HEAD_ROUTES = [
     method: 'GET',
     path: '/api/workgroup-tasks/pending',
     operation: {
-      id: 'collaboration.list-pending-workgroups.v1',
+      id: 'task-execution.list-pending-workgroups.v1',
       method: 'GET',
       path: '/api/workgroup-tasks/pending',
     },
@@ -842,7 +848,7 @@ const HEAD_ROUTES = [
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
     operation: {
-      id: 'collaboration.cancel-workgroup-assignment.v1',
+      id: 'task-execution.cancel-workgroup-assignment.v1',
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
     },
@@ -859,7 +865,7 @@ const HEAD_ROUTES = [
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
     operation: {
-      id: 'collaboration.deliver-workgroup-assignment.v1',
+      id: 'task-execution.deliver-workgroup-assignment.v1',
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
     },
@@ -876,7 +882,7 @@ const HEAD_ROUTES = [
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/confirm',
     operation: {
-      id: 'collaboration.confirm-workgroup-step.v1',
+      id: 'task-execution.confirm-workgroup-step.v1',
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/confirm',
     },
@@ -894,7 +900,7 @@ const HEAD_ROUTES = [
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/dw-confirm',
     operation: {
-      id: 'collaboration.confirm-dynamic-workflow.v1',
+      id: 'task-execution.confirm-dynamic-workflow.v1',
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/dw-confirm',
     },
@@ -912,7 +918,7 @@ const HEAD_ROUTES = [
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/dw-save-as-workflow',
     operation: {
-      id: 'collaboration.save-dynamic-workflow.v1',
+      id: 'task-execution.save-dynamic-workflow.v1',
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/dw-save-as-workflow',
     },
@@ -924,7 +930,7 @@ const HEAD_ROUTES = [
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/messages',
     operation: {
-      id: 'collaboration.post-workgroup-message.v1',
+      id: 'task-execution.post-workgroup-message.v1',
       method: 'POST',
       path: '/api/workgroup-tasks/:taskId/messages',
     },
@@ -957,7 +963,7 @@ describe('RFC-678 ⑥ the eight operation refs and the ten routes, as at HEAD', 
     useScopedRouteRegistry({ reset: true })
   })
 
-  test('task-execution’s refs are HEAD’s, ids unchanged (the `collaboration.` prefix kept)', () => {
+  test('task-execution’s refs are HEAD’s; ids take task-execution’s prefix (RFC-719, was `collaboration.`)', () => {
     expect(
       Object.entries(WORKGROUP_TASK_OPERATION_REFS).map(([name, ref]) => [
         name,
@@ -987,42 +993,46 @@ describe('RFC-678 ⑥ the eight operation refs and the ten routes, as at HEAD', 
 // ⑦ the MCP tools
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** HEAD d661055b's `tests/fixtures/rfc672-mcp-surface.json` rows for the room's tools: name, list hash, dispatch hash. */
+/**
+ * HEAD d661055b's `tests/fixtures/rfc672-mcp-surface.json` rows for the room's tools: name, list hash, dispatch hash.
+ * RFC-719 renamed the room's ids to task-execution's prefix; the dispatch rows record the operation id, so their
+ * dispatch hashes are RFC-719's (list hashes unchanged).
+ */
 const HEAD_MCP_ROWS = [
   [
     'get_workgroup_room',
     '47f5cd94e6d253cdead81b22ae1f62079b6e5ab5795de8536c3e3bfa6df9dfd6',
-    '5783346f802a6f5b904f928597d12c78f57b3d02bebe84f0c149aa7543408f6a',
+    '304f5056ff6380515c3525b3d5d0af3e0ff59a51ffa2384c32845faf54b6b78e',
   ],
   [
     'post_workgroup_message',
     '8786ff74ae5b81ecfb177ee1276e446d8a9f0001d383dfacf436db3ee82ee04b',
-    '0fd2d60e0915f6e98b43a79438233032a97825c47abc4eeeb663dc12f0c0582c',
+    'c76e4f16275c78f826cb85bd4c8069b30529f896f1ecd69650821aafca0b2df9',
   ],
   [
     'confirm_workgroup_step',
     'cbeded5c4b0cfc7e78998e25769a928089c49e4efd2d022a12355371809c1bc7',
-    '32bc6df7614975b35f20ce0ec1ddb1c7e7ee41249d5e607fd2cd681803b1df15',
+    '65fc4b07cdad758262bd48984226ca91babccd514e54ead49d7ff02cae193feb',
   ],
   [
     'confirm_workgroup_dynamic_workflow',
     'f7169f720782dc8c2714aa6f88fbe8b3d40e3da322124f9fe751efd531646142',
-    '3e1d9a5092fd590f1637ea5fa8659861c06773be55b83ec14749f4a7d99096cb',
+    '8085b23c4a5f379a5831fd0b1fb7421e9d3c575f370357d04c53d5791b2e7e20',
   ],
   [
     'save_workgroup_dynamic_workflow',
     '993f128ff84c5a4b34d8edd6e4fb4f25e3da792661cfa9369cb9af064839ef4a',
-    '4c157c4e85dc3f760cbe7f0f8ab4b44f4174ab2f0a87ffa0c57344d90027b6ae',
+    'a302906b643eaa6cfa68c94abcb9d8d6655a602baaddf3a963582d263d3d6a48',
   ],
   [
     'deliver_workgroup_assignment',
     '7aa3313d834b4c892bf5564bdd054e4ebbdd71b000ac432e8910ae18ca449c3b',
-    'a988a81b43fd2ba89f716d50170064bc491ee934aee3be8a613ddf376314bf05',
+    'b8a5cd275ab7ef706f9da88fd37e5f4061807f30374b5c3d981cbe3b8f454205',
   ],
   [
     'cancel_workgroup_assignment',
     'eadb1987f292b9d17881fd8e7438a84a4837cc07fafd1139ce7427f2a9f587be',
-    'b256891dbcb0deb5594859f3a49d3f24c4b272089b4b8a6170b39806773b55e4',
+    '6bef33ff973f917dadb0fe99c01eb85cf7e7243e0926abff9a92477a5a01a74b',
   ],
 ] as const
 

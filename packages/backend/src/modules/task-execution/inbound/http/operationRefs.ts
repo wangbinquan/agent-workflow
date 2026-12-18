@@ -75,47 +75,48 @@ export const TASK_OPERATION_REFS = Object.freeze({
   }),
 })
 
-// RFC-670 — the operations the workgroup task routes terminate that an MCP tool binds. Their ids keep
-// the `collaboration.` prefix: it names the capability, not the module (renaming is out of scope).
+// RFC-670 — the operations the workgroup task routes terminate that an MCP tool binds.
 // RFC-678: they moved here from resource-catalog with the room's routes (`./workgroupTaskRoutes`), ids unchanged.
+// RFC-719 (RFC-294 S21): an id's prefix names the module that declares it, so they carry this module's prefix now
+// (they were `collaboration.*`; the ids are only visible inside the process's operation catalog).
 export const WORKGROUP_TASK_OPERATION_REFS = Object.freeze({
   workgroupPendingList: httpOperationRef({
-    id: 'collaboration.list-pending-workgroups.v1',
+    id: 'task-execution.list-pending-workgroups.v1',
     method: 'GET',
     path: '/api/workgroup-tasks/pending',
   }),
   workgroupRoomGet: httpOperationRef({
-    id: 'collaboration.get-workgroup-room.v1',
+    id: 'task-execution.get-workgroup-room.v1',
     method: 'GET',
     path: '/api/workgroup-tasks/:taskId/room',
   }),
   workgroupMessagePost: httpOperationRef({
-    id: 'collaboration.post-workgroup-message.v1',
+    id: 'task-execution.post-workgroup-message.v1',
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/messages',
   }),
   workgroupStepConfirm: httpOperationRef({
-    id: 'collaboration.confirm-workgroup-step.v1',
+    id: 'task-execution.confirm-workgroup-step.v1',
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/confirm',
   }),
   workgroupDynamicWorkflowConfirm: httpOperationRef({
-    id: 'collaboration.confirm-dynamic-workflow.v1',
+    id: 'task-execution.confirm-dynamic-workflow.v1',
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/dw-confirm',
   }),
   workgroupDynamicWorkflowSave: httpOperationRef({
-    id: 'collaboration.save-dynamic-workflow.v1',
+    id: 'task-execution.save-dynamic-workflow.v1',
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/dw-save-as-workflow',
   }),
   workgroupAssignmentDeliver: httpOperationRef({
-    id: 'collaboration.deliver-workgroup-assignment.v1',
+    id: 'task-execution.deliver-workgroup-assignment.v1',
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
   }),
   workgroupAssignmentCancel: httpOperationRef({
-    id: 'collaboration.cancel-workgroup-assignment.v1',
+    id: 'task-execution.cancel-workgroup-assignment.v1',
     method: 'POST',
     path: '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
   }),
