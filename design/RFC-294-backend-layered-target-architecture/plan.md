@@ -1179,7 +1179,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 ### S21 platform 去业务词汇第二轮（2026-12-09 新增）
 
 > 来由：[review-2026-12-09](./review-2026-12-09.md) F41、R28——S18 各步 design §3 的余项，此前 plan 里无人认领（同 12-04 F22、12-06 F28 的形态）。
-> 2026-12-18：第一步 [RFC-719](../RFC-719-platform-vocabulary-second-round/proposal.md) Done（`85558fb97`，链接修复 `ce945273f`）——apiDocs、WebSocket 撤销、development-automation 入站与 13 个兼容 id 收口，可判定的退出门（下文）落地；第二步 [RFC-720](../RFC-720-employee-case-members-owner/proposal.md)（员工案例成员归 digital-employee）设计门进行中。
+> 2026-12-18：第一步 [RFC-719](../RFC-719-platform-vocabulary-second-round/proposal.md) Done（`85558fb97`，链接修复 `ce945273f`）——apiDocs、WebSocket 撤销、development-automation 入站与 13 个兼容 id 收口，可判定的退出门（下文）落地；第二步 [RFC-720](../RFC-720-employee-case-members-owner/proposal.md)（员工案例成员归 digital-employee）设计门通过、实现中。
 
 - **目标**：platform 不出现资源种类、任务与协作的业务词汇（design §3）；S18 已把 MCP 工具、WebSocket 频道与实例交给 owner，本后继收余下的词汇与位置。
 - **范围**：`platform/operations/apiDocs.ts` 按 `tasks` 资源拼授权矩阵的分支与注释改由 owner 贡献；`platform/websocket/revalidation.ts` 的撤销原因词汇归各 owner（platform 只留机制类型）；

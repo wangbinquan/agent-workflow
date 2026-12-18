@@ -1,7 +1,7 @@
 # RFC-720 platform 去业务词汇第二轮（第二步）：员工案例的成员规则归 digital-employee（RFC-294 S21）
 
 - **状态**：Draft（2026-12-18）。调研与 RFC-719 同一轮（只读 subagent，origin/main `70348108`，报告 §2.3），本会话读码补齐（`bootstrap/daemonModules/digitalEmployee.ts`）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
-  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §3，记录见 design §6）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S21；第一步是 [RFC-719](../RFC-719-platform-vocabulary-second-round/proposal.md)。
   来源：[RFC-671](../RFC-671-tasks-list-topic-websocket-exit/proposal.md) design §3（员工案例的受众在 bootstrap 里算）、[RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md) design §3（数字员工案例成员的规则——活跃用户校验、面板投影、受众——仍写在 bootstrap 里，归数字员工的后继）。
 
@@ -34,6 +34,6 @@
 
 ## 6. 验收标准
 
-- **AC-1**：成员面板的读与替换在两个引擎上与改动前逐字节相同（响应、错误码），帧与受众相同（既有用例 + 改动前跑绿的对拍）。
+- **AC-1**：成员面板的读与替换、启动案例的协作者校验在每个引擎上与改动前逐字节相同（响应、错误码；跨引擎比较时成员行按 userId 排序），帧与受众相同（既有用例 + 改动前跑绿的对拍）。
 - **AC-2**：图设计“案例变了”的帧只发给案例的成员与 owner（新行为用例，改动前在 HEAD 上跑绿）。
 - **AC-3**：bootstrap 里没有成员规则（守卫：`bootstrap/daemonModules/digitalEmployee.ts` 不再构造受众、不调 `planMembersReplacement`、不查活跃用户）；规则在 digital-employee 的 application，`composition-control-flow-digital-employee` 计数仍为 0，不新增跨 context 的边。
