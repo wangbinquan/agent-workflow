@@ -1,9 +1,9 @@
 # RFC-722 任务命令的余项带上下文（RFC-294 W9-C2 第二步）
 
-- **状态**：Draft（2026-12-18）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 2、5、8 项），本会话读码复核
+- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`，RFC-721 design §0 第 1 条的第 2、5、8 项），本会话读码复核
   （`application/taskRoutes/retryNode.ts` 的失败升级、`application/ports/taskRuntimeLifecyclePersistence.ts` 与其适配器的身份转交、RFC-663 design §0 的约定）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
-  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §1 / §2，记录见 design §5）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.6 的 W9-C2（逐条裁定见 [RFC-721](../RFC-721-single-error-family/design.md) §0 第 1 条）。
 
 ## 1. 背景
@@ -18,8 +18,8 @@ operationId，每个命令写一行结构化日志（`loggedTaskCommand`）。�
 
 ## 2. 目标
 
-1. 上述命令都收上下文：删除、修复与七个房间命令由入站适配器创建（HTTP，MCP 有绑定的同样）；内部调用方（自动修复等）显式传 `null`。
-2. 命令在自己调用里写的事件都按约定带 id：重试与同步的两处失败升级、修复改动任务状态时的事件、房间事件（`operationRef`、事件组与序号不变，只改两个 id）。
+1. 上述命令都收上下文：删除、修复与七个房间命令由入站适配器创建（HTTP，MCP 派发到同一路由）；它们没有无请求的调用方，上下文非空（自动修复走私有路径，事件 id 仍为空）。
+2. 命令在自己调用里写的事件都按约定带 id：重试与同步的失败升级（三个调用处）、修复改动任务状态时的事件与它交给恢复的那一步、房间事件与解散人员后的延迟唤醒（`operationRef`、事件组与序号不变，只改两个 id）。
 3. 每个命令调用写一行命令日志，成功与失败都写；没有上下文的内部调用不写。
 
 ## 3. 非目标
@@ -32,7 +32,7 @@ operationId，每个命令写一行结构化日志（`loggedTaskCommand`）。�
 
 没有关闭或收缩任何既有能力。可观察的变化（按 RFC-663 的约定补齐，没有新的对外接口）：
 
-- 上述事件在 `committed_events` 里的 `correlation_ref` / `causation_ref` 由空（房间：事件组 id）变为命令上下文的 id（若事件摘要覆盖这两列，摘要随之变化，设计门实测）；
+- 上述事件在 `committed_events` 里的 `correlation_ref` / `causation_ref` 由空（房间：事件组 id）变为命令上下文的 id；`payload_json` 含这两个 id，`payload_digest` 随之变化（设计门实测）；
 - 删除、修复与房间命令各多一行命令日志。
 
 ## 5. 用户故事
@@ -43,9 +43,9 @@ operationId，每个命令写一行结构化日志（`loggedTaskCommand`）。�
 
 ## 6. 验收标准
 
-- **AC-1**：两个引擎上，重试与同步因快照丢失失败、重试取消子任务失败、每种改变任务状态的修复选项、七个房间命令（HTTP，MCP 有绑定的同样）：调用期间追加的每条已提交事件
-  correlationRef = 上下文的 correlationId、causationRef = operationId；任一处丢掉身份都让用例变红。
-- **AC-2**：删除、修复与房间命令在公开合同里声明必填的上下文参数（扩 RFC-663 的声明检查，带负对照）；内部调用方显式传 `null`。
+- **AC-1**：两个引擎上，重试与同步因快照丢失或子任务存活失败、重试取消子任务失败、每种改变任务状态的修复选项（含交给恢复）、七个房间命令（HTTP，MCP 有绑定的同样）与延迟唤醒：命令自己写的每条已提交事件
+  correlationRef = 上下文的 correlationId、causationRef = operationId；任一处丢掉或调换身份都让用例变红。
+- **AC-2**：删除、修复（公开合同）与房间命令（`taskRoomContracts.ts`）声明非空的上下文参数（扩 RFC-663 的声明检查，带负对照）。
 - **AC-3**：每次调用恰好一行命令日志，成功与失败都写；自动修复不写、事件 id 仍为空。
-- **AC-4**：HTTP 与 MCP 的状态与响应体、WebSocket 帧改动前后逐字节相同；房间事件的 `operationRef`、事件组与序号不变，金样的差异只在两个 id。
-- **AC-5**：驱动在命令返回之后写的事件仍不带 id（W9-C2 第 1 项的裁定，有用例钉住）。
+- **AC-4**：HTTP 与 MCP 的状态与响应体、WebSocket 帧改动前后逐字节相同（删除、修复、重试 / 同步失败由提交的用例按完全相等钉住）；房间事件的 `operationRef`、事件组与序号不变，金样的差异只在两个 id。
+- **AC-5**：驱动（`engine/`、`application/drive/`）在命令返回之后写的事件仍不带 id（W9-C2 第 1 项的裁定，有源码守卫钉住）。
