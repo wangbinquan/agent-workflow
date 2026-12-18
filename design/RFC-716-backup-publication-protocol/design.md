@@ -140,3 +140,23 @@
 - **门报告的行为差异**：托管的构建者经同一发布、上传之前回读（已记入 §0 第 1 条）；N6（每个 CLI 恢复动词需要可写的 `backups/`——HEAD 的计划本来就要）。
 - **门的测量**：RFC-716 用例与 SQLite 杀点矩阵 18 / 18、PostgreSQL 杀点矩阵 10 / 10；对着 v0.20.1 源码的门控降级用例 1 / 1（9.5 秒）；覆盖改动代码的 199 个文件 2,009 / 31 跳过 / 0，其中有 PostgreSQL 矩阵的 59 个 944 / 0；设计 §3 列的守卫与账本 16 个文件 197 / 0；发布工具 26 / 0；前端 13 个文件 125 / 0；变异 33 个：25 个被抓、2 个等价、6 个存活（即上面补的用例缺口）。
 - **修后本会话复验**：受影响的 29 个文件 263 / 11 跳过 / 0；发布工具 26 / 0；全部守卫 461 个文件 4,173 / 14 / 0；PostgreSQL 24 个文件 231 / 0；对修正做的 11 个变异全部被抓（含门里存活的 `acceptedAt` 接线、HTTP `code` 与选取的三处）；门里存活的 `>=` 边界由 Done 提交补的同一毫秒用例抓住（变异复核）。
+
+## 9. CI 与验收的证据（2026-12-18）
+
+- **实现 `72e668f6`**：主 CI run 50218286145 红在后端分片 4/4（另一格是汇总的 `CI required`）——33 条“应用生命周期”用例同一瞬间失败，第一条报 `GET /api/backup: already bound to operation …`。
+  平台的操作目录在整个进程里让一条路由只绑一个操作，本 RFC 让 `GET /api/backup` 按部署绑两个操作；CI 把可共享的文件编进同一个进程跑，两种部署的应用先后组装就撞上（本机全量按文件隔离，看不到）。
+  其余 26 个作业通过：迁移层 8 片（两个引擎的杀点矩阵）、真实 PostgreSQL、三个平台的 Playwright e2e、静态扫描（含 gitleaks）。本 RFC 的缺陷。
+- **CI 修复 `c4135b15`**：独立部署的列表改走 `GET /api/backup/local`（§0 第 5 条），补路由用例；本机按 CI 的跑法把组装应用的文件放进一个进程，修前 33 败、修后 0 败。其主 CI run 50221215645：后端全过；
+  Playwright e2e 在 macOS、Ubuntu 1/4、Windows 2/2 确定地失败——OPS-020（`e2e/ops-local-recovery.spec.ts:226`）仍读 `GET /api/backup`，得 404（修复漏扫了 e2e，`docs/dev-gotchas.md` 那条“在 e2e/ 里扫一遍旧路径”没用上）。本 RFC 的缺陷。
+  同一 run 的 Ubuntu 3/4 另有 `e2e/rfc396-graph-care-repair.spec.ts:411` 两次失败（焦点回到“补充 MR 观察”按钮的断言超时，`:964`）：同一提交在 macOS 上通过，父提交 `72e668f6` 的 run 全部通过，两个提交都没碰图谱与评审界面，
+  该用例最近一次改动（`4622353b`，RFC-701）正是这一步的焦点时序——不属本 RFC，证据记在这里与 `docs/audit-backlog.md`，未改动。
+- **CI 修复（二）`b53bb698`**：OPS-020 改读新路由；本地以 `c4135b15` + 本改动构建的 e2e 二进制跑改动过的 5 个 spec 44 / 0。
+  其主 CI run 50223537432 **全绿**：28 个作业通过、3 个按档跳过（完整档）——后端 4 片、迁移层 8 片（两个引擎的杀点矩阵）、真实 PostgreSQL、三个平台的 Playwright e2e（Ubuntu 3/4 那条图谱用例这次通过）、静态扫描。
+- **验收**：
+  - AC-1：两个引擎的真实进程杀点矩阵（SQLite 18 / 18、PostgreSQL 10 / 10；本机、实现门与 CI 迁移层都跑过）。
+  - AC-2：`rfc716-backup-publication`（回执摘要与文件字节、恢复操作的 `artifactDigest` 同值；回读失败不发布、留失败记录）。
+  - AC-3：`rfc716-backup-readers` 与 `rfc213-restore-route`（读者只认已验证的；损坏归档在 CLI 与 HTTP 两条路上被拒、HTTP 400 带 `code`，CLI 可越过）。
+  - AC-4：`rfc716-backup-readers` 的保留用例（P3 翻转）、`rfc716-pre-migration-copy` 与杀点矩阵 W4（同一个损坏库只留一份取证拷贝）。
+  - AC-5：`rfc716-pre-migration-copy`（说明原因的报错、损坏分支照样打印指引、push CI 上的格式钉）；发布升级门的真实用例 `v0.20.1 sqlite` 在本机通过（§7），每晚的发布升级门对登记的每个 SQLite 版本都跑这一步。
+  - AC-6：`rfc716-backup-readers` 的 CLI 用例、`backup.test.ts` 与 `rfc370-v3-standalone-backup-request`（`GET /api/backup/local`）。
+  - AC-7：设计门在真实进程上核过较早的二进制（v0.20.1 与 HEAD）忽略回执、`.attempts` 与暂存；发布升级门的降级步骤里 v0.20.1 恢复了旁边带着回执的迁移前拷贝。

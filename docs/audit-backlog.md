@@ -55,6 +55,12 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 
 2026-12-17：RFC-714 提交 `6a193de4` 的主 CI run 50025379397 与其记账提交 `7aa06a03` 的 run 50029463542（都是完整档）的 macOS Playwright e2e 都排队整 15 分钟、无 runner、0 步被取消（09:54:04 → 10:09:06、10:16:17 → 10:31:18），`full-ci` 记为 abandoned、`CI required` 随之红；两个 run 其余 26 个作业全过，期间 main 没有新提交（不是并发取消）。未重跑。同日其后 RFC-715 的 CI 修复 `84e80c53` 的 run 50108149387 同样（17:00:47 → 17:15:49，0 步、空 runner 名），其余 26 个作业全过；未重跑。
 
+## e2e `rfc396-graph-care-repair.spec.ts:411` 焦点断言间歇失败（2026-12-18，RFC-716 的 CI 顺带发现，归属 RFC-701 那段用例的作者会话，未修）
+
+- **现象**：主 CI run 50221215645（提交 `c4135b15`）的 Playwright e2e（Ubuntu 3/4）里这条用例连同重试两次失败：`:964` 等焦点回到“补充 MR 观察”按钮超时（15 秒）。
+- **证据**：同一提交、同一 run 的 macOS 作业里它通过；父提交 `72e668f6` 的 run 50218286145 所有 e2e 作业通过；两个提交都没有改图谱与评审界面（`git diff 72e668f6 c4135b15` 只有备份路由、用例与文档）。这一步最近一次改动是 `4622353b`（RFC-701：等待提交窗口交还键盘焦点再查阅 MR 材料），时序本来就敏感。
+- **归属**：用例的焦点时序，不属 RFC-716；按 CLAUDE.md 第 4 条留证据、不代改，等 RFC-701 那段用例的作者会话处理。
+
 ## 后端核心分片 2/4：两个内存重的语料单元并发时 runner 收到关机信号（2026-12-16，RFC-713 的 CI 顺带发现，归属待定，未修）
 
 - **现象**：RFC-713 提交 `6a8901e2` 的主 CI run 49926195087 与 `b69c73c8` 的 run 49933792571（都是完整档），Backend tests（ubuntu-latest 分片 2/4）分别在开跑 3 分 24 秒、2 分 40 秒时报“The runner has received a shutdown signal”
@@ -131,7 +137,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 待办：先实测（切换之后空闲、设置页轮询时标记何时打上）；属实则让 SQLite 代次围栏按同一个首写时间界判定计入，并补“启动写不关窗、业务写关窗”的用例。
 
 
-## 备份写在最终文件名上、写后不验证；托管恢复的几处缺口（2026-12-17，RFC-294 W9-E 调研发现，RFC-715 之外，未修）
+## 备份写在最终文件名上、写后不验证；托管恢复的几处缺口（2026-12-17，RFC-294 W9-E 调研发现，RFC-715 之外；备份一半 2026-12-18 由 RFC-716 修，托管部分未修）
 
 - **备份（实测，M1）**：SQLite 与独立部署 PostgreSQL 的备份包由 `tar` 直接写在最终文件名上（`packages/backend/src/platform/persistence/portableBackupArchive.ts:87,138`），写后不回读、不记摘要与回执；在写包时被杀，
   留下截断的 `agent-workflow-<ts>.tar.gz` 与 `backups/.staging-<ts>/`（整库拷贝，永不清理）——`doctor` 报它是“最新的备份”（`modules/system-operations/infrastructure/local/doctorDiagnostics.ts:335-363`），保留策略把它算作留下的一份
@@ -141,6 +147,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
   验证回执写死 `complete` / `autoResumeSuspended`（`databaseRestoreVerification.ts:127-133`）；备份 `ready` 之前只核对大小与 sha、不回读；`recover()` 只退役别的纪元的 `building` 行（`databaseBackups.ts:99-117`），同一纪元的孤儿行会让之后的备份一直 409；`retire(id)` 没有接线。
 - **归属**：功能问题，HEAD 行为。owner：RFC-294 W9-E 的后继（system-operations；备份一批），托管的部分与 RFC-370 一线对齐（RFC-715 design §5 已列）。
 - **2026-12-17 承接**：备份的一半由 [RFC-716](../design/RFC-716-backup-publication-protocol/proposal.md)（W9-E 第二批，Draft）承接；托管的对齐项与归档成员的 owner 参与方在其后的一批（RFC-716 design §5）。
+- **2026-12-18 Done**：备份的一半由 RFC-716 修（`72e668f6`，CI 修复 `c4135b15`、`b53bb698`）——原子发布、回读验证、回执、尝试记录、清扫，doctor / 指引 / 保留 / 恢复的门都只认已验证的归档；托管的对齐项（发布 `ready` 之前回读对象、同一纪元的孤儿 `building` 行、`retire(id)`、目录验证只 `stat`、Job 输出）与归档成员的 owner 参与方仍在后继一批。
 ## 评审迭代时回滚快照缺失，HTTP / MCP 回 500 `internal-error`（2026-12-10，RFC-685 实现门顺带发现，未修）
 
 - 现象：迭代（重跑）前的工作区回滚计划发现快照不在时，`prepareWorkspaceRollbackPlan` 抛 `HumanGateOperationError('human-gate-operation-manifest-invalid', 'workspace rollback snapshot is missing for …')`
