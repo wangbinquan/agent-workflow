@@ -731,10 +731,12 @@ test('RFC-319 OPS-019: restore 默认只打印计划——daemon 在跑时拒绝
       await agentNames(daemon),
       '打印计划 / --dry-run 之后活库里的数据变了 ⇒ 「只看一眼」这件事本身就有破坏性',
     ).toContain(survivor)
+    // RFC-715 起待生效的恢复是 `restore-operations/` 下的一个恢复操作（旧的 `.restore-pending/` 标记已退役），
+    // 所以「有没有武装」按 `restore status` 判。
     expect(
-      existsSync(join(home, '.restore-pending')),
+      runCli(home, ['restore', 'status']).out,
       '只读路径居然武装了一次待生效恢复 ⇒ 用户只是想看看，下次重启库就被换了',
-    ).toBe(false)
+    ).toContain('no restore operation')
 
     // ③ daemon 还在跑 ⇒ 冷恢复必须拒绝，并且要报出占用者的 PID 与两条出路。
     const hotApply = runCli(home, ['restore', tarball, '--yes'])
@@ -766,9 +768,9 @@ test('RFC-319 OPS-019: restore 默认只打印计划——daemon 在跑时拒绝
       '拒绝一个非备份包时不说清"里面没有 db.sqlite" ⇒ 用户以为是权限 / 磁盘问题',
     ).toContain('stage refused: backup contains no db.sqlite (not a backup tarball?)')
     expect(
-      existsSync(join(home, '.restore-pending')),
-      '`--stage` 被拒之后仍然留下了待生效目录 ⇒ 拒绝只是嘴上说说，坏包照样在下次启动生效',
-    ).toBe(false)
+      runCli(home, ['restore', 'status']).out,
+      '`--stage` 被拒之后仍然留下了待生效的恢复操作 ⇒ 拒绝只是嘴上说说，坏包照样在下次启动生效',
+    ).toContain('no restore operation')
 
     // 同一个坏包走冷恢复路径也要拒（这条 daemon 在跑，所以先看到的是 daemon 拒绝；
     // 真正的包体拒绝在下一条冷恢复用例里对 db.sqlite 缺失做过一次）。
@@ -794,34 +796,55 @@ test('RFC-319 OPS-019: restore 默认只打印计划——daemon 在跑时拒绝
       ).toContain('direction: downgrade')
     }
     expect(
-      existsSync(join(home, '.restore-pending')),
+      runCli(home, ['restore', 'status']).out,
       '降级包被拒之后仍然武装了待生效恢复 ⇒ 下一次启动会拿一个装不上的包去换库',
-    ).toBe(false)
+    ).toContain('no restore operation')
 
-    // ⑥ 合法包 + `--stage`：这次必须真的武装，落下 marker 与包体副本。
+    // ⑥ 合法包 + `--stage`：这次必须真的武装——RFC-715 起是一个恢复操作，
+    //    操作目录里落下操作记录与包体副本。
     const staged = runCli(home, ['restore', tarball, '--stage'])
     expect(staged.code, '合法包的 `--stage` 失败 ⇒ daemon 在跑时就没有任何恢复途径了').toBe(0)
     expect(staged.out, '武装成功却不告诉用户「要重启才生效」⇒ 用户会一直等着它自己发生').toContain(
-      'STAGED — restart the daemon to apply',
+      '— restart the daemon to apply',
     )
+    const operationId = /STAGED as restore operation (\S+) —/.exec(staged.out)?.[1]
+    expect(
+      operationId,
+      '武装成功却不报出恢复操作的编号 ⇒ 用户没法用 restore status / cancel 找到它',
+    ).toBeDefined()
     for (const [name, why] of [
-      ['restore-pending.json', '没有落下待生效标记 ⇒ 下次启动根本不知道要恢复'],
-      ['staged.tar.gz', '没有把包体复制进来 ⇒ 用户删掉原始文件后这次武装就空了'],
+      ['operation.json', '没有落下操作记录 ⇒ 下次启动根本不知道要恢复'],
+      ['artifact.tar.gz', '没有把包体复制进来 ⇒ 用户删掉原始文件后这次武装就空了'],
     ] as const) {
-      expect(existsSync(join(home, '.restore-pending', name)), why).toBe(true)
+      expect(existsSync(join(home, 'restore-operations', operationId ?? '', name)), why).toBe(true)
     }
+    expect(
+      runCli(home, ['restore', 'status']).out,
+      '`restore status` 报不出刚武装的那个操作 ⇒ 用户看不到有一次恢复在等下次启动',
+    ).toContain(operationId ?? '')
 
-    // ⑦ 已经武装了一次，第二次必须以 409 语义拒绝——两个并发的装填曾把 A 的标记
-    //    和 B 的包体拼在一起。
-    const secondStage = runCli(home, ['restore', tarball, '--stage'])
+    // ⑦ 同一个包再 `--stage` 只报出同一个操作（RFC-715：重复请求接着原来的操作）；换一个包
+    //    则必须拒——两个并发的装填曾把 A 的标记和 B 的包体拼在一起。
+    const again = runCli(home, ['restore', tarball, '--stage'])
+    expect(again.code, '同一个包再 `--stage` 失败 ⇒ 重试一次同样的请求被当成冲突').toBe(0)
+    expect(again.out, '同一个包再 `--stage` 却报出另一个操作 ⇒ 一次恢复被武装了两遍').toContain(
+      `STAGED as restore operation ${operationId} —`,
+    )
+    await createAgent(daemon, `${survivor}-other`)
+    const otherTarball = await takeBackup(daemon)
+    const secondStage = runCli(home, ['restore', otherTarball, '--stage'])
     expect(
       secondStage.code,
-      '第二次 `--stage` 被放行 ⇒ 两次装填会互相覆盖，最终生效的是哪个包无从判断',
+      '武装着一个包时又放行了另一个包的 `--stage` ⇒ 两次装填会互相覆盖，最终生效的是哪个包无从判断',
     ).toBe(1)
     expect(
       secondStage.out,
-      '重复装填被拒时不告诉用户「先取消上一次」⇒ 用户不知道怎么才能换一个包',
-    ).toContain('a restore is already staged; cancel it')
+      '另一个包被拒时不报出正在等待的那个操作 ⇒ 用户不知道是谁占着',
+    ).toContain(`another physical recovery operation is open: restore ${operationId}`)
+    expect(
+      secondStage.out,
+      '另一个包被拒时不告诉用户「先取消上一次」⇒ 用户不知道怎么才能换一个包',
+    ).toContain('agent-workflow restore cancel')
 
     // ⑧ 参数面：不给包 / 给一个不存在的路径。
     const noArg = runCli(home, ['restore'])
@@ -837,9 +860,10 @@ test('RFC-319 OPS-019: restore 默认只打印计划——daemon 在跑时拒绝
       '路径不存在时不回显那个路径 ⇒ 用户看不出自己是打错了字还是挂载点没挂上',
     ).toContain('restore failed: no such file:')
   } finally {
-    // 待生效标记必须先拆掉：否则 harness 停机 / 后续任何一次启动都会真的把库换掉。
-    rmSync(join(home, '.restore-pending'), { recursive: true, force: true })
+    // 待生效的恢复操作必须先取消：否则后续任何一次启动都会真的把库换掉。RFC-715 的取消要持
+    // daemon 锁，所以先停机再取消。
     await daemon.stop()
+    runCli(home, ['restore', 'cancel'])
     rmSync(home, { recursive: true, force: true })
     rmSync(work, { recursive: true, force: true })
   }
@@ -864,14 +888,18 @@ test('RFC-319 OPS-019: restore --yes 冷恢复把库换回备份时点，并按 
       await agentNames(daemon),
       '前置不成立：备份之后新建的代理没进库，后面就没有可判定的观察点',
     ).toContain(after)
+    // 第二个备份（含 after）留给 `--no-safety-backup` 那次冷恢复：RFC-715 起，同一个包在它刚恢复出的
+    // 代次上再恢复一次只报出上次的结果、不再动手，拿它测不出这个 flag。
+    const tarballAfter = await takeBackup(daemon)
 
     await daemon.stop()
     stopped = true
 
-    const dbPath = liveSqlitePath(home)
+    // RFC-715：恢复写进一个新的库代次并切换指针——每次都按指针重新解析活库路径，
+    // 否则读到的是恢复之前那一代的旧文件。
     const namesInDb = (): string[] =>
       querySqlite<{ name: string }>(
-        dbPath,
+        liveSqlitePath(home),
         "SELECT name FROM agents WHERE name LIKE 'rfc319-before-%' ORDER BY name",
       ).map((r) => r.name)
     expect(namesInDb(), '前置不成立：停机后库里应当同时有备份前后两条代理').toEqual(
@@ -913,21 +941,38 @@ test('RFC-319 OPS-019: restore --yes 冷恢复把库换回备份时点，并按 
         '而它的事实源就是文件系统，删了就没了',
     ).toBeGreaterThan(0)
 
-    // `--no-safety-backup` 是一个真闸门，不是装饰：它必须真的少写一份。
-    const safetyBefore = readdirSync(join(home, 'backups')).filter((n) =>
-      n.startsWith('pre-restore-'),
-    ).length
-    const noSafety = runCli(home, ['restore', tarball, '--yes', '--no-safety-backup'])
+    const preRestoreCount = (): number =>
+      readdirSync(join(home, 'backups')).filter((n) => n.startsWith('pre-restore-')).length
+    const safetyBefore = preRestoreCount()
+
+    // RFC-715：同一个包在它刚恢复出的代次上再恢复一次，只报出上次的结果——不再换库，也不再多写安全备份。
+    const repeated = runCli(home, ['restore', tarball, '--yes'])
+    expect(repeated.code, `重复一次刚完成的冷恢复失败：${repeated.out}`).toBe(0)
+    expect(
+      repeated.out,
+      '重复一次刚完成的冷恢复却又动手了 ⇒ 终端断线后重敲一遍命令会把库再换一次',
+    ).toContain('restore already complete')
+    expect(
+      preRestoreCount(),
+      '重复一次刚完成的冷恢复又写了一份安全备份 ⇒ 每重敲一次就多占一份整库大小的磁盘',
+    ).toBe(safetyBefore)
+
+    // `--no-safety-backup` 是一个真闸门，不是装饰：它必须真的少写一份（换一个包，才是一次新的恢复）。
+    const noSafety = runCli(home, ['restore', tarballAfter, '--yes', '--no-safety-backup'])
     expect(noSafety.code, `带 --no-safety-backup 的冷恢复失败：${noSafety.out}`).toBe(0)
     expect(
       noSafety.out,
       '`--no-safety-backup` 之下回执还是报了一个安全备份路径 ⇒ 用户读回执会以为有退路',
     ).toContain('safety backup: skipped')
     expect(
-      readdirSync(join(home, 'backups')).filter((n) => n.startsWith('pre-restore-')).length,
+      preRestoreCount(),
       '`--no-safety-backup` 之下仍然写了安全备份 ⇒ 这个 flag 是装饰，' +
         '在磁盘吃紧时用它来腾空间的用户会再次撞上写满',
     ).toBe(safetyBefore)
+    expect(
+      namesInDb(),
+      '恢复第二个包之后库里不是它备份时点的两条代理 ⇒ 第二次冷恢复没有生效',
+    ).toEqual([before, after].sort())
   } finally {
     if (!stopped) await daemon.stop()
     rmSync(home, { recursive: true, force: true })
