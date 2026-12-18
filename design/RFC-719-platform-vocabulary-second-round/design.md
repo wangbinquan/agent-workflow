@@ -143,3 +143,5 @@ MCP `tools/list` / `describe_*` 与改名 13 个 id 的工具 60 次真实调用
   归因：本 RFC 的缺陷（移动文件时只改了代码与用例里的引用，没查文档里的 Markdown 链接）；修法：把那条链接改到 `inbound/http/graphDesignRoutes.ts`（设计文档里只有这一条链接指向被移动的三个文件）。
   后端核心四片、PostgreSQL 通道、迁移层八片、前端与 e2e 都绿。
 - `ce945273`（链接修复，与 RFC-720 Draft 一起推送）的主 CI run 50313002781：设计链接检查通过（修复生效）；另有三格红，代码都与 `85558fb9`（三格在其 run 里都过）相同：后端分片 2/4 的 runner 关机（R31 容量边）、前端 dom-shared 的澄清草稿请求泄漏（受害用例 `memory-actor-query-continuity`）、macOS e2e 的 `system-mocks.spec.ts` MCP 探测 SSE 404（新登记）——都不归本 RFC，证据记入 `docs/audit-backlog.md`，不算通过、未重跑。
+- `80bb6d4a`（归因的文档提交）的主 CI run 50317013880：一格红——迁移层分片 4/8 的 `rfc395-q3-phase-activation`（“Q-3 native phase boundary restart [postgresql]”）连 CI 的 PostgreSQL 服务时 `Connection timeout after 10s`（分片第一个单元、夹具缓存冷建期间），代码与前两次迁移层全过的 run 相同，环境类，记入 backlog，不算通过、未重跑。
+- **结论**：本 RFC 的用例在 `85558fb97` 的 run 里全过（后端核心四片、PostgreSQL 通道、迁移层、前端、三个系统的 e2e）；唯一归本 RFC 的红（设计链接）已在 `ce945273` 修好并在其 run 里转绿；其余各格红都在相同代码上、各有归因。

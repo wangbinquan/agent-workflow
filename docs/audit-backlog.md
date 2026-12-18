@@ -99,6 +99,12 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **证据**：代码与 `85558fb9` 相同，其 run 50310433926 的 macOS e2e 通过；此前 12 个主 CI run 的 macOS e2e 除已归因的 `c4135b15`（RFC-716 的 OPS-020）与一次没分到 runner 的取消外都过。
 - **归因**：不归这次只改文档的提交；间歇性，根因未查明（MCP 模拟器的 Streamable HTTP 会话与 SSE 的时序，或模拟器在重试间不复位），owner 待定（`packages/system-mocks` 与这条 e2e 的维护方）。不算通过、未重跑。
 
+## 迁移层：分片第一个单元连 CI 的 PostgreSQL 服务超时（2026-12-18，RFC-719 的 CI 顺带发现，归属待定，未修）
+
+- **现象**：只改文档的 `80bb6d4a` 的主 CI run 50317013880，Backend migration tests（ubuntu 分片 4/8）唯一的失败：`tests/rfc395-q3-phase-activation.test.ts` 的“Q-3 native phase boundary restart [postgresql]” 抛 `PostgresError: Connection timeout after 10s (sent startup message, but never received response)`（`ERR_POSTGRES_CONNECTION_TIMEOUT`），落在分片的第一个单元、夹具缓存冷建（`rfc395-source-manifest miss build=10268ms`）期间。
+- **证据**：代码与 `85558fb9`、`ce945273` 相同，两者的 run 里迁移层八片都过。连接在启动报文之后没有回应，不是用例的断言。
+- **归因**：环境类（CI 的 PostgreSQL 服务容器在分片起步时没有及时应答），不归这次只改文档的提交；owner 待定（迁移层的 CI 编排 / PostgreSQL 服务的就绪等待）。不算通过、未重跑；再现时按本条记证据。
+
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
 
 - **现象**：RFC-710 提交 `6260c604` 的 run 49775192988，Frontend tests（ubuntu 分片 1/2）唯一的失败：`packages/frontend/tests/skills-detail-save-channels.test.tsx` 的“response loss stops the pipeline and stable reconciliation marks an
