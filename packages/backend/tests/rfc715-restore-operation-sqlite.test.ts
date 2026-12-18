@@ -464,6 +464,27 @@ describe('RFC-715 SQLite failures (fail closed after replacement, serve before i
     expect(workflows(appHome)).toEqual(['wf-backup'])
   })
 
+  // RFC-715 follow-up (found by the RFC-717 research, its D1): verify counted the restored rows against the staged receipt
+  // on EVERY attempt, but the owners' normalization commits its own writes (interrupting the backup's running task writes
+  // its events) — a restore interrupted after a normalization committed recounted those rows on resume (`row count of
+  // committed_event_aggregate_heads is 1, staged 0`) and could never verify. The passed count and each owner's counters
+  // are recorded in the operation's work directory; the resume completes and keeps the first attempt's counters.
+  test("a restore interrupted after the owners normalized resumes to verified with the first attempt's counters", async () => {
+    const appHome = home()
+    const checkpoint = failAt(new Set(['restore-verify-normalized-task-execution']))
+    await expect(coldRestoreForTest(templateBackup, { appHome, checkpoint })).rejects.toMatchObject(
+      { code: 'restore-operation-incomplete' },
+    )
+    const failed = (await restoreOperationsForTest({ appHome }).status()).operation!
+    expect(failed.payload).toMatchObject({ status: 'open', phase: 'replaced' })
+    expect(failed.payload.failure?.step).toBe('verify')
+    const resumed = await restoreOperationsForTest({ appHome }).resume(failed.payload.operationId)
+    expect(resumed.payload.status).toBe('verified')
+    // The backup's running task was interrupted by the first attempt; the resume does not lose that.
+    expect(resumed.payload.result?.normalized['task-execution.interruptedTasks']).toBe(1)
+    expect(workflows(appHome)).toEqual(['wf-backup'])
+  })
+
   test('a failure before replacement leaves the live state served; the operation stays open until canceled', async () => {
     const appHome = home()
     await stageRestoreForTest(templateBackup, { appHome })

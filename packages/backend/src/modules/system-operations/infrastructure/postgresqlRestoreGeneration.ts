@@ -55,6 +55,10 @@ import type { RestoreReplaceStep } from '../domain/restoreOperation'
 import { flushEpochFile, syncEpochDirectory } from './epochSwitch/fileJournal'
 import { readRestoreBinding, RestoreVerificationError } from './local/restoreBinding'
 import {
+  clearRestoreVerifyProgress,
+  verifyRestoredCountsAndNormalize,
+} from './local/restoreVerifyProgress'
+import {
   inspectPortableDatabaseBackup,
   readExtractedPortableDatabaseBackup,
   replayExtractedPortableDatabaseBackup,
@@ -397,25 +401,22 @@ export function createPostgresqlRestoreGeneration(input: {
         )
         if (active.length !== 1 || active[0]!.generation_id !== p.generationId)
           throw new RestoreVerificationError('the restored generation is not the single active one')
-        const counted = await countRows(runtime)
-        for (const [table, rows] of Object.entries(staged.tableRows))
-          if (counted[table] !== rows)
-            throw new RestoreVerificationError(
-              `row count of ${table} is ${counted[table] ?? 'missing'}, staged ${rows}`,
-            )
-        await input.checkpoint('restore-verify-counted')
         const client = createPostgresqlDatabaseClient(runtime, { liveSchema: input.liveSchema })
         const at = now()
-        const normalized: Record<string, number> = {}
-        for (const participant of input.normalization) {
-          // Each owner in its own transaction (a resumed restore runs every participant again).
-          const counters = await databaseSessionFor(client).transaction((tx) =>
-            participant.normalize(tx, { restoreOperationId: p.operationId, now: at }),
-          )
-          for (const [key, value] of Object.entries(counters))
-            normalized[`${participant.name}.${key}`] = value
-          await input.checkpoint(`restore-verify-normalized-${participant.name}`)
-        }
+        // The count against the staged receipt, then each owner in its own transaction — resumable: a resume after a
+        // committed normalization no longer recounts rows that normalization changed (RFC-717 research D1).
+        const normalized = await verifyRestoredCountsAndNormalize({
+          workDirectory,
+          generationId: p.generationId,
+          stagedRows: staged.tableRows,
+          count: () => countRows(runtime),
+          participants: input.normalization,
+          normalize: (participant) =>
+            databaseSessionFor(client).transaction((tx) =>
+              participant.normalize(tx, { restoreOperationId: p.operationId, now: at }),
+            ),
+          checkpoint: input.checkpoint,
+        })
         const worktrees = staged.includesWorktrees
           ? await reconstructWorktrees(client, paths(workDirectory).extract)
           : null
@@ -472,6 +473,7 @@ export function createPostgresqlRestoreGeneration(input: {
       const { extract, staged } = paths(workDirectory)
       rmSync(extract, { recursive: true, force: true })
       rmSync(staged, { recursive: true, force: true })
+      clearRestoreVerifyProgress(workDirectory)
       rmSync(join(appHome, 'restore-operations', p.operationId, 'artifact.tar.gz'), { force: true })
       const root = join(appHome, 'restore-operations')
       for (const name of existsSync(root) ? readdirSync(root) : []) {

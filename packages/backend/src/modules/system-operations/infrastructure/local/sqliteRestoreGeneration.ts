@@ -67,6 +67,10 @@ import type { RestoreOperation, RestoreReplaceStep } from '../../domain/restoreO
 import { createRecoveryEventRows } from '../recoveryEventRows'
 import { flushEpochFile, syncEpochDirectory } from '../epochSwitch/fileJournal'
 import { readRestoreBinding, RestoreVerificationError } from './restoreBinding'
+import {
+  clearRestoreVerifyProgress,
+  verifyRestoredCountsAndNormalize,
+} from './restoreVerifyProgress'
 
 const POINTER = 'database-generation.json'
 
@@ -446,24 +450,21 @@ export function createSqliteRestoreGeneration(input: {
       }
       const sqlite = (db as unknown as { $client: Database }).$client
       try {
-        const counted = countTables(path, input.contract)
-        for (const [table, rows] of Object.entries(staged.tableRows))
-          if (counted[table] !== rows)
-            throw new RestoreVerificationError(
-              `row count of ${table} is ${counted[table] ?? 'missing'}, staged ${rows}`,
-            )
-        await input.checkpoint('restore-verify-counted')
         const at = now()
-        const normalized: Record<string, number> = {}
-        for (const participant of input.normalization) {
-          // Each owner in its own transaction (a resumed restore runs every participant again).
-          const counters = await databaseSessionFor(db).transaction((tx) =>
-            participant.normalize(tx, { restoreOperationId: p.operationId, now: at }),
-          )
-          for (const [key, value] of Object.entries(counters))
-            normalized[`${participant.name}.${key}`] = value
-          await input.checkpoint(`restore-verify-normalized-${participant.name}`)
-        }
+        // The count against the staged receipt, then each owner in its own transaction — resumable: a resume after a
+        // committed normalization no longer recounts rows that normalization changed (RFC-717 research D1).
+        const normalized = await verifyRestoredCountsAndNormalize({
+          workDirectory,
+          generationId: p.generationId,
+          stagedRows: staged.tableRows,
+          count: () => countTables(path, input.contract),
+          participants: input.normalization,
+          normalize: (participant) =>
+            databaseSessionFor(db).transaction((tx) =>
+              participant.normalize(tx, { restoreOperationId: p.operationId, now: at }),
+            ),
+          checkpoint: input.checkpoint,
+        })
         const worktrees = staged.includesWorktrees
           ? await reconstructWorktrees(db, paths(workDirectory).extract)
           : null
@@ -516,6 +517,7 @@ export function createSqliteRestoreGeneration(input: {
       const { extract, staged } = paths(workDirectory)
       rmSync(extract, { recursive: true, force: true })
       rmSync(staged, { recursive: true, force: true })
+      clearRestoreVerifyProgress(workDirectory)
       rmSync(join(appHome, 'restore-operations', p.operationId, 'artifact.tar.gz'), { force: true })
       // Retention: the generation the PREVIOUS verified restore replaced goes now (at most one extra database stays).
       const root = join(appHome, 'restore-operations')

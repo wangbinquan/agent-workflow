@@ -383,6 +383,10 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc704-ci-wave4-consolidation.test.ts: 2', // real-file-database
   // RFC-715: the SQLite restore mechanism itself (new generation directory, pointer switch, rollback window) is read on
   // the restored file; the PostgreSQL mechanism has its own real-server suites (kill matrix, t19h).
+  // RFC-715 follow-up (RFC-717 research D1): the PostgreSQL target's restore needs a portable archive holding a running
+  // task; an in-memory SQLite source is the fixture that makes one (the judgement runs on PostgreSQL; its SQLite twin is in
+  // `rfc715-restore-operation-sqlite`).
+  'rfc715-restore-kill-matrix-postgresql.integration.test.ts: 1',
   'rfc715-restore-kill-matrix.integration.test.ts: 1', // real-file-database
   'rfc715-restore-operation-sqlite.test.ts: 4', // real-file-database
   // RFC-716: the archive readers (catalog, verify, the restore door) are file-level; one SQLite home makes the archives
