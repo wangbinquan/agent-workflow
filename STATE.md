@@ -58,6 +58,11 @@
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
 - **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；下一步 W9-C2 第一步 RFC-721（错误单一家族，实现门通过、CI 跟踪中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
+## 2026-12-18 RFC-722 任务命令的余项带上下文（RFC-294 W9-C2 第二步）（Draft；`design/RFC-722-task-command-context-remainders/`）
+
+- **依据**（W9-C2 调研第 2、5、8 项 + 本会话读码）：重试 / 同步的失败升级与重试取消子任务失败时的写不带 id（上下文就在作用域内）；删除与修复不收上下文、修复事件无 id、两者无命令日志；七个房间路由不创建上下文，房间事件的 `correlationRef` 是事件组 id。
+- **裁定**（design §0）：生命周期写入加可选身份；删除、修复与房间命令收上下文（内部调用方显式 `null`）；房间事件两个 id 收敛到 RFC-663 约定（`operationRef`、事件组、序号不变）；每次调用一行命令日志。可见变化只在事件 id 与日志；HTTP / MCP / WebSocket 不变、无 schema 变化。依赖 RFC-721。待设计门。
+
 ## 2026-12-18 RFC-721 错误单一家族，platform 的 http / errors 去业务词（RFC-294 W9-C2 第一步）（In Progress；`design/RFC-721-single-error-family/`）
 
 - **依据**（只读 subagent 的 W9-C2 调研，HEAD `431af5226`；本会话读码复核）：错误有两套实现（`DomainError` 一族与 identity-access 的 `UserAccessError`，platform 两处鸭子识别、两个路由映射器）；同一账号错误经 HTTP 答自己的码、在定时 / webhook 启动的守卫里记 `launch-failed`（F7）；`platform/http`、`platform/errors` 里有 S21 交来的五处业务词；`toPublicError` 没有生产调用方。
