@@ -187,6 +187,9 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
   // RFC-718 (d): the hosted restore receipt's facts (the owner normalizations that ran, the verify Job's receipt derived
   // from them, the restore Job's result line) need a real hosted restore; this suite also stays in the migration tier.
   'packages/backend/tests/rfc370-m3-hosted-database-restore.integration.test.ts',
+  // RFC-720: the employee-case members transcript and the graph audience on real PostgreSQL (both engines match one
+  // golden, member rows sorted: their order is each engine's row order); core shards run the SQLite half.
+  'packages/backend/tests/rfc720-employee-case-members-behaviour.test.ts',
 ] as const)
 
 /**

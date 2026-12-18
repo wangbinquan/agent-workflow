@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (836 files). */
+/** Pure read-only core backend tests (837 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -759,6 +759,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc714-mission-drive-coalescer.test.ts',
   'packages/backend/tests/rfc715-restore-operation-domain.test.ts',
   'packages/backend/tests/rfc716-backup-operation-domain.test.ts',
+  'packages/backend/tests/rfc720-employee-case-members-owner-boundary.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-gate-single-source.test.ts',
   'packages/backend/tests/routes-no-cast.test.ts',
@@ -843,7 +844,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (182 files). */
+/** Subset of SHARED_BATCH_POOL_FILES reading the shared TS/file corpus (183 files). */
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -1026,6 +1027,7 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc709-call-graph-index-host-instance-boundary.test.ts',
   'packages/backend/tests/rfc710-materializing-spaces-host-instance-boundary.test.ts',
   'packages/backend/tests/rfc711-task-execution-runtime-instance-boundary.test.ts',
+  'packages/backend/tests/rfc720-employee-case-members-owner-boundary.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
 
@@ -1561,7 +1563,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1447 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1449 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -2876,6 +2878,8 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc717-archive-member-units.test.ts',
   'packages/backend/tests/rfc718-hosted-backup-alignment.test.ts',
   'packages/backend/tests/rfc719-platform-vocabulary-identity.test.ts',
+  'packages/backend/tests/rfc720-employee-case-members-behaviour.test.ts',
+  'packages/backend/tests/rfc720-employee-case-membership-use-case.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -3096,7 +3100,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (644 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (645 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3700,6 +3704,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/rfc715-physical-operation-exclusion.test.ts',
   'packages/backend/tests/rfc715-restore-operation-journal.test.ts',
   'packages/backend/tests/rfc717-archive-member-units.test.ts',
+  'packages/backend/tests/rfc720-employee-case-membership-use-case.test.ts',
   'packages/backend/tests/runner-plugin-load-failed.test.ts',
   'packages/backend/tests/runner-resume-session-flag.test.ts',
   'packages/backend/tests/runner-stream-bounds.test.ts',

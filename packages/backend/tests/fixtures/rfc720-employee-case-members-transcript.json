@@ -1,0 +1,961 @@
+[
+  {
+    "step": "GET A as owner",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        },
+        {
+          "user": {
+            "id": "<disabled>",
+            "username": "rfc720-disabled",
+            "displayName": "RFC-720 disabled",
+            "role": "user",
+            "status": "disabled"
+          },
+          "role": "observer"
+        },
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A as collaborator",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        },
+        {
+          "user": {
+            "id": "<disabled>",
+            "username": "rfc720-disabled",
+            "displayName": "RFC-720 disabled",
+            "role": "user",
+            "status": "disabled"
+          },
+          "role": "observer"
+        },
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": false,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A as observer",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        },
+        {
+          "user": {
+            "id": "<disabled>",
+            "username": "rfc720-disabled",
+            "displayName": "RFC-720 disabled",
+            "role": "user",
+            "status": "disabled"
+          },
+          "role": "observer"
+        },
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": false,
+      "canOperate": false
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A as admin",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        },
+        {
+          "user": {
+            "id": "<disabled>",
+            "username": "rfc720-disabled",
+            "displayName": "RFC-720 disabled",
+            "role": "user",
+            "status": "disabled"
+          },
+          "role": "observer"
+        },
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A as stranger",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A as daemon",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        },
+        {
+          "user": {
+            "id": "<disabled>",
+            "username": "rfc720-disabled",
+            "displayName": "RFC-720 disabled",
+            "role": "user",
+            "status": "disabled"
+          },
+          "role": "observer"
+        },
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET missing as admin",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "GET B (no owner) as admin",
+    "status": 200,
+    "body": {
+      "caseId": "<case-B>",
+      "ownerUserId": null,
+      "owner": null,
+      "members": [],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET B (no owner) as owner",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "GET C (system owner) as collaborator",
+    "status": 200,
+    "body": {
+      "caseId": "<case-C>",
+      "ownerUserId": "__system__",
+      "owner": null,
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        }
+      ],
+      "canManage": false,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A empty body",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-invalid",
+      "message": "invalid members payload",
+      "details": {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [],
+            "message": "at least one of ownerUserId / members is required"
+          }
+        ]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A unparsable body",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-invalid",
+      "message": "invalid members payload",
+      "details": {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [],
+            "message": "at least one of ownerUserId / members is required"
+          }
+        ]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A owner role",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-invalid",
+      "message": "invalid members payload",
+      "details": {
+        "issues": [
+          {
+            "code": "invalid_value",
+            "values": ["collaborator", "observer"],
+            "path": ["members", 0, "role"],
+            "message": "Invalid option: expected one of \"collaborator\"|\"observer\""
+          }
+        ]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A as collaborator",
+    "status": 403,
+    "body": {
+      "ok": false,
+      "code": "forbidden",
+      "message": "only the employee case owner or an actor with resource-acl:bypass can manage members"
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A as observer",
+    "status": 403,
+    "body": {
+      "ok": false,
+      "code": "forbidden",
+      "message": "only the employee case owner or an actor with resource-acl:bypass can manage members"
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A as stranger",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A system user",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-user-invalid",
+      "message": "referenced user(s) not active",
+      "details": {
+        "userIds": ["__system__"]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A inactive references (members first, owner last)",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-user-invalid",
+      "message": "referenced user(s) not active",
+      "details": {
+        "userIds": ["rfc720-ghost-account", "<invited>", "<disabled>"]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A owner as only invalid reference",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-user-invalid",
+      "message": "referenced user(s) not active",
+      "details": {
+        "userIds": ["__system__"]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A replace with duplicates (last wins)",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        },
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-A>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-A>",
+          "visibleUserIds": ["<collaborator>", "<disabled>", "<observer>", "<owner>"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "PUT A transfer owner",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<collaborator>",
+      "owner": {
+        "id": "<collaborator>",
+        "username": "rfc720-collaborator",
+        "displayName": "RFC-720 collaborator",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        },
+        {
+          "user": {
+            "id": "<owner>",
+            "username": "rfc720-owner",
+            "displayName": "RFC-720 owner",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        }
+      ],
+      "canManage": false,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-A>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-A>",
+          "visibleUserIds": ["<collaborator>", "<observer>", "<owner>"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "PUT A by the former owner",
+    "status": 403,
+    "body": {
+      "ok": false,
+      "code": "forbidden",
+      "message": "only the employee case owner or an actor with resource-acl:bypass can manage members"
+    },
+    "frames": []
+  },
+  {
+    "step": "PUT A by bypass",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<collaborator>",
+      "owner": {
+        "id": "<collaborator>",
+        "username": "rfc720-collaborator",
+        "displayName": "RFC-720 collaborator",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<stranger>",
+            "username": "rfc720-stranger",
+            "displayName": "RFC-720 stranger",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-A>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-A>",
+          "visibleUserIds": ["<collaborator>", "<observer>", "<owner>", "<stranger>"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "PUT A new owner lists itself",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<collaborator>",
+      "owner": {
+        "id": "<collaborator>",
+        "username": "rfc720-collaborator",
+        "displayName": "RFC-720 collaborator",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<owner>",
+            "username": "rfc720-owner",
+            "displayName": "RFC-720 owner",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-A>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-A>",
+          "visibleUserIds": ["<collaborator>", "<owner>", "<stranger>"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "PUT B transfer from no owner",
+    "status": 200,
+    "body": {
+      "caseId": "<case-B>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-B>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-B>",
+          "visibleUserIds": ["<owner>"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "PUT C transfer from the system user",
+    "status": 200,
+    "body": {
+      "caseId": "<case-C>",
+      "ownerUserId": "<admin>",
+      "owner": {
+        "id": "<admin>",
+        "username": "rfc720-admin",
+        "displayName": "RFC-720 admin",
+        "role": "admin",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<collaborator>",
+            "username": "rfc720-collaborator",
+            "displayName": "RFC-720 collaborator",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "collaborator"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-C>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-C>",
+          "visibleUserIds": ["<admin>", "<collaborator>", "__system__"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "PUT C as daemon",
+    "status": 200,
+    "body": {
+      "caseId": "<case-C>",
+      "ownerUserId": "<admin>",
+      "owner": {
+        "id": "<admin>",
+        "username": "rfc720-admin",
+        "displayName": "RFC-720 admin",
+        "role": "admin",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": [
+      {
+        "message": {
+          "type": "employee-case.members.changed",
+          "caseId": "<case-C>"
+        },
+        "context": {
+          "kind": "employee-case.members-changed-audience",
+          "caseId": "<case-C>",
+          "visibleUserIds": ["<admin>", "<collaborator>", "<observer>"]
+        }
+      }
+    ]
+  },
+  {
+    "step": "GET A after as owner",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<collaborator>",
+      "owner": {
+        "id": "<collaborator>",
+        "username": "rfc720-collaborator",
+        "displayName": "RFC-720 collaborator",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<owner>",
+            "username": "rfc720-owner",
+            "displayName": "RFC-720 owner",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": false,
+      "canOperate": false
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A after as collaborator",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<collaborator>",
+      "owner": {
+        "id": "<collaborator>",
+        "username": "rfc720-collaborator",
+        "displayName": "RFC-720 collaborator",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<owner>",
+            "username": "rfc720-owner",
+            "displayName": "RFC-720 owner",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A after as observer",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A after as stranger",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "GET A after as admin",
+    "status": 200,
+    "body": {
+      "caseId": "<case-A>",
+      "ownerUserId": "<collaborator>",
+      "owner": {
+        "id": "<collaborator>",
+        "username": "rfc720-collaborator",
+        "displayName": "RFC-720 collaborator",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<owner>",
+            "username": "rfc720-owner",
+            "displayName": "RFC-720 owner",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET B after as owner",
+    "status": 200,
+    "body": {
+      "caseId": "<case-B>",
+      "ownerUserId": "<owner>",
+      "owner": {
+        "id": "<owner>",
+        "username": "rfc720-owner",
+        "displayName": "RFC-720 owner",
+        "role": "user",
+        "status": "active"
+      },
+      "members": [],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET C after as admin",
+    "status": 200,
+    "body": {
+      "caseId": "<case-C>",
+      "ownerUserId": "<admin>",
+      "owner": {
+        "id": "<admin>",
+        "username": "rfc720-admin",
+        "displayName": "RFC-720 admin",
+        "role": "admin",
+        "status": "active"
+      },
+      "members": [
+        {
+          "user": {
+            "id": "<observer>",
+            "username": "rfc720-observer",
+            "displayName": "RFC-720 observer",
+            "role": "user",
+            "status": "active"
+          },
+          "role": "observer"
+        }
+      ],
+      "canManage": true,
+      "canOperate": true
+    },
+    "frames": []
+  },
+  {
+    "step": "GET C after as collaborator",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-case-not-found",
+      "message": "employee case not found"
+    },
+    "frames": []
+  },
+  {
+    "step": "POST launch with inactive collaborators",
+    "status": 422,
+    "body": {
+      "ok": false,
+      "code": "members-user-invalid",
+      "message": "referenced user(s) not active",
+      "details": {
+        "userIds": ["rfc720-ghost-account", "<disabled>", "__system__", "<invited>"]
+      }
+    },
+    "frames": []
+  },
+  {
+    "step": "POST launch with active collaborators",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-definition-not-found",
+      "message": "digital employee not found: rfc720-employee-without-row"
+    },
+    "frames": []
+  },
+  {
+    "step": "POST launch without collaborators",
+    "status": 404,
+    "body": {
+      "ok": false,
+      "code": "employee-definition-not-found",
+      "message": "digital employee not found: rfc720-employee-without-row"
+    },
+    "frames": []
+  }
+]

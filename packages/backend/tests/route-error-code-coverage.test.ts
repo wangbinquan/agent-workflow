@@ -188,7 +188,9 @@ const UNCOVERED_BASELINE: readonly string[] = [
   // 'fusion-not-found' 已由 `rfc353-fusion-inbound.test.ts` 点名（RFC-353 T8 的存在性隔离断言），
   // 按「baseline 只缩不涨」从表里移除。
   'fusion-reject-invalid',
-  'members-invalid',
+  // 'members-invalid' 由 RFC-720 点名销账：同码两处都有行为用例——员工案例成员路由
+  // （`rfc720-employee-case-members-behaviour.test.ts`：三种坏请求体答 422，转录金样逐字节钉住）
+  // 与任务成员路由（`rfc099-task-members.test.ts`），按「baseline 只缩不涨」从表里移除。
   'port-artifact-bad-item',
   'retry-request-invalid',
   'workflow-draft-validation-invalid',

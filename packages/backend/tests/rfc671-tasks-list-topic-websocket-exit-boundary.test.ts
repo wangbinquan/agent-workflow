@@ -15,7 +15,9 @@
 //    below them the projector, the deletion and its recovery, the two alert frame writers (the only code that writes a
 //    lifecycle alert frame: the notices the runtime builds once for the routes and the automatic repair delegate to
 //    them, the session relays a maintenance delta through them — not through the notices port, RFC-653's one-port
-//    rule), the collaboration announcement (after the awaited revalidation) and the employee case frames;
+//    rule), the collaboration announcement (after the awaited revalidation) and the employee case frames (RFC-720:
+//    digital-employee's case membership computes both audiences and announces through its port, the employee bundle
+//    binds the port's two members to the topic);
 // ③ frames: through the real topics (and the real channel table) the publishers deliver what HEAD f47a2d09 + RFC-669
 //    delivered byte for byte (recorded through the module singleton, ids normalized) — the projector's list → task
 //    interleaving, the three alert sources, deletion and boot recovery with their frozen audiences, the membership
@@ -80,6 +82,8 @@ const NOTICES = `${TE}infrastructure/taskLifecycleAlertNotices.ts`
 const TABLE = 'modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts'
 // RFC-674: the membership use cases moved into collaboration's application.
 const MEMBERSHIP = 'modules/collaboration/application/taskMembership.ts'
+// RFC-720: the employee case membership use case (both case audiences) is digital-employee's application.
+const CASE_MEMBERSHIP = 'modules/digital-employee/application/caseMembership.ts'
 
 /** The thirteen channel kinds (each one's key too, but for the two parameterized families). */
 const CHANNEL_KINDS = [
@@ -482,28 +486,58 @@ export const ANCHORS: readonly Anchor[] = [
     match: callOn('realtime.announceMembersChanged', ['task.id', 'visibleUserIds']),
   },
   {
-    id: 'employee bundle → route persistence',
+    id: 'case membership announces a member change through its port',
+    file: CASE_MEMBERSHIP,
+    count: 1,
+    match: callOn('deps.announcements.membersChanged', ['row.id', 'visibleUserIds']),
+  },
+  {
+    id: 'case membership announces a case change through its port',
+    file: CASE_MEMBERSHIP,
+    count: 1,
+    match: callOn('deps.announcements.caseChanged', ['caseId', 'visibleUserIds']),
+  },
+  {
+    id: 'employee bundle → case membership → route persistence',
     file: EMPLOYEE_BUNDLE,
     count: 1,
-    match: prop('tasksList', 'input.tasksList', 'composeDigitalEmployeeRoutePersistence'),
+    match: shorthand('caseMembership', 'composeDigitalEmployeeRoutePersistence'),
+  },
+  {
+    id: 'employee bundle → case membership → graph design',
+    file: EMPLOYEE_BUNDLE,
+    count: 1,
+    match: prop(
+      'changed',
+      '(caseId) => caseMembership.announceCaseChanged(module.runtime, caseId)',
+      'composeGraphDevelopment',
+    ),
   },
   {
     id: 'employee case changed frame',
     file: EMPLOYEE_BUNDLE,
     count: 1,
-    match: callOn('input.tasksList.publish', [
-      "{ type: 'employee-case.changed', caseId }",
-      "{ kind: 'employee-case.members-changed-audience', caseId, visibleUserIds }",
-    ]),
+    match: callOn(
+      'input.tasksList.publish',
+      [
+        "{ type: 'employee-case.changed', caseId }",
+        "{ kind: 'employee-case.members-changed-audience', caseId, visibleUserIds }",
+      ],
+      'caseChanged',
+    ),
   },
   {
     id: 'employee case members frame',
     file: EMPLOYEE_BUNDLE,
     count: 1,
-    match: callOn('input.tasksList.publish', [
-      "{ type: 'employee-case.members.changed', caseId: row.id }",
-      "{ kind: 'employee-case.members-changed-audience', caseId: row.id, visibleUserIds }",
-    ]),
+    match: callOn(
+      'input.tasksList.publish',
+      [
+        "{ type: 'employee-case.members.changed', caseId }",
+        "{ kind: 'employee-case.members-changed-audience', caseId, visibleUserIds }",
+      ],
+      'membersChanged',
+    ),
   },
   {
     id: 'channel table subscribes on it',
@@ -1614,5 +1648,25 @@ describe('RFC-671 ④ negative controls', () => {
       'broadcaster: topics.task as never,',
     )
     expect(wiringFindings(table)).toContain('channel table subscribes on it: 0 (want 1)')
+    // RFC-720: the case frames — a binding that publishes on a fresh topic, an announcement the use case drops.
+    const freshCase = swap(
+      EMPLOYEE_BUNDLE,
+      '      caseChanged: (caseId, visibleUserIds) =>\n        input.tasksList.publish(',
+      '      caseChanged: (caseId, visibleUserIds) =>\n        createTasksListRealtimeTopic().publish(',
+    )
+    expect(wiringFindings(freshCase)).toEqual(
+      expect.arrayContaining([
+        'employee case changed frame: 0 (want 1)',
+        `createTasksListRealtimeTopic() called in: ${EMPLOYEE_BUNDLE}, ${TOPICS_ROOT}`,
+      ]),
+    )
+    const silent = swap(
+      CASE_MEMBERSHIP,
+      '    deps.announcements.membersChanged(row.id, visibleUserIds)\n',
+      '',
+    )
+    expect(wiringFindings(silent)).toContain(
+      'case membership announces a member change through its port: 0 (want 1)',
+    )
   }, 60_000)
 })

@@ -116,7 +116,12 @@ export {
   type DigitalEmployeeAclResourceType,
   type DigitalEmployeeRoutePersistence,
 } from './inbound/http/digitalEmployeeRoutes'
-export { canManageCaseMembers, employeeCaseRouteAccess } from './application/caseAccess'
+export { employeeCaseRouteAccess } from './application/caseAccess'
+/**
+ * RFC-720: the case membership use case (members panel, replacement, active-account check, the graph design's "case
+ * changed" audience); bootstrap binds its ports and hands it to the route persistence and the graph design.
+ */
+export { createCaseMembership, type CaseMembership } from './application/caseMembership'
 /** Bootstrap selects the existing program port through the context composition entry. */
 export type { ProgramArtifactPort, EmployeeInputArtifactPort }
 

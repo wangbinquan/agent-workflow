@@ -1934,6 +1934,18 @@
       "runner": "bun"
     },
     {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc720-employee-case-members-owner-boundary.test.ts",
+      "id": "rfc720-employee-case-members-owner-boundary",
+      "lines": 497,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
       "id": "source-path-reads",
       "file": "packages/backend/tests/architecture/source-path-reads.test.ts",
       "runner": "bun",
@@ -5024,7 +5036,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc671-tasks-list-topic-websocket-exit-boundary.test.ts",
       "id": "rfc671-tasks-list-topic-websocket-exit-boundary",
-      "lines": 1618,
+      "lines": 1672,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,

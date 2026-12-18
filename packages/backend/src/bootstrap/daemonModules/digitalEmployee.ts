@@ -11,7 +11,8 @@ import {
   composeDigitalEmployeeBootstrapReadsFor,
   composeDigitalEmployeeTaskCatalogSource,
   createProcessEmployeeFacts,
-  canManageCaseMembers,
+  createCaseMembership,
+  type CaseMembership,
   type DigitalEmployeeAclResourceType,
   type DigitalEmployeeRoutePersistence,
 } from '@/modules/digital-employee/composition'
@@ -55,8 +56,6 @@ import { type DigitalEmployeeWorkStartPort } from '@/modules/integration/public/
 import { type ProviderResourceCatalogComposition } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { resourceAclAudienceAuthority } from '@/modules/resource-catalog/composition/resourceAcl'
 import { planMembersReplacement } from '@/modules/collaboration/composition'
-import { ValidationError, ForbiddenError } from '@/platform/errors/domainErrors'
-import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { ResourceAcl, UpdateResourceAclBody } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
@@ -101,7 +100,7 @@ export interface DaemonDigitalEmployeeInput {
   readonly historyRestrictions: HistoryRestrictionPort
   /**
    * RFC-671: the application's tasks-list topic — an employee case's change and member change frames go there, with the
-   * case's audience (computed here) beside them.
+   * case's audience beside them (RFC-720: digital-employee's case membership computes it; the frames are bound here).
    */
   readonly tasksList: TasksListRealtimeTopic
   /** RFC-526: the deployment's workspace presence, for the task cancellation the reaction execution runs. */
@@ -274,6 +273,26 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     taskExecutionParticipants: { createNodeOutputQueries },
   })
   const graphArtifacts = input.graphDevelopmentArtifacts
+  // RFC-720: the case membership rules are digital-employee's application use case. Bootstrap binds its three ports —
+  // identity-access's user directory, Collaboration's replacement rule and the application's tasks-list topic (the
+  // frames and their delivery context stay here, RFC-671) — and hands it to the routes and the graph design.
+  const caseMembership = createCaseMembership({
+    directory: input.core.userDirectory,
+    planner: planMembersReplacement,
+    announcements: {
+      membersChanged: (caseId, visibleUserIds) =>
+        input.tasksList.publish(
+          { type: 'employee-case.members.changed', caseId },
+          { kind: 'employee-case.members-changed-audience', caseId, visibleUserIds },
+        ),
+      caseChanged: (caseId, visibleUserIds) =>
+        input.tasksList.publish(
+          { type: 'employee-case.changed', caseId },
+          { kind: 'employee-case.members-changed-audience', caseId, visibleUserIds },
+        ),
+    },
+    log,
+  })
   const graphCases = createGraphCaseIntake({
     readCase: (caseId) => module.runtime.queries.getCase(caseId),
     owner: (caseId) => module.runtime.queries.getCaseAcl(caseId),
@@ -313,23 +332,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     verification: input.verificationCommands,
     assist: composeDesignAssistGeneration(input.graphAssist),
     stores: employeeStores,
-    changed: (caseId) => {
-      void Promise.all([
-        module.runtime.queries.getCaseAcl(caseId),
-        module.runtime.queries.listCaseMembers(caseId),
-      ])
-        .then(([owner, members]) => {
-          const visibleUserIds = new Set(members.map((member) => member.userId))
-          if (owner?.ownerUserId) visibleUserIds.add(owner.ownerUserId)
-          input.tasksList.publish(
-            { type: 'employee-case.changed', caseId },
-            { kind: 'employee-case.members-changed-audience', caseId, visibleUserIds },
-          )
-        })
-        .catch((error) =>
-          log.warn('graph design refresh unavailable', { caseId, error: String(error) }),
-        )
-    },
+    changed: (caseId) => caseMembership.announceCaseChanged(module.runtime, caseId),
   })
   const employeeWorkspace = composeDevelopmentEmployeeWorkspace({
     automationWorkspaceEffects: input.workspaceEffects.automationWorkspaceEffects,
@@ -437,8 +440,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     },
   })
   const routePersistence = composeDigitalEmployeeRoutePersistence({
-    userDirectory: input.core.userDirectory,
-    tasksList: input.tasksList,
+    caseMembership,
     resourceCatalog: resources.resourceCatalog,
     acl: {
       getResourceAcl: (actor, type, row) =>
@@ -514,9 +516,8 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
 export type DaemonDigitalEmployeeModules = ReturnType<typeof composeDaemonDigitalEmployeeModules>
 
 export function composeDigitalEmployeeRoutePersistence(input: {
-  readonly userDirectory: DaemonProviderCore['identityAccess']['userDirectory']
-  /** RFC-671: the application's tasks-list topic — a case member change is announced there (audience beside it). */
-  readonly tasksList: TasksListRealtimeTopic
+  /** RFC-720: digital-employee's case membership use case (the panel, the replacement and the active-account check). */
+  readonly caseMembership: CaseMembership
   readonly resourceCatalog: ProviderResourceCatalogComposition
   readonly acl: {
     getResourceAcl(
@@ -541,63 +542,6 @@ export function composeDigitalEmployeeRoutePersistence(input: {
     ): Promise<ResourceAcl>
   }
 }): DigitalEmployeeRoutePersistence {
-  async function assertActiveMembers(subject: {
-    readonly ownerUserId?: string
-    readonly members?: readonly { readonly userId: string }[]
-  }): Promise<void> {
-    const referenced = new Set((subject.members ?? []).map((member) => member.userId))
-    if (subject.ownerUserId !== undefined) referenced.add(subject.ownerUserId)
-    if (referenced.size === 0) return
-    const people = await input.userDirectory.lookup([...referenced])
-    const active = new Set(
-      people.filter((person) => person.status === 'active').map((person) => person.id),
-    )
-    const invalid = [...referenced].filter(
-      (userId) => userId === SYSTEM_USER_ID || !active.has(userId),
-    )
-    if (invalid.length === 0) return
-    throw new ValidationError('members-user-invalid', 'referenced user(s) not active', {
-      userIds: invalid,
-    })
-  }
-
-  async function getCaseMembers(
-    actor: Parameters<DigitalEmployeeRoutePersistence['getCaseMembers']>[0],
-    runtime: Parameters<DigitalEmployeeRoutePersistence['getCaseMembers']>[1],
-    row: Parameters<DigitalEmployeeRoutePersistence['getCaseMembers']>[2],
-  ): ReturnType<DigitalEmployeeRoutePersistence['getCaseMembers']> {
-    const memberRows = await runtime.queries.listCaseMembers(row.id)
-    const wanted = [
-      ...new Set([
-        ...(row.ownerUserId === null ? [] : [row.ownerUserId]),
-        ...memberRows.map((member) => member.userId),
-      ]),
-    ]
-    const people = wanted.length === 0 ? [] : await input.userDirectory.lookup(wanted)
-    const byId = new Map(people.map((person) => [person.id, person]))
-    const owner =
-      row.ownerUserId === null || row.ownerUserId === SYSTEM_USER_ID
-        ? null
-        : (byId.get(row.ownerUserId) ?? null)
-    const members = memberRows.flatMap((member) => {
-      const user = byId.get(member.userId)
-      return user === undefined ? [] : [{ user, role: member.role }]
-    })
-    const canManage = canManageCaseMembers(actor, row)
-    return {
-      caseId: row.id,
-      ownerUserId: row.ownerUserId,
-      owner,
-      members,
-      canManage,
-      canOperate:
-        canManage ||
-        memberRows.some(
-          (member) => member.role === 'collaborator' && member.userId === actor.user.id,
-        ),
-    }
-  }
-
   return Object.freeze({
     assertNameUnchangedForEditor: input.resourceCatalog.authorization.assertNameUnchangedForEditor,
     adapterVisibilitySubject(actor: Actor) {
@@ -611,43 +555,10 @@ export function composeDigitalEmployeeRoutePersistence(input: {
       input.resourceCatalog.authorization.requireResourceEdit(actor, type, row),
     requireResourceGovern: (actor, type, row) =>
       input.resourceCatalog.authorization.requireResourceGovern(actor, type, row),
-    getCaseMembers,
-    async updateCaseMembers(actor, runtime, row, body) {
-      if (!canManageCaseMembers(actor, row)) {
-        throw new ForbiddenError(
-          'forbidden',
-          'only the employee case owner or an actor with resource-acl:bypass can manage members',
-        )
-      }
-      await assertActiveMembers(body)
-      const current = await runtime.queries.listCaseMembers(row.id)
-      const plan = planMembersReplacement({
-        prevOwner: row.ownerUserId,
-        requestedOwner: body.ownerUserId,
-        requestedMembers: body.members,
-        currentMembers: current,
-      })
-      const committed = await runtime.commands.replaceCaseMembers({
-        caseId: row.id,
-        ownerUserId: plan.nextOwner,
-        members: [...plan.nextMembers].map(([userId, role]) => ({ userId, role })),
-        addedBy: actor.user.id,
-        now: Date.now(),
-      })
-      const visibleUserIds = new Set<string>()
-      if (committed.previousOwnerUserId !== null) {
-        visibleUserIds.add(committed.previousOwnerUserId)
-      }
-      if (plan.nextOwner !== null) visibleUserIds.add(plan.nextOwner)
-      for (const userId of committed.previousMemberUserIds) visibleUserIds.add(userId)
-      for (const userId of plan.nextMembers.keys()) visibleUserIds.add(userId)
-      input.tasksList.publish(
-        { type: 'employee-case.members.changed', caseId: row.id },
-        { kind: 'employee-case.members-changed-audience', caseId: row.id, visibleUserIds },
-      )
-      return await getCaseMembers(actor, runtime, { ...row, ownerUserId: plan.nextOwner })
-    },
-    assertMembersUsersActive: assertActiveMembers,
+    // RFC-720: the members routes run digital-employee's use case.
+    getCaseMembers: input.caseMembership.getCaseMembers,
+    updateCaseMembers: input.caseMembership.updateCaseMembers,
+    assertMembersUsersActive: input.caseMembership.assertActiveMembers,
     mountAcl({ app, type, base, load, notFoundCode }) {
       mountAclEndpoints(app, {
         type,

@@ -19,6 +19,7 @@ import {
   requireCaseOperator,
   requireCaseOwner,
   type CaseAclRow,
+  type EmployeeCaseViewer,
 } from '../../application/caseAccess'
 import { assertEmployeeToolWritable } from '../../application/toolAccess'
 import { NotFoundError } from '@/platform/errors/domainErrors'
@@ -83,6 +84,8 @@ type DigitalEmployeeCaseRuntime = NonNullable<DigitalEmployeeModule['runtime']>
 /**
  * Transport-owned persistence facade. The route never sees a database client;
  * bootstrap binds these operations to the selected provider's ACL/user ports.
+ * RFC-720: the three members operations are this context's case membership use
+ * case (`application/caseMembership.ts`), handed through unchanged.
  */
 export interface DigitalEmployeeRoutePersistence {
   assertNameUnchangedForEditor(
@@ -115,12 +118,12 @@ export interface DigitalEmployeeRoutePersistence {
     row: DigitalEmployeeAclRow,
   ): Promise<void>
   getCaseMembers(
-    actor: Actor,
+    viewer: EmployeeCaseViewer,
     runtime: DigitalEmployeeCaseRuntime,
     row: CaseAclRow,
   ): Promise<CaseMembers>
   updateCaseMembers(
-    actor: Actor,
+    viewer: EmployeeCaseViewer,
     runtime: DigitalEmployeeCaseRuntime,
     row: CaseAclRow,
     body: UpdateMembersBody,

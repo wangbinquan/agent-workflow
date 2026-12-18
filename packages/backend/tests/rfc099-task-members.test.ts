@@ -234,6 +234,29 @@ describeEachProviderHttpApplication(
       expect((await req(h.app, h.dave.token, `/api/tasks/${taskId}`)).status).toBe(200)
     })
 
+    // RFC-720 (implementation gate): the route's own body check — before any permission or member lookup — answers
+    // 422 `members-invalid` for an empty body, an unparsable one and an unassignable role (`route-error-code-coverage`
+    // wrote the code off its baseline on the strength of this case and RFC-720's employee case transcript).
+    test('members PUT with an invalid body → 422 members-invalid', async () => {
+      const taskId = await seedTask(h, h.alice.id, [h.carol.id])
+      for (const body of [
+        '{}',
+        'not json',
+        JSON.stringify({ members: [{ userId: h.carol.id, role: 'owner' }] }),
+      ]) {
+        const res = await req(h.app, h.alice.token, `/api/tasks/${taskId}/members`, {
+          method: 'PUT',
+          body,
+        })
+        expect(res.status, body).toBe(422)
+        expect(((await res.json()) as { code: string }).code, body).toBe('members-invalid')
+      }
+      const unchanged = (await (
+        await req(h.app, h.alice.token, `/api/tasks/${taskId}/members`)
+      ).json()) as { members: Array<{ user: { id: string } }> }
+      expect(unchanged.members.map((m) => m.user.id)).toEqual([h.carol.id])
+    })
+
     test('owner transfer via members PUT keeps previous owner as collaborator', async () => {
       const taskId = await seedTask(h, h.alice.id, [])
       const put = await req(h.app, h.admin.token, `/api/tasks/${taskId}/members`, {

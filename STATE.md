@@ -63,6 +63,8 @@
 - **依据**（RFC-719 的同一轮调研 §2.3 + 本会话读码）：`bootstrap/daemonModules/digitalEmployee.ts` 里写着案例成员的四段规则——活跃用户校验、成员面板投影、成员替换（权限、计划、写入、受众、通知）、图设计“案例变了”的受众；RFC-671 / RFC-674 都把它留给数字员工的后继；图设计受众没有行为用例。
 - **裁定**（design §0）：一个 digital-employee 的 application 用例（形同 RFC-674 的任务成员）；用户目录、计划器（collaboration 的纯函数）、实时通知三个端口归 digital-employee、bootstrap 绑定，帧字面量留在 bootstrap；bootstrap 只装配。能力影响：无。
 - **设计门**（design §6，在 `00d781f73` 上整批模拟，14 个文件）：通过、无 blocking；应改折入——“案例变了”的运行时随调用传入、返回 void（不等待写在用例里）；对拍补启动案例这第三个调用方；逐字节相同只按引擎成立（成员行序无排序）；列出只有单元用例够得着的分支。38 步成员脚本、帧与受众、日志在两个引擎上各自前后相同，变异 33 个全抓。实现以门的模拟补丁为起点。
+- **集中验证**（design §7）：静态门禁全过；核心层两组种子唯一的红归本 RFC（`route-error-code-coverage` 的基线：`members-invalid` 只被守卫的变异文本偶然点名）→ 对拍的金样覆盖用例点名五种拒绝、基线销账，核心层再跑 3,039 个文件 26,461 过；两个引擎 42 个文件 727 过；行为用例在改动前的代码上两个引擎 9/9 过。
+- **实现门**（design §8）：通过、无 blocking；两个引擎每个 59 个请求的探针前后 `cmp` 全同，变异 58 个；补图设计回调“ACL 读取失败”的单元用例、任务成员路由的 `members-invalid` 用例（同码第二处），守卫自查改用伪造的错误码，门面的成员方法收 `EmployeeCaseViewer`；补的用例各自抓住对应变异。最终候选再跑：两个引擎 11 个文件 131 过；核心层只有分片 1 的 `rfc363-task-preparation-admission` 整文件一起超时（backlog 既有的偶发，第四次记录，不归本 RFC，未重跑追绿），其余全过。实现随本提交推送，CI 跟踪中。
 
 ## 2026-12-18 RFC-719 platform 去业务词汇第二轮第一步（RFC-294 S21）（Done；`85558fb97` / `ce945273f`；`design/RFC-719-platform-vocabulary-second-round/`）
 

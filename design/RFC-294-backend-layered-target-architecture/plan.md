@@ -1179,7 +1179,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 ### S21 platform 去业务词汇第二轮（2026-12-09 新增）
 
 > 来由：[review-2026-12-09](./review-2026-12-09.md) F41、R28——S18 各步 design §3 的余项，此前 plan 里无人认领（同 12-04 F22、12-06 F28 的形态）。
-> 2026-12-18：第一步 [RFC-719](../RFC-719-platform-vocabulary-second-round/proposal.md) Done（`85558fb97`，链接修复 `ce945273f`）——apiDocs、WebSocket 撤销、development-automation 入站与 13 个兼容 id 收口，可判定的退出门（下文）落地；第二步 [RFC-720](../RFC-720-employee-case-members-owner/proposal.md)（员工案例成员归 digital-employee）设计门通过、实现中。
+> 2026-12-18：第一步 [RFC-719](../RFC-719-platform-vocabulary-second-round/proposal.md) Done（`85558fb97`，链接修复 `ce945273f`）——apiDocs、WebSocket 撤销、development-automation 入站与 13 个兼容 id 收口，可判定的退出门（下文）落地；第二步 [RFC-720](../RFC-720-employee-case-members-owner/proposal.md)（员工案例成员归 digital-employee）设计门与实现门通过、实现已推送，CI 跟踪中。
 
 - **目标**：platform 不出现资源种类、任务与协作的业务词汇（design §3）；S18 已把 MCP 工具、WebSocket 频道与实例交给 owner，本后继收余下的词汇与位置。
 - **范围**：`platform/operations/apiDocs.ts` 按 `tasks` 资源拼授权矩阵的分支与注释改由 owner 贡献；`platform/websocket/revalidation.ts` 的撤销原因词汇归各 owner（platform 只留机制类型）；
@@ -1190,7 +1190,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   owner 的撤销原因与 `/api/mcp` 以外的 `/api/<段>`；不扫注释；允许 `agent-workflow`、`mcp`、`authority-changed` / `authority.changed`、`in-memory` 并写明理由；词表覆盖共享授权矩阵与 MCP 资源种类（守卫自查）；
   带负对照与中性对照。上述各项迁出、原位置不留转出（撤销原因联合与其转出、`apiDocs.ts` 的 `tasks` 分支与注释、development-automation 的 `infrastructure/{http,mcp}`），
   每个操作 id 的前缀只属于登记它的 owner（静态：拼写位置；运行期：组合出的目录）。守卫：`tests/architecture/rfc719-platform-business-vocabulary-boundary.test.ts`
-  （三个目录逐文件、前缀与迁出检查扫全仓）与 `tests/rfc719-platform-vocabulary-identity.test.ts`（行为对拍与前缀的运行期一半）。员工案例受众一项随第二步（RFC-720）收口。
+  （三个目录逐文件、前缀与迁出检查扫全仓）与 `tests/rfc719-platform-vocabulary-identity.test.ts`（行为对拍与前缀的运行期一半）。员工案例受众一项由第二步收口：
+  [RFC-720](../RFC-720-employee-case-members-owner/design.md) 把活跃用户校验、成员面板、成员替换与两种帧的受众移进 digital-employee 的 application（用户目录、计划器、通知三个端口由 bootstrap 绑定，帧字面量留在 bootstrap），
+  守卫 `tests/rfc720-employee-case-members-owner-boundary.test.ts`，行为对拍 `tests/rfc720-employee-case-members-behaviour.test.ts`（两个引擎）。
   - 原文：“platform 不出现资源种类与业务原因的字面量（逐个列入守卫的词表，带负对照）；上述各项迁出、原位置不留转出。”
   - 理由：全目录普查有 135 个文件含业务词，约八成是冻结的迁移历史与 schema 合同，原文不可判定；design §12 已写明 S21 的字面量检查只覆盖列出的泄漏形态。
     三个目录在 RFC-719 前恰有 17 处（另有 3 处传输自己的 `authority-changed`，允许），正是本节范围内的几项（RFC-719 调研与设计门）。
