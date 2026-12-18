@@ -56,7 +56,12 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，(a)～(e) 经用户成组批准）设计门通过、实现中；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，(a)～(e) 经用户成组批准）设计门通过、实现中；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，Draft，待设计门）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+
+## 2026-12-18 RFC-719 platform 去业务词汇第二轮第一步（RFC-294 S21）（Draft；`design/RFC-719-platform-vocabulary-second-round/`）
+
+- **调研**（只读 subagent，origin/main `70348108`，SQLite）：S21 点名的三个目录里恰有 20 处业务字面量——apiDocs 写死的 `tasks` 行与 `/api/tasks` 示例、WebSocket 的 10 个撤销原因（3 个没有产生者）；development-automation 的图设计路由、操作引用与 MCP 工具在 `infrastructure/`；23 个兼容 id 的前缀不是路由 owner，其中 13 个 `collaboration.*` 分属 task-execution 与 knowledge-evolution，全部只在进程内可见（实测）；原退出门“platform 不出现业务词”不可判定（全目录 135 个文件，约八成是冻结的迁移历史与合同）。
+- **裁定**（design §0）：矩阵行由数据推出（不开新接缝）、示例路径由 task-execution 交入；撤销只留机制类型、owner 交出触发、`authority-changed` 留作传输的账号围栏（不动 identity-access）；入站文件进 `inbound/`；13 个兼容 id 改为 owner 前缀、前缀登记表进守卫；新守卫扫三个目录的字面量与声明名（不扫注释、带负对照），S21 退出门按 plan §0 第 12 条改写，`platform/http`、`platform/errors` 的遗留记 owner（W9-C2）。能力影响：无。第二步（员工案例成员归 digital-employee）另立 RFC-720。待设计门。
 
 ## 2026-12-18 RFC-718 托管备份与恢复对齐（RFC-294 W9-E 第四批）（In Progress；`design/RFC-718-hosted-backup-alignment/`）
 
