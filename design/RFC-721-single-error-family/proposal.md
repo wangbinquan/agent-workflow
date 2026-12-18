@@ -1,9 +1,9 @@
 # RFC-721 错误单一家族，platform 的 http / errors 去业务词（RFC-294 W9-C2 第一步）
 
-- **状态**：Draft（2026-12-18）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`），本会话读码复核（`platform/http/errorResponse.ts`、`platform/operations/invoke.ts`、
+- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。依据：只读 subagent 的 W9-C2 调研（HEAD `431af5226`），本会话读码复核（`platform/http/errorResponse.ts`、`platform/operations/invoke.ts`、
   `identity-access/domain/userAccessError.ts` 与两个路由映射器、`nextNodeRunStatus` 的两处调用点与三处按码识别的捕获点、`routeRegistry.ts` 的覆盖检查、`errorStatus.ts`）。
   用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，取舍由本会话裁定（design §0），可推翻；
-  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+  本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §1 / §3，记录见 design §6）。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/plan.md) plan §4.6 的 W9-C2；plan §3 S21 的“余项与 owner”。
 
 ## 1. 背景
@@ -13,7 +13,7 @@ S21（2026-12-18 完成）又把 `platform/http`、`platform/errors` 里五处�
 
 - **错误有两套实现**。`DomainError` 一族带传输无关的类别（RFC-662）；identity-access 的 `UserAccessError` 是普通 `Error` 加 `kind`，`platform/http/errorResponse.ts`
   按名字与 `kind` 鸭子识别它，`platform/operations/invoke.ts` 按 `kind` 识别，identity-access 的两个路由映射器再把它转成 `DomainError` 子类。RFC-294 的 AC-4 要求错误只有一份实现。
-- **同一输入给出不同的码**（RFC-294 design §4.4 记为缺陷，review F7）。账号错误（例如任务启动时取提交身份发现账号没有邮箱）经 HTTP 答的是它自己的码，而在定时任务或 webhook 的启动里，
+- **同一输入给出不同的码**（RFC-294 design §4.4 记为缺陷，review F7）。账号错误（例如任务启动时取提交身份发现账号没有邮箱）经 HTTP 答的是它自己的码，而在受保护 MR 的 webhook 启动里，
   启动守卫按 `instanceof DomainError` 判别，记成通用的 `launch-failed`。
 - **platform 认识业务**：`errorResponse.ts` 特判共享状态机的“节点运行非法迁移”和 `UserAccessError`；`routeRegistry.ts` 的 `EXEMPT_MOUNTS` 列着任务的挂载路径；
   `platform/http/multipartLaunch.ts` 是只有 task-execution 用的任务启动表单解析与五个 `task-multipart-*` 错误码；`domainErrors.ts` 的 `staleConflictError` 列举八种资源，
@@ -36,15 +36,14 @@ S21（2026-12-18 完成）又把 `platform/http`、`platform/errors` 里五处�
 
 ## 4. 能力影响清单
 
-没有关闭或收缩任何既有能力。可观察的变化只有一类，按 RFC-294 design §4.4（F7）改正：
+没有关闭或收缩任何既有能力。可观察的变化只有一处，按 RFC-294 design §4.4（F7）改正：
 
-- 账号错误与节点运行的非法迁移在 HTTP 之外被按 `instanceof DomainError` 判别的地方（启动守卫的失败回执、调用节点的子任务启动失败码等），记它们自己的码，不再记通用码
-  （`launch-failed`、`child-launch-failed`）——与同一错误经 HTTP 答的码一致。哪些位置会变、哪些位置够不着，逐个列在 design §1，设计门实测。
+- 受保护 MR 的 webhook 启动因账号错误失败时，启动守卫记录（`webhook_mr_launch_guards.error` 列）写账号错误自己的码（例如 `git-identity-email-missing`），不再写 `launch-failed`——与同一错误经 HTTP 答的码一致。该列今天没有生产读者；fire 行的结果仍是 `launch-failed`、消息不变；定时启动不受影响。其余按 `instanceof` 判别的位置逐个核过、不变（design §1）。
 
 ## 5. 用户故事
 
 - 作为 API 调用方：每一种错误的状态码与响应体与改动前逐字节相同（REST 与 MCP）。
-- 作为运维：一次因账号缺邮箱而失败的定时启动，回执里写的是账号问题的码，和同一请求经 HTTP 得到的码一样，不再是笼统的 `launch-failed`。
+- 作为排查 webhook 启动失败的运维：受保护 MR 的启动守卫记录里写的是账号问题自己的码，和同一错误经 HTTP 得到的码一样，不再是笼统的 `launch-failed`。
 - 作为开发者：错误只有一个家族；platform 的 http / errors 不出现任务、账号、技能这些业务名字。
 
 ## 6. 验收标准
@@ -54,5 +53,5 @@ S21（2026-12-18 完成）又把 `platform/http`、`platform/errors` 里五处�
 - **AC-2**：`platform/http`、`platform/errors` 的代码字面量与声明名不含业务词表（RFC-719 守卫的扫描扩到这两个目录，带负对照与中性对照）。
 - **AC-3**：`UserAccessError` 是 `DomainError`、类别等于 `kind`；`errorResponse.ts` 只剩领域错误一支与内部错误兜底；identity-access 的两个映射器删去。
 - **AC-4**：`EXEMPT_MOUNTS` 只有 `*` 与 `/api/mcp`；task-execution 带理由声明自己的精确路径中间件挂载；未声明的 `/api/` 精确路径 ALL 挂载仍让启动失败。
-- **AC-5**：HTTP 之外的判别变化恰好是 design §1 列出的那些，各有用例；其余不变。
+- **AC-5**：HTTP 之外的判别变化恰好是 design §1 列出的启动守卫两处写（webhook 一层与启动一层各有用例，两个引擎）；其余按 `instanceof` 判别的位置不变。
 - **AC-6**：W9-C2 的逐条裁定（做 / 不做、理由、重开条件）记入 RFC-294 plan §4.6。
