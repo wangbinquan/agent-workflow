@@ -753,6 +753,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-720](./RFC-720-employee-case-members-owner/proposal.md) | platform 去业务词汇第二轮第二步（RFC-294 S21）：员工案例的成员规则（活跃用户校验、成员面板、成员替换与受众、图设计“案例变了”的受众）从 bootstrap 移进 digital-employee 的 application 用例，用户目录、成员计划器与实时通知由 digital-employee 拥有的端口经 bootstrap 绑定（帧的字面量留在 bootstrap）；补图设计受众的行为用例。无能力变化。设计门、实现门通过（2026-12-18）。实现 `7477d561f`（CI 全绿）。 | Done |
 | [RFC-721](./RFC-721-single-error-family/proposal.md) | 错误单一家族，platform 的 http / errors 去业务词（RFC-294 W9-C2 第一步）：W9-C2 的 14 项逐条裁定（做的分三步，不做的各带理由与重开条件）；`UserAccessError` 并入 `DomainError`、节点运行的非法迁移由 task-execution 在调用共享状态机处转成 `ValidationError`，platform 的两处特判与 identity-access 的两个映射器删去；启动表单解析、任务挂载的豁免、资源种类联合、技能隔离错误交还 owner；删去没有调用方的 `toPublicError`。REST / MCP 输出逐字节不变；HTTP 之外两类错误的失败码与 HTTP 一致（F7）。设计门、实现门通过（2026-12-18）。实现 `d8d4038d3`（CI 全绿）。 | Done |
 | [RFC-722](./RFC-722-task-command-context-remainders/proposal.md) | 任务命令的余项带上下文（RFC-294 W9-C2 第二步）：重试与同步的失败升级、任务的删除与修复、工作组任务房的七个命令按 RFC-663 的约定收上下文——事件带 correlation / causation id（房间事件的 `correlationRef` 由事件组 id 收敛到约定），每次调用一行命令日志；内部调用方显式传 `null`。HTTP / MCP / WebSocket 输出不变；无 schema 变化。 | Draft |
+| [RFC-723](./RFC-723-restore-operation-request/proposal.md) | 恢复操作记录发起请求（RFC-294 W9-C2 第三步，RFC-715 记的 AC-17 缺口）：恢复日志在接受时记下发起它的请求（HTTP 的 correlationId 或 CLI 来源，可选字段、旧日志照常读），备份与恢复共用一个请求上下文推导；`restore status` 与 `GET /api/restore/pending` 显示它（视图加可选字段）；降级行为有用例与说明。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
