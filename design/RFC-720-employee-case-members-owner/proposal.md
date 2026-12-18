@@ -1,6 +1,6 @@
 # RFC-720 platform 去业务词汇第二轮（第二步）：员工案例的成员规则归 digital-employee（RFC-294 S21）
 
-- **状态**：In Progress（2026-12-18，设计门之后；同日 Draft）。调研与 RFC-719 同一轮（只读 subagent，origin/main `70348108`，报告 §2.3），本会话读码补齐（`bootstrap/daemonModules/digitalEmployee.ts`）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+- **状态**：Done（2026-12-18，`7477d561f`，CI run 50338903174 全绿；同日 Draft、设计门之后 In Progress）。调研与 RFC-719 同一轮（只读 subagent，origin/main `70348108`，报告 §2.3），本会话读码补齐（`bootstrap/daemonModules/digitalEmployee.ts`）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
   按授权记为已批准，取舍由本会话裁定（design §0），可推翻；本 RFC 不关闭或收缩任何既有能力（§4）。设计门与实现门由本会话派生的只读 subagent 执行，只审功能；设计门 2026-12-18 通过（无 blocking，应改已折入 design §0 / §3，记录见 design §6）；实现门同日通过（design §8），集中验证见 design §7。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S21；第一步是 [RFC-719](../RFC-719-platform-vocabulary-second-round/proposal.md)。
   来源：[RFC-671](../RFC-671-tasks-list-topic-websocket-exit/proposal.md) design §3（员工案例的受众在 bootstrap 里算）、[RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md) design §3（数字员工案例成员的规则——活跃用户校验、面板投影、受众——仍写在 bootstrap 里，归数字员工的后继）。

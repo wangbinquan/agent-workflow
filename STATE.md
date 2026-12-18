@@ -56,15 +56,16 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，设计门通过、实现中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；下一步 W9-C2（错误与观测余项，只读调研进行中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
-## 2026-12-18 RFC-720 platform 去业务词汇第二轮第二步：员工案例的成员规则归 digital-employee（RFC-294 S21）（In Progress；`design/RFC-720-employee-case-members-owner/`）
+## 2026-12-18 RFC-720 platform 去业务词汇第二轮第二步：员工案例的成员规则归 digital-employee（RFC-294 S21）（Done；`7477d561f`；`design/RFC-720-employee-case-members-owner/`）
 
 - **依据**（RFC-719 的同一轮调研 §2.3 + 本会话读码）：`bootstrap/daemonModules/digitalEmployee.ts` 里写着案例成员的四段规则——活跃用户校验、成员面板投影、成员替换（权限、计划、写入、受众、通知）、图设计“案例变了”的受众；RFC-671 / RFC-674 都把它留给数字员工的后继；图设计受众没有行为用例。
 - **裁定**（design §0）：一个 digital-employee 的 application 用例（形同 RFC-674 的任务成员）；用户目录、计划器（collaboration 的纯函数）、实时通知三个端口归 digital-employee、bootstrap 绑定，帧字面量留在 bootstrap；bootstrap 只装配。能力影响：无。
 - **设计门**（design §6，在 `00d781f73` 上整批模拟，14 个文件）：通过、无 blocking；应改折入——“案例变了”的运行时随调用传入、返回 void（不等待写在用例里）；对拍补启动案例这第三个调用方；逐字节相同只按引擎成立（成员行序无排序）；列出只有单元用例够得着的分支。38 步成员脚本、帧与受众、日志在两个引擎上各自前后相同，变异 33 个全抓。实现以门的模拟补丁为起点。
 - **集中验证**（design §7）：静态门禁全过；核心层两组种子唯一的红归本 RFC（`route-error-code-coverage` 的基线：`members-invalid` 只被守卫的变异文本偶然点名）→ 对拍的金样覆盖用例点名五种拒绝、基线销账，核心层再跑 3,039 个文件 26,461 过；两个引擎 42 个文件 727 过；行为用例在改动前的代码上两个引擎 9/9 过。
-- **实现门**（design §8）：通过、无 blocking；两个引擎每个 59 个请求的探针前后 `cmp` 全同，变异 58 个；补图设计回调“ACL 读取失败”的单元用例、任务成员路由的 `members-invalid` 用例（同码第二处），守卫自查改用伪造的错误码，门面的成员方法收 `EmployeeCaseViewer`；补的用例各自抓住对应变异。最终候选再跑：两个引擎 11 个文件 131 过；核心层只有分片 1 的 `rfc363-task-preparation-admission` 整文件一起超时（backlog 既有的偶发，第四次记录，不归本 RFC，未重跑追绿），其余全过。实现随本提交推送，CI 跟踪中。
+- **实现门**（design §8）：通过、无 blocking；两个引擎每个 59 个请求的探针前后 `cmp` 全同，变异 58 个；补图设计回调“ACL 读取失败”的单元用例、任务成员路由的 `members-invalid` 用例（同码第二处），守卫自查改用伪造的错误码，门面的成员方法收 `EmployeeCaseViewer`；补的用例各自抓住对应变异。最终候选再跑：两个引擎 11 个文件 131 过；核心层只有分片 1 的 `rfc363-task-preparation-admission` 整文件一起超时（backlog 既有的偶发，第四次记录，不归本 RFC，未重跑追绿），其余全过。
+- **CI**（design §9）：`7477d561f` 的主 CI run 50338903174 全绿（28 格，含 macOS e2e、PostgreSQL 通道与迁移层八片），无需归因。**S21 至此完成**（RFC-719 + RFC-720；余项按 RFC-294 plan §3 S21 的“余项与 owner”交 W9-C2 与 run-observability）。
 
 ## 2026-12-18 RFC-719 platform 去业务词汇第二轮第一步（RFC-294 S21）（Done；`85558fb97` / `ce945273f`；`design/RFC-719-platform-vocabulary-second-round/`）
 
