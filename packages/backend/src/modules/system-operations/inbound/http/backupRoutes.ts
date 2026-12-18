@@ -1,5 +1,6 @@
 // POST /api/backup — produce a tarball under ~/.agent-workflow/backups/.
-// The Settings page "Export backup" button calls this.
+// The Settings page "Export backup" button calls this. RFC-716: GET /api/backup lists the local catalog (standalone) or
+// the hosted catalog (hosted).
 
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
@@ -18,7 +19,7 @@ import { z } from 'zod'
 interface BackupRouteSystemOperations {
   readonly operations: Pick<
     SystemOperationDescriptors,
-    'requestBackup' | 'hostedBackupCatalog' | 'verifyHostedBackup'
+    'requestBackup' | 'hostedBackupCatalog' | 'verifyHostedBackup' | 'localBackupCatalog'
   >
 }
 
@@ -67,6 +68,22 @@ export function mountBackupRoutes(
   if (systemOperations.operations.hostedBackupCatalog)
     registerOperationRoute(app, {
       descriptor: systemOperations.operations.hostedBackupCatalog,
+      method: 'GET',
+      path: '/api/backup',
+      tokenAccess: 'allow',
+      decode: () => ({}),
+      context: (c) =>
+        identityAccess.contexts.queryFromAuthority(
+          identityAccess.directAuthority.authorityForLegacyProjection(requestPrincipalOf<Actor>(c)),
+          'http',
+        ),
+      encode: (c, output) => c.json(output),
+    })
+  // RFC-716: a standalone daemon lists its local catalog at the same path, with its own contract; registered only
+  // without a hosted catalog (the hosted route above keeps its hosted-shaped contract).
+  else if (systemOperations.operations.localBackupCatalog)
+    registerOperationRoute(app, {
+      descriptor: systemOperations.operations.localBackupCatalog,
       method: 'GET',
       path: '/api/backup',
       tokenAccess: 'allow',

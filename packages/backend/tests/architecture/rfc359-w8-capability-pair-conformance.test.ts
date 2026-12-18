@@ -299,7 +299,11 @@ export const NAME_BLIND_CAPABILITY_PAIRS: readonly string[] = [
   // 标记损坏 / 隔离清单），并据此把 SQLite 侧抬齐到 PostgreSQL 侧。
   // RFC-370 v3 V5: the hosted backup coordinator is a third implementation of
   // the same port (CS object archives), selected only by the hosted root.
-  'modules/system-operations/application/ports/adminBackupCoordinator.ts:AdminBackupCoordinatorPort: modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter.ts + modules/system-operations/infrastructure/crewstation/databaseBackups.ts modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator.ts — verified by rfc359-w8-system-operations-recovery-conformance.test.ts',
+  // RFC-716 (RFC-294 W9-E, second batch) **销账一条、换上一条**：备份那一对合一——`AdminBackupCoordinatorPort` 的本地实现只剩
+  // backup use case 的中立协调器（application `createLocalBackupCoordinator`，两个 provider 共用一份发布协议），legacy
+  // 适配器删去；按引擎分叉的只剩快照（`BackupSnapshotPort`：SQLite 的 VACUUM INTO + 逻辑导出 / PostgreSQL 的逻辑导出），
+  // 两侧名字对不上（`local/sqliteBackupSnapshot.ts` / `postgresqlAdminBackupCoordinator.ts`），所以仍是一对名字盲。
+  'modules/system-operations/application/ports/backupOperations.ts:BackupSnapshotPort: modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts + modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator.ts — verified by helpers/backups.ts',
   // RFC-715 (RFC-294 W9-E, first batch) **销账一条**：恢复那一对合一——`AdminRestoreCoordinatorPort` 只剩一个中立实现
   // （`infrastructure/local/restoreOperationCoordinator.ts`，两个 provider 共用一份恢复操作协议），provider 机制改由
   // 按名字成对的 `RestoreGenerationAdapter`（`local/sqliteRestoreGeneration.ts` / `postgresqlRestoreGeneration.ts`）承担。
@@ -411,16 +415,15 @@ describe('RFC-359 W8 —— 能力级成对适配器账本', () => {
     const recovery = pairs.filter(
       (pair) =>
         pair.declaredIn.includes('system-operations') &&
-        /^Admin(?:Backup|Restore)CoordinatorPort$/.test(pair.port),
+        /^(?:Admin(?:Backup|Restore)CoordinatorPort|BackupSnapshotPort)$/.test(pair.port),
     )
-    // RFC-715: the restore port has one neutral implementation now; only the backup pair is left.
-    expect(recovery.map((pair) => pair.port).sort()).toEqual(['AdminBackupCoordinatorPort'])
-    // 判据不看名字：SQLite 那一侧的文件名里连 `sqlite` 三个字母都没有。
+    // RFC-715: the restore port has one neutral implementation. RFC-716: so has the backup coordinator (the backup use
+    // case); what stays per engine is the snapshot port, whose two files' names do not pair.
+    expect(recovery.map((pair) => pair.port).sort()).toEqual(['BackupSnapshotPort'])
     for (const pair of recovery) {
       expect(pair.sqlite).toEqual([
-        'modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter.ts',
+        'modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts',
       ])
-      expect(pair.sqlite.some((path) => /(^|\/)sqlite[A-Z]/.test(path))).toBe(false)
       expect(pair.nameBlind).toBe(true)
       expect(pair.witnesses.length).toBeGreaterThan(0)
     }

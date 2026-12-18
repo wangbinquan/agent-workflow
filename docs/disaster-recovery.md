@@ -45,6 +45,22 @@ agent-workflow backup [--include-worktrees]
 旧实例先用旧 build 备份，转换步骤见 §2.3。PostgreSQL 使用逻辑导出与 metadata sidecar。
 Settings 页的「导出备份」按钮（`POST /api/backup`）等价，但**不带** worktrees。
 
+**原子发布、回读验证与回执**（RFC-716）。每一种备份（手动、定时、pre-migration、pre-restore；两个 provider）
+都在隐藏的暂存目录 `backups/.staging-<backupId>-<pid>/` 里写好，打包后**回读一遍**（gzip 校验、sha-256、
+tar 条目与暂存清单逐条比对、`manifest.json` 字节一致）才以最终文件名**不覆盖地**发布，旁边写回执
+`<文件名>.receipt.json`（备份 id `bkp_<ulid>`、种类、provider、大小、归档摘要——与据它做的恢复操作的
+`artifactDigest` 同值——、成员、跳过的 worktree 及原因、各时间、写者）。被杀或失败的备份不会在最终文件名上
+留下截断的包：失败的尝试与被打断的尝试记在 `backups/.attempts/`（保留最近 50 条），过期的暂存与临时项在
+daemon 启动、每次备份之前与每小时的保留任务里被清扫（写者进程已不在，或 24 小时没有任何变化）；回执已写好、
+归档已出现在最终文件名上的那一份向前补完。文件名、族前缀与归档格式不变，较早的二进制照读（忽略回执与隐藏目录）。
+
+```bash
+agent-workflow backup list [--json]            # 已验证 / 无回执 / 损坏，最近失败或被打断的尝试，过期临时项
+agent-workflow backup verify <file|--all> [--deep]  # 整读一遍并与回执比对；--deep 再解包检查库
+```
+
+独立部署的 `GET /api/backup` 返回同一份目录（托管部署的这条路由是托管目录，形状不同）。
+
 #### `--include-worktrees` 及其限制
 
 把**非终态**任务（`running` / `pending` / `awaiting_review` / `awaiting_human` /
@@ -52,8 +68,8 @@ Settings 页的「导出备份」按钮（`POST /api/backup`）等价，但**不
 
 - **整树捕获**：打包的是 worktree 的完整工作树（只排除 `.git`），**包含 `.gitignore`
   忽略物**（`node_modules/`、构建产物等）。
-- **单任务 64 MiB 上限**：超限的任务被**跳过**（不捕获、不失败），只落 daemon 日志。
-  大仓 + 依赖装满的 worktree 很容易超限。
+- **单任务 64 MiB 上限**：超限的任务被**跳过**（不捕获、不失败），记在 daemon 日志与备份回执
+  （`members.worktrees.skipped`，逐任务带原因）里。大仓 + 依赖装满的 worktree 很容易超限。
 - **tar 失败逐任务跳过**：某个 worktree 打包失败（如 agent 正在其中写文件）只跳过该任务，
   不会让整次备份失败。
 
@@ -72,19 +88,26 @@ Settings 页的「导出备份」按钮（`POST /api/backup`）等价，但**不
 | `sqliteSynchronous`       | `'NORMAL'` | `PRAGMA synchronous`；掉电耐久性要求高的部署可切 `'FULL'`            |
 | `walCheckpointIntervalMs` | `0`（关）  | >0 时周期执行 `wal_checkpoint(TRUNCATE)` 约束 `-wal` 膨胀            |
 
-**轮转规则**（每次定时备份 tick 后执行）：
+另有 `backupProtectedKeepCount`（默认 `10`）：手动与每个 `pre-*` 家族各保留最新 N 份（`0` = 不自动清理）。
 
-- 只轮转文件名为 `scheduled-*` / `auto-*` 的包（**可轮转集**）；**手动备份
-  （`agent-workflow-*`）与 `pre-restore-*` / `pre-migration-*` 永不自动删除**，需要手工清理。
-- **KEEP 当且仅当：在最近 N 份内，或新于 D 天**；两条都不满足才删除。
+**轮转规则**（保留任务：daemon 启动后约 30 秒与之后每小时各跑一次，**无论 `backupIntervalMs` 是多少**；
+每次定时备份结束后也会唤醒它）：
+
+- 文件名为 `scheduled-*` / `auto-*` 的包是**可轮转集**：**KEEP 当且仅当在最近 N 份内，或新于 D 天**；两条都不满足才删除。
 - `backupMaxTotalBytes > 0` 时，对上一步存活下来的可轮转集再做总量收敛：超出上限就从最旧
   开始删，直到装下（至少留 1 份）。上限**只管可轮转集**，manual / pre-\* 不计入也不受其约束。
-- **永不删到 0**：整个 `backups/` 目录至少留下最新的 1 个包。
+- **手动备份（`agent-workflow-*`）与每个 `pre-*` 家族（`pre-restore`、`pre-restore-fs`、`pre-migration` 分开算）
+  各保留最新的 `backupProtectedKeepCount` 份（默认 10）**，更旧的自动删除；设为 `0` 则这些家族永不自动删除。
+- 顺序按回执里的备份时间（没有回执的旧包按修改时间）。**验证失败的包**（回执与文件不符，或旧包的 gzip 校验失败）
+  **不计入保留数、也不自动删除**——它们不再挤掉好备份，由 `doctor` / `backup list` 报出来，确认后手工删除。
+- 升级之前留下的、没有回执的旧包，由保留任务各做**一次** gzip 校验（每份读一遍，结果写在
+  `<文件名>.check.json`；每次运行有读取量上限，余下的留到下一次）；截断的因此被识别为损坏。还没校验到的照旧计入。
+- **永不删到 0**：`backups/` 里至少留下最新的 1 个未损坏的包。
 - 定时备份有重入保护：上一次备份还没做完时到点的 tick 直接跳过。
 - 单机 PostgreSQL 在 RFC-426 之前的版本里，定时备份误按手动备份落盘（`agent-workflow-*`，且带 worktrees），
-  不参与上面的轮转；升级后新的定时备份为 `scheduled-*`。此前留下的那些包仍按手动家族处理，需要时手工清理。
+  不参与上面的轮转；升级后新的定时备份为 `scheduled-*`。此前留下的那些包仍按手动家族处理。
 
-`backupIntervalMs=0`（默认）时完全不起 ticker，也不做任何轮转——手动备份的清理始终是你的事。
+`backupIntervalMs=0`（默认）时不起定时备份的 ticker，但**轮转照跑**（上面的保留任务与它无关）。
 
 ### 1.3 pre-migration 自动备份
 
@@ -92,14 +115,25 @@ Settings 页的「导出备份」按钮（`POST /api/backup`）等价，但**不
 （当前 epoch-2 native history 有待应用后继），会在持有 daemon lock 时、迁移**之前**
 尝试一次**原始字节拷贝**备份。此机制不替代 epoch switch 的最终一致性备份：
 
-- 产物：`backups/pre-migration-<旧迁移轴>-<新迁移轴>-<时间戳>.tar.gz`；
-- 用 `rawCopyDb`（直接拷 `db.sqlite` + `-wal`/`-shm` 字节），不解析内容——旧 schema 的库
-  新二进制根本 SELECT 不动，也可能已经损坏，字节拷贝对两者都免疫；
-- best-effort：备份失败只记日志，**不阻塞启动**；
+- 产物：`backups/pre-migration-<旧迁移轴>-<新迁移轴>-<时间戳>.tar.gz`（与其它备份一样原子发布、带回执，
+  回执里记 `fromVersion` / `toVersion`）；
+- 原始字节拷贝（直接拷 `db.sqlite` + `-wal`/`-shm` 字节），不解析内容——旧 schema 的库
+  新二进制根本 SELECT 不动，也可能已经损坏，字节拷贝对两者都免疫；归档格式（manifest v1）不变，
+  所以**较旧的二进制仍能 `--no-migrate` 恢复它**（下面的降级回滚）；
+- **拷贝失败时拒绝启动**（fail closed：有待应用的迁移而没有回滚拷贝不升级），报错说明原因与两条出路：
+  修好原因（磁盘空间、`backups/` 可写）再启动，或显式设 `backupOnMigration=false` 不带回滚拷贝升级；
 - manifest 里绑定了产生它的二进制版本（见 [版本闸](#211-版本闸语义)）。
 
+库损坏时（启动完整性检查失败，§2.0），同一机制先写一份**取证拷贝**（`pre-migration-unknown-<新迁移轴>-…`，
+回执记 `sourceIntegrity: failed`）再拒绝启动：它保存损坏的字节供排查，**不可恢复、不会被推荐**；同一个损坏的库
+（大小、修改时间与摘要相同）反复启动失败只保留一份；拷贝本身失败也照样打印损坏指引。
+
 一次升级把库写坏时，用它回滚：先换回旧二进制，再
-`agent-workflow restore backups/pre-migration-....tar.gz --yes --no-migrate`。
+`agent-workflow restore backups/pre-migration-....tar.gz --yes --no-migrate`。发布升级门对每个 SQLite 用例都用真的旧二进制
+走一遍这条路（恢复候选写下的迁移前拷贝、启动、API 投影与升级前相同，RFC-716）。
+
+换回 RFC-716 之前的二进制之后：它不认识 `backup list` / `backup verify`，会把它们当成 `backup`、照样写出一份完整备份；
+它写的新备份没有回执，新二进制把它们列为“无回执”并由保留任务各校验一次。
 
 ### 1.4 WAL checkpoint 纪律
 
@@ -116,8 +150,10 @@ daemon 每次启动都会对 pointer 选中的 SQLite 文件跑 `PRAGMA quick_ch
 文件同样按损坏处理）。**检测到损坏时拒绝启动**（退出码非 0），并在 stderr 打印：
 
 - 损坏详情（quick_check 前几行）；
-- `backups/` 下可用备份清单（最新在前，最多列 5 个）；
-- 精确的恢复命令：`agent-workflow restore <最新备份>`；
+- `backups/` 下的备份清单（RFC-716）：**已验证且可恢复的**（最新在前，带备份 id）、**无回执的**旧包，以及另列的
+  **不可恢复的**（取证拷贝、只有配置与技能的 `pre-restore-fs-*`、验证失败的包）；
+- 精确的恢复命令：`agent-workflow restore <最新的已验证可恢复备份>`（没有已验证的时取最新的无回执旧包；
+  从不推荐取证拷贝、`pre-restore-fs-*` 或损坏的包）；
 - 最后一招（不安全）：`AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1 agent-workflow start`
   ——跳过完整性门强行启动。只用于「quick_check 误报但库其实还能读」的抢救场景，
   正常情况请走 restore。
@@ -197,11 +233,11 @@ epoch-1 `_journal.json` 的行数或时间戳判版。
 
 #### 2.1.2 逃生舱 flag：什么时候用、代价是什么
 
-| flag                     | 适用场景                                                          | 风险                                                                       |
-| ------------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `--no-migrate`           | pre-migration 回滚（先换回旧二进制）；或想保持备份原样再观察      | 库停在旧 schema：**当前（新）二进制起不动它**，必须配套旧二进制使用        |
+| flag                     | 适用场景                                                          | 风险                                                                         |
+| ------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `--no-migrate`           | pre-migration 回滚（先换回旧二进制）；或想保持备份原样再观察      | 库停在旧 schema：**当前（新）二进制起不动它**，必须配套旧二进制使用          |
 | `--no-safety-backup`     | 磁盘空间不足以再放一份安全备份，且你**确定**当前数据可弃          | 下一次恢复删去原代次目录之后，当前 DB / config / skills 的最后状态再也找不回 |
-| `--skip-integrity-check` | 唯一的备份 quick_check 不过、但内容大体可读，两害相权取其轻的抢救 | 把明知损坏的库换入线上；该 flag 会贯通到恢复后的首次开库（那道门同样跳过） |
+| `--skip-integrity-check` | 唯一的备份 quick_check 不过、但内容大体可读，两害相权取其轻的抢救 | 把明知损坏的库换入线上；该 flag 会贯通到恢复后的首次开库（那道门同样跳过）   |
 
 ### 2.2 热暂存恢复（daemon 运行中）：`--stage` / Settings 上传
 
@@ -396,8 +432,12 @@ WantedBy=multi-user.target
 - **worktree 捕获是整树快照**：包含 `.gitignore` 忽略物（`node_modules/`、构建缓存等），
   大仓 worktree 很容易超过单任务 64 MiB 上限而被跳过（仅落日志）；且**未提交的删除**在
   重建时会被复活——重建 = 分支检出（被删文件回来）+ 捕获内容覆盖（覆盖不了「不存在」）。
-- **manual / pre-restore / pre-migration 备份不参与任何自动轮转**（`backupMaxTotalBytes`
-  也不管它们），长期运行请定期手工清理 `backups/` 下这些前缀的旧包。
+- **manual / pre-restore / pre-migration 备份按家族各保留最新 `backupProtectedKeepCount` 份**（默认 10，
+  `0` = 永不自动删除）；`backupMaxTotalBytes` 不管它们。验证失败的包不被自动删除，需要手工清理。
+- **恢复拒绝损坏的归档**（gzip 校验失败，或字节与回执不符，`restore-artifact-damaged`）：CLI 可用
+  `--skip-integrity-check` 越过（同时跳过备份库的 `quick_check`，不安全）；Settings 上传的暂存恢复不提供越过。
+- **并发备份允许**（CLI 与 daemon 的定时 / 手动备份可同时跑）：各自有独立的 id 与暂存，发布不覆盖；
+  同一毫秒撞名时后发布的加 `-<n>` 序号。
 - **定时备份不含 worktrees**：`--include-worktrees` 只在手动 CLI 备份上可用；Settings
   「导出备份」与定时备份都不带。
 - **restore / pre-migration 的 recovery_event 暂无独立 UI 告警面**：实例级恢复审计目前
@@ -417,11 +457,11 @@ agent-workflow doctor
 
 与灾难恢复相关的检查项：
 
-| 项                 | 语义                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------- |
-| `db integrity`     | 对 pointer 所选 SQLite 库只读 `quick_check`；损坏则 doctor 失败并给出 restore 指引 |
-| `backups`          | 信息项：备份数量 / 最新时间 / 总占用；一眼判断「最近一次备份是什么时候」           |
-| `repo credentials` | 封存凭据是否可用本机 `secret.key` 解开；异机恢复 / 丢 key 会在这里响亮报错         |
-| `lifecycle`        | 信息项：interrupted / awaiting-\* / 被挂起（quarantined）任务数与未关告警数        |
+| 项                 | 语义                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `db integrity`     | 对 pointer 所选 SQLite 库只读 `quick_check`；损坏则 doctor 失败并给出 restore 指引                     |
+| `backups`          | 信息项：已验证 / 无回执 / 损坏的数量、总占用、最新的已验证备份、最近一次失败或被打断的尝试、过期临时项 |
+| `repo credentials` | 封存凭据是否可用本机 `secret.key` 解开；异机恢复 / 丢 key 会在这里响亮报错                             |
+| `lifecycle`        | 信息项：interrupted / awaiting-\* / 被挂起（quarantined）任务数与未关告警数                            |
 
 建议在每次恢复完成后、以及例行巡检时各跑一次。

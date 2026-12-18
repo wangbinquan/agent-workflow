@@ -24,9 +24,6 @@ describe('RFC-370 scheduled backup stop and drain', () => {
     let wakes = 0
     const scheduler: ReturnType<typeof startBackupScheduler> = startBackupScheduler({
       intervalMs: 123_456,
-      retentionCount: 3,
-      retentionDays: 7,
-      pruneMode: 'external',
       onBackupSettled: () => {
         wakes += 1
       },
@@ -38,7 +35,6 @@ describe('RFC-370 scheduled backup stop and drain', () => {
         entered.resolve()
         await released.promise
       },
-      appHome: '/selected-backup-home',
     })
     try {
       const index = interval.mock.calls.findIndex((args) => args[1] === 123_456)
@@ -76,9 +72,6 @@ describe('RFC-370 scheduled backup stop and drain', () => {
       let wakes = 0
       const scheduler = startBackupScheduler({
         intervalMs: 123_456,
-        retentionCount: 3,
-        retentionDays: 7,
-        pruneMode: 'external',
         onBackupSettled: () => {
           wakes += 1
         },
@@ -90,7 +83,6 @@ describe('RFC-370 scheduled backup stop and drain', () => {
           await released.promise
           if (fail) throw new Error('selected backup failed')
         },
-        appHome: '/selected-backup-home',
       })
       const index = interval.mock.calls.findIndex((args) => args[1] === 123_456)
       const args = interval.mock.calls[index]

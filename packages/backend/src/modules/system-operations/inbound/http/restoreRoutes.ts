@@ -102,6 +102,7 @@ export function mountRestoreRoutes(
             : 'restart the daemon to apply the restore (agent-workflow stop && start)',
       }),
     // The legacy 400 body for every staging failure; RFC-715: a conflicting physical operation is a 409 that names it.
+    // RFC-716: a damaged archive keeps the 400 and also names its code (the body gains one field).
     mapError: (error, c) =>
       error instanceof DomainError && error.code === 'recovery-operation-open'
         ? c.json(
@@ -113,7 +114,9 @@ export function mountRestoreRoutes(
             },
             409,
           )
-        : c.json({ error: error instanceof Error ? error.message : String(error) }, 400),
+        : error instanceof DomainError && error.code === 'restore-artifact-damaged'
+          ? c.json({ error: error.message, code: error.code }, 400)
+          : c.json({ error: error instanceof Error ? error.message : String(error) }, 400),
   })
 }
 

@@ -18,8 +18,7 @@ import { V2MemorySink } from './helpers/rfc395V2MemorySink'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { openFrozenSource } from '@/platform/persistence/migration/freeze/sourceAccess'
 import { unpackOldEpochBackup } from '@/platform/persistence/migration/freeze/oldEpochBackup'
-import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
-import { createPostgresqlProviderBackup } from '@/modules/system-operations/infrastructure/postgresqlProviderBackup'
+import { createBackup, createPostgresqlBackup } from './helpers/backups'
 import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
@@ -100,7 +99,7 @@ describeEachProvider(
               previous: null,
             },
           })
-          const backup = await createPostgresqlProviderBackup({
+          const backup = await createPostgresqlBackup({
             schemaHistory: persistenceSchemaBinding.history,
             headContract: getLogicalSchemaContract(),
             contract: getLogicalSchemaContract(),

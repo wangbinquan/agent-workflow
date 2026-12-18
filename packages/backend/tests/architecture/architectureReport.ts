@@ -350,8 +350,9 @@ export const LEGACY_BACKEND_FILE_OWNER_PATHS: readonly string[] = Object.keys(
   LEGACY_BACKEND_FILE_OWNERS,
 )
 
+// RFC-716: `legacyPlatformRecoveryAdapter.ts` deleted (the backup use case replaced its backup half; RFC-715 its restore
+// half) — the W9-E compatibility entry is closed.
 const RFC346_W9_E_COMPATIBILITY_FILES = new Set([
-  'packages/backend/src/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter.ts',
   'packages/backend/src/services/rfc295DowngradeAudit.ts',
 ])
 

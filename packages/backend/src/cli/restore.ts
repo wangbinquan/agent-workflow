@@ -188,6 +188,12 @@ export async function restoreCommand(
     const planLines = [
       `restore plan for ${tarball}:`,
       `  kind:      ${plan.backupKind ?? 'unknown (legacy backup)'}`,
+      // RFC-716: the backup this archive is (its receipt, matched by the digest the door just verified).
+      plan.receipt !== null
+        ? `  backup id: ${plan.receipt.backupId} (verified ${new Date(plan.receipt.verifiedAt).toISOString()})`
+        : flags.has('--skip-integrity-check')
+          ? '  receipt:   not checked (--skip-integrity-check)'
+          : '  receipt:   none (made before RFC-716, by an older binary, or copied without its .receipt.json)',
       `  direction: ${plan.direction}`,
       `  backup migration: ${plan.backupMigrationCreatedAt ?? 'unknown'}`,
       `  this binary:      ${plan.binaryMigrationCreatedAt}`,

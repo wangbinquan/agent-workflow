@@ -88,7 +88,9 @@ import { createRestoreOperationsApplication } from '@/modules/system-operations/
 import type { RestoreGenerationAdapter } from '@/modules/system-operations/application/ports/restoreOperations'
 import type { SystemOperationsRecoveryAdapter } from '@/modules/system-operations/composition'
 import { SCHEDULED_BACKUP_REQUEST } from '@/modules/system-operations/domain/backup'
-import { createLegacyPlatformBackupAdapter } from '@/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
+import { createLocalBackupCoordinator } from '@/modules/system-operations/application/backupOperations'
+import { createLocalBackupOperations } from '@/modules/system-operations/infrastructure/local/localBackupOperations'
+import type { BackupSnapshotPort } from '@/modules/system-operations/application/ports/backupOperations'
 import { createPostgresqlAdminBackupCoordinator } from '@/modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator'
 import {
   createFileRestoreOperationJournal,
@@ -183,35 +185,46 @@ function harness(provider: ProviderName, appHome: string): RecoveryHarness {
       backupMigrationCreatedAt: null,
       binaryMigrationCreatedAt: 0,
       direction: 'same',
+      receipt: null,
     }),
     artifacts,
     appHome,
     lockPath: join(appHome, '.daemon.lock'),
   })
-  const createBackup = async () => ({
-    path: join(appHome, 'backups', 'backup.tar.gz'),
-    sizeBytes: 1,
-    contents: { workflows: 0, skills: 0, db: true, config: true },
+  // RFC-716: the backup half is the backup use case's coordinator over each provider's snapshot (the legacy SQLite
+  // adapter is gone); the snapshot here stages a stand-in payload, so ⑦ asserts the receipt both sides project.
+  const snapshot = (): BackupSnapshotPort => ({
+    provider,
+    source: () => ({ generationId: null, pointerDigest: null }),
+    async assemble(root) {
+      writeFileSync(join(root, 'manifest.json'), '{}')
+      return {
+        manifest: null,
+        members: { db: true, config: true, skillsFiles: 0, workflows: 0, worktrees: null },
+        snapshotAt: null,
+        sourceIntegrity: null,
+        source: null,
+        migration: null,
+        pairedWith: null,
+      }
+    },
   })
   const backup =
     provider === 'sqlite'
-      ? createLegacyPlatformBackupAdapter({
-          contract: getLogicalSchemaContract(),
-          appHome,
-          backupResources: () => ({ db: null as never }),
-          prepareBackup: async () => {},
-          mechanisms: { createBackup },
-        })
+      ? createLocalBackupCoordinator(
+          createLocalBackupOperations({ appHome, snapshot, checkpoint: async () => {} }),
+          { scheduledPreparation: false },
+        )
       : (() => {
           const coordinator = createPostgresqlAdminBackupCoordinator({
             schemaHistory: persistenceSchemaBinding.history,
             headContract: getLogicalSchemaContract(),
             contract: getLogicalSchemaContract(),
             runtime: { provider: 'postgresql' } as PostgresqlDatabaseRuntime,
-            // RFC-359 W9：应用侧资产由组合根注入；本文件把整条 createBackup 都 stub 掉，客户端一次也不用。
+            // RFC-359 W9：应用侧资产由组合根注入；本文件的快照不读库，客户端一次也不用。
             db: {} as PersistenceDb,
             appHome,
-            createBackup,
+            snapshot,
           })
           return {
             backup: coordinator,

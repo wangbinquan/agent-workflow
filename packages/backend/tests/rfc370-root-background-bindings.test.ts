@@ -100,7 +100,13 @@ for (const [name, query, listeners] of [
       const backup = namedVariable(root, 'backupRuntimeFactory')
       expect(compact(backup, start)).toContain(`constcurrent=await${query}.read()`)
       expect(compact(backup, start)).not.toContain('loadRetention:')
-      expect(compact(backup, start)).toContain("pruneMode:'external'")
+      // RFC-716: the ticker only keeps the beat (it has no prune mode any more); retention is the maintenance job's,
+      // woken after each scheduled backup settles.
+      expect(compact(backup, start)).not.toContain('pruneMode')
+      expect(compact(backup, start)).not.toContain('retentionCount')
+      expect(compact(backup, start)).toContain(
+        "onBackupSettled:()=>maintenanceService.runSoon('backupPrune')",
+      )
       const refresh = namedVariable(root, 'submoduleRefreshRuntimeFactory')
       // RFC-531: the refresh is the deployment's selection; the session hands it the same configuration query.
       const selected = calls(refresh, start, 'input.repositoryMirrorRefresh')

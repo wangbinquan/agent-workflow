@@ -2474,6 +2474,7 @@ export interface Resources {
     taskArchiveDone: string
     backupRunning: string
     backupSavedAs: string
+    backupVerifiedAs: string
     restoreHint: string
     restoreButton: string
     restoreBusy: string
@@ -9702,6 +9703,7 @@ export const zhCN: Resources = {
     taskArchiveDone: '已归档 {{trees}} 棵任务树,共 {{tasks}} 个任务。',
     backupRunning: '正在创建备份…',
     backupSavedAs: '已保存 ',
+    backupVerifiedAs: '已回读校验，备份 ID ',
     restoreHint:
       '上传一个备份包，在 daemon 下次启动时恢复（不会热替换正在运行的库；恢复前会自动安全备份当前状态）。',
     restoreButton: '从备份恢复…',

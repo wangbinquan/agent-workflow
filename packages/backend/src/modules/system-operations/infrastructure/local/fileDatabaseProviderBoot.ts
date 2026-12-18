@@ -11,6 +11,7 @@ import type {
 } from '../databaseSchemaUpgradeCoordinator'
 import { admitEpochBoot } from '../epochSwitch/bootAdmission'
 import { recoverEpoch2ProviderMove } from './epoch2ProviderMoveRecovery'
+import { createLocalBackupOperations } from './localBackupOperations'
 
 export type FileDatabaseBootPreparation = Omit<
   DatabaseSchemaUpgradeOptions,
@@ -36,7 +37,17 @@ export async function prepareFileDatabaseProviderForBoot(
       provider: input.config.provider,
     })
     await recoverEpoch2ProviderMove({ ...input, requireUpgradeLock })
-    return await prepareEpoch2DatabaseProviderRuntime({ ...input, requireUpgradeLock })
+    // RFC-716: the pre-migration copy is System Operations' use case (policy, publication, receipt), injected into the
+    // platform preparation as a port; `backupOnMigration=false` is the explicit opt-out (unset means on).
+    const backups = createLocalBackupOperations({
+      appHome: dirname(input.generationPointerPath),
+      preMigrationEnabled: input.backupOnMigration !== false,
+    })
+    return await prepareEpoch2DatabaseProviderRuntime({
+      ...input,
+      requireUpgradeLock,
+      preMigrationCopy: (request) => backups.preMigrationCopy(request),
+    })
   } finally {
     held?.release()
   }

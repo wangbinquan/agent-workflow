@@ -12,7 +12,11 @@ import type {
   HostedBackupVerification,
 } from '@agent-workflow/shared'
 import type { PlanLocalRestoreQuery } from '../public/queries'
-import type { CancelStagedRestoreResult, RecoveryStatusView } from './systemOperationContracts'
+import type {
+  CancelStagedRestoreResult,
+  LocalBackupCatalogView,
+  RecoveryStatusView,
+} from './systemOperationContracts'
 
 export interface SystemOperationCommands {
   readonly requestBackup: RequestBackupCommand
@@ -27,6 +31,10 @@ export interface SystemOperationQueries {
   }
   readonly verifyHostedBackup?: {
     execute(context: QueryContext, input: HostedBackupId): Promise<HostedBackupVerification>
+  }
+  /** RFC-716: standalone only (registered when there is no hosted catalog). */
+  readonly localBackupCatalog?: {
+    execute(context: QueryContext): Promise<LocalBackupCatalogView>
   }
   readonly planLocalRestore: PlanLocalRestoreQuery
   readonly getRecoveryStatus: GetRecoveryStatusQuery

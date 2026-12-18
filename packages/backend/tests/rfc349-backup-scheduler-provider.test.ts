@@ -15,7 +15,6 @@ import { startBackupScheduler } from '@/platform/background/providerBackupSchedu
 
 describe('RFC-349 provider-aware backup scheduler', () => {
   test('runs an injected provider backup without requiring a SQLite client', async () => {
-    const appHome = '/provider-owned/application-home'
     const calls: unknown[][] = []
     let observed!: () => void
     const firstCall = new Promise<void>((resolve) => {
@@ -24,9 +23,6 @@ describe('RFC-349 provider-aware backup scheduler', () => {
 
     const scheduler = startBackupScheduler({
       intervalMs: 30,
-      retentionCount: 3,
-      retentionDays: 7,
-      pruneMode: 'external',
       // 生产形状：注入部署的定时备份（系统运维模块的参与者），定时器没有 SQLite 客户端分支。
       createScheduledBackup: async (...request: unknown[]) => {
         calls.push(request)
@@ -37,7 +33,6 @@ describe('RFC-349 provider-aware backup scheduler', () => {
           contents: { workflows: 0, skills: 0, config: false, db: true },
         }
       },
-      appHome,
     })
 
     await firstCall

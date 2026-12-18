@@ -2,6 +2,8 @@ import { persistenceDialect } from '@/platform/persistence/nativeDialect'
 // RFC-349 — provider-neutral logical restore from a V2 platform backup.
 // The target remains inactive: generation-pointer activation is a separate
 // coordinator checkpoint after database and filesystem application both pass.
+// RFC-716: the extract-and-restore helper only tests called (`restorePortableDatabaseBackup`, production-dead since
+// RFC-715) moved to `tests/helpers/portableDatabaseRestore.ts`; the restore operation replays an extracted archive.
 
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,70 +39,6 @@ export class PortableDatabaseRestoreError extends Error {
     super(message)
     this.name = 'PortableDatabaseRestoreError'
   }
-}
-
-export interface PortableRestoreFilesystemAssets {
-  apply(input: {
-    readonly stagingDirectory: string
-    readonly manifest: BackupManifestV2
-  }): Promise<PortableRestoreFilesystemReceipt | void>
-}
-
-export interface PortableRestoreFilesystemReceipt {
-  readonly config: boolean
-  readonly skills: boolean
-}
-
-interface RestorePortableDatabaseBackupCommonOptions {
-  readonly headContract: LogicalSchemaContract
-  /** RFC-549: the binary's schema history. */
-  readonly schemaHistory: SchemaHistoryRuntime
-  readonly tarballPath: string
-  readonly appHome: string
-  readonly restoreOperationId: string
-  readonly contract: LogicalSchemaContract
-  readonly filesystem: PortableRestoreFilesystemAssets
-  readonly now?: () => number
-  readonly onProgress?: (progress: LogicalDatabaseRestoreProgress) => void
-}
-
-export interface PortableRestoreTargetHandle {
-  readonly target: LogicalDatabaseRestoreTarget
-  afterApply?(input: PortableRestoreAfterApplyInput): Promise<void>
-  close(): Promise<void>
-}
-
-export interface PortableRestoreAfterApplyInput {
-  readonly stagingDirectory: string
-  readonly manifest: BackupManifestV2
-  readonly envelope: LogicalDatabaseBackupEnvelope
-  readonly receipt: LogicalDatabaseRestoreReceipt
-}
-
-export interface PortableRestoreTargetFactoryInput {
-  readonly manifest: BackupManifestV2
-  readonly envelope: LogicalDatabaseBackupEnvelope
-  readonly restoreOperationId: string
-  readonly contract: LogicalSchemaContract
-}
-
-export type RestorePortableDatabaseBackupOptions = RestorePortableDatabaseBackupCommonOptions &
-  (
-    | Readonly<{
-        target: LogicalDatabaseRestoreTarget
-        openTarget?: never
-      }>
-    | Readonly<{
-        target?: never
-        openTarget(input: PortableRestoreTargetFactoryInput): Promise<PortableRestoreTargetHandle>
-      }>
-  )
-
-export interface PortableDatabaseRestoreResult {
-  readonly manifest: BackupManifestV2
-  readonly envelope: LogicalDatabaseBackupEnvelope
-  readonly receipt: LogicalDatabaseRestoreReceipt
-  readonly filesystem: PortableRestoreFilesystemReceipt
 }
 
 export interface InspectPortableDatabaseBackupOptions {
@@ -179,10 +117,11 @@ async function sourceContractForRestore(
 export async function inspectPortableDatabaseBackup(
   options: InspectPortableDatabaseBackupOptions,
 ): Promise<PortableDatabaseBackupInspection> {
+  // RFC-716: the inspection directory carries its writer's pid, so the backup sweep removes one a killed plan left.
   const stagingDirectory = join(
     options.appHome,
     'backups',
-    `.logical-inspect-${options.restoreOperationId}-${crypto.randomUUID()}`,
+    `.logical-inspect-${process.pid}-${crypto.randomUUID().replaceAll('-', '')}`,
   )
   mkdirSync(stagingDirectory, { recursive: true })
   try {
@@ -294,90 +233,4 @@ export async function replayExtractedPortableDatabaseBackup(options: {
     now: options.now,
     onProgress: options.onProgress,
   })
-}
-
-export async function restorePortableDatabaseBackup(
-  options: RestorePortableDatabaseBackupOptions,
-): Promise<PortableDatabaseRestoreResult> {
-  const stagingDirectory = join(
-    options.appHome,
-    'backups',
-    `.logical-restore-${options.restoreOperationId}`,
-  )
-  if (existsSync(stagingDirectory)) {
-    rmSync(stagingDirectory, { recursive: true, force: true })
-  }
-  mkdirSync(stagingDirectory, { recursive: true })
-  try {
-    await extractTarGz(options.tarballPath, stagingDirectory)
-    const manifest = readManifest(stagingDirectory)
-    if (manifest?.manifestVersion !== 2) {
-      throw new PortableDatabaseRestoreError(
-        'portable-restore-manifest',
-        'portable database restore requires a valid V2 backup manifest',
-      )
-    }
-    let envelope: LogicalDatabaseBackupEnvelope
-    try {
-      envelope = readLogicalDatabaseBackupEnvelope({
-        artifactRoot: join(stagingDirectory, manifest.database.logicalPath),
-        expectedFileDigest: manifest.database.envelopeFileDigest,
-      })
-    } catch {
-      throw new PortableDatabaseRestoreError(
-        'portable-restore-envelope',
-        'portable database restore logical envelope is corrupt',
-      )
-    }
-    const sourceContract = await sourceContractForRestore(
-      manifest,
-      options.contract,
-      options.headContract,
-      options.schemaHistory,
-    )
-    validateEnvelope(manifest, envelope, sourceContract)
-
-    const opened =
-      options.openTarget === undefined
-        ? null
-        : await options.openTarget({
-            manifest,
-            envelope,
-            restoreOperationId: options.restoreOperationId,
-            contract: options.contract,
-          })
-    const target = opened?.target ?? options.target
-    if (target === undefined) {
-      throw new PortableDatabaseRestoreError(
-        'portable-restore-envelope',
-        'portable database restore has no target adapter',
-      )
-    }
-    try {
-      const receipt = await restoreLogicalDatabaseBackup({
-        headContract: options.headContract,
-        artifactRoot: join(stagingDirectory, manifest.database.logicalPath),
-        expectedEnvelopeFileDigest: manifest.database.envelopeFileDigest,
-        restoreOperationId: options.restoreOperationId,
-        contract: sourceContract,
-        targetContract: options.contract,
-        schemaHistory: options.schemaHistory,
-        target,
-        now: options.now,
-        onProgress: options.onProgress,
-      })
-      const filesystem = (await options.filesystem.apply({ stagingDirectory, manifest })) ?? {
-        config: false,
-        skills: false,
-      }
-      await opened?.afterApply?.({ stagingDirectory, manifest, envelope, receipt })
-      return Object.freeze({ manifest, envelope, receipt, filesystem: Object.freeze(filesystem) })
-    } finally {
-      await opened?.close()
-    }
-  } finally {
-    if (existsSync(stagingDirectory)) {
-      rmSync(stagingDirectory, { recursive: true, force: true })
-    }
-  }
 }

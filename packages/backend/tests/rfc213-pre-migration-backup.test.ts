@@ -25,7 +25,8 @@ import {
   substitutePersistenceSchemaHistory,
 } from '@/bootstrap/persistenceSchema'
 import { column } from '@/platform/persistence/schema/dsl'
-import { maybePreMigrationBackup } from '../src/platform/background/providerBackupScheduler'
+import { preMigrationCopy } from './helpers/backups'
+import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history/runtime'
 
 import { prepareDatabaseProviderForBoot } from '@/modules/system-operations/composition'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
@@ -81,7 +82,52 @@ function sqliteOf(db: DbClient): Database {
   return (db as unknown as { $client: Database }).$client
 }
 
-describe('maybePreMigrationBackup', () => {
+/**
+ * RFC-716: the copy's policy moved to System Operations (`preMigrationCopy`); platform passes the installed version. This
+ * adapter keeps the old call shape: it reads the installed version as platform's preparation does and returns the new
+ * pre-migration archive, or null when none was written.
+ */
+async function maybePreMigrationBackup(opts: {
+  schemaHistory: SchemaHistoryRuntime
+  appHome: string
+  dbPath: string
+  enabled: boolean
+  now: number
+}): Promise<string | null> {
+  let recordedVersion: number | null = null
+  if (existsSync(opts.dbPath)) {
+    const native = new Database(opts.dbPath, { readonly: true })
+    try {
+      recordedVersion = (
+        native.query('SELECT max(version) AS version FROM aw_meta_schema_history').get() as {
+          version: number | null
+        }
+      ).version
+    } finally {
+      native.close()
+    }
+  }
+  const before = existsSync(join(opts.appHome, 'backups'))
+    ? new Set(readdirSync(join(opts.appHome, 'backups')))
+    : new Set<string>()
+  await preMigrationCopy({
+    appHome: opts.appHome,
+    dbPath: opts.dbPath,
+    enabled: opts.enabled,
+    recordedVersion,
+    binaryVersion: opts.schemaHistory.head().contract.version,
+    now: opts.now,
+  })
+  const created = existsSync(join(opts.appHome, 'backups'))
+    ? readdirSync(join(opts.appHome, 'backups')).filter(
+        (name) =>
+          name.startsWith('pre-migration-') && name.endsWith('.tar.gz') && !before.has(name),
+      )
+    : []
+  return created.length === 0 ? null : join(opts.appHome, 'backups', created[0]!)
+}
+
+describe('pre-migration copy policy (RFC-716: System Operations preMigrationCopy)', () => {
   test('fully-migrated DB (up to date) → no backup', async () => {
     const home = tmp()
     const dbPath = join(home, 'db.sqlite')
@@ -199,8 +245,9 @@ for (const lockOwner of ['boot', 'migrate'] as const)
         } finally {
           native.close()
         }
-        const backup = readdirSync(join(home, 'backups')).find((name) =>
-          name.startsWith('pre-migration-'),
+        // RFC-716: the archive's receipt sits beside it (`<name>.tar.gz.receipt.json`).
+        const backup = readdirSync(join(home, 'backups')).find(
+          (name) => name.startsWith('pre-migration-') && name.endsWith('.tar.gz'),
         )!
         expect(backup).toBeTruthy()
         const extracted = join(home, 'old-snapshot')

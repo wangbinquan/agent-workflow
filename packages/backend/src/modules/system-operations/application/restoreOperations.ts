@@ -41,6 +41,11 @@ export interface RestoreOperationsDependencies {
   /** Settles an activated epoch switch past its rollback window, or refuses (RFC-395). */
   settleEpochSwitch(): Promise<void>
   digestOf(path: string): Promise<RestoreArtifactFacts>
+  /**
+   * RFC-716: the door's archive check (gunzip, digest against the receipt beside it) — refuses a damaged archive with
+   * `restore-artifact-damaged` before it can become an operation; skipped with `skipIntegrityCheck` (CLI only).
+   */
+  checkArtifact?(path: string): Promise<void>
   owner(): RestoreOperationOwner
   readonly checkpoint: RestoreTestCheckpoint
   now(): number
@@ -274,6 +279,7 @@ export function createRestoreOperationsApplication(
 
     async request(input: RestoreRequest): Promise<RestoreRequestOutcome> {
       await deps.settleEpochSwitch()
+      if (!input.options.skipIntegrityCheck) await deps.checkArtifact?.(input.artifactPath)
       const adapter = deps.adapter()
       const facts = await deps.digestOf(input.artifactPath)
       const binding = adapter.binding()

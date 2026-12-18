@@ -54,6 +54,8 @@ export class DbCorruptionError extends Error {
   constructor(
     public readonly dbPath: string,
     public readonly checkErrors: string[],
+    /** RFC-716: why the forensic copy of this database could not be written (the guidance still prints). */
+    public readonly forensicCopyFailure: string | null = null,
   ) {
     super(
       `database corruption detected at ${dbPath}: ${checkErrors.slice(0, 5).join('; ')}` +

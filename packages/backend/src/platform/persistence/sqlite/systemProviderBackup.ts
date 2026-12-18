@@ -1,42 +1,14 @@
-// P-5-02: backup service.
-//
-// Produces a single tar.gz under `${appHome}/backups/` that captures everything
-// a user would want to restore on a fresh machine:
-//
-//   - db.sqlite       — consistent snapshot via `VACUUM INTO`
-//   - config.json     — daemon config
-//   - skills/         — full directory tree (fs is the source of truth)
-//   - workflows/      — one YAML file per workflow (DB-stored, but YAML is the
-//                       portable form)
-//
-// Explicitly NOT included: worktrees/, runs/, logs/, token. Those are local
-// ephemeral / sensitive state that a restored daemon recreates on its own.
-//
-// `agent-workflow backup` CLI and the Settings export button both invoke
-// `createBackup`.
-
-// System Operations SQLite raw/logical backup adapter. Application code calls
-// its provider-neutral coordinator; this file alone owns VACUUM INTO.
+// RFC-311 / RFC-349 — the off-thread SQLite mechanisms of a backup: `VACUUM INTO` and `PRAGMA quick_check` on a worker
+// thread (main-thread fallback). RFC-716: the backup use case that used to live here (`createBackup`) moved to System
+// Operations (`modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts` + the backup publication);
+// this file keeps the neutral mechanisms (also used by the provider-move safety backup).
 
 import type { Database } from 'bun:sqlite'
 import { join } from 'node:path'
-import type { DbClient } from '@/db/client'
-import {
-  createPortableBackupArchive,
-  type PortableBackupResult,
-} from '@/platform/persistence/portableBackupArchive'
-import { exportLogicalDatabaseArtifact } from '@/platform/persistence/logicalDatabaseExport'
-import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
-import { readDatabaseGeneration } from '@/platform/persistence/generationStore'
 import type { FileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
-import { fileSnapshotTrackerOf, liveSchemaOf } from '@/platform/persistence/sessionTables'
-import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
-import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
+import { readDatabaseGeneration } from '@/platform/persistence/generationStore'
 import { quickCheckSqlite } from './systemBackupVacuum'
 import { createLogger } from '@/platform/logging/logger'
-import { Paths } from '@/platform/configuration/installationPaths'
-
-import { type BackupKind, readDbMigrationIdentity } from './systemBackupManifest'
 
 const log = createLogger('backup')
 
@@ -145,115 +117,20 @@ async function vacuumIntoOffThreadInner(
   }
 }
 
-export interface BackupOptions {
-  readonly contract: LogicalSchemaContract
-  db: DbClient
-  /** RFC-213: what produced this backup. Drives retention (scheduled/auto are
-   *  rotated; manual/pre-* are kept). Defaults to 'manual'. */
-  kind?: BackupKind
-  /** RFC-213 G4a: also capture non-terminal tasks' worktree working state
-   *  (same-machine). Default false. */
-  includeWorktrees?: boolean
-  /** Override app home for tests. Defaults to Paths.root. */
-  appHome?: string
-  /** Override `now` for deterministic filenames in tests. */
-  now?: number
-}
-
-export type BackupResult = PortableBackupResult
-
 /**
- * Build a fresh tarball under `${appHome}/backups/`. Throws on I/O failure
- * and on missing `tar` binary (we shell out to the system tool).
+ * The live SQLite generation a backup snapshots (RFC-716: the brand check stays in this SQLite layer; the System
+ * Operations adapter only calls it).
  */
-export async function createBackup(opts: BackupOptions): Promise<BackupResult> {
-  const appHome = opts.appHome ?? Paths.root
-  const contract = opts.contract
+export function readLiveSqliteGeneration(
+  appHome: string,
+  expectedSchemaDigest: string,
+): ReturnType<typeof readDatabaseGeneration> {
   const generation = readDatabaseGeneration({
     pointerPath: join(appHome, 'database-generation.json'),
     migrationsDir: join(appHome, 'database-migrations'),
-    expectedSchemaDigest: contract.digest,
+    expectedSchemaDigest,
   })
-  if (generation.payload.provider !== 'sqlite') {
-    throw new Error(
-      'backup: the legacy SQLite adapter cannot snapshot a live PostgreSQL generation',
-    )
-  }
-
-  return await createPortableBackupArchive({
-    appHome,
-    kind: opts.kind,
-    includeWorktrees: opts.includeWorktrees,
-    now: opts.now,
-    // RFC-359 W9：workflow / worktree 的行选择两个 provider 共用一份中立实现
-    // （合一前 PostgreSQL 侧是同一批查询的手写 SQL 复制品）。RFC-199 的「导出用的是
-    // 已捕获的那一行、不按 id 回读」由那份实现的单次 SELECT 天然满足。
-    application: createPortableBackupApplicationAssets({ db: opts.db }),
-    async exportDatabase({ stagingDirectory, logicalArtifactRoot, operationId }) {
-      // 1. SQLite via VACUUM INTO. The path must be inside a directory the
-      //    daemon can write to; staging is a tmp dir we'll tar shortly.
-      const sqlite = (opts.db as unknown as { $client: Database }).$client
-      if (typeof sqlite?.exec !== 'function') {
-        throw new Error('backup: drizzle client does not expose $client')
-      }
-      const dbDest = join(stagingDirectory, 'db.sqlite')
-      // RFC-311 (audit L3-1): run the whole-file copy on a worker thread with
-      // its own read-only connection so the daemon's synchronous connection —
-      // and with it every HTTP/WS request — is not frozen for the multi-GB
-      // read+rewrite. In-memory databases (tests) have no file to reopen, so
-      // they keep the historical same-thread path.
-      const dbFile =
-        (sqlite.query('PRAGMA database_list;').get() as { file?: string } | null)?.file ?? ''
-      if (dbFile === '') {
-        sqlite.exec(`VACUUM INTO '${dbDest.replaceAll("'", "''")}'`)
-      } else {
-        await vacuumIntoOffThread(sqlite, dbFile, dbDest, fileSnapshotTrackerOf(opts.db))
-      }
-      // RFC-349: the portable payload is read from the immutable VACUUM
-      // snapshot, never from the live synchronous connection.
-      // RFC-549: the meta tables come from the live schema the backed-up database was bound with.
-      const metaTables = liveSchemaOf(opts.db).history.metaTables
-      const logicalSource = openSqliteLogicalSource({ path: dbDest, contract, metaTables })
-      let logicalBackup: Awaited<ReturnType<typeof exportLogicalDatabaseArtifact>>
-      try {
-        const sourceSnapshot = await logicalSource.preflight()
-        logicalBackup = await exportLogicalDatabaseArtifact({
-          operationId,
-          sourceProvider: 'sqlite',
-          sourceGenerationId: generation.payload.generationId,
-          source: {
-            provider: 'sqlite',
-            readMetadata: () => {
-              if (!logicalSource.readMetadata) throw new Error('epoch2-metadata-source-required')
-              return logicalSource.readMetadata()
-            },
-            assertUnchanged: () => logicalSource.assertUnchanged(sourceSnapshot),
-            readChunk: (table, afterKey, limit) => logicalSource.readChunk(table, afterKey, limit),
-          },
-          expectedTableRows: sourceSnapshot.tableRows,
-          contract,
-          metaTables,
-          artifactRoot: logicalArtifactRoot,
-          now: () => opts.now ?? Date.now(),
-        })
-      } finally {
-        await logicalSource.close()
-      }
-      return {
-        migration: readDbMigrationIdentity(dbDest) ?? {
-          lastHash: null,
-          lastCreatedAt: null,
-        },
-        database: {
-          format: 'agent-workflow-logical-database-v1',
-          provider: 'sqlite',
-          sourceGenerationId: generation.payload.generationId,
-          schemaDigest: contract.digest,
-          logicalPath: 'database/logical',
-          envelopeFileDigest: logicalBackup.envelopeFileDigest,
-          rawSqlitePath: 'db.sqlite',
-        },
-      }
-    },
-  })
+  if (generation.payload.provider !== 'sqlite')
+    throw new Error('backup: the SQLite adapter cannot snapshot a live PostgreSQL generation')
+  return generation
 }

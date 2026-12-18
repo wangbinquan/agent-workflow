@@ -5,8 +5,7 @@ import { recordedLiveLogicalContract } from '@/platform/persistence/schema/histo
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { RestoreDowngradeError } from '@/platform/persistence/sqlite/systemProviderRestore'
 // CLI/converter entry only. Daemon roots must never import this module.
-import { mkdtempSync, rmSync, readFileSync, existsSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from '@/config'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -17,6 +16,12 @@ import { persistenceHead, persistencePostgresqlCatalogs } from './persistenceHea
 import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { settleEpochSwitchBeforePointerReplacement } from '@/modules/system-operations/composition/epochMigration'
 import { createAutoUpgradeRecords } from '@/modules/system-operations/composition/epochMigration'
+import {
+  createRestoreArtifactVerifier,
+  type RestoreArtifactVerifier,
+} from '@/modules/system-operations/composition'
+
+export { createRestoreArtifactVerifier }
 import { automaticUpgradeProvisioning } from './epochMigrationAuto'
 export { runAutomaticEpochUpgrade } from './epochMigrationAuto'
 export { createLegacyMigrationFinalize } from '@/modules/system-operations/composition/epochMigration'
@@ -54,14 +59,29 @@ export function composeEpochMigrationCommand() {
     },
   }
 }
-/** Selection is made by the recorded logical contract, before any target is opened. */
+/**
+ * Selection is made by the recorded logical contract, before any target is opened. RFC-716: the archive is checked
+ * first (gunzip, digest against its receipt) — every CLI restore verb (plan, `--dry-run`, `--yes`, `--stage`) passes
+ * here; `--skip-integrity-check` skips the check — and the classification extract lives under the home's `backups/`
+ * with its writer's pid (the backup sweep removes one a killed command left; `$TMPDIR` was out of its reach).
+ */
 export async function classifyRestoreArtifact(
   artifact: string,
   operation: 'restore' | 'stage' = 'restore',
+  options: {
+    readonly skipIntegrityCheck?: boolean
+    /** The verifier the restore operations will use too (the archive is read once). */
+    readonly artifactVerifier?: RestoreArtifactVerifier
+  } = {},
 ): Promise<'epoch1' | 'epoch2'> {
   if (!existsSync(artifact)) throw new Error(`restore failed: no such file: ${artifact}`)
   const directory = statSync(artifact).isDirectory()
-  const root = directory ? artifact : mkdtempSync(join(tmpdir(), 'aw-restore-contract-'))
+  if (!directory && options.skipIntegrityCheck !== true)
+    await (options.artifactVerifier ?? createRestoreArtifactVerifier()).verify(artifact)
+  const root = directory
+    ? artifact
+    : join(Paths.backupsDir, `.classify-${process.pid}-${crypto.randomUUID().replaceAll('-', '')}`)
+  if (!directory) mkdirSync(root, { recursive: true })
   try {
     if (!directory) await extractTarGz(artifact, root)
     const manifest = readManifest(root)

@@ -205,6 +205,10 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   // RFC-715: the standalone PostgreSQL restore killed at every phase boundary on real processes (a pure-PostgreSQL
   // gated suite).
   /^packages\/backend\/tests\/rfc715-restore-kill-matrix-postgresql\.integration\.test\.ts$/,
+  // RFC-716: every backup writer killed at each phase boundary of the publication on real processes — SQLite (W1, W3, W4,
+  // W5; several minutes of real CLI / daemon runs) and PostgreSQL (W2, W3; a pure-PostgreSQL gated suite).
+  // The downgrade rollback runs an operator-provided older checkout (`AW_TEST_OLDER_BACKEND_MAIN`; skipped without one).
+  /^packages\/backend\/tests\/rfc716-(?:backup-kill-matrix(?:-postgresql)?|downgrade-restore)\.integration\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-t19h-postgresql-migration-sequence\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-w8-migrator-conformance\.test\.ts$/,
   /^packages\/backend\/tests\/rfc359-w8-logical-source-conformance\.test\.ts$/,

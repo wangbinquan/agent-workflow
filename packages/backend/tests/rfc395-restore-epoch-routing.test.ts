@@ -9,7 +9,7 @@ import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/pers
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { openDb } from '@/db/client'
-import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
+import { createBackup } from './helpers/backups'
 import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { tarGz } from '@/platform/persistence/archive'
 import { openFrozenEpoch1Db, FROZEN_MIGRATIONS } from './migration-freeze'

@@ -321,10 +321,22 @@ async function main(): Promise<void> {
       break
 
     case 'backup': {
-      const [{ backupCommand }, { composeBackupCommandOperations }] = await Promise.all([
-        import('./cli/backup'),
-        import('./bootstrap/commandBootstraps'),
-      ])
+      const [
+        { backupCommand, backupCatalogCommand, isBackupCatalogVerb },
+        { composeBackupCommandOperations, composeBackupCatalogCommand },
+      ] = await Promise.all([import('./cli/backup'), import('./bootstrap/commandBootstraps')])
+      // RFC-716: `backup list | verify` read the receipt catalog; they open no database.
+      const verb = Bun.argv[3]
+      if (isBackupCatalogVerb(verb)) {
+        const result = await backupCatalogCommand(
+          verb,
+          Bun.argv.slice(4),
+          composeBackupCatalogCommand(),
+        )
+        process.stdout.write(result.output)
+        if (result.status !== 'ok') process.exit(1)
+        break
+      }
       const operations = await composeBackupCommandOperations()
       try {
         const result = await backupCommand(Bun.argv.slice(3), operations)
@@ -338,7 +350,7 @@ async function main(): Promise<void> {
 
     case 'restore': {
       const [
-        { classifyRestoreArtifact, composeEpochMigrationCommand },
+        { classifyRestoreArtifact, composeEpochMigrationCommand, createRestoreArtifactVerifier },
         {
           restoreCommand,
           restoreOperationCommand,
@@ -370,10 +382,13 @@ async function main(): Promise<void> {
         process.stdout.write(RESTORE_USAGE)
         process.exit(1)
       }
+      // RFC-716: one door verifier for the classification and the restore operations (the archive is read once).
+      const artifactVerifier = createRestoreArtifactVerifier()
       if (
         (await classifyRestoreArtifact(
           artifact,
           Bun.argv.includes('--stage') ? 'stage' : 'restore',
+          { skipIntegrityCheck: Bun.argv.includes('--skip-integrity-check'), artifactVerifier },
         )) === 'epoch1'
       ) {
         if (Bun.argv.includes('--stage'))
@@ -391,7 +406,7 @@ async function main(): Promise<void> {
         break
       }
       const { composeRestoreCommandOperations } = await import('./bootstrap/commandBootstraps')
-      const operations = composeRestoreCommandOperations()
+      const operations = composeRestoreCommandOperations(artifactVerifier)
       try {
         const result = await restoreCommand(Bun.argv.slice(3), operations)
         process.stdout.write(result.output)
@@ -488,6 +503,12 @@ async function main(): Promise<void> {
       )
       console.log(
         '  backup                            write a tar.gz snapshot under ~/.agent-workflow/backups/',
+      )
+      console.log(
+        '  backup list [--json]              list backups (verified / no receipt / damaged) and failed attempts',
+      )
+      console.log(
+        '  backup verify <file|--all> [--deep] read a backup back (gzip, digest, receipt; --deep: its database)',
       )
       console.log(
         '  restore <tarball> [--yes]         restore state from a backup (daemon must be stopped)',

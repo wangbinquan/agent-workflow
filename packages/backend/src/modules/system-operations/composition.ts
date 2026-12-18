@@ -1,4 +1,5 @@
 import { selectedDatabaseConfiguration } from '@/platform/persistence/databaseProviderRuntime'
+import type { RestoreArtifactVerifier } from './infrastructure/local/restoreArtifactVerification'
 import {
   prepareFileDatabaseProviderForBoot,
   type FileDatabaseBootPreparation,
@@ -106,12 +107,15 @@ import {
 } from './application/systemOperations'
 import type { AdminBackupCoordinatorPort } from './application/ports/adminBackupCoordinator'
 import type { AdminRestoreCoordinatorPort } from './application/ports/adminRestoreCoordinator'
-import { createLegacyPlatformBackupAdapter } from './infrastructure/legacyPlatformRecoveryAdapter'
+import { createLocalBackupCoordinator, type BackupOperations } from './application/backupOperations'
+import { createLocalBackupOperations } from './infrastructure/local/localBackupOperations'
+import { createSqliteBackupSnapshot } from './infrastructure/local/sqliteBackupSnapshot'
 import { createRestoreOperationCoordinator } from './infrastructure/local/restoreOperationCoordinator'
 import {
   composeLocalRestoreOperationCommands,
   composeLocalRestorePlanner,
   lazyLocalRestoreOperations,
+  withRestoreArtifactVerifier,
   type LocalRestoreOperationCommands,
   type LocalRestoreOperationsInput,
 } from './composition/restoreOperations'
@@ -200,6 +204,8 @@ export interface SystemOperationsRecoveryAdapter {
   readonly restore: AdminRestoreCoordinatorPort
   /** RFC-426: the provider's scheduled backup (`SCHEDULED_BACKUP_REQUEST`). */
   scheduledBackup(): Promise<unknown>
+  /** RFC-716: the local backup catalog (listed when the backup has no hosted catalog). */
+  readonly localBackups?: Pick<BackupOperations, 'list'>
 }
 
 /** RFC-715: the PostgreSQL daemon has no post-open restore hook any more (the boot step runs before preparation). */
@@ -223,7 +229,8 @@ function composeRestoreCoordinator(input: {
   readonly lockPath: string
   readonly operations: LocalRestoreOperationsInput
 }) {
-  const resolve = lazyLocalRestoreOperations(input.operations)
+  const operations = withRestoreArtifactVerifier(input.operations)
+  const resolve = lazyLocalRestoreOperations(operations)
   return {
     resolve,
     coordinator: createRestoreOperationCoordinator({
@@ -235,6 +242,7 @@ function composeRestoreCoordinator(input: {
         schemaHistory: input.operations.schemaHistory,
         databaseConfig: input.operations.databaseConfig,
         env: input.operations.env,
+        artifactVerifier: operations.artifactVerifier,
         duplicateOf: (artifactPath) => resolve().duplicateOf(artifactPath),
         operationIdFor: (artifactPath) => resolve().operationIdFor(artifactPath),
       }),
@@ -261,12 +269,14 @@ export function composeSystemOperations(deps: {
   const artifacts = createRestoreArtifactIngress({
     uploadRoot: join(appHome, '.restore-upload'),
   })
-  const backup = createLegacyPlatformBackupAdapter({
-    contract: deps.contract,
+  // RFC-716: the SQLite backup use case (the legacy platform adapter is gone); the scheduled backup keeps skipping the
+  // manual path's preparation participant (RFC-426).
+  const backups = createLocalBackupOperations({
     appHome,
-    backupResources: () => ({ db: deps.db }),
-    prepareBackup: bindRepositoryBackupPreparation(deps.repositoryBackupPreparation),
+    snapshot: () => createSqliteBackupSnapshot({ appHome, contract: deps.contract, db: deps.db }),
+    prepare: bindRepositoryBackupPreparation(deps.repositoryBackupPreparation),
   })
+  const backup = createLocalBackupCoordinator(backups, { scheduledPreparation: false })
   // A running daemon only accepts (stages), lists and cancels restores; it never drives one (no participants).
   const { coordinator } = composeRestoreCoordinator({
     provider: 'sqlite',
@@ -287,6 +297,7 @@ export function composeSystemOperations(deps: {
       backup: backup.backup,
       restore: coordinator,
       scheduledBackup: backup.scheduledBackup,
+      localBackups: backups,
     },
   })
 }
@@ -368,7 +379,9 @@ export function composePostgresqlSystemOperations(deps: {
     adapter: {
       backup,
       restore,
-      scheduledBackup: () => backup.request(SCHEDULED_BACKUP_REQUEST),
+      scheduledBackup: () =>
+        backup.request(SCHEDULED_BACKUP_REQUEST, { origin: 'scheduled', requestId: null }),
+      localBackups: createLocalBackupOperations({ appHome }),
     },
   })
 }
@@ -414,6 +427,8 @@ interface LocalSystemOperationsComposeInput {
 export interface LocalRestoreDrivers {
   readonly liveSchema: RuntimeSchemaBinding
   readonly normalization: readonly RestoreNormalizationParticipant[]
+  /** RFC-716: the restore door's verifier the command already used (the CLI classification). */
+  readonly artifactVerifier?: RestoreArtifactVerifier
 }
 
 interface ComposedLocalSystemOperations {
@@ -465,6 +480,7 @@ function composePostgresqlLocalSystemOperations({
       databaseConfig: postgresqlConfig,
       liveSchema: restore.liveSchema,
       normalization: restore.normalization,
+      artifactVerifier: restore.artifactVerifier,
     }),
     Paths.lock,
   )
@@ -503,14 +519,14 @@ function composeSqliteLocalSystemOperations({
         return (await resolveBackupPreparation()).prepare(input)
       },
     })
-  const backup = createLegacyPlatformBackupAdapter({
-    contract,
+  // RFC-716: the database opens on the first backup (a restore plan or doctor never opens it).
+  const backups = createLocalBackupOperations({
     appHome,
-    async backupResources() {
-      return { db: await resolveDatabase() }
-    },
-    prepareBackup: bindRepositoryBackupPreparation(repositoryBackupPreparation),
+    snapshot: async () =>
+      createSqliteBackupSnapshot({ appHome, contract, db: await resolveDatabase() }),
+    prepare: bindRepositoryBackupPreparation(repositoryBackupPreparation),
   })
+  const backup = createLocalBackupCoordinator(backups, { scheduledPreparation: false })
   const { coordinator, resolve } = composeRestoreCoordinator({
     provider: 'sqlite',
     artifacts,
@@ -522,6 +538,7 @@ function composeSqliteLocalSystemOperations({
       databaseConfig,
       liveSchema: restore.liveSchema,
       normalization: restore.normalization,
+      artifactVerifier: restore.artifactVerifier,
     },
   })
   const module = composeSystemOperationsWithArtifacts({
@@ -530,6 +547,7 @@ function composeSqliteLocalSystemOperations({
       backup: backup.backup,
       restore: coordinator,
       scheduledBackup: backup.scheduledBackup,
+      localBackups: backups,
     },
   })
   const prepareRestoreArtifact = async (path: string) => module.artifacts.ingestLocalPath(path)
@@ -684,3 +702,16 @@ export function createSystemOperationsMaintenanceJobHandlers(
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { verifyCrewStationDatabaseRestore } from './infrastructure/crewstation/crewstationDatabaseRestore'
+
+// RFC-716: the local backups of a standalone home — the use cases without a live database (CLI `backup list|verify`,
+// the daemon's start sweep), the restore door's archive check and the recovery candidates the guidance prints.
+export {
+  createLocalBackupOperations as composeLocalBackupOperations,
+  sweepBackupTemporariesAtStart,
+} from './infrastructure/local/localBackupOperations'
+export {
+  createRestoreArtifactVerifier,
+  type RestoreArtifactVerifier,
+} from './infrastructure/local/restoreArtifactVerification'
+export { recoveryCandidateLines as localRecoveryCandidates } from './infrastructure/local/backupGuidance'
+export { projectLocalBackupCatalog } from './application/systemOperations'

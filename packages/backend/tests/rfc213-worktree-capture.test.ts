@@ -226,7 +226,7 @@ describe('RFC-213 G4a worktree capture + reconstruct', () => {
     })
     const taskId = await seedTask(db, wfId, 'running', repoPath, worktreePath, branch)
 
-    const { createBackup } = await import('../src/platform/persistence/sqlite/systemProviderBackup')
+    const { createBackup } = await import('./helpers/backups')
     const { extractTarGz } = await import('../src/platform/persistence/archive')
     const { readManifest } = await import('../src/platform/persistence/sqlite/systemBackupManifest')
     const res = await createBackup({

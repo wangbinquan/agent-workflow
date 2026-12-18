@@ -15,13 +15,12 @@ import { IS_EMBEDDED } from '@/embed'
 import {
   composeDaemonHostApplication,
   composeDaemonStartupLease,
+  localRecoveryCandidates,
   runDaemonStartupWithLease,
   type DaemonStartupLease,
 } from '@/modules/system-operations/composition'
 import { configureLogger, createLogger, type LogLevel } from '@/platform/logging/logger'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { resolveDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createDatabaseMigrationDaemonAdmission } from '@/modules/system-operations/composition'
@@ -132,6 +131,8 @@ function devLockHandoffMs(): number {
 interface DbCorruptionFailure extends Error {
   readonly dbPath: string
   readonly checkErrors: readonly string[]
+  /** RFC-716: why the forensic copy of the corrupt database was not written (the guidance still prints). */
+  readonly forensicCopyFailure?: unknown
 }
 
 function isDbCorruptionFailure(error: unknown): error is DbCorruptionFailure {
@@ -146,7 +147,11 @@ function isDbCorruptionFailure(error: unknown): error is DbCorruptionFailure {
   )
 }
 
-/** RFC-213 — human-facing fail-closed message: list backups + the restore command. */
+/**
+ * RFC-213 — human-facing fail-closed message: list backups + the restore command. RFC-716: the candidates come from the
+ * receipt catalog — verified restorable archives first, receipt-less ones after them, and forensic copies (the raw copy
+ * of a corrupt database), configuration-only copies and damaged archives listed apart, never in "Recover with:".
+ */
 function formatDbCorruptionGuidance(err: DbCorruptionFailure): string {
   const lines = [
     '',
@@ -155,23 +160,24 @@ function formatDbCorruptionGuidance(err: DbCorruptionFailure): string {
     `  quick_check: ${err.checkErrors.slice(0, 3).join('; ')}`,
     '',
   ]
-  let backups: string[] = []
+  if (typeof err.forensicCopyFailure === 'string' && err.forensicCopyFailure !== '')
+    lines.push(
+      `  (the forensic copy of this database was not written: ${err.forensicCopyFailure})`,
+      '',
+    )
+  let candidates: ReturnType<typeof localRecoveryCandidates> = { lines: [], recommended: null }
   try {
-    backups = readdirSync(Paths.backupsDir)
-      .filter((f) => f.endsWith('.tar.gz'))
-      .map((f) => join(Paths.backupsDir, f))
-      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+    candidates = localRecoveryCandidates(Paths.root)
   } catch {
-    /* no backups dir */
+    /* no backups dir / unreadable catalog */
   }
-  if (backups.length === 0) {
-    lines.push(`  No backups found under ${Paths.backupsDir}.`)
+  lines.push(...candidates.lines)
+  if (candidates.recommended === null) {
+    lines.push(`  No restorable backup found under ${Paths.backupsDir}.`)
     lines.push('  If you have a backup tarball elsewhere: agent-workflow restore <tarball>')
   } else {
-    lines.push('  Available backups (newest first):')
-    for (const b of backups.slice(0, 5)) lines.push(`    ${b}`)
     lines.push('')
-    lines.push(`  Recover with: agent-workflow restore ${backups[0]}`)
+    lines.push(`  Recover with: agent-workflow restore ${candidates.recommended}`)
   }
   lines.push('  (Last resort, unsafe: AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK=1 agent-workflow start)')
   lines.push('')

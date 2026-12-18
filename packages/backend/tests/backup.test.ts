@@ -19,7 +19,7 @@ import { join, resolve } from 'node:path'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { readLogicalDatabaseBackupEnvelope } from '../src/platform/persistence/logicalDatabaseExport'
 import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
-import { createBackup } from '../src/platform/persistence/sqlite/systemProviderBackup'
+import { createBackup } from './helpers/backups'
 import { readManifest } from '../src/platform/persistence/sqlite/systemBackupManifest'
 import { tarBin } from '../src/platform/persistence/archive'
 import { removeTempDirSync } from './fixtures/tempDir'
@@ -316,6 +316,9 @@ describe('createBackup', () => {
     const entries = readdirSync(join(h.appHome, 'backups'))
     const stale = entries.filter((e) => e.startsWith('.staging-'))
     expect(stale.length).toBe(0)
+    // RFC-716: only the archive and its receipt sit at the top of backups/ (no temporary `*.tar.gz` ever does).
+    expect(entries.filter((e) => e.endsWith('.tar.gz'))).toHaveLength(1)
+    expect(entries.filter((e) => e.endsWith('.tar.gz.receipt.json'))).toHaveLength(1)
   })
 
   test('workflow YAML uses each list-captured row without an N+1 by-id reread', () => {
@@ -376,10 +379,37 @@ describe('POST /api/backup', () => {
         path: string
         sizeBytes: number
         contents: { db: boolean }
+        backupId: string
+        archiveDigest: string
       }
       expect(body.path).toContain(h.appHome)
       expect(body.sizeBytes).toBeGreaterThan(0)
       expect(body.contents.db).toBe(true)
+      // RFC-716: the additive output fields — the backup id and the archive digest of the verified, published archive.
+      expect(body.backupId).toMatch(/^bkp_[0-9A-HJKMNP-TV-Z]{26}$/)
+      expect(body.archiveDigest).toMatch(/^sha256:[a-f0-9]{64}$/)
+      expect(existsSync(`${body.path}.receipt.json`)).toBe(true)
+
+      // RFC-716: a standalone daemon lists its local catalog at GET /api/backup (its own contract).
+      const listed = await app.fetch(
+        new Request('http://localhost/api/backup', { headers: { Authorization: 'Bearer tok' } }),
+      )
+      expect(listed.status).toBe(200)
+      const catalog = (await listed.json()) as {
+        backups: { name: string; state: string; backupId: string | null; restorable: boolean }[]
+        attempts: unknown[]
+        temporaries: { count: number; bytes: number }
+      }
+      expect(catalog.backups).toEqual([
+        expect.objectContaining({
+          name: body.path.slice(body.path.lastIndexOf('/') + 1),
+          state: 'verified',
+          backupId: body.backupId,
+          restorable: true,
+        }),
+      ])
+      expect(catalog.attempts).toEqual([])
+      expect(catalog.temporaries).toEqual({ count: 0, bytes: 0 })
     } finally {
       if (prev === undefined) delete process.env.AGENT_WORKFLOW_HOME
       else process.env.AGENT_WORKFLOW_HOME = prev

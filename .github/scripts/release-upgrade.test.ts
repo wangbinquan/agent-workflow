@@ -1,6 +1,6 @@
 // RFC-398: these checks are also run by the workflows before real binary verification.
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
@@ -22,6 +22,7 @@ import {
 } from '../../scripts/release-upgrade/lib/binaries'
 import { printedDatabaseStatements } from '../../scripts/release-upgrade/lib/postgresql'
 import { FIXTURES, REPO_ROOT, readRegistry } from '../../scripts/release-upgrade/lib/io'
+import { candidatePreMigrationCopy } from '../../scripts/release-upgrade/verify'
 import {
   l1StartFiles,
   l1StartChildEnv,
@@ -700,4 +701,82 @@ test('release tooling derives no filesystem path from a file URL pathname', () =
     /import\.meta\.url\s*\)\s*\.pathname/.test(readFileSync(join(REPO_ROOT, file), 'utf8')),
   )
   expect(offenders).toEqual([])
+})
+
+// RFC-716 (design gate S5): the downgrade step restores the CANDIDATE's own pre-migration copy — the newest one whose
+// receipt dates from the case's candidate run; never a forensic copy, a copy without a receipt (an older binary's) or
+// one a chain's earlier upgrade left.
+test('the downgrade step picks the candidate pre-migration copy by its receipt', () => {
+  const home = mkdtempSync(join(tmpdir(), 'rfc716-downgrade-'))
+  try {
+    const backups = join(home, 'backups')
+    expect(candidatePreMigrationCopy(home, 0)).toBeNull()
+    mkdirSync(backups)
+    const write = (name: string, receipt: Record<string, unknown> | null) => {
+      writeFileSync(join(backups, name), 'archive bytes')
+      if (receipt !== null)
+        writeFileSync(
+          join(backups, `${name}.receipt.json`),
+          JSON.stringify({ fileName: name, ...receipt }),
+        )
+    }
+    write('pre-migration-18-20-2026-01-01T00-00-00-000.tar.gz', null) // an older binary's copy
+    write('pre-migration-20-29-2026-12-01T00-00-00-000.tar.gz', {
+      kind: 'pre-migration',
+      createdAt: 500,
+      sourceIntegrity: 'ok',
+    }) // before this case's candidate run
+    write('pre-migration-unknown-29-2026-12-17T00-00-00-000.tar.gz', {
+      kind: 'pre-migration',
+      createdAt: 2_000,
+      sourceIntegrity: 'failed',
+    }) // a forensic copy
+    write('agent-workflow-2026-12-17T00-00-00-000.tar.gz', {
+      kind: 'manual',
+      createdAt: 3_000,
+      sourceIntegrity: null,
+    })
+    expect(candidatePreMigrationCopy(home, 1_000)).toBeNull()
+    write('pre-migration-20-29-2026-12-17T00-00-01-000.tar.gz', {
+      kind: 'pre-migration',
+      createdAt: 1_500,
+      sourceIntegrity: 'ok',
+    })
+    expect(candidatePreMigrationCopy(home, 1_000)).toBe(
+      join(backups, 'pre-migration-20-29-2026-12-17T00-00-01-000.tar.gz'),
+    )
+    // The newest of the candidate's copies.
+    write('pre-migration-20-29-2026-12-17T00-00-02-000.tar.gz', {
+      kind: 'pre-migration',
+      createdAt: 1_700,
+      sourceIntegrity: 'ok',
+    })
+    const newest = join(backups, 'pre-migration-20-29-2026-12-17T00-00-02-000.tar.gz')
+    expect(candidatePreMigrationCopy(home, 1_000)).toBe(newest)
+    // A receipt whose archive is gone does not count.
+    writeFileSync(
+      join(backups, 'pre-migration-20-29-2026-12-17T00-00-05-000.tar.gz.receipt.json'),
+      JSON.stringify({
+        fileName: 'pre-migration-20-29-2026-12-17T00-00-05-000.tar.gz',
+        kind: 'pre-migration',
+        createdAt: 5_000,
+        sourceIntegrity: 'ok',
+      }),
+    )
+    expect(candidatePreMigrationCopy(home, 1_000)).toBe(newest)
+    // A receipt beside another name (copied with an archive) does not describe that archive.
+    write('pre-migration-20-29-2026-12-17T00-00-09-000.tar.gz', null)
+    writeFileSync(
+      join(backups, 'renamed.tar.gz.receipt.json'),
+      JSON.stringify({
+        fileName: 'pre-migration-20-29-2026-12-17T00-00-09-000.tar.gz',
+        kind: 'pre-migration',
+        createdAt: 9_000,
+        sourceIntegrity: 'ok',
+      }),
+    )
+    expect(candidatePreMigrationCopy(home, 1_000)).toBe(newest)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

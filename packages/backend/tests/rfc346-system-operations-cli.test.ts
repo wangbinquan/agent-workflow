@@ -58,7 +58,7 @@ describe('RFC-346 CLI typed cutover', () => {
       .split('export async function composeBackupCommandOperations()')[1]!
       .split('\nexport ')[0]!
     const composeRestore = bootstraps
-      .split('export function composeRestoreCommandOperations()')[1]!
+      .split('export function composeRestoreCommandOperations(')[1]!
       .split('\nexport ')[0]!
     expect(composeBackup).toContain('const provider = await resolveCommandProvider()')
     expect(composeBackup.replace(/\s+/g, '')).toContain(
@@ -66,13 +66,17 @@ describe('RFC-346 CLI typed cutover', () => {
       'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,restore:composeRestoreDrivers(),})',
     )
     expect(composeRestore.replace(/\s+/g, '')).toContain(
-      'returncomposeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,restore:composeRestoreDrivers(),})',
+      // RFC-716: the restore command binds the door verifier its classification used (the archive is read once).
+      'returncomposeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,restore:{...composeRestoreDrivers(),artifactVerifier},})',
     )
     const backup = source.split("case 'backup': {")[1]!.split("case 'restore': {")[0]!
     const restore = source.split("case 'restore': {")[1]!.split("case '")[0]!
     expect(backup).toContain('const operations = await composeBackupCommandOperations()')
     expect(backup).toContain('backupCommand(Bun.argv.slice(3), operations)')
     expect(restore).toContain('const operations = composeRestoreCommandOperations()')
+    expect(restore).toContain(
+      'const operations = composeRestoreCommandOperations(artifactVerifier)',
+    )
     expect(restore).toContain('restoreCommand(Bun.argv.slice(3), operations)')
     for (const command of [backup, restore])
       expect(command).toContain('await operations.shutdown()')

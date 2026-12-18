@@ -68,8 +68,10 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 
 import { expect, test } from '@playwright/test'
 
@@ -347,6 +349,8 @@ test('RFC-319 OPS-027: 数据库损坏时拒绝服务，并把库路径、quick_
   // 库的 `readDbMigrationIdentity` 读不出收据 ⇒ 产品判它「落后于二进制」，于是每次失败
   // 启动都会现做一份 pre-migration 备份并把它排进「最新」——那份备份的内容正是这个坏掉
   // 的库。关掉它，清单里就只剩用户自己那份健康备份，这才是这条用例要证明的东西。
+  // RFC-716: the backed home now keeps the copy ON — the forensic copy is listed apart ("Not restorable") and never
+  // named in "Recover with:" (research P2b; backlog RFC-319 B87 item 1), which ② asserts.
   const withoutBackups = await readyHome('corrupt-bare', { backupOnMigration: false })
   const withBackup = freshHome('corrupt-backed')
   try {
@@ -355,10 +359,7 @@ test('RFC-319 OPS-027: 数据库损坏时拒绝服务，并把库路径、quick_
     // `Paths.migrationsDir`（开发树里的相对路径）而没有像 `cli/start.ts:346-361` 那样在
     // `IS_EMBEDDED` 时先把内嵌迁移解出来，于是它必定以 `Can't find meta/_journal.json file`
     // 收场。这条已实测（见本次交付的缺陷回报），本用例因此绕开它取备份。
-    const backupDaemon = await startDaemon({
-      home: withBackup,
-      configOverrides: { backupOnMigration: false },
-    })
+    const backupDaemon = await startDaemon({ home: withBackup })
     try {
       const made = await fetch(`${backupDaemon.baseUrl}/api/backup`, {
         method: 'POST',
@@ -401,7 +402,7 @@ test('RFC-319 OPS-027: 数据库损坏时拒绝服务，并把库路径、quick_
       bare.out,
       '没有备份时不说清「我在哪儿找过」⇒ 用户不知道该把手上的 tar.gz 放到哪个目录，' +
         '也不知道是不是自己放错了地方',
-    ).toContain(`No backups found under ${backupsDir(withoutBackups)}`)
+    ).toContain(`No restorable backup found under ${backupsDir(withoutBackups)}`)
     expect(
       bare.out,
       '没有备份时不给出「备份在别处该怎么用」⇒ 指引在最需要它的那一档断掉了',
@@ -418,7 +419,13 @@ test('RFC-319 OPS-027: 数据库损坏时拒绝服务，并把库路径、quick_
     expect(
       backed.out,
       '磁盘上明明有备份，拒绝信息却只字不提 ⇒ 用户手边就有解药却被告知「没有备份」',
-    ).toContain('Available backups (newest first):')
+    ).toContain('Verified backups (newest first):')
+    expect(
+      backed.out,
+      'RFC-716: 损坏库的取证拷贝没有另列为「不可恢复」⇒ 用户会照着它去恢复，再被完整性检查拒绝',
+    ).toMatch(
+      /pre-migration-unknown-\S+\.tar\.gz — forensic copy of a database that failed its integrity check/,
+    )
     expect(
       backed.out,
       '备份清单里没有列出刚刚生成的那份 ⇒ 清单不是从 backups/ 真读出来的',
@@ -434,7 +441,7 @@ test('RFC-319 OPS-027: 数据库损坏时拒绝服务，并把库路径、quick_
     expect(
       backed.out,
       '有备份的那一档仍然打印「没有备份」⇒ 两个分支被混为一谈，指引与现场对不上',
-    ).not.toContain('No backups found under')
+    ).not.toContain('No restorable backup found under')
   } finally {
     bestEffortRemove(withoutBackups)
     bestEffortRemove(withBackup)
@@ -663,6 +670,16 @@ test('RFC-319 OPS-030: 库落后于二进制时先做一份 pre-migration 原始
     // 「原始」不是形容词：备份里的库必须还是**迁移前**那个样子。如果它是迁移**之后**
     // 才拷的（或者干脆是逻辑导出），那这份备份回滚不了任何东西——它和现在的库一样新。
     const tarball = join(backupsDir(enabled), written[0]!)
+    // RFC-716: the copy is published with a receipt naming the upgrade it guards.
+    const receipt = JSON.parse(readFileSync(`${tarball}.receipt.json`, 'utf8')) as {
+      kind: string
+      migration: { fromVersion: number | null; toVersion: number }
+    }
+    expect(receipt.kind).toBe('pre-migration')
+    expect(receipt.migration).toEqual({
+      fromVersion: beforeReceipts.at(-1)!.version,
+      toVersion: beforeReceipts.at(-1)!.version + 1,
+    })
     const extract = runCommandResult('tar', ['-xzf', tarball, '-C', extractDir])
     expect(extract.status, `前提不成立：解不开备份包\n${extract.output}`).toBe(0)
     const backedUpDb = join(extractDir, 'db.sqlite')
@@ -1279,11 +1296,42 @@ test('RFC-319 OPS-042: 终态任务树在 boot 首拍被归档出库，且崩在
 // OPS-043 —— 自动备份调度与保留策略
 // ---------------------------------------------------------------------------
 
-/** 造一份「看起来像备份」的文件：保留策略只看文件名家族、mtime 与大小。 */
-function plantBackup(dir: string, name: string, ageMs: number, sizeBytes = 64): void {
+/** One ustar member `payload` of `bytes` random bytes, gzipped (an intact archive the retention job's check accepts). */
+function tarGzOf(bytes: number): Buffer {
+  const header = Buffer.alloc(512, 0)
+  header.write('payload', 0)
+  header.write('0000644\0', 100)
+  header.write('0000000\0', 108)
+  header.write('0000000\0', 116)
+  header.write(`${bytes.toString(8).padStart(11, '0')}\0`, 124)
+  header.write('00000000000\0', 136)
+  header.write('0', 156)
+  header.write('ustar\0', 257)
+  header.write('00', 263)
+  header.fill(32, 148, 156)
+  let sum = 0
+  for (const byte of header) sum += byte
+  header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148)
+  const data = randomBytes(bytes)
+  const pad = Buffer.alloc((512 - (bytes % 512)) % 512)
+  return gzipSync(Buffer.concat([header, data, pad, Buffer.alloc(1024)]))
+}
+
+/**
+ * 造一份「看起来像备份」的文件：保留策略只看文件名家族、mtime 与大小。RFC-716: it must also be an intact archive —
+ * the retention job checks every archive without a receipt once and excludes a damaged one (neither counted nor
+ * deleted); `damaged` plants such a file (a stand-in for a truncated archive) on purpose.
+ */
+function plantBackup(
+  dir: string,
+  name: string,
+  ageMs: number,
+  sizeBytes = 64,
+  damaged = false,
+): void {
   mkdirSync(dir, { recursive: true })
   const path = join(dir, name)
-  writeFileSync(path, 'x'.repeat(sizeBytes))
+  writeFileSync(path, damaged ? 'x'.repeat(sizeBytes) : tarGzOf(Math.max(1, sizeBytes - 120)))
   const seconds = (Date.now() - ageMs) / 1000
   utimesSync(path, seconds, seconds)
 }
@@ -1309,6 +1357,9 @@ test('RFC-319 OPS-043: 备份按份数与天数裁剪、受保护家族按家族
     plantBackup(dir, 'agent-workflow-manual-3.tar.gz', 3 * 60_000)
     plantBackup(dir, 'pre-restore-old.tar.gz', 5 * DAY_MS)
     plantBackup(dir, 'pre-restore-fs-old.tar.gz', 5 * DAY_MS)
+    // RFC-716 (research P3): a damaged newest manual archive is neither counted nor deleted, so it no longer pushes a
+    // good one out of the family's two.
+    plantBackup(dir, 'agent-workflow-manual-0-truncated.tar.gz', 30_000, 64, true)
 
     const pruning = await startDaemon({
       home,
@@ -1323,6 +1374,7 @@ test('RFC-319 OPS-043: 备份按份数与天数裁剪、受保护家族按家族
     })
     try {
       const countAndAgeSurvivors = [
+        'agent-workflow-manual-0-truncated.tar.gz',
         'agent-workflow-manual-1.tar.gz',
         'agent-workflow-manual-2.tar.gz',
         'pre-restore-fs-old.tar.gz',

@@ -20,6 +20,11 @@ export interface EpochBootConfiguration {
 }
 
 export interface LocalEpochBootAdmissionEffects {
+  /**
+   * RFC-716: sweep the stale temporaries of every backup writer and of a restore (daemon lock held), first — before
+   * the restore step takes its safety copies.
+   */
+  sweepBackupTemporaries?(): void
   /** The installation facts for the configured database. */
   readFacts(database: DatabaseConfig): Promise<InstallationFacts>
   /** The automatic upgrade (the standalone profile runs this binary's CLI in a child). */
@@ -37,6 +42,7 @@ export async function admitLocalEpochInstallation(
   effects: LocalEpochBootAdmissionEffects,
   config: EpochBootConfiguration,
 ): Promise<void> {
+  effects.sweepBackupTemporaries?.()
   await effects.applyDueRestore()
   let current = config
   let facts = await effects.readFacts(current.database)

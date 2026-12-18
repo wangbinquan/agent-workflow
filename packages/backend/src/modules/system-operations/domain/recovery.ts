@@ -10,6 +10,12 @@ export interface AdminRestorePlan {
   readonly backupMigrationCreatedAt: number | null
   readonly binaryMigrationCreatedAt: number
   readonly direction: RestoreDirection
+  /** RFC-716: the receipt whose digest equals the archive's (beside it or in the local catalog), or null. */
+  readonly receipt: {
+    readonly backupId: string
+    readonly kind: string
+    readonly verifiedAt: number
+  } | null
 }
 
 export interface AdminRestoreOperationView {

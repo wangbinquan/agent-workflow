@@ -39,7 +39,7 @@ export function createSystemOperationsMaintenanceJobHandlers(
         const result = await system.databaseBackups.prune(payload)
         return { counters: result, delta: NONE }
       }
-      const result = localBackups.prune({
+      const result = await localBackups.prune({
         appHome,
         retentionCount: payload.retentionCount,
         retentionDays: payload.retentionDays,
@@ -47,7 +47,13 @@ export function createSystemOperationsMaintenanceJobHandlers(
         protectedKeepCount: payload.protectedKeepCount,
       })
       return {
-        counters: { deleted: result.deleted, kept: result.kept },
+        counters: {
+          deleted: result.deleted,
+          kept: result.kept,
+          excluded: result.excluded,
+          checked: result.checked,
+          swept: result.swept,
+        },
         delta: NONE,
       }
     },

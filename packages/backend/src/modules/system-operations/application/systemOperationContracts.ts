@@ -2,6 +2,7 @@
 // module reading them; the DTO types inferred from them stay public, except the two only this module consumes
 // (`CancelStagedRestoreResult`, `RecoveryStatusView`), which RFC-576 infers here.
 import { z } from 'zod'
+import { DATABASE_PROVIDERS } from '@/platform/persistence/databaseProviders'
 
 const restoredComponentsSchema = z
   .object({ db: z.boolean(), config: z.boolean(), skills: z.boolean() })
@@ -72,8 +73,55 @@ export const backupResultViewSchema = z
         config: z.boolean(),
       })
       .strict(),
+    /** RFC-716 (additive): the backup's id and the archive's digest (a restore's `artifactDigest`). */
+    backupId: z.string().min(1),
+    archiveDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   })
   .strict()
+
+/** RFC-716: one archive of the local catalog (`backup list --json`, standalone `GET /api/backup`). */
+export const localBackupEntryViewSchema = z
+  .object({
+    name: z.string(),
+    kind: z
+      .enum(['manual', 'scheduled', 'auto', 'pre-migration', 'pre-restore', 'pre-restore-fs'])
+      .nullable(),
+    state: z.enum(['verified', 'unreceipted', 'damaged']),
+    checked: z.boolean(),
+    restorable: z.boolean(),
+    reason: z.string().nullable(),
+    createdAt: z.number(),
+    sizeBytes: z.number().int().nonnegative(),
+    backupId: z.string().nullable(),
+    archiveDigest: z.string().nullable(),
+    verifiedAt: z.number().nullable(),
+    provider: z.enum(DATABASE_PROVIDERS).nullable(),
+  })
+  .strict()
+
+const localBackupAttemptViewSchema = z
+  .object({
+    backupId: z.string(),
+    kind: z.string(),
+    outcome: z.enum(['failed', 'interrupted']),
+    phase: z.enum(['requested', 'staged', 'archived', 'verified', 'published']),
+    startedAt: z.number(),
+    endedAt: z.number(),
+    error: z.object({ code: z.string(), message: z.string() }).strict(),
+  })
+  .strict()
+
+/** RFC-716: the standalone backup catalog (its own contract — the hosted catalog is hosted-shaped). */
+export const localBackupCatalogViewSchema = z
+  .object({
+    backups: z.array(localBackupEntryViewSchema),
+    attempts: z.array(localBackupAttemptViewSchema),
+    temporaries: z
+      .object({ count: z.number().int().nonnegative(), bytes: z.number().int().nonnegative() })
+      .strict(),
+  })
+  .strict()
+export type LocalBackupCatalogView = z.infer<typeof localBackupCatalogViewSchema>
 
 export const restorePlanOptionsSchema = z.object({ skipIntegrityCheck: z.boolean() }).strict()
 
@@ -83,6 +131,11 @@ export const restorePlanViewSchema = z
     backupMigrationCreatedAt: z.number().nullable(),
     binaryMigrationCreatedAt: z.number(),
     direction: z.enum(['same', 'forward', 'downgrade']),
+    /** RFC-716: the backup the archive's digest names (its receipt), or null (no receipt matches). */
+    receipt: z
+      .object({ backupId: z.string(), kind: z.string(), verifiedAt: z.number() })
+      .strict()
+      .nullable(),
   })
   .strict()
 

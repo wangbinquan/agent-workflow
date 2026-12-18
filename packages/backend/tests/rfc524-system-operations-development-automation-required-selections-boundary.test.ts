@@ -452,7 +452,8 @@ describe('RFC-524 ③ 装配处的显式构造', () => {
         '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,restore:composeRestoreDrivers()}',
       ],
       [
-        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,restore:composeRestoreDrivers()}',
+        // RFC-716: the restore command binds the door verifier its classification used.
+        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,restore:{...composeRestoreDrivers(),artifactVerifier}}',
       ],
     ])
     expect(callArguments(MIGRATE, text(MIGRATE), 'prepareManualDatabaseMigration')).toEqual([

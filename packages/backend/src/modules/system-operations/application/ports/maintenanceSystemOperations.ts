@@ -41,5 +41,14 @@ export interface LocalBackupMaintenance {
     readonly retentionDays: number
     readonly maxTotalBytes: number
     readonly protectedKeepCount: number
-  }): { readonly deleted: number; readonly kept: number }
+  }): Promise<{
+    readonly deleted: number
+    readonly kept: number
+    /** RFC-716: damaged archives, neither counted nor deleted. */
+    readonly excluded: number
+    /** RFC-716: archives without a receipt checked this run. */
+    readonly checked: number
+    /** RFC-716: stale temporaries swept this run. */
+    readonly swept: number
+  }>
 }

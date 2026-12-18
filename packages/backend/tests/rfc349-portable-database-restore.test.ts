@@ -12,7 +12,6 @@ import { join } from 'node:path'
 import {
   readExtractedPortableDatabaseBackup,
   replayExtractedPortableDatabaseBackup,
-  restorePortableDatabaseBackup,
   type PortableDatabaseRestoreError,
 } from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
 import {
@@ -38,7 +37,10 @@ import type {
   LogicalTableContract,
 } from '@/platform/persistence/schemaContract'
 import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
-import { createPortableBackupArchive } from '@/platform/persistence/portableBackupArchive'
+// RFC-716: archives go through the backup publication (staging, read-back, receipt).
+import { createPortableBackupArchive } from './helpers/backups'
+// RFC-716: production-dead since RFC-715; moved to the test helpers.
+import { restorePortableDatabaseBackup } from './helpers/portableDatabaseRestore'
 import { extractTarGz, tarGz } from '@/platform/persistence/archive'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'

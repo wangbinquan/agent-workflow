@@ -27,7 +27,8 @@ import {
   readDbMigrationIdentity,
   readManifest,
 } from '../src/platform/persistence/sqlite/systemBackupManifest'
-import { rawCopyDb } from '../src/platform/persistence/sqlite/rawDbSnapshot'
+// RFC-716: the raw copy is published through the backup publication (staging, read-back, receipt).
+import { rawCopy as rawCopyDb } from './helpers/backups'
 import { quickCheckDbFile } from '../src/db/integrity'
 import { sqliteRawDbSnapshotMechanisms } from '../src/platform/persistence/sqlite/rawDbSnapshotMechanisms'
 import { useScopedLogger } from './helpers/scopedLogger'
@@ -312,7 +313,7 @@ describe('RFC-213 createBackup manifest (PR-0 T2)', () => {
     const db: DbClient = openDb({ path: dbPath })
     const identity = readDbMigrationIdentity(dbPath)
 
-    const { createBackup } = await import('../src/platform/persistence/sqlite/systemProviderBackup')
+    const { createBackup } = await import('./helpers/backups')
     const res = await createBackup({
       contract: getLogicalSchemaContract(),
       db,
@@ -339,25 +340,34 @@ describe('RFC-213 createBackup manifest (PR-0 T2)', () => {
 // unrecoverable. Durability can't be unit-tested, so lock the source guarantee:
 // the fsync of the output path AND the backups dir happens AFTER the tarGz write.
 // Mutation: delete either fsyncPath call → this reds.
+// RFC-716: every archive (the safety copies included) is published by the backup publication, which keeps the same
+// guarantee in its own order: the tar output is fsynced before it is read back and published, and the backups
+// directory is fsynced after the publication and the receipt rename — all before the publication returns (so before
+// the restore swaps anything).
 describe('impl-gate P0-4 — safety tarball durability (source guard)', () => {
-  test('rawDbSnapshot fsyncs the tarball + backups dir after writing it', () => {
+  test('the publication fsyncs the archive after writing it and the backups dir after publishing it', () => {
     const src = readFileSync(
       resolve(
         import.meta.dir,
         '..',
         'src',
-        'platform',
-        'persistence',
-        'sqlite',
-        'rawDbSnapshot.ts',
+        'modules',
+        'system-operations',
+        'infrastructure',
+        'local',
+        'backupPublication.ts',
       ),
       'utf-8',
     )
-    const tarIdx = src.indexOf('await tarGz(stagingDir, outPath)')
-    const fsyncOutIdx = src.indexOf('fsyncPath(outPath)')
-    const fsyncDirIdx = src.indexOf('fsyncPath(backupsDir)')
+    const tarIdx = src.indexOf('await tarGz(root, partial)')
+    const fsyncOutIdx = src.indexOf('fsyncFile(partial)', tarIdx)
+    const publishIdx = src.indexOf('publishNoClobber(archive, target)', tarIdx)
+    const fsyncDirIdx = src.indexOf('fsyncDirectory(backups)', publishIdx)
+    const returnIdx = src.indexOf('return Object.freeze({ path: target, receipt })', publishIdx)
     expect(tarIdx).toBeGreaterThan(0)
     expect(fsyncOutIdx).toBeGreaterThan(tarIdx)
-    expect(fsyncDirIdx).toBeGreaterThan(tarIdx)
+    expect(publishIdx).toBeGreaterThan(fsyncOutIdx)
+    expect(fsyncDirIdx).toBeGreaterThan(publishIdx)
+    expect(returnIdx).toBeGreaterThan(fsyncDirIdx)
   })
 })

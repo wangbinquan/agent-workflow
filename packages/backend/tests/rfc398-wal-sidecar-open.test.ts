@@ -55,7 +55,7 @@ import { admitConversionTarget } from '@/platform/persistence/migration/target/a
 import type { ConversionTargetConnection } from '@/platform/persistence/migration/run/types'
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import { maybePreMigrationBackup } from '@/platform/background/providerBackupScheduler'
+import { preMigrationCopy } from './helpers/backups'
 import {
   planRestore,
   validateBackupForStage,
@@ -410,7 +410,6 @@ test('databaseProviderRuntime quick_check and history read finish before the fir
       operationsRoot: join(f.home, 'database-migrations'),
       contract: getLogicalSchemaContract(),
       sqliteOptions: {},
-      backupOnMigration: false,
       beforeSqliteOpen() {
         throw beforeWrite
       },
@@ -462,16 +461,17 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
   f.unchanged()
 })
 
-test('providerBackupScheduler reads the current history and does not create a spurious backup', async () => {
+// RFC-716: the policy moved to System Operations' `preMigrationCopy`; platform passes the installed version it read
+// (the read itself is the preparation's, locked above). An up-to-date database takes no copy and is not touched.
+test('the pre-migration copy of an up-to-date database creates no spurious backup', async () => {
   const f = fixture('epoch2')
-  expect(
-    await maybePreMigrationBackup({
-      schemaHistory: persistenceSchemaBinding.history,
-      appHome: f.home,
-      dbPath: f.path,
-      enabled: true,
-    }),
-  ).toBeNull()
+  const version = persistenceSchemaBinding.history.head().contract.version
+  await preMigrationCopy({
+    appHome: f.home,
+    dbPath: f.path,
+    recordedVersion: version,
+    binaryVersion: version,
+  })
   expect(existsSync(join(f.home, 'backups'))).toBe(false)
   f.unchanged()
 })

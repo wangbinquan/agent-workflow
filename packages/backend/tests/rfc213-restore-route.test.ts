@@ -24,7 +24,7 @@ import {
   DirectOperationContextFactory,
 } from '../src/modules/identity-access/application/operationContext'
 import { composeSystemOperations } from '../src/modules/system-operations/composition'
-import { createBackup } from '../src/platform/persistence/sqlite/systemProviderBackup'
+import { createBackup } from './helpers/backups'
 import { parseRestoreOperation } from '../src/modules/system-operations/domain/restoreOperation'
 import { stageRestoreForTest } from './helpers/restoreOperations'
 import { publishLiveSqlitePointer } from './helpers/restoreLiveHome'
@@ -217,7 +217,30 @@ describe('impl-gate P1-1 — stage-depth validation at the door', () => {
     const app = await appWithRoute()
     const res = await app.request('/api/restore', { method: 'POST', body: form })
     expect(res.status).toBe(400)
+    // RFC-716: the door reads the archive first; bytes that are not an intact archive name the code (the legacy 400
+    // body keeps `error` and gains `code`).
+    expect(await res.json()).toMatchObject({ code: 'restore-artifact-damaged' })
     // RFC-715: a door-front refusal never becomes a restore operation.
+    expect(operationsOf(appHome)).toEqual([])
+  })
+
+  // RFC-716 (research P13): one flipped byte outside the database payload used to be staged and then restored as a
+  // silently different file; the HTTP stage path (which has no override) refuses it before anything is staged.
+  test('a damaged backup (one flipped byte) is refused 400 with restore-artifact-damaged', async () => {
+    const appHome = tmp()
+    scopedEnv.set('AGENT_WORKFLOW_HOME', appHome)
+    const backup = await homeWithBackup(appHome)
+    const bytes = readFileSync(backup)
+    const middle = Math.floor(bytes.length / 2)
+    bytes[middle] = bytes[middle]! ^ 0xff
+    const form = new FormData()
+    form.append('file', new Blob([bytes]), 'backup.tar.gz')
+    const app = await appWithRoute()
+    const res = await app.request('/api/restore', { method: 'POST', body: form })
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as { error: string; code?: string }
+    expect(body.code).toBe('restore-artifact-damaged')
+    expect(body.error).toContain('the backup archive is damaged')
     expect(operationsOf(appHome)).toEqual([])
   })
 })

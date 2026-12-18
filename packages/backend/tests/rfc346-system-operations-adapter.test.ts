@@ -4,14 +4,16 @@
 // restore operation coordinator (`infrastructure/local/restoreOperationCoordinator.ts`) over the restore use cases. The
 // established effect order is kept there: options reach the operation unchanged, a refusal stages nothing, the daemon
 // lock is held around a cold restore and released on failure, a live daemon or a lock race never starts one.
+// RFC-716: the legacy adapter is gone; the backup coordinator is `createLocalBackupCoordinator` over the backup use
+// case — the same effect order (preparation exactly once, before exactly one snapshot; a failed preparation takes none).
 
-import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { DbClient } from '../src/db/client'
-import { createLegacyPlatformBackupAdapter } from '../src/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
+import { createLocalBackupCoordinator } from '../src/modules/system-operations/application/backupOperations'
+import type { BackupSnapshotPort } from '../src/modules/system-operations/application/ports/backupOperations'
+import { createLocalBackupOperations } from '../src/modules/system-operations/infrastructure/local/localBackupOperations'
 import { createRestoreOperationCoordinator } from '../src/modules/system-operations/infrastructure/local/restoreOperationCoordinator'
 import type {
   RestoreOperationsApplication,
@@ -35,13 +37,40 @@ function tmp(): string {
   return path
 }
 
-function createTestLegacyPlatformBackupAdapter(
-  deps: Omit<Parameters<typeof createLegacyPlatformBackupAdapter>[0], 'contract'>,
-) {
-  return createLegacyPlatformBackupAdapter({
-    contract: getLogicalSchemaContract(),
-    ...deps,
-  })
+function backupCoordinatorFor(input: {
+  readonly home: string
+  readonly prepare: () => Promise<void>
+  readonly snapshot: BackupSnapshotPort
+}) {
+  return createLocalBackupCoordinator(
+    createLocalBackupOperations({
+      appHome: input.home,
+      snapshot: () => input.snapshot,
+      prepare: input.prepare,
+      checkpoint: async () => undefined,
+    }),
+    { scheduledPreparation: false },
+  )
+}
+
+function snapshotLogging(log: string[], home: string): BackupSnapshotPort {
+  return {
+    provider: 'sqlite',
+    source: () => ({ generationId: null, pointerDigest: null }),
+    async assemble(root, request) {
+      log.push(`backup:${request.includeWorktrees}:${root.startsWith(join(home, 'backups'))}`)
+      writeFileSync(join(root, 'db.sqlite'), 'fixture')
+      return {
+        manifest: null,
+        members: { db: true, config: false, skillsFiles: 0, workflows: 0, worktrees: null },
+        snapshotAt: null,
+        sourceIntegrity: null,
+        source: null,
+        migration: null,
+        pairedWith: null,
+      }
+    },
+  }
 }
 
 function operationFor(mode: 'cold' | 'staged'): RestoreOperation {
@@ -100,55 +129,53 @@ afterEach(() => {
   for (const path of tmps.splice(0)) removeTempDirSync(path)
 })
 
-describe('RFC-346 legacy platform adapter (backup) and the RFC-715 restore coordinator', () => {
+describe('RFC-346 backup coordinator (RFC-716 use case) and the RFC-715 restore coordinator', () => {
   test('backup prepares credentials exactly once before exactly one snapshot', async () => {
     const home = tmp()
     const log: string[] = []
-    const adapter = createTestLegacyPlatformBackupAdapter({
-      backupResources: () => ({ db: {} as DbClient }),
-      prepareBackup: async () => {
+    const coordinator = backupCoordinatorFor({
+      home,
+      prepare: async () => {
         log.push('prepare:true')
       },
-      appHome: home,
-      mechanisms: {
-        async createBackup(options) {
-          log.push(`backup:${options.includeWorktrees === true}:${options.appHome === home}`)
-          return {
-            path: join(home, 'backup.tar.gz'),
-            sizeBytes: 1,
-            contents: { workflows: 0, skills: 0, db: true, config: false },
-          }
-        },
-      },
+      snapshot: snapshotLogging(log, home),
     })
 
-    await expect(adapter.backup.request({ includeWorktrees: true })).resolves.toMatchObject({
-      sizeBytes: 1,
-    })
+    const receipt = await coordinator.backup.request({ includeWorktrees: true })
+    expect(receipt.contents.db).toBe(true)
+    expect(receipt.backupId).toMatch(/^bkp_[0-9A-HJKMNP-TV-Z]{26}$/)
     expect(log).toEqual(['prepare:true', 'backup:true:true'])
   })
 
   test('backup preparation failure prevents the snapshot effect', async () => {
     const home = tmp()
-    let backupCalls = 0
-    const adapter = createTestLegacyPlatformBackupAdapter({
-      backupResources: () => ({ db: {} as DbClient }),
-      prepareBackup: async () => {
+    const log: string[] = []
+    const coordinator = backupCoordinatorFor({
+      home,
+      prepare: async () => {
         throw new Error('credential preparation failed')
       },
-      appHome: home,
-      mechanisms: {
-        async createBackup() {
-          backupCalls += 1
-          throw new Error('must not run')
-        },
-      },
+      snapshot: snapshotLogging(log, home),
     })
 
-    await expect(adapter.backup.request({ includeWorktrees: false })).rejects.toThrow(
+    await expect(coordinator.backup.request({ includeWorktrees: false })).rejects.toThrow(
       'credential preparation failed',
     )
-    expect(backupCalls).toBe(0)
+    expect(log).toEqual([])
+  })
+
+  test('the SQLite scheduled backup skips the manual preparation participant (RFC-426)', async () => {
+    const home = tmp()
+    const log: string[] = []
+    const coordinator = backupCoordinatorFor({
+      home,
+      prepare: async () => {
+        log.push('prepare')
+      },
+      snapshot: snapshotLogging(log, home),
+    })
+    await coordinator.scheduledBackup()
+    expect(log).toEqual(['backup:false:true'])
   })
 
   test('stage requests a staged operation with every established restore option', async () => {

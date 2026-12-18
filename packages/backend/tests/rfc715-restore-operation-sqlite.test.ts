@@ -26,7 +26,7 @@ import {
   readGenerationPointerV2,
   writeGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
-import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
+import { createBackup } from './helpers/backups'
 import { assertNoConflictingPhysicalOperation } from '@/modules/system-operations/application/physicalOperations'
 import { composeLocalRestoreOperationCommands } from '@/modules/system-operations/composition/restoreOperations'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
@@ -65,7 +65,6 @@ async function prepare(appHome: string) {
     operationsRoot: join(appHome, 'database-migrations'),
     contract: getLogicalSchemaContract(),
     sqliteOptions: {},
-    backupOnMigration: false,
   })
 }
 
@@ -475,6 +474,29 @@ describe('RFC-715 SQLite failures (fail closed after replacement, serve before i
     expect((await operations.status()).operation?.payload.failure?.step).toBe('stage')
     expect((await operations.cancel()).cleared).toBeTrue()
     expect(await applyDueRestoreForTest({ appHome })).toBe('none')
+  })
+
+  // RFC-716 design gate N5 (implementation gate): a resumed restore reuses the safety copies it published, but only for
+  // its CURRENT acceptance — canceled and requested again (the same identity), it takes new copies: the live state may
+  // have changed in between.
+  test('a canceled restore requested again takes new safety copies (RFC-716: reuse within one acceptance only)', async () => {
+    const appHome = home()
+    const safetyCopies = () =>
+      readdirSync(join(appHome, 'backups'))
+        .filter((name) => /^pre-restore-.*\.tar\.gz$/.test(name))
+        .sort()
+    await stageRestoreForTest(templateBackup, { appHome })
+    // Fails after the safety copies were published.
+    const checkpoint = failAt(new Set(['restore-stage-copied']))
+    expect(await applyDueRestoreForTest({ appHome, checkpoint })).toBe('deferred')
+    const first = safetyCopies()
+    expect(first.length).toBeGreaterThan(0)
+    expect((await restoreOperationsForTest({ appHome }).cancel()).cleared).toBeTrue()
+    await stageRestoreForTest(templateBackup, { appHome })
+    expect(await applyDueRestoreForTest({ appHome })).toBe('applied')
+    const after = safetyCopies()
+    expect(after).toEqual(expect.arrayContaining(first))
+    expect(after).toHaveLength(first.length * 2)
   })
 })
 

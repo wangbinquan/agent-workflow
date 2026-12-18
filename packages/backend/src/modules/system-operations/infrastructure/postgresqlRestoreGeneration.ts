@@ -319,7 +319,8 @@ export function createPostgresqlRestoreGeneration(input: {
             renameSync(live, join(previous, 'config.json'))
             syncEpochDirectory(previous)
           }
-          const temporary = `${live}.${crypto.randomUUID()}.restore-tmp`
+          // RFC-716: the temporary carries its writer's pid (the backup sweep removes one a killed writer left).
+          const temporary = `${live}.restore-${process.pid}-${crypto.randomUUID()}.tmp`
           copyFileSync(join(staged, 'config.json'), temporary)
           flushEpochFile(temporary)
           renameSync(temporary, live)

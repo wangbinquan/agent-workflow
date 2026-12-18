@@ -42,6 +42,8 @@ async function setup(standby = false) {
             path: 'object-reference',
             sizeBytes: 1,
             contents: { db: true, config: true, workflows: 1, skills: 0 },
+            backupId: '00000000-0000-4000-8000-000000000001',
+            archiveDigest: `sha256:${'f'.repeat(64)}`,
           }
         },
         catalog: {

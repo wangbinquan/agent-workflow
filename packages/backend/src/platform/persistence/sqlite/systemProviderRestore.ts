@@ -16,10 +16,10 @@ import type { SchemaHistoryRuntime } from '../schema/history/runtime'
 //   - an old DB and its name-keyed skills tree are one restore generation (RFC-223 PR-5).
 
 import { Database } from 'bun:sqlite'
-import { cpSync, existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { quickCheckDbFile } from '@/db/integrity'
-import { extractTarGz, tarGz } from '@/platform/persistence/archive'
+import { extractTarGz } from '@/platform/persistence/archive'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 import { readLogicalDatabaseBackupEnvelope } from '@/platform/persistence/logicalDatabaseExport'
 import { verifyLogicalDatabaseSourceMatchesArtifact } from '@/platform/persistence/logicalDatabaseRestore'
@@ -301,37 +301,6 @@ export async function validateBackupForStage(
     )
     assertBackupSkillsPayload(staging, incomingDb, refusal)
     return { manifest, backupLastCreatedAt, currentMaxWhen, direction }
-  } finally {
-    rmSync(staging, { recursive: true, force: true })
-  }
-}
-
-/**
- * Impl-gate P1-4 — safety copy of the FILESYSTEM state a restore destroys:
- * config.json (overwritten) + skills/ (deleted then replaced; its source of
- * truth IS the filesystem). Bundled as `pre-restore-fs-<ts>.tar.gz` next to the
- * DB safety copy. Fail-closed like the DB copy (caller wraps in
- * RestoreSafetyBackupError). Returns the tarball path, or null when neither
- * exists (fresh home — nothing to protect).
- */
-export async function snapshotFsStateForSafety(
-  appHome: string,
-  now: number,
-): Promise<string | null> {
-  const config = join(appHome, 'config.json')
-  const skills = join(appHome, 'skills')
-  if (!existsSync(config) && !existsSync(skills)) return null
-  const backupsDir = join(appHome, 'backups')
-  mkdirSync(backupsDir, { recursive: true })
-  const staging = join(backupsDir, `.pre-restore-fs-${now}-${process.pid}`)
-  if (existsSync(staging)) rmSync(staging, { recursive: true, force: true })
-  mkdirSync(staging, { recursive: true })
-  try {
-    if (existsSync(config)) cpSync(config, join(staging, 'config.json'))
-    if (existsSync(skills)) cpSync(skills, join(staging, 'skills'), { recursive: true })
-    const out = join(backupsDir, `pre-restore-fs-${now}.tar.gz`)
-    await tarGz(staging, out)
-    return out
   } finally {
     rmSync(staging, { recursive: true, force: true })
   }

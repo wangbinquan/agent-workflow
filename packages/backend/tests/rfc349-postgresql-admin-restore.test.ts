@@ -8,6 +8,7 @@
 // generation was replaced, and the adoption of a pre-RFC-715 `.restore-pending-postgresql/` marker (bound by its own
 // `generationId`). The real-server cases — the empty-target staging applied before preparation, the non-empty-target
 // refusal and the cold restore of an installation's own backup — run in `rfc359-t19h-logical-backup-restore`.
+import { syntheticArchive } from './helpers/backups'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   existsSync,
@@ -82,7 +83,8 @@ function publishPointer(appHome: string, generationId = LIVE_GENERATION): Genera
 
 function archive(appHome: string, name: string): string {
   const path = join(appHome, name)
-  writeFileSync(path, `portable-archive:${name}`)
+  // RFC-716: an intact archive (the restore door reads it before anything else); its bytes still name it.
+  writeFileSync(path, syntheticArchive(`portable-archive:${name}`))
   return path
 }
 

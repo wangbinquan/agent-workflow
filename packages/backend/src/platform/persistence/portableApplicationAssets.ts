@@ -134,7 +134,7 @@ export async function reconstructWorktrees(
 
 /**
  * 便携备份的应用侧资产：workflow 的 YAML 导出 + live worktree 的抓取。
- * 外层归档信封（config / skills / manifest / tar）由 `createPortableBackupArchive`
+ * 外层归档信封（config / skills / manifest）由 `assemblePortableBackupPayload`
  * 拥有，两个 provider 本来就共用它；这份是它缺的最后一块中立实现。
  */
 export function createPortableBackupApplicationAssets(input: {
@@ -176,10 +176,12 @@ export function createPortableBackupApplicationAssets(input: {
       )
       // 跳过的 worktree 必须留痕：合一前 PostgreSQL 侧把这个返回值整个丢掉，于是
       // 「有几个 worktree 因为超过上限没进备份」在 PG 上连一条日志都没有。
+      // RFC-716: and in the backup's receipt (each skipped task with its reason), not only in the log.
       log.info('backup captured worktrees', {
         captured: result.captured.length,
         skipped: result.skipped.length,
       })
+      return { captured: result.captured.length, skipped: result.skipped }
     },
   })
 }

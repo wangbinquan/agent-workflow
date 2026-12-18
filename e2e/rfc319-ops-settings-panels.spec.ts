@@ -464,8 +464,9 @@ test('RFC-319 OPS-033：点「创建备份」真的产出一个文件，回显�
   await backupCard.getByRole('button', { name: 'Create backup', exact: true }).click()
 
   // ① 回执必须出现，且给出的是一条**具体路径**——"备份成功了"而不说存哪儿，
-  //    等于灾备那天要满盘去找。
-  const savedLine = backupCard.locator('code')
+  //    等于灾备那天要满盘去找。RFC-716: the line also names the backup id (a second <code>), so the path is picked
+  //    by its test id.
+  const savedLine = backupCard.getByTestId('backup-path')
   await expect(
     savedLine,
     '点了创建备份却没有任何路径回显 ⇒ 用户不知道备份是否真的产生、在哪儿',
@@ -476,6 +477,10 @@ test('RFC-319 OPS-033：点「创建备份」真的产出一个文件，回显�
   ).toHaveCount(0)
 
   backupPath = ((await savedLine.textContent()) ?? '').trim()
+  await expect(
+    backupCard.getByTestId('backup-id'),
+    'RFC-716: 回显里没有备份 id ⇒ 用户无法把这份备份与它的回执、之后的恢复对上号',
+  ).toHaveText(/^bkp_[0-9A-HJKMNP-TV-Z]{26}$/)
   expect(backupPath, '回显的路径不在本实例的 backups/ 下 ⇒ 指到了别处，恢复时找不到').toContain(
     join(homeDir, 'backups'),
   )

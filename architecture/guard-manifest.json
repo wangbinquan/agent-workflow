@@ -1829,6 +1829,18 @@
       "assertsAbsence": true,
       "classified": true,
       "corpusScanner": true,
+      "file": "packages/backend/tests/architecture/rfc716-backup-publication-guards.test.ts",
+      "id": "rfc716-backup-publication-guards",
+      "lines": 200,
+      "mechanism": "source-text",
+      "minCorpusFiles": 3000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
       "file": "packages/backend/tests/rfc709-call-graph-index-host-instance-boundary.test.ts",
       "id": "rfc709-call-graph-index-host-instance-boundary",
       "lines": 1061,

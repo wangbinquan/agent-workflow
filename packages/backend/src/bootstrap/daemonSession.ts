@@ -708,12 +708,7 @@ export async function composeDaemonSession(
         // RFC-426: the deployment's backup choice is already the system operations module's coordinator.
         createScheduledBackup: application.core.systemOperations.scheduledBackup,
         intervalMs: current.backupIntervalMs,
-        retentionCount: current.backupRetentionCount,
-        retentionDays: current.backupRetentionDays,
-        maxTotalBytes: current.backupMaxTotalBytes,
-        protectedKeepCount: current.backupProtectedKeepCount,
-        appHome: Paths.root,
-        pruneMode: 'external',
+        // RFC-716: retention is the maintenance job's (boot + hourly, whatever the interval); a settled backup wakes it.
         onBackupSettled: () => maintenanceService.runSoon('backupPrune'),
       })
       let stopped = false

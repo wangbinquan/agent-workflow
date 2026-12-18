@@ -51,7 +51,8 @@ test('restore classifies the recorded contract before opening the active provide
   expect(artifactPath).toBeGreaterThan(verbs)
   expect(main.slice(verbs, artifactPath)).toContain('break')
   const classify = main.indexOf('classifyRestoreArtifact(', artifactPath)
-  const open = main.indexOf('composeRestoreCommandOperations()', artifactPath)
+  // RFC-716: the artifact path hands the classification's door verifier to the restore operations (one read).
+  const open = main.indexOf('composeRestoreCommandOperations(artifactVerifier)', artifactPath)
   expect(classify).toBeGreaterThan(artifactPath)
   expect(open).toBeGreaterThan(classify)
   expect(source('bootstrap/commandBootstraps.ts')).toContain(

@@ -11,6 +11,7 @@ import {
   type MaintenanceOwnerCommands,
 } from '@/bootstrap/maintenanceJobBindings'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
+import { syntheticArchive } from './helpers/backups'
 import type {
   TaskRecoveryOperations,
   TaskLifecycleAlertReconciliation,
@@ -194,6 +195,8 @@ test('backupPrune passes provider retention settings and preserves its counters'
 
 // RFC-399 B1: the standalone fallback (no database backup maintenance) now lives in SO local
 // infrastructure and is injected by SO composition; it must still prune `<appHome>/backups`.
+// RFC-716: the fixtures are intact archives (a receipt-less archive is checked once before retention counts it — junk
+// bytes would be classified damaged and kept), and the run also reports the checked / excluded / swept counts.
 test('backupPrune without database backups prunes the local backups directory', async () => {
   const appHome = mkdtempSync(join(tmpdir(), 'rfc399-backup-prune-'))
   try {
@@ -205,7 +208,7 @@ test('backupPrune without database backups prunes the local backups directory', 
       'scheduled-2.tar.gz',
       'scheduled-3.tar.gz',
     ].entries()) {
-      writeFileSync(join(backups, name), 'x')
+      writeFileSync(join(backups, name), syntheticArchive(name))
       utimesSync(join(backups, name), old + index, old + index)
     }
     const result = await runMaintenanceJob({
@@ -214,7 +217,10 @@ test('backupPrune without database backups prunes the local backups directory', 
       job: 'backupPrune',
       payload: { retentionCount: 1, retentionDays: 7, maxTotalBytes: 0, protectedKeepCount: 0 },
     })
-    expect(result).toEqual({ counters: { deleted: 2, kept: 1 }, delta: none })
+    expect(result).toEqual({
+      counters: { deleted: 2, kept: 1, excluded: 0, checked: 3, swept: 0 },
+      delta: none,
+    })
     expect(existsSync(join(backups, 'scheduled-3.tar.gz'))).toBe(true)
     expect(existsSync(join(backups, 'scheduled-1.tar.gz'))).toBe(false)
     expect(existsSync(join(backups, 'scheduled-2.tar.gz'))).toBe(false)

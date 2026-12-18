@@ -234,7 +234,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc204-cold-clone-seal.test.ts: 2', // provider-composition-root
   'rfc212-revalidation-behavior.test.ts: 13', // sqlite-only-primitive
   'rfc213-pending-restore.test.ts: 1', // real-file-database
-  'rfc213-pre-migration-backup.test.ts: 2', // real-file-database
+  // RFC-716: + 1 — the copy-failure case opens a real SQLite file (the pre-migration copy is the SQLite boot's).
+  'rfc213-pre-migration-backup.test.ts: 3', // real-file-database
   'rfc213-raw-snapshot.test.ts: 5', // real-file-database
   'rfc213-restore.test.ts: 6', // real-file-database
   'rfc217-migration-0107.test.ts: 1', // migration-chain
@@ -384,6 +385,10 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // the restored file; the PostgreSQL mechanism has its own real-server suites (kill matrix, t19h).
   'rfc715-restore-kill-matrix.integration.test.ts: 1', // real-file-database
   'rfc715-restore-operation-sqlite.test.ts: 4', // real-file-database
+  // RFC-716: the archive readers (catalog, verify, the restore door) are file-level; one SQLite home makes the archives
+  // (the PostgreSQL writer has its own real-server kill matrix). The pre-migration copy is the SQLite boot's raw copy.
+  'rfc716-backup-readers.test.ts: 1', // real-file-database
+  'rfc716-pre-migration-copy.test.ts: 1', // real-file-database
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine

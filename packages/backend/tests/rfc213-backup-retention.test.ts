@@ -2,8 +2,11 @@
 //
 // design/RFC-213-disaster-recovery/design.md §6.2 / §7 #7:
 //   - KEEP a scheduled/auto backup iff within newest N OR newer than D days;
-//     DELETE only when it fails BOTH. Manual + pre-* are never auto-pruned.
+//     DELETE only when it fails BOTH. Manual + pre-* keep their newest N per family (RFC-311 C4).
 //   - intervalMs=0 → the scheduler produces NOTHING (no timer, no files).
+// RFC-716: the rules are the domain's `decideBackupRetention` over the receipt catalog (the platform's `pruneBackups`
+// is gone); these cases plant receipt-less, unchecked archives, which keep today's treatment. The retention job itself
+// (sweep + one-time check + decision) runs as the maintenance `backupPrune` job — `pruneLocalBackups` below.
 //
 // MUTATION CHECKS (manually verified):
 //   - change the retention `!withinCount && !withinDays` to `||` → the
@@ -21,17 +24,61 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { startBackupScheduler } from '../src/platform/background/providerBackupScheduler'
+import { tarGz } from '../src/platform/persistence/archive'
 import {
-  pruneBackups,
-  startBackupScheduler,
-} from '../src/platform/background/providerBackupScheduler'
+  classifyBackupCatalogEntry,
+  decideBackupRetention,
+} from '../src/modules/system-operations/domain/backupOperation'
+import {
+  readBackupCatalogFacts,
+  removeBackupArchive,
+} from '../src/modules/system-operations/infrastructure/local/backupCatalog'
+import { pruneLocalBackups } from '../src/modules/system-operations/infrastructure/local/localBackupPrune'
+
+/** The retention decision over `dir` (a home's `backups/`), applied: what the job does after its sweep and checks. */
+function pruneBackups(opts: {
+  dir: string
+  count: number
+  days: number
+  now: number
+  maxTotalBytes?: number
+  protectedKeepCount?: number
+}): { deleted: string[]; kept: string[] } {
+  const appHome = dirname(opts.dir)
+  const decision = decideBackupRetention(
+    readBackupCatalogFacts(appHome).map(classifyBackupCatalogEntry),
+    {
+      count: opts.count,
+      days: opts.days,
+      now: opts.now,
+      ...(opts.maxTotalBytes === undefined ? {} : { maxTotalBytes: opts.maxTotalBytes }),
+      ...(opts.protectedKeepCount === undefined
+        ? {}
+        : { protectedKeepCount: opts.protectedKeepCount }),
+    },
+  )
+  for (const name of decision.delete) removeBackupArchive(appHome, name)
+  return { deleted: [...decision.delete], kept: [...decision.keep] }
+}
 
 const tmps: string[] = []
+/** A home's `backups/` directory (the catalog reads `<home>/backups`). */
 function tmp(): string {
   const d = mkdtempSync(join(tmpdir(), 'rfc213-ret-'))
   tmps.push(d)
-  return d
+  mkdirSync(join(d, 'backups'))
+  return join(d, 'backups')
+}
+
+/** A real (tiny, intact) archive, so the retention job's one-time gzip check passes. */
+async function mkArchive(dir: string, name: string, mtimeMs: number): Promise<void> {
+  const source = mkdtempSync(join(tmpdir(), 'rfc213-ret-src-'))
+  tmps.push(source)
+  writeFileSync(join(source, 'manifest.json'), '{}')
+  await tarGz(source, join(dir, name))
+  utimesSync(join(dir, name), mtimeMs / 1000, mtimeMs / 1000)
 }
 afterEach(() => {
   for (const d of tmps.splice(0)) rmSync(d, { recursive: true, force: true })
@@ -135,31 +182,27 @@ describe('startBackupScheduler side-effects (AC-6)', () => {
   // RFC-311 C4 / 实现门 P2-1(变异 #19 曾整段删掉 boot prune 而 24 个用例全绿):
   // retention 必须 boot 就跑一次,且与「定时备份是否开启」「备份是否成功」全部
   // 解耦——生产上正是备份链路失败 + prune 挂在其成功分支后,攒出 59 个文件 / 2GB。
-  test.each([
-    ['backup ticker disabled', 0],
-    ['backup ticker enabled', 3_600_000],
-  ])('boot prune runs regardless of the backup ticker (%s)', async (_label, intervalMs) => {
+  // RFC-716: retention is the maintenance `backupPrune` job's (boot + hourly, decoupled from the ticker); the job body
+  // is `pruneLocalBackups`, here on real archives (the job's one-time check reads each one).
+  test('the retention job prunes protected families and the rotatable set on its own', async () => {
     const dir = tmp()
-    const backupsDir = join(dir, 'backups')
-    mkdirSync(backupsDir, { recursive: true })
+    const now = Date.now()
     for (let i = 0; i < 4; i += 1) {
-      mkBackup(backupsDir, `pre-migration-p${i}.tar.gz`, NOW - (i + 40) * DAY)
-      mkBackup(backupsDir, `scheduled-s${i}.tar.gz`, NOW - (i + 40) * DAY)
+      await mkArchive(dir, `pre-migration-p${i}.tar.gz`, now - (i + 40) * DAY)
+      await mkArchive(dir, `scheduled-s${i}.tar.gz`, now - (i + 40) * DAY)
     }
-    const handle = startBackupScheduler({
-      createScheduledBackup: async () => undefined, // the backup tick never fires within this test's window
-      intervalMs,
+    const result = await pruneLocalBackups({
+      appHome: dirname(dir),
       retentionCount: 1,
       retentionDays: 1,
+      maxTotalBytes: 0,
       protectedKeepCount: 2,
-      appHome: dir,
     })
-    await new Promise((r) => setTimeout(r, 60))
-    const left = names(backupsDir)
+    const left = names(dir)
     // protected 家族保最新 2 个;rotatable 按 count=1/days=1 收敛到最新 1 个。
     expect(left.filter((f) => f.startsWith('pre-migration-'))).toHaveLength(2)
     expect(left.filter((f) => f.startsWith('scheduled-'))).toHaveLength(1)
-    handle.stop()
+    expect(result).toMatchObject({ deleted: 5, kept: 3, excluded: 0, checked: 8 })
   })
 
   test('intervalMs=0 creates no timer and no backups', async () => {
@@ -167,9 +210,6 @@ describe('startBackupScheduler side-effects (AC-6)', () => {
     const handle = startBackupScheduler({
       createScheduledBackup: async () => undefined, // never used — the ticker never fires
       intervalMs: 0,
-      retentionCount: 7,
-      retentionDays: 30,
-      appHome: dir,
     })
     // Give any (erroneously-scheduled) tick a chance to fire.
     await new Promise((r) => setTimeout(r, 60))

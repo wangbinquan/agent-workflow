@@ -1783,7 +1783,11 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<{ path: string; sizeBytes: number } | null>(null)
+  const [result, setResult] = useState<{
+    path: string
+    sizeBytes: number
+    backupId: string | null
+  } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [restoreStaged, setRestoreStaged] = useState(false)
   // RFC-715: the same backup on the same generation returns the recorded result.
@@ -1821,8 +1825,12 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
     setError(null)
     setResult(null)
     try {
-      const r = await api.post<{ path: string; sizeBytes: number }>('/api/backup', {})
-      setResult({ path: r.path, sizeBytes: r.sizeBytes })
+      // RFC-716: the daemon reads the archive back before it publishes it and names it by its backup id.
+      const r = await api.post<{ path: string; sizeBytes: number; backupId?: string }>(
+        '/api/backup',
+        {},
+      )
+      setResult({ path: r.path, sizeBytes: r.sizeBytes, backupId: r.backupId ?? null })
     } catch (err) {
       setError(describeApiError(err))
     } finally {
@@ -1873,7 +1881,14 @@ function LocalBackupCard({ canRun }: { canRun: boolean }) {
       {result !== null && (
         <p className="muted settings-hint settings-hint--tight stack-top--sm">
           {t('settings.backupSavedAs')}
-          <code>{result.path}</code> ({formatMb(result.sizeBytes)})
+          <code data-testid="backup-path">{result.path}</code> ({formatMb(result.sizeBytes)})
+          {result.backupId !== null && (
+            <>
+              {' '}
+              {t('settings.backupVerifiedAs')}
+              <code data-testid="backup-id">{result.backupId}</code>
+            </>
+          )}
         </p>
       )}
       {error !== null && <ErrorBanner error={error} />}

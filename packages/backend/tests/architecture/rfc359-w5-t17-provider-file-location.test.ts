@@ -118,13 +118,16 @@ export const PROVIDER_NAMED_FILE_DEBT: readonly string[] = [
   'modules/resource-catalog/infrastructure/postgresqlResourcePackageMaintenance.ts',
   'modules/resource-catalog/infrastructure/sqliteAclReadRepository.ts',
   'modules/resource-catalog/infrastructure/sqliteResourceGrantRepository.ts',
+  // RFC-716 (W9-E second batch): the backup use case left platform — the SQLite snapshot (`createBackup`'s VACUUM INTO +
+  // logical export, `platform/persistence/sqlite/systemProviderBackup.ts`) became `local/sqliteBackupSnapshot.ts`, the
+  // counterpart of the PostgreSQL one, and `postgresqlProviderBackup.ts` merged into the coordinator file. Net 0.
+  'modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts',
   // RFC-715 (RFC-294 W9-E, first batch): the restore operation is one neutral protocol (application); each provider's
   // stage / replace / verify mechanism is one file — four PostgreSQL restore files (admin coordinator, pending marker,
   // provider restore, application assets) collapse into `postgresqlRestoreGeneration.ts`, and the SQLite mechanism
   // that lived in platform gets its counterpart `local/sqliteRestoreGeneration.ts`. Net −2.
   'modules/system-operations/infrastructure/local/sqliteRestoreGeneration.ts',
   'modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator.ts',
-  'modules/system-operations/infrastructure/postgresqlProviderBackup.ts',
   'modules/system-operations/infrastructure/postgresqlRestoreGeneration.ts',
   'modules/system-operations/infrastructure/sqliteMigrationSafetyBackup.ts',
   'modules/task-execution/composition/sqliteTaskExecutionContext.ts',

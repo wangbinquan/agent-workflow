@@ -6,16 +6,18 @@
 // `rfc349-postgresql-admin-backup` and `rfc349-postgresql-provider-backup`.
 // RFC-715: the SQLite adapter is backup-only (`createLegacyPlatformBackupAdapter`); its restore half became the restore
 // operation coordinator, so the adapter no longer takes restore inputs (artifacts, lock / database paths, migrations).
+// RFC-716: the adapter is gone — the SQLite coordinator is `createLocalBackupCoordinator` over the backup use case,
+// built with `scheduledPreparation: false` (the scheduled backup still skips the preparation participant).
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openDb } from '@/db/client'
 import { composeSystemOperations } from '@/modules/system-operations/composition'
-import type { AdminBackupReceipt } from '@/modules/system-operations/domain/backup'
-import { createLegacyPlatformBackupAdapter } from '@/modules/system-operations/infrastructure/legacyPlatformRecoveryAdapter'
-import type { BackupOptions } from '@/platform/persistence/sqlite/systemProviderBackup'
+import { createLocalBackupCoordinator } from '@/modules/system-operations/application/backupOperations'
+import type { BackupSnapshotPort } from '@/modules/system-operations/application/ports/backupOperations'
+import { createLocalBackupOperations } from '@/modules/system-operations/infrastructure/local/localBackupOperations'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { extractTarGz } from '@/platform/persistence/archive'
 
@@ -29,41 +31,48 @@ function tempRoot(prefix: string): string {
   return root
 }
 
-const RECEIPT: AdminBackupReceipt = {
-  path: '/backups/receipt.tar.gz',
-  sizeBytes: 1,
-  contents: { workflows: 0, skills: 0, db: true, config: true },
-}
-
 describe('RFC-426 SQLite: the scheduled backup stays an in-process snapshot', () => {
-  test('the recovery adapter passes the request kind and snapshots scheduled backups without preparation', async () => {
-    const calls: BackupOptions[] = []
+  test('the coordinator passes the request kind and snapshots scheduled backups without preparation', async () => {
+    const appHome = tempRoot('rfc426-coordinator-')
+    const calls: { kind: string; includeWorktrees: boolean }[] = []
     let prepared = 0
-    const db = {} as BackupOptions['db']
-    const adapter = createLegacyPlatformBackupAdapter({
-      contract: getLogicalSchemaContract(),
-      backupResources: () => ({ db }),
-      prepareBackup: async () => {
-        prepared += 1
+    const snapshot: BackupSnapshotPort = {
+      provider: 'sqlite',
+      source: () => ({ generationId: null, pointerDigest: null }),
+      async assemble(root, request) {
+        calls.push({ kind: request.kind, includeWorktrees: request.includeWorktrees })
+        writeFileSync(join(root, 'db.sqlite'), 'fixture')
+        return {
+          manifest: null,
+          members: { db: true, config: false, skillsFiles: 0, workflows: 0, worktrees: null },
+          snapshotAt: null,
+          sourceIntegrity: null,
+          source: null,
+          migration: null,
+          pairedWith: null,
+        }
       },
-      appHome: '/sqlite-home',
-      mechanisms: {
-        async createBackup(options) {
-          calls.push(options)
-          return RECEIPT
+    }
+    const coordinator = createLocalBackupCoordinator(
+      createLocalBackupOperations({
+        appHome,
+        snapshot: () => snapshot,
+        prepare: async () => {
+          prepared += 1
         },
-      },
-    })
+        checkpoint: async () => undefined,
+      }),
+      { scheduledPreparation: false },
+    )
 
-    await adapter.backup.request({ includeWorktrees: true, kind: 'manual' })
-    await adapter.scheduledBackup()
-    expect(
-      calls.map(({ kind, includeWorktrees, appHome }) => ({ kind, includeWorktrees, appHome })),
-    ).toEqual([
-      { kind: 'manual', includeWorktrees: true, appHome: '/sqlite-home' },
-      { kind: 'scheduled', includeWorktrees: false, appHome: '/sqlite-home' },
+    const manual = await coordinator.backup.request({ includeWorktrees: true, kind: 'manual' })
+    const scheduled = (await coordinator.scheduledBackup()) as { readonly path: string }
+    expect(calls).toEqual([
+      { kind: 'manual', includeWorktrees: true },
+      { kind: 'scheduled', includeWorktrees: false },
     ])
-    expect(calls[1]!.db).toBe(db)
+    expect(basename(manual.path).startsWith('agent-workflow-')).toBe(true)
+    expect(basename(scheduled.path).startsWith('scheduled-')).toBe(true)
     // Unchanged by RFC-426: only the requested (manual) path runs the preparation step.
     expect(prepared).toBe(1)
   })

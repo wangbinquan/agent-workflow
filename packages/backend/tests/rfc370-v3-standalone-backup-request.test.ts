@@ -50,6 +50,8 @@ test('a standalone HTTP backup never reads its body and never captures worktrees
                   path: join(appHome, 'backup.tar.gz'),
                   sizeBytes: 1,
                   contents: { db: true, config: true, workflows: 0, skills: 0 },
+                  backupId: 'bkp_01KD0000000000000000000000',
+                  archiveDigest: `sha256:${'f'.repeat(64)}`,
                 }
               },
             },
@@ -87,7 +89,8 @@ test('a standalone HTTP backup never reads its body and never captures worktrees
   ]
   for (const body of bodies) expect((await post(body)).status).toBe(200)
   expect(calls).toEqual(bodies.map(() => ({ includeWorktrees: false })))
-  // Standalone has no hosted backup catalog.
+  // Standalone has no hosted backup catalog (RFC-716: its local catalog is registered only when the composition hands
+  // one over — this adapter fixture has none; `rfc716-backup-readers.test.ts` covers the standalone route).
   const catalog = await app.fetch(
     new Request('http://localhost/api/backup', {
       headers: { Authorization: 'Bearer daemon-backup' },

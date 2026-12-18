@@ -3,7 +3,7 @@
 // 锁三件事（design §3 的清单即退出门）：
 // ① `platform/persistence/sqlite/systemProviderBackup.ts` 顶层没有 `let` 与 `new Map / Set / WeakMap / WeakSet`，在架构报告的模块级可变单例判据
 //    里为空；生产代码不再引用删去的名字；`quickCheckOffThread(` 每处调用带两个实参、`vacuumIntoOffThread(` 每处带四个；备份取它快照的那个库
-//    的计数器；迁移协调器的缺省安全备份用交进来的计数器；daemon 会话把自己库的那一份交给迁移模块，SQLite 维护适配器的 checkpoint 门问会话库
+//    的计数器（RFC-716: the call moved to `modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts`）；迁移协调器的缺省安全备份用交进来的计数器；daemon 会话把自己库的那一份交给迁移模块，SQLite 维护适配器的 checkpoint 门问会话库
 //    的那一份（语料下限 3,000）。
 // ② 行为：计数器只在 `track` 期间在途、抛错也撤销、并发的两次都撤完才不在途；checkpoint 一拍在自己的库有快照时跳过、别的库有快照时照常；
 //    两个库的上下文各一份，派生句柄与客户端共用，没有句柄上下文的对象取不到。
@@ -29,6 +29,8 @@ import { backendUnits, sourceUnit, type SourceUnit } from './architecture/census
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
 const BACKUP = SRC + 'platform/persistence/sqlite/systemProviderBackup.ts'
+/** RFC-716: the backup snapshot that calls `vacuumIntoOffThread` moved out of platform (the use case's SQLite half). */
+const SNAPSHOT = SRC + 'modules/system-operations/infrastructure/local/sqliteBackupSnapshot.ts'
 const TRACKER = SRC + 'platform/persistence/fileSnapshots.ts'
 const COORDINATOR = SRC + 'modules/system-operations/infrastructure/databaseMigrationCoordinator.ts'
 const SESSION = SRC + 'bootstrap/daemonSession.ts'
@@ -94,12 +96,12 @@ export function fileSnapshotViolations(units: readonly SourceUnit[]): string[] {
     for (const entry of mutableSingletons([unit]))
       errors.add(`mutable singleton:${file}:${entry.symbol}`)
   }
-  const backup = find(BACKUP)
+  const backup = find(SNAPSHOT)
   if (backup !== undefined) {
     const vacuum = calls(backup, 'vacuumIntoOffThread')
     if (
       vacuum.length !== 1 ||
-      argumentTexts(backup, vacuum[0]!)[3] !== 'fileSnapshotTrackerOf(opts.db)'
+      argumentTexts(backup, vacuum[0]!)[3] !== 'fileSnapshotTrackerOf(input.db)'
     )
       errors.add('backup:snapshot tracker of the snapshotted database')
   }
@@ -269,8 +271,11 @@ describe('RFC-539 负对照', () => {
       [
         'export async function quickCheckOffThread(dbPath, snapshots) { return snapshots.track(() => run(dbPath)) }',
         'export async function vacuumIntoOffThread(sqlite, dbPath, dest, snapshots) { return snapshots.track(() => run(dest)) }',
-        'export async function createBackup(opts) { await vacuumIntoOffThread(sqlite, file, dest, fileSnapshotTrackerOf(opts.db)) }',
       ].join('\n'),
+    ),
+    sourceUnit(
+      SNAPSHOT,
+      'export function createSqliteBackupSnapshot(input) { return { assemble: () => vacuumIntoOffThread(sqlite, file, dest, fileSnapshotTrackerOf(input.db)) } }',
     ),
     sourceUnit(
       COORDINATOR,
@@ -307,7 +312,7 @@ describe('RFC-539 负对照', () => {
           [
             'let activeDbSnapshots = 0',
             'export function isDbSnapshotInProgress() { return activeDbSnapshots > 0 }',
-            'export async function createBackup(opts) { await vacuumIntoOffThread(sqlite, file, dest, fileSnapshotTrackerOf(opts.db)) }',
+            'export async function vacuumIntoOffThread(sqlite, dbPath, dest, snapshots) { return snapshots.track(() => run(dest)) }',
           ].join('\n'),
         ),
       ),
@@ -344,8 +349,8 @@ describe('RFC-539 负对照', () => {
     expect(
       fileSnapshotViolations(
         replace(
-          BACKUP,
-          'export async function createBackup(opts) { await vacuumIntoOffThread(sqlite, file, dest, createFileSnapshotTracker()) }',
+          SNAPSHOT,
+          'export function createSqliteBackupSnapshot(input) { return { assemble: () => vacuumIntoOffThread(sqlite, file, dest, createFileSnapshotTracker()) } }',
         ),
       ),
     ).toEqual(['backup:snapshot tracker of the snapshotted database'])

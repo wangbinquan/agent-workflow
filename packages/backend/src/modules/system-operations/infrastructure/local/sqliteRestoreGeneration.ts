@@ -43,7 +43,6 @@ import type { SchemaHistoryRuntime } from '@/platform/persistence/schema/history
 import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
 import { atomicScratch } from '@/platform/persistence/sqlite/atomicScratch'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
-import { rawCopyDb } from '@/platform/persistence/sqlite/rawDbSnapshot'
 import { currentAppVersion, readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import {
   assertBackupSkillsPayload,
@@ -55,7 +54,6 @@ import {
   RestoreIntegrityError,
   RestorePreMigrationBinaryError,
   RestoreSafetyBackupError,
-  snapshotFsStateForSafety,
   validateBackupForStage,
   verifyPortableDatabasePayload,
 } from '@/platform/persistence/sqlite/systemProviderRestore'
@@ -72,9 +70,9 @@ import { readRestoreBinding, RestoreVerificationError } from './restoreBinding'
 
 const POINTER = 'database-generation.json'
 
-/** Replace a file by an atomic rename of a flushed copy. */
+/** Replace a file by an atomic rename of a flushed copy (RFC-716: the temporary carries its writer's pid for the sweep). */
 function replaceFile(source: string, destination: string): void {
-  const temporary = `${destination}.${crypto.randomUUID()}.restore-tmp`
+  const temporary = `${destination}.restore-${process.pid}-${crypto.randomUUID()}.tmp`
   copyFileSync(source, temporary)
   flushEpochFile(temporary)
   renameSync(temporary, destination)
@@ -109,6 +107,16 @@ export function createSqliteRestoreGeneration(input: {
   readonly schemaHistory: SchemaHistoryRuntime
   readonly normalization: readonly RestoreNormalizationParticipant[]
   readonly checkpoint: RestoreTestCheckpoint
+  /**
+   * RFC-716: the pre-restore safety copies (the live database's raw copy and the configuration / skills), published
+   * through the backup use case (staging, read-back, receipt naming this operation).
+   */
+  readonly safetyCopies: (input: {
+    readonly restoreOperationId: string
+    /** The operation's current acceptance (a resume reuses the copies taken since then, design gate N5). */
+    readonly acceptedAt: number
+    readonly livePath: string | null
+  }) => Promise<{ readonly database: string | null; readonly filesystem: string | null }>
   readonly now?: () => number
 }): RestoreGenerationAdapter {
   const appHome = input.appHome
@@ -214,11 +222,13 @@ export function createSqliteRestoreGeneration(input: {
       if (!p.options.noSafetyBackup) {
         try {
           const live = livePath()
-          if (live !== null && existsSync(live))
-            safetyBackupPath = (
-              await rawCopyDb({ kind: 'pre-restore', appHome, dbPath: live, now: now() })
-            ).path
-          filesystemSafetyBackupPath = await snapshotFsStateForSafety(appHome, now())
+          const copies = await input.safetyCopies({
+            restoreOperationId: p.operationId,
+            acceptedAt: p.times.acceptedAt,
+            livePath: live !== null && existsSync(live) ? live : null,
+          })
+          safetyBackupPath = copies.database
+          filesystemSafetyBackupPath = copies.filesystem
         } catch (error) {
           throw new RestoreSafetyBackupError(error)
         }

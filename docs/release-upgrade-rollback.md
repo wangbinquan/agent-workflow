@@ -37,7 +37,8 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
 2. `build` 为 macOS arm64 / Linux x86_64 / Linux arm64 / Windows x86_64 构建，先上传为本次
    workflow artifact。此时不修改任何 release 资产。
 3. `upgrade-gate` 使用这些候选产物和 registry 的 `gate` 集合：Linux 运行全部 SQLite、PG 与
-   逐级链变体，macOS / Windows 运行 SQLite 两种变体。先执行 `registry.ts --check`，并从 GitHub
+   逐级链变体，macOS / Windows 运行 SQLite 两种变体。SQLite 用例在候选升级之后还走一遍降级回滚：
+   源版本的旧二进制 `restore <候选写下的迁移前拷贝> --yes --no-migrate`、启动，API 投影须与升级之前相同（RFC-716）。先执行 `registry.ts --check`，并从 GitHub
    **所有分页的已公开 release**（含 prerelease）里按语义版本顺序选择低于本 tag 的最高版本，检查登记与种子覆盖。
 4. `publish` 依赖全部 build 与 upgrade-gate 成功，才以 `--clobber` 上传四个正式资产并取消草稿。
    任一门失败，新 release 保持 draft；已公开版本重跑失败时其旧资产保持原样。
@@ -446,8 +447,9 @@ OK / BLOCKED 当成 epoch-2 的回退许可。
   WAL / SHM 如存在也逐项保留；PostgreSQL 源保留原 profile。
 - **日常备份**：`agent-workflow backup`，落 `<home>/backups/`；epoch-2 逻辑备份包含
   `epoch2-metadata.json`，携带 history restrictions、archive bytes 和 generation lineage。
-- **日常轮转**：只对 `scheduled-*` / `auto-*` 按配置轮转；手动与 pre-restore / pre-migration
-  备份不自动删除。它与 switch 的“保留全部操作证据”是两个范围，详见灾难恢复 §1.2。
+- **日常轮转**：`scheduled-*` / `auto-*` 按数量、天数与总大小轮转；手动与每个 `pre-*` 家族各保留最新
+  `backupProtectedKeepCount` 份（默认 10，`0` = 不自动删除）；验证失败的包既不计入也不自动删（RFC-716）。
+  它与 switch 的“保留全部操作证据”是两个范围，详见灾难恢复 §1.2。
 - **内容与 key**：仍被 live / history / backup 持有的内容不能提前释放；普通备份不包含
   `secret.key`，必须另行保留原 key。旧备份 converter 的 key 选择见灾难恢复 §4。
 

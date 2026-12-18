@@ -30,6 +30,8 @@ describe('RFC-349 provider-aware System Operations composition', () => {
             path: join(appHome, 'backups', 'postgresql.tar.gz'),
             sizeBytes: 42,
             contents: { workflows: 1, skills: 2, db: true, config: true },
+            backupId: 'bkp_01KD0000000000000000000000',
+            archiveDigest: `sha256:${'d'.repeat(64)}`,
           }
         },
       },
@@ -67,6 +69,8 @@ describe('RFC-349 provider-aware System Operations composition', () => {
       path: join(appHome, 'backups', 'postgresql.tar.gz'),
       sizeBytes: 42,
       contents: { workflows: 1, skills: 2, db: true, config: true },
+      backupId: 'bkp_01KD0000000000000000000000',
+      archiveDigest: `sha256:${'d'.repeat(64)}`,
     })
     expect(requests).toEqual([true])
     expect(String(module.operations.requestBackup.id)).toBe('system-operations.request-backup.v1')

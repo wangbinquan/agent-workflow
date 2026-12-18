@@ -5,6 +5,7 @@ import { DbSchemaDriftError, formatSchemaDifference } from '@/db/schemaAdmission
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { SchemaHistoryError } from '@/platform/persistence/schema/history/types'
 import { Paths } from '@/platform/configuration/installationPaths'
+import { recoveryCandidateLines } from './backupGuidance'
 
 function databaseLocation(): string {
   if (!existsSync(Paths.databaseGenerationPointer)) return Paths.db
@@ -56,6 +57,22 @@ export function schemaDriftGuidance(error: unknown): string | null {
       ? '  Do not edit __drizzle_migrations or rewrite an already-applied migration.'
       : '  Do not edit aw_meta_schema_history or rewrite an already-applied schema history version.',
     `  Backups: ${join(Paths.root, 'backups')}`,
+    ...recoveryLines(),
     '',
   ].join('\n')
+}
+
+/** RFC-716: the newest verified restorable backups first (never a forensic, configuration-only or damaged archive). */
+function recoveryLines(): string[] {
+  try {
+    const candidates = recoveryCandidateLines(Paths.root)
+    return [
+      ...candidates.lines,
+      ...(candidates.recommended === null
+        ? ['  No restorable backup found.']
+        : [`  Restore with: agent-workflow restore ${candidates.recommended}`]),
+    ]
+  } catch {
+    return []
+  }
 }

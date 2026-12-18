@@ -11,7 +11,6 @@ import { postgresqlHistoryConnection, sqliteHistoryConnection } from './schema/h
 import { Database } from 'bun:sqlite'
 import { sqliteGenerationLayout } from './sqliteGenerationDirectory'
 import { unpublishedSqliteInstallation } from './unpublishedInstallation'
-import { maybePreMigrationBackup } from '@/platform/background/providerBackupScheduler'
 import { PostgresqlDatabaseConfigSchema, SqliteDatabaseConfigSchema } from '@agent-workflow/shared'
 // RFC-349 — bootstrap/operations resolver for the verified live database
 // generation. The durable pointer is authoritative; config only supplies the
@@ -595,6 +594,8 @@ interface PrepareDatabaseProviderRuntimeOptions extends ResolveDatabaseProviderR
   readonly beforeSqliteOpen?: () => void | Promise<void>
   readonly requireUpgradeLock: () => void | Promise<void>
   readonly advancePointer: () => void | Promise<void>
+  /** RFC-716: the injected pre-migration copy (see `PreMigrationCopyRequest`). */
+  readonly preMigrationCopy?: PreMigrationCopyPort
 }
 
 type PreparedDatabaseProviderSchema =
@@ -632,10 +633,28 @@ type PreparedDatabaseProviderSchema =
       readonly openBootstrapClient: () => PersistenceDb
     }
 
+/**
+ * RFC-716 — what the SQLite boot preparation hands the injected pre-migration copy (System Operations decides whether
+ * a copy is due, takes it through the backup publication and records it; platform no longer holds that policy).
+ */
+export interface PreMigrationCopyRequest {
+  readonly appHome: string
+  readonly dbPath: string
+  /** The installed epoch-2 history version; null when the integrity gate could not read one (a corrupt database). */
+  readonly recordedVersion: number | null
+  /** This binary's head version. */
+  readonly binaryVersion: number
+  /** The failed `quick_check` of a corrupt database (a forensic copy), or null. */
+  readonly corruption: { readonly errors: readonly string[] } | null
+}
+
+export type PreMigrationCopyPort = (request: PreMigrationCopyRequest) => Promise<void>
+
 export async function prepareEpoch2DatabaseProviderRuntime(
   options: ResolveDatabaseProviderRuntimeOptions & {
     readonly sqliteOptions: Omit<OpenDbOptions, 'path'>
-    readonly backupOnMigration?: boolean
+    /** RFC-716: the pre-migration copy (absent: none is taken, e.g. tests and the hosted installation). */
+    readonly preMigrationCopy?: PreMigrationCopyPort
     readonly beforeSqliteOpen?: () => void | Promise<void>
     readonly requireUpgradeLock?: () => void | Promise<void>
   },
@@ -701,14 +720,20 @@ export async function prepareEpoch2DatabaseProviderRuntime(
         const integrity = reused ? { ok: true, errors: [] } : quickCheckDbFile(path)
         if (!integrity.ok) {
           if (developmentIntegrity) developmentIntegrity.validatedDatabase = undefined
-          await maybePreMigrationBackup({
-            appHome,
-            dbPath: path,
-            enabled: options.backupOnMigration !== false,
-            recordedVersion: null,
-            schemaHistory: binding,
-          })
-          throw new DbCorruptionError(path, integrity.errors)
+          // RFC-716: a forensic copy whose own failure never hides the corruption guidance (research P2b / P11).
+          let copyFailure: string | null = null
+          try {
+            await options.preMigrationCopy?.({
+              appHome,
+              dbPath: path,
+              recordedVersion: null,
+              binaryVersion: head.contract.version,
+              corruption: { errors: integrity.errors },
+            })
+          } catch (error) {
+            copyFailure = error instanceof Error ? error.message : String(error)
+          }
+          throw new DbCorruptionError(path, integrity.errors, copyFailure)
         }
         if (developmentIntegrity && !reused)
           console.info(`[dev] startup database quick_check completed in ${Date.now() - started}ms`)
@@ -734,12 +759,14 @@ export async function prepareEpoch2DatabaseProviderRuntime(
       if (pending.length) await options.requireUpgradeLock?.()
       // Epoch-1 order: the hook follows the upgrade lock and precedes every write open.
       await options.beforeSqliteOpen?.()
-      await maybePreMigrationBackup({
+      // RFC-213/RFC-223: the raw pre-migration copy BEFORE pending history is applied. A pending migration without its
+      // rollback copy is fatal (the copy throws an explanatory error); `backupOnMigration=false` is the opt-out.
+      await options.preMigrationCopy?.({
         appHome,
         dbPath: path,
-        enabled: options.backupOnMigration !== false,
         recordedVersion: installed,
-        schemaHistory: binding,
+        binaryVersion: head.contract.version,
+        corruption: null,
       })
       if (pending.length) {
         const database = new Database(path)

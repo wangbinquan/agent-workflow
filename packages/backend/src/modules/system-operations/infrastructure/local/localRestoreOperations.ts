@@ -2,7 +2,7 @@
 // generation mechanism (selected once: the open operation's provider, else the pointer's, else the configured one),
 // the physical-operation view, the RFC-395 settle step and RFC-398's env-gated test checkpoint; the read-only plan;
 // the offline administration verbs (resume / rollback hold the daemon lock). Composition only re-exports these.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import type { DatabaseConfig } from '@agent-workflow/shared'
@@ -35,6 +35,11 @@ import {
 import { createFilePhysicalOperationsView } from './filePhysicalOperationsView'
 import { readRestoreBinding } from './restoreBinding'
 import { createSqliteRestoreGeneration } from './sqliteRestoreGeneration'
+import { createLocalBackupOperations } from './localBackupOperations'
+import {
+  createRestoreArtifactVerifier,
+  type RestoreArtifactVerifier,
+} from './restoreArtifactVerification'
 import { restoreOperationIdentity, type RestoreProvider } from '../../domain/restoreOperation'
 import { createPostgresqlRestoreGeneration } from '../postgresqlRestoreGeneration'
 import { inspectPortableDatabaseBackup } from '../portableDatabaseRestore'
@@ -67,6 +72,18 @@ export interface LocalRestoreOperationsInput {
   /** PostgreSQL seams for the server-less administration tests (RFC-349); the defaults are the real ones. */
   readonly inspectBackup?: typeof inspectPortableDatabaseBackup
   readonly preflightTarget?: typeof preflightPostgresqlTarget
+  /**
+   * RFC-716: the restore door's verifier. One per assembly (the planner and the operations share it); the CLI passes
+   * the one its classification used, so the archive is read once.
+   */
+  readonly artifactVerifier?: RestoreArtifactVerifier
+}
+
+/** RFC-716: the assembly's restore inputs with its one door verifier (composition calls this; it has no branches). */
+export function withRestoreArtifactVerifier(
+  input: LocalRestoreOperationsInput,
+): LocalRestoreOperationsInput & { readonly artifactVerifier: RestoreArtifactVerifier } {
+  return { ...input, artifactVerifier: input.artifactVerifier ?? createRestoreArtifactVerifier() }
 }
 
 function pointerProvider(appHome: string): DatabaseProvider | null {
@@ -104,6 +121,9 @@ const RESTORE_GENERATIONS = {
       schemaHistory: input.schemaHistory,
       normalization: input.normalization,
       checkpoint,
+      // RFC-716: the safety copies are backups (published, read back, with receipts naming this operation).
+      safetyCopies: (request) =>
+        createLocalBackupOperations({ appHome: input.appHome }).preRestoreCopies(request),
     }),
   postgresql: (input: LocalRestoreOperationsInput, checkpoint: (point: string) => Promise<void>) =>
     createPostgresqlRestoreGeneration({
@@ -140,6 +160,7 @@ export function createLocalRestoreOperations(
   input: LocalRestoreOperationsInput,
 ): RestoreOperationsApplication {
   const checkpoint = input.checkpoint ?? restoreTestCheckpoint
+  const verifier = input.artifactVerifier ?? createRestoreArtifactVerifier()
   const journal = createFileRestoreOperationJournal({ appHome: input.appHome, checkpoint })
   const log = createLogger('restore')
   let adapter: RestoreGenerationAdapter | undefined
@@ -166,7 +187,11 @@ export function createLocalRestoreOperations(
         env: input.env,
         schemaHistory: input.schemaHistory,
       }),
-    digestOf: restoreArtifactFacts,
+    // RFC-716: the door reads the archive once; its digest is the operation's `artifactDigest`.
+    digestOf: (path) => verifier.digest(path, restoreArtifactFacts),
+    async checkArtifact(path) {
+      await verifier.verify(path)
+    },
     owner: () => ({
       pid: process.pid,
       host: hostname().slice(0, 255),
@@ -191,16 +216,22 @@ type RestorePlannerInput = {
   readonly duplicateOf?: (artifactPath: string) => Promise<unknown>
   /** RFC-715: the operation a request would drive (the target may hold its own half-finished copy). */
   readonly operationIdFor?: (artifactPath: string) => Promise<string>
+  /** RFC-716: the assembly's door verifier (the plan names the receipt of the archive it verified). */
+  readonly artifactVerifier?: RestoreArtifactVerifier
 }
 type RestorePlanner = (
   artifactPath: string,
   options: Readonly<{ skipIntegrityCheck: boolean }>,
 ) => Promise<AdminRestorePlan>
+type ProviderRestorePlanner = (
+  artifactPath: string,
+  options: Readonly<{ skipIntegrityCheck: boolean }>,
+) => Promise<Omit<AdminRestorePlan, 'receipt'>>
 
 /** The read-only plan (`restore <tarball>` / `--dry-run`) per provider, unchanged by RFC-715. */
 const RESTORE_PLANNERS = {
   sqlite:
-    (input: RestorePlannerInput): RestorePlanner =>
+    (input: RestorePlannerInput): ProviderRestorePlanner =>
     async (artifactPath, options) => {
       const plan = await planRestore(artifactPath, {
         appHome: input.appHome,
@@ -216,7 +247,7 @@ const RESTORE_PLANNERS = {
       }
     },
   postgresql:
-    (input: RestorePlannerInput): RestorePlanner =>
+    (input: RestorePlannerInput): ProviderRestorePlanner =>
     async (artifactPath) => {
       const inspection = await inspectPortableDatabaseBackup({
         headContract: input.contract,
@@ -265,10 +296,30 @@ const RESTORE_PLANNERS = {
         direction: 'same',
       }
     },
-} satisfies Record<RestoreProvider, (input: RestorePlannerInput) => RestorePlanner>
+} satisfies Record<RestoreProvider, (input: RestorePlannerInput) => ProviderRestorePlanner>
 
 export function createLocalRestorePlanner(input: RestorePlannerInput): RestorePlanner {
-  return RESTORE_PLANNERS[input.provider](input)
+  const plan = RESTORE_PLANNERS[input.provider](input)
+  const verifier = input.artifactVerifier ?? createRestoreArtifactVerifier()
+  // RFC-716: the plan passes the door too, and names the backup the archive is (its receipt, matched by the digest
+  // the door verified; free when the classification or the operations already read it with this verifier).
+  return async (artifactPath, options) => {
+    if (!options.skipIntegrityCheck && !statSync(artifactPath).isDirectory())
+      await verifier.verify(artifactPath)
+    const planned = await plan(artifactPath, options)
+    const receipt = verifier.receiptFor(input.appHome, artifactPath)
+    return {
+      ...planned,
+      receipt:
+        receipt === null
+          ? null
+          : {
+              backupId: receipt.backupId,
+              kind: receipt.kind,
+              verifiedAt: receipt.times.verifiedAt,
+            },
+    }
+  }
 }
 
 /** One restore operations application per assembly, built on first use (a dry run never opens the provider). */

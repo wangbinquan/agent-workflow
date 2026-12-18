@@ -6,10 +6,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  createPostgresqlProviderBackup,
-  type PostgresqlProviderBackupError,
-} from '@/modules/system-operations/infrastructure/postgresqlProviderBackup'
+// RFC-716: `postgresqlProviderBackup.ts` merged into the coordinator file; the backup goes through the backup use case's
+// publication (staging, read-back, receipt) — `createPostgresqlBackup` is that path for a test.
+import type { PostgresqlProviderBackupError } from '@/modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator'
+import { createPostgresqlBackup as createPostgresqlProviderBackup } from './helpers/backups'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { openDb } from '@/db/client'
@@ -124,7 +124,7 @@ function fixtureApplication(fixture: {
       return 1
     },
     async captureWorktrees(stagingDirectory: string) {
-      await captureWorktreeRows(
+      const result = await captureWorktreeRows(
         [
           {
             id: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
@@ -136,6 +136,7 @@ function fixtureApplication(fixture: {
         ],
         stagingDirectory,
       )
+      return { captured: result.captured.length, skipped: result.skipped }
     },
   }
 }
@@ -305,7 +306,9 @@ describe('RFC-349 PostgreSQL provider backup', () => {
           async exportWorkflows() {
             return 0
           },
-          async captureWorktrees() {},
+          async captureWorktrees() {
+            return { captured: 0, skipped: [] }
+          },
         },
         openLogicalSource: async () => {
           opened = true

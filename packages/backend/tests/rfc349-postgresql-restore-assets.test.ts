@@ -21,7 +21,7 @@ import { createPostgresqlRestoreGeneration } from '@/modules/system-operations/i
 import { newRestoreOperation } from '@/modules/system-operations/domain/restoreOperation'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
-import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
+import { createBackup } from './helpers/backups'
 
 const TARGET_DATABASE = Object.freeze({
   provider: 'postgresql',

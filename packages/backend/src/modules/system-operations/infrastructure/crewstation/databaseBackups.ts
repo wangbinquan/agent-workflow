@@ -181,6 +181,7 @@ export function createHostedDatabaseBackups(input: {
         })
         try {
           const { sidecar } = archive
+          const content = await hostedBackupFileContent(archive.path)
           const [object] = await input.publications.publish(
             [
               {
@@ -188,7 +189,7 @@ export function createHostedDatabaseBackups(input: {
                 key: id,
                 // Deterministic lifetime: a restored catalog re-adopts this pin.
                 attempt: id,
-                content: await hostedBackupFileContent(archive.path),
+                content,
               },
             ],
             {
@@ -223,6 +224,9 @@ export function createHostedDatabaseBackups(input: {
             path: hostedBackupReference(object!),
             sizeBytes: object!.size,
             contents: { ...sidecar.contents, db: true, config: true },
+            // RFC-716 (additive output fields): the catalog id and the object's digest.
+            backupId: id,
+            archiveDigest: `sha256:${content.sha256}`,
           }
         } finally {
           archive.dispose()

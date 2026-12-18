@@ -5,7 +5,11 @@
 // installation port, which the release Job already installed.
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import { createLogger } from '@/platform/logging/logger'
-import { applyDueLocalRestoreOperation, type LocalRestoreDrivers } from '../composition'
+import {
+  applyDueLocalRestoreOperation,
+  sweepBackupTemporariesAtStart,
+  type LocalRestoreDrivers,
+} from '../composition'
 import {
   admitLocalEpochInstallation,
   type EpochBootConfiguration,
@@ -51,6 +55,8 @@ export function composeLocalDaemonDatabaseInstallation(input: {
     admit: ({ config, configuration, contract, schemaHistory }: DaemonDatabaseAdmissionInput) =>
       admitLocalEpochInstallation(
         {
+          // RFC-716: the daemon holds its lock and serves nothing yet.
+          sweepBackupTemporaries: () => sweepBackupTemporariesAtStart(input.appHome),
           readFacts: (database) =>
             readEpochBootFactsForConfig({ appHome: input.appHome, database }),
           runAutoUpgrade: input.runAutoUpgrade,
@@ -63,6 +69,7 @@ export function composeLocalDaemonDatabaseInstallation(input: {
               databaseConfig: config.database,
               liveSchema: input.restore.liveSchema,
               normalization: input.restore.normalization,
+              artifactVerifier: input.restore.artifactVerifier,
             }),
           upgradeLog: () => createLogger('epoch-upgrade'),
         },

@@ -305,11 +305,14 @@ export const ConfigSchema = z.object({
 
   // --- RFC-213 disaster recovery ---
   /** Auto-backup cadence (ms). 0 = disabled (default — existing installs don't
-   *  silently start growing a backups/ dir). >0 fires createBackup on that tick. */
+   *  silently start growing a backups/ dir). >0 takes a scheduled backup on that
+   *  tick. Retention runs at boot + hourly whatever this is (RFC-311, RFC-716). */
   backupIntervalMs: z.number().int().nonnegative().default(0),
   /** Retention: KEEP a scheduled/auto backup iff it is within the newest N OR
    *  newer than backupRetentionDays; DELETE only when it fails BOTH. Manual and
-   *  pre-restore/pre-migration backups are NEVER auto-pruned. Never deletes to 0. */
+   *  each pre-* family keep their newest backupProtectedKeepCount instead. An
+   *  archive that failed verification is never counted or auto-deleted (RFC-716).
+   *  Never deletes to 0. */
   backupRetentionCount: z.number().int().positive().default(7),
   /** See backupRetentionCount. */
   backupRetentionDays: z.number().int().positive().default(30),
@@ -317,7 +320,7 @@ export const ConfigSchema = z.object({
    *  ROTATABLE (scheduled/auto) backup set — beyond count/days retention, the
    *  oldest rotatable backups are pruned until the set fits (never to 0).
    *  0 = no cap (default). Protected kinds (manual / pre-restore /
-   *  pre-migration) are never auto-pruned — recorded limitation. */
+   *  pre-migration) are not counted here (see backupProtectedKeepCount). */
   backupMaxTotalBytes: z.number().int().nonnegative().default(0),
   /** RFC-311 (proposal C4): per-family cap for PROTECTED backups — manual and
    *  each pre-* family keep their newest N tarballs. 0 = never auto-prune
@@ -381,7 +384,9 @@ export const ConfigSchema = z.object({
   database: DatabaseConfigSchema,
 
   /** Take a raw (byte-copy) pre-migration backup before applying pending
-   *  migrations on boot, so a botched upgrade can be rolled back. */
+   *  migrations on boot, so a botched upgrade can be rolled back. A copy that
+   *  cannot be written refuses the boot (fail closed, RFC-716); false is the
+   *  explicit opt-out (upgrade without a rollback copy). */
   backupOnMigration: z.boolean().default(true),
   /** Standalone epoch-1 installs upgrade automatically on start/migrate; false keeps manual approval. */
   autoEpochMigration: z.boolean().default(true),

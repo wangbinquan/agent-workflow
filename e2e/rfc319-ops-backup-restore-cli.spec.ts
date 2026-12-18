@@ -1124,7 +1124,35 @@ test('RFC-319 OPS-018: backup 说「写好了」当且仅当盘上真有一个�
         `\`${label}\` 之后留下了打包用的暂存目录 ⇒ 每失败一次就多占一份整库大小的磁盘，` +
           '而这类命令通常配在定时任务里反复跑',
       ).toEqual([])
+
+      // RFC-716: a published archive carries its receipt (backup id, digest) and reads back as verified.
+      if (claimed !== null) {
+        const id = /^ {2}backup id: (bkp_[0-9A-HJKMNP-TV-Z]{26})$/m.exec(attempt.out)?.[1] ?? null
+        expect(
+          id,
+          `\`${label}\` 没有打印备份 id ⇒ 用户无法把这份备份与回执、恢复对上号`,
+        ).not.toBeNull()
+        expect(
+          existsSync(`${claimed}.receipt.json`),
+          `\`${label}\` 的归档旁没有回执 ⇒ 目录无法把它当作已验证的备份`,
+        ).toBe(true)
+      }
     }
+
+    // RFC-716: the catalog lists every archive as verified; `backup verify --all` reads each one back.
+    const listed = runCli(home, ['backup', 'list', '--json'])
+    expect(listed.code, `backup list 失败：${listed.out}`).toBe(0)
+    const catalog = JSON.parse(listed.out) as { backups: { state: string }[] }
+    expect(
+      catalog.backups.map((entry) => entry.state),
+      'backup list 把刚写好的备份报成了「无回执」或「损坏」⇒ 回执与目录对不上',
+    ).toEqual(
+      listBackups()
+        .filter((n) => n.endsWith('.tar.gz'))
+        .map(() => 'verified'),
+    )
+    const verified = runCli(home, ['backup', 'verify', '--all'])
+    expect(verified.code, `backup verify --all 失败：${verified.out}`).toBe(0)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

@@ -1,10 +1,12 @@
 import { projectAdminBackupReceipt } from '../domain/backup'
+import { backupRequestContextOf, type BackupListing } from './backupOperations'
 import { projectAdminRecoveryStatus } from '../domain/recovery'
 import type { AdminBackupCoordinatorPort } from './ports/adminBackupCoordinator'
 import type { AdminRestoreCoordinatorPort } from './ports/adminRestoreCoordinator'
 import {
   backupResultViewSchema,
   cancelStagedRestoreResultSchema,
+  localBackupCatalogViewSchema,
   localRestoreActivationSchema,
   recoveryStatusViewSchema,
   restorePlanViewSchema,
@@ -17,15 +19,50 @@ export interface SystemOperationsApplication {
   readonly queries: SystemOperationQueries
 }
 
+/** RFC-716: the standalone catalog view (`GET /api/backup` without a hosted catalog, `backup list --json`). */
+export function projectLocalBackupCatalog(listing: BackupListing) {
+  return localBackupCatalogViewSchema.parse({
+    backups: listing.entries.map((entry) => ({
+      name: entry.name,
+      kind: entry.kind,
+      state: entry.state,
+      checked: entry.checked,
+      restorable: entry.restorable,
+      reason: entry.notRestorableReason ?? entry.reason,
+      createdAt: entry.createdAt,
+      sizeBytes: entry.sizeBytes,
+      backupId: entry.backupId,
+      archiveDigest: entry.archiveDigest,
+      verifiedAt: entry.verifiedAt,
+      provider: entry.provider,
+    })),
+    attempts: listing.attempts.map((attempt) => ({
+      backupId: attempt.backupId,
+      kind: attempt.kind,
+      outcome: attempt.outcome,
+      phase: attempt.phase,
+      startedAt: attempt.startedAt,
+      endedAt: attempt.endedAt,
+      error: attempt.error,
+    })),
+    temporaries: listing.temporaries,
+  })
+}
+
 export function createSystemOperationsApplication(deps: {
   readonly backup: AdminBackupCoordinatorPort
   readonly restore: AdminRestoreCoordinatorPort
+  /** RFC-716: the local backup catalog (standalone; a hosted deployment lists its own catalog instead). */
+  readonly localBackups?: { list(): BackupListing }
 }): SystemOperationsApplication {
   const commands: SystemOperationCommands = {
     requestBackup: {
-      async execute(_context, input) {
+      async execute(context, input) {
+        // RFC-716: the command context (the request id) reaches the attempt record and the receipt.
         return backupResultViewSchema.parse(
-          projectAdminBackupReceipt(await deps.backup.request(input)),
+          projectAdminBackupReceipt(
+            await deps.backup.request(input, backupRequestContextOf(context, 'cli')),
+          ),
         )
       },
     },
@@ -57,7 +94,15 @@ export function createSystemOperationsApplication(deps: {
       },
     },
   }
+  const localBackups = deps.localBackups
   const queries: SystemOperationQueries = {
+    ...(deps.backup.catalog !== undefined || localBackups === undefined
+      ? {}
+      : ({
+          localBackupCatalog: {
+            execute: async () => projectLocalBackupCatalog(localBackups.list()),
+          },
+        } satisfies Pick<SystemOperationQueries, 'localBackupCatalog'>)),
     ...(deps.backup.catalog === undefined
       ? {}
       : ({

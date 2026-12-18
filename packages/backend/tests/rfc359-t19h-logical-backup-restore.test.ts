@@ -30,10 +30,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import {
-  inspectPortableDatabaseBackup,
-  restorePortableDatabaseBackup,
-} from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
+import { inspectPortableDatabaseBackup } from '@/modules/system-operations/infrastructure/portableDatabaseRestore'
 import { restoreOperationsForTest } from './helpers/restoreOperations'
 import {
   readGenerationPointerV2,
@@ -62,7 +59,10 @@ import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLo
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { LogicalTableContract } from '@/platform/persistence/schemaContract'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
-import { createPortableBackupArchive } from '@/platform/persistence/portableBackupArchive'
+// RFC-716: archives go through the backup publication (staging, read-back, receipt).
+import { createPortableBackupArchive } from './helpers/backups'
+// RFC-716: production-dead since RFC-715; moved to the test helpers.
+import { restorePortableDatabaseBackup } from './helpers/portableDatabaseRestore'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 
 // 与 rfc359-t19h-postgresql-migration-sequence.test.ts 同形（0b7f0057e 的先例）：协议用例

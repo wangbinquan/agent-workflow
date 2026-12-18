@@ -63,6 +63,8 @@ function fakePorts(log: string[]): {
           path: '/display/backup.tar.gz',
           sizeBytes: 1024,
           contents: { workflows: 2, skills: 3, db: true, config: false },
+          backupId: 'bkp_01KD0000000000000000000000',
+          archiveDigest: `sha256:${'c'.repeat(64)}`,
         }
       },
     },
@@ -75,6 +77,7 @@ function fakePorts(log: string[]): {
           backupMigrationCreatedAt: 10,
           binaryMigrationCreatedAt: 11,
           direction: 'forward',
+          receipt: null,
         }
       },
       async stage(ref, input) {
@@ -254,6 +257,9 @@ describe('RFC-346 System Operations contracts', () => {
       path: '/display/backup.tar.gz',
       sizeBytes: 1024,
       contents: { workflows: 2, skills: 3, db: true, config: false },
+      // RFC-716: the additive output fields of `system-operations.request-backup.output.v1`.
+      backupId: 'bkp_01KD0000000000000000000000',
+      archiveDigest: `sha256:${'c'.repeat(64)}`,
     })
     expect(
       await application.queries.planLocalRestore.execute(localContext, {
@@ -405,9 +411,10 @@ describe('RFC-346 System Operations contracts', () => {
     for (const [port, adapters] of [
       [
         'adminBackupCoordinator',
+        // RFC-716: the legacy SQLite adapter is gone — the local coordinator is the backup use case's (application
+        // `createLocalBackupCoordinator`), the PostgreSQL factory and the hosted backup implement the port.
         [
           'infrastructure/crewstation/databaseBackups.ts',
-          'infrastructure/legacyPlatformRecoveryAdapter.ts',
           'infrastructure/postgresqlAdminBackupCoordinator.ts',
         ],
       ],

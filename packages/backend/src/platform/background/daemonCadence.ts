@@ -241,7 +241,7 @@ export const MAINTENANCE_PHASE = {
   retentionSweep: 16 * MINUTE_MS,
   /** services/taskArchive.ts */
   taskArchive: 20 * MINUTE_MS,
-  /** platform/background/providerBackupScheduler.ts —— 备份保留期 prune（与备份拍本身无关）。 */
+  /** modules/system-operations（RFC-716）—— 备份保留（回执目录上的决定）、过期临时项清扫与旧包的一次校验（与备份拍本身无关）。 */
   backupPrune: 24 * MINUTE_MS,
   /** services/repoBatchImport.ts */
   batchImportGc: 28 * MINUTE_MS,

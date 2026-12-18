@@ -2997,6 +2997,7 @@ export const enUS: Resources = {
     taskArchiveDone: 'Archived {{trees}} task tree(s), {{tasks}} task(s) in total.',
     backupRunning: 'Creating backup…',
     backupSavedAs: 'Saved ',
+    backupVerifiedAs: '— read back and verified, backup ID ',
     restoreHint:
       "Upload a backup to restore it on the daemon's next start (never hot-swaps the running DB; the current state is safety-backed-up first).",
     restoreButton: 'Restore from backup…',

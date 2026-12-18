@@ -39,7 +39,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { openDb, type DbClient } from '../src/db/client'
-import { createBackup } from '../src/platform/persistence/sqlite/systemProviderBackup'
+import { createBackup } from './helpers/backups'
 import {
   RestoreDowngradeError,
   RestoreIntegrityError,

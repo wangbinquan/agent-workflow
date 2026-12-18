@@ -60,10 +60,12 @@ import type {
 import {
   backupResultViewSchema,
   cancelStagedRestoreResultSchema,
+  localBackupCatalogViewSchema,
   recoveryStatusViewSchema,
   requestBackupInputSchema,
   stageRestoreResultSchema,
   type CancelStagedRestoreResult,
+  type LocalBackupCatalogView,
   type RecoveryStatusView,
 } from './systemOperationContracts'
 import type { SystemOperationCommands, SystemOperationQueries } from './systemOperationPorts'
@@ -78,6 +80,12 @@ export interface SystemOperationDescriptors {
   readonly verifyHostedBackup?: QueryOperationDescriptor<
     HostedBackupId,
     HostedBackupVerification,
+    QueryContext
+  >
+  /** RFC-716: the standalone backup catalog (absent with a hosted catalog). */
+  readonly localBackupCatalog?: QueryOperationDescriptor<
+    Record<never, never>,
+    LocalBackupCatalogView,
     QueryContext
   >
   readonly requestBackup: CommandOperationDescriptor<
@@ -292,6 +300,22 @@ export function createSystemOperationDescriptors(input: {
       invoke: (context: QueryContext, command: HostedBackupId) =>
         input.queries.verifyHostedBackup!.execute(context, command),
     })
+  const localBackupCatalog: SystemOperationDescriptors['localBackupCatalog'] =
+    input.queries.localBackupCatalog &&
+    Object.freeze({
+      id: operationId('system-operations.local-backup-catalog.v1'),
+      kind: 'query',
+      contextKind: 'authenticated-query',
+      summary: 'List the local backups, failed or interrupted attempts and stale temporaries',
+      permissions: BACKUP_PERMISSION,
+      publicErrors: PUBLIC_ERRORS,
+      input: zodOperationCodec('system-operations.local-backup-catalog.input.v1', emptyInputSchema),
+      output: zodOperationCodec(
+        'system-operations.local-backup-catalog.output.v1',
+        localBackupCatalogViewSchema,
+      ),
+      invoke: (context: QueryContext) => input.queries.localBackupCatalog!.execute(context),
+    })
   return Object.freeze({
     requestBackup,
     getRecoveryStatus,
@@ -299,6 +323,7 @@ export function createSystemOperationDescriptors(input: {
     stageRestore,
     ...(hostedBackupCatalog === undefined ? {} : { hostedBackupCatalog }),
     ...(verifyHostedBackup === undefined ? {} : { verifyHostedBackup }),
+    ...(localBackupCatalog === undefined ? {} : { localBackupCatalog }),
   })
 }
 

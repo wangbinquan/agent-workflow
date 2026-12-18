@@ -116,8 +116,9 @@ for (const caller of ['boot', 'migrate'] as const)
           lock: daemon,
         }),
       ).rejects.toBeInstanceOf(DbCorruptionError)
-      const backups = readdirSync(join(root, 'backups')).filter((name) =>
-        name.startsWith('pre-migration-unknown-'),
+      // RFC-716: only the archive (its receipt sits beside it).
+      const backups = readdirSync(join(root, 'backups')).filter(
+        (name) => name.startsWith('pre-migration-unknown-') && name.endsWith('.tar.gz'),
       )
       expect(backups).toHaveLength(1)
       const extracted = join(root, 'raw-copy')

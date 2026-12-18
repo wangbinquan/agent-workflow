@@ -469,6 +469,8 @@ test('RFC-319 OPS-011: at-rest 密钥文件权限被放宽时 doctor 点名到�
   }
 })
 
+// RFC-716: the reading comes from the receipt catalog — planted files without a receipt are "without receipt" (doctor
+// never reads an archive's bytes, so it never calls them verified), the newest one is named by its time and name.
 test('RFC-319 OPS-011: 备份健康读数只数 .tar.gz、报出最新一份的时间与总占用 @nightly', async () => {
   test.setTimeout(OPS_TEST_TIMEOUT_MS)
   const home = cloneHome('doctor-backups')
@@ -499,20 +501,23 @@ test('RFC-319 OPS-011: 备份健康读数只数 .tar.gz、报出最新一份的�
       check.message,
       '备份读数把不是备份的文件也算进去了（.txt / 半截下载的 .part） ⇒ 用户以为自己有 4 份可恢复的快照，' +
         `真到恢复时只有 2 份能用；总占用也跟着虚高。实际报的是：${check.message}`,
-    ).toBe(`2 backups, newest ${newerAt.toISOString()}, 3.0 MB total`)
+    ).toBe(
+      `0 verified (0 restorable), 2 without receipt, 0 damaged, newest without receipt ${newerAt.toISOString()} (agent-workflow-newer.tar.gz), 3.0 MB total`,
+    )
     expect(
       withBackups.code,
       '有备份 / 没备份都不该影响 doctor 的成败——它是读数不是门禁 ⇒ 否则一台刚装好、还没来得及' +
         '做第一次备份的机器会被自己的体检判为不可用',
     ).toBe(0)
 
-    // 单复数：`1 backup` 不带 s（`doctor.ts:196`）。这条读数会被人直接读出来，
-    // 「1 backups」不是排版洁癖，是它看起来像个占位符没被填。
+    // RFC-716: the counts are per state (no singular/plural form left to check); one archive left.
     rmSync(older)
     expect(
       doctorCheck(runCli(home, ['doctor']).out, 'backups').message,
-      '只剩一份备份时计数没有单复数收敛 ⇒ 读起来像模板没填好',
-    ).toBe(`1 backup, newest ${newerAt.toISOString()}, 2.0 MB total`)
+      '只剩一份备份时读数没有跟着变 ⇒ 读起来像缓存',
+    ).toBe(
+      `0 verified (0 restorable), 1 without receipt, 0 damaged, newest without receipt ${newerAt.toISOString()} (agent-workflow-newer.tar.gz), 2.0 MB total`,
+    )
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

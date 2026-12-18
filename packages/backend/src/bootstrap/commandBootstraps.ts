@@ -23,8 +23,12 @@ import { composeFileCliConfiguration } from '@/modules/system-operations/composi
 import { createFileDaemonRuntimeQueries } from '@/modules/system-operations/composition/daemonHostLifecycle'
 import { composeLegacyAssetMigrationReport } from '@/modules/development-automation/composition/migrationReport'
 import {
+  composeLocalBackupOperations,
   composeLocalSystemOperations,
+  createRestoreArtifactVerifier,
   prepareDatabaseProviderForBoot,
+  projectLocalBackupCatalog,
+  type RestoreArtifactVerifier,
 } from '@/modules/system-operations/composition'
 import { composeLocalDatabaseMigrationOperations } from '@/modules/system-operations/composition/databaseMigration'
 import {
@@ -230,8 +234,20 @@ export async function composeBackupCommandOperations() {
   }
 }
 
+/** RFC-716: `backup list | verify` — the local catalog of receipts (no database is opened). */
+export function composeBackupCatalogCommand() {
+  const backups = composeLocalBackupOperations({ appHome: Paths.root })
+  return Object.freeze({
+    list: () => projectLocalBackupCatalog(backups.list()),
+    verify: (target: string, options: { readonly deep: boolean }) =>
+      backups.verify(target, options),
+  })
+}
+
 /** `restore` (epoch-2 archives): the local system operations over the provider a restore targets. */
-export function composeRestoreCommandOperations() {
+export function composeRestoreCommandOperations(
+  artifactVerifier: RestoreArtifactVerifier = createRestoreArtifactVerifier(),
+) {
   const contract = getLogicalSchemaContract()
   const databaseConfig = loadConfig(Paths.config).database
   const providerRuntime = resolveDatabaseProviderRuntimeForRestore({
@@ -248,7 +264,7 @@ export function composeRestoreCommandOperations() {
     schemaHistory: persistenceSchemaBinding.history,
     providerRuntime,
     databaseConfig,
-    restore: composeRestoreDrivers(),
+    restore: { ...composeRestoreDrivers(), artifactVerifier },
   })
 }
 

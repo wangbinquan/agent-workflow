@@ -138,6 +138,8 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
             path: 'object-reference',
             sizeBytes: 1,
             contents: { workflows: 0, skills: 0, db: true, config: true },
+            backupId: '00000000-0000-4000-8000-000000000000',
+            archiveDigest: `sha256:${'e'.repeat(64)}`,
           }
         },
       },

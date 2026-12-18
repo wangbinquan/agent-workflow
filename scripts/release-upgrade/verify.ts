@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /** RFC-398 §7.7. Run only after development: real old and candidate binaries. */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   candidateBinary,
@@ -234,6 +234,42 @@ function candidateProtocol(registry: ReleaseRegistry, binary: BinaryEvidence): R
   }
 }
 
+/**
+ * RFC-716 (design gate S5) — the newest pre-migration copy the CANDIDATE published while it upgraded this home: its
+ * receipt (`<name>.tar.gz.receipt.json`) is RFC-716's and dates from this case's candidate run (a chain's older
+ * binaries leave copies without receipts, or older ones). Null when the case had no pending schema upgrade (the same
+ * head, or an epoch-1 source upgraded by the epoch switch) or the copy is a forensic one.
+ */
+export function candidatePreMigrationCopy(home: string, since: number): string | null {
+  const backups = join(home, 'backups')
+  if (!existsSync(backups)) return null
+  const copies = readdirSync(backups)
+    .filter((name) => name.endsWith('.tar.gz.receipt.json'))
+    .flatMap((name) => {
+      try {
+        const receipt = JSON.parse(readFileSync(join(backups, name), 'utf8')) as {
+          kind?: unknown
+          fileName?: unknown
+          createdAt?: unknown
+          sourceIntegrity?: unknown
+        }
+        return receipt.kind === 'pre-migration' &&
+          receipt.sourceIntegrity !== 'failed' &&
+          typeof receipt.fileName === 'string' &&
+          `${receipt.fileName}.receipt.json` === name &&
+          typeof receipt.createdAt === 'number' &&
+          receipt.createdAt >= since &&
+          existsSync(join(backups, receipt.fileName))
+          ? [{ path: join(backups, receipt.fileName), createdAt: receipt.createdAt }]
+          : []
+      } catch {
+        return []
+      }
+    })
+    .sort((a, b) => b.createdAt - a.createdAt)
+  return copies[0]?.path ?? null
+}
+
 function derivedDatabases(home: string): string[] {
   const root = join(home, 'database-migrations/auto-upgrade/allocations')
   if (!existsSync(root)) return []
@@ -458,6 +494,8 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
     // state, API snapshots to succeed, and a validated stop (including PG live writes).
     result.oldHomeSeeded = true
     result.assertions.push('old-binary-seeded-and-stopped', 'source-api-projections-captured')
+    // RFC-716: the candidate's own pre-migration copy is the one published from here on.
+    const candidateStartedAt = Date.now()
     const driver: DaemonOptions = {
       home: result.home,
       release: options.protocol,
@@ -563,6 +601,40 @@ export async function verifyCase(options: CaseOptions): Promise<VerificationResu
       throw new Error('Doctor output lacks database provider check')
     writeJson(join(result.home, 'release-upgrade-doctor.json'), { exitCode: 0, stdout: doctor })
     result.assertions.push('doctor-passed')
+    // RFC-716 (design gate S5): the documented downgrade path with the real older binary — the release that last wrote
+    // this home restores the pre-migration copy the candidate took before upgrading it (`restore <copy> --yes
+    // --no-migrate`, research P9), starts healthy and serves exactly the state captured before the upgrade.
+    if (!options.variant.startsWith('postgresql')) {
+      const copy = candidatePreMigrationCopy(result.home, candidateStartedAt)
+      if (copy === null) result.assertions.push('downgrade-restore-not-applicable')
+      else {
+        const sourceRelease = options.chain.at(-1) ?? options.release
+        const sourceBinary = scenario.manifest.binaries.at(-1)
+        if (sourceBinary === undefined || scenario.manifest.releases.at(-1) !== sourceRelease.tag)
+          throw new Error(
+            'downgrade restore: the scenario does not name the release that wrote this home',
+          )
+        await daemon.stop()
+        daemon = undefined
+        const sourceDriver: DaemonOptions = {
+          ...driver,
+          release: sourceRelease,
+          binary: sourceBinary,
+          logName: 'release-upgrade-downgrade.log',
+        }
+        await oldCli(sourceDriver, ['restore', copy, '--yes', '--no-migrate'])
+        daemon = await startOldDaemon(sourceDriver)
+        const downgraded = new ReleaseClient(daemon)
+        await downgraded.bootstrap({ updateProfile: false })
+        const restored = await captureProjections(downgraded, scenario.manifest.seeds)
+        writeJson(join(result.home, 'release-upgrade-api-downgraded.json'), restored)
+        assertProjectionEqual(scenario.projections.collections, restored.collections)
+        result.assertions.push(
+          `downgrade-restored:${basename(copy)}`,
+          'downgrade-projections-equal',
+        )
+      }
+    }
     if (fixture && options.variant === 'postgresql-restricted-role') {
       if ((await inspectPostgresqlRole(fixture.url)).canCreateDatabase)
         throw new Error('Fixture role privileges changed')

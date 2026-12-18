@@ -1,31 +1,29 @@
-// RFC-349 — provider-neutral outer backup archive. Provider adapters write the
-// versioned logical payload; this mechanism owns the existing config/skills/
-// workflow/worktree envelope and never guesses a provider from file presence.
+// RFC-349 — provider-neutral outer backup payload. Provider adapters write the versioned logical payload; this
+// mechanism assembles the existing config / skills / workflow / worktree envelope and never guesses a provider from
+// file presence.
+//
+// RFC-716: it only ASSEMBLES the payload into a directory it is given (the tar source of a backup attempt's staging
+// directory). Where the archive is written, how it is read back and how it is published under its final name belong to
+// System Operations' backup publication (`modules/system-operations/infrastructure/local/backupPublication.ts`); the
+// members themselves move to their owners' participants in the next W9-E batch.
 
 import { archiveEntry } from '@/platform/content/locations/directories'
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { tarGz } from '@/platform/persistence/archive'
-import { createLogger } from '@/platform/logging/logger'
 import {
   type BackupKind,
+  type BackupManifestV2,
   type LogicalBackupDatabaseManifest,
   type MigrationIdentity,
   currentAppVersion,
   writeManifest,
 } from '@/platform/persistence/sqlite/systemBackupManifest'
 
-const log = createLogger('portableBackupArchive')
-
-export interface PortableBackupResult {
-  readonly path: string
-  readonly sizeBytes: number
-  readonly contents: Readonly<{
-    workflows: number
-    skills: number
-    config: boolean
-    db: boolean
-  }>
+export interface PortableBackupContents {
+  readonly workflows: number
+  readonly skills: number
+  readonly config: boolean
+  readonly db: boolean
 }
 
 export interface PortableBackupDatabaseReceipt {
@@ -33,9 +31,15 @@ export interface PortableBackupDatabaseReceipt {
   readonly migration: MigrationIdentity
 }
 
+/** What a worktree capture took and what it skipped, with the reason (recorded in the backup receipt). */
+export interface WorktreeCaptureSummary {
+  readonly captured: number
+  readonly skipped: readonly { readonly taskId: string; readonly reason: string }[]
+}
+
 export interface PortableBackupApplicationAssets {
   exportWorkflows(destination: string): Promise<number>
-  captureWorktrees(stagingDirectory: string): Promise<void>
+  captureWorktrees(stagingDirectory: string): Promise<WorktreeCaptureSummary>
 }
 
 export interface PortableBackupDatabaseExportInput {
@@ -44,18 +48,30 @@ export interface PortableBackupDatabaseExportInput {
   readonly operationId: string
 }
 
-export interface CreatePortableBackupArchiveOptions {
+export interface AssemblePortableBackupPayloadOptions {
+  /** The (empty) directory that becomes the archive's root. */
+  readonly root: string
   readonly appHome: string
-  readonly kind?: BackupKind
-  readonly includeWorktrees?: boolean
-  readonly now?: number
+  readonly kind: BackupKind
+  readonly includeWorktrees: boolean
+  /** The attempt's start: the manifest's `createdAt` and the logical export's operation id. */
+  readonly createdAt: number
   readonly application: PortableBackupApplicationAssets
   readonly exportDatabase: (
     input: PortableBackupDatabaseExportInput,
   ) => Promise<PortableBackupDatabaseReceipt>
+  readonly now?: () => number
 }
 
-function stampForFilename(now: number): string {
+export interface PortableBackupPayload {
+  readonly contents: PortableBackupContents
+  readonly manifest: BackupManifestV2
+  readonly worktrees: WorktreeCaptureSummary | null
+  /** When the database snapshot was established. */
+  readonly snapshotAt: number
+}
+
+export function stampForFilename(now: number): string {
   return new Date(now).toISOString().replace(/[:.]/g, '-').replace(/Z$/, '')
 }
 
@@ -74,83 +90,51 @@ function countDirEntries(dir: string): number {
   return count
 }
 
-export async function createPortableBackupArchive(
-  options: CreatePortableBackupArchiveOptions,
-): Promise<PortableBackupResult> {
-  const now = options.now ?? Date.now()
-  const kind = options.kind ?? 'manual'
-  const includeWorktrees = options.includeWorktrees === true
-  const timestamp = stampForFilename(now)
-  const backupsDirectory = join(options.appHome, 'backups')
-  const stagingDirectory = join(backupsDirectory, `.staging-${timestamp}`)
-  const stem = kind === 'manual' ? 'agent-workflow' : kind
-  const outputPath = join(backupsDirectory, `${stem}-${timestamp}.tar.gz`)
-  mkdirSync(backupsDirectory, { recursive: true })
-  if (existsSync(stagingDirectory)) {
-    rmSync(stagingDirectory, { recursive: true, force: true })
+export async function assemblePortableBackupPayload(
+  options: AssemblePortableBackupPayloadOptions,
+): Promise<PortableBackupPayload> {
+  const now = options.now ?? Date.now
+  const root = options.root
+  mkdirSync(root, { recursive: true })
+  const database = await options.exportDatabase({
+    stagingDirectory: root,
+    logicalArtifactRoot: join(root, 'database', 'logical'),
+    operationId: `dbm_backup_${stampForFilename(options.createdAt)}`,
+  })
+  const snapshotAt = now()
+  let config = false
+  let skills = 0
+  const configSource = archiveEntry(join, options.appHome, 'config.json')
+  if (existsSync(configSource)) {
+    cpSync(configSource, archiveEntry(join, root, 'config.json'))
+    config = true
   }
-  mkdirSync(stagingDirectory, { recursive: true })
-
-  const contents = {
-    workflows: 0,
-    skills: 0,
-    config: false,
-    db: false,
+  const skillsSource = archiveEntry(join, options.appHome, 'skills')
+  if (existsSync(skillsSource)) {
+    const skillsDestination = archiveEntry(join, root, 'skills')
+    cpSync(skillsSource, skillsDestination, { recursive: true })
+    skills = countDirEntries(skillsDestination)
   }
-
-  try {
-    const database = await options.exportDatabase({
-      stagingDirectory,
-      logicalArtifactRoot: join(stagingDirectory, 'database', 'logical'),
-      operationId: `dbm_backup_${timestamp}`,
-    })
-    contents.db = true
-
-    const configSource = archiveEntry(join, options.appHome, 'config.json')
-    if (existsSync(configSource)) {
-      cpSync(configSource, archiveEntry(join, stagingDirectory, 'config.json'))
-      contents.config = true
-    }
-
-    const skillsSource = archiveEntry(join, options.appHome, 'skills')
-    if (existsSync(skillsSource)) {
-      const skillsDestination = archiveEntry(join, stagingDirectory, 'skills')
-      cpSync(skillsSource, skillsDestination, { recursive: true })
-      contents.skills = countDirEntries(skillsDestination)
-    }
-
-    const workflowsDestination = archiveEntry(join, stagingDirectory, 'workflows')
-    mkdirSync(workflowsDestination, { recursive: true })
-    contents.workflows = await options.application.exportWorkflows(workflowsDestination)
-    if (includeWorktrees) {
-      await options.application.captureWorktrees(stagingDirectory)
-    }
-
-    writeManifest(stagingDirectory, {
-      manifestVersion: 2,
-      kind,
-      createdAt: now,
-      appVersion: currentAppVersion(),
-      includesWorktrees: includeWorktrees,
-      migration: database.migration,
-      database: database.database,
-    })
-    await tarGz(stagingDirectory, outputPath)
-    log.info('provider-neutral backup created', {
-      path: outputPath,
-      provider: database.database.provider,
-      workflows: contents.workflows,
-      skills: contents.skills,
-    })
-  } finally {
-    if (existsSync(stagingDirectory)) {
-      rmSync(stagingDirectory, { recursive: true, force: true })
-    }
+  const workflowsDestination = archiveEntry(join, root, 'workflows')
+  mkdirSync(workflowsDestination, { recursive: true })
+  const workflows = await options.application.exportWorkflows(workflowsDestination)
+  const worktrees = options.includeWorktrees
+    ? await options.application.captureWorktrees(root)
+    : null
+  const manifest: BackupManifestV2 = {
+    manifestVersion: 2,
+    kind: options.kind,
+    createdAt: options.createdAt,
+    appVersion: currentAppVersion(),
+    includesWorktrees: options.includeWorktrees,
+    migration: database.migration,
+    database: database.database,
   }
-
+  writeManifest(root, manifest)
   return Object.freeze({
-    path: outputPath,
-    sizeBytes: statSync(outputPath).size,
-    contents: Object.freeze(contents),
+    contents: Object.freeze({ workflows, skills, config, db: true }),
+    manifest,
+    worktrees,
+    snapshotAt,
   })
 }

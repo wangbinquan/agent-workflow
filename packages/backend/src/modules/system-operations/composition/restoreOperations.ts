@@ -5,6 +5,7 @@ export {
   createLocalRestorePlanner as composeLocalRestorePlanner,
   createLocalRestoreOperationCommands as composeLocalRestoreOperationCommands,
   lazyLocalRestoreOperations,
+  withRestoreArtifactVerifier,
   type LocalRestoreOperationCommands,
   type LocalRestoreOperationsInput,
 } from '../infrastructure/local/localRestoreOperations'

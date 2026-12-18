@@ -1,9 +1,9 @@
 // RFC-213 — raw, corruption-tolerant DB snapshot.
 //
-// This is the safety-net backup used where createBackup CANNOT run:
+// This is the safety-net copy used where the portable backup CANNOT run:
 //   - pre-restore  (the current DB may be the corrupt one being restored away
 //                   from; VACUUM INTO throws SQLITE_CORRUPT on it),
-//   - pre-migration (createBackup's listWorkflows SELECTs columns the NEW binary
+//   - pre-migration (the portable export SELECTs columns the NEW binary
 //                    declares but the OLD unmigrated DB lacks → `no such column`).
 //
 // It NEVER opens the DB for a schema-shaped query and NEVER VACUUMs: it does a
@@ -12,101 +12,65 @@
 // to SQLITE_CORRUPT and preserves even a broken file for forensics.
 //
 // Design gate (design/RFC-213-disaster-recovery/design.md §3.1) mandated this
-// split from createBackup (platform/persistence/sqlite/systemProviderBackup.ts, VACUUM INTO — healthy DB only).
+// split from the VACUUM INTO backup (healthy DB only).
+//
+// RFC-716: this file only ASSEMBLES the raw payload (manifest v1 and the original members, unchanged so that older
+// binaries restore it — the downgrade path, research P9) into a directory it is given. The archive, its read-back, its
+// receipt and its publication under the final name belong to System Operations' backup publication.
 
-import {
-  closeSync,
-  cpSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  rmSync,
-  statSync,
-} from 'node:fs'
+import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sqliteRawDbSnapshotMechanisms } from '@/platform/persistence/sqlite/rawDbSnapshotMechanisms'
-import { tarGz } from '@/platform/persistence/archive'
 import { createLogger } from '@/platform/logging/logger'
-import { Paths } from '@/platform/configuration/installationPaths'
 import {
   type BackupKind,
-  type BackupManifest,
+  type BackupManifestV1,
+  type MigrationIdentity,
   currentAppVersion,
   writeManifest,
 } from '@/platform/persistence/sqlite/systemBackupManifest'
 
 const log = createLogger('rawDbSnapshot')
 
-// RFC-213 impl-gate P0-4 (Codex 2026-07-22): best-effort fsync so the safety
-// tarball is DURABLE before the caller (restore) deletes the old WAL and swaps
-// the DB. Mirror of the same helpers in restore.ts (kept local to avoid a
-// restore↔rawDbSnapshot import cycle; both are trivial + stable).
-function fsyncPath(path: string): void {
-  try {
-    const fd = openSync(path, 'r')
-    try {
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    /* best-effort — some platforms reject directory fsync; durability only */
-  }
+export interface RawDbPayloadOptions {
+  /** The (empty) directory that becomes the archive's root. */
+  readonly root: string
+  readonly kind: BackupKind
+  /** The installation home (its `skills/` rides with the database: RFC-223 PR-5). */
+  readonly appHome: string
+  readonly dbPath: string
+  readonly createdAt: number
+  /** Best-effort `wal_checkpoint(TRUNCATE)` before the copy. Default true; a corrupt/locked DB just skips it. */
+  readonly checkpoint?: boolean
 }
 
-export interface RawCopyOptions {
-  kind: BackupKind
-  /** Override app home (tests). Defaults to Paths.root. */
-  appHome?: string
-  /** Override the source DB path (tests). Defaults to Paths.db. */
-  dbPath?: string
-  /** Override `now` for deterministic filenames (tests). */
-  now?: number
-  /** Best-effort `wal_checkpoint(TRUNCATE)` before the copy. Default true; a
-   *  corrupt/locked DB just skips it. */
-  checkpoint?: boolean
-  /** Filename stem before the timestamp. Defaults to `kind` (e.g.
-   *  `pre-migration-104-105`). */
-  filenameStem?: string
-}
-
-export interface RawCopyResult {
-  path: string
-  sizeBytes: number
-  /** Which of the three sqlite files were present + copied. */
-  copied: { db: boolean; wal: boolean; shm: boolean; skills: boolean }
+export interface RawDbPayload {
+  /** Which of the sqlite files and the skills tree were present + copied. */
+  readonly copied: { db: boolean; wal: boolean; shm: boolean; skills: boolean }
   /** Whether the best-effort checkpoint actually ran (false = DB unreadable). */
-  checkpointed: boolean
-}
-
-function stampForFilename(now: number): string {
-  return new Date(now).toISOString().replace(/[:.]/g, '-').replace(/Z$/, '')
+  readonly checkpointed: boolean
+  /** `quick_check` of the complete copy (`unchecked`: no checkpoint, so the copy was not opened). */
+  readonly integrity: 'ok' | 'failed' | 'unchecked'
+  readonly integrityErrors: readonly string[]
+  readonly identity: MigrationIdentity
+  readonly manifest: BackupManifestV1
+  /** The copied database file's size and modification time before the copy. */
+  readonly source: { readonly sizeBytes: number; readonly mtimeMs: number } | null
 }
 
 /**
- * Byte-copy the sqlite DB (+ WAL/SHM) into a tar.gz under `${appHome}/backups/`.
- * Corruption-tolerant: never throws on a bad DB (only on I/O failure writing the
- * tarball). The pre-restore caller treats a THROW (e.g. disk full) as fatal
- * (fail-closed) unless the user passed --no-safety-backup.
+ * Byte-copy the sqlite DB (+ WAL/SHM) and `skills/` into `root` with a v1 manifest. Corruption-tolerant: never throws
+ * on a bad DB (only on I/O failure).
  */
-export async function rawCopyDb(opts: RawCopyOptions): Promise<RawCopyResult> {
-  const appHome = opts.appHome ?? Paths.root
-  const dbPath = opts.dbPath ?? join(appHome, 'db.sqlite')
-  const backupsDir = join(appHome, 'backups')
-  mkdirSync(backupsDir, { recursive: true })
-
-  const ts = stampForFilename(opts.now ?? Date.now())
-  const stem = opts.filenameStem ?? opts.kind
-  const stagingDir = join(backupsDir, `.raw-staging-${stem}-${ts}`)
-  const outPath = join(backupsDir, `${stem}-${ts}.tar.gz`)
-  if (existsSync(stagingDir)) rmSync(stagingDir, { recursive: true, force: true })
-  mkdirSync(stagingDir, { recursive: true })
+export function assembleRawDbPayload(options: RawDbPayloadOptions): RawDbPayload {
+  const dbPath = options.dbPath
+  const root = options.root
+  mkdirSync(root, { recursive: true })
 
   // Best-effort checkpoint: fold WAL frames into the main file so a copy of
   // db.sqlite alone is self-contained. Silently skipped on a DB we can't open.
   let checkpointed = false
-  if (opts.checkpoint !== false) {
+  if (options.checkpoint !== false) {
     checkpointed = sqliteRawDbSnapshotMechanisms.checkpoint(dbPath)
   }
 
@@ -117,72 +81,60 @@ export async function rawCopyDb(opts: RawCopyOptions): Promise<RawCopyResult> {
   }
 
   const copied = { db: false, wal: false, shm: false, skills: false }
-  try {
-    if (existsSync(dbPath)) {
-      cpSync(dbPath, join(stagingDir, 'db.sqlite'))
-      copied.db = true
-      // Impl-gate P2-19 (AC-2): verify the copy — a torn / zero-byte copy
-      // silently defeats the whole safety net exactly when it matters. Size
-      // must match the source; quick_check is best-effort WARN only (the
-      // source may legitimately be the corrupt DB being restored away from).
-      const srcSize = statSync(dbPath).size
-      const copySize = statSync(join(stagingDir, 'db.sqlite')).size
-      if (copySize !== srcSize || copySize === 0) {
-        throw new Error(`raw db copy verification failed (src=${srcSize}B copy=${copySize}B)`)
-      }
+  let source: RawDbPayload['source'] = null
+  if (existsSync(dbPath)) {
+    const before = statSync(dbPath)
+    source = { sizeBytes: before.size, mtimeMs: before.mtimeMs }
+    cpSync(dbPath, join(root, 'db.sqlite'))
+    copied.db = true
+    // Impl-gate P2-19 (AC-2): verify the copy — a torn / zero-byte copy
+    // silently defeats the whole safety net exactly when it matters.
+    const srcSize = statSync(dbPath).size
+    const copySize = statSync(join(root, 'db.sqlite')).size
+    if (copySize !== srcSize || copySize === 0) {
+      throw new Error(`raw db copy verification failed (src=${srcSize}B copy=${copySize}B)`)
     }
-    // -wal / -shm may or may not exist depending on checkpoint success and
-    // whether the daemon closed cleanly. Copy whatever is there.
-    if (existsSync(`${dbPath}-wal`)) {
-      cpSync(`${dbPath}-wal`, join(stagingDir, 'db.sqlite-wal'))
-      copied.wal = true
+  }
+  // -wal / -shm may or may not exist depending on checkpoint success and
+  // whether the daemon closed cleanly. Copy whatever is there.
+  if (existsSync(`${dbPath}-wal`)) {
+    cpSync(`${dbPath}-wal`, join(root, 'db.sqlite-wal'))
+    copied.wal = true
+  }
+  if (existsSync(`${dbPath}-shm`)) {
+    cpSync(`${dbPath}-shm`, join(root, 'db.sqlite-shm'))
+    copied.shm = true
+  }
+  // Check the complete copy, including any WAL/SHM files, before archiving.
+  let integrity: RawDbPayload['integrity'] = 'unchecked'
+  let integrityErrors: readonly string[] = []
+  if (copied.db && checkpointed) {
+    const chk = sqliteRawDbSnapshotMechanisms.quickCheck(join(root, 'db.sqlite'), copied.wal)
+    integrity = chk.ok ? 'ok' : 'failed'
+    integrityErrors = chk.errors.slice(0, 3)
+    if (!chk.ok) {
+      log.warn('raw db copy fails quick_check (copying anyway — may be the point)', {
+        errors: integrityErrors,
+      })
     }
-    if (existsSync(`${dbPath}-shm`)) {
-      cpSync(`${dbPath}-shm`, join(stagingDir, 'db.sqlite-shm'))
-      copied.shm = true
-    }
-    // Check the complete copy, including any WAL/SHM files, before archiving.
-    if (copied.db && checkpointed) {
-      const chk = sqliteRawDbSnapshotMechanisms.quickCheck(
-        join(stagingDir, 'db.sqlite'),
-        copied.wal,
-      )
-      if (!chk.ok) {
-        log.warn('raw db copy fails quick_check (copying anyway — may be the point)', {
-          errors: chk.errors.slice(0, 3),
-        })
-      }
-    }
-    // RFC-223 PR-5: DB paths and skills/ are one migration generation. Once
-    // 0116 renames skills/{name} to skills/{id}, a DB-only pre-migration
-    // snapshot can no longer restore an old binary-readable state.
-    const skillsRoot = join(appHome, 'skills')
-    if (existsSync(skillsRoot)) {
-      cpSync(skillsRoot, join(stagingDir, 'skills'), { recursive: true })
-      copied.skills = true
-    }
-
-    const manifest: BackupManifest = {
-      manifestVersion: 1,
-      kind: opts.kind,
-      createdAt: opts.now ?? Date.now(),
-      appVersion: currentAppVersion(),
-      includesWorktrees: false,
-      migration: identity,
-    }
-    writeManifest(stagingDir, manifest)
-
-    await tarGz(stagingDir, outPath)
-    // P0-4: land the safety tarball + its directory entry durably BEFORE the
-    // caller destroys the old DB generation. Without this, a power loss after the
-    // pre-restore copy but before the swap's fsync could lose BOTH the safety
-    // tarball (still buffered) and the old WAL (already unlinked by swapInDbFile).
-    fsyncPath(outPath)
-    fsyncPath(backupsDir)
-    log.info('raw db snapshot created', { path: outPath, kind: opts.kind, checkpointed, copied })
-  } finally {
-    if (existsSync(stagingDir)) rmSync(stagingDir, { recursive: true, force: true })
+  }
+  // RFC-223 PR-5: DB paths and skills/ are one migration generation. Once
+  // 0116 renames skills/{name} to skills/{id}, a DB-only pre-migration
+  // snapshot can no longer restore an old binary-readable state.
+  const skillsRoot = join(options.appHome, 'skills')
+  if (existsSync(skillsRoot)) {
+    cpSync(skillsRoot, join(root, 'skills'), { recursive: true })
+    copied.skills = true
   }
 
-  return { path: outPath, sizeBytes: statSync(outPath).size, copied, checkpointed }
+  const manifest: BackupManifestV1 = {
+    manifestVersion: 1,
+    kind: options.kind,
+    createdAt: options.createdAt,
+    appVersion: currentAppVersion(),
+    includesWorktrees: false,
+    migration: identity,
+  }
+  writeManifest(root, manifest)
+  return { copied, checkpointed, integrity, integrityErrors, identity, manifest, source }
 }

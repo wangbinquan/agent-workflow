@@ -162,6 +162,8 @@ const IMPORTS: Readonly<Record<string, readonly string[]>> = {
     'import modules/system-operations/infrastructure/databaseSchemaUpgradeCoordinator: prepareDatabaseSchemaUpgrade, DatabaseSchemaUpgradeOptions',
     'import modules/system-operations/infrastructure/epochSwitch/bootAdmission: admitEpochBoot',
     'import modules/system-operations/infrastructure/local/epoch2ProviderMoveRecovery: recoverEpoch2ProviderMove',
+    // RFC-716: the boot preparation's pre-migration copy is System Operations' backup use case (the injected port).
+    'import modules/system-operations/infrastructure/local/localBackupOperations: createLocalBackupOperations',
   ],
   [PLAN]: [],
   [STAGE]: [

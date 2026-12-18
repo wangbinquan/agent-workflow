@@ -21,6 +21,8 @@ import {
   readDatabaseSchemaUpgradeGeneration,
 } from '../databaseMigrationCoordinator'
 import { createFileDatabaseMigrationStore } from '../fileDatabaseMigrationStore'
+import { createLocalBackupOperations } from './localBackupOperations'
+import { dirname } from 'node:path'
 
 export interface DatabaseSchemaUpgradeOptions extends ResolveDatabaseProviderRuntimeOptions {
   readonly sqliteOptions: Omit<OpenDbOptions, 'path'>
@@ -89,6 +91,16 @@ export function createFileDatabaseInstallation(
       })
       return await recovery.resumeInterrupted(input.target)
     },
-    prepareProvider: (input) => prepareDatabaseProviderRuntime({ ...options, ...input }),
+    // RFC-716: the same injected pre-migration copy as the boot preparation (`fileDatabaseProviderBoot.ts`).
+    prepareProvider: (input) =>
+      prepareDatabaseProviderRuntime({
+        ...options,
+        ...input,
+        preMigrationCopy: (request) =>
+          createLocalBackupOperations({
+            appHome: dirname(options.generationPointerPath),
+            preMigrationEnabled: options.backupOnMigration !== false,
+          }).preMigrationCopy(request),
+      }),
   }
 }

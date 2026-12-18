@@ -9,6 +9,10 @@ export interface AdminBackupReceipt {
     db: boolean
     config: boolean
   }>
+  /** RFC-716: the backup's id (local `bkp_<ulid>`; hosted: its catalog id). */
+  readonly backupId: string
+  /** RFC-716: `sha256:` of the archive bytes (a restore operation's `artifactDigest` for the same archive). */
+  readonly archiveDigest: string
 }
 
 /**
@@ -30,5 +34,7 @@ export function projectAdminBackupReceipt(receipt: AdminBackupReceipt): AdminBac
       db: receipt.contents.db,
       config: receipt.contents.config,
     }),
+    backupId: receipt.backupId,
+    archiveDigest: receipt.archiveDigest,
   })
 }

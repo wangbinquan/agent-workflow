@@ -1,4 +1,5 @@
 import { databaseProviderName } from '@/platform/persistence/databaseProviderRuntime'
+import { describeLocalBackups } from './backupGuidance'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { currentSqlitePath } from '@/platform/persistence/databaseProviderRuntime'
 import type {
@@ -26,7 +27,6 @@ import { databaseProviderTraits } from '@/platform/persistence/providerTraits'
 import type { DatabaseProvider } from '@/platform/persistence/schemaContract'
 import type { Database } from 'bun:sqlite'
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { statMetadataIsAuthoritative } from '@/platform/execution/local/fileTrust'
 import type { Config } from '@agent-workflow/shared'
@@ -331,35 +331,13 @@ export function checkDbIntegrity(): CheckResult {
   }
 }
 
-/** RFC-213 — backup health (informational; never fails doctor). */
+/**
+ * RFC-213 — backup health (informational; never fails doctor). RFC-716: read from the receipt catalog — verified,
+ * receipt-less and damaged archives are counted apart (a truncated archive is no longer "a backup", research P1c),
+ * with the newest verified one, the last failed or interrupted attempt and the stale temporaries.
+ */
 export function checkBackups(): CheckResult {
-  let files: string[] = []
-  try {
-    files = readdirSync(Paths.backupsDir).filter((f) => f.endsWith('.tar.gz'))
-  } catch {
-    /* no backups dir yet */
-  }
-  if (files.length === 0) {
-    return {
-      name: 'backups',
-      ok: true,
-      message: 'none yet — create one with `agent-workflow backup`',
-    }
-  }
-  const stated = files
-    .map((f) => {
-      const p = join(Paths.backupsDir, f)
-      const s = statSync(p)
-      return { mtime: s.mtimeMs, size: s.size }
-    })
-    .sort((a, b) => b.mtime - a.mtime)
-  const totalMb = (stated.reduce((n, x) => n + x.size, 0) / 1024 / 1024).toFixed(1)
-  const newest = new Date(stated[0]!.mtime).toISOString()
-  return {
-    name: 'backups',
-    ok: true,
-    message: `${stated.length} backup${stated.length === 1 ? '' : 's'}, newest ${newest}, ${totalMb} MB total`,
-  }
+  return { name: 'backups', ok: true, message: describeLocalBackups(Paths.root) }
 }
 
 async function checkLifecycleHealth(tasks: DoctorTaskLifecyclePort): Promise<CheckResult> {

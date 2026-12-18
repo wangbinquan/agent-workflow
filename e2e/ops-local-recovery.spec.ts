@@ -212,11 +212,25 @@ test('RFC-319 OPS-020 & CFG-31: a backup taken now can be armed and applied on t
     await makeAgent(before)
     const backup = await fetch(`${first.baseUrl}/api/backup`, { method: 'POST', headers: auth })
     expect(backup.ok, `create backup: ${backup.status} ${await backup.clone().text()}`).toBe(true)
-    const { path: backupPath, sizeBytes } = (await backup.json()) as {
+    const {
+      path: backupPath,
+      sizeBytes,
+      backupId,
+    } = (await backup.json()) as {
       path: string
       sizeBytes: number
+      backupId: string
     }
     expect(sizeBytes, '备份产物是空的').toBeGreaterThan(0)
+    // RFC-716: a standalone daemon lists its local catalog; the backup just taken is verified and restorable.
+    const catalog = await fetch(`${first.baseUrl}/api/backup`, { headers: auth })
+    expect(catalog.ok, `list backups: ${catalog.status} ${await catalog.clone().text()}`).toBe(true)
+    const listed = (await catalog.json()) as {
+      backups: { backupId: string | null; state: string; restorable: boolean }[]
+    }
+    expect(listed.backups).toContainEqual(
+      expect.objectContaining({ backupId, state: 'verified', restorable: true }),
+    )
 
     // 备份之后再造一条数据。恢复生效后它必须消失，而备份前那条必须还在——
     // 两个方向都断言，才排除「恢复其实什么都没做」和「恢复把库清空了」。
