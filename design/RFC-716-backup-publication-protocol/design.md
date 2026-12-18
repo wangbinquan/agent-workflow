@@ -160,3 +160,4 @@
   - AC-5：`rfc716-pre-migration-copy`（说明原因的报错、损坏分支照样打印指引、push CI 上的格式钉）；发布升级门的真实用例 `v0.20.1 sqlite` 在本机通过（§7），每晚的发布升级门对登记的每个 SQLite 版本都跑这一步。
   - AC-6：`rfc716-backup-readers` 的 CLI 用例、`backup.test.ts` 与 `rfc370-v3-standalone-backup-request`（`GET /api/backup/local`）。
   - AC-7：设计门在真实进程上核过较早的二进制（v0.20.1 与 HEAD）忽略回执、`.attempts` 与暂存；发布升级门的降级步骤里 v0.20.1 恢复了旁边带着回执的迁移前拷贝。
+- 补记（2026-12-18，发布升级夜间 run 50311524471，`85558fb9`）：降级步骤在 CI 里的第一次真实证据——抽看的两个 Linux 分片里每个 `chain` 用例都记下 `downgrade-restored:pre-migration-20-29-….tar.gz` 与 `downgrade-projections-equal`（较早的二进制 `restore … --yes --no-migrate` 恢复候选写下的迁移前拷贝、服务的状态与升级前相同）；单版本的 sqlite 用例记 `downgrade-restore-not-applicable`（经纪元自动升级的家目录没有迁移前拷贝）。同一 run 的 Windows 校验红在检出表达式（与本 RFC 无关，见 `docs/audit-backlog.md`）。

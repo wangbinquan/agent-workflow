@@ -76,6 +76,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - 2026-12-18：RFC-715 缺陷修复 `f33cb027` 的主 CI run 50232155000（完整档）同一分片两次尝试（首跑，与只重跑失败作业的第二次）分别在测试步骤开跑 2 分 12 秒、2 分 52 秒时收到 runner 关机信号（exit 143），两次都落在两个 90 个文件的语料单元还在跑的窗口里（先完成的都是 51 个文件的普通共享单元，峰值 ≤ 1.8 GB），映像同为 20261214.36.1。此前四个完整档的 run（`e099449f`、`72e668f6`、`c4135b15`、`b53bb698`）这一分片都通过，两个语料单元峰值 6,265～8,863 MB、用时 143～279 秒。按 `docs/dev-gotchas.md` 的做法重建单元清单：两个语料单元的文件清单与 `b53bb698` 相同，该提交只给其中的 T19f 账本加了 4 行、给语料加了一个 99 行的源文件；它的 SQLite 回归用例在一个轻量隔离单元里，两次都没跑到。不算通过；owner 仍未指定（R31）。
 - 2026-12-18：RFC-717 提交 `70348108` 的主 CI run 50266849423（完整档）同一分片在测试步骤开跑约 3 分 25 秒时收到 runner 关机信号（exit 143）；先完成的五个 51 个文件的普通共享单元全过（峰值 1,065～1,273 MB），两个 90 个文件的语料单元还没出结果。重建单元清单：两个语料单元的 180 个文件与 `c3c5dc0d`（其 run 50246538105 这一分片通过）逐个相同，RFC-717 只改了其中 4 个用例文件（+40 / −16 行）。该分片里 RFC-717 的 `rfc717-archive-members` 在同一 run 的 PostgreSQL 作业里跑了（两个引擎的用例 16 过 0 败）；上一条说的 `f33cb027` 的 SQLite 回归用例这次在分片 3/4 通过（`c3c5dc0d` 的 run 里也通过）。不算通过、未重跑；owner 仍未指定（R31）。
 - 2026-12-18：只改文档的 `b63b5b15` + `4b6978bb`（一起推送）的主 CI run 50278381281（完整档，分类以最近一次全绿的 `8bb0cc3f` 为基）同一分片同样在测试步骤里收到 runner 关机信号（exit 143）；代码与 `70348108` 相同。不算通过、未重跑；owner 仍未指定（R31）。
+- 2026-12-18：只改文档的 `ce945273`（RFC-719 的链接修复）的主 CI run 50313002781 同一分片在测试步骤里收到 runner 关机信号（exit 143）；代码与 `85558fb9` 相同（其 run 50310433926 这一分片通过）。不算通过、未重跑；owner 仍未指定（R31）。
 
 ## 迁移层 rfc398-rfc349-finalize：CLI 的 status / finalize 用例挂满 180 秒（2026-12-18，RFC-717 文档提交 `c3c5dc0d` 的 CI 顺带发现，归属待定，未修）
 
@@ -83,6 +84,20 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **证据**：这条用例依次起 `db migration status|finalize <id> --json` 两个 CLI 子进程，等子进程退出之后才读它们的输出，所以超时时日志里没有子进程的任何输出，挂在子进程还是夹具上从日志分不出。同一份代码（`f33cb027`，与 `c3c5dc0d` 只差文档）的 run 50232155000 里这条 16.5 秒通过，之后 `70348108` 的 run 50266849423 里 25.6 秒通过；此前 7 个完整档的 run（`d3b5397a`、`7b233fff`、`84e80c53`、`e099449f`、`72e668f6`、`c4135b15`、`b53bb698`）里四个版本的这条用例都在 2.9～23.4 秒内通过。
 - **归因**：不归 `c3c5dc0d`（只有文档）；间歇性挂起，根因未查明，owner 待定（RFC-398 / RFC-349 发布等价用例的维护方）。不算通过、未重跑。
 - **待办**（owner 待定）：让用例在超时之前杀掉子进程并打印它已有的输出（下一次能看到挂在哪一步），再查挂起。
+
+## 发布升级夜间：Windows 校验的检出永远是浅克隆（表达式里的 `0` 为假），标签构建缓存不命中时旧版本用例全红（2026-12-18，RFC-719 的夜间顺带查清，归属待定，未修）
+
+- **现象**：`release-upgrade-nightly` 的 run 49867904822（2026-12-16 18:08，`4e4d2f02`）与 run 50311524471（2026-12-18 14:05，`85558fb9`）里 `Verify windows-latest` 的旧版本用例（`v0.1.0`、`v0.10.0`、`v0.16.3` 的 sqlite 与 sqlite-no-sidecar）都以 `git exited 128: fatal: ambiguous argument 'v0.1.0^{commit}': unknown revision` 失败（先在预热、再在逐例校验里）；同一 run 的 16 个 Linux 分片与 macOS 都过。
+- **根因（读码 + 日志）**：`.github/workflows/release-upgrade-nightly.yml` 校验作业的检出写的是 `fetch-depth: ${{ matrix.os == 'windows-latest' && !inputs.negative_control && 0 || 1 }}`——GitHub Actions 表达式里 `0` 为假，`true && 0 || 1` 得 `1`，于是 Windows 永远是 `fetch-depth: 1`、`fetch-tags: false`（日志 `git fetch --no-tags --depth=1`），本意的完整历史从没生效；候选作业的 `fetch-depth: ${{ inputs.negative_control && 0 || 1 }}` 同样的写法。引入：`69b8b871a`（RFC-705 第 5 波，2026-12-14）。它潜伏着：12-16 03:00 的 run 49706245359 里 Windows 的同一批用例都过——那次“发布升级二进制与标签构建”的缓存命中、不需要 git 标签；12-18 这次缓存不命中（`Cache not found`），旧版本要从标签重建，浅克隆里没有标签。
+- **归因**：不归 RFC-715～719（夜间工作流与 `scripts/release-upgrade` 都没改过这一行，失败在本窗口之前就出现过）；owner 待定（RFC-705 的维护方 / 发布升级门的维护方）。修法提示：表达式改成不依赖 `0` 的真假（例如用字符串 `'0'`，或拆成两个条件步骤），并核对候选作业同样的一处。不算通过、未重跑。
+- **同一夜间的另两类（2026-12-16 出现，未归因）**：run 49867904822 / 49706245359 的 Linux 分片里 `v0.13.3 chain` 报 `GET /api/tasks/<id>: HTTP 404 task-not-found`、`v0.16.2 sqlite-no-sidecar` 与 `v0.16.3 sqlite` 报 `$.nodeRuns[…].status: expected "running", received "interrupted"`；12-17 的 run 50076084388 因 macOS 候选没分到 runner、校验全部跳过，没有证据；12-18 的 run 50311524471（`85558fb9`）16 个 Linux 分片全过，这两类没有再现。根因未查明，owner 待定；再现时按本条记证据。
+- 同一 run 50311524471 也是 RFC-716 降级步骤在 CI 里的第一次真实证据：抽看的两个 Linux 分片里每个 `chain` 用例都记下 `downgrade-restored:pre-migration-20-29-….tar.gz` 与 `downgrade-projections-equal`（较早的二进制恢复候选写下的迁移前拷贝、服务的状态与升级前相同），单版本的 sqlite 用例记 `downgrade-restore-not-applicable`（经纪元自动升级的家目录没有迁移前拷贝）。
+
+## Playwright e2e（macOS）：`system-mocks.spec.ts` 的 MCP 探测拿到 SSE 404，重试时模拟器已被播种（2026-12-18，RFC-719 的 CI 顺带发现，归属待定，未修）
+
+- **现象**：只改文档的 `ce945273` 的主 CI run 50313002781，`Playwright e2e (macos-latest shard 1/1)` 里 `e2e/system-mocks.spec.ts` 的“daemon probes the unified MCP mock over Streamable HTTP and compiled stdio”失败（`system-mock-http: internal-error SSE error: Non-200 status code (404)`，探测结果 `error` 而不是 `ok`），串行组里其后的用例跳过；重试时第一条“GitLab and GitHub use real REST clients …”在播种时拿到 500 `gitlab project 'system-e2e/gitlab-project' is already seeded`（模拟器留着第一次尝试的状态），MCP 探测再次 404。
+- **证据**：代码与 `85558fb9` 相同，其 run 50310433926 的 macOS e2e 通过；此前 12 个主 CI run 的 macOS e2e 除已归因的 `c4135b15`（RFC-716 的 OPS-020）与一次没分到 runner 的取消外都过。
+- **归因**：不归这次只改文档的提交；间歇性，根因未查明（MCP 模拟器的 Streamable HTTP 会话与 SSE 的时序，或模拟器在重试间不复位），owner 待定（`packages/system-mocks` 与这条 e2e 的维护方）。不算通过、未重跑。
 
 ## 前端 dom-shared 池：澄清草稿保存逃出用例、落进下一个用例的网络守卫（2026-12-16，RFC-710 的 CI 顺带发现，归属待定，未修）
 
@@ -94,6 +109,7 @@ macOS 一类先查清是 runner 配额、并发槽还是某处排队时限。
 - **待办**（owner 待定：前端 dom-shared 池与 rfc490 澄清路由测试的维护方；按 RFC-294 12-09 R31，环境性 / 调度性红格的 owner 由用户指定）：让 rfc490 的用例在结束前等草稿保存结算（或在卸载时取消挂起的保存），再按随机顺序复跑 dom-shared 池确认不再泄漏；
   修好之前，同一形态的红按本条归因，不以重跑转绿作为通过依据。
 - 2026-12-18：只改文档的 `b63b5b15` + `4b6978bb` 的主 CI run 50278381281，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/rfc714-instant-rollback-settings.test.tsx` 的“no window hint once the rollback is closed, or before cutover”在 afterEach 抛 `Unexpected network request(s) escaped test mocks: - PUT http://localhost/api/clarify/nr_clarify/draft`（4,077 个用例 1 败）——同一泄漏落进同一 dom-shared worker 里下一个用例；前端代码与 `70348108` 相同（其 run 50266849423 两个前端分片都通过）。不算通过、未重跑；owner 待定。
+- 2026-12-18：只改文档的 `ce945273` 的主 CI run 50313002781，Frontend tests（ubuntu 分片 1/2）唯一的失败是 `tests/memory-actor-query-continuity.test.tsx` 的一条用例在 afterEach 抛同一句（逃出的仍是 `PUT http://daemon.test/api/clarify/nr_clarify/draft`）；前端代码与 `85558fb9` 相同（其 run 50310433926 两个前端分片都通过）。不算通过、未重跑；owner 待定。
 
 ## 后端应用池：托管备份目录的操作声明跨文件残留，之后在作用域里复位路由再组合的用例闭合检查失败（2026-12-16，RFC-711 实现门顺带发现，归属待定，未修）
 

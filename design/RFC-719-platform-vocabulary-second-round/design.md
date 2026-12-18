@@ -142,3 +142,4 @@ MCP `tools/list` / `describe_*` 与改名 13 个 id 的工具 60 次真实调用
   `design/RFC-701-delivery-acceptance-review/design.md` 第 40 行的链接指向本 RFC 移走的 `development-automation/infrastructure/http/graphDesignRoutes.ts`（Lychee：File not found）。
   归因：本 RFC 的缺陷（移动文件时只改了代码与用例里的引用，没查文档里的 Markdown 链接）；修法：把那条链接改到 `inbound/http/graphDesignRoutes.ts`（设计文档里只有这一条链接指向被移动的三个文件）。
   后端核心四片、PostgreSQL 通道、迁移层八片、前端与 e2e 都绿。
+- `ce945273`（链接修复，与 RFC-720 Draft 一起推送）的主 CI run 50313002781：设计链接检查通过（修复生效）；另有三格红，代码都与 `85558fb9`（三格在其 run 里都过）相同：后端分片 2/4 的 runner 关机（R31 容量边）、前端 dom-shared 的澄清草稿请求泄漏（受害用例 `memory-actor-query-continuity`）、macOS e2e 的 `system-mocks.spec.ts` MCP 探测 SSE 404（新登记）——都不归本 RFC，证据记入 `docs/audit-backlog.md`，不算通过、未重跑。
