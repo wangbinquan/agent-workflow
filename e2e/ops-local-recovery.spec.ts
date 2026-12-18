@@ -222,8 +222,9 @@ test('RFC-319 OPS-020 & CFG-31: a backup taken now can be armed and applied on t
       backupId: string
     }
     expect(sizeBytes, '备份产物是空的').toBeGreaterThan(0)
-    // RFC-716: a standalone daemon lists its local catalog; the backup just taken is verified and restorable.
-    const catalog = await fetch(`${first.baseUrl}/api/backup`, { headers: auth })
+    // RFC-716: a standalone daemon lists its local catalog at its own route (`GET /api/backup` is the hosted catalog's);
+    // the backup just taken is verified and restorable.
+    const catalog = await fetch(`${first.baseUrl}/api/backup/local`, { headers: auth })
     expect(catalog.ok, `list backups: ${catalog.status} ${await catalog.clone().text()}`).toBe(true)
     const listed = (await catalog.json()) as {
       backups: { backupId: string | null; state: string; restorable: boolean }[]
