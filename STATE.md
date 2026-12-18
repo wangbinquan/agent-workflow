@@ -56,20 +56,21 @@
 - **采纳、写进 plan / design**：R42（design §10.4 的宿主一行分成“部署配置”与“守护进程启动”两种创建者）、R43（切换丢写——应答之后仍写库的工作——进 plan §5 的 P1，owner 为提供方切换一族的新后继；plan §0 第 13 条“违反既定合同的发现在 plan 写 owner”）、R44（design §3 矩阵补注 `*Entry.ts` 入口绑定）、R45（plan §6 加三行冲突面）、R41 的规则句（plan §0 第 9 条）、R46 的记账（§1.2 分隔行、RFC-694 一行补 Done 之后的修复 `aca5b5b7d`、§1.3、§5、§6、§7.1、§8、proposal、索引）。
 - **待用户**：R31——CI 环境性红格的 owner 仍未指定（macOS 作业没分到 runner、PostgreSQL / macOS 时限类；system-mocks 孤儿一类已由 `aadcbfe68` 修复）。
 - **R40 / R41 / R45 已入库**：`43616370`（只改测试与账本；guard-manifest 497 行的 `lines` 统一按换行数重算，274 行变化，note 写明口径）。CI：exact SHA `43616370` 的主 CI run 49805749925（完整档）第 1 次尝试全绿——28 个作业通过、3 个按档跳过（macOS e2e 在内），同时是 RFC-711 的后继证据。
-- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；下一步 W9-C2 第一步 RFC-721（错误单一家族，实现门通过、CI 跟踪中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
+- **下一步**：S20 已完成（RFC-711 Done、R40 / R41 入库）；P1 的切换丢写三批 RFC-712（`da651cdf`）、RFC-713（`6a8901e2`）、RFC-714（`6a193de4`）已 Done（D24 对 AC-15 的阻断解除）；W9-E 第一批 RFC-715（恢复，`7b233fff` + CI 修复 `84e80c53`）已 Done；W9-E 第二批 RFC-716（备份，`72e668f6` + CI 修复 `c4135b15`、`b53bb698`）已 Done；W9-E 第三批 RFC-717（归档成员归各 owner 参与方，`70348108`）已 Done；第四批 RFC-718（托管对齐，`1a840ada5`）已 Done（W9-E 四批完成）；P2 的 S21 第一步 RFC-719（platform 去业务词汇第二轮，`85558fb97` / `ce945273f`）已 Done、第二步 RFC-720（员工案例成员归 digital-employee，`7477d561f`）已 Done，**S21 完成**；W9-C2 第一步 RFC-721（错误单一家族，`d8d4038d3`）已 Done；下一步 W9-C2 第二步 RFC-722（任务命令的余项带上下文，设计门进行中）；调研顺带发现的 RFC-715 缺陷 D1 已由 `f33cb0279` 修；再 P2。下一次对账不晚于 2026-12-30（或 12-16 分隔行之后关闭满 20 个后继）。
 
 ## 2026-12-18 RFC-722 任务命令的余项带上下文（RFC-294 W9-C2 第二步）（Draft；`design/RFC-722-task-command-context-remainders/`）
 
 - **依据**（W9-C2 调研第 2、5、8 项 + 本会话读码）：重试 / 同步的失败升级与重试取消子任务失败时的写不带 id（上下文就在作用域内）；删除与修复不收上下文、修复事件无 id、两者无命令日志；七个房间路由不创建上下文，房间事件的 `correlationRef` 是事件组 id。
 - **裁定**（design §0）：生命周期写入加可选身份；删除、修复与房间命令收上下文（内部调用方显式 `null`）；房间事件两个 id 收敛到 RFC-663 约定（`operationRef`、事件组、序号不变）；每次调用一行命令日志。可见变化只在事件 id 与日志；HTTP / MCP / WebSocket 不变、无 schema 变化。依赖 RFC-721。待设计门。
 
-## 2026-12-18 RFC-721 错误单一家族，platform 的 http / errors 去业务词（RFC-294 W9-C2 第一步）（In Progress；`design/RFC-721-single-error-family/`）
+## 2026-12-18 RFC-721 错误单一家族，platform 的 http / errors 去业务词（RFC-294 W9-C2 第一步）（Done；`d8d4038d3`；`design/RFC-721-single-error-family/`）
 
 - **依据**（只读 subagent 的 W9-C2 调研，HEAD `431af5226`；本会话读码复核）：错误有两套实现（`DomainError` 一族与 identity-access 的 `UserAccessError`，platform 两处鸭子识别、两个路由映射器）；同一账号错误经 HTTP 答自己的码、在定时 / webhook 启动的守卫里记 `launch-failed`（F7）；`platform/http`、`platform/errors` 里有 S21 交来的五处业务词；`toPublicError` 没有生产调用方。
 - **裁定**（design §0）：W9-C2 的 14 项逐条裁定——做的分三步（本 RFC；任务命令的余项带上下文；恢复记录发起请求），不做的八项各带理由与重开条件（多为“无读者”）；`UserAccessError` 入族、非法迁移在 owner 处转译成 `ValidationError`；五处交还 owner（精确路径挂载由 owner 带理由声明）；REST / MCP 逐字节不变，HTTP 之外两类错误的失败码改为与 HTTP 一致。能力影响：无收缩。
 - **设计门**（design §6，在 `d3a145d73` 上整批模拟，43 个文件）：通过、无 blocking；真实路径上 REST / MCP / CLI / WebSocket 两个引擎逐字节相同。应改是事实订正——HTTP 之外会变的只有受保护 MR 的 webhook 启动守卫失败码（`launchTask.ts` 与 `webhookDispatch.ts:799` 两处写，该列无生产读者；定时启动不受影响、调用节点看不到）；RFC-662 预言变十个键；补五个钉住旧行为的用例；词表加 `user access`；挂载声明只放行 ALL 一行。变异 32 个，31 个原有用例抓到、1 个靠新增的 webhook 用例。实现以门的模拟补丁为起点。
 - **集中验证**（design §7）：静态门禁全过；核心层两组种子各 26,489 过、0 失败；两个引擎 47 个文件 832 过；行为用例在改动前的代码上只红那三条“changed (design §1)”。
-- **实现门**（design §8）：通过、无 blocking；两个引擎的探针（账号错误 21 个、启动与可见性 31 个、159 个描述符）前后 0 处差异，变异 52 个抓 51 个。补：RFC-294 plan §4.6 每项的理由（AC-6）、S21 余项记收口、提示文字的用例、G3 扫描认别名导入与成员访问、G6 去掉文件计数，几处注释。最终候选核心层 26,490 过。实现随本提交推送，CI 跟踪中。
+- **实现门**（design §8）：通过、无 blocking；两个引擎的探针（账号错误 21 个、启动与可见性 31 个、159 个描述符）前后 0 处差异，变异 52 个抓 51 个。补：RFC-294 plan §4.6 每项的理由（AC-6）、S21 余项记收口、提示文字的用例、G3 扫描认别名导入与成员访问、G6 去掉文件计数，几处注释。最终候选核心层 26,490 过。
+- **CI**（design §9）：`d8d4038d3` 的主 CI run 50372772712 全绿（28 格，含 macOS e2e、PostgreSQL 通道与迁移层八片），无需归因。
 
 ## 2026-12-18 RFC-720 platform 去业务词汇第二轮第二步：员工案例的成员规则归 digital-employee（RFC-294 S21）（Done；`7477d561f`；`design/RFC-720-employee-case-members-owner/`）
 
