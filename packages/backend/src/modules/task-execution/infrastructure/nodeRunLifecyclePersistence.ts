@@ -5,11 +5,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { databaseContentColumnsInTx } from '@/platform/content/infrastructure/contentStore'
-import {
-  allowedFromStatusesForEvent,
-  nextNodeRunStatus,
-  type NodeRunStatus,
-} from '@agent-workflow/shared'
+import { allowedFromStatusesForEvent, type NodeRunStatus } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { createRunSelectionParticipantInTx } from './runSelection/table/selectionWrite'
 
@@ -20,6 +16,7 @@ import type {
   NodeRunLifecyclePersistence,
   NodeRunMintInput,
 } from '../application/ports/nodeRunLifecyclePersistence'
+import { nodeRunTransitionTarget } from '../domain/nodeRunTransitionRefusal'
 import { setNodeRunStatusTx } from './nodeRunLifecycleTransition'
 import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'
 import { compareAndWriteNodeRunInTx, nodeRunTableWrite } from './nodeRunWriteProtocol'
@@ -195,7 +192,7 @@ export class DrizzleNodeRunLifecyclePersistence implements NodeRunLifecyclePersi
       await fence(tx, row.taskId, input.executionContext, Date.now())
       if (input.executionGeneration)
         await resolveTaskExecutionGenerationInTx(tx, row.taskId, input.executionGeneration)
-      const to = nextNodeRunStatus(row.status, input.event)
+      const to = nodeRunTransitionTarget(row.status, input.event)
       assertSourceTerminationAdmission({
         taskId: row.taskId,
         fence: row.sourceTerminationFence,

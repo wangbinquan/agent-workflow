@@ -42,7 +42,7 @@ import { compareNodeRunsForTimeline, deriveReviewRoundTiming } from '../reviewRo
 
 const TASK_DIFF_MAX_BYTES = 1024 * 1024
 
-/** RFC-682: the multipart launch's parser (`platform/http/multipartLaunch`'s, injected by the composition). */
+/** RFC-682: the multipart launch's parser (`inbound/http/multipartLaunch`'s, injected by the composition). */
 export type TaskRouteMultipartParser = (
   request: Request,
 ) => Promise<Readonly<{ payloadJson: unknown; parts: readonly TaskRouteMultipartFilePart[] }>>

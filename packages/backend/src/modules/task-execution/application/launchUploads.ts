@@ -1,5 +1,5 @@
 // RFC-218 T7 / RFC-445 — the launch use case's upload steps after the
-// multipart envelope is parsed (`platform/http/multipartLaunch`).
+// multipart envelope is parsed (`inbound/http/multipartLaunch`).
 //
 //   • bufferUploadParts — files ⊆ declared upload inputs, THEN copy bytes.
 //   • attachWorkspaceCleanupToMultipartError — keep the upload failure primary
@@ -16,7 +16,7 @@ import type { TaskRouteMultipartFilePart } from './ports/subjectTaskLaunch'
 /**
  * Membership-check every bound part against the declared upload inputs, THEN
  * copy bytes out (in that order — see `MultipartFilePart` in
- * platform/http/multipartLaunch). Throws `task-multipart-unknown-input`
+ * inbound/http/multipartLaunch). Throws `task-multipart-unknown-input`
  * before a single byte is duplicated.
  */
 export async function bufferUploadParts(

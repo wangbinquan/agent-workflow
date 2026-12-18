@@ -8,8 +8,9 @@ import { type TaskReadRow, taskReadColumns } from './taskRepositorySql'
 //   - transitionNodeRunStatus({ db, nodeRunId, event, extra? })
 //     High-level API: looks up current status, computes next via
 //     `nextNodeRunStatus(cur, event)`, then CAS-updates. Throws
-//     IllegalNodeRunTransition if the transition isn't allowed, or
-//     ConcurrentNodeRunTransition if another writer raced us.
+//     ValidationError('illegal-node-run-transition') if the transition isn't
+//     allowed (RFC-721: the shared refusal translated in task-execution's
+//     domain), or ConcurrentNodeRunTransition if another writer raced us.
 //
 //   - setNodeRunStatus({ db, nodeRunId, to, allowedFrom, extra? })
 //     Lower-level API for sites whose semantics don't fit the event ADT
@@ -105,8 +106,9 @@ export {
  *
  * Throws:
  *   - NotFoundError('node-run-not-found') — row doesn't exist
- *   - IllegalNodeRunTransition — current status doesn't allow this event
- *     (e.g., trying to approve a row that is `done`)
+ *   - ValidationError('illegal-node-run-transition') — current status doesn't
+ *     allow this event (e.g., trying to approve a row that is `done`; RFC-721:
+ *     the shared state machine's refusal, translated by `nodeRunTransitionTarget`)
  *   - ConcurrentNodeRunTransition — CAS lost the race; another writer
  *     moved the row out of `expectedFrom` between our read and update
  */

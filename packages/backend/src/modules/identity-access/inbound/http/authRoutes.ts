@@ -21,7 +21,6 @@ import { assertMatrixGrantable, PatMatrixError } from '../../domain/patPolicy'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import {
-  ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
@@ -38,7 +37,6 @@ import type { GetUserProfile } from '../../application/queries/getUserProfile'
 // RFC-285 B4：本文件原有一份同名 extractRawToken 私有副本（第二读点，含 ?token= query 支持），已收编进共享的
 // REST 入口、query 面退役；RFC-472 起这个唯一的 Bearer 读点在 identity-access 的 domain（RFC-639 起路由在模块内，直接取）。
 import { parseLocalBearerHeader } from '../../domain/localBearerCredential'
-import { UserAccessError } from '../../domain/userAccessError'
 
 /**
  * RFC-639 — the configuration read the login routes make (the MCP surface switch here, the OIDC redirect base in
@@ -272,9 +270,7 @@ export function mountAuthRoutes(
         identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
       )
-      const profile = await accessCall(() =>
-        identityAccess.updateOwnProfile.execute(context, parsed.data),
-      )
+      const profile = await identityAccess.updateOwnProfile.execute(context, parsed.data)
       return c.json({ profile })
     },
   )
@@ -518,22 +514,4 @@ export function mountAuthRoutes(
       throw new ForbiddenError('identity-unlink-disabled', 'linked identities are read-only')
     },
   )
-}
-
-async function accessCall<T>(body: () => Promise<T>): Promise<T> {
-  try {
-    return await body()
-  } catch (error) {
-    if (!(error instanceof UserAccessError)) throw error
-    switch (error.kind) {
-      case 'conflict':
-        throw new ConflictError(error.code, error.message, error.details)
-      case 'forbidden':
-        throw new ForbiddenError(error.code, error.message, error.details)
-      case 'not-found':
-        throw new NotFoundError(error.code, error.message, error.details)
-      case 'validation':
-        throw new ValidationError(error.code, error.message, error.details)
-    }
-  }
 }

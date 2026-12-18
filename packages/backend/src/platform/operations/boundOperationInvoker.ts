@@ -29,7 +29,7 @@ interface BoundOperationHandler {
 const BY_APP = new WeakMap<Hono, Map<OperationId, BoundOperationHandler>>()
 const MIDDLEWARE_BY_APP = new WeakMap<
   Hono,
-  Array<Readonly<{ path: string; handler: Handler<BlankEnv, string> }>>
+  Array<Readonly<{ path: string; handler: Handler<BlankEnv, string>; exactPathReason?: string }>>
 >()
 
 export class BoundOperationInvocationError extends Error {}
@@ -43,6 +43,8 @@ export function registerBoundOperationMiddleware<P extends string>(input: {
   readonly app: Hono
   readonly path: P
   readonly handler: MiddlewareHandler<BlankEnv, P>
+  /** RFC-721: the owner's reason for an exact-path mount (read by the route coverage check). */
+  readonly exactPathReason?: string
 }): void {
   let middleware = MIDDLEWARE_BY_APP.get(input.app)
   if (middleware === undefined) {
@@ -53,7 +55,24 @@ export function registerBoundOperationMiddleware<P extends string>(input: {
     Object.freeze({
       path: input.path,
       handler: input.handler as Handler<BlankEnv, string>,
+      ...(input.exactPathReason === undefined ? {} : { exactPathReason: input.exactPathReason }),
     }),
+  )
+}
+
+/**
+ * RFC-721 (RFC-294 W9-C2 step 1): the exact-path middleware mounts their owners declared on this application, each with
+ * the owner's reason. The composition root hands them to the route coverage check, which lets exactly these through.
+ */
+export function declaredExactPathMiddleware(
+  app: Hono,
+): ReadonlyArray<Readonly<{ path: string; reason: string }>> {
+  return Object.freeze(
+    (MIDDLEWARE_BY_APP.get(app) ?? []).flatMap((entry) =>
+      entry.exactPathReason === undefined
+        ? []
+        : [Object.freeze({ path: entry.path, reason: entry.exactPathReason })],
+    ),
   )
 }
 

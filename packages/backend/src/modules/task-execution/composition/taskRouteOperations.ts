@@ -6,7 +6,7 @@
 // factory (`application/taskRoutes/taskRouteOperations.ts`). Assembly only: no statement, no branch, no check.
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
+import { parseMultipartLaunch } from '../inbound/http/multipartLaunch'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
 import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/public/queries'

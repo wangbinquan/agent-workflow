@@ -76,7 +76,9 @@ const DOMAIN_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   [IA + 'domain/patPolicy.ts']: ['@agent-workflow/shared'],
   [IA + 'domain/tokenSnapshotRedaction.ts']: ['@agent-workflow/shared'],
   [IA + 'domain/oidcProvisioning.ts']: ['@agent-workflow/shared'],
-  [IA + 'domain/userAccessError.ts']: [],
+  // RFC-721 (RFC-294 W9-C2 step 1): the account error is a `DomainError` (one error family), so the domain file takes the
+  // platform's error family — the only import it gains.
+  [IA + 'domain/userAccessError.ts']: ['@/platform/errors/domainErrors'],
 }
 const APPLICATION_FILES = [
   IA + 'application/authRuntime.ts',

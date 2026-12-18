@@ -1353,13 +1353,14 @@
       "409": 2
     },
     "identity-not-found": {
-      "404": 1
+      "404": 3
     },
     "identity-unlink-disabled": {
       "403": 1
     },
     "illegal-node-run-transition": {
-      "409": 2
+      "409": 2,
+      "422": 1
     },
     "illegal-task-transition": {
       "409": 5
@@ -2063,7 +2064,7 @@
       "422": 1
     },
     "provider-config-changed": {
-      "409": 1
+      "409": 2
     },
     "question-dispatch-conflict": {
       "409": 1
@@ -2664,7 +2665,7 @@
       "404": 1
     },
     "system-user-immutable": {
-      "422": 1
+      "422": 2
     },
     "target-node-required": {
       "422": 1
@@ -2975,13 +2976,13 @@
       "422": 1
     },
     "user-not-found": {
-      "404": 4
+      "404": 10
     },
     "username-reserved": {
       "409": 1
     },
     "username-taken": {
-      "409": 2
+      "409": 4
     },
     "validation-failed": {
       "422": 4
@@ -3470,7 +3471,7 @@
       "409": 9
     },
     "ConflictError|error.code": {
-      "409": 4
+      "409": 2
     },
     "ConflictError|failure.code": {
       "409": 1
@@ -3497,9 +3498,6 @@
     "DomainError|errorCode": {
       "500": 1
     },
-    "ForbiddenError|error.code": {
-      "403": 2
-    },
     "NotFoundError|`${code}-not-found`": {
       "404": 1
     },
@@ -3516,7 +3514,7 @@
       "404": 1
     },
     "NotFoundError|error.code": {
-      "404": 4
+      "404": 2
     },
     "NotFoundError|notFoundCode": {
       "404": 4
@@ -3534,7 +3532,7 @@
       "422": 1
     },
     "ValidationError|error.code": {
-      "422": 9
+      "422": 7
     },
     "ValidationError|failure.code": {
       "422": 2

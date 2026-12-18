@@ -36,7 +36,8 @@ import {
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { Logger } from '@/platform/logging/logger'
-import { ConflictError, SkillQuarantinedError } from '@/platform/errors/domainErrors'
+import { ConflictError } from '@/platform/errors/domainErrors'
+import { SkillQuarantinedError } from '@/modules/resource-catalog/domain/skillQuarantinedError'
 import { resolveDependsClosure, type AgentDependencyLookup } from './agentDeps'
 import { collectMcpIdsFromClosure, loadMcpsByIds } from './mcpClosure'
 import { collectPluginIdsFromClosure, loadPluginsByIds } from './pluginClosure'

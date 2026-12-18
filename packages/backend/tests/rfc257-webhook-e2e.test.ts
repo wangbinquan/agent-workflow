@@ -50,6 +50,7 @@ import {
   scheduledTaskRuntime,
 } from './helpers/integrationTriggerResourceBinding'
 import { createUser } from './helpers/userFixture'
+import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { codeHostEventTypeRef } from '@/modules/integration/application/codeHostEvents'
@@ -129,6 +130,7 @@ async function seedFixture(providerHarness: ProviderHarness) {
   })
   const canceled: string[] = []
   const failLaunchNames = new Set<string>()
+  const accountFailLaunchNames = new Set<string>()
   const terminalControl = composeMrTerminalControlWithPorts({
     persistence: {
       launchGuards: createMrLaunchGuardPersistence(db),
@@ -160,6 +162,12 @@ async function seedFixture(providerHarness: ProviderHarness) {
       const renderedName = (renderedLaunchPayload(rendered) as never as { name: string }).name
       if (failLaunchNames.has(renderedName))
         throw new Error(`fixture launch failed: ${renderedName}`)
+      if (accountFailLaunchNames.has(renderedName) || accountFailLaunchNames.has('*'))
+        throw new UserAccessError(
+          'validation',
+          'git-identity-email-missing',
+          'configure an account email before creating a task',
+        )
       const taskId = ulid()
       await taskFixture(db, {
         id: taskId,
@@ -221,7 +229,16 @@ async function seedFixture(providerHarness: ProviderHarness) {
       webhookTerminalControl: terminalControl,
     }),
   )
-  return { db, app, canceled, ownerId: owner.id, terminalControl, failLaunchNames, workflowId }
+  return {
+    db,
+    app,
+    canceled,
+    ownerId: owner.id,
+    terminalControl,
+    failLaunchNames,
+    accountFailLaunchNames,
+    workflowId,
+  }
 }
 
 function pipelineFailedBody(uuid: string): { body: string; headers: Record<string, string> } {
@@ -530,6 +547,60 @@ describeEachProvider('RFC-257 T14 · Webhook 全链路（双引擎）', (harness
           .where(eq(webhookTriggerFires.deliveryId, closeDeliveryId)),
       ).toHaveLength(0)
       expect(await readTaskFixtures(h.db)).toHaveLength(1)
+      await h.terminalControl.stop()
+    })
+
+    // RFC-721: a protected launch that fails on the owner's account (no commit email) records the account error's own
+    // code in the launch guard — the code HTTP answers for it — where it recorded the generic `launch-failed` before
+    // (RFC-294 design §4.4, review F7). The fire row keeps `launch-failed` and the message.
+    test('RFC-721 a protected PR launch failing on the account records the account code in its guard', async () => {
+      const h = await seedFixture(harness)
+      const { webhookEndpoints, webhookTriggers, webhookTriggerFires, webhookMrLaunchGuards } =
+        tablesOf(h.db)
+      await h.db
+        .update(webhookEndpoints)
+        .set({ provider: 'github' })
+        .where(eq(webhookEndpoints.id, 'ep-1'))
+      await h.db
+        .update(webhookTriggers)
+        .set({
+          eventTypes: JSON.stringify(['mr_opened']),
+          ignoreUsernames: '[]',
+          cancelOnMrTerminal: true,
+        })
+        .where(eq(webhookTriggers.id, 'tr-1'))
+      h.accountFailLaunchNames.add('*')
+      const opened = githubPullRequestBody('guid-open-account', 'opened')
+      const response = await h.app.request('/webhooks/github/aw_whk_e2e', {
+        method: 'POST',
+        headers: opened.headers,
+        body: opened.body,
+      })
+      expect(response.status).toBe(200)
+      const { deliveryId } = (await response.json()) as { deliveryId: string }
+      const fire = await waitFor(async () => {
+        const row = (
+          await h.db
+            .select()
+            .from(webhookTriggerFires)
+            .where(eq(webhookTriggerFires.deliveryId, deliveryId))
+        )[0]
+        return row ?? null
+      })
+      expect([fire.outcome, fire.error]).toEqual([
+        'launch-failed',
+        'configure an account email before creating a task',
+      ])
+      const guard = await waitFor(async () => {
+        const row = (
+          await h.db
+            .select({ status: webhookMrLaunchGuards.status, error: webhookMrLaunchGuards.error })
+            .from(webhookMrLaunchGuards)
+            .where(eq(webhookMrLaunchGuards.deliveryId, deliveryId))
+        )[0]
+        return row?.status === 'failed' ? row : null
+      })
+      expect(guard).toEqual({ status: 'failed', error: 'git-identity-email-missing' })
       await h.terminalControl.stop()
     })
 

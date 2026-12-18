@@ -52,7 +52,6 @@ import {
 } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { defineQueryOperation } from '@/platform/operations/definitions'
 import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
-import { IllegalNodeRunTransition } from '@agent-workflow/shared'
 import { z } from 'zod'
 import {
   censusOfTree,
@@ -422,6 +421,14 @@ describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen 
       // RFC-715: three restore codes left with the legacy pending markers and coordinator (restore-already-pending,
       // postgresql-restore-generation-mismatch, postgresql-restore-operation-mismatch); 1140 → 1137.
       // RFC-718: + backup-archive-damaged (the hosted verify's damaged archive, 409); 1137 → 1138.
+      // RFC-721: identity-access's account error joined the family (its kind is the category, the status unchanged), so its
+      // construction sites count now (the census reads `new UserAccessError`; the two aliased `AccessError` sites of
+      // createManagedUser.ts stay invisible to it, as before): the five codes they share with other domain errors grow (identity-not-found 404
+      // 1 → 3, provider-config-changed 409 1 → 2, system-user-immutable 422 1 → 2, user-not-found 404 4 → 10,
+      // username-taken 409 2 → 4; the account-only codes are not in the oracle); task-execution's translation of the
+      // state machine's refusal adds illegal-node-run-transition 422 × 1 (the 409 × 2 of setNodeRunStatusTx stay); the
+      // two deleted route mappers take their eight forwarding sites (dynamic ConflictError / NotFoundError / ValidationError
+      // `error.code` 4 → 2, 4 → 2, 9 → 7, ForbiddenError `error.code` 2 → gone). Code count unchanged.
       expect(Object.keys(frozen.codes).length).toBe(1138)
     },
     WHOLE_TREE_CENSUS_TIMEOUT_MS,
@@ -530,8 +537,13 @@ describe('AC-4: cross-boundary formats and the rendered wire are unchanged', () 
         500,
         { ok: false, code: 'internal-error', message: 'internal server error' },
       ],
+      // RFC-721: the shared state machine's refusal reaches the handler as task-execution's translation (a validation
+      // error with the same code and message); the handler has no special case for it any more.
       [
-        new IllegalNodeRunTransition('done', 'mark-running'),
+        new ValidationError(
+          'illegal-node-run-transition',
+          "illegal node_run transition: from='done' via event='mark-running'",
+        ),
         422,
         {
           ok: false,

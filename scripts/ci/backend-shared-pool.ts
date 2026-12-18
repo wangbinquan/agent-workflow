@@ -3,7 +3,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 // Locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
 
-/** Pure read-only core backend tests (837 files). */
+/** Pure read-only core backend tests (836 files). */
 export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/agent-multi-grep-guard.test.ts',
   'packages/backend/tests/architecture/rfc294-design-parity.test.ts',
@@ -224,7 +224,6 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/parse-bool-query.test.ts',
   'packages/backend/tests/password-hash.test.ts',
   'packages/backend/tests/platform-background-definitions.test.ts',
-  'packages/backend/tests/platform-public-error.test.ts',
   'packages/backend/tests/process-node-concurrency.test.ts',
   'packages/backend/tests/protocol.test.ts',
   'packages/backend/tests/provenance-incident-replay.test.ts',
@@ -1563,7 +1562,7 @@ export const SQLITE_INMEMORY_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc683-clarify-answer-chain-application-boundary.test.ts',
 ] as const)
 
-/** AST-verified SQLite / dual-engine application batch pool (1449 files). */
+/** AST-verified SQLite / dual-engine application batch pool (1451 files). */
 export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/admin-only-gate.test.ts',
   'packages/backend/tests/agent-depends-on-cascade-guard.test.ts',
@@ -1599,6 +1598,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
   'packages/backend/tests/architecture/rfc395-v2-coverage.test.ts',
   'packages/backend/tests/architecture/rfc624-migration-reference-guard.test.ts',
+  'packages/backend/tests/architecture/rfc721-single-error-family-boundary.test.ts',
   'packages/backend/tests/auth-routes.test.ts',
   'packages/backend/tests/auth-self-service-idor.test.ts',
   'packages/backend/tests/auth-token.test.ts',
@@ -2880,6 +2880,7 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc719-platform-vocabulary-identity.test.ts',
   'packages/backend/tests/rfc720-employee-case-members-behaviour.test.ts',
   'packages/backend/tests/rfc720-employee-case-membership-use-case.test.ts',
+  'packages/backend/tests/rfc721-single-error-family-behaviour.test.ts',
   'packages/backend/tests/routes-clarify.test.ts',
   'packages/backend/tests/routes-cross-clarify.test.ts',
   'packages/backend/tests/routes-inventory.test.ts',
@@ -3016,9 +3017,10 @@ export const SQLITE_APP_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/zod4-contracts.test.ts',
 ] as const)
 
-/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (80 files). */
+/** Subset of SQLITE_APP_BATCH_POOL_FILES reading the shared TS/file corpus (81 files). */
 export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
+  'packages/backend/tests/architecture/rfc721-single-error-family-boundary.test.ts',
   'packages/backend/tests/rfc305-architecture-lock.test.ts',
   'packages/backend/tests/rfc331-task-execution-topology.test.ts',
   'packages/backend/tests/rfc346-system-operations-contracts.test.ts',
@@ -3100,7 +3102,7 @@ export const SQLITE_APP_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc690-ci-zero-loss-consolidation.test.ts',
 ] as const)
 
-/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (645 files). */
+/** AST-verified zero-PG subset of SQLITE_INMEMORY ∪ SQLITE_APP (646 files). */
 export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/api-contract-coverage.test.ts',
   'packages/backend/tests/api-contract.test.ts',
@@ -3120,6 +3122,7 @@ export const PURE_SQLITE_UNIT_BATCH_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-v1-frozen-source.test.ts',
   'packages/backend/tests/architecture/rfc395-v2-coverage.test.ts',
   'packages/backend/tests/architecture/rfc624-migration-reference-guard.test.ts',
+  'packages/backend/tests/architecture/rfc721-single-error-family-boundary.test.ts',
   'packages/backend/tests/auth-token.test.ts',
   'packages/backend/tests/auto-upgrade-quiet-notice.test.ts',
   'packages/backend/tests/call-graph-worktree.test.ts',

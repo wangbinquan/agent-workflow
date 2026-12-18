@@ -5,7 +5,8 @@
 // the three directories S21 named, where platform must keep mechanism only, and moves out what was there (the API docs'
 // `tasks` row and REST example, the WebSocket revocation reasons, development-automation's inbound files living in
 // `infrastructure/`, the cross-owner `collaboration.*` compatibility ids). This guard locks five things:
-// ① vocabulary (AST, exactly the files of `platform/operations`, `platform/websocket`, `platform/mcp`): no code literal
+// ① vocabulary (AST, exactly the files of `platform/operations`, `platform/websocket`, `platform/mcp` and, since RFC-721,
+//    `platform/http` and `platform/errors`): no code literal
 //    (string literals and template parts — so literal types and quoted object keys — import specifiers excluded) and
 //    no declared name (variables, functions, classes, interfaces, type aliases, enums and their members, properties,
 //    object keys, methods, parameters, binding names) holds a word of the hand-written vocabulary below, an owner's
@@ -23,8 +24,14 @@
 //    identity oracle checks the composed catalog against the same registry at runtime.
 // ⑤ negative and neutral fixtures for ①–④.
 //
-// Coverage (C12): ① reads exactly the 20 files of the three directories (exact witness below); ③④ scan every source
+// Coverage (C12): ① reads exactly the 37 files of the five directories (exact witness below); ③④ scan every source
 // file of `packages/backend/src` (corpus floor 3000).
+//
+// RFC-721 (RFC-294 W9-C2 step 1, exit gate G1) extends ① to `platform/http` and `platform/errors`: S21 handed their five
+// business leftovers to W9-C2 (the task mount exemption, the multipart launch parser and its `task-multipart-*` codes,
+// the node-run transition refusal and the account error special cases, the stale helper's resource union, the
+// quarantined-skill error), and RFC-721 returned each to its owner. The vocabulary gains `user access` (identity-access's
+// account error and its kinds were the handler's and the pipeline's special case; no resource kind spells it).
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -36,7 +43,7 @@ import { prefixOwnerProblems } from './operationIdPrefixes'
 const REPO = resolve(import.meta.dir, '..', '..', '..', '..')
 const SRC = 'packages/backend/src/'
 
-/** The three directories S21 named, file by file (a new file must be added here, and so be read). */
+/** The three directories S21 named and the two RFC-721 added, file by file (a new file must be added here, and so be read). */
 const SCOPE: Readonly<Record<string, readonly string[]>> = {
   'platform/operations': [
     'apiDocs',
@@ -64,6 +71,23 @@ const SCOPE: Readonly<Record<string, readonly string[]>> = {
     'tools',
     'watch',
   ],
+  // RFC-721: the error contract's two directories.
+  'platform/http': [
+    'deleteConfirm',
+    'deleteSnapshot',
+    'errorResponse',
+    'errorStatus',
+    'executionAvailability',
+    'jsonDocument',
+    'operationRoute',
+    'plantuml',
+    'publicOrigin',
+    'requestParsing',
+    'requestPrincipal',
+    'routeRegistry',
+    'verifiedBodyLimit',
+  ],
+  'platform/errors': ['databaseMaintenance', 'domainErrors', 'errorCategory', 'publicError'],
 }
 const SCOPE_FILES = Object.entries(SCOPE).flatMap(([dir, names]) =>
   names.map((name) => `${SRC}${dir}/${name}.ts`),
@@ -121,6 +145,9 @@ export const VOCABULARY: readonly string[] = [
   'intents',
   'webhook',
   'webhooks',
+  // RFC-721: identity-access's account error (`UserAccessError`, its kind set) — the special case the handler and the
+  // operation pipeline carried.
+  'user access',
 ]
 /** The revocation labels the owners define (identity-access's four, resource-catalog's, collaboration's) and the three
  * labels RFC-719 deleted because nothing produced them. Exact match. */
@@ -272,8 +299,8 @@ const unitAt = (path: string): SourceUnit => {
   return unit
 }
 
-describe('RFC-719 ① the three platform directories hold mechanism only', () => {
-  test('corpus: every backend source file; the three directories are exactly the listed 20 files', () => {
+describe('RFC-719 ① the five platform directories hold mechanism only', () => {
+  test('corpus: every backend source file; the five directories are exactly the listed 37 files', () => {
     expect(units.length).toBeGreaterThanOrEqual(3000)
     for (const dir of Object.keys(SCOPE))
       expect([
@@ -283,6 +310,7 @@ describe('RFC-719 ① the three platform directories hold mechanism only', () =>
           .map((unit) => unit.path)
           .sort(),
       ]).toEqual([dir, SCOPE_FILES.filter((path) => path.startsWith(`${SRC}${dir}/`)).sort()])
+    expect(SCOPE_FILES.length).toBe(37)
   })
 
   test('no vocabulary word, owner reason or business /api/ path in a code literal or a declared name', () => {
@@ -594,6 +622,17 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
       // `memory` alone is the resource kind; only the `in-memory` spelling is a mechanism word.
       "const kind = 'memory'",
       'const memoryStore = new Map()',
+      // RFC-721: the five business leftovers of `platform/http` / `platform/errors`, as they were spelled.
+      "if (!(err instanceof Error) || err.name !== 'UserAccessError') return false",
+      'function isUserAccessError(err: unknown) {}',
+      "const USER_ACCESS_KINDS = new Set(['validation'])",
+      "return err.code === 'illegal-node-run-transition'",
+      'function isIllegalNodeRunTransition(err: unknown) {}',
+      "throw new ValidationError('task-multipart-invalid', m)",
+      "export const EXEMPT_MOUNTS = new Set(['*', '/api/mcp', '/api/tasks/:id'])",
+      "function f(resource: 'agent' | 'repo_group') {}",
+      'export class SkillQuarantinedError extends DomainError {}',
+      "super('skill-quarantined', m, 'conflict')",
     ]
     for (const text of leaks)
       expect([
@@ -619,6 +658,13 @@ describe('RFC-719 ⑤ the predicates catch forged violations and stay quiet on n
       'class InMemoryRegistry {}',
       'const IN_MEMORY_LIMIT = 64',
       "const label = 'in memory'",
+      // RFC-721: the error contract's mechanism stays quiet.
+      'if (err instanceof DomainError) return c.json(err.toPayload(), httpStatusOf(err))',
+      "const fallback = { ok: false, code: 'internal-error', message: 'internal server error' }",
+      "const FOREIGN_KIND_CATEGORIES = new Set(['conflict', 'not-found'])",
+      'export function staleConflictError(resource: string, message: string) {}',
+      "registerRouteMiddleware(app, path, handler, { exactPathReason: 'a gate, not an endpoint' })",
+      "const accessDenied = 'forbidden'",
     ]
     for (const text of neutral)
       expect([text, vocabularyFindings([fabricated('platform/websocket/x.ts', text)])]).toEqual([

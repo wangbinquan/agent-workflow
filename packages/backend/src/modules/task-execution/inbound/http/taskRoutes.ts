@@ -165,15 +165,26 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
   // RFC-036 visibility gate. All /api/tasks/:id/... reads require the actor
   // to be admin, owner, or a task_collaborators member. Mounted as middleware
   // so each downstream handler can assume the task is visible.
-  registerRouteMiddleware(app, '/api/tasks/:id', async (c, next) => {
-    // POST /api/tasks does not have :id; skip in that case.
-    if (!c.req.param('id')) {
+  registerRouteMiddleware(
+    app,
+    '/api/tasks/:id',
+    async (c, next) => {
+      // POST /api/tasks does not have :id; skip in that case.
+      if (!c.req.param('id')) {
+        await next()
+        return
+      }
+      await operations.assertVisible(requestPrincipalOf<Actor>(c), c.req.param('id'))
       await next()
-      return
-    }
-    await operations.assertVisible(requestPrincipalOf<Actor>(c), c.req.param('id'))
-    await next()
-  })
+    },
+    {
+      // RFC-721 (RFC-317 T53's former EXEMPT_MOUNTS entry): the exact-path half of the visibility gate. It handles no
+      // request; it decides before next() whether the task is visible to the actor. The endpoints at this path declare
+      // their own GET / PATCH / DELETE.
+      exactPathReason:
+        'task visibility gate: decides before next() whether the task is visible; the endpoints at this path declare themselves',
+    },
+  )
   registerRouteMiddleware(app, '/api/tasks/:id/*', async (c, next) => {
     await operations.assertVisible(requestPrincipalOf<Actor>(c), c.req.param('id'))
     await next()

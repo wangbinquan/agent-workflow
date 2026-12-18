@@ -26,7 +26,10 @@ import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/embed'
 import { mountMcpTransport } from '@/platform/mcp/server'
 import { registerMcpToolSurface, type McpToolSurface } from '@/platform/mcp/tools'
 import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'
-import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
+import {
+  createBoundOperationInvoker,
+  declaredExactPathMiddleware,
+} from '@/platform/operations/boundOperationInvoker'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.
 import {
   mountBackupRoutes,
@@ -880,6 +883,8 @@ export function createComposedApp(deps: ComposedAppDeps): Hono {
 
       assertRouteMetaCoverage(
         app.routes.map((route) => ({ method: route.method, path: route.path })),
+        // RFC-721: the exact-path middleware mounts their owners declared on this application.
+        declaredExactPathMiddleware(app),
       )
       assertOperationCatalogClosed()
     },

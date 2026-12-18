@@ -499,13 +499,14 @@ describe('RFC-682 ② layering', () => {
       expect(layeringFindings(rel, read(rel))).toEqual([])
       expect([rel, typeMentions(rel, read(rel))]).toEqual([rel, []])
     }
-    // Negative controls: the multipart parser, an infrastructure type, a value import of the required ports, the
-    // archive reader.
+    // Negative controls: the multipart parser (its RFC-445 location and, since RFC-721, task-execution's inbound one), an
+    // infrastructure type, a value import of the required ports, the archive reader.
     expect(
       layeringFindings(
         QUERIES,
         [
           `import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'`,
+          `import { parseMultipartLaunch as p } from '../../inbound/http/multipartLaunch'`,
           `import type { TaskReadRow } from '../../infrastructure/taskRepositorySql'`,
           `import { x } from '../../composition/required-ports'`,
           `import { readArchivedEvents } from '@/platform/background/eventsArchiveReader'`,
@@ -514,6 +515,7 @@ describe('RFC-682 ② layering', () => {
       ),
     ).toEqual([
       `${QUERIES} -> platform/http/multipartLaunch`,
+      `${QUERIES} -> ${TE}inbound/http/multipartLaunch`,
       `${QUERIES} -> ${TE}infrastructure/taskRepositorySql`,
       `${QUERIES} -> ${REQUIRED}`,
       `${QUERIES} -> platform/background/eventsArchiveReader`,

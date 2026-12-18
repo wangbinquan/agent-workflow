@@ -54,7 +54,9 @@ async function withIdentity<T>(
   try {
     return await run(runtime)
   } catch (error) {
-    // 与 HTTP 适配器相同的错误投影；领域判定由生产命令执行。
+    // 夹具自己的错误投影：把账号错误换成同码、同消息、同 details 的 DomainError 子类，供按子类断言的既有用例使用。
+    // 领域判定由生产命令执行。RFC-721 之后生产不再做这一步（`UserAccessError` 本身就是 DomainError，HTTP 与 MCP
+    // 按类别回答同一状态与响应体），所以这里不是在复刻 HTTP 适配器。
     if (!(error instanceof UserAccessError)) throw error
     switch (error.kind) {
       case 'conflict':

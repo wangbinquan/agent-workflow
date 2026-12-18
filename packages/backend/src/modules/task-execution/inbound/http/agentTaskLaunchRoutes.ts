@@ -16,7 +16,7 @@ import type { AgentCatalogResource } from '@/modules/resource-catalog/public/typ
 import { registerRoute } from '@/platform/http/routeRegistry'
 // RFC-243 T2: agent launches go through the unified executor facade — this
 // route must not call startAgentTask directly (source-text lock).
-import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
+import { parseMultipartLaunch } from './multipartLaunch'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   AgentRouteTaskLaunchOperations,
@@ -80,7 +80,7 @@ export function mountAgentTaskLaunchRoutes(
       const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisibleAgent(actor, c.req.param('id'))
       // RFC-218: path<ext> input ports bind files via multipart — same parser
-      // family as POST /api/tasks (platform/http/multipartLaunch). JSON stays the
+      // family as POST /api/tasks (inbound/http/multipartLaunch). JSON stays the
       // only shape for text-port / zero-port launches.
       const ct = c.req.header('content-type') ?? ''
       let body: unknown

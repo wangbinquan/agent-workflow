@@ -9,7 +9,6 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 
 import {
   isTerminalNodeRunStatus,
-  nextNodeRunStatus,
   type NodeRunStatus,
   type NodeRunTransitionEvent,
 } from '@agent-workflow/shared'
@@ -26,6 +25,7 @@ import {
 } from '@/platform/persistence/nodeRunLifecycleCore'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { NodeRunLifecycleWrite as NodeRunStatusUpdateExtra } from '../application/ports/nodeRunWrites'
+import { nodeRunTransitionTarget } from '../domain/nodeRunTransitionRefusal'
 import { compareAndWriteNodeRunInTx, nodeRunTableWrite } from './nodeRunWriteProtocol'
 
 export interface SetNodeRunStatusTxInput {
@@ -109,13 +109,13 @@ export async function setNodeRunStatusTx(
   return { from, to: args.to }
 }
 
-/** 按具名事件走共享转移表（`nextNodeRunStatus`）的事务内 CAS。 */
+/** 按具名事件走共享转移表（`nextNodeRunStatus`，RFC-721：非法事件经 `nodeRunTransitionTarget` 转成校验错误）的事务内 CAS。 */
 export async function transitionNodeRunStatusTx(
   args: TransitionNodeRunStatusTxInput,
 ): Promise<{ from: NodeRunStatus; to: NodeRunStatus }> {
   const row = await currentRow(args.tx, args.nodeRunId)
   const from = row.status
-  const to = nextNodeRunStatus(from, args.event)
+  const to = nodeRunTransitionTarget(from, args.event)
   assertNodeRunSourceTerminationAdmission(row.taskId, row.sourceTerminationFence, to)
   await writeStatus(args.tx, args.nodeRunId, from, to, args.extra, args.event.kind)
   return { from, to }

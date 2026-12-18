@@ -24,7 +24,7 @@ export class OperationContractViolation extends Error {
  * The public code an error is checked against a descriptor's `publicErrors` with.
  * RFC-662: a domain error's category gives it; before RFC-662 its HTTP status
  * did (403 / 404 / 409 / 410 / 422 / 503), and this table keeps that result for
- * every category. identity-access's `UserAccessError.kind` is a category too.
+ * every category.
  */
 const PUBLIC_CODE_BY_CATEGORY: Readonly<Partial<Record<AppErrorCategory, PublicErrorCode>>> =
   Object.freeze({
@@ -37,7 +37,13 @@ const PUBLIC_CODE_BY_CATEGORY: Readonly<Partial<Record<AppErrorCategory, PublicE
     unavailable: 'unavailable',
   })
 
-const USER_ACCESS_KINDS: ReadonlySet<unknown> = new Set([
+/**
+ * A foreign error (not a domain error) whose free-form `kind` happens to be one of these four category names is
+ * classified by it rather than by its status. RFC-721: the account error that introduced the rule is a domain error now;
+ * the rule stays for the outbound client error that also carries a `kind` (`CrewStationApiError`, whose `kind` is the
+ * remote body's `error` field), so its classification does not move.
+ */
+const FOREIGN_KIND_CATEGORIES: ReadonlySet<unknown> = new Set([
   'conflict',
   'forbidden',
   'not-found',
@@ -73,7 +79,7 @@ function declaredErrorCode(error: unknown): PublicErrorCode {
     return PUBLIC_CODE_BY_CATEGORY[error.category] ?? 'internal-error'
   if (error !== null && typeof error === 'object') {
     const candidate = error as { readonly kind?: unknown; readonly status?: unknown }
-    if (USER_ACCESS_KINDS.has(candidate.kind))
+    if (FOREIGN_KIND_CATEGORIES.has(candidate.kind))
       return PUBLIC_CODE_BY_CATEGORY[candidate.kind as AppErrorCategory] ?? 'internal-error'
     return foreignStatusCode(candidate.status)
   }

@@ -93,6 +93,14 @@ function offeredNames(path: string, text: string): string[] {
     .sort()
 }
 
+/**
+ * RFC-721: the multipart launch parser left `platform/http` for task-execution's own inbound layer; the agent launch
+ * binding takes it as an inbound sibling (an inbound helper of the same module, not a layer leak). Exactly this file.
+ */
+const OWN_INBOUND_HELPERS: Readonly<Record<string, readonly string[]>> = {
+  'task-execution': ['modules/task-execution/inbound/http/multipartLaunch'],
+}
+
 /** Module imports of a binding of module `owner` (a path below `src`) that break ②, as `<specifier> (<why>)`. */
 function bindingLeaks(
   owner: string,
@@ -113,6 +121,7 @@ function bindingLeaks(
     if (specifier.startsWith('.')) {
       const target = slash(relative(SRC, resolve(dirname(join(SRC, path)), specifier)))
       if (
+        !(OWN_INBOUND_HELPERS[owner] ?? []).includes(target.replace(/\.ts$/, '')) &&
         !target.startsWith(`modules/${owner}/application/`) &&
         !target.startsWith(`modules/${owner}/domain/`) &&
         !target.startsWith(`modules/${owner}/public/`)
@@ -201,6 +210,18 @@ describe('RFC-589 —— 四个绑定只取本模块与登记过的入口', () =
       ),
     ).toEqual([
       '@/modules/resource-catalog/application/agents/agentQueries (an unlisted module entry, or this module outside public)',
+    ])
+    // RFC-721: the parser sibling is allowed; any other inbound sibling is still a leak.
+    expect(
+      bindingLeaks(
+        'task-execution',
+        LAUNCH_ENTRIES,
+        `${AGENT_LAUNCH}.ts`,
+        "import { parseMultipartLaunch } from './multipartLaunch'\n" +
+          "import { mountTaskRoutes } from './taskRoutes'\n",
+      ),
+    ).toEqual([
+      "./taskRoutes (relative import outside this module's application / domain / public)",
     ])
   })
 })

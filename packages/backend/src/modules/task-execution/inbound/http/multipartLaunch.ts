@@ -4,10 +4,12 @@
 // SAME parsing / field grammar as the workflow route (`POST /api/tasks`)
 // instead of a second copy (dedup principle).
 //
-// RFC-445: the envelope is HTTP transport shared by both launch entries, so it
-// lives in platform/http. The defs-aware steps that follow it (membership check
-// before buffering, upload declaration extraction, limits, cleanup decoration)
-// belong to task-execution.
+// RFC-445: the envelope is HTTP transport shared by both launch entries. RFC-721
+// (RFC-294 W9-C2 step 1): both entries are task-execution's, and so are the
+// five `task-multipart-*` codes, so it lives in task-execution's inbound layer
+// (it was in platform/http, which keeps no business vocabulary). The defs-aware
+// steps that follow it (membership check before buffering, upload declaration
+// extraction, limits, cleanup decoration) are task-execution's application.
 //
 //   • parseMultipartLaunch — form → { payloadJson, parts } (payload field +
 //     `files[<key>][]` grammar; defs-agnostic).

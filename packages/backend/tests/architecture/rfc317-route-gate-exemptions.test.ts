@@ -15,9 +15,12 @@
 //     通配挂载（`/api/*`、`/api/tasks/:id/*`）仍视为中间件，因为通配段本身就是
 //     「我拦一片，不是我处理某个资源」的结构性表达。
 //   · `EXEMPT_MOUNTS` 导出并在这里**冻结**：涨它变成一次有署名的编辑。
+// RFC-721（RFC-294 W9-C2 第一步）：名单只剩 platform 自己的两条（`*`、`/api/mcp`）；任务可见性过滤那条精确路径挂载
+// 由 task-execution 经 `registerRouteMiddleware(…, { exactPathReason })` 带理由声明，运行期核对按 owner 的声明放行。
 
 import { describe, expect, test } from 'bun:test'
 import { EXEMPT_MOUNTS, allRouteMeta } from '@/platform/http/routeRegistry'
+import { declaredExactPathMiddleware } from '@/platform/operations/boundOperationInvoker'
 import { buildContractHarness } from '../contracts/harness'
 
 describe('RFC-317 T53 —— 路由门豁免被冻结', () => {
@@ -26,13 +29,13 @@ describe('RFC-317 T53 —— 路由门豁免被冻结', () => {
       [...EXEMPT_MOUNTS].sort(),
       'EXEMPT_MOUNTS 变了——每一条都是「这条路由不必声明权限」的例外，' +
         '加一条等于在启动自检上开一个洞，必须在 review 里说清为什么',
-    ).toEqual(['*', '/api/mcp', '/api/tasks/:id'].sort())
+    ).toEqual(['*', '/api/mcp'].sort())
   })
 
   test('每条豁免都有理由写在源码里（判据是 registry.ts 的注释密度，不是这里的清单）', () => {
     // 只锁数量不锁理由，等于允许有人加一行空豁免。这里不解析注释（正则判注释是另一个
-    // 坑），改为要求名单**足够小**——三条是「小到每条都会被 review 逐条读」的量级。
-    expect(EXEMPT_MOUNTS.size).toBeLessThanOrEqual(3)
+    // 坑），改为要求名单**足够小**——两条（RFC-721 起只剩 platform 自己的挂载）是「小到每条都会被 review 逐条读」的量级。
+    expect(EXEMPT_MOUNTS.size).toBeLessThanOrEqual(2)
   })
 })
 
@@ -43,11 +46,15 @@ describe('RFC-317 T53 —— /api 下的 ALL 挂载不再被动词豁免', () =>
     // 记录的挂载表，问它就等于问框架「你到底挂了什么」。
     const harness = await buildContractHarness()
     const declared = new Set(allRouteMeta().map((meta) => `${meta.method} ${meta.path}`))
+    const ownerDeclared = new Set(
+      declaredExactPathMiddleware(harness.app).map((mount) => mount.path),
+    )
     const offenders = harness.app.routes
       .filter((route) => route.method.toUpperCase() === 'ALL')
       .filter((route) => route.path.startsWith('/api/') || route.path === '/api')
       .filter((route) => !route.path.endsWith('*'))
       .filter((route) => !EXEMPT_MOUNTS.has(route.path))
+      .filter((route) => !ownerDeclared.has(route.path))
       .filter((route) => !declared.has(`ALL ${route.path}`))
       .map((route) => `ALL ${route.path}`)
       .sort()

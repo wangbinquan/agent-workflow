@@ -64,10 +64,13 @@ const FILE_LINE_ALLOWLIST = new Set<string>([
   'modules/collaboration/inbound/mcp/gateTools.ts:questionSetKey: clarifyQuestionSetKey((detail as ClarifyRound).questions),',
   // (RFC-099: the tasks.ts assignments PATCH handler that carried the same
   // cast was removed along with the node-assignment mechanism.)
-  // (RFC-218: the multipart FormData-entries cast moved out of routes/tasks.ts
-  // into the shared launch parser (RFC-445: platform/http/multipartLaunch.ts)
-  // when it was extracted for the agent launch route to share — no cast
-  // remains in routes/*.ts for it.)
+  // RFC-218 moved the multipart FormData-entries cast out of routes/tasks.ts
+  // into the shared launch parser (RFC-445: platform/http/multipartLaunch.ts).
+  // RFC-721 returned the parser to its owner, task-execution's inbound/http,
+  // which this scan reads: bun's FormData typing narrows entries to
+  // [string, string] while a part may be a File (reason beside the cast); the
+  // parser narrows each value with `typeof value === 'string'` right after.
+  'modules/task-execution/inbound/http/multipartLaunch.ts:const entries = form.entries() as unknown as Iterable<[string, string | File]>',
   // (RFC-066 PR-A: the legacy `tasks.ts:repoPath: startInput.repoPath as
   // string,` entry was retired when the multipart handler was refactored
   // to narrow via an explicit `if (!multipartRepoPath) throw …` guard;

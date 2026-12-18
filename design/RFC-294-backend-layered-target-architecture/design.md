@@ -453,8 +453,13 @@ domain 根据输入和事实推导允许的迁移、重跑与选择策略。事�
 
 ### 4.4 错误
 
-- domain / application 错误不携带 HTTP status；唯一的 public 映射是 `platform/errors/publicError.ts` 的
-  `toPublicError` / `PublicErrorDTO`，由 HTTP / MCP / WS 映射转换 transport status。
+- domain / application 错误不携带 HTTP status；错误只有 `DomainError` 一族（`platform/errors/domainErrors.ts`），各 owner 的错误类型继承它、
+  外来错误由 owner 在相接处转译（RFC-721：identity-access 的账号错误入族，task-execution 转译共享状态机的非法迁移）。public 映射只有
+  “类别 → 状态”一张表（`platform/http/errorStatus.ts`），REST 与 MCP 两个入站适配器经 `platform/http/errorResponse.ts` 按它换算；
+  操作描述符声明的公开码（`platform/errors/publicError.ts` 的 `PublicErrorCode`）由 `platform/operations/invoke.ts` 按类别核对。
+  （2026-12-18 就地改写，plan §0 第 12 条：原文“唯一的 public 映射是 `platform/errors/publicError.ts` 的 `toPublicError` /
+  `PublicErrorDTO`，由 HTTP / MCP / WS 映射转换 transport status” → 新文如上；理由：`toPublicError` 没有生产调用方，WS 不按类别换算状态；
+  RFC：[RFC-721](../RFC-721-single-error-family/design.md) §0 第 8 条。）
 - 错误带传输无关的类别（`platform/errors/errorCategory.ts`，RFC-662）；“类别 → HTTP 状态”只有 `platform/http/errorStatus.ts` 一张表，
   入站适配器与跨进程格式经它换算（2026-12-09 对账 R29 补句）。
 - 现有错误码保持兼容；迁移不是重命名错误码的授权。两套实现对同一输入给出不同错误码属于缺陷（review F7）。

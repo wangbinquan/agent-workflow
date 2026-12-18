@@ -18,7 +18,10 @@ import {
   transitionNodeRunStatus,
 } from '@/modules/task-execution/infrastructure/taskLifecycle'
 import { setNodeRunStatus } from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { IllegalNodeRunTransition } from '@agent-workflow/shared'
+// RFC-721: the shared state machine's `IllegalNodeRunTransition` is translated by task-execution's domain into
+// `ValidationError('illegal-node-run-transition', <same message>)` at both call sites, so a refusal read through these
+// helpers is that validation error (the HTTP answer, 422 with the same body, is unchanged).
+import { ValidationError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { httpStatusOf } from '@/platform/http/errorStatus'
@@ -114,7 +117,7 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     expect(after.startedAt).toBe(12345)
   })
 
-  test('transitionNodeRunStatus: illegal event from done throws IllegalNodeRunTransition (terminal)', async () => {
+  test('transitionNodeRunStatus: illegal event from done is refused as illegal-node-run-transition (terminal)', async () => {
     const id = await seedRun(h.db, h.taskId, 'done')
     let err: unknown = null
     try {
@@ -126,14 +129,15 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     } catch (e) {
       err = e
     }
-    expect(err instanceof IllegalNodeRunTransition).toBe(true)
+    expect(err).toBeInstanceOf(ValidationError)
+    expect((err as ValidationError).code).toBe('illegal-node-run-transition')
     const { nodeRuns } = tablesOf(h.db)
     // Row still done.
     const after = (await h.db.select().from(nodeRuns).where(eq(nodeRuns.id, id)))[0]!
     expect(after.status).toBe('done')
   })
 
-  test('transitionNodeRunStatus: illegal event from pending → approve-review throws IllegalNodeRunTransition', async () => {
+  test('transitionNodeRunStatus: illegal event from pending → approve-review is refused as illegal-node-run-transition', async () => {
     const id = await seedRun(h.db, h.taskId, 'pending')
     let err: unknown = null
     try {
@@ -145,7 +149,8 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     } catch (e) {
       err = e
     }
-    expect(err instanceof IllegalNodeRunTransition).toBe(true)
+    expect(err).toBeInstanceOf(ValidationError)
+    expect((err as ValidationError).code).toBe('illegal-node-run-transition')
   })
 
   test('transitionNodeRunStatus: race — second concurrent transition throws ConcurrentNodeRunTransition', async () => {
@@ -176,7 +181,8 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
     } catch (e) {
       err = e
     }
-    expect(err instanceof IllegalNodeRunTransition).toBe(true)
+    expect(err).toBeInstanceOf(ValidationError)
+    expect((err as ValidationError).code).toBe('illegal-node-run-transition')
   })
 
   test('transitionNodeRunStatus: CAS lost race — status changes between select and update', async () => {

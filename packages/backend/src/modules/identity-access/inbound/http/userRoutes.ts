@@ -12,12 +12,7 @@ import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { AuthRuntime } from '../../application/authRuntime'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '@/platform/errors/domainErrors'
+import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type {
   DirectAuthorityBinding,
@@ -26,7 +21,6 @@ import type {
   AuthenticatedAuthoritySnapshot,
 } from '../../public/participants'
 import type { IdentityUserOperations } from '../../public/operations'
-import { UserAccessError } from '../../domain/userAccessError'
 
 interface UserRouteIdentityAccess {
   readonly contexts: DirectCommandContextFactory & DirectQueryContextFactory
@@ -66,7 +60,6 @@ export function mountUserRoutes(
     context: (c) =>
       queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
-    mapError: mapUserAccessError,
   })
 
   // RFC-099 — batch id → public-fields resolve for attribution chips
@@ -88,7 +81,6 @@ export function mountUserRoutes(
     context: (c) =>
       queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
-    mapError: mapUserAccessError,
   })
 
   // RFC-247 D8 / D16 / T27 — the `users:read` platform-wide token view.
@@ -134,7 +126,6 @@ export function mountUserRoutes(
     context: (c) =>
       queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
-    mapError: mapUserAccessError,
   })
 
   registerOperationRoute(app, {
@@ -151,7 +142,6 @@ export function mountUserRoutes(
       }
       return c.json(output)
     },
-    mapError: mapUserAccessError,
   })
 
   registerOperationRoute(app, {
@@ -175,7 +165,6 @@ export function mountUserRoutes(
     context: (c) =>
       commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output, 201),
-    mapError: mapUserAccessError,
   })
 
   registerOperationRoute(app, {
@@ -199,7 +188,6 @@ export function mountUserRoutes(
     context: (c) =>
       commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
-    mapError: mapUserAccessError,
   })
 
   registerOperationRoute(app, {
@@ -211,7 +199,6 @@ export function mountUserRoutes(
     context: (c) =>
       commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
-    mapError: mapUserAccessError,
   })
 
   registerOperationRoute(app, {
@@ -231,7 +218,6 @@ export function mountUserRoutes(
     context: (c) =>
       commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
-    mapError: mapUserAccessError,
   })
 }
 
@@ -247,20 +233,6 @@ function commandContext(factory: UserRouteIdentityAccess, actor: AuthenticatedAu
     factory.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
-}
-
-function mapUserAccessError(error: unknown): never {
-  if (!(error instanceof UserAccessError)) throw error
-  switch (error.kind) {
-    case 'conflict':
-      throw new ConflictError(error.code, error.message, error.details)
-    case 'forbidden':
-      throw new ForbiddenError(error.code, error.message, error.details)
-    case 'not-found':
-      throw new NotFoundError(error.code, error.message, error.details)
-    case 'validation':
-      throw new ValidationError(error.code, error.message, error.details)
-  }
 }
 
 function userPayloadValidationCode(

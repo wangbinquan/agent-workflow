@@ -1,7 +1,7 @@
 // RFC-445 — 启动 multipart 信封与恢复计数归 platform，上传兼容层退役（RFC-294 W4 B / D 第十一步）。
 //
 // 锁四件事：
-// ① 位置：`services/launchMultipart`、`services/upload` 不存在；信封在 `platform/http/multipartLaunch.ts`，其余上传助手按层在
+// ① 位置：`services/launchMultipart`、`services/upload` 不存在；信封在 `platform/http/multipartLaunch.ts`（RFC-721 起在 task-execution 的 `inbound/http/multipartLaunch.ts`），其余上传助手按层在
 //    task-execution（`domain/uploads`、`application/launchUploads`、`infrastructure/local/fileTaskLaunchConfiguration`）。
 // ② 引用：源码里没有任何文件 import 两个旧路径（census 的 AST 提取；别名与相对路径都认，带负对照）；`routes/agents.ts`、
 //    `modules/system-operations/inbound/http/healthRoutes.ts`（RFC-587 起）不 import `services/`。
@@ -22,7 +22,7 @@ import {
   bumpRecoveryCounter,
   recoveryCountersSnapshot,
 } from '@/platform/health/recoveryCounters'
-import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
+import { parseMultipartLaunch } from '@/modules/task-execution/inbound/http/multipartLaunch'
 import * as recovery from '@/modules/task-execution/application/recovery/recoveryEvents'
 import { DomainError, ValidationError } from '@/platform/errors/domainErrors'
 import { cachedSourceUnit, importEdges, repoTsFiles } from './architecture/census'
@@ -78,7 +78,7 @@ describe('RFC-445 —— 位置', () => {
   test('两个 legacy 文件不再存在，信封、上传助手与计数各在新位置', () => {
     for (const old of OLD_PATHS) expect(existsSync(join(SRC, `${old}.ts`))).toBe(false)
     for (const file of [
-      'platform/http/multipartLaunch.ts',
+      'modules/task-execution/inbound/http/multipartLaunch.ts',
       'platform/health/recoveryCounters.ts',
       'modules/task-execution/application/launchUploads.ts',
       'modules/task-execution/domain/uploads.ts',
@@ -99,7 +99,7 @@ describe('RFC-445 —— 引用', () => {
         const target = targetOf(path, specifier)
         if (target !== null && (OLD_PATHS as readonly string[]).includes(target))
           offenders.push(`${relative(SRC, path)} -> ${specifier}`)
-        if (target === 'platform/http/multipartLaunch') envelopeConsumers += 1
+        if (target === 'modules/task-execution/inbound/http/multipartLaunch') envelopeConsumers += 1
       }
     }
     expect(offenders).toEqual([])
@@ -120,7 +120,7 @@ describe('RFC-445 —— 引用', () => {
       // RFC-589: the agent launch (and its multipart parse) moved into task-execution's launch binding; the rest of
       // the agent binding moved into resource-catalog's inbound layer.
       'modules/task-execution/inbound/http/agentTaskLaunchRoutes.ts':
-        'platform/http/multipartLaunch',
+        'modules/task-execution/inbound/http/multipartLaunch',
       'modules/resource-catalog/inbound/http/agentRoutes.ts': 'platform/http/deleteSnapshot',
       // RFC-587: the health probes moved into system-operations' inbound layer.
       'modules/system-operations/inbound/http/healthRoutes.ts': COUNTERS,
@@ -183,7 +183,7 @@ describe('RFC-445 —— 恢复计数只有一份', () => {
   })
 })
 
-describe('RFC-445 —— 信封解析（platform/http/multipartLaunch）', () => {
+describe('RFC-445 —— 信封解析（task-execution inbound/http/multipartLaunch，RFC-721）', () => {
   test('payload 与 files[<key>][] 部件原样解析；未命名文件记为 upload.bin；不复制字节', async () => {
     const form = new FormData()
     form.set('payload', JSON.stringify({ workflowId: 'wf-1', inputs: { topic: 'orders' } }))

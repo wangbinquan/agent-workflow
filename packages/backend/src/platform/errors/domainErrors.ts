@@ -60,18 +60,10 @@ export class ConflictError extends DomainError {
  * details。收编六个历史方言码（skill/workflow/workgroup 的 version-conflict、
  * workflow/workgroup 的 copy-stale、repo-group-version-conflict；zip 导入
  * outcome 行的 skill-overwrite-stale 同码归一）。新的资源类冲突一律走这里，
- * 不再铸新方言码。
+ * 不再铸新方言码。RFC-721：`resource` 由调用方给出（资源种类是 owner 的词，platform 不列举）。
  */
 export function staleConflictError(
-  resource:
-    | 'agent'
-    | 'memory'
-    | 'skill'
-    | 'mcp'
-    | 'plugin'
-    | 'workflow'
-    | 'workgroup'
-    | 'repo_group',
+  resource: string,
   message: string,
   details?: Record<string, unknown>,
 ): ConflictError {
@@ -98,25 +90,6 @@ export class ForbiddenError extends DomainError {
   constructor(code: string = 'forbidden', message: string = 'forbidden', details?: unknown) {
     super(code, message, 'forbidden', details)
     this.name = 'ForbiddenError'
-  }
-}
-
-/**
- * RFC-170 T9 (§invariant④) — a managed skill whose snapshot did not verify this
- * boot (unverified or quarantined) must NOT be injected into a runtime spawn.
- * Thrown by the pre-spawn resolver / stageSkills terminal check; deliberately a
- * distinct, NON-swallowable type so the claude best-effort staging path re-raises
- * it (fail-closed) instead of silently continuing with a corrupt/missing skill.
- */
-export class SkillQuarantinedError extends DomainError {
-  constructor(skillName: string, details?: unknown) {
-    super(
-      'skill-quarantined',
-      `skill '${skillName}' is not available this boot (snapshot unverified or quarantined); it cannot be injected`,
-      'conflict',
-      details,
-    )
-    this.name = 'SkillQuarantinedError'
   }
 }
 

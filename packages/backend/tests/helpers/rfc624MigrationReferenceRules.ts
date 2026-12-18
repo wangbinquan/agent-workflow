@@ -254,7 +254,7 @@ export const RFC575_MOVED: ReadonlyArray<
       'ForbiddenError',
       'GoneError',
       'NotFoundError',
-      'SkillQuarantinedError',
+      // RFC-721: `SkillQuarantinedError` left for resource-catalog's domain (`domain/skillQuarantinedError.ts`).
       'UnauthorizedError',
       'ValidationError',
       'diagnosticTextOf',

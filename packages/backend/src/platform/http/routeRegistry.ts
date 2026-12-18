@@ -452,6 +452,16 @@ function observed(
   }
 }
 
+export interface RouteMiddlewareOptions {
+  /**
+   * RFC-721 (RFC-294 W9-C2 step 1): a middleware mounted on an exact `/api/` path is not an endpoint, but the startup
+   * coverage check cannot tell it from an `app.all` endpoint by its shape (`isUndeclaredApiAllMount`). Its owner declares
+   * it here with the reason; the declaration lives with the application's middleware table and the composition root
+   * hands it to `assertRouteMetaCoverage`. An undeclared one still fails the boot.
+   */
+  readonly exactPathReason?: string
+}
+
 /**
  * Register non-transport route middleware on both the HTTP router and the
  * direct operation handler table. This preserves route-owned visibility or
@@ -461,8 +471,19 @@ export function registerRouteMiddleware<P extends string>(
   app: Hono,
   path: P,
   handler: MiddlewareHandler<BlankEnv, P>,
+  options: RouteMiddlewareOptions = {},
 ): void {
-  registerBoundOperationMiddleware({ app, path, handler })
+  const reason = options.exactPathReason
+  if (reason !== undefined && (reason.trim() === '' || !isUndeclaredApiAllMount(path)))
+    throw new RouteMetaError(
+      `${path}: an exact-path middleware declaration needs a reason and an exact /api/ path`,
+    )
+  registerBoundOperationMiddleware({
+    app,
+    path,
+    handler,
+    ...(reason === undefined ? {} : { exactPathReason: reason }),
+  })
   app.use(path, handler)
 }
 
@@ -524,11 +545,16 @@ export interface RouteMetaCoverage {
 /**
  * Compare the declaration set against the app's mounted routes and the
  * permission catalog. Pure — callers decide what to do with the result.
+ *
+ * RFC-721: `declaredMiddleware` are the exact-path middleware mounts their owners declared
+ * (`registerRouteMiddleware(…, { exactPathReason })`); their `ALL` mount passes, nothing else at that path does.
  */
 export function routeMetaCoverage(
   mountedRoutes: ReadonlyArray<{ method: string; path: string }>,
+  declaredMiddleware: ReadonlyArray<{ readonly path: string }> = [],
 ): RouteMetaCoverage {
   const declared = new Set(allRouteMeta().map((m) => key(m.method, m.path)))
+  const declaredMiddlewarePaths = new Set(declaredMiddleware.map((mount) => mount.path))
   const undeclaredRoutes = mountedRoutes
     // Hono reports `app.use(...)` middleware in the same table as endpoints,
     // with method 'ALL'. Middleware is not an endpoint and has no permission
@@ -547,6 +573,7 @@ export function routeMetaCoverage(
     // EXEMPT_MOUNTS；`/api/` 之外的中间件（日志、鉴权、SPA fallback）仍按动词放行。
     // 中间件与端点的真实区别是「挂在哪」，不是「用什么动词挂」。
     .filter((r) => r.method.toUpperCase() !== 'ALL' || isUndeclaredApiAllMount(r.path))
+    .filter((r) => r.method.toUpperCase() !== 'ALL' || !declaredMiddlewarePaths.has(r.path))
     .filter((r) => !EXEMPT_MOUNTS.has(r.path))
     .filter((r) => !declared.has(key(r.method.toUpperCase(), r.path)))
     .map((r) => `${r.method.toUpperCase()} ${r.path}`)
@@ -579,7 +606,8 @@ function isApiPath(path: string): boolean {
  *   · 在 `/api/` 下但路径以 `*` 收尾 —— **通配中间件**（`/api/*` 的 multiAuth、
  *     `/api/tasks/:id/*` 的任务可见性过滤）。通配段本身就是「我拦一片，不是我处理某个
  *     资源」的结构性表达；
- *   · 在 `/api/` 下且是**精确路径** —— 必须要么有声明、要么显式入 EXEMPT_MOUNTS。
+ *   · 在 `/api/` 下且是**精确路径** —— 必须要么有声明、要么显式入 EXEMPT_MOUNTS，
+ *     要么（RFC-721）是 owner 经 `registerRouteMiddleware(…, { exactPathReason })` 声明的中间件挂载。
  *     `app.all('/api/mcp', handler)` 正是这一类：它是真正处理请求的端点，
  *     此前只因为「动词是 ALL」就被整条判据放过了。
  */
@@ -590,7 +618,9 @@ function isUndeclaredApiAllMount(path: string): boolean {
 /**
  * Mounted paths that are deliberately not API endpoints and therefore carry no
  * declaration. Kept explicit and tiny — every entry is a hole in the forward
- * check, so each needs a reason a reader can audit.
+ * check, so each needs a reason a reader can audit. Only the platform's own
+ * mounts are listed (RFC-721): a module's exact-path middleware is declared by
+ * its owner (`registerRouteMiddleware(…, { exactPathReason })`).
  *
  * RFC-317 T53（findings TP-02）—— 导出并被测试冻结：这份名单每涨一条都是一个洞，
  * 涨它必须是一次**有署名的编辑**，而不是某人顺手加一行。
@@ -608,25 +638,20 @@ export const EXEMPT_MOUNTS = new Set<string>([
   // are already skipped above. Relying on that would make the exemption an
   // accident of how the route happens to be mounted rather than a decision.
   '/api/mcp',
-  // RFC-317 T53 —— 任务可见性过滤的**精确路径**那一半。
-  // `routes/tasks.ts:212` 用 `app.use('/api/tasks/:id', …)` 与
-  // `app.use('/api/tasks/:id/*', …)` 成对挂：后者是通配段（判据自动放行），
-  // 前者是精确路径。它不处理请求，只在 next() 之前决定这条任务对当前 actor 可不可见
-  // ——真正的端点声明在各自的 GET/PATCH/DELETE 上。
-  '/api/tasks/:id',
 ])
 
 /** Throw when either direction of the coverage check fails. */
 export function assertRouteMetaCoverage(
   mountedRoutes: ReadonlyArray<{ method: string; path: string }>,
+  declaredMiddleware: ReadonlyArray<{ readonly path: string }> = [],
 ): void {
-  const { undeclaredRoutes, unroutedPoints } = routeMetaCoverage(mountedRoutes)
+  const { undeclaredRoutes, unroutedPoints } = routeMetaCoverage(mountedRoutes, declaredMiddleware)
   const problems: string[] = []
   if (undeclaredRoutes.length > 0) {
     problems.push(
       `${undeclaredRoutes.length} route(s) mounted without a RouteMeta declaration — they would run UNGATED:\n` +
         undeclaredRoutes.map((r) => `    ${r}`).join('\n') +
-        '\n  Register them with registerRoute(), or add a reasoned entry to EXEMPT_MOUNTS.',
+        '\n  Register them with registerRoute(), declare an exact-path middleware mount with registerRouteMiddleware(…, { exactPathReason }), or add a reasoned entry to EXEMPT_MOUNTS.',
     )
   }
   if (unroutedPoints.length > 0) {

@@ -1200,9 +1200,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - RFC：[RFC-719](../RFC-719-platform-vocabulary-second-round/design.md) §0 第 6、7 条。
 - **余项与 owner**（§0 第 13 条；不在本退出门内，避让 W9-C2 要改的文件）：
   - `platform/http/routeRegistry.ts` `EXEMPT_MOUNTS` 的 `'/api/tasks/:id'`（task-execution 的中间件挂载）、`platform/http/multipartLaunch.ts` 的 `task-multipart-*` 错误码（只有
-    task-execution 用）：W9-C2（它改 `taskRouteOperations.ts` 与入站请求 id），之后归 task-execution；
+    task-execution 用）：W9-C2（它改 `taskRouteOperations.ts` 与入站请求 id），之后归 task-execution——2026-12-18 由 W9-C2 第一步 [RFC-721](../RFC-721-single-error-family/design.md) 收口（挂载由 task-execution 带理由声明，解析移进它的 `inbound/http/`）；
   - `platform/http/errorResponse.ts` 的 `illegal-node-run-transition`（TP-10）与 `UserAccessError` 鸭子类型、`platform/errors/domainErrors.ts` `staleConflictError` 的资源联合与
-    `SkillQuarantinedError`：W9-C2（`UserAccessError` 并入 `DomainError`、`stale` 类别启用），之后分别归 task-execution、identity-access、各调用方与 resource-catalog；
+    `SkillQuarantinedError`：W9-C2（`UserAccessError` 并入 `DomainError`、`stale` 类别启用），之后分别归 task-execution、identity-access、各调用方与 resource-catalog——2026-12-18 由 RFC-721 收口（`UserAccessError` 入族、非法迁移在 task-execution 转译、资源联合改 `string`、`SkillQuarantinedError` 进 resource-catalog；`stale` 类别裁定不启用，见 §4.6）；
   - `platform/http/routeRegistry.ts` 的 `RouteObservation` / `RouteOperationRecord` 经共享 `ProcessOperation*` 类型带的 `task` / `node-run` / `employee-case`：run-observability（只在类型层）。
 - **前置 / 冲突**：S18 之后；与 S20 的 identity-access 一族、W9-C2 的入站请求 id 逐文件避让。能力影响：无；HTTP / MCP / WebSocket 的请求、响应与帧逐个对拍不变。
 
@@ -1437,6 +1437,11 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
   驱动在命令返回后写的事件带上 id、命令失败路径上的写、子任务 / 定时 / webhook / 事件自动化的启动、`QueryContext`、修复与删除等其余命令、入站请求 id 头、`causation_ref` 的索引、
   collaboration 与房间的 `correlationRef` 收敛、`UserAccessError` 是否并入 `DomainError` 一族、`stale` 类别启用。退出门由其设计写成可判定规则。前置：与 S15 的任务路由批协调
   （同改 `taskRouteOperations.ts`）；与 S21 的入站请求 id 逐文件避让。
+  - 逐条裁定（2026-12-18，[RFC-721](../RFC-721-single-error-family/design.md) §0 第 1 条，AC-6；每项：裁定——理由——重开条件）：
+    - 做：`UserAccessError` 入族与 S21 交来的五处（第一步 RFC-721）——错误只许一份实现（AC-4），同一账号错误在 HTTP 与启动守卫里给出不同的码（F7），五处只在 owner 那里有意义；命令失败路径上的写、任务的修复与删除带上下文、任务房的 `correlationRef`（第二步）——写发生在命令自己的调用里，上下文就在作用域内；恢复记录发起请求（第三步，RFC-715 交来、AC-17 的一半）——备份已记 `requestId`，恢复日志没有。
+    - 不做：驱动在命令返回后写的事件带 id——`correlation_ref` / `causation_ref` 只写不读，精确实现要给意图表加列（两个引擎的 schema 版本）——出现第一个读这两列的功能；子任务 / 定时 / webhook / 事件自动化的启动带 id——来源已落在 `task_launch_contexts`，委托上下文的 causation 约定未定义——出现跨启动的追溯需求或读者；`QueryContext`——查询不写事件、不写逐次日志——出现查询审计或逐次日志的需求；其余模块的命令——只有 task-execution 与 collaboration 产生提交事件——其他模块开始产生提交事件；入站请求 id 头——没有客户端发送或读取——出现发送请求 id 的客户端或代理；`causation_ref` 的索引——无人按它读——随前述读者；collaboration 的 `correlationRef`——决定写入可重放的日志，日志表没有关联列，重放要求逐字节相同的再追加——其操作日志加关联列，或出现读者；`stale` 类别启用——无构造点，与 `conflict` 同为 409 与同一公开码，映射到 `resource-operation-stale` 会让只声明 `conflict` 的操作由 409 变 500——出现要区分两者的客户端；logger / metrics / audit 端口——`Logger` 是认可的合同接口，日志与计数是登记的进程级例外，审计表各归 owner（platform 只有 MCP 令牌调用审计一个窄端口）——出现跨模块的审计或指标使用者。
+    - 留给后继：RFC-698 的 M02 断言——第一～三步都不碰会话装配与 identity-access 组合——下一个改它们的 RFC。
+    W9-C2 的退出门：三步各自的退出门成立。第一步 RFC-721 的退出门 G1～G7 见其 design §0 第 9 条。
 - **W9-E 物理恢复 generation**（独立 RFC）：按 provider 能力分别实现 checkpoint / stage / replace / verify，补齐两种 provider 的
   恢复与失败矩阵；托管 profile 的恢复路径由 RFC-370 承接的部分与之对齐。2026-12-17 第一批 [RFC-715](../RFC-715-restore-operation-protocol/proposal.md) Done（`7b233fff`）：
   恢复成为持久、可续、互斥的操作（两个 provider）。2026-12-18 第二批 [RFC-716](../RFC-716-backup-publication-protocol/proposal.md) Done（`72e668f6`）：备份成为可验证、原子发布、
