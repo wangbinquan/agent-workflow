@@ -63,10 +63,11 @@
 - **缺口**（RFC-717 同一轮调研，两个引擎实测）：G1 托管备份零次对象读就 `ready`；G2 清理写失败留下的当前纪元 `building` 行挡住备份直到纪元轮换；G3 `retire` 没接；G4 验证只 `stat`；G5 恢复 Job 无结果、验证回执常量。
 - **裁定**（design §0）：发布协议加中性的 `readBack` 钩子（读回在围栏翻转之前）；验证流式下载 + RFC-716 一遍读回，新码 `backup-archive-damaged`；构建心跳续 `updatedAt`、时限判失败（无迁移）；`hosted-restore` 回执记 owner 归一名单、验证要求任务 owner。CrewStation 源码核对：验证回执是严格 schema（`version: 1` 五字段、`complete` 与 `autoResumeSuspended` 只能是 `true`），所以“未完成”以验证 Job 失败表达（proposal §4 第 4 条更正）；恢复 Job 的输出 CrewStation 不解析。托管删除走 `DELETE /api/backup/:backupId` 与设置页确认对话框。设计门在 RFC-717 落地之后。
 
-## 2026-12-18 RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）（Draft；`design/RFC-717-backup-archive-members/`）
+## 2026-12-18 RFC-717 物理恢复第三批：归档成员归各 owner 参与方（RFC-294 W9-E）（In Progress；`design/RFC-717-backup-archive-members/`）
 
 - **调研**（只读 subagent，origin/main `8bb0cc3fd`，两个引擎）：工作流 YAML 与工作区任务行由 platform 读、恢复门的技能检查由 platform 读 `skills` 表，RFC-317 为此留两条例外；成员缺陷 D2（重建中途被打断、续做当“已存在”跳过）、D3（SQLite 退回留下重建的工作区）；D1 属 RFC-715（归一提交后续做重数行、PostgreSQL 卡死），已由 `f33cb0279` 修（两个引擎的回归用例，修前失败、修后通过）。托管的 G1～G5 另立 RFC-718。
-- **裁定**（design §0）：消费方拥有的窄端口、owner 结构性实现、bootstrap 一捆装配；日志与回执 schema 不变、字节预言先行；D2 重做、D3 停放；技能门两个引擎一致（CLI 可越过）；保留链接的复制。能力影响 3 项（PostgreSQL 拒绝缺技能目录、退回停放工作区、相对链接保持相对）经用户 2026-12-18 确认（提问时说 SQLite 今天可越过有误，按所述实现，proposal §4 记更正）。待设计门。
+- **裁定**（design §0）：消费方拥有的窄端口、owner 结构性实现、bootstrap 一捆装配；日志与回执 schema 不变、字节预言先行；D2 重做、D3 停放；技能门两个引擎一致（CLI 可越过）；保留链接的复制。能力影响 3 项（PostgreSQL 拒绝缺技能目录、退回停放工作区、相对链接保持相对）经用户 2026-12-18 确认（提问时说 SQLite 今天可越过有误，按所述实现，proposal §4 记更正）。
+- **设计门**（design §6）：blocking——停放处在 `work/` 之下会被退回随后的清理删掉（实测）→ 停到 `restore-operations/<op>/rolled-back-worktrees/`；另 S1～S5（停所有有记录的、判定归 task-execution 的 domain、日志可选字段与 RFC-715 同发布、PostgreSQL 一半进 PostgreSQL 通道、新 bootstrap 文件登记）与 N1～N5 全部折入；相对链接的修扩到技能库自己的版本快照。实现以设计门的模拟补丁为起点（81 个文件，已应用到共享主树），余项：三个存活变异的钉住、版本快照复制、`restore rollback` 输出停放路径、文档。
 
 ## 2026-12-18 RFC-716 物理恢复第二批：备份成为可验证、原子发布、带回执的操作（RFC-294 W9-E）（Done；`72e668f6` / `c4135b15` / `b53bb698`；`design/RFC-716-backup-publication-protocol/`）
 

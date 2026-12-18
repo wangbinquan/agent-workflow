@@ -40,20 +40,22 @@
    更正：提问时说“CLI 照样可越过”，而今天 SQLite 的这道检查其实不看这个 flag（`platform/persistence/sqlite/systemProviderRestore.ts` 的 `assertBackupSkillsPayload` 无条件执行）；
    本 RFC 按提问时的描述实现——两个引擎都拒绝、`--skip-integrity-check` 都可越过（对 SQLite 是新增的越过，不收缩任何能力）。
 2. **退回恢复时停放本次恢复重建的工作区**（移进操作目录、摘掉 git 登记），不删除；恢复之前就存在的工作区不碰。**用户确认：停放。**
+   设计门补正：停放处是 `restore-operations/<op>/rolled-back-worktrees/<taskId>/`（在会被退回清空的 `work/` 之外），失败于工作区步骤的恢复留下的半成品也停放（design §0 第 6 条）。
 3. **技能里的相对符号链接保持相对**：新写的归档与恢复出的技能目录里，相对链接不再被改成指向源家目录的绝对路径（内容变化）。**用户确认：修。**
+   同一个 Bun 复制行为也在技能库自己的版本快照里把相对链接改成绝对；为了让恢复出的技能指对地方，这些复制一并改为保留链接（同一项内容变化，design §0 第 8 条）；已有家目录里已被改写的链接不回写。
 4. 只列、不收缩：续做的恢复重做本次留下的半成品工作区（D2，原来是错误地跳过）；之前就存在的工作区仍从不覆盖。
 
 ## 5. 用户可见变化
 
 - 跨家目录恢复的技能里，相对符号链接指向正确的位置。
 - PostgreSQL 上恢复缺技能目录的备份时给出与 SQLite 相同的拒绝；CLI 可用 `--skip-integrity-check` 越过（两个引擎）。
-- 被打断后续做的恢复把工作区完整重建；`restore rollback` 之后，恢复重建的工作区在 `restore-operations/<op>/` 下可找回，不再残留在原位与 git 登记里。
+- 被打断后续做的恢复把工作区完整重建；`restore rollback` 之后，恢复重建的工作区在 `restore-operations/<op>/rolled-back-worktrees/` 下可找回（命令输出列出路径），不再残留在原位与 git 登记里。
 
 ## 6. 验收标准
 
 - **AC-1**：两个引擎上，备份的工作流 YAML、工作区元数据与捕获内容、回执的 `members`、恢复日志的步骤与结果，与调研记录的现状逐字节相同（手写预言；托管构建者的 YAML 与独立部署相同）；只有带相对符号链接的技能按第 5 条变化。
 - **AC-2**：RFC-317 的两条成员例外清零，`portableApplicationAssets.ts` 不再存在，守卫与账本都过，没有新增跨 context 的边。
 - **AC-3**：恢复在重建工作区的中途被杀（真实进程，两个引擎），续做后工作区完整（与未被打断的一样），结果记下重建与跳过的工作区。
-- **AC-4**：SQLite 恢复之后 `restore rollback`：本次恢复重建的工作区被停放、不在原位、不在 `git worktree list`；之前就存在的工作区原样。
-- **AC-5**：技能里的相对符号链接在备份、恢复（两个引擎）与原样拷贝里都保持相对。
+- **AC-4**：SQLite 恢复之后 `restore rollback`：本次恢复重建的工作区（含失败于工作区步骤的半成品）被停放到 `restore-operations/<op>/rolled-back-worktrees/`、不在原位、不在 `git worktree list`，命令输出列出它们；之前就存在的工作区原样。
+- **AC-5**：技能里的相对符号链接在备份、恢复（两个引擎）、原样拷贝与技能库的版本快照里都保持相对。
 - **AC-6**：PostgreSQL 与 SQLite 都拒绝有技能行、无技能目录的归档；CLI 的 `--skip-integrity-check` 在两个引擎上都越过它。
